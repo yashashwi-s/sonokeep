@@ -320,7 +320,12 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
     @MainActor
     func testNSApplicationKVCScriptingProperties() throws {
         let previousSnapshot = AppleScriptBridge.latestSnapshot
-        defer { AppleScriptBridge.updateCachedSnapshot(previousSnapshot) }
+        let savedLiveProvider = AppleScriptBridge.liveSnapshotProvider
+        AppleScriptBridge.liveSnapshotProvider = nil
+        defer {
+            AppleScriptBridge.liveSnapshotProvider = savedLiveProvider
+            AppleScriptBridge.updateCachedSnapshot(previousSnapshot)
+        }
 
         let app = NSApplication.shared
         let playingTrackID = UUID()
@@ -422,6 +427,9 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
         }
 
         // Verify KVC track bridge & player state codes
+        let savedLiveProvider = AppleScriptBridge.liveSnapshotProvider
+        AppleScriptBridge.liveSnapshotProvider = nil
+        defer { AppleScriptBridge.liveSnapshotProvider = savedLiveProvider }
         let snap = NowPlayingSnapshot(
             trackID: UUID(),
             title: "Blue in Green",

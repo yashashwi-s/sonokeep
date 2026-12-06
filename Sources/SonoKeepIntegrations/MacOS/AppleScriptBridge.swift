@@ -132,7 +132,7 @@ public enum AppleScriptBridge {
     /// Optional live snapshot provider registered by the host app so `elapsed` and `player position`
     /// always reflect real-time playback progress without waiting for cached snapshot pushes.
     @MainActor
-    public static var liveSnapshotProvider: (@MainActor () -> NowPlayingSnapshot)?
+    public static var liveSnapshotProvider: (@MainActor () -> NowPlayingSnapshot?)?
 
     /// Synchronous snapshot cache updated by `SonoKeepApp` when `liveSnapshotProvider` is unset.
     @MainActor
@@ -145,7 +145,10 @@ public enum AppleScriptBridge {
 
     @MainActor
     public static func currentSnapshot() -> NowPlayingSnapshot {
-        liveSnapshotProvider?() ?? latestSnapshot
+        if let provider = liveSnapshotProvider, let live = provider() {
+            return live
+        }
+        return latestSnapshot
     }
 
     @MainActor

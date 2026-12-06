@@ -1069,7 +1069,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         AppleScriptBridge.liveSnapshotProvider = { [weak self] in
-            self?.makeCurrentNowPlayingSnapshot() ?? NowPlayingSnapshot()
+            self?.makeCurrentNowPlayingSnapshot()
         }
 
         playbackEngine.deviceManager.onDevicesChanged = { [weak self] _ in

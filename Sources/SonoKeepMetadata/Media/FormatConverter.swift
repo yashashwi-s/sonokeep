@@ -72,7 +72,11 @@ public enum FormatConverter {
         let ext = outputURL.pathExtension.isEmpty ? preset.targetFormat.defaultFileExtension : outputURL.pathExtension
         let tempOut = outputURL.deletingLastPathComponent()
             .appendingPathComponent(".mb-conv-\(UUID().uuidString).\(ext)")
-        defer { try? fm.removeItem(at: tempOut) }
+        defer {
+            if fm.fileExists(atPath: tempOut.path) {
+                try? fm.removeItem(at: tempOut)
+            }
+        }
 
         var encodedNatively = false
         var nativeError: Error?

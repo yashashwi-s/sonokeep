@@ -20,7 +20,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Install ffmpeg for full codec test matrix
+        run: brew install ffmpeg
 
       - name: Print toolchain info
         run: |
@@ -48,7 +51,7 @@ jobs:
           shasum -a 256 dist/SonoKeep-macOS-arm64.zip > dist/SonoKeep-macOS-arm64.zip.sha256
 
       - name: Upload app artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SonoKeep-macOS-arm64
           path: |
@@ -62,10 +65,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
