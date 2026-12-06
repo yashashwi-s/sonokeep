@@ -11,6 +11,7 @@ public struct MainWindowView: View {
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var availableDecades: [Int] = []
     @State private var availableGenres: [String] = []
@@ -92,7 +93,7 @@ public struct MainWindowView: View {
             .frame(minWidth: 480)
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .hiddenWindowToolbarBackground()
         }
         .inspector(isPresented: $appState.showInspector) {
             InspectorDrawerView()
@@ -180,16 +181,16 @@ public struct MainWindowView: View {
                 }
             }
         }
-        .searchFocused($isSearchFocused)
-        .writingToolsBehavior(.disabled)
+        .searchFocusedIfAvailable($isSearchFocused)
+        .writingToolsDisabledIfAvailable()
         .onAppear {
             appState.undoManager = undoManager
         }
         .onChange(of: undoManager) { _, newManager in
             appState.undoManager = newManager
         }
-        .animation(.easeOut(duration: 0.16), value: appState.isCommandPalettePresented)
-        .animation(.easeOut(duration: 0.18), value: appState.toast?.id)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: appState.isCommandPalettePresented)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
         .frame(minWidth: 900, minHeight: 580)
         .onChange(of: appState.showInspector) { _, _ in
             appState.persistActiveLayoutEdits()
@@ -240,7 +241,11 @@ public struct MainWindowView: View {
                stateID != ObjectIdentifier(appState) {
                 return
             }
-            isSearchFocused = true
+            if #available(macOS 15.0, *) {
+                isSearchFocused = true
+            } else {
+                MacOS14SearchFocusFallback.focusActiveWindowSearchField()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.showSearchSyntax"))) { note in
             if let stateID = note.userInfo?["stateID"] as? ObjectIdentifier,

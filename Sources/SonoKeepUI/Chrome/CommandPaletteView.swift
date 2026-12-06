@@ -4,6 +4,7 @@ import SonoKeepCore
 
 public struct CommandPaletteView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     @State private var query: String = ""
     @State private var selectedIndex: Int = 0
@@ -41,7 +42,10 @@ public struct CommandPaletteView: View {
             .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+                    .strokeBorder(
+                        Color.primary.opacity(colorSchemeContrast == .increased ? 0.45 : 0.14),
+                        lineWidth: colorSchemeContrast == .increased ? 1.0 : 0.75
+                    )
             )
             .shadow(color: .black.opacity(0.22), radius: 22, x: 0, y: 10)
             .padding(.top, 64)
@@ -234,6 +238,7 @@ public struct CommandPaletteView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(entry.item.title), \(entry.item.category)")
         .accessibilityValue(entry.item.subtitle)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     private var footerHintBar: some View {

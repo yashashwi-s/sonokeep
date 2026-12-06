@@ -762,6 +762,7 @@ private struct TransportIconButtonStyle: ButtonStyle {
 
     private struct TransportIconButtonBody: View {
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var isHovered: Bool = false
         let configuration: Configuration
 
@@ -772,10 +773,10 @@ private struct TransportIconButtonStyle: ButtonStyle {
                         .fill(backgroundColor)
                 )
                 .opacity(isEnabled && configuration.isPressed ? 0.78 : 1.0)
-                .scaleEffect(isEnabled && configuration.isPressed ? 0.93 : 1.0)
+                .scaleEffect(!reduceMotion && isEnabled && configuration.isPressed ? 0.93 : 1.0)
                 .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .animation(.easeOut(duration: 0.12), value: isHovered)
-                .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)
                 .onHover { hovering in
                     isHovered = hovering
                 }

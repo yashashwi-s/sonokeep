@@ -60,7 +60,7 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "macOS 15 or later (Apple Silicon)",
+        "operatingSystem": "macOS 14 or later (Apple Silicon)",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
           "@type": "Offer",
@@ -128,7 +128,7 @@
             "name": "How fast is SonoKeep on a 200,000-track library?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "On a 200,000-track on-disk SQLite WAL and FTS5 catalog, warm multi-scope search runs in 0.22 ms and materialized library stats load in 0.04 ms."
+              "text": "Measured on an Apple M2 (8 GB) against a 200,000-track on-disk SQLite WAL and FTS5 catalog: warm targeted FTS5 search runs in 0.22 ms to 0.32 ms (10.1 ms cold first query; 48.6 ms warm median across 50 mixed broad and scoped queries, limit 200) and materialized library stats load in 0.20 ms (0.04 ms in tight release benchmark). The 14 MB app (6.2 MB zipped) launches in 0.66 s median (1.80 s first launch) and idles at 0.08% average CPU (0.00% median), 67 MB median RAM, and 0 idle network sockets."
             }
           },
           {
@@ -152,7 +152,7 @@
             "name": "Does SonoKeep support Classical Works, CUE sheets, and library import?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. SonoKeep includes a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, native single and multi-file CUE sheet support, and built-in import from Swinsian 3 and Apple Music."
+              "text": "Yes. SonoKeep includes a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, native single and multi-file CUE sheet support, built-in import from Swinsian 3 and Apple Music, and an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo)."
             }
           },
           {
@@ -165,10 +165,10 @@
           },
           {
             "@type": "Question",
-            "name": "Does SonoKeep support Intel Macs or macOS 14 Sonoma?",
+            "name": "Does SonoKeep support macOS 14 Sonoma or Intel Macs?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. SonoKeep targets Apple Silicon Macs (M1, M2, M3, M4 series) running macOS 15 Sequoia or later."
+              "text": "Yes, SonoKeep supports macOS 14 Sonoma or later. Official release builds are verified on Apple Silicon Macs (M1, M2, M3, and M4 series), and universal arm64/x86_64 builds are supported from source."
             }
           },
           {
@@ -248,7 +248,7 @@
           <span>FAQ</span>
         </nav>
         <h1 id="faq-h1">Frequently asked questions.</h1>
-        <p class="lead">Straight answers about CoreAudio HAL playback, audio formats, file safety, performance, and pricing on macOS 15+ Apple Silicon.</p>
+        <p class="lead">Straight answers about CoreAudio HAL playback, audio formats, file safety, performance, and pricing on macOS 14+ Apple Silicon.</p>
       </div>
     </section>
 
@@ -286,7 +286,7 @@
           </details>
           <details class="faq-item">
             <summary>How fast is SonoKeep on a 200,000-track library?</summary>
-            <div class="faq-body">On a 200,000-track on-disk SQLite WAL and FTS5 catalog, warm multi-scope search runs in 0.22 ms and materialized library stats load in 0.04 ms.</div>
+            <div class="faq-body">Measured on an Apple M2 (8 GB) against a 200,000-track on-disk SQLite WAL and FTS5 catalog: warm targeted FTS5 search runs in 0.22 ms to 0.32 ms (10.1 ms cold first query; 48.6 ms warm median across 50 mixed broad and scoped queries, limit 200) and materialized library stats load in 0.20 ms (0.04 ms in tight release benchmark). The 14 MB app (6.2 MB zipped) launches in 0.66 s median (1.80 s first launch) and idles at 0.08% average CPU (0.00% median), 67 MB median RAM, and 0 idle network sockets.</div>
           </details>
           <details class="faq-item">
             <summary>Does SonoKeep copy or reorganize my music folders?</summary>
@@ -298,7 +298,7 @@
           </details>
           <details class="faq-item">
             <summary>Does SonoKeep support Classical Works, CUE sheets, and library import?</summary>
-            <div class="faq-body">Yes. SonoKeep includes a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, native single and multi-file CUE sheet support, and built-in import from Swinsian 3 and Apple Music.</div>
+            <div class="faq-body">Yes. SonoKeep includes a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, native single and multi-file CUE sheet support, built-in import from Swinsian 3 and Apple Music, and an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).</div>
           </details>
         </div>
       </div>
@@ -315,8 +315,8 @@
             <div class="faq-body">SonoKeep for macOS is coming free to the Mac App Store with no subscriptions or desktop feature paywalls. A separate paid iOS companion app is planned for portable listening.</div>
           </details>
           <details class="faq-item">
-            <summary>Does SonoKeep support Intel Macs or macOS 14 Sonoma?</summary>
-            <div class="faq-body">No. SonoKeep targets Apple Silicon Macs (M1, M2, M3, M4 series) running macOS 15 Sequoia or later.</div>
+            <summary>Does SonoKeep support macOS 14 Sonoma or Intel Macs?</summary>
+            <div class="faq-body">Yes, SonoKeep supports macOS 14 Sonoma or later. Official release builds are verified on Apple Silicon Macs (M1, M2, M3, and M4 series), and universal arm64/x86_64 builds are supported from source.</div>
           </details>
           <details class="faq-item">
             <summary>Does SonoKeep integrate with Apple Music, Spotify, Qobuz, or Tidal?</summary>

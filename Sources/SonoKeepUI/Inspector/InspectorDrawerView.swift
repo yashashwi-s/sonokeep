@@ -2270,6 +2270,7 @@ private struct InspectorLyricsTab: View {
 /// so parent `InspectorDrawerView` and `InspectorLyricsTab` never re-render during playback.
 private struct SyncedLyricsPlaybackView: View {
     @ObservedObject var progress: PlaybackProgressState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let parsedLines: [SyncedLyricLine]
     let isPlayingThisTrack: Bool
     let onSelectTimestamp: (Double) -> Void
@@ -2331,7 +2332,7 @@ private struct SyncedLyricsPlaybackView: View {
             }
             .onChange(of: activeIdx) { _, newIdx in
                 if let newIdx {
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                         proxy.scrollTo(newIdx, anchor: .center)
                     }
                 }

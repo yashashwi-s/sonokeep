@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "SonoKeep",
     platforms: [
-        .macOS(.v15)
+        .macOS(.v14)
     ],
     products: [
         .library(name: "SonoKeepCore", targets: ["SonoKeepCore"]),
@@ -26,8 +26,11 @@ let package = Package(
             dependencies: ["SonoKeepCore"]
         ),
         .target(
+            name: "CSonoKeepAtomics"
+        ),
+        .target(
             name: "SonoKeepAudio",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata"]
+            dependencies: ["CSonoKeepAtomics", "SonoKeepCore", "SonoKeepMetadata"]
         ),
         .target(
             name: "SonoKeepIntegrations",

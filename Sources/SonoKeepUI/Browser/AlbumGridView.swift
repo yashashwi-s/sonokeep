@@ -32,6 +32,7 @@ public struct AlbumGridView: View {
     @AppStorage("albumGrid.cardSize") private var cardSize: Double = 160
     @AppStorage("albumGrid.sortOption") private var sortOptionRaw: String = AlbumSortOption.artist.rawValue
     @AppStorage("albumGrid.qualityFilter") private var qualityFilterRaw: String = AlbumQualityFilter.all.rawValue
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedAlbumID: String?
     @State private var displayedAlbums: [AlbumSummary] = []
     @State private var currentColumnCount: Int = 4
@@ -109,7 +110,7 @@ public struct AlbumGridView: View {
                                         album: selectedAlbum,
                                         tracks: tracksForAlbum(selectedAlbum),
                                         onClose: {
-                                            withAnimation(.easeInOut(duration: 0.16)) {
+                                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
                                                 selectedAlbumID = nil
                                             }
                                         }
@@ -137,7 +138,7 @@ public struct AlbumGridView: View {
                         }
                         .onChange(of: selectedAlbumID) { _, newID in
                             if let newID {
-                                withAnimation(.easeInOut(duration: 0.14)) {
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.14)) {
                                     proxy.scrollTo(newID, anchor: .center)
                                 }
                             }
@@ -182,7 +183,7 @@ public struct AlbumGridView: View {
         }
         .onKeyPress(.escape) {
             if selectedAlbumID != nil {
-                withAnimation(.easeInOut(duration: 0.16)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
                     selectedAlbumID = nil
                 }
                 return .handled
@@ -348,7 +349,7 @@ public struct AlbumGridView: View {
             isSelected: isSelected,
             onSelect: {
                 isGridFocused = true
-                withAnimation(.easeInOut(duration: 0.16)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
                     selectedAlbumID = (selectedAlbumID == album.id) ? nil : album.id
                 }
             },

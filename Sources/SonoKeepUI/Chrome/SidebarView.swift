@@ -7,6 +7,7 @@ import SonoKeepIntegrations
 
 public struct SidebarView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @AppStorage("sidebar.browse.expanded") private var browseExpanded = false
     @AppStorage("sidebar.tools.expanded") private var toolsExpanded = true
@@ -108,7 +109,7 @@ public struct SidebarView: View {
                 sidebarBottomActionBar
             }
         }
-        .animation(.easeOut(duration: 0.2), value: appState.shouldShowSilentReviewNudge)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: appState.shouldShowSilentReviewNudge)
         .sheet(item: $renamingPlaylist) { playlist in
             RenameItemSheet(
                 title: "Rename Playlist",

@@ -436,7 +436,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.music</string>
     <key>LSMinimumSystemVersion</key>
-    <string>15.0</string>
+    <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>
@@ -456,6 +456,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
         <string>_airplay._tcp</string>
         <string>_raop._tcp</string>
         <string>_ohmedia._tcp</string>
+        <string>_googlecast._tcp</string>
     </array>
     <key>UTExportedTypeDeclarations</key>
     <array>

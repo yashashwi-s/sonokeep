@@ -730,6 +730,33 @@ p a.btn-primary:hover {
   min-width: 780px;
 }
 
+.compare-table {
+  min-width: 1680px;
+}
+
+.compare-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 168px;
+  border-right: 1px solid var(--line);
+}
+
+.compare-table thead th:first-child {
+  z-index: 3;
+  background: var(--surface);
+}
+
+.compare-table tbody th:first-child {
+  background: var(--bg);
+}
+
+.table-meta {
+  margin: 0 0 16px;
+  font-size: 0.875rem;
+  color: var(--ink-subtle);
+}
+
 .data-table caption {
   position: absolute;
   width: 1px;

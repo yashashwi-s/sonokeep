@@ -1,16 +1,15 @@
 import Foundation
 import AVFoundation
 import CoreAudio
-import Synchronization
 import os
 import SonoKeepCore
 
-/// Reference-type wrapper around noncopyable `Atomic<Bool>` for safe cross-thread capture.
+/// Reference-type wrapper around wait-free `CompatAtomicBool` for safe cross-thread capture.
 internal final class AtomicBoolFlag: @unchecked Sendable {
-    private let storage: Atomic<Bool>
+    private let storage: CompatAtomicBool
 
     init(_ initialValue: Bool = false) {
-        self.storage = Atomic<Bool>(initialValue)
+        self.storage = CompatAtomicBool(initialValue)
     }
 
     func load() -> Bool {
@@ -58,10 +57,10 @@ internal final class StereoPCMRingBuffer: @unchecked Sendable {
     private let mask: UInt64
     private let leftStorage: UnsafeMutablePointer<Float>
     private let rightStorage: UnsafeMutablePointer<Float>
-    private let writeIndex = Atomic<UInt64>(0)
-    private let readIndex = Atomic<UInt64>(0)
-    private let flushRequested = Atomic<Bool>(false)
-    private let flushTargetWriteFrame = Atomic<UInt64>(0)
+    private let writeIndex = CompatAtomicUInt64(0)
+    private let readIndex = CompatAtomicUInt64(0)
+    private let flushRequested = CompatAtomicBool(false)
+    private let flushTargetWriteFrame = CompatAtomicUInt64(0)
 
     /// Returns a power-of-two ring capacity holding at least `minimumSeconds` (default 2s) at `sampleRate`.
     static func recommendedCapacityFrames(forSampleRate sampleRate: Double, minimumSeconds: Double = 2.0) -> Int {
@@ -236,8 +235,8 @@ internal final class LockFreePODRing<Element>: @unchecked Sendable {
     let capacity: Int
     private let mask: UInt64
     private let storage: UnsafeMutablePointer<Element>
-    private let writeIndex = Atomic<UInt64>(0)
-    private let readIndex = Atomic<UInt64>(0)
+    private let writeIndex = CompatAtomicUInt64(0)
+    private let readIndex = CompatAtomicUInt64(0)
 
     init(capacityPowerOfTwo: Int = 64, defaultValue: Element) {
         var cap = 4
@@ -768,9 +767,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
     private var loopStartSeconds: Double = 0.0
 
     // Wait-free atomic mirrors so @MainActor timers/setters never contend on the I/O lock
-    private let atomicIsCrossfading = Atomic<Bool>(false)
-    private let atomicAllowTransition = Atomic<Bool>(true)
-    private let atomicCrossfadeSecondsBits: Atomic<UInt64>
+    private let atomicIsCrossfading = CompatAtomicBool(false)
+    private let atomicAllowTransition = CompatAtomicBool(true)
+    private let atomicCrossfadeSecondsBits: CompatAtomicUInt64
 
     // Scratch buffers for crossfade overlap blending
     private var fadeNextL: [Float] = []
@@ -786,7 +785,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         self.primaryDecoder = decoder
         self.outputSampleRate = max(8000.0, outputSampleRate)
         let clampedXfade = max(0.0, min(12.0, crossfadeSeconds))
-        self.atomicCrossfadeSecondsBits = Atomic<UInt64>(clampedXfade.bitPattern)
+        self.atomicCrossfadeSecondsBits = CompatAtomicUInt64(clampedXfade.bitPattern)
         self.primaryResampler = StreamingStereoResampler(
             inputRate: decoder.format.sampleRate,
             outputRate: self.outputSampleRate
@@ -1260,12 +1259,12 @@ internal final class AudioRenderState: @unchecked Sendable {
     private var streamGeneration: UInt64 = 0
 
     // Lock-free atomic mirrors for busy-trylock render fallback (never blast full-scale audio on lock contention)
-    private let atomicVolumeBits = Atomic<UInt32>(Float(1.0).bitPattern)
-    private let atomicMuted = Atomic<Bool>(false)
-    private let atomicFadeGainBits = Atomic<UInt32>(Float(1.0).bitPattern)
-    private let atomicSleepGainBits = Atomic<UInt32>(Float(1.0).bitPattern)
-    private let atomicIsDoP = Atomic<Bool>(false)
-    private let atomicBitPerfect = Atomic<Bool>(false)
+    private let atomicVolumeBits = CompatAtomicUInt32(Float(1.0).bitPattern)
+    private let atomicMuted = CompatAtomicBool(false)
+    private let atomicFadeGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
+    private let atomicSleepGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
+    private let atomicIsDoP = CompatAtomicBool(false)
+    private let atomicBitPerfect = CompatAtomicBool(false)
 
     // Click-free fade envelope (0.0...1.0)
     private var currentFadeGain: Float = 0.0

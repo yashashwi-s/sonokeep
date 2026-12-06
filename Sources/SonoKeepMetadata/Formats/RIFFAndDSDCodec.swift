@@ -920,6 +920,12 @@ public enum RIFFAndDSDCodec {
               String(decoding: data[12..<16], as: UTF8.self) == "DSD " else {
             throw SonoKeepError.corruptFile("Invalid DSDIFF (DFF) file: missing FRM8/DSD header")
         }
+        let frm8Size = readUInt64BE(data, at: 4)
+        guard frm8Size >= 4,
+              let declaredEnd = Int(exactly: frm8Size).flatMap({ checkedAdd(12, $0) }),
+              declaredEnd <= data.count else {
+            throw SonoKeepError.corruptFile("Invalid or truncated DSDIFF (DFF) file: FRM8 chunk extends past EOF")
+        }
 
         var track = Track(
             sourceID: sourceID,

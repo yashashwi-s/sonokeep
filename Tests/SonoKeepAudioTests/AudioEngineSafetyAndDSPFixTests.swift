@@ -1,6 +1,5 @@
 import XCTest
 import CoreAudio
-import Synchronization
 import SonoKeepCore
 @testable import SonoKeepAudio
 
@@ -524,9 +523,18 @@ final class AudioEngineSafetyAndDSPFixTests: XCTestCase {
     func testEqualizerConfigurationChangeNotifiesEngineAndResolvesCustomAutoEQProfile() {
         let engine = AudioPlaybackEngine()
         final class AtomicCounter: @unchecked Sendable {
-            private let storage = Atomic<Int>(0)
-            func increment() { _ = storage.wrappingAdd(1, ordering: .relaxed) }
-            var value: Int { storage.load(ordering: .acquiring) }
+            private let lock = NSLock()
+            private var storage: Int = 0
+            func increment() {
+                lock.lock()
+                storage += 1
+                lock.unlock()
+            }
+            var value: Int {
+                lock.lock()
+                defer { lock.unlock() }
+                return storage
+            }
         }
         let changeCount = AtomicCounter()
         let existingHandler = engine.equalizer.onConfigurationChanged

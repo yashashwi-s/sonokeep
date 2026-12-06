@@ -151,4 +151,38 @@ final class CoreSafetyFixesTests: XCTestCase {
             XCTAssertFalse(invalidQuery.matches(track: sample))
         }
     }
+
+    func testReDoSCatastrophicBacktrackingPatternsRejectedInstantly() {
+        let evilInput = String(repeating: "a", count: 100) + "!"
+        let sample = Track(filePath: "/music/redos.flac", title: evilInput, artists: [evilInput])
+        let maliciousPatterns = [
+            "/(a+)+$/",
+            "/([a-zA-Z]+)*$/",
+            "/(a|aa)+$/",
+            "/(a{1,5}){2,}$/",
+            "/(a+)\\1+/"
+        ]
+
+        let start = CFAbsoluteTimeGetCurrent()
+        for pat in maliciousPatterns {
+            let parsed = SearchQueryParser.parse("title:\(pat)")
+            XCTAssertFalse(parsed.matches(track: sample), "Malicious ReDoS pattern \(pat) must not match or hang")
+        }
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+        XCTAssertLessThan(elapsedMs, 50.0, "ReDoS guard took \(elapsedMs) ms (must complete instantly)")
+
+        // Legitimate search regexes must continue to work cleanly.
+        let safeQuery = SearchQueryParser.parse(#"title:/^(Blue|Kind)\s+\w+/i"#)
+        let jazzTrack = Track(filePath: "/music/blue.flac", title: "Blue in Green")
+        XCTAssertTrue(safeQuery.matches(track: jazzTrack))
+    }
+
+    func testIsBooleanPrefixAliases() {
+        let hiRes = Track(filePath: "/music/hi.flac", isLossless: true, isHiRes: true, title: "Hi", isLoved: true)
+        let redbook = Track(filePath: "/music/rb.flac", isLossless: true, isHiRes: false, title: "RB")
+        XCTAssertTrue(SearchQueryParser.parse("is:hires").matches(track: hiRes))
+        XCTAssertFalse(SearchQueryParser.parse("is:hires").matches(track: redbook))
+        XCTAssertTrue(SearchQueryParser.parse("is:loved").matches(track: hiRes))
+        XCTAssertFalse(SearchQueryParser.parse("is:loved").matches(track: redbook))
+    }
 }

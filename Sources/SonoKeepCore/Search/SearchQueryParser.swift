@@ -49,7 +49,148 @@ public struct SearchRegex: Sendable, Hashable {
         self.dotMatchesNewlines = dotMatchesNewlines
     }
 
+    public static let maxSafePatternLength = 256
+    public static let maxSafeInputUTF16Length = 4096
+
+    /// Static ReDoS guard rejecting overly long patterns, backreferences, and nested quantifiers
+    /// (such as `(a+)+`, `([a-zA-Z]+)*`, `(a|aa)+`) that trigger catastrophic NFA backtracking.
+    public static func isSafePattern(_ pattern: String) -> Bool {
+        guard !pattern.isEmpty, pattern.count <= maxSafePatternLength else { return false }
+        let chars = Array(pattern)
+        let n = chars.count
+        var i = 0
+        var inCharClass = false
+
+        struct GroupFrame {
+            var hasQuantifier = false
+            var hasAlternation = false
+        }
+        var stack: [GroupFrame] = []
+
+        func readQuantifierIsUnboundedOrRepeating(at idx: Int) -> (isQuantifier: Bool, isRepeating: Bool, nextIdx: Int) {
+            guard idx < n else { return (false, false, idx) }
+            let c = chars[idx]
+            if c == "+" || c == "*" {
+                var next = idx + 1
+                if next < n && (chars[next] == "?" || chars[next] == "+") { next += 1 }
+                return (true, true, next)
+            }
+            if c == "?" {
+                var next = idx + 1
+                if next < n && (chars[next] == "?" || chars[next] == "+") { next += 1 }
+                return (true, false, next)
+            }
+            if c == "{" {
+                var j = idx + 1
+                var sawDigit = false
+                var num1 = 0
+                var sawComma = false
+                var num2: Int? = nil
+                while j < n && chars[j].isASCII && chars[j].isNumber {
+                    sawDigit = true
+                    num1 = min(10_000, num1 * 10 + Int(chars[j].asciiValue! - 48))
+                    j += 1
+                }
+                if sawDigit && j < n && chars[j] == "," {
+                    sawComma = true
+                    j += 1
+                    var val2 = 0
+                    var sawSecond = false
+                    while j < n && chars[j].isASCII && chars[j].isNumber {
+                        sawSecond = true
+                        val2 = min(10_000, val2 * 10 + Int(chars[j].asciiValue! - 48))
+                        j += 1
+                    }
+                    if sawSecond { num2 = val2 }
+                }
+                if sawDigit && j < n && chars[j] == "}" {
+                    var next = j + 1
+                    if next < n && (chars[next] == "?" || chars[next] == "+") { next += 1 }
+                    let repeats = sawComma ? (num2 == nil || (num2 ?? 0) > 1) : (num1 > 1)
+                    return (true, repeats, next)
+                }
+            }
+            return (false, false, idx)
+        }
+
+        while i < n {
+            let c = chars[i]
+            if c == "\\" {
+                guard i + 1 < n else { return false }
+                let nextChar = chars[i + 1]
+                // Reject numbered backreferences (\1..\9) outside character classes.
+                if !inCharClass, nextChar >= "1", nextChar <= "9" {
+                    return false
+                }
+                i += 2
+                continue
+            }
+            if inCharClass {
+                if c == "]" { inCharClass = false }
+                i += 1
+                continue
+            }
+            switch c {
+            case "[":
+                inCharClass = true
+                i += 1
+                if i < n && chars[i] == "^" { i += 1 }
+                if i < n && chars[i] == "]" { i += 1 }
+            case "(":
+                stack.append(GroupFrame())
+                i += 1
+            case "|":
+                if !stack.isEmpty {
+                    stack[stack.count - 1].hasAlternation = true
+                }
+                i += 1
+            case ")":
+                guard let closed = stack.popLast() else {
+                    i += 1
+                    continue
+                }
+                i += 1
+                let q = readQuantifierIsUnboundedOrRepeating(at: i)
+                if q.isQuantifier {
+                    if q.isRepeating && (closed.hasQuantifier || closed.hasAlternation) {
+                        return false
+                    }
+                    if !stack.isEmpty {
+                        if q.isRepeating || closed.hasQuantifier {
+                            stack[stack.count - 1].hasQuantifier = true
+                        }
+                        if closed.hasAlternation {
+                            stack[stack.count - 1].hasAlternation = true
+                        }
+                    }
+                    i = q.nextIdx
+                } else if !stack.isEmpty {
+                    if closed.hasQuantifier {
+                        stack[stack.count - 1].hasQuantifier = true
+                    }
+                    if closed.hasAlternation {
+                        stack[stack.count - 1].hasAlternation = true
+                    }
+                }
+            default:
+                let q = readQuantifierIsUnboundedOrRepeating(at: i)
+                if q.isQuantifier {
+                    if q.isRepeating && !stack.isEmpty {
+                        stack[stack.count - 1].hasQuantifier = true
+                    }
+                    i = q.nextIdx
+                } else {
+                    i += 1
+                }
+            }
+        }
+        return true
+    }
+
     public func compiled() throws -> NSRegularExpression {
+        guard Self.isSafePattern(pattern) else {
+            throw SonoKeepError.invalidQuery("Unsafe or overly complex regular expression: \(pattern)")
+        }
         var options: NSRegularExpression.Options = []
         if caseInsensitive { options.insert(.caseInsensitive) }
         if multiline { options.insert(.anchorsMatchLines) }
@@ -59,7 +200,9 @@ public struct SearchRegex: Sendable, Hashable {
 
     public func matches(_ text: String) -> Bool {
         guard let regex = SearchRegexCache.shared.regex(for: self) else { return false }
-        let range = NSRange(location: 0, length: (text as NSString).length)
+        let utf16Length = (text as NSString).length
+        let boundedLength = min(utf16Length, Self.maxSafeInputUTF16Length)
+        let range = NSRange(location: 0, length: boundedLength)
         return regex.firstMatch(in: text, range: range) != nil
     }
 }
@@ -1334,6 +1477,19 @@ public enum SearchQueryParser {
                             return .term(.customField(key: key, matcher: matcher, numeric: numeric))
                         }
                     }
+                }
+            }
+
+            if prefix == "is" {
+                let flag = stripOuterQuotes(remainder).lowercased()
+                switch flag {
+                case "hires", "hi_res", "hi-res": return .term(.boolField(.hiRes, true))
+                case "lossless": return .term(.boolField(.lossless, true))
+                case "loved": return .term(.boolField(.loved, true))
+                case "offline": return .term(.boolField(.offline, true))
+                case "corrupt": return .term(.boolField(.corrupt, true))
+                case "compilation": return .term(.boolField(.compilation, true))
+                default: break
                 }
             }
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SonoKeep: The Mac Library for Music You Own</title>
-  <meta name="description" content="SonoKeep is a native macOS 15+ Apple Silicon local music library manager and bit-perfect CoreAudio USB DAC player. Fast on 200,000 tracks, read-only by default, offline by default.">
+  <meta name="description" content="SonoKeep is a native macOS 14+ Apple Silicon local music library manager and bit-perfect CoreAudio USB DAC player. Fast on 200,000 tracks, read-only by default, offline by default.">
   <link rel="canonical" href="https://sonokeep.com/">
   <meta name="robots" content="index, follow">
   <meta name="googlebot" content="index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1">
@@ -15,14 +15,14 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/">
   <meta property="og:title" content="SonoKeep: The Mac Library for Music You Own">
-  <meta property="og:description" content="Native macOS 15+ local library manager and bit-perfect CoreAudio player. Fast on 200,000 tracks, read-only by default, offline by default.">
+  <meta property="og:description" content="Native macOS 14+ local library manager and bit-perfect CoreAudio player. Fast on 200,000 tracks, read-only by default, offline by default.">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="SonoKeep for Mac app icon and overview">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="SonoKeep: The Mac Library for Music You Own">
-  <meta name="twitter:description" content="Native macOS 15+ local music library manager and bit-perfect CoreAudio USB DAC player. Offline by default.">
+  <meta name="twitter:description" content="Native macOS 14+ local music library manager and bit-perfect CoreAudio USB DAC player. Offline by default.">
   <meta name="twitter:image" content="https://sonokeep.com/assets/og-card.png">
   <meta name="twitter:image:alt" content="SonoKeep for Mac app icon and overview">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -60,13 +60,13 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "macOS 15 or later (Apple Silicon)",
+        "operatingSystem": "macOS 14 or later (Apple Silicon)",
         "image": "https://sonokeep.com/assets/sonokeep-icon.png",
         "screenshot": [
           "https://sonokeep.com/assets/screenshot-light.png",
           "https://sonokeep.com/assets/screenshot-dark.png"
         ],
-        "description": "Native macOS 15+ local music library manager and bit-perfect CoreAudio USB DAC player with Exclusive Hog Mode, DoP v1.1 DSD64/128, and Safe Tag Writing.",
+        "description": "Native macOS 14+ local music library manager and bit-perfect CoreAudio USB DAC player with Exclusive Hog Mode, DoP v1.1 DSD64/128, and Safe Tag Writing.",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
           "@type": "Offer",
@@ -117,7 +117,7 @@
             "name": "How fast is SonoKeep on a 200,000-track library?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "On a 200,000-track on-disk SQLite WAL and FTS5 catalog, warm multi-scope search runs in 0.22 ms and materialized library stats load in 0.04 ms, with zero third-party SwiftPM packages."
+              "text": "On an Apple M2 (8 GB) with a 200,000-track on-disk SQLite WAL and FTS5 catalog, SonoKeep achieves 0.22 ms to 0.32 ms warm targeted FTS5 search (10.1 ms cold first query, 48.6 ms warm median across 50 mixed broad and scoped queries) and 0.20 ms materialized library stats (0.04 ms in tight release benchmark). The 14 MB app (6.2 MB zip) launches in 0.66 s median (1.80 s first launch) with 0.08% average idle CPU (0.00% median), 67 MB median RAM, and zero third-party SwiftPM packages."
             }
           },
           {
@@ -125,7 +125,7 @@
             "name": "What is the pricing for macOS and iOS?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "SonoKeep for macOS is coming free to the Mac App Store for macOS 15 or later on Apple Silicon. A separate paid iOS companion app is planned for portable listening."
+              "text": "SonoKeep for macOS is coming free to the Mac App Store for macOS 14 Sonoma or later on Apple Silicon, with universal builds supported from source. A separate paid iOS companion app is planned for portable listening."
             }
           },
           {
@@ -193,7 +193,7 @@
       <div class="wrap">
         <img class="hero-icon" src="/assets/sonokeep-icon-128.png" width="64" height="64" alt="SonoKeep app icon">
         <h1 id="hero-title">The Mac library for music you own.</h1>
-        <p class="hero-lead">Native macOS 15+ local library manager and bit-perfect CoreAudio player. Fast on 200,000 tracks, read-only by default, offline by default.</p>
+        <p class="hero-lead">Native macOS 14+ local library manager and bit-perfect CoreAudio player. Fast on 200,000 tracks, read-only by default, offline by default.</p>
 
         <div class="hero-actions">
           <a class="btn btn-primary" href="#availability">Coming Free to the Mac App Store</a>
@@ -205,7 +205,7 @@
           </a>
         </div>
 
-        <p class="hero-meta">macOS 15 or later &middot; Apple Silicon &middot; Zero telemetry</p>
+        <p class="hero-meta">macOS 14 Sonoma or later &middot; Apple Silicon &middot; 14 MB app &middot; Zero telemetry</p>
       </div>
 
       <div class="wrap-wide">
@@ -231,7 +231,7 @@
 
           <article class="feature-item">
             <h3>Instant on 200,000 tracks</h3>
-            <p>On-disk SQLite WAL and FTS5 deliver <span class="mono">0.22 ms</span> warm search and <span class="mono">0.04 ms</span> library stats, compiled with zero third-party SwiftPM packages.</p>
+            <p>On-disk SQLite WAL and FTS5 deliver <span class="mono">0.22 ms</span> warm targeted search (<span class="mono">10.1 ms</span> cold first query) and <span class="mono">0.20 ms</span> materialized library stats, in a <span class="mono">14 MB</span> app with zero third-party SwiftPM packages.</p>
           </article>
 
           <article class="feature-item">
@@ -261,19 +261,19 @@
         <div class="spec-strip reveal">
           <div class="spec-cell">
             <span class="spec-value">0.22 ms</span>
-            <span class="spec-label">warm FTS5 search on 200k tracks</span>
+            <span class="spec-label">warm FTS5 targeted search on 200k tracks (10.1 ms cold)</span>
           </div>
           <div class="spec-cell">
-            <span class="spec-value">0.04 ms</span>
-            <span class="spec-label">materialized library stats</span>
+            <span class="spec-value">0.66 s</span>
+            <span class="spec-label">median cold launch on Apple M2, 8 GB (0.08% avg idle CPU)</span>
           </div>
           <div class="spec-cell">
-            <span class="spec-value">8 + 5</span>
-            <span class="spec-label">native CoreAudio/DSD + optional FFmpeg formats</span>
+            <span class="spec-value">14 MB</span>
+            <span class="spec-label">installed app (6.2 MB zip), 67 MB median idle RAM</span>
           </div>
           <div class="spec-cell">
             <span class="spec-value">0</span>
-            <span class="spec-label">accounts, telemetry, or third-party packages</span>
+            <span class="spec-label">accounts, telemetry, idle sockets, or third-party packages</span>
           </div>
         </div>
       </div>
@@ -284,7 +284,7 @@
         <div class="split-grid reveal">
           <div class="split-col">
             <h2 id="availability-title">Mac App Store (free)</h2>
-            <p>SonoKeep is coming free to the Mac App Store for Apple Silicon Macs running macOS 15 Sequoia or later, with no desktop feature paywalls or subscriptions.</p>
+            <p>SonoKeep is coming free to the Mac App Store for Apple Silicon Macs running macOS 14 Sonoma or later, with no desktop feature paywalls or subscriptions. Universal arm64/x86_64 builds are supported from source.</p>
             <p>A paid iOS companion app is planned separately for portable listening.</p>
           </div>
 
@@ -325,12 +325,12 @@
 
           <details class="faq-item">
             <summary>How fast is SonoKeep on a 200,000-track library?</summary>
-            <div class="faq-body">On a 200,000-track on-disk SQLite WAL and FTS5 catalog, warm multi-scope search runs in 0.22 ms and materialized library stats load in 0.04 ms, with zero third-party SwiftPM packages.</div>
+            <div class="faq-body">On an Apple M2 (8 GB) with a 200,000-track on-disk SQLite WAL and FTS5 catalog, SonoKeep achieves 0.22 ms to 0.32 ms warm targeted FTS5 search (10.1 ms cold first query, 48.6 ms warm median across 50 mixed broad and scoped queries) and 0.20 ms materialized library stats (0.04 ms in tight release benchmark). The 14 MB app (6.2 MB zip) launches in 0.66 s median (1.80 s first launch) with 0.08% average idle CPU (0.00% median), 67 MB median RAM, and zero third-party SwiftPM packages.</div>
           </details>
 
           <details class="faq-item">
             <summary>What is the pricing for macOS and iOS?</summary>
-            <div class="faq-body">SonoKeep for macOS is coming free to the Mac App Store for macOS 15 or later on Apple Silicon. A separate paid iOS companion app is planned for portable listening.</div>
+            <div class="faq-body">SonoKeep for macOS is coming free to the Mac App Store for macOS 14 Sonoma or later on Apple Silicon, with universal builds supported from source. A separate paid iOS companion app is planned for portable listening.</div>
           </details>
 
           <details class="faq-item">

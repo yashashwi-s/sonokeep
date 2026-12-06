@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// Centralized native macOS empty-library state shared across all Library and Browse destinations.
 public struct LibraryEmptyStateView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isLoadingDemo: Bool = false
     @State private var isDropTargeted: Bool = false
 
@@ -49,7 +50,7 @@ public struct LibraryEmptyStateView: View {
                 .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 .padding(16)
                 .opacity(isDropTargeted ? 1 : 0)
-                .animation(.easeOut(duration: 0.15), value: isDropTargeted)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isDropTargeted)
         )
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleFileDrop(providers: providers)

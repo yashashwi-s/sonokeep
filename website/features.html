@@ -15,7 +15,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/features">
   <meta property="og:title" content="SonoKeep Features: CoreAudio HAL, Tag Workbench &amp; CUE">
-  <meta property="og:description" content="Bit-perfect USB DAC output, Safe Tag Writing, Classical Works, single and multi-file CUE sheets, and 200,000-track SQLite WAL performance on macOS 15+.">
+  <meta property="og:description" content="Bit-perfect USB DAC output, Safe Tag Writing, Classical Works, single and multi-file CUE sheets, and 200,000-track SQLite WAL performance on macOS 14+.">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -60,7 +60,7 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "macOS 15 or later (Apple Silicon)",
+        "operatingSystem": "macOS 14 or later (Apple Silicon)",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
           "@type": "Offer",
@@ -146,7 +146,7 @@
           <span>Features</span>
         </nav>
         <h1 id="features-h1">Native Swift architecture for precision playback and archival curation.</h1>
-        <p class="lead">Zero Electron wrappers, zero third-party SwiftPM packages, and zero cloud dependencies. Built exclusively for macOS 15+ on Apple Silicon.</p>
+        <p class="lead">Zero Electron wrappers, zero third-party SwiftPM packages, and zero cloud dependencies. A 14 MB native app (6.2 MB zipped) verified on Apple Silicon running macOS 14 Sonoma or later, with universal arm64/x86_64 builds supported from source.</p>
       </div>
     </section>
 
@@ -251,11 +251,11 @@
         <div class="split-grid reveal">
           <div class="split-col">
             <h3>Library Health and duplicate comparison</h3>
-            <p>Find missing files on disconnected volumes, missing cover art, inconsistent album years, and duplicate pressings compared by sample rate, bit depth, and Dynamic Range (DR).</p>
+            <p>Find missing files on disconnected volumes, missing cover art, inconsistent album years, and duplicate pressings compared by sample rate, bit depth, and an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm; not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).</p>
           </div>
           <div class="split-col">
             <h3>SQLite backups and M3U8 playlists</h3>
-            <p>Create point-in-time SQLite WAL database backups from the File menu and exchange playlists using standard M3U and M3U8 files.</p>
+            <p>Create point-in-time SQLite WAL database backups from the File menu and exchange playlists using standard M3U and M3U8 files. Measured on an Apple M2 (8 GB): 0.66 s median cold launch (1.80 s first launch), 0.08% average idle CPU (0.00% median), 67 MB median RAM, 0 idle network sockets, 0.22 ms to 0.32 ms warm targeted FTS5 search (10.1 ms cold first query; 48.6 ms warm median across 50 mixed broad and scoped queries), and 0.20 ms materialized stats (0.04 ms tight release benchmark) on 200,000 tracks.</p>
           </div>
         </div>
       </div>

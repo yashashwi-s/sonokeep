@@ -1,7 +1,6 @@
 import Foundation
 import Network
 import Darwin
-import Synchronization
 import SonoKeepCore
 
 /// Network audio streaming protocol discovered on the local LAN.
@@ -75,7 +74,7 @@ public final class NetworkRendererDiscovery: @unchecked Sendable {
     private var renderersByKey: [String: NetworkAudioRenderer] = [:]
     private var isDiscovering: Bool = false
     private var ssdpWorkItem: DispatchWorkItem?
-    private let ssdpCancelled = Atomic<Bool>(false)
+    private let ssdpCancelled = CompatAtomicBool(false)
 
     public var onRenderersChanged: (([NetworkAudioRenderer]) -> Void)?
 

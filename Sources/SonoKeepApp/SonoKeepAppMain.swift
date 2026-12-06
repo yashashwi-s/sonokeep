@@ -535,14 +535,14 @@ struct SonoKeepMacApp: App {
 
         Window("SonoKeep Help", id: "help") {
             SonoKeepHelpView(navState: helpNavState)
-                .writingToolsBehavior(.disabled)
+                .writingToolsDisabledIfAvailable()
         }
         .defaultSize(width: 820, height: 580)
 
         Settings {
             PreferencesView()
                 .environmentObject(appState)
-                .writingToolsBehavior(.disabled)
+                .writingToolsDisabledIfAvailable()
         }
     }
 }
