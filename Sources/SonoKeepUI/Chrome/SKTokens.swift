@@ -1,0 +1,299 @@
+import AppKit
+import SwiftUI
+import SonoKeepCore
+
+/// Central Braun / Dieter Rams visual design tokens for SonoKeep v2.
+/// Every v2 view consumes SKTokens rather than hard-coded colors, radii, or body font sizes.
+public enum SKTokens {
+    // MARK: - Spacing (8pt grid; 4 only inside compact controls)
+    public static let space4: CGFloat = 4
+    public static let space8: CGFloat = 8
+    public static let space12: CGFloat = 12
+    public static let space16: CGFloat = 16
+    public static let space24: CGFloat = 24
+    public static let space32: CGFloat = 32
+
+    // MARK: - Corner Radii
+    public static let controlRadius: CGFloat = 4
+    public static let cardRadius: CGFloat = 5
+    public static let artworkRadius: CGFloat = 3
+
+    // MARK: - Hairline
+    public static func hairlineWidth(increaseContrast: Bool = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast) -> CGFloat {
+        increaseContrast ? 1.0 : 0.5
+    }
+
+    // MARK: - Status Colors (No green; normal/good states use ink + check glyph)
+    public static let criticalColor = Color(nsColor: .systemRed)
+    public static let cautionColor = Color(nsColor: .systemOrange)
+    public static let braunSignalOrange = Color(red: 226.0 / 255.0, green: 86.0 / 255.0, blue: 29.0 / 255.0)
+
+    // MARK: - Motion
+    public static func standardAnimation(reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) -> Animation? {
+        reduceMotion ? nil : .easeOut(duration: 0.15)
+    }
+
+    // MARK: - Theme Palette
+    public struct Palette: Sendable {
+        public let preset: SKThemePreset
+        public let background: Color
+        public let surface: Color
+        public let ink: Color
+        public let secondaryInk: Color
+        public let tertiaryInk: Color
+        public let hairline: Color
+        public let accent: Color
+        public let preferredColorScheme: ColorScheme?
+
+        public func chartStep(_ step: Int) -> Color {
+            let opacities: [Double] = [1.0, 0.72, 0.48, 0.28, 0.12]
+            let idx = max(0, min(opacities.count - 1, step))
+            return ink.opacity(opacities[idx])
+        }
+    }
+
+    public static func palette(
+        for preset: SKThemePreset,
+        increaseContrast: Bool = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    ) -> Palette {
+        switch preset {
+        case .braunPaper:
+            let ink = Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 26.0 / 255.0)
+            return Palette(
+                preset: .braunPaper,
+                background: Color(red: 243.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0),
+                surface: Color(red: 249.0 / 255.0, green: 248.0 / 255.0, blue: 244.0 / 255.0),
+                ink: ink,
+                secondaryInk: ink.opacity(increaseContrast ? 0.80 : 0.66),
+                tertiaryInk: ink.opacity(increaseContrast ? 0.66 : 0.46),
+                hairline: ink.opacity(increaseContrast ? 0.34 : 0.18),
+                accent: braunSignalOrange,
+                preferredColorScheme: .light
+            )
+        case .braunGraphite:
+            let ink = Color(red: 237.0 / 255.0, green: 235.0 / 255.0, blue: 230.0 / 255.0)
+            return Palette(
+                preset: .braunGraphite,
+                background: Color(red: 27.0 / 255.0, green: 27.0 / 255.0, blue: 26.0 / 255.0),
+                surface: Color(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 34.0 / 255.0),
+                ink: ink,
+                secondaryInk: ink.opacity(increaseContrast ? 0.82 : 0.68),
+                tertiaryInk: ink.opacity(increaseContrast ? 0.68 : 0.48),
+                hairline: ink.opacity(increaseContrast ? 0.34 : 0.18),
+                accent: braunSignalOrange,
+                preferredColorScheme: .dark
+            )
+        case .studio:
+            return Palette(
+                preset: .studio,
+                background: Color(nsColor: .windowBackgroundColor),
+                surface: Color(nsColor: .controlBackgroundColor),
+                ink: Color(nsColor: .labelColor),
+                secondaryInk: Color(nsColor: .secondaryLabelColor),
+                tertiaryInk: Color(nsColor: increaseContrast ? .secondaryLabelColor : .tertiaryLabelColor),
+                hairline: Color(nsColor: .separatorColor),
+                accent: Color.accentColor,
+                preferredColorScheme: nil
+            )
+        case .studioMono:
+            return Palette(
+                preset: .studioMono,
+                background: Color(nsColor: .windowBackgroundColor),
+                surface: Color(nsColor: .controlBackgroundColor),
+                ink: Color(nsColor: .labelColor),
+                secondaryInk: Color(nsColor: .labelColor).opacity(0.76),
+                tertiaryInk: Color(nsColor: .labelColor).opacity(0.56),
+                hairline: Color(nsColor: .labelColor).opacity(increaseContrast ? 0.40 : 0.24),
+                accent: Color(nsColor: .labelColor),
+                preferredColorScheme: nil
+            )
+        }
+    }
+
+    // MARK: - Typography Helpers
+    public static func bodyFont(_ size: SKTextSize, weight: Font.Weight = .regular) -> Font {
+        .system(size: size.bodyFontSize, weight: weight)
+    }
+
+    public static func captionFont(_ size: SKTextSize, weight: Font.Weight = .regular) -> Font {
+        .system(size: size.captionFontSize, weight: weight)
+    }
+
+    public static func monoCaption(_ size: SKTextSize = .standard, weight: Font.Weight = .regular) -> Font {
+        .system(size: max(10, size.captionFontSize - 1), weight: weight, design: .monospaced)
+    }
+
+    public static func reportHeroFont(compact: Bool = false) -> Font {
+        .system(size: compact ? 48 : 72, weight: .light).monospacedDigit()
+    }
+}
+
+// MARK: - Environment Keys for Theme & Text Size
+private struct SKThemePaletteKey: EnvironmentKey {
+    static let defaultValue: SKTokens.Palette = SKTokens.palette(for: .studio)
+}
+
+private struct SKTextSizeKey: EnvironmentKey {
+    static let defaultValue: SKTextSize = .standard
+}
+
+public extension EnvironmentValues {
+    var skPalette: SKTokens.Palette {
+        get { self[SKThemePaletteKey.self] }
+        set { self[SKThemePaletteKey.self] = newValue }
+    }
+
+    var skTextSize: SKTextSize {
+        get { self[SKTextSizeKey.self] }
+        set { self[SKTextSizeKey.self] = newValue }
+    }
+}
+
+// MARK: - Shared Card Modifier
+public struct SKCardModifier: ViewModifier {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
+    var padding: CGFloat
+
+    public init(padding: CGFloat = SKTokens.space16) {
+        self.padding = padding
+    }
+
+    public func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .background(palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                    .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            )
+    }
+}
+
+public extension View {
+    func skCard(padding: CGFloat = SKTokens.space16) -> some View {
+        modifier(SKCardModifier(padding: padding))
+    }
+}
+
+// MARK: - Spectral Integrity Label (Opus Spec §4)
+public struct SKIntegrityLabel: View {
+    public let verdict: SpectralVerdict
+    public let sampleRateHz: Double?
+    public let cutoffHz: Double?
+
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public init(verdict: SpectralVerdict, sampleRateHz: Double? = nil, cutoffHz: Double? = nil) {
+        self.verdict = verdict
+        self.sampleRateHz = sampleRateHz
+        self.cutoffHz = cutoffHz
+    }
+
+    public var displayText: String {
+        switch verdict {
+        case .unscanned:
+            return "-"
+        case .verifiedLossless:
+            return "LOSSLESS"
+        case .verifiedHiRes:
+            if let sr = sampleRateHz, sr > 48_000 {
+                let khz = sr / 1000.0
+                let formatted = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))k" : String(format: "%.1fk", khz)
+                return "HI-RES ✓ \(formatted)"
+            }
+            return "HI-RES ✓"
+        case .inconclusive:
+            return "? CHECK"
+        case .upsampled44to48:
+            return "⚠ UPSAMPLED 44.1"
+        case .fakeHiRes:
+            if let cut = cutoffHz, cut > 0 {
+                return String(format: "⚠ UPSAMPLED %.1fk", (cut * 2.0) / 1000.0)
+            }
+            return "⚠ UPSAMPLED 44.1"
+        case .fakeLossless:
+            if let cut = cutoffHz, cut > 0 {
+                return String(format: "✕ LOSSY · %.0f kHz", cut / 1000.0)
+            }
+            return "✕ LOSSY"
+        case .lossy:
+            if let cut = cutoffHz, cut > 0 {
+                return String(format: "LOSSY · %.0f kHz", cut / 1000.0)
+            }
+            return "LOSSY"
+        }
+    }
+
+    public var accessibilitySummary: String {
+        switch verdict {
+        case .unscanned: return "Integrity: not scanned"
+        case .verifiedLossless: return "Integrity: verified lossless"
+        case .verifiedHiRes:
+            if let sr = sampleRateHz, sr > 48_000 {
+                return "Integrity: verified hi-res, \(Int(sr / 1000.0)) kilohertz"
+            }
+            return "Integrity: verified hi-res"
+        case .inconclusive: return "Integrity: inconclusive, inspect spectrogram"
+        case .upsampled44to48: return "Integrity: upsampled from 44.1 kilohertz"
+        case .fakeHiRes: return "Integrity: fake hi-res, upsampled source"
+        case .fakeLossless:
+            if let cut = cutoffHz, cut > 0 {
+                return "Integrity: lossy origin, cutoff at \(Int(cut / 1000.0)) kilohertz"
+            }
+            return "Integrity: lossy origin disguised as lossless"
+        case .lossy: return "Integrity: lossy format"
+        }
+    }
+
+    public var body: some View {
+        let font = SKTokens.monoCaption(textSize, weight: verdict.isSuspect ? .semibold : .regular)
+        switch verdict {
+        case .unscanned:
+            Text(displayText)
+                .font(font)
+                .foregroundStyle(palette.tertiaryInk)
+                .accessibilityLabel(accessibilitySummary)
+        case .verifiedLossless, .lossy:
+            Text(displayText)
+                .font(font)
+                .foregroundStyle(palette.secondaryInk)
+                .accessibilityLabel(accessibilitySummary)
+        case .verifiedHiRes:
+            Text(displayText)
+                .font(font)
+                .foregroundStyle(palette.ink)
+                .accessibilityLabel(accessibilitySummary)
+        case .inconclusive:
+            Text(displayText)
+                .font(font)
+                .foregroundStyle(palette.secondaryInk)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .overlay(
+                    Capsule()
+                        .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                )
+                .accessibilityLabel(accessibilitySummary)
+        case .upsampled44to48, .fakeHiRes:
+            Text(displayText)
+                .font(font)
+                .foregroundStyle(SKTokens.cautionColor)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(SKTokens.cautionColor.opacity(0.10), in: Capsule())
+                .accessibilityLabel(accessibilitySummary)
+        case .fakeLossless:
+            Text(displayText)
+                .font(font)
+                .foregroundStyle(SKTokens.criticalColor)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(SKTokens.criticalColor.opacity(0.10), in: Capsule())
+                .accessibilityLabel(accessibilitySummary)
+        }
+    }
+}

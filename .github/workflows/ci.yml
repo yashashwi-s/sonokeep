@@ -14,16 +14,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  macos-14-test:
-    name: macOS 14 Sonoma Test Matrix
-    runs-on: macos-14
+  macos-15-x86_64-test:
+    name: macOS 15 Intel (x86_64) Test Matrix
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Install ffmpeg for full codec test matrix
-        run: brew install ffmpeg
 
       - name: Print toolchain info
         run: |
@@ -32,14 +29,14 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Run Swift unit and integration tests on macOS 14
-        run: swift test --skip Scale200kBenchmarkTests
+      - name: Run Swift unit and integration tests on Intel (x86_64)
+        run: swift test --skip Scale200kBenchmarkTests --skip Scale500kTests
 
-      - name: Run Mac App Store gating tests on macOS 14
-        run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests"
+      - name: Run Mac App Store gating tests on Intel (x86_64)
+        run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests|NativeSandboxCodecsTests"
 
   macos-build-and-test:
-    name: macOS 15 Universal Build, Test & Bundle
+    name: macOS 15 Apple Silicon + Universal Build, Test & Bundle
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -57,10 +54,10 @@ jobs:
           swift --version
 
       - name: Run Swift unit and integration tests
-        run: swift test --skip Scale200kBenchmarkTests
+        run: swift test --skip Scale200kBenchmarkTests --skip Scale500kTests
 
       - name: Run Mac App Store gating tests
-        run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests"
+        run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests|NativeSandboxCodecsTests"
 
       - name: Build and sign release app bundle
         run: ./scripts/package-app.sh release

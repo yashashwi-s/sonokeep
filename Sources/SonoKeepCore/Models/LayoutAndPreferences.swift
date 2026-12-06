@@ -47,6 +47,7 @@ public struct TableColumnConfig: Codable, Sendable, Hashable, Identifiable {
         TableColumnConfig(id: "year", title: "Year", width: 58, isVisible: true),
         TableColumnConfig(id: "duration", title: "Time", width: 64, isVisible: true),
         TableColumnConfig(id: "format", title: "Format", width: 138, isVisible: true),
+        TableColumnConfig(id: "integrity", title: "Integrity", width: 132, isVisible: false),
         TableColumnConfig(id: "rating", title: "Rating", width: 88, isVisible: true),
         TableColumnConfig(id: "playCount", title: "Plays", width: 56, isVisible: true),
         TableColumnConfig(id: "composer", title: "Composer", width: 140, isVisible: false),
@@ -271,6 +272,107 @@ public enum ID3WriteVersionPreference: String, Codable, Sendable, CaseIterable, 
     case v24
 }
 
+public enum SKThemePreset: String, Codable, Sendable, CaseIterable, Hashable, Identifiable {
+    case studio
+    case braunPaper
+    case braunGraphite
+    case studioMono
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .braunPaper: return "Braun Paper"
+        case .braunGraphite: return "Braun Graphite"
+        case .studio: return "Studio"
+        case .studioMono: return "Studio Mono"
+        }
+    }
+}
+
+public enum SKTextSize: String, Codable, Sendable, CaseIterable, Hashable, Identifiable {
+    case compact
+    case standard
+    case large
+    case extraLarge
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .compact: return "Compact"
+        case .standard: return "Standard"
+        case .large: return "Large"
+        case .extraLarge: return "Extra Large"
+        }
+    }
+
+    public var bodyFontSize: Double {
+        switch self {
+        case .compact: return 11
+        case .standard: return 13
+        case .large: return 15
+        case .extraLarge: return 17
+        }
+    }
+
+    public var tableRowHeight: Double {
+        switch self {
+        case .compact: return 20
+        case .standard: return 24
+        case .large: return 28
+        case .extraLarge: return 34
+        }
+    }
+
+    public var captionFontSize: Double {
+        max(10, bodyFontSize - 2)
+    }
+
+    public var nextLarger: SKTextSize {
+        switch self {
+        case .compact: return .standard
+        case .standard: return .large
+        case .large, .extraLarge: return .extraLarge
+        }
+    }
+
+    public var nextSmaller: SKTextSize {
+        switch self {
+        case .compact, .standard: return .compact
+        case .large: return .standard
+        case .extraLarge: return .large
+        }
+    }
+}
+
+public enum SKLayoutPreset: String, Codable, Sendable, CaseIterable, Hashable, Identifiable {
+    case classic
+    case browser
+    case gallery
+    case focus
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .classic: return "Classic"
+        case .browser: return "Browser"
+        case .gallery: return "Gallery"
+        case .focus: return "Focus"
+        }
+    }
+
+    public var shortcutDigit: Int {
+        switch self {
+        case .classic: return 1
+        case .browser: return 2
+        case .gallery: return 3
+        case .focus: return 4
+        }
+    }
+}
+
 public struct AppPreferences: Codable, Sendable, Hashable {
     public var hasCompletedOnboarding: Bool
     public var tagWritePolicy: TagWritePolicy
@@ -302,6 +404,14 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var hasMigratedBuiltInInspectorDefaults: Bool
     public var id3WriteVersion: ID3WriteVersionPreference
     public var allowExternalURLMutations: Bool
+    public var themePreset: SKThemePreset
+    public var textSize: SKTextSize
+    public var activeLayoutPreset: SKLayoutPreset
+    public var resumeThresholdMinutes: Int
+    public var ripVerificationEnabled: Bool
+    public var inboxWatchFolders: [String]
+    public var organizationRuleTemplate: String
+    public var dismissedOnThisDayDateKey: String?
 
     public init(
         hasCompletedOnboarding: Bool = false,
@@ -333,7 +443,15 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         activeLayoutID: UUID = SavedLayout.builtIns[0].id,
         hasMigratedBuiltInInspectorDefaults: Bool = false,
         id3WriteVersion: ID3WriteVersionPreference = .preserveExisting,
-        allowExternalURLMutations: Bool = false
+        allowExternalURLMutations: Bool = false,
+        themePreset: SKThemePreset = .studio,
+        textSize: SKTextSize = .standard,
+        activeLayoutPreset: SKLayoutPreset = .browser,
+        resumeThresholdMinutes: Int = 15,
+        ripVerificationEnabled: Bool = false,
+        inboxWatchFolders: [String] = [],
+        organizationRuleTemplate: String = "{albumartist}/{year} - {album}/{disc}{track:02} {title}",
+        dismissedOnThisDayDateKey: String? = nil
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.tagWritePolicy = tagWritePolicy
@@ -365,6 +483,14 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.hasMigratedBuiltInInspectorDefaults = hasMigratedBuiltInInspectorDefaults
         self.id3WriteVersion = id3WriteVersion
         self.allowExternalURLMutations = allowExternalURLMutations
+        self.themePreset = themePreset
+        self.textSize = textSize
+        self.activeLayoutPreset = activeLayoutPreset
+        self.resumeThresholdMinutes = resumeThresholdMinutes
+        self.ripVerificationEnabled = ripVerificationEnabled
+        self.inboxWatchFolders = inboxWatchFolders
+        self.organizationRuleTemplate = organizationRuleTemplate
+        self.dismissedOnThisDayDateKey = dismissedOnThisDayDateKey
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -398,6 +524,14 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case hasMigratedBuiltInInspectorDefaults
         case id3WriteVersion
         case allowExternalURLMutations
+        case themePreset
+        case textSize
+        case activeLayoutPreset
+        case resumeThresholdMinutes
+        case ripVerificationEnabled
+        case inboxWatchFolders
+        case organizationRuleTemplate
+        case dismissedOnThisDayDateKey
     }
 
     public init(from decoder: Decoder) throws {
@@ -433,5 +567,13 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.hasMigratedBuiltInInspectorDefaults = try c.decodeIfPresent(Bool.self, forKey: .hasMigratedBuiltInInspectorDefaults) ?? defaults.hasMigratedBuiltInInspectorDefaults
         self.id3WriteVersion = try c.decodeIfPresent(ID3WriteVersionPreference.self, forKey: .id3WriteVersion) ?? defaults.id3WriteVersion
         self.allowExternalURLMutations = try c.decodeIfPresent(Bool.self, forKey: .allowExternalURLMutations) ?? defaults.allowExternalURLMutations
+        self.themePreset = try c.decodeIfPresent(SKThemePreset.self, forKey: .themePreset) ?? defaults.themePreset
+        self.textSize = try c.decodeIfPresent(SKTextSize.self, forKey: .textSize) ?? defaults.textSize
+        self.activeLayoutPreset = try c.decodeIfPresent(SKLayoutPreset.self, forKey: .activeLayoutPreset) ?? defaults.activeLayoutPreset
+        self.resumeThresholdMinutes = try c.decodeIfPresent(Int.self, forKey: .resumeThresholdMinutes) ?? defaults.resumeThresholdMinutes
+        self.ripVerificationEnabled = try c.decodeIfPresent(Bool.self, forKey: .ripVerificationEnabled) ?? defaults.ripVerificationEnabled
+        self.inboxWatchFolders = try c.decodeIfPresent([String].self, forKey: .inboxWatchFolders) ?? defaults.inboxWatchFolders
+        self.organizationRuleTemplate = try c.decodeIfPresent(String.self, forKey: .organizationRuleTemplate) ?? defaults.organizationRuleTemplate
+        self.dismissedOnThisDayDateKey = try c.decodeIfPresent(String.self, forKey: .dismissedOnThisDayDateKey)
     }
 }
