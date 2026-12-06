@@ -552,7 +552,16 @@ final class RealWorldTortureTests: XCTestCase {
         for expected in plantedPairIDs {
             XCTAssertTrue(foundSets.contains(expected), "Missing planted duplicate pair \(expected)")
         }
-        XCTAssertLessThan(elapsedMs, 50.0, "LSH acoustic duplicate search over 2,000 tracks took \(String(format: "%.1f", elapsedMs)) ms (must be < 50 ms)")
+        #if DEBUG
+        let maxElapsedMs = 250.0
+        #else
+        let maxElapsedMs = 50.0
+        #endif
+        XCTAssertLessThan(
+            elapsedMs,
+            maxElapsedMs,
+            "LSH acoustic duplicate search over 2,000 tracks took \(String(format: "%.1f", elapsedMs)) ms (must be < \(Int(maxElapsedMs)) ms)"
+        )
     }
 
     // MARK: - 8. iTunes Importer (24-Bit ALAC + Nested SLst) & Network Share Polling
