@@ -48,7 +48,7 @@ jobs:
           shasum -a 256 dist/SonoKeep-macOS-arm64.zip > dist/SonoKeep-macOS-arm64.zip.sha256
 
       - name: Upload app artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SonoKeep-macOS-arm64
           path: |
