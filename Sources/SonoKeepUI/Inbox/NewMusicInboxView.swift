@@ -482,11 +482,11 @@ public struct RuleBasedOrganizationEditorView: View {
                         } else if !item.sanitizedCharacters.isEmpty {
                             Text("SANITIZED")
                                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
-                                .foregroundStyle(SKTokens.cautionColor)
+                                .foregroundStyle(palette.cautionTextColor)
                         } else if item.exceedsMaxPathLength {
                             Text(">255 CHARS")
                                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
-                                .foregroundStyle(SKTokens.cautionColor)
+                                .foregroundStyle(palette.cautionTextColor)
                         }
                     }
                 }
@@ -512,10 +512,10 @@ public struct RuleBasedOrganizationEditorView: View {
                 VStack(alignment: .leading, spacing: SKTokens.space4) {
                     HStack(spacing: SKTokens.space8) {
                         Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(SKTokens.cautionColor)
+                            .foregroundStyle(palette.cautionTextColor)
                         Text("\(evaluation.sanitizationWarnings.count) \(evaluation.sanitizationWarnings.count == 1 ? "path contains" : "paths contain") characters that will be sanitized.")
                             .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(SKTokens.cautionColor)
+                            .foregroundStyle(palette.cautionTextColor)
                     }
                     ForEach(evaluation.sanitizationWarnings.prefix(3), id: \.self) { warning in
                         Text(warning)
@@ -530,10 +530,10 @@ public struct RuleBasedOrganizationEditorView: View {
                 VStack(alignment: .leading, spacing: SKTokens.space4) {
                     HStack(spacing: SKTokens.space8) {
                         Image(systemName: "ruler")
-                            .foregroundStyle(SKTokens.cautionColor)
+                            .foregroundStyle(palette.cautionTextColor)
                         Text("\(evaluation.longPathWarnings.count) \(evaluation.longPathWarnings.count == 1 ? "path exceeds" : "paths exceed") 255 characters.")
                             .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(SKTokens.cautionColor)
+                            .foregroundStyle(palette.cautionTextColor)
                     }
                     ForEach(evaluation.longPathWarnings.prefix(3), id: \.self) { warning in
                         Text(warning)
@@ -1334,33 +1334,35 @@ public struct NewMusicInboxView: View {
         return HStack(spacing: SKTokens.space8) {
             Text(missingTags ? "Tags !" : "Tags ✓")
                 .font(SKTokens.monoCaption(textSize))
-                .foregroundStyle(missingTags ? SKTokens.cautionColor : palette.ink)
+                .foregroundStyle(missingTags ? palette.cautionTextColor : palette.ink)
                 .accessibilityLabel(missingTags ? "Tags incomplete" : "Tags complete")
 
             if missingArt {
                 Text("Art missing")
                     .font(SKTokens.monoCaption(textSize))
-                    .foregroundStyle(SKTokens.cautionColor)
+                    .foregroundStyle(palette.cautionTextColor)
             } else if maxArtDim > 0 {
                 Text("Art ✓ \(maxArtDim)px")
                     .font(SKTokens.monoCaption(textSize).monospacedDigit())
-                    .foregroundStyle(lowResArt ? SKTokens.cautionColor : palette.ink)
+                    .foregroundStyle(lowResArt ? palette.cautionTextColor : palette.ink)
             } else {
                 Text("Art ✓")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.ink)
             }
 
-            SKIntegrityLabel(
-                verdict: verdict,
-                sampleRateHz: group.tracks.first.map { Double($0.track.sampleRate) },
-                cutoffHz: cutoffHz
-            )
+            if verdict != .unscanned {
+                SKIntegrityLabel(
+                    verdict: verdict,
+                    sampleRateHz: group.tracks.first.map { Double($0.track.sampleRate) },
+                    cutoffHz: cutoffHz
+                )
+            }
 
             if let dr {
                 Text("DR \(dr)")
                     .font(SKTokens.monoCaption(textSize).monospacedDigit())
-                    .foregroundStyle(dr <= 6 ? SKTokens.cautionColor : palette.secondaryInk)
+                    .foregroundStyle(dr <= 6 ? palette.cautionTextColor : palette.secondaryInk)
             }
         }
     }
@@ -1483,11 +1485,11 @@ public struct NewMusicInboxView: View {
 
     private var bottomActionBar: some View {
         let count = selectedGroups.count
-        let buttonTitle: String = {
+        let buttonLabelText: String = {
             if count == 0 { return "Select an album to file" }
             return count == 1
-                ? "File 1 Album into Library ⌘↩"
-                : "File \(count) Albums into Library ⌘↩"
+                ? "File 1 Album into Library"
+                : "File \(count) Albums into Library"
         }()
 
         return HStack(spacing: SKTokens.space12) {
@@ -1513,7 +1515,7 @@ public struct NewMusicInboxView: View {
             if !canModifyFiles {
                 Text("Library Only mode active")
                     .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(SKTokens.cautionColor)
+                    .foregroundStyle(palette.cautionTextColor)
                     .help("Switch from Library Only in Settings to move files into your library.")
             }
 
@@ -1531,7 +1533,14 @@ public struct NewMusicInboxView: View {
                 if isFiling {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text(buttonTitle)
+                    HStack(spacing: 6) {
+                        Text(buttonLabelText)
+                        if count > 0 {
+                            Text("⌘↩")
+                                .font(SKTokens.monoCaption(textSize))
+                                .opacity(0.85)
+                        }
+                    }
                 }
             }
             .buttonStyle(.borderedProminent)

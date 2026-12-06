@@ -189,3 +189,39 @@ Artifact: [benchmark_200k_intel_and_arm64.log](file:///Users/yashashwisinghania/
 | Steady physical footprint (`allTracks` resident = 200k) | **`304.33 MiB`** (`304 MiB`) | **`359.00 MiB`** (`359 MiB`) |
 | Steady RSS (`mach_task_basic_info.resident_size`) | **`693.42 MiB`** (`693 MiB`) | **`212.45 MiB`** (`212 MiB`) |
 | Peak RSS (`ru_maxrss` during load burst) | **`852.22 MiB`** (`852 MiB`) | **`513.74 MiB`** (`514 MiB`) |
+
+---
+
+## 8. Version `2.0` Verification Evidence (13 Sandbox-Native Codecs & 500,000-Track Scale)
+
+Version `2.0` introduces zero-dependency in-process decoders for all 13 audio formats inside the Mac App Store sandbox (`CSonoKeepCodecs` C11 decoders + native Swift Opus) and the SQLite-backed `VirtualizedTrackStore` (`Schema v4`) for instant large-library performance.
+
+### 8.1 Real 500,000-Track Virtualized Scale Benchmark (`Scale500kTests`)
+
+Command: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test -c release --filter Scale500kTests`
+Hardware: Apple M2 (8 GB RAM), macOS 27.2.1 (`26B131`), Release build.
+
+| Metric (500,000 Tracks, SQLite WAL + FTS5 + `VirtualizedTrackStore`) | Measured Result (Apple Silicon) |
+| :--- | :--- |
+| Cold library open (`VirtualizedTrackStore.open` + first viewport) | **`20.06 ms`** (`20.1 ms`) |
+| Broad search latency (median / p50) | **`0.55 ms`** |
+| Broad search latency (p95) | **`2.28 ms`** |
+| Steady catalog store physical footprint (`phys_footprint`, headless `VirtualizedTrackStore`) | **`18.78 MiB`** (`18.8 MiB`) |
+
+### 8.1b Signed Universal Mac App Store Bundle Size (`./scripts/package-mas.sh`, v2.0)
+
+- **Architectures:** `x86_64 arm64` (`LC_BUILD_VERSION minos 14.0` on both slices)
+- **Code signature & installer verification:** `codesign --verify --deep --strict` PASS; `pkgutil --check-signature dist/SonoKeep-MAS.pkg` PASS (`Supported OS versions: [Min: 14.0, Before: None]`)
+- **Exact v2.0 Sizes (with all 13 in-process codecs, `Assets.car`, and `AppIcon.icns`):** `dist/SonoKeep.app` = `42,444 KiB` (`41.4 MiB` / **`41 MB` installed**); `dist/SonoKeep-MAS.pkg` = `17,827,107` bytes (**`17 MB` download**).
+
+### 8.2 13 Sandbox-Native Audio Formats (`NativeSandboxCodecsTests`)
+
+All 13 formats decode 100% in-process inside `SONOKEEP_MAC_APP_STORE=1` with zero `Process()` calls and zero external binaries (no FFmpeg, no `fpcalc`, no Discord IPC):
+`FLAC`, `ALAC`, `MP3`, `AAC`, `WAV`, `AIFF`, `DSF`, `DFF`, `Ogg Vorbis`, `Opus`, `WavPack`, `APE`, `WMA`.
+
+### 8.3 Portable & Folder Sync (`PortableFolderSyncEngineTests`)
+
+Verified end-to-end under both default and `SONOKEEP_MAC_APP_STORE=1` sandbox builds across all 5 device presets (Portable Player / DAP, SD Card, USB Drive, Car Drive, Rockbox iPod):
+- Sandbox-native `ExtAudioFile` transcoding (AAC 256/320 kbps, 16-bit/44.1 kHz ALAC) with zero FFmpeg
+- FAT32-safe filename sanitization, relative `.m3u8` playlist export, optional `cover.jpg` export
+- Manifest-tracked (`.sonokeep-sync-manifest.json`) incremental sync and safe orphan pruning that preserves unrelated drive files.

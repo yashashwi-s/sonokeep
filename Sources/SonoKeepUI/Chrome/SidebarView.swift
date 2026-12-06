@@ -132,10 +132,22 @@ public struct SidebarView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [palette.background.opacity(0), palette.background],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 12)
+                .allowsHitTesting(false)
                 Divider()
                 sidebarBottomActionBar
             }
-            .background(palette.background)
+            .background(
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 12)
+                    palette.background
+                }
+            )
         }
         .sheet(item: $renamingPlaylist) { playlist in
             RenameItemSheet(

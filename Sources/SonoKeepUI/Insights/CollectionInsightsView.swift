@@ -799,7 +799,7 @@ public struct CollectionInsightsView: View {
                     if bucket.trackCount > 0 {
                         Text(bucket.kind.isCaution ? "⚠ \(bucket.trackCount)" : "\(bucket.trackCount)")
                             .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(bucket.kind.isCaution ? SKTokens.cautionColor : palette.secondaryInk)
+                            .foregroundStyle(bucket.kind.isCaution ? palette.cautionTextColor : palette.secondaryInk)
                             .monospacedDigit()
                     }
                 }

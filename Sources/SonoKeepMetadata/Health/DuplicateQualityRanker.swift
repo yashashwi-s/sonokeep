@@ -284,7 +284,12 @@ public enum DuplicateQualityRanker {
             }
         case .upsampled44to48:
             integrityScore = 16.0
-            warnings.append("Upsampled from 44.1 kHz to 48 kHz (spectral cliff at 22.05 kHz)")
+            if let cut = track.effectiveCutoffHz, cut > 0 {
+                let cutStr = String(format: "%.1f kHz", cut / 1000.0)
+                warnings.append("Upsampled from 44.1 kHz to 48 kHz (spectral cliff at \(cutStr), below 22.05 kHz CD ceiling)")
+            } else {
+                warnings.append("Upsampled from 44.1 kHz to 48 kHz (spectral cliff below 22.05 kHz CD ceiling)")
+            }
         case .fakeHiRes:
             integrityScore = 14.0
             warnings.append("Fake hi-res: no genuine ultrasonic content above 22.5 kHz")
@@ -471,7 +476,15 @@ public enum DuplicateQualityRanker {
         keep: EvaluatedCopy,
         others: [EvaluatedCopy]
     ) -> String {
-        let keepParts = keep.reasons.prefix(2)
+        let maxOtherDR = others.compactMap { $0.track.dynamicRangeDR }.max() ?? 0
+        let keepDR = keep.track.dynamicRangeDR ?? 0
+        let filteredKeepReasons = keep.reasons.filter { reason in
+            if reason.hasPrefix("Dynamic master") && maxOtherDR > keepDR {
+                return false
+            }
+            return true
+        }
+        let keepParts = filteredKeepReasons.prefix(2)
         var summary = keepParts.isEmpty
             ? "Keep: \(keep.track.formatBadge)."
             : "Keep: \(keepParts.joined(separator: ", "))."

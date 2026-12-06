@@ -161,6 +161,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         #if !MAC_APP_STORE
         ExternalFFmpegBookmarkStore.shared.stopAccessing()
         #endif
+        appState?.flushPendingPlayDurationSynchronously()
         appState?.database.closeSynchronously()
     }
 

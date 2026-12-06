@@ -341,4 +341,151 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         XCTAssertFalse(PortableFolderSyncEngine.sanitizePathComponent("Track\u{0001}\nName", fat32Safe: true).contains("\n"))
         XCTAssertFalse(PortableFolderSyncEngine.sanitizePathComponent("Track\u{0001}\nName", fat32Safe: true).contains("\u{0001}"))
     }
+
+    func testP0_PlaylistExportNeverOverwritesOrPrunesUserPlaylist() async throws {
+        let srcDir = try makeTempDir("p0pl_src")
+        let dstDir = try makeTempDir("p0pl_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+
+        let wav = srcDir.appendingPathComponent("dawn.wav")
+        try writeSineWAV(to: wav)
+        let size = (try FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let track = Track(id: UUID(), filePath: wav.path, fileSize: size, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.5, isLossless: true, title: "Dawn", artists: ["Miles"], album: "Sessions", albumArtists: ["Miles"], trackNumber: 1)
+
+        // Pre-existing user playlist on the drive MUST NEVER be overwritten or pruned
+        let userPLDir = dstDir.appendingPathComponent("Playlists", isDirectory: true)
+        try FileManager.default.createDirectory(at: userPLDir, withIntermediateDirectories: true)
+        let userPLURL = userPLDir.appendingPathComponent("Favorites.m3u8")
+        let userSentinel = "#EXTM3U\n../MyOwnMusic/custom.flac\n"
+        try Data(userSentinel.utf8).write(to: userPLURL)
+
+        var profile = PortableSyncProfile.defaultProfile(for: .rockboxIPod, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        let engine = PortableFolderSyncEngine()
+        let plSpec = [PortablePlaylistExportSpec(name: "Favorites", trackIDs: [track.id])]
+
+        // Sync 1: disambiguates to Favorites (2).m3u8 and preserves user's Favorites.m3u8
+        let plan1 = engine.planSync(profile: profile, tracks: [track], playlists: plSpec, destinationURL: dstDir)
+        let rep1 = try await engine.executeSync(plan: plan1, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(try String(contentsOf: userPLURL, encoding: .utf8), userSentinel, "User's Favorites.m3u8 must remain untouched.")
+        let disambigURL = userPLDir.appendingPathComponent("Favorites (2).m3u8")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: disambigURL.path))
+        XCTAssertFalse(rep1.warnings.isEmpty)
+
+        // Sync 2 with same playlist: reuses Favorites (2).m3u8 instead of creating (3)
+        let plan2 = engine.planSync(profile: profile, tracks: [track], playlists: plSpec, destinationURL: dstDir)
+        _ = try await engine.executeSync(plan: plan2, profile: profile, destinationURL: dstDir)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: userPLDir.appendingPathComponent("Favorites (3).m3u8").path))
+
+        // Sync 3 unselecting Favorites: removes ONLY SonoKeep's Favorites (2).m3u8, user's Favorites.m3u8 stays intact
+        let plan3 = engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: dstDir)
+        _ = try await engine.executeSync(plan: plan3, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(try String(contentsOf: userPLURL, encoding: .utf8), userSentinel, "User's Favorites.m3u8 must NEVER be pruned.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disambigURL.path))
+    }
+
+    func testP1_2_CancelPropagatesToDetachedSyncWorkerAndPersistsManifest() async throws {
+        let srcDir = try makeTempDir("cancel_src")
+        let dstDir = try makeTempDir("cancel_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+
+        let wav = srcDir.appendingPathComponent("track.wav")
+        try writeSineWAV(to: wav)
+        let size = (try FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? NSNumber)?.int64Value ?? 0
+        var tracks: [Track] = []
+        for idx in 1...12 {
+            tracks.append(Track(id: UUID(), filePath: wav.path, fileSize: size, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.5, isLossless: true, title: "Song \(idx)", artists: ["Artist"], album: "CancelTest", albumArtists: ["Artist"], trackNumber: idx))
+        }
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        let engine = PortableFolderSyncEngine()
+        let plan = engine.planSync(profile: profile, tracks: tracks, playlists: [], destinationURL: dstDir)
+
+        let task = Task {
+            try await engine.executeSync(plan: plan, profile: profile, destinationURL: dstDir)
+        }
+        task.cancel()
+        let report = try await task.value
+        XCTAssertTrue(report.warnings.contains(where: { $0.localizedCaseInsensitiveContains("cancelled") }), "Cancelled sync should propagate cancellation into detached worker.")
+        XCTAssertNotNil(engine.readManifest(at: dstDir), "Manifest must still be persisted in defer after cancellation.")
+    }
+
+    func testP1_3_FailedTranscodeDoesNotWriteCorruptM4AOrListInPlaylist() async throws {
+        let srcDir = try makeTempDir("failtx_src")
+        let dstDir = try makeTempDir("failtx_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+
+        // Write corrupt non-audio bytes claiming to be a FLAC file so native transcode fails
+        let corruptURL = srcDir.appendingPathComponent("corrupt.flac")
+        try Data("NOT_A_REAL_FLAC_STREAM_CORRUPT_DATA".utf8).write(to: corruptURL)
+        let badTrack = Track(id: UUID(), filePath: corruptURL.path, fileSize: 35, format: .flac, sampleRate: 44_100, bitDepth: 16, durationSeconds: 2.0, isLossless: true, title: "Corrupt", artists: ["Tester"], album: "BadAlbum", albumArtists: ["Tester"], trackNumber: 1)
+
+        let profile = PortableSyncProfile.defaultProfile(for: .carDrive, destinationURL: dstDir)
+        let engine = PortableFolderSyncEngine()
+        let plSpec = [PortablePlaylistExportSpec(name: "Drive", trackIDs: [badTrack.id])]
+        let plan = engine.planSync(profile: profile, tracks: [badTrack], playlists: plSpec, destinationURL: dstDir)
+        let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: dstDir)
+
+        XCTAssertEqual(report.transcodedCount, 0)
+        XCTAssertEqual(report.copiedCount, 0)
+        XCTAssertFalse(report.warnings.isEmpty)
+        let expectedM4A = dstDir.appendingPathComponent(plan.trackRelativePathsByID[badTrack.id]!)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: expectedM4A.path), "Failed transcode must NOT write raw corrupt bytes to a .m4a path.")
+        let manifest = engine.readManifest(at: dstDir)
+        XCTAssertNil(manifest?.entries[badTrack.id.uuidString], "Failed track must NOT be recorded in manifest.")
+        let plText = try String(contentsOf: dstDir.appendingPathComponent("Drive.m3u8"), encoding: .utf8)
+        XCTAssertFalse(plText.contains("Corrupt"), "Exported playlist must NOT reference a track that failed to sync.")
+    }
+
+    func testP2_DisambiguatedPathSkippedOnNextSyncAndOrphanPrunesCoverAndEmptyDir() async throws {
+        let srcDir = try makeTempDir("p2_src")
+        let dstDir = try makeTempDir("p2_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+
+        let wav = srcDir.appendingPathComponent("solo.wav")
+        try writeSineWAV(to: wav)
+        let size = (try FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let track = Track(id: UUID(), filePath: wav.path, fileSize: size, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.5, isLossless: true, title: "Solo", artists: ["Art"], album: "Alb", albumArtists: ["Art"], trackNumber: 1)
+
+        // Pre-existing user file forces disambiguation to "01 Solo (2).wav"
+        let albumDir = dstDir.appendingPathComponent("Music/Art/Alb", isDirectory: true)
+        try FileManager.default.createDirectory(at: albumDir, withIntermediateDirectories: true)
+        let foreignFile = albumDir.appendingPathComponent("01 Solo.wav")
+        try Data("FOREIGN".utf8).write(to: foreignFile)
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        profile.pruneRemovedSonoKeepFiles = true
+        let engine = PortableFolderSyncEngine()
+
+        let plan1 = engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: dstDir)
+        _ = try await engine.executeSync(plan: plan1, profile: profile, destinationURL: dstDir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: albumDir.appendingPathComponent("01 Solo (2).wav").path))
+
+        // Next sync MUST skip the disambiguated file rather than rewriting it
+        let plan2 = engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: dstDir)
+        XCTAssertEqual(plan2.skipCount, 1)
+        XCTAssertEqual(plan2.copyCount, 0)
+
+        // Now test cover.jpg + empty folder pruning on a clean folder with no foreign files
+        try FileManager.default.removeItem(at: foreignFile)
+        try Data("fakejpg".utf8).write(to: albumDir.appendingPathComponent("cover.jpg"))
+        let plan3 = engine.planSync(profile: profile, tracks: [], playlists: [], destinationURL: dstDir)
+        let rep3 = try await engine.executeSync(plan: plan3, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(rep3.removedCount, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: albumDir.path), "Orphan cover.jpg and empty album folder should be pruned.")
+    }
 }

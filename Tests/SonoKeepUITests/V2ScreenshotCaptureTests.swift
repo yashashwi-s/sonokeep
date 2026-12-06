@@ -28,8 +28,8 @@ final class V2ScreenshotCaptureTests: XCTestCase {
         let outputDir = URL(fileURLWithPath: outputDirPath, isDirectory: true)
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
 
-        let tempDataDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("sonokeep_v2_shot_data_\(UUID().uuidString)", isDirectory: true)
+        let tempDataDir = URL(fileURLWithPath: "/tmp/SonoKeepDemo", isDirectory: true)
+        try? FileManager.default.removeItem(at: tempDataDir)
         try FileManager.default.createDirectory(at: tempDataDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDataDir) }
 
@@ -70,30 +70,30 @@ final class V2ScreenshotCaptureTests: XCTestCase {
             )
         ]
 
-        // H-8: Seed a realistic duplicate cluster of TWO COPIES OF THE SAME TRACK
-        // Copy 1: genuine 16/44.1 WAV (verified lossless) vs Copy 2: upsampled 24/48 WAV (higher DR + more plays, still ranked BELOW genuine!)
+        // H-8: Seed a realistic duplicate cluster of TWO COPIES OF THE SAME TRACK (consistent with 01's WAV 24/96 Midnight Blue)
+        // Copy 1: genuine 24/96 WAV (verified hi-res) vs Copy 2: upsampled 24/48 WAV (cliff at 21.6 kHz, ranked BELOW genuine!)
         if let baseTrack = appState.allTracks.first(where: { $0.displayTitle == "Midnight Blue" }) ?? appState.allTracks.first {
             var genuineCopy = baseTrack
             genuineCopy.id = UUID()
-            genuineCopy.sampleRate = 44_100
-            genuineCopy.bitDepth = 16
-            genuineCopy.dynamicRangeDR = 11
-            genuineCopy.playCount = 12
-            genuineCopy.rating = 80
-            genuineCopy.spectralVerdict = SpectralVerdict.verifiedLossless.rawValue
-            genuineCopy.effectiveCutoffHz = 22_000
-            genuineCopy.filePath = tempDataDir.appendingPathComponent("CD_Master/01 Midnight Blue.wav").path
+            genuineCopy.sampleRate = 96_000
+            genuineCopy.bitDepth = 24
+            genuineCopy.dynamicRangeDR = 13
+            genuineCopy.playCount = 18
+            genuineCopy.rating = 100
+            genuineCopy.spectralVerdict = SpectralVerdict.verifiedHiRes.rawValue
+            genuineCopy.effectiveCutoffHz = 41_200
+            genuineCopy.filePath = tempDataDir.appendingPathComponent("Library/Indigo Sessions/01 Midnight Blue.wav").path
 
             var upsampledCopy = baseTrack
             upsampledCopy.id = UUID()
             upsampledCopy.sampleRate = 48_000
             upsampledCopy.bitDepth = 24
-            upsampledCopy.dynamicRangeDR = 14
-            upsampledCopy.playCount = 37
-            upsampledCopy.rating = 100
+            upsampledCopy.dynamicRangeDR = 11
+            upsampledCopy.playCount = 12
+            upsampledCopy.rating = 80
             upsampledCopy.spectralVerdict = SpectralVerdict.upsampled44to48.rawValue
-            upsampledCopy.effectiveCutoffHz = 22_050
-            upsampledCopy.filePath = tempDataDir.appendingPathComponent("HiRes_Upsample/01 Midnight Blue (24-48).wav").path
+            upsampledCopy.effectiveCutoffHz = 21_610
+            upsampledCopy.filePath = tempDataDir.appendingPathComponent("Downloads/01 Midnight Blue (24-48).wav").path
 
             appState.tracksByID[genuineCopy.id] = genuineCopy
             appState.tracksByID[upsampledCopy.id] = upsampledCopy
@@ -104,7 +104,7 @@ final class V2ScreenshotCaptureTests: XCTestCase {
                     confidence: 0.99,
                     trackIDs: [genuineCopy.id, upsampledCopy.id],
                     recommendedKeepTrackID: genuineCopy.id,
-                    qualityScores: [genuineCopy.id: 92.0, upsampledCopy.id: 58.0],
+                    qualityScores: [genuineCopy.id: 95.0, upsampledCopy.id: 56.0],
                     reason: "Same artist, album, and track title"
                 )
             ]

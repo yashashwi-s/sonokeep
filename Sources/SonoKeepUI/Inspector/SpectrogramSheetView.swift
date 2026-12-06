@@ -618,7 +618,8 @@ public struct SpectrogramSheetView: View {
                     .padding(.vertical, 1)
                     .background(pillBg, in: RoundedRectangle(cornerRadius: 2, style: .continuous))
                     .fixedSize()
-                    .position(x: plotRect.minX + 104, y: adjustedLabelY)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .offset(x: plotRect.minX + 8, y: max(plotRect.minY + 2, adjustedLabelY - 8))
             }
         }
     }

@@ -2455,7 +2455,7 @@ private struct InspectorDetailsAndQualityTab: View {
                         if verdict == .unscanned {
                             Text("Not scanned")
                                 .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.tertiaryInk)
+                                .foregroundStyle(palette.ink)
                         } else {
                             SKIntegrityLabel(
                                 verdict: verdict,

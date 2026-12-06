@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SonoKeep Changelog: Release Notes &amp; Version History</title>
-  <meta name="description" content="Official SonoKeep release notes. Version 1.0.0 brings macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel), 8 native formats, bit-perfect CoreAudio HAL + Hog Mode + DoP v1.1, 200k-track SQLite WAL + FTS5, and Safe Tag Writing rollback.">
+  <meta name="description" content="Official SonoKeep release notes. Version 2.0.0 brings 13 built-in sandbox-native formats, 500,000-track virtualized scale, New Music Inbox, fake-lossless Spectrogram, Year in Review, Sonic Radio, and Portable Sync.">
   <meta name="apple-itunes-app" content="app-id=6843581481">
   <link rel="canonical" href="https://sonokeep.com/changelog">
   <meta name="robots" content="index, follow">
@@ -16,14 +16,14 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/changelog">
   <meta property="og:title" content="SonoKeep Changelog: Release Notes &amp; Version History">
-  <meta property="og:description" content="Version 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel).">
+  <meta property="og:description" content="Version 2.0.0 and 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel).">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="SonoKeep for Mac app icon and overview">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="SonoKeep Changelog: Release Notes &amp; Version History">
-  <meta name="twitter:description" content="SonoKeep 1.0.0 release notes: macOS 14 Sonoma+ Universal, 8 native formats, bit-perfect CoreAudio HAL, DoP v1.1 DSD64/128, Safe Tag Writing rollback, and Command Palette.">
+  <meta name="twitter:description" content="SonoKeep 2.0.0 release notes: 13 built-in formats, 500,000-track scale, New Music Inbox, Spectrogram integrity, Year in Review, Sonic Radio, and Portable Sync.">
   <meta name="twitter:image" content="https://sonokeep.com/assets/og-card.png">
   <meta name="twitter:image:alt" content="SonoKeep for Mac app icon and overview">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -61,7 +61,7 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "softwareVersion": "1.0.0",
+        "softwareVersion": "2.0.0",
         "operatingSystem": "macOS 14.0 or later",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
@@ -153,7 +153,38 @@
       </div>
     </section>
 
-    <section class="section" id="v1-0-0" aria-labelledby="v1-h2">
+    <section class="section" id="v2-0-0" aria-labelledby="v2-h2">
+      <div class="wrap">
+        <article class="prose">
+          <h2 id="v2-h2">Version 2.0.0 (December 2026)</h2>
+          <p>Major update bringing 13 built-in sandbox-native formats, instant 500,000-track scale, New Music Inbox, fake-lossless Spectrogram verification, private Year in Review, on-device Sonic Radio, and Portable and Folder Sync.</p>
+
+          <h3>13 Built-In Sandbox-Native Formats &amp; 500,000-Track Scale</h3>
+          <ul>
+            <li><strong>13 built-in formats inside the Mac App Store sandbox:</strong> Added zero-dependency in-process decoders for Ogg Vorbis, Opus, WavPack, APE (Monkey's Audio), and WMA alongside FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF, with zero FFmpeg or external binaries.</li>
+            <li><strong>Instant 500,000-track virtualized catalog:</strong> Schema v4 and <code>VirtualizedTrackStore</code> open a 500,000-track SQLite WAL + FTS5 catalog in <code>20.1 ms</code>, run broad search in <code>0.55 ms</code> median (<code>2.28 ms</code> p95), and hold the headless catalog store at <code>18.8 MiB</code> steady physical memory (Apple Silicon Release).</li>
+          </ul>
+
+          <h3>Inbox, Spectral Integrity &amp; Duplicates</h3>
+          <ul>
+            <li><strong>New Music Inbox:</strong> Watch download folders, stage pure-Swift Bandcamp and Qobuz <code>.zip</code> archives, preview live folder organization rules (<code>{albumartist}/{year} - {album}/{disc}{track:02} {title}</code>), and file albums in one atomic move with full undo.</li>
+            <li><strong>Fake-lossless Spectrogram (<kbd>⌘Y</kbd>) &amp; Quality-Aware Duplicate Matrix:</strong> In-process FFT spectrogram (Grayscale Ink and Magma, Linear/Log, 2048/4096/8192) flags 44.1 to 48 kHz upsamples and lossy transcodes. Duplicate ranking ensures verified genuine lossless always beats upsampled hi-res.</li>
+            <li><strong>Opt-in AccurateRip &amp; offline EAC/XLD <code>.log</code> parsing:</strong> Verify existing lossless rips inside Library Health without adding CD ripping clutter.</li>
+          </ul>
+
+          <h3>Insights, Sonic Radio, Migration &amp; Portable Sync</h3>
+          <ul>
+            <li><strong>Local Year in Review &amp; Collection Insights:</strong> 100% on-device annual listening report with PNG card export, plus interactive format, resolution, Dynamic Range, spectral integrity, and storage charts.</li>
+            <li><strong>On-device Sonic Radio:</strong> Local 24-dim acoustic vectors engage at 10,000+ analyzed tracks, with honest Metadata Radio fallback for smaller libraries.</li>
+            <li><strong>Migration from 4 players:</strong> Direct import from MusicBee, foobar2000 (<code>.fpl</code> and <code>foo_playcount</code>), Swinsian 3, and incremental Apple Music re-import that never overwrites custom artwork.</li>
+            <li><strong>Portable and Folder Sync:</strong> Sync to portable players (DAPs), SD cards, USB drives, car drives, and Rockbox iPods with per-device sandbox-native AAC/ALAC transcoding, FAT32-safe filenames, relative <code>.m3u8</code> playlists, and manifest-tracked incremental updates. iPhone and Android companion sync are coming soon.</li>
+            <li><strong>Themes, layouts &amp; craft:</strong> Braun Paper, Braun Graphite, Studio, and Studio Mono themes, 4 layouts, text size scaling (<kbd>⌘=</kbd>/<kbd>⌘-</kbd>), Column Browser live type-to-filter, Digital Booklets (<kbd>⌥⌘B</kbd>), Resume Playback, Album Types, and On This Day shelf.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="section section-surface" id="v1-0-0" aria-labelledby="v1-h2">
       <div class="wrap">
         <article class="prose">
           <h2 id="v1-h2">Version 1.0.0 (December 2026)</h2>

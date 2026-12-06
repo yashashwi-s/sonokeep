@@ -2240,6 +2240,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private func startPlaybackOfCurrentQueueTrack(ignoreSavedResume: Bool = false) async {
         if let previousTrack = currentTrack,
            playbackStatus == .playing || playbackStatus == .paused {
+            await flushCurrentPlayDurationIfRecorded(for: previousTrack)
             let prevElapsed = currentTimeSeconds
             let prevDuration = max(durationSeconds, previousTrack.effectiveDurationSeconds)
             await persistResumePositionIfNeeded(for: previousTrack, elapsedSeconds: prevElapsed, durationSeconds: prevDuration)
@@ -2558,6 +2559,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             _ = await self.scrobbleManager.handleTrackPlayback(track: track, listenedSeconds: listened)
             self.scrobbleQueue = (try? await self.database.fetchScrobbleQueue()) ?? self.scrobbleQueue
         }
+    }
+
+    /// P1 #1: Best-effort synchronous flush called from `applicationWillTerminate` before closing SQLite.
+    public func flushPendingPlayDurationSynchronously() {
+        guard let track = currentTrack,
+              hasRecordedCurrentPlayEvent,
+              let recordedAt = currentPlayEventRecordedAt,
+              accumulatedListenSeconds > 0 else { return }
+        let db = database
+        let trackID = track.id
+        let finalDuration = accumulatedListenSeconds
+        let sem = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            try? await db.updateLatestPlayDuration(
+                trackID: trackID,
+                playedAt: recordedAt,
+                durationPlayed: finalDuration
+            )
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + .milliseconds(350))
     }
 
     private func flushCurrentPlayDurationIfRecorded(for track: Track) async {

@@ -552,7 +552,7 @@ public struct DuplicateQualityMatrixView: View {
 
                 Divider()
 
-                ScrollView(.horizontal, showsIndicators: cluster.copies.count > 4) {
+                if cluster.copies.count <= 3 {
                     HStack(alignment: .top, spacing: 0) {
                         ForEach(Array(cluster.copies.enumerated()), id: \.element.id) { copyIdx, cell in
                             let isKeep = cell.track.id == keepID
@@ -575,10 +575,43 @@ public struct DuplicateQualityMatrixView: View {
                                     focusedCopyIndex = copyIdx
                                 }
                             )
-                            .frame(width: copyColumnWidth)
+                            .frame(minWidth: copyColumnWidth, maxWidth: .infinity)
 
                             if copyIdx < cluster.copies.count - 1 {
                                 Divider()
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        HStack(alignment: .top, spacing: 0) {
+                            ForEach(Array(cluster.copies.enumerated()), id: \.element.id) { copyIdx, cell in
+                                let isKeep = cell.track.id == keepID
+                                let isRecommended = cell.track.id == cluster.recommendedKeepTrackID
+                                let isFocusedCopy = isFocusedCluster && copyIdx == focusedCopyIndex
+
+                                copyColumn(
+                                    cell: cell,
+                                    copyNumber: copyIdx + 1,
+                                    isKeep: isKeep,
+                                    isRecommended: isRecommended,
+                                    isFocused: isFocusedCopy,
+                                    onSelectCopy: {
+                                        focusedClusterIndex = clusterIndex
+                                        focusedCopyIndex = copyIdx
+                                    },
+                                    onSetKeep: {
+                                        keepOverrides[cluster.groupID] = cell.track.id
+                                        focusedClusterIndex = clusterIndex
+                                        focusedCopyIndex = copyIdx
+                                    }
+                                )
+                                .frame(width: copyColumnWidth)
+
+                                if copyIdx < cluster.copies.count - 1 {
+                                    Divider()
+                                }
                             }
                         }
                     }

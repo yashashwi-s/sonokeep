@@ -379,7 +379,7 @@ public struct MainWindowView: View {
         }
 
         let selectedCount = appState.selectedTracks.count
-        if selectedCount > 0 {
+        if selectedCount > 0 && appState.destination != .albums {
             return "\(selectedCount.formatted()) selected · \(baseSummary)"
         }
         return baseSummary

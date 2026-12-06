@@ -709,10 +709,14 @@ public struct SonicRadioView: View {
                 Image(systemName: "play.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(palette.ink)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 26, height: 24)
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .stroke(palette.hairline, lineWidth: hairline)
+                    )
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(.plain)
             .help("Play from this track")
             .accessibilityLabel("Play \(item.track.displayTitle)")
 

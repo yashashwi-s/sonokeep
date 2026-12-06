@@ -270,14 +270,17 @@ public struct YearInReviewView: View {
                     }
                 }
             } label: {
-                Text(verbatim: "\(String(selectedYear)) ⌄")
+                (Text(verbatim: "\(selectedYear) ")
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
-                    .monospacedDigit()
-                    .padding(.horizontal, SKTokens.space12)
-                    .padding(.vertical, 5)
-                    .frame(minHeight: 26)
-                    .background(palette.background)
+                 + Text(Image(systemName: "chevron.down"))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(palette.secondaryInk))
+                .monospacedDigit()
+                .padding(.horizontal, SKTokens.space12)
+                .padding(.vertical, 5)
+                .frame(minHeight: 26)
+                .background(palette.background)
                     .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
@@ -497,7 +500,8 @@ public struct YearInReviewView: View {
                             Text(album.album)
                                 .font(SKTokens.captionFont(textSize, weight: .medium))
                                 .foregroundStyle(palette.ink)
-                                .lineLimit(2)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
                             Text(album.albumArtist)
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)

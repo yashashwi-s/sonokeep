@@ -600,7 +600,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             let pre22kActive = (pre22kMean >= activeBroadbandThresh) || (pre22kPeak >= activeToneThresh)
             let post22kDead = (post22kMean < activeBroadbandThresh - 8.0) && (post22kPeak < activeToneThresh - 8.0)
 
-            if pre22kActive && post22kDead && cliff22k >= 16.0 && effectiveCutoffHz >= 21_000.0 && effectiveCutoffHz <= 22_350.0 {
+            if pre22kActive && post22kDead && cliff22k >= 16.0 && effectiveCutoffHz >= 21_300.0 && effectiveCutoffHz <= 22_350.0 {
                 verdict = .upsampled44to48
                 cutoffCliffDropDb = max(cutoffCliffDropDb, cliff22k)
                 confidence = min(0.99, 0.82 + min(0.17, (cliff22k - 16.0) / 50.0))
@@ -776,7 +776,10 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         case .verifiedLossless:
             return "Verified lossless \(srStr) audio (\(confWord)). Full spectrum reaches \(cutStr) near the \(nyqStr) Nyquist limit."
         case .upsampled44to48:
-            return "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). Sharp spectral energy cliff detected at 22.05 kHz inside a 48 kHz stream."
+            if effectiveCutoffHz > 0 {
+                return "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). Sharp spectral energy cliff detected at \(cutStr) (below the 22.05 kHz CD ceiling) inside a 48 kHz stream."
+            }
+            return "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). Sharp spectral energy cliff detected below the 22.05 kHz CD ceiling inside a 48 kHz stream."
         case .fakeHiRes:
             if effectiveCutoffHz <= 0 {
                 return "Suspected fake hi-res \(srStr) audio (\(confWord)). No sustained ultrasonic content detected above 22.5 kHz."

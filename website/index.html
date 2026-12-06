@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SonoKeep: The Mac Library for Music You Own</title>
-  <meta name="description" content="SonoKeep is a native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local music library manager and bit-perfect CoreAudio USB DAC player. 8 native formats, read-only by default, offline by default.">
+  <meta name="description" content="SonoKeep is a native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local music library manager and bit-perfect CoreAudio USB DAC player. 13 built-in formats, 500,000-track scale, fake-lossless spectrogram, read-only by default, offline by default.">
   <meta name="apple-itunes-app" content="app-id=6843581481">
   <link rel="canonical" href="https://sonokeep.com/">
   <meta name="robots" content="index, follow">
@@ -16,7 +16,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/">
   <meta property="og:title" content="SonoKeep: The Mac Library for Music You Own">
-  <meta property="og:description" content="Native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local library manager and bit-perfect CoreAudio player. 8 native formats, read-only by default, offline by default.">
+  <meta property="og:description" content="Native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local library manager and bit-perfect CoreAudio player. 13 built-in formats, 500,000-track scale, fake-lossless spectrogram, read-only and offline by default.">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -67,7 +67,7 @@
           "https://sonokeep.com/assets/screenshot-light.png",
           "https://sonokeep.com/assets/screenshot-dark.png"
         ],
-        "description": "Native macOS 14 Sonoma+ Universal (Apple Silicon and Intel) local music library manager and bit-perfect CoreAudio USB DAC player with 8 native formats, Exclusive Hog Mode, DoP v1.1 DSD64/128, and Safe Tag Writing.",
+        "description": "Native macOS 14 Sonoma+ Universal (Apple Silicon and Intel) local music library manager and bit-perfect CoreAudio USB DAC player with 13 built-in formats, 500,000-track scale, fake-lossless spectrogram, Exclusive Hog Mode, DoP v1.1 DSD64/128, and Safe Tag Writing.",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
           "@type": "Offer",
@@ -102,7 +102,7 @@
             "name": "Which audio formats does SonoKeep play on the Mac App Store?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "The Mac App Store edition plays 8 native formats out of the box with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF. It does not bundle or run FFmpeg, fpcalc, or Discord IPC."
+              "text": "The Mac App Store edition plays 13 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE, and WMA. It does not bundle or run FFmpeg, fpcalc, or Discord IPC."
             }
           },
           {
@@ -110,23 +110,23 @@
             "name": "Does SonoKeep modify or reorganize my music folders?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. SonoKeep opens folders in read-only Library Only mode by default and never copies or moves your files. Tag editing is opt-in through Safe Tag Writing, which creates atomic .sktagbak rollback snapshots before writing."
+              "text": "Not unless you ask. Folders open in read-only Library Only mode by default. Opt-in Safe Tag Writing captures atomic .sktagbak rollback snapshots before editing tags, and the optional New Music Inbox files new downloads by your own rule as an atomic move with full undo."
             }
           },
           {
             "@type": "Question",
-            "name": "How fast is SonoKeep on a 200,000-track library?",
+            "name": "How fast is SonoKeep on a 500,000-track library?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Measured on an Apple M2 (8 GB) with a 429.6 MiB on-disk 200,000-track SQLite WAL + FTS5 database in the Release Mac App Store build: cold DB open takes 2.4 ms (0.66 s median cold app launch), full 200k track-list load takes 0.95 s (1.51 s under Intel Rosetta), targeted FTS5 queries run in 0.14 to 0.42 ms, broad genre/label searches take 50 to 69 ms (65 to 68 ms warm median across 12 mixed queries; ~719 ms worst-case 200k-row match), and steady physical footprint with all 200k tracks resident is 304 MiB (693 MiB steady RSS; 359 MiB footprint under Intel Rosetta). The Universal app is 28 MB installed (12 MB download)."
+              "text": "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold library open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the catalog store holds steady at 18.8 MiB physical memory. The Universal app is 41 MB installed (17 MB download)."
             }
           },
           {
             "@type": "Question",
-            "name": "What is the pricing for macOS and iOS?",
+            "name": "What is the pricing for macOS, portable sync, and mobile?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "SonoKeep for macOS is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon and Intel). A separate paid iOS companion app is planned for portable listening."
+              "text": "SonoKeep for macOS is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon and Intel), including Portable and Folder Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone and Android companion sync are coming soon."
             }
           },
           {
@@ -134,7 +134,7 @@
             "name": "Does SonoKeep collect analytics, telemetry, or require an account?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. SonoKeep is offline by default with no account, zero telemetry, zero third-party packages, and zero idle network sockets. Network calls happen only when you manually trigger metadata, artwork, or lyrics lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings."
+              "text": "No. SonoKeep is offline by default with no account, zero telemetry, zero third-party packages, and zero idle network sockets. Network calls happen only when you manually trigger metadata, artwork, lyrics, or opt-in AccurateRip lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings."
             }
           }
         ]
@@ -194,7 +194,7 @@
       <div class="wrap">
         <img class="hero-icon" src="/assets/sonokeep-icon-128.png" width="64" height="64" alt="SonoKeep app icon">
         <h1 id="hero-title">The Mac library for music you own.</h1>
-        <p class="hero-lead">Native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local library manager and bit-perfect CoreAudio player. 8 native formats, read-only by default, offline by default.</p>
+        <p class="hero-lead">Native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local library manager and bit-perfect CoreAudio player. 13 built-in formats, read-only by default, offline by default.</p>
 
         <div class="hero-actions">
           <a class="btn btn-primary" href="#availability">Coming Free to the Mac App Store</a>
@@ -206,7 +206,7 @@
           </a>
         </div>
 
-        <p class="hero-meta">macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) &middot; 28 MB installed (12 MB download) &middot; Zero telemetry</p>
+        <p class="hero-meta">macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) &middot; 41 MB installed (17 MB download) &middot; Zero telemetry</p>
       </div>
 
       <div class="wrap-wide">
@@ -231,18 +231,18 @@
           </article>
 
           <article class="feature-item">
-            <h3>Built for 200,000-track catalogs</h3>
-            <p>On-disk SQLite WAL and FTS5 load 200,000 tracks in <span class="mono">0.95 s</span> on Apple Silicon (<span class="mono">1.51 s</span> Intel Rosetta), with <span class="mono">0.14 to 0.42 ms</span> scoped search and <span class="mono">50 to 69 ms</span> broad search, in a <span class="mono">28 MB</span> Universal app.</p>
+            <h3>Built for 500,000-track catalogs</h3>
+            <p>Virtualized SQLite WAL and FTS5 open a 500,000-track catalog in <span class="mono">20.1 ms</span>, search it in <span class="mono">0.55 ms</span> median (<span class="mono">2.28 ms</span> p95), and hold the catalog store at <span class="mono">18.8 MiB</span>.</p>
           </article>
 
           <article class="feature-item">
             <h3>Read-only by default</h3>
-            <p>Opens in Library Only mode out of the box so archival drives stay untouched. Opt into Safe Tag Writing when ready, backed by atomic <span class="mono">.sktagbak</span> rollback snapshots.</p>
+            <p>Opens in Library Only mode out of the box so archival drives stay untouched. Opt into Safe Tag Writing (<span class="mono">.sktagbak</span> rollback) or the New Music Inbox when ready.</p>
           </article>
 
           <article class="feature-item">
             <h3>Built for real collections</h3>
-            <p>Multi-pane Column Browser, Classical Works and Movements, single and multi-file CUE sheets, Tag Workbench, and Swinsian 3 and Apple Music import.</p>
+            <p>Spectrogram integrity checks, quality-aware duplicates, New Music Inbox, local Year in Review, Sonic Radio, Portable Sync, Classical Works, CUE sheets, and MusicBee, foobar2000, Swinsian, and Apple Music migration.</p>
           </article>
         </div>
 
@@ -261,20 +261,20 @@
       <div class="wrap">
         <div class="spec-strip reveal">
           <div class="spec-cell">
-            <span class="spec-value">0.95 s</span>
-            <span class="spec-label">full 200k track load on M2 (1.51 s Intel Rosetta; 2.4 ms DB open)</span>
+            <span class="spec-value">20.1 ms</span>
+            <span class="spec-label">cold library open on 500,000 tracks (Apple Silicon Release)</span>
           </div>
           <div class="spec-cell">
-            <span class="spec-value">50 to 69 ms</span>
-            <span class="spec-label">broad search on 200k tracks (0.14 to 0.42 ms scoped; 65 to 68 ms warm median)</span>
+            <span class="spec-value">0.55 ms</span>
+            <span class="spec-label">median broad search on 500k tracks (2.28 ms p95)</span>
           </div>
           <div class="spec-cell">
-            <span class="spec-value">304 MiB</span>
-            <span class="spec-label">steady footprint at 200k tracks on M2 (693 MiB RSS; 359 MiB Rosetta)</span>
+            <span class="spec-value">18.8 MiB</span>
+            <span class="spec-label">steady catalog store memory at 500,000 tracks (virtualized SQLite WAL)</span>
           </div>
           <div class="spec-cell">
-            <span class="spec-value">28 MB</span>
-            <span class="spec-label">Universal app (12 MB download), 0 accounts or external binaries</span>
+            <span class="spec-value">41 MB</span>
+            <span class="spec-label">Universal app (17 MB download), 13 built-in formats, 0 external binaries</span>
           </div>
         </div>
       </div>
@@ -286,14 +286,17 @@
           <div class="split-col">
             <h2 id="availability-title">Mac App Store (free)</h2>
             <p>SonoKeep is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel), with no desktop feature paywalls or subscriptions. Full source code is published under the Apache-2.0 license on GitHub.</p>
-            <p>A paid iOS companion app is planned separately for portable listening.</p>
+            <p>Sync directly to portable players (DAPs), SD cards, USB drives, car drives, and Rockbox iPods today. iPhone and Android companion sync are coming soon.</p>
+            <ul class="format-list">
+              <li><a href="/features#inbox">New Music Inbox</a>, <a href="/features#spectral-integrity">Spectrogram &amp; Duplicates</a>, <a href="/features#insights">Year in Review</a>, <a href="/features#sonic-radio">Sonic Radio</a>, <a href="/features#portable-sync">Portable Sync</a></li>
+            </ul>
           </div>
 
           <div class="split-col">
             <h2>Supported formats</h2>
-            <p>The Mac App Store edition decodes 8 native lossless, lossy, and DSD formats directly through CoreAudio and DoP with zero external binaries.</p>
+            <p>The Mac App Store edition decodes 13 built-in lossless, lossy, and DSD formats in-process inside the sandbox with zero external binaries.</p>
             <ul class="format-list">
-              <li><strong>8 native formats:</strong> <span class="mono">FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF</span></li>
+              <li><strong>13 built-in formats:</strong> <span class="mono">FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE, WMA</span></li>
               <li><strong>Zero external binaries:</strong> Does not bundle or run FFmpeg, <span class="mono">fpcalc</span>, or Discord IPC.</li>
             </ul>
           </div>
@@ -316,27 +319,27 @@
 
           <details class="faq-item">
             <summary>Which audio formats does SonoKeep play on the Mac App Store?</summary>
-            <div class="faq-body">The Mac App Store edition plays 8 native formats out of the box with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF. It does not bundle or run FFmpeg, fpcalc, or Discord IPC.</div>
+            <div class="faq-body">The Mac App Store edition plays 13 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE, and WMA. It does not bundle or run FFmpeg, fpcalc, or Discord IPC.</div>
           </details>
 
           <details class="faq-item">
             <summary>Does SonoKeep modify or reorganize my music folders?</summary>
-            <div class="faq-body">No. SonoKeep opens folders in read-only Library Only mode by default and never copies or moves your files. Tag editing is opt-in through Safe Tag Writing, which creates atomic .sktagbak rollback snapshots before writing.</div>
+            <div class="faq-body">Not unless you ask. Folders open in read-only Library Only mode by default. Opt-in Safe Tag Writing captures atomic .sktagbak rollback snapshots before editing tags, and the optional New Music Inbox files new downloads by your own rule as an atomic move with full undo.</div>
           </details>
 
           <details class="faq-item">
-            <summary>How fast is SonoKeep on a 200,000-track library?</summary>
-            <div class="faq-body">Measured on an Apple M2 (8 GB) with a 429.6 MiB on-disk 200,000-track SQLite WAL + FTS5 database in the Release Mac App Store build: cold DB open takes 2.4 ms (0.66 s median cold app launch), full 200k track-list load takes 0.95 s (1.51 s under Intel Rosetta), targeted FTS5 queries run in 0.14 to 0.42 ms, broad genre/label searches take 50 to 69 ms (65 to 68 ms warm median across 12 mixed queries; ~719 ms worst-case 200k-row match), and steady physical footprint with all 200k tracks resident is 304 MiB (693 MiB steady RSS; 359 MiB footprint under Intel Rosetta). The Universal app is 28 MB installed (12 MB download).</div>
+            <summary>How fast is SonoKeep on a 500,000-track library?</summary>
+            <div class="faq-body">Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold library open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the catalog store holds steady at 18.8 MiB physical memory. The Universal app is 41 MB installed (17 MB download).</div>
           </details>
 
           <details class="faq-item">
-            <summary>What is the pricing for macOS and iOS?</summary>
-            <div class="faq-body">SonoKeep for macOS is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon and Intel). A separate paid iOS companion app is planned for portable listening.</div>
+            <summary>What is the pricing for macOS, portable sync, and mobile?</summary>
+            <div class="faq-body">SonoKeep for macOS is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon and Intel), including Portable and Folder Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone and Android companion sync are coming soon.</div>
           </details>
 
           <details class="faq-item">
             <summary>Does SonoKeep collect analytics, telemetry, or require an account?</summary>
-            <div class="faq-body">No. SonoKeep is offline by default with no account, zero telemetry, zero third-party packages, and zero idle network sockets. Network calls happen only when you manually trigger metadata, artwork, or lyrics lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings.</div>
+            <div class="faq-body">No. SonoKeep is offline by default with no account, zero telemetry, zero third-party packages, and zero idle network sockets. Network calls happen only when you manually trigger metadata, artwork, lyrics, or opt-in AccurateRip lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings.</div>
           </details>
         </div>
 

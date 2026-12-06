@@ -77,7 +77,7 @@ public struct PairedDeviceDescriptor: Identifiable, Hashable, Sendable, Codable 
         self.portableProfile = portableProfile
     }
 
-    public func resolveAccessibleURL() -> (url: URL, needsStopAccess: Bool)? {
+    public func resolveAccessibleURL() -> (url: URL, needsStopAccess: Bool, refreshedBookmarkData: Data?)? {
         if let bm = bookmarkData {
             var stale = false
             if let resolved = try? URL(
@@ -87,11 +87,19 @@ public struct PairedDeviceDescriptor: Identifiable, Hashable, Sendable, Codable 
                 bookmarkDataIsStale: &stale
             ) {
                 let started = resolved.startAccessingSecurityScopedResource()
-                return (resolved, started)
+                var refreshed: Data? = nil
+                if stale {
+                    refreshed = try? resolved.bookmarkData(
+                        options: [.withSecurityScope],
+                        includingResourceValuesForKeys: nil,
+                        relativeTo: nil
+                    )
+                }
+                return (resolved, started, refreshed)
             }
         }
         if let mountURL {
-            return (mountURL, false)
+            return (mountURL, false, nil)
         }
         return nil
     }
@@ -616,6 +624,7 @@ public struct DevicesSyncHubView: View {
     private let portableSyncEngine = PortableFolderSyncEngine()
     @State private var portableKind: PortableDeviceKind = .portablePlayer
     @State private var portableDestinationURL: URL?
+    @State private var activeScopedPortableURL: URL?
     @State private var detectedRemovableVolumes: [RemovableVolumeInfo] = []
     @State private var portableTranscodeRule: PortableTranscodeRule = .keepOriginal
     @State private var portableFAT32Safe: Bool = true
@@ -799,6 +808,9 @@ public struct DevicesSyncHubView: View {
         }
         .sheet(isPresented: $showAddDeviceSheet) {
             addDeviceSheet
+        }
+        .onDisappear {
+            releaseActiveScopedPortableURL()
         }
     }
 
@@ -1268,11 +1280,35 @@ public struct DevicesSyncHubView: View {
         detectedRemovableVolumes = portableSyncEngine.detectMountedRemovableVolumes()
     }
 
+    private func releaseActiveScopedPortableURL() {
+        if let active = activeScopedPortableURL {
+            active.stopAccessingSecurityScopedResource()
+            activeScopedPortableURL = nil
+        }
+    }
+
+    private func persistRefreshedBookmark(_ bookmarkData: Data, for deviceID: UUID) {
+        var updatedList = activeDevices
+        if let idx = updatedList.firstIndex(where: { $0.id == deviceID }) {
+            updatedList[idx].bookmarkData = bookmarkData
+            pairedDevices = updatedList
+            onPairedDevicesChanged?(updatedList)
+        }
+    }
+
     private func hydratePortableProfile(from device: PairedDeviceDescriptor) {
         isHydratingDeviceProfile = true
         defer { isHydratingDeviceProfile = false }
 
-        let resolvedURL = device.resolveAccessibleURL()?.url ?? device.mountURL
+        releaseActiveScopedPortableURL()
+        let resolved = device.resolveAccessibleURL()
+        if let resolved, resolved.needsStopAccess {
+            activeScopedPortableURL = resolved.url
+        }
+        if let refreshed = resolved?.refreshedBookmarkData {
+            persistRefreshedBookmark(refreshed, for: device.id)
+        }
+        let resolvedURL = resolved?.url ?? device.mountURL
         portableDestinationURL = resolvedURL
         if let saved = device.portableProfile {
             portableKind = saved.deviceKind
@@ -1565,521 +1601,6 @@ public struct DevicesSyncHubView: View {
             .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
     }
 
-    // MARK: - 1. iPhone Companion Page (Status -> Contents -> Options -> Activity)
-
-    @ViewBuilder
-    private func companionDevicePage(_ device: PairedDeviceDescriptor) -> some View {
-        // Section 1: Status
-        syncSectionCard(title: "Status") {
-            VStack(alignment: .leading, spacing: SKTokens.space8) {
-                Text(companionStatus.formattedStatusLine())
-                    .font(SKTokens.bodyFont(textSize, weight: .medium).monospacedDigit())
-                    .foregroundStyle(palette.ink)
-                    .textSelection(.enabled)
-
-                HStack(spacing: SKTokens.space12) {
-                    HStack(spacing: SKTokens.space4) {
-                        Image(systemName: isBonjourAdvertising ? "checkmark" : "antenna.radiowaves.left.and.right")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(isBonjourAdvertising ? palette.ink : palette.secondaryInk)
-                        Text(isBonjourAdvertising
-                             ? "Advertising \(CompanionSyncEngine.bonjourServiceType) on local network"
-                             : "Local network sync standby")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-
-                    Spacer()
-
-                    if let exportURL = lastCompanionExportURL {
-                        Text(exportURL.path)
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .help(exportURL.path)
-                    }
-                }
-            }
-        }
-
-        // Section 2: Contents
-        syncSectionCard(title: "Contents") {
-            VStack(alignment: .leading, spacing: SKTokens.space12) {
-                HStack(spacing: SKTokens.space24) {
-                    metricBlock(value: SyncHubFormatters.groupedCount(appState.allTracks.count), label: "Tracks")
-                    metricBlock(value: SyncHubFormatters.groupedCount(appState.manualPlaylists.count), label: "Playlists")
-                    metricBlock(value: SyncHubFormatters.groupedCount(appState.smartPlaylists.count), label: "Smart Playlists")
-                    Spacer()
-                }
-
-                hairlineDivider
-
-                HStack(spacing: SKTokens.space12) {
-                    Text("Exports a manifest-verified sync folder for USB transfer or Finder sync with incremental delta updates.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Spacer(minLength: SKTokens.space8)
-
-                    // ONE primary button on this page
-                    Button {
-                        exportCompanionPackage()
-                    } label: {
-                        if isExportingCompanion {
-                            HStack(spacing: SKTokens.space8) {
-                                ProgressView().controlSize(.small)
-                                Text("Exporting...")
-                            }
-                        } else {
-                            Text("Export Sync Package...")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(palette.accent)
-                    .disabled(isExportingCompanion || appState.allTracks.isEmpty)
-                }
-            }
-        }
-
-        // Section 3: Options
-        syncSectionCard(title: "Options") {
-            VStack(alignment: .leading, spacing: SKTokens.space12) {
-                VStack(alignment: .leading, spacing: SKTokens.space4) {
-                    Toggle(
-                        CompanionSyncStatusSummary.artworkSafeExportOptionTitle,
-                        isOn: $companionStatus.artworkSafeExportEnabled
-                    )
-                    .toggleStyle(.checkbox)
-                    .font(SKTokens.bodyFont(textSize))
-                    .foregroundStyle(palette.ink)
-
-                    Text("Embeds baseline artwork into exported copies and writes SHA-256 verified sidecar payloads so cover art survives transfer cleanly.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .padding(.leading, 20)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                hairlineDivider
-
-                HStack {
-                    Text("Audio format policy")
-                        .font(SKTokens.bodyFont(textSize))
-                        .foregroundStyle(palette.ink)
-                    Spacer()
-                    Picker("Audio format policy", selection: $companionTranscode) {
-                        ForEach(CompanionTranscodeChoice.allCases) { choice in
-                            Text(choice.displayName).tag(choice)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 240)
-                }
-
-                hairlineDivider
-
-                // Bonjour Local Sync Pairing PIN
-                VStack(alignment: .leading, spacing: SKTokens.space8) {
-                    HStack(alignment: .center, spacing: SKTokens.space12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Bonjour local sync pairing PIN")
-                                .font(SKTokens.bodyFont(textSize, weight: .medium))
-                                .foregroundStyle(palette.ink)
-                            Text("Enter this 6-digit PIN in the iPhone Companion preview on the same Wi-Fi network.")
-                                .font(SKTokens.captionFont(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                        }
-
-                        Spacer()
-
-                        Text(SyncHubFormatters.formattedPIN(pairingSession.pin))
-                            .font(.system(size: textSize.bodyFontSize + 8, weight: .medium, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.ink)
-                            .padding(.horizontal, SKTokens.space12)
-                            .padding(.vertical, SKTokens.space4)
-                            .background(palette.background)
-                            .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                                    .stroke(
-                                        palette.hairline,
-                                        lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
-                                    )
-                            )
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Pairing PIN \(pairingSession.pin.map(String.init).joined(separator: " "))")
-                    }
-
-                    HStack(spacing: SKTokens.space8) {
-                        Button("New PIN") {
-                            pairingSession = CompanionPairingSession()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-
-                        Button(isBonjourAdvertising ? "Stop Local Pairing" : "Start Local Pairing") {
-                            toggleBonjourAdvertising()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-
-                        Spacer()
-
-                        if !discoveredBonjourPeers.isEmpty {
-                            Text("\(discoveredBonjourPeers.count) peer(s) on LAN")
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Section 4: Activity
-        syncSectionCard(title: "Activity") {
-            activitySectionBody(for: .iphoneCompanion, emptyMessage: "No Companion exports yet.")
-        }
-    }
-
-    // MARK: - 2. iPod Classic Page (Status -> Contents -> Options -> Activity)
-
-    @ViewBuilder
-    private func ipodClassicDevicePage(_ device: PairedDeviceDescriptor) -> some View {
-        let mountedVolume = resolvedIPodVolume(for: device)
-        let breakdown = ipodCapacityBreakdown(for: mountedVolume)
-
-        // Section 1: Status
-        syncSectionCard(title: "Status") {
-            VStack(alignment: .leading, spacing: SKTokens.space12) {
-                HStack(spacing: SKTokens.space8) {
-                    if let volume = mountedVolume {
-                        Image(systemName: "checkmark")
-                            .font(SKTokens.captionFont(textSize, weight: .semibold))
-                            .foregroundStyle(palette.ink)
-                        Text("Connected · \(volume.existingTrackCount) tracks · \(volume.existingPlaylistCount) playlists on iPod")
-                            .font(SKTokens.bodyFont(textSize, weight: .medium).monospacedDigit())
-                            .foregroundStyle(palette.ink)
-                    } else {
-                        Image(systemName: "cable.connector")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                        Text("iPod volume not mounted")
-                            .font(SKTokens.bodyFont(textSize, weight: .medium))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-
-                    Spacer()
-
-                    Button("Scan Volumes") {
-                        refreshMountedIPods(autoRegister: false)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Button("Choose Volume...") {
-                        chooseIPodVolumeFolder(for: device)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-
-                // Segmented Capacity Bar (Music / Other / Free using SKTokens ink ramp)
-                IPodCapacityBarView(breakdown: breakdown)
-
-                HStack(spacing: SKTokens.space8) {
-                    if let plan = currentIPodPlan {
-                        Text(ipodPlanSummaryText(plan))
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(plan.hasSufficientSpace ? palette.secondaryInk : SKTokens.cautionColor)
-                    } else {
-                        Text(breakdown.formattedSummary)
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-
-                    Spacer()
-
-                    // Secondary eject action
-                    Button("Eject Safely") {
-                        if let volume = mountedVolume {
-                            ejectIPod(volume)
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(mountedVolume == nil || isSyncingIPod)
-
-                    // ONE primary button on this page
-                    Button {
-                        if let volume = mountedVolume {
-                            syncIPod(volume, deviceName: device.name)
-                        }
-                    } label: {
-                        if isSyncingIPod {
-                            HStack(spacing: SKTokens.space8) {
-                                ProgressView().controlSize(.small)
-                                Text("Syncing...")
-                            }
-                        } else {
-                            Text("Sync Now")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(palette.accent)
-                    .disabled(mountedVolume == nil || isSyncingIPod || selectedIPodTracks.isEmpty)
-                }
-            }
-        }
-
-        // Section 2: Contents
-        syncSectionCard(title: "Contents") {
-            VStack(alignment: .leading, spacing: SKTokens.space8) {
-                HStack {
-                    Text("Playlists to sync")
-                        .font(SKTokens.bodyFont(textSize, weight: .medium))
-                        .foregroundStyle(palette.ink)
-                    Spacer()
-                    Button("Select All") {
-                        selectedIPodPlaylistIDs = Set(appState.manualPlaylists.map(\.id))
-                    }
-                    .buttonStyle(.plain)
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .disabled(appState.manualPlaylists.isEmpty)
-
-                    Text("·")
-                        .foregroundStyle(palette.tertiaryInk)
-
-                    Button("Clear") {
-                        selectedIPodPlaylistIDs.removeAll()
-                    }
-                    .buttonStyle(.plain)
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .disabled(selectedIPodPlaylistIDs.isEmpty)
-                }
-
-                if appState.manualPlaylists.isEmpty {
-                    Text("No playlists created yet. Sync will include all \(SyncHubFormatters.groupedCount(appState.allTracks.count)) library tracks.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(appState.manualPlaylists.enumerated()), id: \.element.id) { idx, playlist in
-                            let isSelected = selectedIPodPlaylistIDs.contains(playlist.id)
-                            HStack(spacing: SKTokens.space8) {
-                                Toggle(isOn: Binding(
-                                    get: { isSelected },
-                                    set: { checked in
-                                        if checked {
-                                            selectedIPodPlaylistIDs.insert(playlist.id)
-                                        } else {
-                                            selectedIPodPlaylistIDs.remove(playlist.id)
-                                        }
-                                    }
-                                )) {
-                                    Text(playlist.name)
-                                        .font(SKTokens.bodyFont(textSize))
-                                        .foregroundStyle(palette.ink)
-                                }
-                                .toggleStyle(.checkbox)
-
-                                Spacer()
-
-                                Text("\(playlist.trackIDs.count) tracks")
-                                    .font(SKTokens.monoCaption(textSize))
-                                    .foregroundStyle(palette.secondaryInk)
-                            }
-                            .padding(.vertical, SKTokens.space4)
-
-                            if idx < appState.manualPlaylists.count - 1 {
-                                hairlineDivider
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Section 3: Options
-        syncSectionCard(title: "Options") {
-            VStack(alignment: .leading, spacing: SKTokens.space12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Transcode policy")
-                            .font(SKTokens.bodyFont(textSize))
-                            .foregroundStyle(palette.ink)
-                        Text("Applies to FLAC and other formats unsupported natively by iPod Classic.")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-                    Spacer()
-                    Picker("Transcode policy", selection: $ipodTranscodePolicy) {
-                        ForEach(IPodTranscodePolicy.allCases) { policy in
-                            Text(policy.displayName).tag(policy)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 240)
-                }
-
-                hairlineDivider
-
-                Toggle("Preserve embedded album artwork", isOn: $ipodPreserveArtwork)
-                    .toggleStyle(.checkbox)
-                    .font(SKTokens.bodyFont(textSize))
-                    .foregroundStyle(palette.ink)
-
-                Toggle("Remove unselected tracks from iPod", isOn: $ipodRemoveUnselected)
-                    .toggleStyle(.checkbox)
-                    .font(SKTokens.bodyFont(textSize))
-                    .foregroundStyle(palette.ink)
-
-                Toggle("Back up existing iTunesDB before writing", isOn: $ipodBackupDatabase)
-                    .toggleStyle(.checkbox)
-                    .font(SKTokens.bodyFont(textSize))
-                    .foregroundStyle(palette.ink)
-            }
-        }
-
-        // Section 4: Activity
-        syncSectionCard(title: "Activity") {
-            activitySectionBody(for: .ipodClassic, emptyMessage: "No iPod sync activity recorded yet.")
-        }
-    }
-
-    // MARK: - 3. Brimdrop Android Page (Status -> Contents -> Options -> Activity)
-
-    @ViewBuilder
-    private func brimdropDevicePage(_ device: PairedDeviceDescriptor) -> some View {
-        // Section 1: Status
-        syncSectionCard(title: "Status") {
-            HStack(spacing: SKTokens.space12) {
-                VStack(alignment: .leading, spacing: SKTokens.space4) {
-                    HStack(spacing: SKTokens.space4) {
-                        Image(systemName: brimdropAvailability.isInstalled ? "checkmark" : "arrow.up.forward.app")
-                            .font(SKTokens.captionFont(textSize, weight: .semibold))
-                            .foregroundStyle(brimdropAvailability.isInstalled ? palette.ink : palette.secondaryInk)
-                        Text(brimdropAvailability.isInstalled
-                             ? "Brimdrop app installed"
-                             : "Brimdrop app not detected (using fallback)")
-                            .font(SKTokens.bodyFont(textSize, weight: .medium))
-                            .foregroundStyle(palette.ink)
-                    }
-
-                    Text("Target device: \(device.name) · \(brimdropTransfers.count) recent transfer(s)")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                }
-
-                Spacer()
-
-                Button("Check App") {
-                    brimdropAvailability = brimdropService.checkAvailability()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-        }
-
-        // Section 2: Contents
-        syncSectionCard(title: "Contents") {
-            HStack(alignment: .center, spacing: SKTokens.space12) {
-                VStack(alignment: .leading, spacing: SKTokens.space4) {
-                    Text("Send albums via context menu or choose one below")
-                        .font(SKTokens.bodyFont(textSize, weight: .medium))
-                        .foregroundStyle(palette.ink)
-                    Text("From any album in your library, right-click and choose Send Album to ▸ \(device.name). Audio files, cover art, and a relative M3U8 playlist are staged together.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: SKTokens.space12)
-
-                Button("Choose Album to Send...") {
-                    showAlbumChooserSheet = true
-                }
-                .buttonStyle(.bordered)
-                .disabled(appState.allTracks.isEmpty)
-            }
-        }
-
-        // Section 3: Options
-        syncSectionCard(title: "Options") {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Fallback when Brimdrop app is absent")
-                        .font(SKTokens.bodyFont(textSize))
-                        .foregroundStyle(palette.ink)
-                    Text("Controls how staged album packages are handed off if Brimdrop is not installed on this Mac.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                }
-                Spacer()
-                Picker("Fallback delivery", selection: $brimdropFallback) {
-                    Text("Web App & Finder").tag(BrimdropFallbackPreference.webAppAndFinder)
-                    Text("macOS Share Sheet").tag(BrimdropFallbackPreference.macOSShareSheet)
-                    Text("Finder Reveal Only").tag(BrimdropFallbackPreference.finderRevealOnly)
-                }
-                .labelsHidden()
-                .frame(width: 200)
-            }
-        }
-
-        // Section 4: Activity
-        syncSectionCard(title: "Activity") {
-            if brimdropTransfers.isEmpty {
-                Text("No recent album transfers to \(device.name).")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.tertiaryInk)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(brimdropTransfers.enumerated()), id: \.element.id) { idx, record in
-                        HStack(alignment: .center, spacing: SKTokens.space12) {
-                            Image(systemName: record.status.symbolName)
-                                .font(SKTokens.captionFont(textSize, weight: .semibold))
-                                .foregroundStyle(record.status == .failed ? SKTokens.criticalColor : palette.ink)
-                                .frame(width: 18)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(record.albumTitle) · \(record.albumArtist)")
-                                    .font(SKTokens.bodyFont(textSize, weight: .medium))
-                                    .foregroundStyle(palette.ink)
-                                    .lineLimit(1)
-
-                                Text(record.formattedSummaryLine())
-                                    .font(SKTokens.monoCaption(textSize))
-                                    .foregroundStyle(record.status == .failed ? SKTokens.criticalColor : palette.secondaryInk)
-                                    .lineLimit(1)
-                            }
-
-                            Spacer(minLength: SKTokens.space8)
-
-                            if let dirURL = record.stagingDirectoryURL,
-                               FileManager.default.fileExists(atPath: dirURL.path) {
-                                Button("Reveal") {
-                                    NSWorkspace.shared.activateFileViewerSelecting([dirURL])
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                        }
-                        .padding(.vertical, SKTokens.space8)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("\(record.albumTitle) by \(record.albumArtist), \(record.formattedSummaryLine())")
-
-                        if idx < brimdropTransfers.count - 1 {
-                            hairlineDivider
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     // MARK: - Shared Subviews
 
     private func metricBlock(value: String, label: String) -> some View {
@@ -2210,64 +1731,6 @@ public struct DevicesSyncHubView: View {
             .skCard(padding: SKTokens.space12)
         }
         .buttonStyle(.plain)
-    }
-
-    private func brimdropAlbumChooserSheet(for device: PairedDeviceDescriptor) -> some View {
-        let albums = LibraryDatabase.buildAlbums(from: appState.allTracks)
-        return VStack(alignment: .leading, spacing: SKTokens.space16) {
-            Text("Send Album to \(device.name)")
-                .font(.system(size: textSize.bodyFontSize + 4, weight: .semibold))
-                .foregroundStyle(palette.ink)
-
-            if albums.isEmpty {
-                Text("No albums available in the library.")
-                    .font(SKTokens.bodyFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-            } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Array(albums.prefix(120).enumerated()), id: \.element.id) { idx, album in
-                            HStack(spacing: SKTokens.space12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(album.album.isEmpty ? "Unknown Album" : album.album)
-                                        .font(SKTokens.bodyFont(textSize, weight: .medium))
-                                        .foregroundStyle(palette.ink)
-                                        .lineLimit(1)
-                                    Text("\(album.albumArtist) · \(album.trackCount) tracks")
-                                        .font(SKTokens.captionFont(textSize).monospacedDigit())
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                Button("Send") {
-                                    sendAlbumToBrimdrop(album, device: device)
-                                    showAlbumChooserSheet = false
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                            .padding(.vertical, SKTokens.space8)
-
-                            if idx < min(albums.count, 120) - 1 {
-                                hairlineDivider
-                            }
-                        }
-                    }
-                }
-                .frame(maxHeight: 340)
-            }
-
-            HStack {
-                Spacer()
-                Button("Close") {
-                    showAlbumChooserSheet = false
-                }
-                .keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(SKTokens.space24)
-        .frame(width: 480)
-        .background(palette.background)
     }
 
     // MARK: - Actions & Engine Wiring

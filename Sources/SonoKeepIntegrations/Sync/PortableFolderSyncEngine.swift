@@ -590,32 +590,54 @@ public final class PortableFolderSyncEngine: Sendable {
             let key = track.id.uuidString
             activeTrackIDStrings.insert(key)
 
-            let (relPath, willTranscode) = Self.buildRelativePath(
+            let (plannedRelPath, willTranscode) = Self.buildRelativePath(
                 for: track,
                 profile: profile,
                 usedLowerPaths: &usedLowerPaths
             )
-            trackPathsByID[track.id] = relPath
 
             let sourceURL = URL(fileURLWithPath: track.filePath)
             let attrs = try? fm.attributesOfItem(atPath: sourceURL.path)
             let srcSize = (attrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
             let srcMtime = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
 
-            let destFileURL = destinationURL.appendingPathComponent(relPath)
-            let destExists = fm.fileExists(atPath: destFileURL.path)
-
+            // P2: Recognize an already-disambiguated " (N)" managed path from a prior sync so it is skipped instead of re-copied every run.
+            var effectivePlanPath = plannedRelPath
+            var matchedExistingPath = false
             if let prev = existingManifest?.entries[key],
-               prev.relativePath == relPath,
                prev.sourceFileSize == srcSize,
                abs(prev.sourceModifiedEpoch - srcMtime) < 1.5,
-               prev.transcodeRuleKey == ruleKey,
-               destExists {
+               prev.transcodeRuleKey == ruleKey {
+                let prevIsSameOrDisambiguated: Bool = {
+                    if prev.relativePath == plannedRelPath { return true }
+                    let plannedURL = URL(fileURLWithPath: plannedRelPath)
+                    let prevURL = URL(fileURLWithPath: prev.relativePath)
+                    guard plannedURL.deletingLastPathComponent().path == prevURL.deletingLastPathComponent().path,
+                          plannedURL.pathExtension.lowercased() == prevURL.pathExtension.lowercased() else {
+                        return false
+                    }
+                    let plannedBase = plannedURL.deletingPathExtension().lastPathComponent
+                    let prevBase = prevURL.deletingPathExtension().lastPathComponent
+                    return prevBase.hasPrefix("\(plannedBase) (") && prevBase.hasSuffix(")")
+                }()
+                if prevIsSameOrDisambiguated {
+                    let prevDestURL = destinationURL.appendingPathComponent(prev.relativePath)
+                    if fm.fileExists(atPath: prevDestURL.path) {
+                        effectivePlanPath = prev.relativePath
+                        usedLowerPaths.insert(prev.relativePath.precomposedStringWithCanonicalMapping.lowercased())
+                        matchedExistingPath = true
+                    }
+                }
+            }
+
+            trackPathsByID[track.id] = effectivePlanPath
+
+            if matchedExistingPath {
                 items.append(PortableSyncItem(
                     trackID: track.id,
                     track: track,
                     action: .skipUnchanged,
-                    relativePath: relPath,
+                    relativePath: effectivePlanPath,
                     estimatedBytes: 0
                 ))
             } else {
@@ -637,7 +659,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     trackID: track.id,
                     track: track,
                     action: willTranscode ? .transcode : .copyOriginal,
-                    relativePath: relPath,
+                    relativePath: effectivePlanPath,
                     estimatedBytes: estBytes
                 ))
             }
@@ -655,16 +677,18 @@ public final class PortableFolderSyncEngine: Sendable {
                     continue
                 }
                 let orphanURL = destinationURL.appendingPathComponent(record.relativePath)
-                if fm.fileExists(atPath: orphanURL.path) {
+                let existsOnDisk = fm.fileExists(atPath: orphanURL.path)
+                if existsOnDisk {
                     bytesToFree += max(0, record.syncedByteSize)
-                    orphanItems.append(PortableSyncItem(
-                        trackID: record.trackID,
-                        track: nil,
-                        action: .removeOrphan,
-                        relativePath: record.relativePath,
-                        estimatedBytes: record.syncedByteSize
-                    ))
                 }
+                // P2: Always queue orphan cleanup so stale manifest entries are purged even if the file was already removed externally.
+                orphanItems.append(PortableSyncItem(
+                    trackID: record.trackID,
+                    track: nil,
+                    action: .removeOrphan,
+                    relativePath: record.relativePath,
+                    estimatedBytes: existsOnDisk ? record.syncedByteSize : 0
+                ))
             }
         }
         let orderedItems = orphanItems + items
@@ -696,7 +720,8 @@ public final class PortableFolderSyncEngine: Sendable {
         destinationURL: URL,
         progress: (@Sendable (Int, Int, String) -> Void)? = nil
     ) async throws -> PortableSyncReport {
-        try await Task.detached(priority: .utility) {
+        // P1 #2: Propagate parent task cancellation into the detached worker so Cancel stops promptly and saves manifest in defer.
+        let worker = Task.detached(priority: .utility) {
             let fm = FileManager.default
             try fm.createDirectory(at: destinationURL, withIntermediateDirectories: true)
 
@@ -715,7 +740,26 @@ public final class PortableFolderSyncEngine: Sendable {
             var warnings: [String] = []
             var writtenAlbumFolders = Set<String>()
             var writtenPlaylistPaths: [String] = plan.existingManifest?.playlistPaths ?? []
-            var updatedTrackPaths = plan.trackRelativePathsByID
+            // P2: Only populate paths for tracks that were actually skipped or synced cleanly (never failed tracks).
+            var updatedTrackPaths: [UUID: String] = [:]
+
+            let destRootStandard = destinationURL.standardizedFileURL.path
+            func pruneEmptyAncestorsAndOrphanCover(startingAt dir: URL) {
+                var current = dir.standardizedFileURL
+                while current.path != destRootStandard && current.path.hasPrefix(destRootStandard + "/") {
+                    guard let entries = try? fm.contentsOfDirectory(atPath: current.path) else { break }
+                    let nonHidden = entries.filter { $0 != ".DS_Store" }
+                    if nonHidden.isEmpty {
+                        try? fm.removeItem(at: current)
+                    } else if nonHidden.count == 1 && nonHidden[0].lowercased() == "cover.jpg" {
+                        try? fm.removeItem(at: current.appendingPathComponent(nonHidden[0]))
+                        try? fm.removeItem(at: current)
+                    } else {
+                        break
+                    }
+                    current = current.deletingLastPathComponent().standardizedFileURL
+                }
+            }
 
             // P1-18: Always persist manifest progress in defer even on cancellation or partial error.
             defer {
@@ -748,6 +792,9 @@ public final class PortableFolderSyncEngine: Sendable {
                 switch item.action {
                 case .skipUnchanged:
                     skipped += 1
+                    if let id = item.trackID {
+                        updatedTrackPaths[id] = item.relativePath
+                    }
                     progress?(currentStep, totalSteps, "Up to date: \(item.relativePath)")
 
                 case .removeOrphan:
@@ -758,6 +805,7 @@ public final class PortableFolderSyncEngine: Sendable {
                         if fm.fileExists(atPath: targetURL.path) {
                             try? fm.removeItem(at: targetURL)
                             removed += 1
+                            pruneEmptyAncestorsAndOrphanCover(startingAt: targetURL.deletingLastPathComponent())
                         }
                         knownManagedLowerPaths.remove(normRel)
                     }
@@ -783,6 +831,7 @@ public final class PortableFolderSyncEngine: Sendable {
                             if fm.fileExists(atPath: oldURL.path) {
                                 try? fm.removeItem(at: oldURL)
                                 removed += 1
+                                pruneEmptyAncestorsAndOrphanCover(startingAt: oldURL.deletingLastPathComponent())
                             }
                             knownManagedLowerPaths.remove(oldNorm)
                         }
@@ -820,24 +869,17 @@ public final class PortableFolderSyncEngine: Sendable {
                         let tmpURL = parentDir.appendingPathComponent(".sksync.tmp.\(UUID().uuidString).\(destURL.pathExtension)")
                         defer { try? fm.removeItem(at: tmpURL) }
 
-                        var actualAction = item.action
                         if item.action == .transcode {
-                            do {
-                                try Self.transcodeSandboxNative(
-                                    from: sourceURL,
-                                    to: tmpURL,
-                                    rule: profile.transcodeRule,
-                                    track: track,
-                                    artworkPolicy: profile.artworkPolicy
-                                )
-                                transcoded += 1
-                            } catch {
-                                try? fm.removeItem(at: tmpURL)
-                                try fm.copyItem(at: sourceURL, to: tmpURL)
-                                actualAction = .copyOriginal
-                                copied += 1
-                                warnings.append("Copied original for \(track.displayTitle) (native transcode fallback: \(error.localizedDescription))")
-                            }
+                            // P1 #3: Never copy raw non-M4A source bytes into a .m4a target on transcode failure.
+                            // Skip the failed file with a clear warning so it is neither corrupted nor marked complete in manifest.
+                            try Self.transcodeSandboxNative(
+                                from: sourceURL,
+                                to: tmpURL,
+                                rule: profile.transcodeRule,
+                                track: track,
+                                artworkPolicy: profile.artworkPolicy
+                            )
+                            transcoded += 1
                         } else {
                             try fm.copyItem(at: sourceURL, to: tmpURL)
                             copied += 1
@@ -884,7 +926,7 @@ public final class PortableFolderSyncEngine: Sendable {
                         knownManagedLowerPaths.insert(effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased())
                         updatedTrackPaths[track.id] = effectiveRelPath
 
-                        let verb = actualAction == .transcode ? "Transcoded" : "Copied"
+                        let verb = item.action == .transcode ? "Transcoded" : "Copied"
                         progress?(currentStep, totalSteps, "\(verb): \(track.displayTitle)")
                     } catch {
                         // P1-18: Continue past per-file failures instead of aborting the entire sync without saving manifest.
@@ -907,15 +949,44 @@ public final class PortableFolderSyncEngine: Sendable {
                 })
                 let prefixToRoot = playlistDirTrimmed.isEmpty ? "" : "../"
                 let previousPlaylists = Set(plan.existingManifest?.playlistPaths ?? [])
+                let previousPlaylistsLower = Set(previousPlaylists.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
+                var claimedThisRunLower = Set<String>()
                 var newlyWrittenPlaylists: [String] = []
 
                 for pl in plan.playlists {
                     if Task.isCancelled { break }
                     currentStep += 1
                     let safeName = Self.sanitizePathComponent(pl.name, fat32Safe: profile.fat32SafeFilenames, maxLength: 80)
-                    let filename = "\(safeName).m3u8"
-                    let plURL = playlistRootURL.appendingPathComponent(filename)
-                    let relPLPath = playlistDirTrimmed.isEmpty ? filename : "\(playlistDirTrimmed)/\(filename)"
+                    let baseFilename = "\(safeName).m3u8"
+                    let baseRelPLPath = playlistDirTrimmed.isEmpty ? baseFilename : "\(playlistDirTrimmed)/\(baseFilename)"
+                    let baseNorm = baseRelPLPath.precomposedStringWithCanonicalMapping.lowercased()
+
+                    // P0: Never overwrite a user's pre-existing non-manifest .m3u8 playlist on the drive!
+                    var relPLPath = baseRelPLPath
+                    var plURL = playlistRootURL.appendingPathComponent(baseFilename)
+                    let baseExistsOnDisk = fm.fileExists(atPath: plURL.path)
+                    let baseIsManaged = previousPlaylistsLower.contains(baseNorm)
+                    if (baseExistsOnDisk && !baseIsManaged) || claimedThisRunLower.contains(baseNorm) {
+                        var suffix = 2
+                        while true {
+                            let candidateName = "\(safeName) (\(suffix)).m3u8"
+                            let candidateRel = playlistDirTrimmed.isEmpty ? candidateName : "\(playlistDirTrimmed)/\(candidateName)"
+                            let candidateNorm = candidateRel.precomposedStringWithCanonicalMapping.lowercased()
+                            let candidateURL = playlistRootURL.appendingPathComponent(candidateName)
+                            let canReuseManaged = previousPlaylistsLower.contains(candidateNorm) && !claimedThisRunLower.contains(candidateNorm)
+                            let isFreeOnDisk = !fm.fileExists(atPath: candidateURL.path) && !claimedThisRunLower.contains(candidateNorm)
+                            if canReuseManaged || isFreeOnDisk {
+                                relPLPath = candidateRel
+                                plURL = candidateURL
+                                if !canReuseManaged {
+                                    warnings.append("Preserved existing drive playlist at \(baseRelPLPath); wrote \(candidateRel) instead.")
+                                }
+                                break
+                            }
+                            suffix += 1
+                        }
+                    }
+                    claimedThisRunLower.insert(relPLPath.precomposedStringWithCanonicalMapping.lowercased())
 
                     var lines = ["#EXTM3U"]
                     for tid in pl.trackIDs {
@@ -964,7 +1035,12 @@ public final class PortableFolderSyncEngine: Sendable {
                 warnings: warnings,
                 completedAt: Date()
             )
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
     }
 
     // MARK: - Sandbox-Native CoreAudio & In-Process Codec Transcoding (AAC / ALAC + MP4 Tags & Artwork)

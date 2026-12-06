@@ -878,7 +878,7 @@ public struct ImportWizardSheet: View {
                     VStack(alignment: .leading, spacing: SKTokens.space4) {
                         Text("WARNINGS (\(summary.warnings.count))")
                             .font(SKTokens.captionFont(textSize, weight: .semibold))
-                            .foregroundStyle(SKTokens.cautionColor)
+                            .foregroundStyle(palette.cautionTextColor)
                         ForEach(summary.warnings.prefix(5), id: \.self) { warning in
                             Text(warning)
                                 .font(SKTokens.captionFont(textSize))
