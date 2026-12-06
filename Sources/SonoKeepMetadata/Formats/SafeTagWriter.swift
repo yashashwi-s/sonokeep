@@ -117,6 +117,7 @@ public final class SafeTagWriter: Sendable {
         let (previousTrack, existingArtworks) = try MetadataIO.readTrack(at: url, sourceID: track.sourceID)
         var preservedPrevious = previousTrack
         preservedPrevious.id = track.id
+        let track = Self.reconcilingReleaseDateWithEditedYear(track, previous: previousTrack)
 
         let snapshotID = UUID()
         var backupPath: String? = nil
@@ -714,6 +715,26 @@ public final class SafeTagWriter: Sendable {
             counter += 1
         }
         return candidate
+    }
+
+    /// Readers fill `releaseDate` from DATE/TDRC/©day and every serializer writes `releaseDate` in preference
+    /// to `year`. When only Year was edited, carry the new year into the stored date so the edit reaches disk
+    /// (keeping any month/day suffix); when Year was cleared, drop the stale date.
+    internal static func reconcilingReleaseDateWithEditedYear(_ track: Track, previous: Track) -> Track {
+        guard track.year != previous.year,
+              track.releaseDate == previous.releaseDate,
+              let date = track.releaseDate, !date.isEmpty else {
+            return track
+        }
+        var reconciled = track
+        if let year = track.year {
+            let prefix = date.prefix(4)
+            let hasYearPrefix = prefix.count == 4 && prefix.allSatisfy { $0.isASCII && $0.isNumber }
+            reconciled.releaseDate = hasYearPrefix ? "\(year)" + date.dropFirst(4) : "\(year)"
+        } else {
+            reconciled.releaseDate = nil
+        }
+        return reconciled
     }
 
     /// Writes raw data atomically to an existing file path via a sibling temp file + `replaceItemAt`.

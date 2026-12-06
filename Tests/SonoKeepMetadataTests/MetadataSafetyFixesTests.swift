@@ -397,4 +397,54 @@ final class MetadataSafetyFixesTests: XCTestCase {
     func testFLACVendorDefaultIsSonoKeep() {
         XCTAssertEqual(VorbisCommentCodec.defaultVendor, "SonoKeep 1.0")
     }
+
+    // MARK: - Year edits must reach disk when the file already carries a DATE/TDRC/©day tag
+
+    func testEditedYearIsWrittenWhenFileAlreadyHasReleaseDate() throws {
+        let wav = tempDir.appendingPathComponent("year-src.wav")
+        try TestAudioFixtures.writeSineWAV(to: wav, durationSeconds: 0.3)
+        let variants: [(String, [String])] = [
+            ("flac", ["-c:a", "flac", "-metadata", "date=2001"]),
+            ("mp3", ["-c:a", "libmp3lame", "-id3v2_version", "3", "-metadata", "date=2001"]),
+            ("mp3", ["-c:a", "libmp3lame", "-id3v2_version", "4", "-metadata", "date=2001-05-03"]),
+            ("m4a", ["-c:a", "aac", "-metadata", "date=2001"]),
+            ("wav", ["-c:a", "pcm_s16le", "-metadata", "date=2001"])
+        ]
+        let writer = SafeTagWriter(snapshotDirectory: tempDir.appendingPathComponent("snaps"), backupMode: .tagRegionOnly)
+        for (index, (ext, args)) in variants.enumerated() {
+            let url = tempDir.appendingPathComponent("year-\(index).\(ext)")
+            try TestAudioFixtures.encodeWithFFmpeg(inputWAV: wav, outputURL: url, extraArgs: args)
+            let (original, _) = try MetadataIO.readTrack(at: url)
+            XCTAssertEqual(original.year, 2001, "fixture \(url.lastPathComponent) should start with year 2001")
+            XCTAssertNotNil(original.releaseDate, "fixture \(url.lastPathComponent) should carry a release date")
+
+            var edited = original
+            edited.year = 1977   // what the table and Inspector Year editors change
+            _ = try writer.writeTrack(edited, policy: .canWriteTags, operationName: "Edit Year")
+            let (reread, _) = try MetadataIO.readTrack(at: url)
+            XCTAssertEqual(reread.year, 1977, "Year edit was dropped on disk for \(url.lastPathComponent)")
+            if original.releaseDate == "2001-05-03" {
+                XCTAssertEqual(reread.releaseDate, "1977-05-03", "month/day suffix should be kept")
+            }
+
+            var cleared = reread
+            cleared.year = nil
+            _ = try writer.writeTrack(cleared, policy: .canWriteTags, operationName: "Clear Year")
+            XCTAssertNil(try MetadataIO.readTrack(at: url).track.year, "Clearing Year must not leave the old date on disk for \(url.lastPathComponent)")
+        }
+    }
+
+    func testExplicitReleaseDateEditStillWinsOverYear() {
+        var previous = Track(filePath: "/tmp/x.flac")
+        previous.year = 2001
+        previous.releaseDate = "2001-05-03"
+        var edited = previous
+        edited.releaseDate = "1999-12-31"   // user edited Release Date, Year untouched
+        XCTAssertEqual(SafeTagWriter.reconcilingReleaseDateWithEditedYear(edited, previous: previous).releaseDate, "1999-12-31")
+        var both = previous
+        both.year = 1980
+        both.releaseDate = "1980-02-02"     // both edited together: keep exactly what the user typed
+        XCTAssertEqual(SafeTagWriter.reconcilingReleaseDateWithEditedYear(both, previous: previous).releaseDate, "1980-02-02")
+        XCTAssertEqual(SafeTagWriter.reconcilingReleaseDateWithEditedYear(previous, previous: previous), previous)
+    }
 }
