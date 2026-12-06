@@ -87,7 +87,8 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable, Hashable {
 
     #if MAC_APP_STORE
     public static let supportedExtensions: Set<String> = [
-        "flac", "alac", "mp3", "aac", "m4a", "wav", "aiff", "aif", "dsf", "dff"
+        "flac", "alac", "mp3", "aac", "m4a", "wav", "aiff", "aif",
+        "dsf", "dff", "ogg", "opus", "wv", "ape", "wma"
     ]
     #else
     public static let supportedExtensions: Set<String> = [

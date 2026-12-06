@@ -10,25 +10,16 @@ import XCTest
 final class MacAppStoreGatingTests: XCTestCase {
     func testDistributionFlagAndSupportedAudioExtensions() {
         let masExtensions: Set<String> = [
-            "flac", "alac", "mp3", "aac", "m4a", "wav", "aiff", "aif", "dsf", "dff"
+            "flac", "alac", "mp3", "aac", "m4a", "wav", "aiff", "aif",
+            "dsf", "dff", "ogg", "opus", "wv", "ape", "wma"
         ]
-        let excludedExtensions: Set<String> = ["ogg", "oga", "opus", "wv", "ape", "wma"]
 
         #if MAC_APP_STORE
         XCTAssertTrue(AppDistribution.isMacAppStore)
         XCTAssertEqual(AudioFormat.supportedExtensions, masExtensions)
-        for ext in excludedExtensions {
-            XCTAssertFalse(
-                AudioFormat.supportedExtensions.contains(ext),
-                "Mac App Store build must exclude external-codec extension .\(ext)"
-            )
-        }
         #else
         XCTAssertFalse(AppDistribution.isMacAppStore)
         for ext in masExtensions {
-            XCTAssertTrue(AudioFormat.supportedExtensions.contains(ext))
-        }
-        for ext in ["ogg", "opus", "wv", "ape", "wma"] {
             XCTAssertTrue(AudioFormat.supportedExtensions.contains(ext))
         }
         #endif
@@ -85,7 +76,7 @@ final class MacAppStoreGatingTests: XCTestCase {
         let report = DiagnosticsExporter.buildReport(from: appState)
 
         #if MAC_APP_STORE
-        XCTAssertTrue(report.contains("Distribution: Mac App Store (8 native formats)"))
+        XCTAssertTrue(report.contains("Distribution: Mac App Store (13 native formats)"))
         XCTAssertFalse(report.contains("FFmpeg Configured:"))
         #else
         XCTAssertTrue(report.contains("FFmpeg Configured:"))

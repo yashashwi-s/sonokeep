@@ -276,19 +276,51 @@ public enum AudioFingerprinter {
         return result
     }
 
-    // MARK: - Audio Decoding (Native ExtAudioFile + ffmpeg Fallback)
+    // MARK: - Audio Decoding (Native Built-in Codecs + ExtAudioFile + Non-MAS Fallback)
 
     internal static func decodeMonoFloatPCM(
         from url: URL,
         targetSampleRate: Double,
         maxSeconds: Double
     ) throws -> [Float] {
+        let detected: AudioFormat
+        if let handle = try? FileHandle(forReadingFrom: url),
+           let head = try? handle.read(upToCount: 128), !head.isEmpty {
+            try? handle.close()
+            detected = MetadataIO.detectFormat(data: head, fileExtension: url.pathExtension)
+        } else {
+            detected = AudioFormat.from(fileExtension: url.pathExtension)
+        }
+
+        if NativeSandboxAudioReader.supports(detected) {
+            return try NativeSandboxAudioReader.decodeMonoFloatPCM(
+                from: url,
+                targetSampleRate: targetSampleRate,
+                maxSeconds: maxSeconds
+            )
+        }
+
         #if MAC_APP_STORE
-        return try decodeWithExtAudioFile(url: url, targetSampleRate: targetSampleRate, maxSeconds: maxSeconds)
+        if let native = try? decodeWithExtAudioFile(url: url, targetSampleRate: targetSampleRate, maxSeconds: maxSeconds),
+           !native.isEmpty {
+            return native
+        }
+        return try NativeSandboxAudioReader.decodeMonoFloatPCM(
+            from: url,
+            targetSampleRate: targetSampleRate,
+            maxSeconds: maxSeconds
+        )
         #else
         if let native = try? decodeWithExtAudioFile(url: url, targetSampleRate: targetSampleRate, maxSeconds: maxSeconds),
            !native.isEmpty {
             return native
+        }
+        if let builtin = try? NativeSandboxAudioReader.decodeMonoFloatPCM(
+            from: url,
+            targetSampleRate: targetSampleRate,
+            maxSeconds: maxSeconds
+        ), !builtin.isEmpty {
+            return builtin
         }
         return try decodeWithFFmpeg(url: url, targetSampleRate: targetSampleRate, maxSeconds: maxSeconds)
         #endif

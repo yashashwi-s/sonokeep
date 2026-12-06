@@ -543,22 +543,7 @@ fi
 
 rm -rf "$ICONSET_DIR" "$XCASSETS_DIR" "$PARTIAL_PLIST"
 
-if [ "$SONOKEEP_MAC_APP_STORE" = "1" ]; then
-    AUDIO_DOC_EXTENSIONS="$(cat <<'EXTS'
-                <string>flac</string>
-                <string>alac</string>
-                <string>mp3</string>
-                <string>aac</string>
-                <string>m4a</string>
-                <string>wav</string>
-                <string>aiff</string>
-                <string>aif</string>
-                <string>dsf</string>
-                <string>dff</string>
-EXTS
-)"
-else
-    AUDIO_DOC_EXTENSIONS="$(cat <<'EXTS'
+AUDIO_DOC_EXTENSIONS="$(cat <<'EXTS'
                 <string>flac</string>
                 <string>alac</string>
                 <string>mp3</string>
@@ -576,7 +561,6 @@ else
                 <string>dff</string>
 EXTS
 )"
-fi
 
 cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

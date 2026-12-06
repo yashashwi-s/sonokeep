@@ -294,7 +294,7 @@ public enum DiagnosticsExporter {
             "Equalizer: \(snapshot.eqEnabled ? "Enabled" : "Disabled")",
             "Crossfeed: \(snapshot.crossfeedPreset)",
             AppDistribution.isMacAppStore
-                ? "Distribution: Mac App Store (8 native formats)"
+                ? "Distribution: Mac App Store (13 native formats)"
                 : "FFmpeg Configured: \(snapshot.ffmpegConfigured ? "true" : "false")"
         ]
         return lines.joined(separator: "\n") + "\n"
