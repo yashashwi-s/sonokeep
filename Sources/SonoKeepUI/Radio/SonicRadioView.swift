@@ -157,6 +157,10 @@ public struct SonicRadioView: View {
         return results
     }
 
+    private var generationKey: String {
+        "\(selectedPreset.rawValue)|\(discovery.rawValue)|\(seedTrack?.id.uuidString ?? "none")|\(appState.allTracks.count)|\(generationNonce)"
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerBar
@@ -178,23 +182,14 @@ public struct SonicRadioView: View {
         .background(palette.background)
         .onAppear {
             bootstrapSeedIfNeeded()
-            refreshModeAndQueue()
+        }
+        .task(id: generationKey) {
+            bootstrapSeedIfNeeded()
+            await runModeAndQueueRefresh()
         }
         .onDisappear {
             generationTask?.cancel()
             // P1-16: do not cancel background sonic library analysis when leaving Radio
-        }
-        .onChange(of: selectedPreset) { _, _ in
-            refreshModeAndQueue()
-        }
-        .onChange(of: discovery) { _, _ in
-            refreshModeAndQueue()
-        }
-        .onChange(of: seedTrack?.id) { _, _ in
-            refreshModeAndQueue()
-        }
-        .onChange(of: appState.allTracks.count) { _, _ in
-            refreshModeAndQueue()
         }
     }
 
@@ -539,6 +534,8 @@ public struct SonicRadioView: View {
                 Text("Discovery")
                     .font(SKTokens.captionFont(textSize, weight: .medium))
                     .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 Picker("Discovery", selection: $discovery) {
                     ForEach(RadioDiscoveryLevel.allCases, id: \.self) { level in
@@ -794,8 +791,10 @@ public struct SonicRadioView: View {
     }
 
     private func refreshModeAndQueue() {
-        generationTask?.cancel()
+        generationNonce &+= 1
+    }
 
+    private func runModeAndQueueRefresh() async {
         let preset = selectedPreset
         let disc = discovery
         let seed = seedTrack
@@ -810,51 +809,50 @@ public struct SonicRadioView: View {
         let database = appState.database
 
         isGenerating = true
-        generationTask = Task {
-            defer { self.isGenerating = false }
-            // Hydrate seed vector if needed
-            var workingVectors = vectors
-            if let seed, workingVectors[seed.id] == nil {
-                if let rec = try? await database.fetchSonicFeatures(trackID: seed.id),
-                   let vec = SonicFeatureVector(bytes: rec.vector),
-                   vec.isNonZero {
-                    workingVectors[seed.id] = vec
-                }
+        defer { self.isGenerating = false }
+
+        // Hydrate seed vector if needed
+        var workingVectors = vectors
+        if let seed, workingVectors[seed.id] == nil {
+            if let rec = try? await database.fetchSonicFeatures(trackID: seed.id),
+               let vec = SonicFeatureVector(bytes: rec.vector),
+               vec.isNonZero {
+                workingVectors[seed.id] = vec
             }
+        }
 
-            let effectiveAnalyzed = max(knownAnalyzedCount, workingVectors.count)
-            let seedHasVec = seed.map { workingVectors[$0.id]?.isNonZero == true } ?? false
+        let effectiveAnalyzed = max(knownAnalyzedCount, workingVectors.count)
+        let seedHasVec = seed.map { workingVectors[$0.id]?.isNonZero == true } ?? false
 
-            let result = await Task.detached(priority: .userInitiated) {
-                let resolved = service.resolveMode(
-                    totalLibraryCount: totalCount,
-                    analyzedVectorsCount: effectiveAnalyzed,
-                    preset: preset,
-                    seedHasVector: seedHasVec
-                )
-                let generated = service.generateQueue(
-                    preset: preset,
-                    seedTrack: seed,
-                    library: library,
-                    vectorsByTrackID: workingVectors,
-                    count: 25,
-                    discovery: disc,
-                    recentHistoryTrackIDs: recent,
-                    dislikedTrackIDs: disliked,
-                    randomSeed: nonce
-                )
-                return (resolved, generated.items)
-            }.value
+        let result = await Task.detached(priority: .userInitiated) {
+            let resolved = service.resolveMode(
+                totalLibraryCount: totalCount,
+                analyzedVectorsCount: effectiveAnalyzed,
+                preset: preset,
+                seedHasVector: seedHasVec
+            )
+            let generated = service.generateQueue(
+                preset: preset,
+                seedTrack: seed,
+                library: library,
+                vectorsByTrackID: workingVectors,
+                count: 25,
+                discovery: disc,
+                recentHistoryTrackIDs: recent,
+                dislikedTrackIDs: disliked,
+                randomSeed: nonce
+            )
+            return (resolved, generated.items)
+        }.value
 
-            guard !Task.isCancelled else { return }
-            self.vectorsByTrackID = workingVectors
-            self.analyzedCount = effectiveAnalyzed
-            self.resolvedMode = result.0
-            self.queueItems = result.1
-            if let currentSel = self.selectedQueueTrackID,
-               !result.1.contains(where: { $0.track.id == currentSel }) {
-                self.selectedQueueTrackID = result.1.first?.track.id
-            }
+        guard !Task.isCancelled else { return }
+        self.vectorsByTrackID = workingVectors
+        self.analyzedCount = effectiveAnalyzed
+        self.resolvedMode = result.0
+        self.queueItems = result.1
+        if let currentSel = self.selectedQueueTrackID,
+           !result.1.contains(where: { $0.track.id == currentSel }) {
+            self.selectedQueueTrackID = result.1.first?.track.id
         }
     }
 

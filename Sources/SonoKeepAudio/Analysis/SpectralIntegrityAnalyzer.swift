@@ -805,7 +805,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         let width = options.width
         let height = options.height
         let leftMargin = 62
-        let rightMargin = 48
+        let rightMargin = 84
         let topMargin = 22
         let bottomMargin = 24
         let plotW = max(32, width - leftMargin - rightMargin)

@@ -62,6 +62,7 @@ public enum ColumnBrowserFilterEngine {
 
 public struct ColumnBrowserView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
     @FocusState private var focusedPaneIndex: Int?
 
     @State private var cachedPaneItems: [[String]] = []
@@ -161,7 +162,7 @@ public struct ColumnBrowserView: View {
             }
         }
         .frame(minHeight: 140, idealHeight: 180, maxHeight: 240)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(palette.surface)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Column Browser")
         .accessibilityIdentifier("columnBrowser")
@@ -605,7 +606,7 @@ private struct ColumnBrowserPane: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 22)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
         .contextMenu {
             Menu("Change Field") {
                 Picker(
@@ -710,21 +711,36 @@ private struct ColumnBrowserPane: View {
         }
     }
 
+    private var selectedRowFill: Color {
+        if palette.preset == .studio {
+            return isFocused ? Color(nsColor: .selectedContentBackgroundColor) : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+        }
+        return isFocused ? palette.accent : palette.ink.opacity(0.10)
+    }
+
+    private var selectedRowForeground: Color {
+        if isFocused {
+            if palette.preset == .studio {
+                return Color(nsColor: .alternateSelectedControlTextColor)
+            }
+            return palette.preset == .studioMono ? palette.background : Color.white
+        }
+        return palette.ink
+    }
+
     private var allRow: some View {
         let isAllSelected = selectedValues.isEmpty
         return HStack(spacing: 4) {
             Text("All")
                 .font(SKTokens.bodyFont(textSize, weight: isAllSelected ? .medium : .regular))
-                .foregroundStyle(isAllSelected && isFocused ? Color(nsColor: .alternateSelectedControlTextColor) : Color.primary)
+                .foregroundStyle(isAllSelected ? selectedRowForeground : palette.ink)
             Spacer(minLength: 2)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(
-            isAllSelected
-                ? (isFocused ? Color(nsColor: .selectedContentBackgroundColor) : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
-                : Color.clear,
-            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+            isAllSelected ? selectedRowFill : Color.clear,
+            in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
         )
         .padding(.horizontal, 3)
         .contentShape(Rectangle())
@@ -751,7 +767,7 @@ private struct ColumnBrowserPane: View {
         HStack(spacing: 6) {
             Text(highlightedLabel(for: label, isSelected: isSelected))
                 .font(SKTokens.bodyFont(textSize))
-                .foregroundStyle(isSelected && isFocused ? Color(nsColor: .alternateSelectedControlTextColor) : Color.primary)
+                .foregroundStyle(isSelected ? selectedRowForeground : palette.ink)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 2)
@@ -759,10 +775,8 @@ private struct ColumnBrowserPane: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(
-            isSelected
-                ? (isFocused ? Color(nsColor: .selectedContentBackgroundColor) : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
-                : Color.clear,
-            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+            isSelected ? selectedRowFill : Color.clear,
+            in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
         )
         .padding(.horizontal, 3)
         .contentShape(Rectangle())

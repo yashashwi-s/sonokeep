@@ -135,6 +135,7 @@ public struct SidebarView: View {
                 Divider()
                 sidebarBottomActionBar
             }
+            .background(palette.background)
         }
         .sheet(item: $renamingPlaylist) { playlist in
             RenameItemSheet(

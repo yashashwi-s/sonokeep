@@ -35,6 +35,7 @@ public struct InspectorDrawerView: View {
     }
 
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
     @StateObject private var tagsDraftCoordinator = InspectorTagsDraftCoordinator()
     @State private var heldTagTracks: [Track]? = nil
     @State private var lyricsFollowSelection: Bool = false
@@ -160,6 +161,7 @@ public struct InspectorDrawerView: View {
                 }
             }
         }
+        .background(palette.background)
         .onAppear {
             lastObservedInspectorTab = appState.inspectorTab
         }
@@ -320,8 +322,9 @@ public struct InspectorDrawerView: View {
                     Spacer()
                     SonoKeepSettingsLink {
                         Text("Settings…")
+                            .foregroundStyle(palette.accent)
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.plain)
                     .font(.caption)
                 }
             }
@@ -2529,7 +2532,8 @@ private struct InspectorDetailsAndQualityTab: View {
                         Button("Reveal in Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: track.filePath)])
                         }
-                        .buttonStyle(.link)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(palette.accent)
                         .font(.caption2)
                         .disabled(track.isOffline)
                     }
@@ -2558,7 +2562,8 @@ private struct InspectorDetailsAndQualityTab: View {
                                     Text("Compute")
                                 }
                             }
-                            .buttonStyle(.link)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(palette.accent)
                             .font(.caption2)
                             .disabled(isComputingHash || track.isOffline)
                         }
@@ -2667,7 +2672,9 @@ private struct InspectorDetailsAndQualityTab: View {
             Text(label)
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
-                .frame(width: 96, alignment: .leading)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: 96, alignment: .leading)
             Text(value)
                 .font(SKTokens.monoCaption(textSize))
                 .foregroundStyle(palette.ink)

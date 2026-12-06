@@ -228,7 +228,7 @@ public struct SpectrogramSheetView: View {
     private let renderWidth: Int = 1760
     private let renderHeight: Int = 880
     private let leftMarginFrac: CGFloat = 62.0 / 1760.0
-    private let rightMarginFrac: CGFloat = 48.0 / 1760.0
+    private let rightMarginFrac: CGFloat = 84.0 / 1760.0
     private let topMarginFrac: CGFloat = 22.0 / 880.0
     private let bottomMarginFrac: CGFloat = 24.0 / 880.0
 
@@ -417,14 +417,18 @@ public struct SpectrogramSheetView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                 } else {
                     Rectangle()
-                        .fill(spectrogramPalette == .grayscaleInk ? palette.background : Color.black.opacity(0.92))
+                        .fill(
+                            spectrogramPalette == .grayscaleInk
+                                ? Color(red: 243.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0)
+                                : Color.black.opacity(0.92)
+                        )
                         .overlay {
                             if isAnalyzing {
                                 VStack(spacing: SKTokens.space8) {
                                     ProgressView().controlSize(.small)
                                     Text("Rendering spectrogram…")
                                         .font(SKTokens.captionFont(textSize))
-                                        .foregroundStyle(palette.secondaryInk)
+                                        .foregroundStyle(grayscaleCanvasInk.opacity(0.76))
                                 }
                             } else if let errorMessage {
                                 Text(errorMessage)
@@ -458,13 +462,13 @@ public struct SpectrogramSheetView: View {
                         path.addLine(to: CGPoint(x: plotRect.maxX, y: pt.y))
                     }
                     .stroke(
-                        spectrogramPalette == .grayscaleInk ? palette.ink.opacity(0.4) : Color.white.opacity(0.45),
+                        spectrogramPalette == .grayscaleInk ? grayscaleCanvasInk.opacity(0.45) : Color.white.opacity(0.45),
                         style: StrokeStyle(lineWidth: 0.75, dash: [3, 3])
                     )
                 }
 
                 // Single crisp dB scale legend on right edge (0 to -120 dB; baked CG text disabled)
-                VStack {
+                VStack(alignment: .trailing) {
                     Text("0")
                     Spacer()
                     Text("dB")
@@ -472,10 +476,10 @@ public struct SpectrogramSheetView: View {
                     Text("-120")
                 }
                 .font(SKTokens.monoCaption(textSize))
-                .foregroundStyle(spectrogramPalette == .grayscaleInk ? palette.secondaryInk : Color.white.opacity(0.82))
-                .frame(width: max(32, geo.size.width - plotRect.maxX - 10), height: plotRect.height, alignment: .trailing)
+                .foregroundStyle(spectrogramPalette == .grayscaleInk ? grayscaleCanvasInk.opacity(0.78) : Color.white.opacity(0.82))
+                .frame(width: max(30, geo.size.width - plotRect.maxX - 8), height: plotRect.height, alignment: .trailing)
                 .position(
-                    x: geo.size.width - max(18, (geo.size.width - plotRect.maxX) * 0.45),
+                    x: geo.size.width - max(15, (geo.size.width - plotRect.maxX - 8) * 0.5) - 2,
                     y: plotRect.midY
                 )
             }
@@ -509,6 +513,14 @@ public struct SpectrogramSheetView: View {
         .accessibilityValue("Spectrogram canvas for \(track.displayTitle), sample rate \(SpectrogramOverlayBuilder.formatKHz(effectiveSampleRateHz)), \(overlays.count) reference lines")
     }
 
+    private var grayscaleCanvasInk: Color {
+        Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 26.0 / 255.0)
+    }
+
+    private var grayscaleCanvasPaperPill: Color {
+        Color(red: 249.0 / 255.0, green: 248.0 / 255.0, blue: 244.0 / 255.0).opacity(0.92)
+    }
+
     private func frequencyTicksLayer(in plotRect: CGRect, totalWidth: CGFloat) -> some View {
         let nyq = effectiveNyquistHz
         let ticks: [Double] = {
@@ -516,7 +528,7 @@ public struct SpectrogramSheetView: View {
             if nyq <= 50_000 { return [0, 8_000, 16_000, 24_000, 32_000, 40_000, nyq] }
             return [0, 16_000, 32_000, 48_000, 64_000, 80_000, nyq]
         }()
-        let textColor = spectrogramPalette == .grayscaleInk ? palette.secondaryInk : Color.white.opacity(0.82)
+        let textColor = spectrogramPalette == .grayscaleInk ? grayscaleCanvasInk.opacity(0.78) : Color.white.opacity(0.82)
         return ZStack(alignment: .topLeading) {
             ForEach(ticks, id: \.self) { hz in
                 let yFrac = SpectrogramOverlayBuilder.topDownYFraction(
@@ -538,7 +550,7 @@ public struct SpectrogramSheetView: View {
     private func overlayLinesLayer(in plotRect: CGRect) -> some View {
         // Deduplicate label vertical positions so nearby lines (e.g. 24k Nyquist & 22.05k CD ceiling) never collide.
         var placedLabelYs: [CGFloat] = []
-        let pillBg = spectrogramPalette == .grayscaleInk ? palette.surface.opacity(0.92) : Color.black.opacity(0.76)
+        let pillBg = spectrogramPalette == .grayscaleInk ? grayscaleCanvasPaperPill : Color.black.opacity(0.76)
 
         return ZStack(alignment: .topLeading) {
             ForEach(overlays) { line in
@@ -566,9 +578,9 @@ public struct SpectrogramSheetView: View {
                 let lineColor: Color = {
                     switch line.kind {
                     case .nyquist:
-                        return spectrogramPalette == .grayscaleInk ? palette.ink.opacity(0.65) : Color.white.opacity(0.70)
+                        return spectrogramPalette == .grayscaleInk ? grayscaleCanvasInk.opacity(0.82) : Color.white.opacity(0.78)
                     case .ceiling24k:
-                        return palette.secondaryInk
+                        return spectrogramPalette == .grayscaleInk ? grayscaleCanvasInk.opacity(0.68) : Color.white.opacity(0.68)
                     case .ceiling2205k:
                         return SKTokens.cautionColor
                     case .lossy16k, .lossy195k:

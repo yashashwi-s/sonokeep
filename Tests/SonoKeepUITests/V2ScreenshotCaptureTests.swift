@@ -79,6 +79,11 @@ final class V2ScreenshotCaptureTests: XCTestCase {
         // Clear toast before captures so no transient demo toast obscures content
         appState.toast = nil
 
+        // Ensure NSApplication is initialized and active so captured windows render with full active contrast
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        app.activate(ignoringOtherApps: true)
+
         func capture<V: View>(
             _ view: V,
             filename: String,
@@ -91,6 +96,7 @@ final class V2ScreenshotCaptureTests: XCTestCase {
                 .environmentObject(appState)
                 .environment(\.skPalette, SKTokens.palette(for: appState.preferences.themePreset))
                 .environment(\.skTextSize, appState.preferences.textSize)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
                 .frame(width: width, height: height)
 
             let hosting = NSHostingView(rootView: root)
@@ -105,44 +111,62 @@ final class V2ScreenshotCaptureTests: XCTestCase {
             )
             window.appearance = NSAppearance(named: appearance)
             window.contentView = hosting
-            window.orderFrontRegardless()
+            window.makeKeyAndOrderFront(nil)
             window.layoutIfNeeded()
             hosting.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            try await Task.sleep(nanoseconds: 80_000_000)
 
             try await Task.sleep(nanoseconds: settleMs * 1_000_000)
             window.layoutIfNeeded()
             hosting.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
+            try await Task.sleep(nanoseconds: 80_000_000)
 
-            let scale: CGFloat = 2.0
-            let pixelW = Int(width * scale)
-            let pixelH = Int(height * scale)
-            guard let rep = NSBitmapImageRep(
-                bitmapDataPlanes: nil,
-                pixelsWide: pixelW,
-                pixelsHigh: pixelH,
-                bitsPerSample: 8,
-                samplesPerPixel: 4,
-                hasAlpha: true,
-                isPlanar: false,
-                colorSpaceName: .deviceRGB,
-                bytesPerRow: 0,
-                bitsPerPixel: 0
-            ) else {
-                XCTFail("Failed to allocate bitmap rep for \(filename)")
-                return
-            }
-            rep.size = NSSize(width: width, height: height)
-            hosting.cacheDisplay(in: hosting.bounds, to: rep)
-
-            guard let png = rep.representation(using: .png, properties: [:]) else {
-                XCTFail("Failed to encode PNG for \(filename)")
-                return
+            let pngData: Data
+            if let cgImg = CGWindowListCreateImage(
+                .null,
+                .optionIncludingWindow,
+                CGWindowID(window.windowNumber),
+                [.boundsIgnoreFraming, .bestResolution]
+            ), cgImg.width > 100, cgImg.height > 100 {
+                let winRep = NSBitmapImageRep(cgImage: cgImg)
+                guard let encoded = winRep.representation(using: .png, properties: [:]) else {
+                    XCTFail("Failed to encode window PNG for \(filename)")
+                    return
+                }
+                pngData = encoded
+            } else {
+                let scale: CGFloat = 2.0
+                let pixelW = Int(width * scale)
+                let pixelH = Int(height * scale)
+                guard let rep = NSBitmapImageRep(
+                    bitmapDataPlanes: nil,
+                    pixelsWide: pixelW,
+                    pixelsHigh: pixelH,
+                    bitsPerSample: 8,
+                    samplesPerPixel: 4,
+                    hasAlpha: true,
+                    isPlanar: false,
+                    colorSpaceName: .deviceRGB,
+                    bytesPerRow: 0,
+                    bitsPerPixel: 0
+                ) else {
+                    XCTFail("Failed to allocate bitmap rep for \(filename)")
+                    return
+                }
+                rep.size = NSSize(width: width, height: height)
+                hosting.cacheDisplay(in: hosting.bounds, to: rep)
+                guard let encoded = rep.representation(using: .png, properties: [:]) else {
+                    XCTFail("Failed to encode PNG for \(filename)")
+                    return
+                }
+                pngData = encoded
             }
             let outURL = outputDir.appendingPathComponent(filename)
-            try png.write(to: outURL)
+            try pngData.write(to: outURL)
             window.orderOut(nil)
-            XCTAssertGreaterThan(png.count, 8_000, "Screenshot \(filename) unexpectedly tiny (\(png.count) bytes)")
+            XCTAssertGreaterThan(pngData.count, 8_000, "Screenshot \(filename) unexpectedly tiny (\(pngData.count) bytes)")
         }
 
         // 1. Studio Dark - All Tracks + Browser + Inspector Details/Quality
@@ -172,8 +196,16 @@ final class V2ScreenshotCaptureTests: XCTestCase {
         appState.destination = .inbox
         try await capture(MainWindowView(), filename: "04-inbox.png", appearance: .darkAqua, settleMs: 1200)
 
-        // 5. Spectrogram Sheet (880x560) in crisp Grayscale Ink with zero overlapping dB labels
-        if let suspectTrack = appState.allTracks.first(where: { $0.spectralVerdict == SpectralVerdict.upsampled44to48.rawValue }) ?? appState.allTracks.first {
+        // 5. Spectrogram Sheet (880x560) in crisp Grayscale Ink with real 48 kHz broadband audio bandlimited at 22.05 kHz
+        appState.preferences.themePreset = .braunPaper
+        if let baseSuspect = appState.allTracks.first(where: { $0.spectralVerdict == SpectralVerdict.upsampled44to48.rawValue }) ?? appState.allTracks.first {
+            let synthURL = tempDataDir.appendingPathComponent("beethoven_48k_upsampled_from_44k1.wav")
+            try Self.writeSyntheticBandlimited48kWAV(to: synthURL, durationSeconds: 3.0, cutoffHz: 22_050.0)
+            var specTrack = baseSuspect
+            specTrack.filePath = synthURL.path
+            specTrack.sampleRate = 48_000
+            specTrack.bitDepth = 24
+            specTrack.durationSeconds = 3.0
             let analyzer = SpectralIntegrityAnalyzer()
             let opts = SpectrogramRenderOptions(
                 width: 1760,
@@ -187,9 +219,9 @@ final class V2ScreenshotCaptureTests: XCTestCase {
                 drawLegendText: false,
                 drawOverlayLabels: false
             )
-            let result = try? await analyzer.analyze(track: suspectTrack, renderSpectrogram: true, options: opts)
+            let result = try? await analyzer.analyze(track: specTrack, renderSpectrogram: true, options: opts)
             try await capture(
-                SpectrogramSheetView(track: suspectTrack, initialResult: result),
+                SpectrogramSheetView(track: specTrack, initialResult: result),
                 filename: "05-spectrogram.png",
                 width: 880,
                 height: 560,
@@ -220,5 +252,56 @@ final class V2ScreenshotCaptureTests: XCTestCase {
         // 10. Devices / Sync Hub (Live Portable & Folder Sync for Rockbox iPod / DAP / SD / USB / Car)
         appState.destination = .device(portableID)
         try await capture(MainWindowView(), filename: "10-devices-hub.png", appearance: .darkAqua, settleMs: 750)
+    }
+
+    /// Synthesizes a real 48 kHz / 16-bit PCM WAV file with rich multi-tone harmonic energy strictly below `cutoffHz`
+    /// and a silent upper band above `cutoffHz`, simulating an authentic 44.1 kHz -> 48 kHz upsampled master for visual verification.
+    private static func writeSyntheticBandlimited48kWAV(to url: URL, durationSeconds: Double, cutoffHz: Double) throws {
+        let sampleRate = 48_000
+        let frameCount = Int(Double(sampleRate) * durationSeconds)
+        // Dense harmonic comb from 200 Hz up to cutoffHz - 600 Hz with realistic 1/f rolloff + slow musical envelope
+        let freqs: [Double] = stride(from: 220.0, through: cutoffHz - 600.0, by: 480.0).map { $0 }
+        let phases: [Double] = freqs.enumerated().map { Double($0.offset) * 1.6180339 }
+
+        var pcm = Data(capacity: frameCount * 2)
+        for n in 0..<frameCount {
+            let t = Double(n) / Double(sampleRate)
+            let env = 0.72 + 0.28 * sin(2.0 * .pi * 0.85 * t)
+            var sum = 0.0
+            for (idx, f) in freqs.enumerated() {
+                let weight = 1.0 / pow(max(1.0, f / 600.0), 0.32)
+                sum += weight * sin(2.0 * .pi * f * t + phases[idx])
+            }
+            let normalized = max(-0.92, min(0.92, (sum / Double(freqs.count)) * 5.8 * env))
+            var sample = Int16(normalized * Double(Int16.max)).littleEndian
+            withUnsafeBytes(of: &sample) { pcm.append(contentsOf: $0) }
+        }
+
+        let dataSize = UInt32(pcm.count)
+        let chunkSize = UInt32(36 + pcm.count)
+        var wav = Data(capacity: 44 + pcm.count)
+        wav.append(contentsOf: "RIFF".utf8)
+        var cs = chunkSize.littleEndian
+        withUnsafeBytes(of: &cs) { wav.append(contentsOf: $0) }
+        wav.append(contentsOf: "WAVEfmt ".utf8)
+        var sub1: UInt32 = UInt32(16).littleEndian
+        var fmt: UInt16 = UInt16(1).littleEndian
+        var ch: UInt16 = UInt16(1).littleEndian
+        var sr: UInt32 = UInt32(sampleRate).littleEndian
+        var br: UInt32 = UInt32(sampleRate * 2).littleEndian
+        var ba: UInt16 = UInt16(2).littleEndian
+        var bps: UInt16 = UInt16(16).littleEndian
+        withUnsafeBytes(of: &sub1) { wav.append(contentsOf: $0) }
+        withUnsafeBytes(of: &fmt) { wav.append(contentsOf: $0) }
+        withUnsafeBytes(of: &ch) { wav.append(contentsOf: $0) }
+        withUnsafeBytes(of: &sr) { wav.append(contentsOf: $0) }
+        withUnsafeBytes(of: &br) { wav.append(contentsOf: $0) }
+        withUnsafeBytes(of: &ba) { wav.append(contentsOf: $0) }
+        withUnsafeBytes(of: &bps) { wav.append(contentsOf: $0) }
+        wav.append(contentsOf: "data".utf8)
+        var ds = dataSize.littleEndian
+        withUnsafeBytes(of: &ds) { wav.append(contentsOf: $0) }
+        wav.append(pcm)
+        try wav.write(to: url)
     }
 }
