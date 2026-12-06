@@ -97,10 +97,16 @@ public protocol SonoKeepAppCommandDelegate: AnyObject {
     func handleSeek(toSeconds seconds: Double) async
     func handleToggleMiniPlayer() async
     func handleOpenCommandPalette() async
+    func handleStartRadio() async
+    func handleOpenInbox() async
+    func handleShowYearInReview() async
     func currentNowPlayingSnapshot() async -> NowPlayingSnapshot
 }
 
 public extension SonoKeepAppCommandDelegate {
+    func handleStartRadio() async {}
+    func handleOpenInbox() async {}
+    func handleShowYearInReview() async {}
     func handleSetTrackLoved(id: UUID?, isLoved: Bool) async -> Bool {
         let snap = await currentNowPlayingSnapshot()
         if let targetID = id, let currentID = snap.trackID, targetID != currentID {
@@ -240,6 +246,18 @@ public final class AppCommandBridge {
 
     public func openCommandPalette() async throws {
         try await requireDelegate().handleOpenCommandPalette()
+    }
+
+    public func startRadio() async throws {
+        try await requireDelegate().handleStartRadio()
+    }
+
+    public func openInbox() async throws {
+        try await requireDelegate().handleOpenInbox()
+    }
+
+    public func showYearInReview() async throws {
+        try await requireDelegate().handleShowYearInReview()
     }
 
     public func nowPlayingSnapshot() async throws -> NowPlayingSnapshot {
@@ -383,6 +401,94 @@ public struct RateCurrentTrackSonoKeepIntent: AppIntent {
     }
 }
 
+public struct StartRadioSonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Start Radio in SonoKeep"
+    public static var description = IntentDescription("Opens SonoKeep Radio seeded from the current or selected track.")
+    public static var openAppWhenRun: Bool = true
+
+    public init() {}
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await AppCommandBridge.shared.startRadio()
+        return .result(dialog: IntentDialog(stringLiteral: "Started SonoKeep Radio."))
+    }
+}
+
+public struct OpenInboxSonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Open SonoKeep Inbox"
+    public static var description = IntentDescription("Opens the New Music Inbox for reviewing and filing incoming albums.")
+    public static var openAppWhenRun: Bool = true
+
+    public init() {}
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await AppCommandBridge.shared.openInbox()
+        return .result(dialog: IntentDialog(stringLiteral: "Opened SonoKeep Inbox."))
+    }
+}
+
+public struct ShowYearInReviewSonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Show Year in Review in SonoKeep"
+    public static var description = IntentDescription("Opens your local Year in Review report in SonoKeep Insights.")
+    public static var openAppWhenRun: Bool = true
+
+    public init() {}
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await AppCommandBridge.shared.showYearInReview()
+        return .result(dialog: IntentDialog(stringLiteral: "Opened Year in Review in SonoKeep."))
+    }
+}
+
+/// Lightweight JSON snapshot written to the shared app data directory for WidgetKit readiness.
+public struct SharedNowPlayingSnapshot: Codable, Sendable, Equatable {
+    public let trackID: UUID?
+    public let title: String
+    public let artist: String
+    public let album: String
+    public let formatSummary: String
+    public let isPlaying: Bool
+    public let elapsedSeconds: Double
+    public let durationSeconds: Double
+    public let artworkHash: String?
+    public let updatedAt: Date
+
+    public init(
+        trackID: UUID?,
+        title: String,
+        artist: String,
+        album: String,
+        formatSummary: String,
+        isPlaying: Bool,
+        elapsedSeconds: Double,
+        durationSeconds: Double,
+        artworkHash: String?,
+        updatedAt: Date = Date()
+    ) {
+        self.trackID = trackID
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.formatSummary = formatSummary
+        self.isPlaying = isPlaying
+        self.elapsedSeconds = elapsedSeconds
+        self.durationSeconds = durationSeconds
+        self.artworkHash = artworkHash
+        self.updatedAt = updatedAt
+    }
+
+    public static func write(_ snapshot: SharedNowPlayingSnapshot, to directory: URL) {
+        let targetURL = directory.appendingPathComponent("shared_now_playing.json")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(snapshot) else { return }
+        try? data.write(to: targetURL, options: .atomic)
+    }
+}
+
 /// Registers built-in Shortcuts phrases for Siri and the macOS Shortcuts app.
 public struct SonoKeepShortcutsProvider: AppShortcutsProvider {
     public static var appShortcuts: [AppShortcut] {
@@ -448,6 +554,33 @@ public struct SonoKeepShortcutsProvider: AppShortcutsProvider {
             ],
             shortTitle: "Rate Track",
             systemImageName: "star.fill"
+        )
+        AppShortcut(
+            intent: StartRadioSonoKeepIntent(),
+            phrases: [
+                "Start Radio in \(.applicationName)",
+                "Play radio in \(.applicationName)"
+            ],
+            shortTitle: "Start Radio",
+            systemImageName: "dot.radiowaves.left.and.right"
+        )
+        AppShortcut(
+            intent: OpenInboxSonoKeepIntent(),
+            phrases: [
+                "Open Inbox in \(.applicationName)",
+                "Show new music inbox in \(.applicationName)"
+            ],
+            shortTitle: "Open Inbox",
+            systemImageName: "tray"
+        )
+        AppShortcut(
+            intent: ShowYearInReviewSonoKeepIntent(),
+            phrases: [
+                "Show Year in Review in \(.applicationName)",
+                "Open listening report in \(.applicationName)"
+            ],
+            shortTitle: "Year in Review",
+            systemImageName: "chart.bar"
         )
     }
 }

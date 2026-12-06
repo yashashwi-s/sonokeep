@@ -24,9 +24,13 @@ public enum SidebarDestination: Hashable, Sendable {
     case importExport
     case eqAndDSP
 
-    // Queue & Mixes
+    // Listen & Devices (v2)
+    case radio
+    case insights(InsightsTab)
+    case device(UUID)
+
+    // Queue
     case playQueue
-    case autoDJ
 
     // Playlists & Sources
     case manualPlaylist(UUID)
@@ -45,16 +49,18 @@ public enum SidebarDestination: Hashable, Sendable {
         case .yearsAndDecades: return "Years & Decades"
         case .hiResAndFormats: return "Formats & Hi-Res"
         case .recentlyAdded: return "Recently Added"
+        case .radio: return "Radio"
+        case .insights(let tab): return tab == .yearInReview ? "Year in Review" : "Insights"
+        case .device: return "Devices"
         case .tagWorkbench: return "Tag Workbench"
         case .libraryHealth: return "Library Health"
-        case .duplicateFinder: return "Duplicate Finder"
+        case .duplicateFinder: return "Duplicates"
         case .genreCleanup: return "Genre Cleanup"
         case .virtualTags: return "Virtual Tags"
-        case .cueAndConverter: return "CUE & Converter"
+        case .cueAndConverter: return "CUE & Convert"
         case .importExport: return "Import & Export"
         case .eqAndDSP: return "EQ & Audio DSP"
         case .playQueue: return "Queue & History"
-        case .autoDJ: return "Auto-DJ & Mixes"
         case .manualPlaylist: return "Playlist"
         case .smartPlaylist: return "Smart Playlist"
         case .source: return "Source"
@@ -85,7 +91,7 @@ public enum InspectorTab: String, CaseIterable, Hashable, Sendable, Identifiable
     case tags = "Tags"
     case artwork = "Artwork"
     case lyrics = "Lyrics"
-    case queue = "Queue"
+    case details = "Details"
 
     public var id: String { rawValue }
 
@@ -94,7 +100,7 @@ public enum InspectorTab: String, CaseIterable, Hashable, Sendable, Identifiable
         case .tags: return "Tags"
         case .artwork: return "Artwork"
         case .lyrics: return "Lyrics"
-        case .queue: return "Details"
+        case .details: return "Details"
         }
     }
 }
@@ -149,15 +155,37 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
     public var minRatingStars: Int = 0 // 0 = any, 1..5
     public var minDR: Int = 0 // 0 = any, e.g. 10 = DR10+
     public var missingArtworkOnly: Bool = false
+    public var hideSuspectFiles: Bool = false
     public var decades: Set<Int> = [] // e.g. 1970, 1980
     public var genres: Set<String> = []
     public var excludedGenres: Set<String> = []
 
     public init() {}
 
+    private enum CodingKeys: String, CodingKey {
+        case formats, onlyHiRes, onlyLossless, onlyUnplayed, onlyLoved, minRatingStars, minDR
+        case missingArtworkOnly, hideSuspectFiles, decades, genres, excludedGenres
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        formats = try c.decodeIfPresent(Set<AudioFormat>.self, forKey: .formats) ?? []
+        onlyHiRes = try c.decodeIfPresent(Bool.self, forKey: .onlyHiRes) ?? false
+        onlyLossless = try c.decodeIfPresent(Bool.self, forKey: .onlyLossless) ?? false
+        onlyUnplayed = try c.decodeIfPresent(Bool.self, forKey: .onlyUnplayed) ?? false
+        onlyLoved = try c.decodeIfPresent(Bool.self, forKey: .onlyLoved) ?? false
+        minRatingStars = try c.decodeIfPresent(Int.self, forKey: .minRatingStars) ?? 0
+        minDR = try c.decodeIfPresent(Int.self, forKey: .minDR) ?? 0
+        missingArtworkOnly = try c.decodeIfPresent(Bool.self, forKey: .missingArtworkOnly) ?? false
+        hideSuspectFiles = try c.decodeIfPresent(Bool.self, forKey: .hideSuspectFiles) ?? false
+        decades = try c.decodeIfPresent(Set<Int>.self, forKey: .decades) ?? []
+        genres = try c.decodeIfPresent(Set<String>.self, forKey: .genres) ?? []
+        excludedGenres = try c.decodeIfPresent(Set<String>.self, forKey: .excludedGenres) ?? []
+    }
+
     public var isActive: Bool {
         !formats.isEmpty || onlyHiRes || onlyLossless || onlyUnplayed || onlyLoved ||
-        minRatingStars > 0 || minDR > 0 || missingArtworkOnly || !decades.isEmpty ||
+        minRatingStars > 0 || minDR > 0 || missingArtworkOnly || hideSuspectFiles || !decades.isEmpty ||
         !genres.isEmpty || !excludedGenres.isEmpty
     }
 
@@ -174,6 +202,7 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
         if minRatingStars > 0 && track.rating < minRatingStars * 20 { return false }
         if minDR > 0 && (track.dynamicRangeDR ?? 0) < minDR { return false }
         if missingArtworkOnly && (track.hasFrontCover || track.artworkHash != nil) { return false }
+        if hideSuspectFiles && SpectralVerdict.resolved(from: track.spectralVerdict).isSuspect { return false }
         if !decades.isEmpty {
             guard let y = track.year, decades.contains((y / 10) * 10) else { return false }
         }
@@ -201,6 +230,7 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
         if minRatingStars > 0 { nodes.append(.predicate(SmartRulePredicate(field: .rating, op: .greaterThanOrEqual, value: "\(minRatingStars * 20)"))) }
         if minDR > 0 { nodes.append(.predicate(SmartRulePredicate(field: .dynamicRange, op: .greaterThanOrEqual, value: "\(minDR)"))) }
         if missingArtworkOnly { nodes.append(.predicate(SmartRulePredicate(field: .hasArtwork, op: .isFalse))) }
+        if hideSuspectFiles { nodes.append(.predicate(SmartRulePredicate(field: .integrity, op: .notEquals, value: "suspect"))) }
         if !decades.isEmpty {
             let decNodes = decades.sorted().map { d in
                 SmartRuleNode.predicate(SmartRulePredicate(field: .year, op: .between, value: "\(d)", secondaryValue: "\(d + 9)"))
@@ -223,12 +253,20 @@ public struct ToastNotification: Identifiable, Equatable, Sendable {
     public var title: String
     public var detail: String?
     public var isError: Bool
+    public var actionTitle: String?
 
-    public init(id: UUID = UUID(), title: String, detail: String? = nil, isError: Bool = false) {
+    public init(
+        id: UUID = UUID(),
+        title: String,
+        detail: String? = nil,
+        isError: Bool = false,
+        actionTitle: String? = nil
+    ) {
         self.id = id
         self.title = title
         self.detail = detail
         self.isError = isError
+        self.actionTitle = actionTitle
     }
 }
 
@@ -266,6 +304,9 @@ public enum ActiveSheet: Identifiable, Equatable {
     case autoTagTracks([UUID])
     case saveLayout
     case reportBug
+    case spectrogram(Track)
+    case importWizard(step: ImportWizardStep, source: ImportSourceKind, fileURL: URL?)
+    case yearInReviewExport(report: YearInReviewReport, bitPerfectPercent: Double)
 
     public var id: String {
         switch self {
@@ -277,6 +318,9 @@ public enum ActiveSheet: Identifiable, Equatable {
         case .autoTagTracks(let ids): return "autotag-\(ids.count)"
         case .saveLayout: return "save-layout"
         case .reportBug: return "report-bug"
+        case .spectrogram(let track): return "spectrogram-\(track.id.uuidString)"
+        case .importWizard(let step, let source, _): return "import-wizard-\(source.rawValue)-\(step.rawValue)"
+        case .yearInReviewExport(let report, _): return "yir-export-\(report.year)"
         }
     }
 }

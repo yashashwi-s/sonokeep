@@ -79,6 +79,11 @@ public struct ImportExportView: View {
                     Text(activeSection.rawValue)
                         .font(.subheadline.weight(.semibold))
                     Spacer()
+                    Button("Import Wizard…") {
+                        appState.activeSheet = .importWizard(step: .source, source: .appleMusic, fileURL: nil)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -92,6 +97,56 @@ public struct ImportExportView: View {
                         }
                         if let errorBanner {
                             WorkbenchNoticeBar(message: errorBanner, isError: true) { self.errorBanner = nil }
+                        }
+
+                        if activeSection == .itunes || activeSection == .swinsian {
+                            VStack(alignment: .leading, spacing: SKTokens.space8) {
+                                Text("Incremental Import & Re-import")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+
+                                ReimportSourceCardView(
+                                    source: .appleMusic,
+                                    lastImportedAt: nil,
+                                    pendingChangeCount: nil,
+                                    sourceURL: itunesFilePath.map { URL(fileURLWithPath: $0) }
+                                ) {
+                                    appState.activeSheet = .importWizard(
+                                        step: itunesFilePath != nil ? .changes : .source,
+                                        source: .appleMusic,
+                                        fileURL: itunesFilePath.map { URL(fileURLWithPath: $0) }
+                                    )
+                                }
+
+                                ReimportSourceCardView(
+                                    source: .swinsian,
+                                    lastImportedAt: nil,
+                                    pendingChangeCount: nil,
+                                    sourceURL: swinsianFilePath.map { URL(fileURLWithPath: $0) }
+                                ) {
+                                    appState.activeSheet = .importWizard(
+                                        step: swinsianFilePath != nil ? .changes : .source,
+                                        source: .swinsian,
+                                        fileURL: swinsianFilePath.map { URL(fileURLWithPath: $0) }
+                                    )
+                                }
+
+                                HStack(spacing: SKTokens.space8) {
+                                    ReimportSourceCardView(
+                                        source: .musicBee,
+                                        lastImportedAt: nil
+                                    ) {
+                                        appState.activeSheet = .importWizard(step: .source, source: .musicBee, fileURL: nil)
+                                    }
+
+                                    ReimportSourceCardView(
+                                        source: .foobar2000,
+                                        lastImportedAt: nil
+                                    ) {
+                                        appState.activeSheet = .importWizard(step: .source, source: .foobar2000, fileURL: nil)
+                                    }
+                                }
+                            }
                         }
 
                         switch activeSection {

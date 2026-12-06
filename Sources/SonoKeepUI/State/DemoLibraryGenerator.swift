@@ -11,12 +11,27 @@ import SonoKeepMetadata
 /// issues (missing album artist, low-res cover, numbering gap, and one duplicate pair) so users
 /// and reviewers can immediately explore Tag Workbench, Library Health, and Playback.
 public struct DemoLibraryGenerator {
+    public struct DemoPlayEventSeed: Sendable {
+        public var trackID: UUID
+        public var playedAt: Date
+        public var durationSeconds: Double
+        public var completed: Bool
+
+        public init(trackID: UUID, playedAt: Date, durationSeconds: Double, completed: Bool = true) {
+            self.trackID = trackID
+            self.playedAt = playedAt
+            self.durationSeconds = durationSeconds
+            self.completed = completed
+        }
+    }
+
     public struct DemoGenerationResult: Sendable {
         public var source: LibrarySource
         public var tracks: [Track]
         public var artworks: [String: CachedArtwork]
         public var manualPlaylists: [ManualPlaylist]
         public var smartPlaylists: [SmartPlaylist]
+        public var playEvents: [DemoPlayEventSeed]
         public var cueSheetURL: URL?
     }
 
@@ -202,8 +217,25 @@ public struct DemoLibraryGenerator {
             var lyricsSynced: String? = nil
             var rgTrack: Double = -3.2
             var rgAlbum: Double = -3.0
+            var dynamicRangeDR: Int? = 11
+            var spectralVerdict: SpectralVerdict = .verifiedLossless
+            var spectralCutoffHz: Double? = nil
+            var releaseDate: String? = nil
+            var albumType: AlbumType = .studio
+            var metadataDurationOverride: Double? = nil
+            var resumePositionSeconds: Double? = nil
             var custom: [String: [String]] = [:]
         }
+
+        // Compute an "On This Day" release date matching today's month & day (15 years ago)
+        let todayComps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        let anniversaryYear = max(1959, (todayComps.year ?? 2026) - 25)
+        let todayAnniversaryReleaseDate = String(
+            format: "%04d-%02d-%02d",
+            anniversaryYear,
+            todayComps.month ?? 6,
+            todayComps.day ?? 15
+        )
 
         let jazzLyrics = """
         [00:00.20]Midnight rain across the avenue
@@ -212,15 +244,17 @@ public struct DemoLibraryGenerator {
         """
 
         let seeds: [TrackSeed] = [
-            // Album 1: Hi-Res Jazz (96kHz/24-bit) with synced lyrics & ReplayGain
+            // Album 1: Hi-Res Jazz (96kHz/24-bit) with synced lyrics, ReplayGain, and On This Day anniversary!
             TrackSeed(
                 relPath: "Miles & Coltrane Quartet/1959 - Indigo Sessions/01 Midnight Blue.wav",
                 sampleRate: 96000, bitDepth: 24, duration: 4.5, freqs: [261.63, 311.13, 392.00, 466.16],
                 title: "Midnight Blue", artists: ["Miles Vance", "Elena Sato"], album: "Indigo Sessions",
                 albumArtists: ["Miles Vance Quartet"], genres: ["Jazz", "Cool Jazz"],
-                trackNo: 1, trackTotal: 3, discNo: 1, year: 1959, rating: 100, playCount: 18,
+                trackNo: 1, trackTotal: 3, discNo: 1, year: anniversaryYear, rating: 100, playCount: 18,
                 artHash: jazzHash, artData: jazzCover, artW: 640, artH: 640,
                 lyricsSynced: jazzLyrics, rgTrack: -4.1, rgAlbum: -3.8,
+                dynamicRangeDR: 13, spectralVerdict: .verifiedHiRes, spectralCutoffHz: 44_200,
+                releaseDate: todayAnniversaryReleaseDate, albumType: .studio,
                 custom: ["Mastering": ["Analog Tape Transfer"], "Mood": ["Late Night"]]
             ),
             TrackSeed(
@@ -228,27 +262,34 @@ public struct DemoLibraryGenerator {
                 sampleRate: 96000, bitDepth: 24, duration: 4.0, freqs: [293.66, 349.23, 440.00, 523.25],
                 title: "Velvet Brass", artists: ["Miles Vance Quartet"], album: "Indigo Sessions",
                 albumArtists: ["Miles Vance Quartet"], genres: ["Jazz", "Hard Bop"],
-                trackNo: 2, trackTotal: 3, discNo: 1, year: 1959, rating: 80, playCount: 11,
+                trackNo: 2, trackTotal: 3, discNo: 1, year: anniversaryYear, rating: 80, playCount: 11,
                 artHash: jazzHash, artData: jazzCover, artW: 640, artH: 640,
-                rgTrack: -3.6, rgAlbum: -3.8, custom: ["Mood": ["Warm"]]
+                rgTrack: -3.6, rgAlbum: -3.8,
+                dynamicRangeDR: 12, spectralVerdict: .verifiedHiRes, spectralCutoffHz: 42_800,
+                releaseDate: todayAnniversaryReleaseDate, albumType: .studio,
+                custom: ["Mood": ["Warm"]]
             ),
             TrackSeed(
                 relPath: "Miles & Coltrane Quartet/1959 - Indigo Sessions/03 After Hours Reprise.wav",
                 sampleRate: 96000, bitDepth: 24, duration: 4.0, freqs: [220.00, 261.63, 329.63, 392.00],
-                title: "After Hours Reprise", artists: ["Miles Vance Quartet"], album: "Indigo Sessions",
+                title: "After Hours Reprise (Extended Suite)", artists: ["Miles Vance Quartet"], album: "Indigo Sessions",
                 albumArtists: ["Miles Vance Quartet"], genres: ["Jazz"],
-                trackNo: 3, trackTotal: 3, discNo: 1, year: 1959, rating: 90, playCount: 7,
+                trackNo: 3, trackTotal: 3, discNo: 1, year: anniversaryYear, rating: 90, playCount: 7,
                 artHash: jazzHash, artData: jazzCover, artW: 640, artH: 640,
-                rgTrack: -3.7, rgAlbum: -3.8
+                rgTrack: -3.7, rgAlbum: -3.8,
+                dynamicRangeDR: 14, spectralVerdict: .verifiedHiRes, spectralCutoffHz: 43_500,
+                releaseDate: todayAnniversaryReleaseDate, albumType: .studio,
+                metadataDurationOverride: 1_120.0, // 18:40 long track for Resume Playback showcase
+                resumePositionSeconds: 435.0
             ),
 
-            // Album 2: Classical Work/Movement/Conductor showcase
+            // Album 2: Classical Work/Movement/Conductor showcase (includes 1 upsampled 44.1->48k example)
             TrackSeed(
                 relPath: "Classical/Beethoven - Symphony No. 9/01 Allegro ma non troppo.wav",
                 sampleRate: 48000, bitDepth: 24, duration: 4.2, freqs: [293.66, 440.00, 587.33],
                 title: "Symphony No. 9 in D Minor, Op. 125: I. Allegro ma non troppo",
                 artists: ["Berlin Studio Philharmonic", "Clara Hoffmann"],
-                album: "Beethoven: Symphony No. 9",
+                album: "Beethoven: Symphony No. 9 (Live)",
                 albumArtists: ["Berlin Studio Philharmonic"],
                 genres: ["Classical", "Symphony"],
                 trackNo: 1, trackTotal: 3, discNo: 1, year: 1984,
@@ -257,14 +298,16 @@ public struct DemoLibraryGenerator {
                 conductor: ["Clara Hoffmann"], orchestra: "Berlin Studio Philharmonic",
                 performers: ["Berlin Studio Philharmonic"], rating: 100, playCount: 14,
                 artHash: classicalHash, artData: classicalCover, artW: 640, artH: 640,
-                rgTrack: -1.8, rgAlbum: -2.1
+                rgTrack: -1.8, rgAlbum: -2.1,
+                dynamicRangeDR: 14, spectralVerdict: .upsampled44to48, spectralCutoffHz: 21_900,
+                albumType: .live
             ),
             TrackSeed(
                 relPath: "Classical/Beethoven - Symphony No. 9/02 Molto vivace.wav",
                 sampleRate: 48000, bitDepth: 24, duration: 3.8, freqs: [329.63, 440.00, 659.25],
                 title: "Symphony No. 9 in D Minor, Op. 125: II. Molto vivace",
                 artists: ["Berlin Studio Philharmonic", "Clara Hoffmann"],
-                album: "Beethoven: Symphony No. 9",
+                album: "Beethoven: Symphony No. 9 (Live)",
                 albumArtists: ["Berlin Studio Philharmonic"],
                 genres: ["Classical", "Symphony"],
                 trackNo: 2, trackTotal: 3, discNo: 1, year: 1984,
@@ -273,14 +316,16 @@ public struct DemoLibraryGenerator {
                 conductor: ["Clara Hoffmann"], orchestra: "Berlin Studio Philharmonic",
                 performers: ["Berlin Studio Philharmonic"], rating: 80, playCount: 9,
                 artHash: classicalHash, artData: classicalCover, artW: 640, artH: 640,
-                rgTrack: -2.4, rgAlbum: -2.1
+                rgTrack: -2.4, rgAlbum: -2.1,
+                dynamicRangeDR: 13, spectralVerdict: .verifiedLossless, spectralCutoffHz: 23_600,
+                albumType: .live
             ),
             TrackSeed(
                 relPath: "Classical/Beethoven - Symphony No. 9/03 Adagio molto.wav",
                 sampleRate: 48000, bitDepth: 24, duration: 4.0, freqs: [233.08, 293.66, 349.23, 466.16],
                 title: "Symphony No. 9 in D Minor, Op. 125: III. Adagio molto e cantabile",
                 artists: ["Berlin Studio Philharmonic", "Clara Hoffmann"],
-                album: "Beethoven: Symphony No. 9",
+                album: "Beethoven: Symphony No. 9 (Live)",
                 albumArtists: ["Berlin Studio Philharmonic"],
                 genres: ["Classical", "Symphony"],
                 trackNo: 3, trackTotal: 3, discNo: 1, year: 1984,
@@ -289,29 +334,35 @@ public struct DemoLibraryGenerator {
                 conductor: ["Clara Hoffmann"], orchestra: "Berlin Studio Philharmonic",
                 performers: ["Berlin Studio Philharmonic"], rating: 100, playCount: 6,
                 artHash: classicalHash, artData: classicalCover, artW: 640, artH: 640,
-                rgTrack: -1.9, rgAlbum: -2.1
+                rgTrack: -1.9, rgAlbum: -2.1,
+                dynamicRangeDR: 14, spectralVerdict: .verifiedLossless, spectralCutoffHz: 23_400,
+                albumType: .live
             ),
 
-            // Album 3: Electronic + Non-Latin Japanese metadata (sorting & Unicode test!)
+            // Album 3: Electronic EP + Non-Latin Japanese metadata (sorting & Unicode test!)
             TrackSeed(
                 relPath: "Electronic/Haruka Tanaka - Neon Horizon/01 夜明けのパルス.wav",
                 sampleRate: 44100, bitDepth: 16, duration: 3.6, freqs: [246.94, 329.63, 369.99, 493.88],
                 title: "夜明けのパルス (Dawn Pulse)", artists: ["田中はるか (Haruka Tanaka)"],
-                album: "Neon Horizon", albumArtists: ["田中はるか (Haruka Tanaka)"],
+                album: "Neon Horizon EP", albumArtists: ["田中はるか (Haruka Tanaka)"],
                 genres: ["Electronic", "Ambient", "Electronica"],
                 trackNo: 1, trackTotal: 2, discNo: 1, year: 2023, rating: 80, playCount: 0,
                 artHash: electronicHash, artData: electronicCover, artW: 640, artH: 640,
-                rgTrack: -6.2, rgAlbum: -6.0
+                rgTrack: -6.2, rgAlbum: -6.0,
+                dynamicRangeDR: 8, spectralVerdict: .verifiedLossless, spectralCutoffHz: 21_700,
+                albumType: .ep
             ),
             TrackSeed(
                 relPath: "Electronic/Haruka Tanaka - Neon Horizon/02 Glass Skyline.wav",
                 sampleRate: 44100, bitDepth: 16, duration: 3.6, freqs: [261.63, 329.63, 392.00, 523.25],
                 title: "Glass Skyline", artists: ["田中はるか (Haruka Tanaka)"],
-                album: "Neon Horizon", albumArtists: ["田中はるか (Haruka Tanaka)"],
+                album: "Neon Horizon EP", albumArtists: ["田中はるか (Haruka Tanaka)"],
                 genres: ["Electronic", "Synthwave"],
                 trackNo: 2, trackTotal: 2, discNo: 1, year: 2023, rating: 60, playCount: 0,
                 artHash: electronicHash, artData: electronicCover, artW: 640, artH: 640,
-                rgTrack: -5.8, rgAlbum: -6.0
+                rgTrack: -5.8, rgAlbum: -6.0,
+                dynamicRangeDR: 6, spectralVerdict: .verifiedLossless, spectralCutoffHz: 21_600,
+                albumType: .ep
             ),
 
             // Album 4: Intentional Health Demo (missing albumArtist, low-res artwork, numbering gap 1 -> 3!)
@@ -365,13 +416,14 @@ public struct DemoLibraryGenerator {
                 bitDepth: seed.bitDepth,
                 channels: 2,
                 bitrateKbps: (seed.sampleRate * seed.bitDepth * 2) / 1000,
-                durationSeconds: seed.duration,
+                durationSeconds: seed.metadataDurationOverride ?? seed.duration,
                 isLossless: true,
                 isHiRes: seed.sampleRate > 48000 || seed.bitDepth > 16,
                 replayGainTrackDb: seed.rgTrack,
                 replayGainTrackPeak: 0.72,
                 replayGainAlbumDb: seed.rgAlbum,
                 replayGainAlbumPeak: 0.78,
+                dynamicRangeDR: seed.dynamicRangeDR,
                 artworkHash: seed.artHash,
                 artworkWidth: seed.artW,
                 artworkHeight: seed.artH,
@@ -387,6 +439,7 @@ public struct DemoLibraryGenerator {
                 discNumber: seed.discNo,
                 discTotal: 1,
                 year: seed.year,
+                releaseDate: seed.releaseDate,
                 composers: seed.composer,
                 work: seed.work,
                 movement: seed.movement,
@@ -398,7 +451,11 @@ public struct DemoLibraryGenerator {
                 rating: seed.rating,
                 playCount: seed.playCount,
                 lastPlayed: seed.playCount > 0 ? Date().addingTimeInterval(Double(-seed.playCount * 172800)) : nil,
-                isLoved: seed.rating >= 90
+                isLoved: seed.rating >= 90,
+                spectralVerdict: seed.spectralVerdict.rawValue,
+                effectiveCutoffHz: seed.spectralCutoffHz,
+                resumePositionSeconds: seed.resumePositionSeconds,
+                albumType: seed.albumType.rawValue
             )
             // Embed real ID3v2.4 tags + artwork into the WAV file!
             let embeddedArts: [EmbeddedArtwork]? = seed.artData.map {
@@ -471,12 +528,44 @@ public struct DemoLibraryGenerator {
             wholeAlbumsMode: true
         )
 
+        // Seed realistic play_events spanning >12 hours in the current year so Year in Review & Insights render immediately
+        var playEvents: [DemoPlayEventSeed] = []
+        let calendar = Calendar.current
+        let now = Date()
+        let currentYear = calendar.component(.year, from: now)
+        let currentMonth = max(1, calendar.component(.month, from: now))
+        let seedTracks = Array(tracks.prefix(8))
+        if !seedTracks.isEmpty {
+            // 180 events x ~270s average = ~13.5 hours distributed across months & evening peak hours
+            for i in 0..<180 {
+                let track = seedTracks[i % seedTracks.count]
+                let month = (i % currentMonth) + 1
+                let day = ((i * 7) % 26) + 1
+                let hour = (i % 3 == 0) ? 21 : ((i % 3 == 1) ? 22 : 14)
+                var dc = DateComponents()
+                dc.year = currentYear
+                dc.month = month
+                dc.day = day
+                dc.hour = hour
+                dc.minute = (i * 11) % 60
+                let eventDate = calendar.date(from: dc) ?? now.addingTimeInterval(Double(-i * 3600))
+                let durationSec = max(240.0, min(600.0, Double(240 + (i % 5) * 35)))
+                playEvents.append(DemoPlayEventSeed(
+                    trackID: track.id,
+                    playedAt: eventDate,
+                    durationSeconds: durationSec,
+                    completed: true
+                ))
+            }
+        }
+
         return DemoGenerationResult(
             source: source,
             tracks: tracks,
             artworks: artworks,
             manualPlaylists: [favoritesPlaylist],
             smartPlaylists: [hiResSmart, unplayedSmart, classicalSmart],
+            playEvents: playEvents,
             cueSheetURL: cueURL
         )
     }

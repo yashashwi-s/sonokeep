@@ -155,15 +155,15 @@ public struct InspectorDrawerView: View {
                         InspectorLyricsTab(track: target, followSelection: $lyricsFollowSelection)
                     }
 
-                case .queue:
-                    InspectorQueueAndTechTab(primaryTrack: primaryTrack)
+                case .details:
+                    InspectorDetailsAndQualityTab(primaryTrack: primaryTrack)
                 }
             }
         }
         .onAppear {
             lastObservedInspectorTab = appState.inspectorTab
         }
-        .onChange(of: appState.inspectorTab) { newTab in
+        .onChange(of: appState.inspectorTab) { _, newTab in
             let oldTab = lastObservedInspectorTab
             if oldTab == .tags && newTab != .tags && tagsDraftCoordinator.hasUnsavedChanges && !allowLeaveWithoutPrompt {
                 lastObservedInspectorTab = .tags
@@ -173,7 +173,7 @@ public struct InspectorDrawerView: View {
                 lastObservedInspectorTab = newTab
             }
         }
-        .onChange(of: appState.showInspector) { newShown in
+        .onChange(of: appState.showInspector) { _, newShown in
             if !newShown && appState.inspectorTab == .tags && tagsDraftCoordinator.hasUnsavedChanges && !allowLeaveWithoutPrompt {
                 appState.showInspector = true
                 pendingUnsavedAction = .closeInspector
@@ -718,15 +718,15 @@ private struct InspectorTagsEditorTab: View {
             loadFromTracks(tracks)
             syncDraftCoordinator()
         }
-        .onChange(of: hasUnsavedChanges) { unsaved in
+        .onChange(of: hasUnsavedChanges) { _, unsaved in
             heldTracksForHeader = unsaved ? heldTracks : nil
             draftCoordinator.hasUnsavedChanges = unsaved
             syncDraftCoordinator()
         }
-        .onChange(of: dirtyFields) { _ in
+        .onChange(of: dirtyFields) { _, _ in
             syncDraftCoordinator()
         }
-        .onChange(of: heldTracks) { currentHeld in
+        .onChange(of: heldTracks) { _, currentHeld in
             if hasUnsavedChanges {
                 heldTracksForHeader = currentHeld
             }
@@ -735,7 +735,7 @@ private struct InspectorTagsEditorTab: View {
         .onDisappear {
             heldTracksForHeader = nil
         }
-        .onChange(of: selectionSignature) { _ in
+        .onChange(of: selectionSignature) { _, _ in
             if hasUnsavedChanges {
                 if tracks.map(\.id) != heldTracks.map(\.id) {
                     hasPendingSelectionChange = true
@@ -748,12 +748,12 @@ private struct InspectorTagsEditorTab: View {
                 loadFromTracks(tracks)
             }
         }
-        .onChange(of: tracks.first?.rating) { newRating in
+        .onChange(of: tracks.first?.rating) { _, newRating in
             if !hasUnsavedChanges, activeTracks.count == 1, !dirtyFields.contains("rating"), let newRating {
                 rating = newRating
             }
         }
-        .onChange(of: tracks.first?.isLoved) { newLoved in
+        .onChange(of: tracks.first?.isLoved) { _, newLoved in
             if !hasUnsavedChanges, activeTracks.count == 1, !dirtyFields.contains("isLoved"), let newLoved {
                 isLoved = newLoved
             }
@@ -1252,9 +1252,29 @@ private struct InspectorArtworkTab: View {
         return activeArtwork != nil
     }
 
+    private var hasBookletForAlbum: Bool {
+        guard !primaryTrack.filePath.isEmpty else { return false }
+        let dir = URL(fileURLWithPath: primaryTrack.filePath).deletingLastPathComponent()
+        return DigitalBookletItemLoader.hasBookletContent(in: dir)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                if hasBookletForAlbum {
+                    HStack {
+                        Spacer()
+                        Button {
+                            _ = appState.openBooklet(for: primaryTrack)
+                        } label: {
+                            Label("Open Booklet", systemImage: "book")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Open Digital Booklet (⌥⌘B)")
+                    }
+                }
+
                 Picker("Artwork Kind", selection: $selectedKind) {
                     ForEach(supportedKinds, id: \.self) { kind in
                         let count = allArtworks.filter { $0.kind == kind }.count
@@ -1492,11 +1512,11 @@ private struct InspectorArtworkTab: View {
             )
         }
         .onAppear { Task { await loadArtworks() } }
-        .onChange(of: primaryTrack.id) { _ in
+        .onChange(of: primaryTrack.id) { _, _ in
             pageIndexByKind.removeAll()
             Task { await loadArtworks() }
         }
-        .onChange(of: primaryTrack.artworkHash) { _ in Task { await loadArtworks() } }
+        .onChange(of: primaryTrack.artworkHash) { _, _ in Task { await loadArtworks() } }
     }
 
     private var resolutionMetaBar: some View {
@@ -2138,7 +2158,7 @@ private struct InspectorLyricsTab: View {
         .task(id: track.id) {
             await loadLyricsForTrack()
         }
-        .onChange(of: syncedLRCText) { newValue in
+        .onChange(of: syncedLRCText) { _, newValue in
             parsedLines = LyricsManager.parseLRC(newValue).lines
         }
     }
@@ -2338,7 +2358,7 @@ private struct SyncedLyricsPlaybackView: View {
                 }
                 .padding(8)
             }
-            .onChange(of: activeIdx) { newIdx in
+            .onChange(of: activeIdx) { _, newIdx in
                 if let newIdx {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                         proxy.scrollTo(newIdx, anchor: .center)
@@ -2349,10 +2369,12 @@ private struct SyncedLyricsPlaybackView: View {
     }
 }
 
-// MARK: - 4. Inspector Queue & Technical File Summary Tab
+// MARK: - 4. Inspector Details & Quality Tab (Opus Spec §0.3 & §9)
 
-private struct InspectorQueueAndTechTab: View {
+private struct InspectorDetailsAndQualityTab: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
     let primaryTrack: Track?
 
     @State private var isComputingHash: Bool = false
@@ -2366,6 +2388,7 @@ private struct InspectorQueueAndTechTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let track = primaryTrack {
+                    qualitySectionCard(for: track)
                     technicalSummaryCard(for: track)
                 }
             }
@@ -2376,17 +2399,79 @@ private struct InspectorQueueAndTechTab: View {
                 Task { await loadRawFrames(for: track) }
             }
         }
-        .onChange(of: showRawFrames) { expanded in
+        .onChange(of: showRawFrames) { _, expanded in
             if expanded, let track = primaryTrack, rawFramesLoadedTrackID != track.id {
                 Task { await loadRawFrames(for: track) }
             }
         }
-        .onChange(of: primaryTrack?.id) { _ in
+        .onChange(of: primaryTrack?.id) { _, _ in
             rawFrames = []
             rawFramesLoadedTrackID = nil
             rawFramesError = nil
             if showRawFrames, let track = primaryTrack {
                 Task { await loadRawFrames(for: track) }
+            }
+        }
+    }
+
+    private func qualitySectionCard(for track: Track) -> some View {
+        let verdict = SpectralVerdict.resolved(from: track.spectralVerdict)
+        let cutoffText: String = {
+            if let cut = track.effectiveCutoffHz, cut > 0 {
+                return String(format: "%.1f kHz", cut / 1000.0)
+            }
+            return "Not scanned"
+        }()
+        let isPlayingThisTrack = (appState.currentTrack?.id == track.id)
+        let signalPathText: String = {
+            if isPlayingThisTrack {
+                if appState.signalPath.badge == .bitPerfect || appState.signalPath.isExclusiveMode {
+                    return "Bit-perfect"
+                }
+                return "Resampled"
+            }
+            return track.isLossless ? "Bit-perfect eligible" : "Lossy source"
+        }()
+
+        return WorkbenchCard(title: "Quality") {
+            VStack(alignment: .leading, spacing: SKTokens.space8) {
+                HStack(spacing: SKTokens.space8) {
+                    Text("Integrity")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                    Spacer()
+                    SKIntegrityLabel(
+                        verdict: verdict,
+                        sampleRateHz: Double(track.sampleRate),
+                        cutoffHz: track.effectiveCutoffHz
+                    )
+                }
+
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+                    techRow("Detected Cutoff", cutoffText)
+                    techRow("Dynamic Range", dynamicRangeSummary(for: track))
+                    techRow("Signal Path", signalPathText)
+                }
+
+                Divider()
+
+                HStack {
+                    Button {
+                        appState.openSpectrogram(for: track)
+                    } label: {
+                        Label("Show Spectrogram", systemImage: "waveform.path.ecg")
+                            .font(SKTokens.captionFont(textSize, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Inspect frequency spectrogram (⌘Y)")
+
+                    Spacer()
+
+                    Text("⌘Y")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                }
             }
         }
     }
@@ -2581,11 +2666,12 @@ private struct InspectorQueueAndTechTab: View {
     private func techRow(_ label: String, _ value: String) -> some View {
         GridRow {
             Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .frame(width: 86, alignment: .leading)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .frame(width: 96, alignment: .leading)
             Text(value)
-                .font(.system(.caption2, design: .monospaced))
+                .font(SKTokens.monoCaption(textSize))
+                .foregroundStyle(palette.ink)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)

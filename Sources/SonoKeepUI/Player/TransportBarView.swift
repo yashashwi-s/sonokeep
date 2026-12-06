@@ -10,7 +10,6 @@ public struct TransportBarView: View {
     @EnvironmentObject private var appState: AppState
 
     @State private var cueMarkers: [Double] = []
-    @State private var showOutputPopover: Bool = false
     @State private var showEQPopover: Bool = false
     @State private var showSleepTimerPopover: Bool = false
     @State private var showQueuePopover: Bool = false
@@ -40,7 +39,7 @@ public struct TransportBarView: View {
         .onAppear {
             recomputeCueMarkers()
         }
-        .onChange(of: appState.currentTrack?.id) { _ in
+        .onChange(of: appState.currentTrack?.id) { _, _ in
             recomputeCueMarkers()
         }
         .accessibilityElement(children: .contain)
@@ -352,7 +351,7 @@ public struct TransportBarView: View {
             let deviceIcon = appState.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker"
             Button {
                 appState.refreshAudioDevices()
-                showOutputPopover.toggle()
+                appState.showAudioOutputPopover.toggle()
             } label: {
                 HStack(spacing: 4) {
                     if isPlaying {
@@ -368,11 +367,12 @@ public struct TransportBarView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(outputHelpText(style: spStyle, isPlaying: isPlaying))
-            .accessibilityLabel("Audio Output and Signal Path")
+            .help("\(outputHelpText(style: spStyle, isPlaying: isPlaying)) (⌥⌘O)")
+            .accessibilityLabel("Audio Output and AirPlay")
             .accessibilityValue(appState.activeOutputDevice?.name ?? "System Default")
-            .popover(isPresented: $showOutputPopover, arrowEdge: .top) {
-                mergedOutputPopover
+            .popover(isPresented: $appState.showAudioOutputPopover, arrowEdge: .top) {
+                AudioOutputPopoverView()
+                    .environmentObject(appState)
             }
 
             // 2. EQ & Audio DSP
@@ -417,7 +417,7 @@ public struct TransportBarView: View {
                 QueuePopoverContent(
                     onOpenAutoDJ: {
                         showQueuePopover = false
-                        appState.destination = .autoDJ
+                        appState.destination = .radio
                     },
                     onOpenFullQueue: {
                         showQueuePopover = false
@@ -427,43 +427,8 @@ public struct TransportBarView: View {
                 .environmentObject(appState)
             }
 
-            // 4. Volume
-            HStack(spacing: 4) {
-                Button {
-                    appState.isMuted.toggle()
-                } label: {
-                    Image(systemName: volumeIconName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(appState.isMuted ? .tertiary : .secondary)
-                        .frame(width: 16, height: 20)
-                }
-                .buttonStyle(.plain)
-                .help(appState.isMuted ? "Unmute" : "Mute")
-                .accessibilityLabel(appState.isMuted ? "Unmute audio" : "Mute audio")
-
-                Slider(
-                    value: Binding<Double>(
-                        get: { Double(appState.isMuted ? 0 : appState.volume) },
-                        set: { newVal in
-                            if appState.isMuted && newVal > 0 {
-                                appState.isMuted = false
-                            }
-                            appState.volume = Float(newVal)
-                        }
-                    ),
-                    in: 0.0...1.0
-                )
-                .controlSize(.small)
-                .frame(width: 80)
-                .help(volumeTooltipText)
-                .accessibilityLabel("Volume")
-                .accessibilityValue(appState.isMuted ? "Muted" : "\(Int((appState.volume * 100).rounded())) percent")
-                .accessibilityAdjustableAction { direction in
-                    let delta: Float = (direction == .increment) ? 0.05 : -0.05
-                    appState.isMuted = false
-                    appState.volume = max(0, min(1, appState.volume + delta))
-                }
-            }
+            // 4. Dedicated In-App Volume (Opus Spec §9.6; lock glyph in exclusive bit-perfect mode)
+            TransportAppVolumeControlView(showReadout: false, sliderWidth: 84)
         }
     }
 

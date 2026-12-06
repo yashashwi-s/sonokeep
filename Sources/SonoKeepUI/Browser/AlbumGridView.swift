@@ -27,16 +27,31 @@ public struct AlbumGridView: View {
         let token: TrackCollectionToken
         let filter: AlbumQualityFilter
         let sort: AlbumSortOption
+        let selectedTypes: Set<AlbumType>
     }
 
     @AppStorage("albumGrid.cardSize") private var cardSize: Double = 160
     @AppStorage("albumGrid.sortOption") private var sortOptionRaw: String = AlbumSortOption.artist.rawValue
     @AppStorage("albumGrid.qualityFilter") private var qualityFilterRaw: String = AlbumQualityFilter.all.rawValue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
     @State private var selectedAlbumID: String?
     @State private var displayedAlbums: [AlbumSummary] = []
+    @State private var selectedAlbumTypes: Set<AlbumType> = []
+    @State private var presentTypeCounts: [AlbumTypeCount] = []
+    @State private var anniversaries: [OnThisDayAnniversary] = []
     @State private var currentColumnCount: Int = 4
     @FocusState private var isGridFocused: Bool
+
+    private static var todayDateKey: String {
+        let comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        return String(format: "%04d-%02d-%02d", comps.year ?? 0, comps.month ?? 0, comps.day ?? 0)
+    }
+
+    private var shouldShowOnThisDayShelf: Bool {
+        !anniversaries.isEmpty && appState.preferences.dismissedOnThisDayDateKey != Self.todayDateKey
+    }
 
     private var sortOption: AlbumSortOption {
         AlbumSortOption(rawValue: sortOptionRaw) ?? .artist
@@ -66,7 +81,8 @@ public struct AlbumGridView: View {
         AlbumQueryKey(
             token: TrackCollectionToken(tracks: appState.displayedTracks, revisionHint: appState.tagTransactions.count),
             filter: qualityFilter,
-            sort: sortOption
+            sort: sortOption,
+            selectedTypes: selectedAlbumTypes
         )
     }
 
@@ -93,6 +109,9 @@ public struct AlbumGridView: View {
                     ScrollViewReader { proxy in
                         ScrollView {
                             VStack(alignment: .leading, spacing: 16) {
+                                if shouldShowOnThisDayShelf {
+                                    onThisDayShelf
+                                }
                                 if let selectedIndex {
                                     let splitPoint = min(displayedAlbums.count, ((selectedIndex / columnCount) + 1) * columnCount)
                                     let topSlice = Array(displayedAlbums[0..<splitPoint])
@@ -136,14 +155,14 @@ public struct AlbumGridView: View {
                             }
                             .padding(horizontalPadding)
                         }
-                        .onChange(of: selectedAlbumID) { newID in
+                        .onChange(of: selectedAlbumID) { _, newID in
                             if let newID {
                                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.14)) {
                                     proxy.scrollTo(newID, anchor: .center)
                                 }
                             }
                         }
-                        .onChange(of: columnCount) { newCount in
+                        .onChange(of: columnCount) { _, newCount in
                             currentColumnCount = newCount
                         }
                         .onAppear {
@@ -194,11 +213,11 @@ public struct AlbumGridView: View {
             rebuildAlbums()
             applyPendingAlbumSelectionIfNeeded()
         }
-        .onChange(of: queryKey) { _ in
+        .onChange(of: queryKey) { _, _ in
             rebuildAlbums()
             applyPendingAlbumSelectionIfNeeded()
         }
-        .onChange(of: appState.pendingAlbumSelection) { _ in
+        .onChange(of: appState.pendingAlbumSelection) { _, _ in
             applyPendingAlbumSelectionIfNeeded()
         }
     }
@@ -230,11 +249,35 @@ public struct AlbumGridView: View {
     private func rebuildAlbums() {
         var list = appState.albums
 
+        // Compute AlbumType classification per album (only present types populate Type ▾ menu, Opus §9.8)
+        var typeByAlbumID: [String: AlbumType] = [:]
+        var typeCounts: [AlbumType: Int] = [:]
+        for album in list {
+            let albumTracks = album.trackIDs.compactMap { appState.tracksByID[$0] }
+            let kind = albumTracks.isEmpty
+                ? AlbumTypeClassifier.classify(summary: album)
+                : AlbumTypeClassifier.classify(tracks: albumTracks)
+            typeByAlbumID[album.id] = kind
+            typeCounts[kind, default: 0] += 1
+        }
+        presentTypeCounts = AlbumType.allCases.compactMap { type in
+            guard let count = typeCounts[type], count > 0 else { return nil }
+            return AlbumTypeCount(type: type, count: count)
+        }
+        anniversaries = OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
+
         switch qualityFilter {
         case .all: break
         case .hiRes: list = list.filter(\.isHiRes)
         case .lossless: list = list.filter(\.isLossless)
         case .compilations: list = list.filter(\.isCompilation)
+        }
+
+        if !selectedAlbumTypes.isEmpty {
+            list = list.filter { album in
+                guard let kind = typeByAlbumID[album.id] else { return false }
+                return selectedAlbumTypes.contains(kind)
+            }
         }
 
         switch sortOption {
@@ -285,6 +328,10 @@ public struct AlbumGridView: View {
             .controlSize(.small)
             .accessibilityLabel("Filter albums by quality")
 
+            if presentTypeCounts.count > 1 {
+                albumTypeMenu
+            }
+
             Spacer(minLength: 8)
 
             ViewThatFits(in: .horizontal) {
@@ -298,6 +345,104 @@ public struct AlbumGridView: View {
         .padding(.horizontal, 12)
         .frame(height: 28)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var albumTypeMenu: some View {
+        Menu {
+            Button("All Types") {
+                selectedAlbumTypes.removeAll()
+            }
+            Divider()
+            ForEach(presentTypeCounts) { item in
+                Toggle(
+                    "\(item.type.displayName) (\(item.count))",
+                    isOn: Binding(
+                        get: { selectedAlbumTypes.contains(item.type) },
+                        set: { isOn in
+                            if isOn {
+                                selectedAlbumTypes.insert(item.type)
+                            } else {
+                                selectedAlbumTypes.remove(item.type)
+                            }
+                        }
+                    )
+                )
+            }
+        } label: {
+            Text(
+                selectedAlbumTypes.isEmpty
+                    ? "Type"
+                    : (selectedAlbumTypes.count == 1
+                        ? selectedAlbumTypes.first!.displayName
+                        : "Type (\(selectedAlbumTypes.count))")
+            )
+        }
+        .menuStyle(.button)
+        .controlSize(.small)
+        .accessibilityLabel("Filter albums by release type")
+    }
+
+    private var onThisDayShelf: some View {
+        VStack(alignment: .leading, spacing: SKTokens.space8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("On This Day")
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                Spacer()
+                Button("Dismiss") {
+                    appState.preferences.dismissedOnThisDayDateKey = Self.todayDateKey
+                    appState.savePreferences()
+                }
+                .buttonStyle(.borderless)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .help("Hide On This Day for today")
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: SKTokens.space12) {
+                    ForEach(Array(anniversaries.prefix(8))) { item in
+                        let fallbackPath = item.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
+                        Button {
+                            if let match = displayedAlbums.first(where: {
+                                $0.album.caseInsensitiveCompare(item.album) == .orderedSame
+                                    && $0.albumArtist.caseInsensitiveCompare(item.albumArtist) == .orderedSame
+                            }) {
+                                selectedAlbumID = match.id
+                            } else {
+                                let tracks = item.trackIDs.compactMap { appState.tracksByID[$0] }
+                                Task { await appState.playTracks(tracks) }
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: SKTokens.space4) {
+                                CachedArtworkView(
+                                    hash: item.artworkHash,
+                                    fallbackPath: fallbackPath,
+                                    size: 108,
+                                    cornerRadius: SKTokens.artworkRadius
+                                )
+                                Text(item.album)
+                                    .font(SKTokens.captionFont(textSize, weight: .medium))
+                                    .foregroundStyle(palette.ink)
+                                    .lineLimit(1)
+                                Text(item.albumArtist)
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(1)
+                                Text(item.caption)
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.tertiaryInk)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 112, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(item.album) by \(item.albumArtist), \(item.caption)")
+                    }
+                }
+            }
+        }
+        .skCard(padding: SKTokens.space12)
     }
 
     private var albumSortMenu: some View {
@@ -542,6 +687,12 @@ private struct AlbumInlineDetailPanel: View {
     let album: AlbumSummary
     let tracks: [Track]
     let onClose: () -> Void
+    @State private var hasBooklet: Bool = false
+
+    private var albumDirectoryURL: URL? {
+        guard let path = tracks.first(where: { !$0.filePath.isEmpty })?.filePath else { return nil }
+        return URL(fileURLWithPath: path).deletingLastPathComponent()
+    }
 
     private var groupedByDisc: [(disc: Int, tracks: [Track])] {
         let grouped = Dictionary(grouping: tracks) { max(1, $0.discNumber ?? 1) }
@@ -632,6 +783,17 @@ private struct AlbumInlineDetailPanel: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
 
+                        if hasBooklet, let firstTrack = tracks.first {
+                            Button {
+                                _ = appState.openBooklet(for: firstTrack)
+                            } label: {
+                                Label("Booklet", systemImage: "book")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .help("Open Digital Booklet (⌥⌘B)")
+                        }
+
                         Button {
                             Task { await appState.startAutoDJ(seed: .album(album: album.album, albumArtist: album.albumArtist)) }
                         } label: {
@@ -690,6 +852,15 @@ private struct AlbumInlineDetailPanel: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
         )
+        .task(id: album.id) {
+            guard let dir = albumDirectoryURL else {
+                hasBooklet = false
+                return
+            }
+            hasBooklet = await Task.detached(priority: .utility) {
+                DigitalBookletItemLoader.hasBookletContent(in: dir)
+            }.value
+        }
     }
 
     private func albumTrackRow(_ track: Track) -> some View {
@@ -762,6 +933,8 @@ private struct AlbumInlineDetailPanel: View {
             Button("Play") { Task { await appState.playTrack(track, inContext: tracks) } }
             Button("Play Next") { appState.playNext([track]) }
             Button("Add to Queue") { appState.appendToQueue([track]) }
+            Button("Start Radio") { appState.startRadio(from: track) }
+            Button("Show Spectrogram") { appState.openSpectrogram(for: track) }
             Divider()
             Button("Reveal in Finder") { FinderIntegration.revealInFinder(tracks: [track]) }
             Button("Quick Look") { QuickLookPreviewController.shared.showPreviewPanel(for: [track]) }

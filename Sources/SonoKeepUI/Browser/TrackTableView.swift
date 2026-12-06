@@ -9,6 +9,8 @@ import SonoKeepIntegrations
 
 public struct TrackTableView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.skPalette) private var palette
     private let customTracks: [Track]?
     private let pendingRevealTrackID: UUID?
     private let onRevealCompleted: (() -> Void)?
@@ -21,6 +23,27 @@ public struct TrackTableView: View {
         self.customTracks = tracks
         self.pendingRevealTrackID = pendingRevealTrackID
         self.onRevealCompleted = onRevealCompleted
+    }
+
+    private var effectiveColumns: [TableColumnConfig] {
+        var cols = appState.activeLayout.columns
+        if !cols.contains(where: { $0.id == "integrity" }) {
+            let insertIdx = cols.firstIndex(where: { $0.id == "format" }).map { $0 + 1 } ?? cols.count
+            cols.insert(
+                TableColumnConfig(
+                    id: "integrity",
+                    title: "Integrity",
+                    width: 132,
+                    isVisible: appState.destination == .hiResAndFormats || appState.destination == .inbox
+                ),
+                at: insertIdx
+            )
+        } else if appState.destination == .hiResAndFormats || appState.destination == .inbox {
+            if let idx = cols.firstIndex(where: { $0.id == "integrity" }) {
+                cols[idx].isVisible = true
+            }
+        }
+        return cols
     }
 
     public var body: some View {
@@ -38,7 +61,7 @@ public struct TrackTableView: View {
             virtualizedQuery: appState.searchQuery,
             virtualizedSourceID: appState.virtualizedActiveSourceID,
             virtualizedSortSpec: appState.virtualizedActiveSortSpec,
-            columns: appState.activeLayout.columns,
+            columns: effectiveColumns,
             sortSpec: appState.sortSpec,
             groupByField: appState.activeLayout.groupByField,
             destination: appState.destination,
@@ -46,6 +69,8 @@ public struct TrackTableView: View {
             currentTrackID: appState.currentTrack?.id,
             playbackStatus: appState.playbackStatus,
             virtualTags: appState.virtualTags,
+            textSize: textSize,
+            palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted
         )
@@ -572,6 +597,55 @@ private final class GroupHeaderCellView: NSTableCellView {
     }
 }
 
+// MARK: - Integrity Column Cell View (Hosts SKIntegrityLabel)
+
+private final class IntegrityCellView: NSTableCellView {
+    private var hostingView: NSHostingView<AnyView>?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(
+        verdict: SpectralVerdict,
+        sampleRateHz: Double?,
+        cutoffHz: Double?,
+        palette: SKTokens.Palette,
+        textSize: SKTextSize
+    ) {
+        let content = AnyView(
+            HStack(spacing: 0) {
+                SKIntegrityLabel(
+                    verdict: verdict,
+                    sampleRateHz: sampleRateHz,
+                    cutoffHz: cutoffHz
+                )
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 4)
+            .environment(\.skPalette, palette)
+            .environment(\.skTextSize, textSize)
+        )
+        if let existing = hostingView {
+            existing.rootView = content
+        } else {
+            let host = NSHostingView(rootView: content)
+            host.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(host)
+            NSLayoutConstraint.activate([
+                host.leadingAnchor.constraint(equalTo: leadingAnchor),
+                host.trailingAnchor.constraint(equalTo: trailingAnchor),
+                host.centerYAnchor.constraint(equalTo: centerYAnchor)
+            ])
+            hostingView = host
+        }
+    }
+}
+
 // MARK: - NSViewRepresentable Bridge
 
 private struct AppKitTrackTableRepresentable: NSViewRepresentable {
@@ -593,6 +667,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
     let currentTrackID: UUID?
     let playbackStatus: PlaybackStatus
     let virtualTags: [VirtualTagDefinition]
+    let textSize: SKTextSize
+    let palette: SKTokens.Palette
     let pendingRevealTrackID: UUID?
     let onRevealCompleted: (() -> Void)?
 
@@ -617,7 +693,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.allowsColumnReordering = true
         tableView.allowsColumnResizing = true
         tableView.allowsColumnSelection = false
-        tableView.rowHeight = 23
+        tableView.rowHeight = CGFloat(textSize.tableRowHeight)
         tableView.intercellSpacing = NSSize(width: 6, height: 1)
         tableView.columnAutoresizingStyle = .noColumnAutoresizing
         tableView.gridStyleMask = []
@@ -640,7 +716,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             coord?.isInlineEditing ?? false
         }
         tableView.onQuickLookPressed = { [weak coord = context.coordinator] in
-            coord?.triggerQuickLookForSelection()
+            coord?.triggerSpectrogramForSelection()
         }
         tableView.onReturnPressed = { [weak coord = context.coordinator] in
             coord?.playSelectedRow()
@@ -707,6 +783,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             currentTrackID: currentTrackID,
             playbackStatus: playbackStatus,
             virtualTags: virtualTags,
+            textSize: textSize,
+            palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted
         )
@@ -734,6 +812,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             currentTrackID: currentTrackID,
             playbackStatus: playbackStatus,
             virtualTags: virtualTags,
+            textSize: textSize,
+            palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted
         )
@@ -774,6 +854,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var playbackStatus: PlaybackStatus = .stopped
         private var virtualTags: [VirtualTagDefinition] = []
         private var virtualTagByKey: [String: VirtualTagDefinition] = [:]
+        private var currentTextSize: SKTextSize = .standard
+        private var currentPalette: SKTokens.Palette = SKTokens.palette(for: .studio)
 
         private var isSyncingSelection = false
         private var isUpdatingColumns = false
@@ -907,6 +989,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             currentTrackID newCurrentTrackID: UUID?,
             playbackStatus newStatus: PlaybackStatus,
             virtualTags newVirtualTags: [VirtualTagDefinition],
+            textSize newTextSize: SKTextSize,
+            palette newPalette: SKTokens.Palette,
             pendingRevealTrackID externalPendingRevealTrackID: UUID?,
             onRevealCompleted: (() -> Void)?
         ) {
@@ -914,6 +998,17 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             let isInitialLoad = (lastTracksCount == -1)
             let editingNow = isInlineEditing || tableView.editedRow != -1
+            let textSizeChanged = (newTextSize != currentTextSize)
+            let paletteChanged = (newPalette.preset != currentPalette.preset)
+            currentTextSize = newTextSize
+            currentPalette = newPalette
+            if textSizeChanged && !editingNow {
+                tableView.rowHeight = CGFloat(newTextSize.tableRowHeight)
+                tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<max(1, tableView.numberOfRows)))
+                tableView.reloadData()
+            } else if paletteChanged && !editingNow {
+                tableView.reloadData()
+            }
             if let onRevealCompleted {
                 self.onRevealCompleted = onRevealCompleted
             }
@@ -1389,12 +1484,13 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            if isVirtualizedMode { return 23 }
-            guard rows.indices.contains(row) else { return 23 }
+            let base = CGFloat(currentTextSize.tableRowHeight)
+            if isVirtualizedMode { return base }
+            guard rows.indices.contains(row) else { return base }
             if case .groupHeader = rows[row] {
-                return 26
+                return base + 4
             }
-            return 23
+            return base
         }
 
         func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposedSelectionIndexes: IndexSet) -> IndexSet {
@@ -1460,6 +1556,23 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     return cell
                 }
 
+                if colID == "integrity" {
+                    let cellID = NSUserInterfaceItemIdentifier("IntegrityCell")
+                    let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? IntegrityCellView) ?? {
+                        let v = IntegrityCellView()
+                        v.identifier = cellID
+                        return v
+                    }()
+                    cell.configure(
+                        verdict: SpectralVerdict.resolved(from: track.spectralVerdict),
+                        sampleRateHz: Double(track.sampleRate),
+                        cutoffHz: track.effectiveCutoffHz,
+                        palette: currentPalette,
+                        textSize: currentTextSize
+                    )
+                    return cell
+                }
+
                 let cellID = NSUserInterfaceItemIdentifier("TrackTextCell")
                 let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? TrackTextCellView) ?? {
                     let v = TrackTextCellView()
@@ -1478,13 +1591,14 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 cell.labelField.drawsBackground = false
                 cell.labelField.delegate = self
 
+                let bodyPt = CGFloat(currentTextSize.bodyFontSize)
                 let baseFont: NSFont
                 if Self.monospacedColumns.contains(colID) {
-                    baseFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: isPlayingRow ? .semibold : .regular)
+                    baseFont = NSFont.monospacedDigitSystemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
                 } else if colID == "title" {
-                    baseFont = NSFont.systemFont(ofSize: 12, weight: isPlayingRow ? .semibold : .regular)
+                    baseFont = NSFont.systemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
                 } else {
-                    baseFont = NSFont.systemFont(ofSize: 12, weight: .regular)
+                    baseFont = NSFont.systemFont(ofSize: bodyPt, weight: .regular)
                 }
                 cell.labelField.font = baseFont
 
@@ -1583,6 +1697,23 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return cell
             }
 
+            if colID == "integrity" {
+                let cellID = NSUserInterfaceItemIdentifier("IntegrityCell")
+                let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? IntegrityCellView) ?? {
+                    let v = IntegrityCellView()
+                    v.identifier = cellID
+                    return v
+                }()
+                cell.configure(
+                    verdict: SpectralVerdict.resolved(from: summary.spectralVerdict),
+                    sampleRateHz: Double(summary.sampleRate),
+                    cutoffHz: nil,
+                    palette: currentPalette,
+                    textSize: currentTextSize
+                )
+                return cell
+            }
+
             let cellID = NSUserInterfaceItemIdentifier("TrackTextCell")
             let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? TrackTextCellView) ?? {
                 let v = TrackTextCellView()
@@ -1598,12 +1729,13 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             cell.labelField.isBezeled = false
             cell.labelField.drawsBackground = false
 
+            let bodyPt = CGFloat(currentTextSize.bodyFontSize)
             if Self.monospacedColumns.contains(colID) {
-                cell.labelField.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: isPlayingRow ? .semibold : .regular)
+                cell.labelField.font = NSFont.monospacedDigitSystemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
             } else if colID == "title" {
-                cell.labelField.font = NSFont.systemFont(ofSize: 12, weight: isPlayingRow ? .semibold : .regular)
+                cell.labelField.font = NSFont.systemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
             } else {
-                cell.labelField.font = NSFont.systemFont(ofSize: 12, weight: .regular)
+                cell.labelField.font = NSFont.systemFont(ofSize: bodyPt, weight: .regular)
             }
 
             let isSecondaryCol = ["duration", "bitrate", "sampleRate", "replayGain", "dynamicRange", "playCount", "dateAdded", "format"].contains(colID)
@@ -1642,7 +1774,15 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     return "\(tn)"
                 }
                 return "\(displayIndex)"
-            case "title": return summary.displayTitle
+            case "title":
+                if let badge = ResumePlaybackHelper.formattedRemainingBadge(
+                    durationSeconds: summary.duration,
+                    resumePositionSeconds: summary.resumePositionSeconds,
+                    thresholdMinutes: appState.preferences.resumeThresholdMinutes
+                ) {
+                    return "\(summary.displayTitle)  \(badge)"
+                }
+                return summary.displayTitle
             case "artist": return summary.artist
             case "album": return summary.album
             case "albumArtist": return summary.albumArtist
@@ -1906,6 +2046,12 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             } else {
                 handleResponse(alert.runModal())
             }
+        }
+
+        func triggerSpectrogramForSelection() {
+            let selected = selectedTracksInTable()
+            guard let first = selected.first else { return }
+            appState.openSpectrogram(for: first)
         }
 
         func triggerQuickLookForSelection() {
@@ -2212,10 +2358,61 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 self?.appState.appendToQueue(effectiveTargets)
             })
 
-            menu.addItem(makeActionItem("Start Auto-DJ Radio from Track", symbol: "waveform.path") { [weak self] in
-                guard let self else { return }
-                Task { await self.appState.startAutoDJ(seed: .track(primary.id)) }
+            if ResumePlaybackHelper.shouldResume(
+                durationSeconds: primary.effectiveDurationSeconds,
+                resumePositionSeconds: primary.resumePositionSeconds,
+                thresholdMinutes: appState.preferences.resumeThresholdMinutes
+            ) {
+                menu.addItem(makeActionItem("Restart Track", symbol: "backward.end") { [weak self] in
+                    guard let self else { return }
+                    Task { await self.appState.restartTrack(primary) }
+                })
+            }
+
+            menu.addItem(makeActionItem("Start Radio", symbol: "dot.radiowaves.left.and.right") { [weak self] in
+                self?.appState.startRadio(from: primary)
             })
+
+            menu.addItem(makeActionItem("Show Spectrogram", symbol: "waveform.path.ecg") { [weak self] in
+                self?.appState.openSpectrogram(for: primary)
+            })
+
+            let brimdropDevices = appState.pairedDevices.filter { $0.kind == .brimdropAndroid }
+            if !brimdropDevices.isEmpty && !primary.album.isEmpty {
+                let albumTracks = appState.allTracks.filter {
+                    $0.album.caseInsensitiveCompare(primary.album) == .orderedSame
+                        && $0.albumArtistDisplay.caseInsensitiveCompare(primary.albumArtistDisplay) == .orderedSame
+                }
+                let tracksToSend = albumTracks.isEmpty ? [primary] : albumTracks
+                if brimdropDevices.count == 1, let dev = brimdropDevices.first {
+                    menu.addItem(makeActionItem("Send Album via Brimdrop (\(dev.name))…", symbol: "arrow.up.forward.app") { [weak self] in
+                        let record = BrimdropAlbumHandoffHelper.sendAlbum(
+                            tracks: tracksToSend,
+                            albumTitle: primary.album,
+                            albumArtist: primary.albumArtistDisplay,
+                            toDeviceName: dev.name
+                        )
+                        self?.appState.showToast("Brimdrop", detail: record.detail, isError: record.status == .failed)
+                    })
+                } else {
+                    let brimItem = NSMenuItem(title: "Send Album via Brimdrop…", action: nil, keyEquivalent: "")
+                    brimItem.image = NSImage(systemSymbolName: "arrow.up.forward.app", accessibilityDescription: nil)
+                    let brimSub = NSMenu(title: "Send Album via Brimdrop…")
+                    for dev in brimdropDevices {
+                        brimSub.addItem(makeActionItem(dev.name, symbol: "smartphone") { [weak self] in
+                            let record = BrimdropAlbumHandoffHelper.sendAlbum(
+                                tracks: tracksToSend,
+                                albumTitle: primary.album,
+                                albumArtist: primary.albumArtistDisplay,
+                                toDeviceName: dev.name
+                            )
+                            self?.appState.showToast("Brimdrop", detail: record.detail, isError: record.status == .failed)
+                        })
+                    }
+                    brimItem.submenu = brimSub
+                    menu.addItem(brimItem)
+                }
+            }
 
             if !primary.album.isEmpty {
                 menu.addItem(makeActionItem("Go to Album", symbol: "square.stack") { [weak self] in
@@ -2519,7 +2716,15 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     displayIndex: displayIndex,
                     useAlbumTrackNumbers: shouldUseAlbumTrackNumbers
                 )
-            case "title": return track.displayTitle
+            case "title":
+                if let badge = ResumePlaybackHelper.formattedRemainingBadge(
+                    durationSeconds: track.effectiveDurationSeconds,
+                    resumePositionSeconds: track.resumePositionSeconds,
+                    thresholdMinutes: appState.preferences.resumeThresholdMinutes
+                ) {
+                    return "\(track.displayTitle)  \(badge)"
+                }
+                return track.displayTitle
             case "artist": return track.artistDisplay
             case "album": return track.album
             case "albumArtist": return track.albumArtistDisplay

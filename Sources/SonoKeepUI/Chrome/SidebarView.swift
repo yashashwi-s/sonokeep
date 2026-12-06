@@ -8,12 +8,17 @@ import SonoKeepIntegrations
 public struct SidebarView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     @AppStorage("sidebar.library.expanded") private var libraryExpanded = true
+    @AppStorage("sidebar.listen.expanded") private var listenExpanded = true
+    @AppStorage("sidebar.browse.expanded") private var browseExpanded = true
     @AppStorage("sidebar.playlists.expanded") private var playlistsExpanded = true
     @AppStorage("sidebar.smartPlaylists.expanded") private var smartPlaylistsExpanded = true
-    @AppStorage("sidebar.browse.expanded") private var browseExpanded = true
+    @AppStorage("sidebar.devices.expanded") private var devicesExpanded = true
     @AppStorage("sidebar.tools.expanded") private var toolsExpanded = true
+    @AppStorage("sidebar.tools.more.expanded") private var moreToolsExpanded = false
     @AppStorage("sidebar.sources.expanded") private var sourcesExpanded = true
 
     private enum PendingDestructiveAction: Identifiable {
@@ -85,15 +90,31 @@ public struct SidebarView: View {
     }
 
     private var shouldShowInboxRow: Bool {
-        appState.sources.contains(where: \.isInbox) || appState.inboxTracksCount > 0
+        appState.shouldShowInboxSidebarRow
+    }
+
+    private var shouldShowClassicalRow: Bool {
+        if case .classical = appState.destination { return true }
+        return appState.allTracks.contains { track in
+            !track.composers.isEmpty
+                || !(track.work?.isEmpty ?? true)
+                || track.genres.contains(where: { $0.localizedCaseInsensitiveContains("classical") })
+        }
     }
 
     public var body: some View {
         List(selection: selectionBinding) {
+            if shouldShowInboxRow {
+                inboxSection
+            }
             librarySection
+            listenSection
+            browseSection
             playlistsSection
             smartPlaylistsSection
-            browseSection
+            if !appState.pairedDevices.isEmpty {
+                devicesSection
+            }
             toolsSection
             sourcesSection
         }
@@ -231,6 +252,17 @@ public struct SidebarView: View {
         .accessibilityHint("Click to expand or collapse section")
     }
 
+    private var inboxSection: some View {
+        Section {
+            sidebarRow(.inbox, title: "Inbox", icon: "tray", badgeCount: appState.inboxAlbumCount)
+                .accessibilityLabel(
+                    appState.inboxAlbumCount > 0
+                        ? "Inbox, \(appState.inboxAlbumCount) \(appState.inboxAlbumCount == 1 ? "album" : "albums")"
+                        : "Inbox"
+                )
+        }
+    }
+
     private var librarySection: some View {
         Section {
             if libraryExpanded {
@@ -239,13 +271,37 @@ public struct SidebarView: View {
                 sidebarRow(.albums, title: "Albums", icon: "square.stack")
                 sidebarRow(.artists, title: "Artists", icon: "music.mic")
                 sidebarRow(.genres, title: "Genres", icon: "guitars")
-                sidebarRow(.classical, title: "Classical", icon: "music.quarternote.3")
-                if shouldShowInboxRow {
-                    sidebarRow(.inbox, title: "Inbox", icon: "tray", badgeCount: appState.inboxTracksCount)
+                if shouldShowClassicalRow {
+                    sidebarRow(.classical, title: "Classical", icon: "music.quarternote.3")
                 }
             }
         } header: {
             collapsibleSectionHeader("Library", isExpanded: $libraryExpanded)
+        }
+        .sectionNonCollapsibleIfAvailable()
+    }
+
+    private var listenSection: some View {
+        Section {
+            if listenExpanded {
+                sidebarRow(.radio, title: "Radio", icon: "dot.radiowaves.left.and.right")
+                sidebarRow(.insights(.overview), title: "Insights", icon: "chart.bar.xaxis")
+            }
+        } header: {
+            collapsibleSectionHeader("Listen", isExpanded: $listenExpanded)
+        }
+        .sectionNonCollapsibleIfAvailable()
+    }
+
+    private var devicesSection: some View {
+        Section {
+            if devicesExpanded {
+                ForEach(appState.pairedDevices) { device in
+                    sidebarRow(.device(device.id), title: device.name, icon: device.kind.systemImage)
+                }
+            }
+        } header: {
+            collapsibleSectionHeader("Devices", isExpanded: $devicesExpanded)
         }
         .sectionNonCollapsibleIfAvailable()
     }
@@ -398,10 +454,17 @@ public struct SidebarView: View {
                     icon: "doc.on.doc",
                     badgeCount: appState.latestDuplicateGroups.count
                 )
-                sidebarRow(.genreCleanup, title: "Genre Cleanup", icon: "text.badge.checkmark")
-                sidebarRow(.virtualTags, title: "Virtual Tags", icon: "tag.square")
-                sidebarRow(.cueAndConverter, title: "CUE & Convert", icon: "arrow.triangle.2.circlepath")
                 sidebarRow(.importExport, title: "Import & Export", icon: "arrow.left.arrow.right.square")
+
+                DisclosureGroup(isExpanded: $moreToolsExpanded) {
+                    sidebarRow(.genreCleanup, title: "Genre Cleanup", icon: "text.badge.checkmark")
+                    sidebarRow(.virtualTags, title: "Virtual Tags", icon: "tag.square")
+                    sidebarRow(.cueAndConverter, title: "CUE & Convert", icon: "arrow.triangle.2.circlepath")
+                } label: {
+                    Text("More")
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                }
             }
         } header: {
             collapsibleSectionHeader("Tools", isExpanded: $toolsExpanded)
@@ -432,13 +495,14 @@ public struct SidebarView: View {
                     ForEach(appState.sources) { source in
                         HStack(spacing: 6) {
                             Circle()
-                                .fill(source.isOnline ? Color.green : Color.secondary.opacity(0.45))
+                                .fill(source.isOnline ? palette.ink : palette.tertiaryInk)
                                 .frame(width: 6, height: 6)
                                 .accessibilityHidden(true)
                             Image(systemName: sourceIcon(for: source))
                                 .foregroundStyle(.secondary)
                                 .frame(width: 16)
                             Text(source.name)
+                                .font(SKTokens.bodyFont(textSize))
                                 .lineLimit(1)
                                 .foregroundStyle(source.isOnline ? .primary : .secondary)
                             Spacer(minLength: 4)
@@ -508,6 +572,7 @@ public struct SidebarView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 16)
             Text(title)
+                .font(SKTokens.bodyFont(textSize))
                 .lineLimit(1)
         }
         .badge(badgeCount)

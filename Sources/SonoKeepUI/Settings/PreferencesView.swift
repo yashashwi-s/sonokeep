@@ -62,6 +62,54 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
+            Section("Appearance") {
+                Picker("Theme", selection: Binding(
+                    get: { appState.preferences.themePreset },
+                    set: { preset in
+                        appState.preferences.themePreset = preset
+                        appState.savePreferences()
+                    }
+                )) {
+                    ForEach(SKThemePreset.allCases) { preset in
+                        Text(preset.displayName).tag(preset)
+                    }
+                }
+
+                Picker("Text Size", selection: Binding(
+                    get: { appState.preferences.textSize },
+                    set: { size in
+                        appState.preferences.textSize = size
+                        appState.savePreferences()
+                    }
+                )) {
+                    ForEach(SKTextSize.allCases) { size in
+                        Text(size.displayName).tag(size)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Text("Scales track table, sidebar, column browser, and inspector text. Shortcuts: Bigger Text (⌘=) and Smaller Text (⌘-).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Playback") {
+                Picker("Remember position for tracks longer than", selection: Binding(
+                    get: { appState.preferences.resumeThresholdMinutes },
+                    set: { minutes in
+                        appState.preferences.resumeThresholdMinutes = minutes
+                        appState.savePreferences()
+                    }
+                )) {
+                    Text("Off").tag(0)
+                    Text("5 min").tag(5)
+                    Text("10 min").tag(10)
+                    Text("15 min").tag(15)
+                    Text("30 min").tag(30)
+                    Text("60 min").tag(60)
+                }
+            }
+
             Section("File Safety & Tag Writing") {
                 Picker("Tag Write Policy", selection: Binding(
                     get: { appState.preferences.tagWritePolicy },
@@ -280,11 +328,11 @@ private struct SourcesSettingsTab: View {
             }
             loadDraftForSelection()
         }
-        .onChange(of: selectedSourceID) { _ in
+        .onChange(of: selectedSourceID) { _, _ in
             flushPendingSourceDraft()
             loadDraftForSelection()
         }
-        .onChange(of: appState.sources) { newSources in
+        .onChange(of: appState.sources) { _, newSources in
             recomputeTrackCounts()
             if let sel = selectedSourceID, !newSources.contains(where: { $0.id == sel }) {
                 selectedSourceID = newSources.first?.id
@@ -299,7 +347,7 @@ private struct SourcesSettingsTab: View {
         .onDisappear {
             flushPendingSourceDraft()
         }
-        .onChange(of: appState.allTracks.count) { _ in
+        .onChange(of: appState.allTracks.count) { _, _ in
             recomputeTrackCounts()
         }
         .confirmationDialog(
@@ -470,12 +518,12 @@ private struct SourcesSettingsTab: View {
             Section("Scan Filters") {
                 TextField("Include Globs", text: $includePatternsText, prompt: Text("Blank = all files"))
                     .font(.caption.monospaced())
-                    .onChange(of: includePatternsText) { _ in scheduleSourceSave(immediate: false) }
+                    .onChange(of: includePatternsText) { _, _ in scheduleSourceSave(immediate: false) }
                     .onSubmit { scheduleSourceSave(immediate: true) }
 
                 TextField("Exclude Globs", text: $excludePatternsText, prompt: Text("e.g. */.Trashes/*, */._*"))
                     .font(.caption.monospaced())
-                    .onChange(of: excludePatternsText) { _ in scheduleSourceSave(immediate: false) }
+                    .onChange(of: excludePatternsText) { _, _ in scheduleSourceSave(immediate: false) }
                     .onSubmit { scheduleSourceSave(immediate: true) }
 
                 Toggle("Ignore Hidden Files", isOn: Binding(
@@ -495,7 +543,7 @@ private struct SourcesSettingsTab: View {
                 ))
 
                 Toggle("Minimum Bitrate Filter", isOn: $minBitrateEnabled)
-                    .onChange(of: minBitrateEnabled) { _ in scheduleSourceSave(immediate: true) }
+                    .onChange(of: minBitrateEnabled) { _, _ in scheduleSourceSave(immediate: true) }
 
                 if minBitrateEnabled {
                     LabeledContent("Minimum Bitrate") {
@@ -503,12 +551,12 @@ private struct SourcesSettingsTab: View {
                             Text("\(minBitrateKbps) kbps")
                                 .font(.caption.monospacedDigit())
                         }
-                        .onChange(of: minBitrateKbps) { _ in scheduleSourceSave(immediate: true) }
+                        .onChange(of: minBitrateKbps) { _, _ in scheduleSourceSave(immediate: true) }
                     }
                 }
 
                 Toggle("Restrict Audio Formats", isOn: $restrictFormats)
-                    .onChange(of: restrictFormats) { _ in scheduleSourceSave(immediate: true) }
+                    .onChange(of: restrictFormats) { _, _ in scheduleSourceSave(immediate: true) }
 
                 if restrictFormats {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 6)], alignment: .leading, spacing: 5) {
@@ -899,25 +947,6 @@ private struct AudioSettingsTab: View {
 
 // MARK: - Tab 4: Integrations
 
-private enum CDRipFormat: String, CaseIterable, Identifiable {
-    case flac = "FLAC"
-    case alac = "ALAC"
-    case wav = "WAV"
-
-    var id: String { rawValue }
-
-    var conversionPreset: ConversionPreset {
-        switch self {
-        case .flac:
-            return ConversionPreset(id: "cd-flac", name: "FLAC Lossless", targetFormat: .flac, flacCompressionLevel: 5)
-        case .alac:
-            return ConversionPreset(id: "cd-alac", name: "ALAC Lossless", targetFormat: .alac)
-        case .wav:
-            return ConversionPreset(id: "cd-wav", name: "WAV Uncompressed", targetFormat: .wav)
-        }
-    }
-}
-
 private struct IntegrationsSettingsTab: View {
     @EnvironmentObject private var appState: AppState
 
@@ -954,23 +983,6 @@ private struct IntegrationsSettingsTab: View {
     @State private var recordingAction: GlobalHotkeyAction? = nil
     @State private var hotkeyMonitor: Any? = nil
     @State private var hotkeyValidationMessage: String? = nil
-
-    // CD Ripping & AccurateRip
-    @State private var isDetectingCDs: Bool = false
-    @State private var detectedCDs: [MountedAudioCD] = []
-    @State private var cdDetectionMessage: String? = nil
-    @State private var accurateRipChunksByDiscID: [String: [AccurateRipDatabaseChunk]] = [:]
-    @State private var accurateRipStatusByDiscID: [String: String] = [:]
-    @State private var verifyingDiscID: String? = nil
-    @State private var selectedRipFormat: CDRipFormat = .flac
-    @State private var ripOutputDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Music", isDirectory: true)
-        .appendingPathComponent("SonoKeep Rips", isDirectory: true)
-    @State private var rippingDiscID: String? = nil
-    @State private var ripTask: Task<Void, Never>? = nil
-    @State private var ripProgressFraction: Double = 0
-    @State private var ripProgressStatus: String = ""
-    @State private var ripResultsByDiscID: [String: [Int: CDRipTrackResult]] = [:]
 
     private var isSandboxed: Bool {
         ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
@@ -1210,72 +1222,31 @@ private struct IntegrationsSettingsTab: View {
                 }
             }
 
-            #if !MAC_APP_STORE
-            // MARK: CD Ripping & AccurateRip (hidden in App Sandbox and Mac App Store builds)
-            if !isSandboxed {
-                Section("CD Ripping & AccurateRip") {
-                    LabeledContent("Optical Drive") {
-                        HStack(spacing: 8) {
-                            HStack(spacing: 5) {
-                                Circle()
-                                    .fill(CDRipperService.isAvailableInCurrentEnvironment ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange))
-                                    .frame(width: 6, height: 6)
-                                Text(CDRipperService.isAvailableInCurrentEnvironment ? "Available" : "Sandbox Restricted")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            Button(isDetectingCDs ? "Scanning…" : "Detect Audio CDs") {
-                                Task { await detectAudioCDs() }
-                            }
-                            .controlSize(.small)
-                            .disabled(!CDRipperService.isAvailableInCurrentEnvironment || isDetectingCDs || rippingDiscID != nil)
-                        }
+            // MARK: Rip Verification (Opt-In; Opus Spec §9.9)
+            Section("Rip Verification") {
+                Toggle("Verify lossless rips against AccurateRip", isOn: Binding(
+                    get: { appState.preferences.ripVerificationEnabled },
+                    set: { enabled in
+                        appState.preferences.ripVerificationEnabled = enabled
+                        appState.savePreferences()
                     }
+                ))
 
-                    if !CDRipperService.isAvailableInCurrentEnvironment {
-                        Text(CDRipperService.availabilityNotice)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                Text(RipVerificationPresentation.privacyDisclosureText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                HStack {
+                    Text("Local EAC and XLD .log parsing always works offline in Library Health.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Open in Library Health") {
+                        appState.destination = .libraryHealth
                     }
-
-                    if let msg = cdDetectionMessage {
-                        Text(msg)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if !detectedCDs.isEmpty {
-                        Picker("Output Format", selection: $selectedRipFormat) {
-                            ForEach(CDRipFormat.allCases) { fmt in
-                                Text(fmt.rawValue).tag(fmt)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .disabled(rippingDiscID != nil)
-
-                        LabeledContent("Destination Folder") {
-                            HStack(spacing: 8) {
-                                Text(ripOutputDirectory.path)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Button("Choose…") {
-                                    chooseRipOutputFolder()
-                                }
-                                .controlSize(.small)
-                                .disabled(rippingDiscID != nil)
-                            }
-                        }
-
-                        ForEach(detectedCDs) { disc in
-                            detectedCDView(disc)
-                        }
-                    }
+                    .controlSize(.small)
                 }
             }
-            #endif
 
             // MARK: Automation Reference
             Section("URL Scheme, Shortcuts & AppleScript") {
@@ -1315,7 +1286,7 @@ private struct IntegrationsSettingsTab: View {
             loadKeychainCredentialsIfNeeded()
             syncLastFMDraftsFromPreferences()
         }
-        .onChange(of: focusedLastFMField) { newField in
+        .onChange(of: focusedLastFMField) { _, newField in
             let oldField = lastObservedLastFMField
             lastObservedLastFMField = newField
             if oldField != nil && oldField != newField {
@@ -1332,116 +1303,7 @@ private struct IntegrationsSettingsTab: View {
         .onDisappear {
             commitLastFMSettings()
             stopRecordingHotkey()
-            ripTask?.cancel()
-            ripTask = nil
-            rippingDiscID = nil
         }
-    }
-
-    // MARK: - CD Subview
-
-    private func detectedCDView(_ disc: MountedAudioCD) -> some View {
-        let isRippingThis = rippingDiscID == disc.id
-        let isVerifyingThis = verifyingDiscID == disc.id
-        let trackResults = ripResultsByDiscID[disc.id] ?? [:]
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(disc.volumeName) · \(disc.toc.trackCount) tracks")
-                        .font(.subheadline.weight(.medium))
-                    Text("DiscID: \(disc.musicBrainzDiscID)")
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    Button(isVerifyingThis ? "Checking…" : "Verify AccurateRip") {
-                        Task { await verifyAccurateRip(for: disc) }
-                    }
-                    .controlSize(.small)
-                    .disabled(isVerifyingThis || rippingDiscID != nil)
-
-                    if isRippingThis {
-                        Button("Cancel Rip", role: .destructive) {
-                            ripTask?.cancel()
-                            ripTask = nil
-                            rippingDiscID = nil
-                            ripProgressStatus = "Rip cancelled."
-                        }
-                        .controlSize(.small)
-                    } else {
-                        Button("Rip CD…") {
-                            startRippingCD(disc)
-                        }
-                        .controlSize(.small)
-                        .disabled(rippingDiscID != nil)
-                    }
-                }
-            }
-
-            if let arStatus = accurateRipStatusByDiscID[disc.id] {
-                Text(arStatus)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if isRippingThis || (!ripProgressStatus.isEmpty && !trackResults.isEmpty) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if isRippingThis {
-                        ProgressView(value: ripProgressFraction)
-                            .progressViewStyle(.linear)
-                    }
-                    Text(ripProgressStatus)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Divider()
-
-            VStack(spacing: 3) {
-                ForEach(disc.toc.entries) { entry in
-                    HStack(spacing: 8) {
-                        Text(String(format: "%02d", entry.trackNumber))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 22, alignment: .trailing)
-
-                        Text("Track \(entry.trackNumber)")
-                            .font(.caption)
-
-                        Spacer()
-
-                        if let result = trackResults[entry.trackNumber] {
-                            Text(trackRipSummary(result))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Text(WaveformSeekbarView.formatTimestamp(entry.durationSeconds))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, alignment: .trailing)
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func trackRipSummary(_ result: CDRipTrackResult) -> String {
-        if let ar = result.accurateRipResult {
-            if ar.isVerified, let version = ar.matchedVersion {
-                return "AccurateRip v\(version) (conf \(ar.confidence))"
-            }
-            return "CRC \(result.checksums.v2Hex)"
-        }
-        return "Ripped (\(result.checksums.v2Hex))"
     }
 
     // MARK: - Discord Helpers
@@ -1674,140 +1536,6 @@ private struct IntegrationsSettingsTab: View {
             KeychainCredentialStore.delete(key: key)
         } else {
             try? KeychainCredentialStore.save(key: key, value: trimmed)
-        }
-    }
-
-    // MARK: - CD Ripping & AccurateRip Actions
-
-    private func detectAudioCDs() async {
-        isDetectingCDs = true
-        defer { isDetectingCDs = false }
-        do {
-            let discs = try await appState.cdRipperService.detectMountedAudioCDs()
-            detectedCDs = discs
-            cdDetectionMessage = discs.isEmpty
-                ? "No Audio CDs currently mounted in /Volumes."
-                : "Detected \(discs.count) mounted Audio CD(s)."
-        } catch {
-            cdDetectionMessage = error.localizedDescription
-            appState.showToast("CD Detection Failed", detail: error.localizedDescription, isError: true)
-        }
-    }
-
-    private func verifyAccurateRip(for disc: MountedAudioCD) async {
-        verifyingDiscID = disc.id
-        defer { verifyingDiscID = nil }
-        do {
-            let chunks = try await appState.cdRipperService.queryAccurateRipDatabase(for: disc.toc)
-            accurateRipChunksByDiscID[disc.id] = chunks
-            if chunks.isEmpty {
-                accurateRipStatusByDiscID[disc.id] = "Disc not found in AccurateRip database."
-            } else {
-                let maxConfidence = chunks.flatMap(\.tracks).map(\.confidence).max() ?? 0
-                accurateRipStatusByDiscID[disc.id] = "AccurateRip matched \(chunks.count) pressing(s) (max confidence \(maxConfidence))."
-            }
-        } catch {
-            accurateRipStatusByDiscID[disc.id] = "AccurateRip lookup failed: \(error.localizedDescription)"
-            appState.showToast("AccurateRip Lookup Failed", detail: error.localizedDescription, isError: true)
-        }
-    }
-
-    private func chooseRipOutputFolder() {
-        let panel = NSOpenPanel()
-        panel.title = "Choose CD Rip Output Folder"
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Select Folder"
-
-        if panel.runModal() == .OK, let url = panel.url {
-            ripOutputDirectory = url
-        }
-    }
-
-    private func startRippingCD(_ disc: MountedAudioCD) {
-        let entries = disc.toc.entries
-        guard !entries.isEmpty else { return }
-
-        let preset = selectedRipFormat.conversionPreset
-        let sanitizedAlbum = disc.volumeName
-            .components(separatedBy: CharacterSet(charactersIn: "/:\\?%*|\"<>"))
-            .joined(separator: "_")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let folderName = sanitizedAlbum.isEmpty ? "Audio CD" : sanitizedAlbum
-        let discOutputDir = ripOutputDirectory.appendingPathComponent(folderName, isDirectory: true)
-
-        rippingDiscID = disc.id
-        ripProgressFraction = 0
-        ripProgressStatus = "Preparing rip to \(discOutputDir.lastPathComponent)…"
-        ripResultsByDiscID[disc.id] = [:]
-
-        ripTask?.cancel()
-        ripTask = Task {
-            defer {
-                rippingDiscID = nil
-                ripTask = nil
-            }
-
-            var chunks = accurateRipChunksByDiscID[disc.id]
-            if chunks == nil {
-                ripProgressStatus = "Querying AccurateRip database…"
-                if let fetched = try? await appState.cdRipperService.queryAccurateRipDatabase(for: disc.toc) {
-                    chunks = fetched
-                    accurateRipChunksByDiscID[disc.id] = fetched
-                    accurateRipStatusByDiscID[disc.id] = fetched.isEmpty
-                        ? "Disc not found in AccurateRip database."
-                        : "AccurateRip matched \(fetched.count) pressing(s)."
-                }
-            }
-
-            let total = entries.count
-            var rippedCount = 0
-            var verifiedCount = 0
-
-            do {
-                for (index, entry) in entries.enumerated() {
-                    try Task.checkCancellation()
-                    let metadata = CDRipTrackMetadata(
-                        title: "Track \(entry.trackNumber)",
-                        artist: "",
-                        album: disc.volumeName,
-                        trackNumber: entry.trackNumber,
-                        trackTotal: total
-                    )
-                    let result = try await appState.cdRipperService.ripTrack(
-                        entry: entry,
-                        totalTracks: total,
-                        outputDirectory: discOutputDir,
-                        preset: preset,
-                        metadata: metadata,
-                        accurateRipChunks: chunks
-                    ) { progress in
-                        Task { @MainActor in
-                            let overall = (Double(index) + progress.fractionCompleted) / Double(max(1, total))
-                            ripProgressFraction = overall
-                            ripProgressStatus = "Track \(progress.trackNumber)/\(progress.totalTracks): \(progress.status)"
-                        }
-                    }
-
-                    rippedCount += 1
-                    if result.accurateRipResult?.isVerified == true {
-                        verifiedCount += 1
-                    }
-                    ripResultsByDiscID[disc.id, default: [:]][entry.trackNumber] = result
-                }
-
-                ripProgressFraction = 1.0
-                let verifyNote = verifiedCount > 0 ? " (\(verifiedCount)/\(rippedCount) AccurateRip verified)" : ""
-                ripProgressStatus = "Completed \(rippedCount) track(s)\(verifyNote)."
-                appState.showToast("CD Rip Complete", detail: "\(rippedCount) track(s) saved to \(discOutputDir.path)")
-            } catch is CancellationError {
-                ripProgressStatus = "Rip cancelled after \(rippedCount) track(s)."
-            } catch {
-                ripProgressStatus = "Rip failed: \(error.localizedDescription)"
-                appState.showToast("CD Rip Failed", detail: error.localizedDescription, isError: true)
-            }
         }
     }
 }

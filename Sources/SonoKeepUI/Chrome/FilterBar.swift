@@ -44,6 +44,7 @@ public struct FilterBar: View {
                         ratingMenu
                         unplayedToggle
                         missingArtToggle
+                        hideSuspectToggle
                     }
                 }
 
@@ -257,6 +258,13 @@ public struct FilterBar: View {
             .controlSize(.small)
     }
 
+    private var hideSuspectToggle: some View {
+        Toggle("Hide suspect files", isOn: $appState.focusFilter.hideSuspectFiles)
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Hide tracks flagged as upsampled, fake hi-res, or lossy origin")
+    }
+
     // MARK: - Save Smart Playlist Popover
 
     private var saveSmartPlaylistPopover: some View {
@@ -314,6 +322,7 @@ public struct FilterBar: View {
         if !appState.focusFilter.genres.isEmpty { parts.append(appState.focusFilter.genres.sorted().prefix(2).joined(separator: ", ")) }
         if !appState.focusFilter.decades.isEmpty { parts.append(appState.focusFilter.decades.sorted().map { "\($0)s" }.joined(separator: ", ")) }
         if appState.focusFilter.onlyUnplayed { parts.append("Unplayed") }
+        if appState.focusFilter.hideSuspectFiles { parts.append("Verified Only") }
         return parts.isEmpty ? "Focused Mix" : parts.joined(separator: " ")
     }
 

@@ -12,6 +12,7 @@ public struct LibraryHealthView: View {
     private enum HealthSelection: Hashable {
         case category(LibraryHealthIssueKind)
         case relinker
+        case ripVerification
     }
 
     @State private var selection: HealthSelection = .category(.missingArtwork)
@@ -178,6 +179,19 @@ public struct LibraryHealthView: View {
                     }
                     .tag(HealthSelection.relinker)
                 }
+
+                Section("Verification") {
+                    HStack(spacing: 6) {
+                        Text("Rip Verification")
+                            .font(.caption)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(appState.preferences.ripVerificationEnabled ? "On" : "Off")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    .tag(HealthSelection.ripVerification)
+                }
             }
             .listStyle(.sidebar)
         }
@@ -193,6 +207,8 @@ public struct LibraryHealthView: View {
                 categoryDetailView(for: kind)
             case .relinker:
                 relinkerDetailView
+            case .ripVerification:
+                RipVerificationTabView()
             }
         }
     }

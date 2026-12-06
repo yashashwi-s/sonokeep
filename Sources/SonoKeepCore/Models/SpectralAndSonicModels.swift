@@ -51,11 +51,60 @@ public enum SpectralVerdict: String, Codable, CaseIterable, Sendable, Hashable {
         }
     }
 
+    /// Resolves an optional persisted raw string to a `SpectralVerdict`, defaulting to `.unscanned`.
+    public static func resolved(from raw: String?) -> SpectralVerdict {
+        guard let raw, !raw.isEmpty, let parsed = SpectralVerdict(rawValue: raw) else {
+            return .unscanned
+        }
+        return parsed
+    }
+
+    /// Matches search tokens and Smart Playlist values (`suspect`, `upsampled`, `lossy`,
+    /// `hires`, `lossless`, `inconclusive`, `unscanned`, `fakehires`, `fakelossless`, or raw case names).
+    public func matchesFilterToken(_ rawToken: String) -> Bool {
+        let normalized = rawToken
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: "_", with: "")
+            .replacingOccurrences(of: " ", with: "")
+        guard !normalized.isEmpty else { return true }
+        if rawValue.lowercased() == normalized {
+            return true
+        }
+        switch normalized {
+        case "suspect", "flagged", "fake":
+            return isSuspect
+        case "upsampled", "upsample":
+            return self == .upsampled44to48 || self == .fakeHiRes
+        case "upsampled44", "upsampled441", "44to48", "441to48":
+            return self == .upsampled44to48
+        case "fakehires":
+            return self == .fakeHiRes
+        case "fakelossless", "lossyorigin":
+            return self == .fakeLossless
+        case "lossy":
+            return self == .fakeLossless || self == .lossy
+        case "hires", "truehires", "verifiedhires":
+            return self == .verifiedHiRes
+        case "lossless", "verifiedlossless":
+            return self == .verifiedLossless
+        case "verified", "clean", "genuine":
+            return isVerifiedLosslessOrHiRes
+        case "inconclusive", "check":
+            return self == .inconclusive
+        case "unscanned", "none", "unknown":
+            return self == .unscanned
+        default:
+            return false
+        }
+    }
+
     /// Compact monochrome/accessible badge label following SonoKeep v2 design semantics.
     public func badgeLabel(sampleRateHz: Double? = nil, cutoffHz: Double? = nil) -> String {
         switch self {
         case .unscanned:
-            return "—"
+            return "-"
         case .verifiedLossless:
             return "LOSSLESS"
         case .verifiedHiRes:

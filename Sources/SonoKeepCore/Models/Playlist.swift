@@ -95,6 +95,7 @@ public enum SmartRuleField: String, Codable, CaseIterable, Sendable, Hashable {
     case hasLyrics
     case hasReplayGain
     case dynamicRange
+    case integrity
     case filePath
     case sourceID
     case sourceName

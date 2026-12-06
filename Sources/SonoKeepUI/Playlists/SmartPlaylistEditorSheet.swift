@@ -290,7 +290,7 @@ public struct SmartPlaylistEditorSheet: View {
             loadCustomKeys()
             scheduleDebouncedEvaluation(delayMs: 0)
         }
-        .onChange(of: evaluationKey) { _ in
+        .onChange(of: evaluationKey) { _, _ in
             scheduleDebouncedEvaluation(delayMs: 150)
         }
         .onDisappear {
@@ -681,6 +681,7 @@ private struct PredicateRowEditor: View {
         case .bitDepth: return "Bits (e.g. 24)"
         case .bitrate: return "kbps (e.g. 320)"
         case .dynamicRange: return "e.g. 12"
+        case .integrity: return "suspect, upsampled, lossy, hires, lossless"
         case .duration: return "Seconds"
         case .lastPlayed, .dateAdded, .dateModified: return "YYYY-MM-DD"
         case .format: return "FLAC, ALAC, DSD, MP3…"
@@ -708,7 +709,7 @@ private extension SmartRuleField {
 
     static let technicalFields: [SmartRuleField] = [
         .format, .bitrate, .sampleRate, .bitDepth, .duration,
-        .isLossless, .isHiRes, .hasReplayGain, .dynamicRange,
+        .isLossless, .isHiRes, .hasReplayGain, .dynamicRange, .integrity,
         .hasArtwork, .artworkWidth, .hasLyrics,
         .isCompilation, .isOffline, .isCorrupt
     ]
@@ -761,6 +762,7 @@ private extension SmartRuleField {
         case .hasLyrics: return "Has Lyrics"
         case .hasReplayGain: return "Has ReplayGain"
         case .dynamicRange: return "Dynamic Range (DR)"
+        case .integrity: return "Integrity"
         case .filePath: return "File Path"
         case .sourceID: return "Source ID"
         case .sourceName: return "Library Source"
@@ -774,6 +776,8 @@ private extension SmartRuleField {
         switch self {
         case .isLoved, .isLossless, .isHiRes, .isOffline, .isCorrupt, .isCompilation, .hasArtwork, .hasLyrics, .hasReplayGain:
             return [.isTrue, .isFalse]
+        case .integrity:
+            return [.equals, .notEquals]
         case .lastPlayed, .dateAdded, .dateModified:
             return [.inLastDays, .notInLastDays, .greaterThan, .lessThan, .between, .isEmpty, .isNotEmpty]
         case .year, .originalYear, .trackNumber, .discNumber, .bpm, .rating, .playCount, .skipCount,

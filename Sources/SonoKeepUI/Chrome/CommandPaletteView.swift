@@ -62,7 +62,7 @@ public struct CommandPaletteView: View {
             trackSearchTask?.cancel()
             trackSearchTask = nil
         }
-        .onChange(of: query) { newValue in
+        .onChange(of: query) { _, newValue in
             selectedIndex = 0
             refreshResults(for: newValue)
         }
@@ -160,7 +160,7 @@ public struct CommandPaletteView: View {
                         .padding(.vertical, 5)
                         .padding(.horizontal, 6)
                     }
-                    .onChange(of: selectedIndex) { newIdx in
+                    .onChange(of: selectedIndex) { _, newIdx in
                         if entries.indices.contains(newIdx) {
                             proxy.scrollTo(entries[newIdx].id, anchor: .center)
                         }
@@ -395,37 +395,227 @@ public struct CommandPaletteView: View {
     private func buildCandidates() -> [ResolvedEntry] {
         var list: [ResolvedEntry] = []
 
-        let destinations: [(SidebarDestination, String, String, String)] = [
-            (.allTracks, "All Tracks", "Main track library", "music.note.list"),
-            (.inbox, "Inbox", "Staged incoming tracks ready to promote", "tray"),
-            (.albums, "Albums", "Album grid and multi-disc tracklists", "square.stack"),
-            (.artists, "Artists", "Artist browser", "music.mic"),
-            (.genres, "Genres", "Browse by genre", "guitars"),
-            (.classical, "Classical", "Composers, works, conductors, and movements", "music.quarternote.3"),
-            (.folders, "Folders", "Filesystem folder hierarchy", "folder"),
-            (.yearsAndDecades, "Years & Decades", "Timeline and decade filter", "calendar"),
-            (.hiResAndFormats, "Formats & Hi-Res", "Filter by codec, sample rate, and bit depth", "hifispeaker"),
-            (.recentlyAdded, "Recently Added", "Newest tracks in library", "clock"),
-            (.tagWorkbench, "Tag Workbench", "Find & Replace, Case, Auto-Tag, ReplayGain", "tag"),
-            (.libraryHealth, "Library Health", "Audit covers, missing tags, and file integrity", "stethoscope"),
-            (.duplicateFinder, "Duplicates", "Exact, acoustic, and metadata duplicates", "doc.on.doc"),
-            (.genreCleanup, "Genre Cleanup", "Normalize and merge genre names", "text.badge.checkmark"),
-            (.virtualTags, "Virtual Tags", "Computed expression tags for columns and search", "function"),
-            (.cueAndConverter, "CUE & Convert", "Split CUE sheets and convert formats", "opticaldisc"),
-            (.importExport, "Import & Export", "iTunes/Music.app XML, CSV/JSON, and M3U8", "arrow.left.arrow.right.square"),
-            (.eqAndDSP, "Equalizer & Effects", "Parametric EQ, AutoEQ headphones, crossfeed", "slider.vertical.3"),
-            (.playQueue, "Queue & History", "Reorder queue and view play history", "list.bullet.indent"),
-            (.autoDJ, "Auto-DJ", "Automated track mixes", "waveform.path")
+        let destinations: [(SidebarDestination, String, String, String, String?)] = [
+            (.allTracks, "All Tracks", "Main track library", "music.note.list", "⌥⌘1"),
+            (.recentlyAdded, "Recently Added", "Newest tracks in library", "clock", "⌥⌘2"),
+            (.albums, "Albums", "Album grid and multi-disc tracklists", "square.stack", "⌥⌘3"),
+            (.artists, "Artists", "Artist browser", "music.mic", "⌥⌘4"),
+            (.genres, "Genres", "Browse by genre", "guitars", "⌥⌘5"),
+            (.classical, "Classical", "Composers, works, conductors, and movements", "music.quarternote.3", "⌥⌘6"),
+            (.inbox, "Go to Inbox", "Review and file staged albums into library", "tray", "⌥⌘7"),
+            (.radio, "Go to Radio", "Sonic Radio and metadata stations", "dot.radiowaves.left.and.right", "⌥⌘8"),
+            (.insights(.overview), "Go to Insights", "Collection Insights and Year in Review", "chart.bar.xaxis", "⌥⌘9"),
+            (.insights(.yearInReview), "Year in Review", "Local listening report and export card", "calendar.badge.clock", nil),
+            (.folders, "Folders", "Filesystem folder hierarchy", "folder", nil),
+            (.yearsAndDecades, "Years & Decades", "Timeline and decade filter", "calendar", nil),
+            (.hiResAndFormats, "Formats & Hi-Res", "Filter by codec, sample rate, and bit depth", "hifispeaker", nil),
+            (.tagWorkbench, "Tag Workbench", "Find & Replace, Case, Auto-Tag, ReplayGain", "tag", "⇧⌘T"),
+            (.libraryHealth, "Library Health", "Audit covers, missing tags, and rip verification", "stethoscope", "⇧⌘H"),
+            (.duplicateFinder, "Duplicates", "Quality matrix duplicate review", "doc.on.doc", nil),
+            (.genreCleanup, "Genre Cleanup", "Normalize and merge genre names", "text.badge.checkmark", nil),
+            (.virtualTags, "Virtual Tags", "Computed expression tags for columns and search", "function", nil),
+            (.cueAndConverter, "CUE & Convert", "Split CUE sheets and convert formats", "opticaldisc", nil),
+            (.importExport, "Import & Export", "Import wizard, incremental re-import, CSV/JSON, and M3U8", "arrow.left.arrow.right.square", nil),
+            (.eqAndDSP, "Equalizer & Effects", "Parametric EQ, AutoEQ headphones, crossfeed", "slider.vertical.3", "⇧⌘E"),
+            (.playQueue, "Queue & History", "Reorder queue and view play history", "list.bullet.indent", "⌥⌘U")
         ]
 
-        for (dest, title, sub, icon) in destinations {
+        for (dest, title, sub, icon, hint) in destinations {
             list.append(ResolvedEntry(
-                item: CommandPaletteItem(id: "view-\(title)", title: title, subtitle: sub, category: "View", systemImage: icon),
+                item: CommandPaletteItem(id: "view-\(title)", title: title, subtitle: sub, category: "View", systemImage: icon, shortcutHint: hint),
                 score: 0
             ) {
                 appState.destination = dest
             })
         }
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "view-devices",
+                title: "Go to Devices",
+                subtitle: "Companion, iPod Classic, and Brimdrop Sync Hub",
+                category: "View",
+                systemImage: "iphone.and.arrow.forward",
+                shortcutHint: "⌥⌘0"
+            ),
+            score: 0
+        ) {
+            let deviceID = appState.pairedDevices.first?.id ?? UUID()
+            appState.destination = .device(deviceID)
+        })
+
+        // Built-in v2 Workspace Layouts (⌃⌘1-4)
+        for preset in SKLayoutPreset.allCases {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "preset-layout-\(preset.rawValue)",
+                    title: "Layout: \(preset.displayName)",
+                    subtitle: "Switch workspace layout mode",
+                    category: "Layout",
+                    systemImage: "rectangle.3.group",
+                    shortcutHint: "⌃⌘\(preset.shortcutDigit)"
+                ),
+                score: 0
+            ) {
+                appState.applyLayoutPreset(preset)
+            })
+        }
+
+        // v2 Opus §10 Quick Actions
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-spectrogram",
+                title: "Show Spectrogram",
+                subtitle: "Inspect spectral cutoff and integrity verdict",
+                category: "Inspect",
+                systemImage: "waveform.path.ecg",
+                shortcutHint: "⌘Y"
+            ),
+            score: 0
+        ) {
+            appState.openSpectrogram()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-start-radio",
+                title: "Start Radio from Selection",
+                subtitle: "Seed Sonic or Metadata Radio from selected or playing track",
+                category: "Listen",
+                systemImage: "dot.radiowaves.left.and.right",
+                shortcutHint: "⌥⌘R"
+            ),
+            score: 0
+        ) {
+            appState.startRadio()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-open-booklet",
+                title: "Open Digital Booklet",
+                subtitle: "Open PDF booklet and folder scans in dedicated window",
+                category: "Inspect",
+                systemImage: "book",
+                shortcutHint: "⌥⌘B"
+            ),
+            score: 0
+        ) {
+            _ = appState.openBooklet()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-output-airplay",
+                title: "Output Devices & AirPlay",
+                subtitle: "Switch CoreAudio DAC or multi-room AirPlay speakers",
+                category: "Playback",
+                systemImage: "airplayaudio",
+                shortcutHint: "⌥⌘O"
+            ),
+            score: 0
+        ) {
+            appState.refreshAudioDevices()
+            appState.showAudioOutputPopover = true
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-volume-up",
+                title: "Volume Up",
+                subtitle: "Increase in-app playback volume",
+                category: "Playback",
+                systemImage: "speaker.plus",
+                shortcutHint: "⌘↑"
+            ),
+            score: 0
+        ) {
+            appState.isMuted = false
+            appState.volume = min(1.0, appState.volume + 0.05)
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-volume-down",
+                title: "Volume Down",
+                subtitle: "Decrease in-app playback volume",
+                category: "Playback",
+                systemImage: "speaker.minus",
+                shortcutHint: "⌘↓"
+            ),
+            score: 0
+        ) {
+            appState.isMuted = false
+            appState.volume = max(0.0, appState.volume - 0.05)
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-bigger-text",
+                title: "Bigger Text",
+                subtitle: "Increase UI and table text size",
+                category: "Appearance",
+                systemImage: "textformat.size.larger",
+                shortcutHint: "⌘="
+            ),
+            score: 0
+        ) {
+            appState.increaseTextSize()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-smaller-text",
+                title: "Smaller Text",
+                subtitle: "Decrease UI and table text size",
+                category: "Appearance",
+                systemImage: "textformat.size.smaller",
+                shortcutHint: "⌘-"
+            ),
+            score: 0
+        ) {
+            appState.decreaseTextSize()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-restart-track",
+                title: "Restart Track",
+                subtitle: "Clear saved resume position and start from 0:00",
+                category: "Playback",
+                systemImage: "backward.end"
+            ),
+            score: 0
+        ) {
+            Task { await appState.restartCurrentTrack() }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-export-yir-card",
+                title: "Export Year in Review Card",
+                subtitle: "Render local Story, Square, or Wide PNG summary",
+                category: "Insights",
+                systemImage: "square.and.arrow.up",
+                shortcutHint: "⌘E"
+            ),
+            score: 0
+        ) {
+            appState.destination = .insights(.yearInReview)
+            Task {
+                let year = Calendar.current.component(.year, from: Date())
+                let events = (try? await appState.database.fetchPlayHistory(limit: 500_000)) ?? appState.playHistory
+                let report = YearInReviewService().computeReport(
+                    year: year,
+                    playEvents: events,
+                    libraryTracks: appState.allTracks
+                )
+                appState.activeSheet = .yearInReviewExport(
+                    report: report,
+                    bitPerfectPercent: appState.bitPerfectPlaybackPercent
+                )
+            }
+        })
 
         for layout in appState.savedLayouts {
             let activeTag = layout.id == appState.activeLayout.id ? "Active" : nil

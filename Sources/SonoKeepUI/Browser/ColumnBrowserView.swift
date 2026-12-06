@@ -2,6 +2,64 @@ import AppKit
 import SwiftUI
 import SonoKeepCore
 
+// MARK: - Column Browser Live Type-to-Filter Engine (Opus Spec §9.4)
+
+public enum ColumnBrowserFilterEngine {
+    private static let leadingArticles = ["the ", "a ", "an "]
+
+    public static func normalize(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public static func stripLeadingArticle(_ normalized: String) -> String {
+        for article in leadingArticles {
+            if normalized.hasPrefix(article), normalized.count > article.count {
+                return String(normalized.dropFirst(article.count))
+            }
+        }
+        return normalized
+    }
+
+    public static func matches(item: String, query: String) -> Bool {
+        let normQuery = normalize(query)
+        guard !normQuery.isEmpty else { return true }
+        let normItem = normalize(item)
+        if normItem.contains(normQuery) {
+            return true
+        }
+        let strippedItem = stripLeadingArticle(normItem)
+        if strippedItem.contains(normQuery) {
+            return true
+        }
+        let strippedQuery = stripLeadingArticle(normQuery)
+        if !strippedQuery.isEmpty && strippedItem.contains(strippedQuery) {
+            return true
+        }
+        return false
+    }
+
+    public static func matchedRange(in item: String, query: String) -> Range<String.Index>? {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let direct = item.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) {
+            return direct
+        }
+        let strippedQuery = stripLeadingArticle(trimmed.lowercased())
+        if !strippedQuery.isEmpty,
+           let strippedMatch = item.range(of: strippedQuery, options: [.caseInsensitive, .diacriticInsensitive]) {
+            return strippedMatch
+        }
+        return nil
+    }
+
+    public static func filter(_ items: [String], query: String) -> [String] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return items }
+        return items.filter { matches(item: $0, query: trimmed) }
+    }
+}
+
 public struct ColumnBrowserView: View {
     @EnvironmentObject private var appState: AppState
     @FocusState private var focusedPaneIndex: Int?
@@ -110,7 +168,7 @@ public struct ColumnBrowserView: View {
         .onAppear {
             recomputeCachedPanes()
         }
-        .onChange(of: cacheKey) { _ in
+        .onChange(of: cacheKey) { _, _ in
             recomputeCachedPanes()
         }
         .onDisappear {
@@ -344,12 +402,22 @@ private struct ColumnBrowserPane: View {
     let onRemovePane: () -> Void
     let onOpenGenreCleanup: () -> Void
 
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
     @State private var anchorValue: String?
+    @State private var filterText: String = ""
+    @State private var isFilterVisible: Bool = false
+    @FocusState private var isFilterFieldFocused: Bool
+
+    private var filteredItems: [String] {
+        ColumnBrowserFilterEngine.filter(items, query: filterText)
+    }
 
     private var genreCaseVariantGroupCount: Int {
         guard field == .genre else { return 0 }
         var groups: [String: Int] = [:]
-        for item in items where !item.hasPrefix("(") {
+        for item in filteredItems where !item.hasPrefix("(") {
             groups[item.lowercased(), default: 0] += 1
         }
         return groups.values.filter { $0 > 1 }.count
@@ -358,6 +426,9 @@ private struct ColumnBrowserPane: View {
     var body: some View {
         VStack(spacing: 0) {
             paneHeader
+            if isFilterVisible || !filterText.isEmpty {
+                paneFilterBar
+            }
             Divider()
             paneList
         }
@@ -376,9 +447,79 @@ private struct ColumnBrowserPane: View {
             return .handled
         }
         .onKeyPressIfAvailable(.escape) {
-            onSelectAll()
+            if isFilterVisible || !filterText.isEmpty {
+                clearPaneFilter()
+            } else {
+                onSelectAll()
+            }
             return .handled
         }
+        .modifier(ColumnBrowserTypeToFilterModifier(
+            onCharacterTyped: { ch in
+                isFilterVisible = true
+                filterText.append(ch)
+                isFilterFieldFocused = true
+            },
+            onSelectAllFiltered: {
+                let current = filteredItems
+                guard !current.isEmpty else { return }
+                onSelectItem(current[0], false, current)
+            }
+        ))
+    }
+
+    private func clearPaneFilter() {
+        filterText = ""
+        isFilterVisible = false
+        isFilterFieldFocused = false
+    }
+
+    private var paneFilterBar: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption2)
+                .foregroundStyle(palette.tertiaryInk)
+                .accessibilityHidden(true)
+
+            TextField("Filter \(field.displayName)…", text: $filterText)
+                .textFieldStyle(.plain)
+                .font(SKTokens.captionFont(textSize))
+                .focused($isFilterFieldFocused)
+                .accessibilityLabel("Filter \(field.displayName)")
+                .onKeyPressIfAvailable(.downArrow) {
+                    isFilterFieldFocused = false
+                    if let first = filteredItems.first {
+                        anchorValue = first
+                        onSelectItem(first, false, nil)
+                    }
+                    return .handled
+                }
+                .onKeyPressIfAvailable(.escape) {
+                    clearPaneFilter()
+                    return .handled
+                }
+                .onSubmit {
+                    if let first = filteredItems.first {
+                        anchorValue = first
+                        onSelectItem(first, false, nil)
+                    }
+                }
+
+            if !filterText.isEmpty {
+                Button {
+                    clearPaneFilter()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(palette.tertiaryInk)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear \(field.displayName) filter")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(palette.surface)
     }
 
     private var paneHeader: some View {
@@ -427,10 +568,26 @@ private struct ColumnBrowserPane: View {
 
             Spacer(minLength: 4)
 
-            Text("\(items.count)")
+            Button {
+                isFilterVisible.toggle()
+                if isFilterVisible {
+                    isFilterFieldFocused = true
+                } else {
+                    clearPaneFilter()
+                }
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(filterText.isEmpty ? palette.tertiaryInk : palette.accent)
+            }
+            .buttonStyle(.plain)
+            .help("Type to filter \(field.displayName)")
+            .accessibilityLabel("Filter \(field.displayName)")
+
+            Text("\(filteredItems.count)")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("\(items.count) \(field.displayName.lowercased()) \(items.count == 1 ? "item" : "items")")
+                .accessibilityLabel("\(filteredItems.count) \(field.displayName.lowercased()) \(filteredItems.count == 1 ? "item" : "items")")
         }
         .padding(.horizontal, 8)
         .frame(height: 22)
@@ -480,7 +637,7 @@ private struct ColumnBrowserPane: View {
                             onSelectAll()
                         }
 
-                    ForEach(items, id: \.self) { item in
+                    ForEach(filteredItems, id: \.self) { item in
                         let selected = selectedValues.contains(item)
                         paneRow(label: item, isSelected: selected)
                             .id(item)
@@ -494,11 +651,11 @@ private struct ColumnBrowserPane: View {
                                 let flags = event?.modifierFlags ?? []
                                 if flags.contains(.shift),
                                    let anchor = anchorValue,
-                                   let anchorIdx = items.firstIndex(of: anchor),
-                                   let targetIdx = items.firstIndex(of: item) {
+                                   let anchorIdx = filteredItems.firstIndex(of: anchor),
+                                   let targetIdx = filteredItems.firstIndex(of: item) {
                                     let lo = min(anchorIdx, targetIdx)
                                     let hi = max(anchorIdx, targetIdx)
-                                    onSelectItem(item, false, Array(items[lo...hi]))
+                                    onSelectItem(item, false, Array(filteredItems[lo...hi]))
                                 } else {
                                     anchorValue = item
                                     let additive = flags.contains(.command)
@@ -531,7 +688,7 @@ private struct ColumnBrowserPane: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(ColumnBrowserView.paneListAccessibilityLabel(for: field))
-            .onChange(of: selectedValues) { newSel in
+            .onChange(of: selectedValues) { _, newSel in
                 if let first = newSel.first {
                     proxy.scrollTo(first, anchor: .center)
                 }
@@ -543,7 +700,7 @@ private struct ColumnBrowserPane: View {
         let isAllSelected = selectedValues.isEmpty
         return HStack(spacing: 4) {
             Text("All")
-                .font(.callout.weight(isAllSelected ? .medium : .regular))
+                .font(SKTokens.bodyFont(textSize, weight: isAllSelected ? .medium : .regular))
                 .foregroundStyle(isAllSelected && isFocused ? Color(nsColor: .alternateSelectedControlTextColor) : Color.primary)
             Spacer(minLength: 2)
         }
@@ -558,14 +715,28 @@ private struct ColumnBrowserPane: View {
         .padding(.horizontal, 3)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(ColumnBrowserView.allRowAccessibilityLabel(for: field, count: items.count))
+        .accessibilityLabel(ColumnBrowserView.allRowAccessibilityLabel(for: field, count: filteredItems.count))
         .accessibilityAddTraits(isAllSelected ? [.isButton, .isSelected] : [.isButton])
+    }
+
+    private func highlightedLabel(for label: String, isSelected: Bool) -> AttributedString {
+        var attributed = AttributedString(label)
+        if !filterText.isEmpty,
+           let range = ColumnBrowserFilterEngine.matchedRange(in: label, query: filterText),
+           let lower = AttributedString.Index(range.lowerBound, within: attributed),
+           let upper = AttributedString.Index(range.upperBound, within: attributed) {
+            attributed[lower..<upper].font = SKTokens.bodyFont(textSize, weight: .semibold)
+            attributed[lower..<upper].backgroundColor = (isSelected && isFocused)
+                ? Color.white.opacity(0.22)
+                : palette.accent.opacity(0.18)
+        }
+        return attributed
     }
 
     private func paneRow(label: String, isSelected: Bool) -> some View {
         HStack(spacing: 6) {
-            Text(label)
-                .font(.callout)
+            Text(highlightedLabel(for: label, isSelected: isSelected))
+                .font(SKTokens.bodyFont(textSize))
                 .foregroundStyle(isSelected && isFocused ? Color(nsColor: .alternateSelectedControlTextColor) : Color.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -587,17 +758,18 @@ private struct ColumnBrowserPane: View {
     }
 
     private func stepSelection(delta: Int) {
-        guard !items.isEmpty else { return }
+        let activeItems = filteredItems
+        guard !activeItems.isEmpty else { return }
         if selectedValues.isEmpty {
-            if delta > 0, let first = items.first {
+            if delta > 0, let first = activeItems.first {
                 anchorValue = first
                 onSelectItem(first, false, nil)
             }
             return
         }
-        let selectedIndices = items.enumerated().compactMap { selectedValues.contains($0.element) ? $0.offset : nil }
+        let selectedIndices = activeItems.enumerated().compactMap { selectedValues.contains($0.element) ? $0.offset : nil }
         guard !selectedIndices.isEmpty else {
-            if let first = items.first {
+            if let first = activeItems.first {
                 anchorValue = first
                 onSelectItem(first, false, nil)
             }
@@ -608,10 +780,39 @@ private struct ColumnBrowserPane: View {
         if nextIdx < 0 {
             anchorValue = nil
             onSelectAll()
-        } else if nextIdx < items.count {
-            let nextItem = items[nextIdx]
+        } else if nextIdx < activeItems.count {
+            let nextItem = activeItems[nextIdx]
             anchorValue = nextItem
             onSelectItem(nextItem, false, nil)
+        }
+    }
+}
+
+private struct ColumnBrowserTypeToFilterModifier: ViewModifier {
+    let onCharacterTyped: (String) -> Void
+    let onSelectAllFiltered: () -> Void
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content.onKeyPress(phases: .down) { press in
+                if press.modifiers == .command, press.characters.lowercased() == "a" {
+                    onSelectAllFiltered()
+                    return .handled
+                }
+                guard press.modifiers.isEmpty || press.modifiers == .shift else {
+                    return .ignored
+                }
+                let chars = press.characters
+                guard chars.count == 1,
+                      let scalar = chars.unicodeScalars.first,
+                      CharacterSet.alphanumerics.contains(scalar) else {
+                    return .ignored
+                }
+                onCharacterTyped(chars)
+                return .handled
+            }
+        } else {
+            content
         }
     }
 }

@@ -12,6 +12,7 @@ public struct MainWindowView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var availableDecades: [Int] = []
     @State private var availableGenres: [String] = []
@@ -53,7 +54,17 @@ public struct MainWindowView: View {
 
     public init() {}
 
+    private var resolvedPalette: SKTokens.Palette {
+        SKTokens.palette(
+            for: appState.preferences.themePreset,
+            increaseContrast: colorSchemeContrast == .increased
+        )
+    }
+
     public var body: some View {
+        let palette = resolvedPalette
+        let textSize = appState.preferences.textSize
+
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView()
                 .padding(.bottom, Self.transportHeight)
@@ -77,18 +88,24 @@ public struct MainWindowView: View {
                     .background(Color.orange.opacity(0.10))
                     Divider()
                 }
-                if appState.tabs.count > 1 {
+                if appState.tabs.count > 1 && appState.preferences.activeLayoutPreset != .focus {
                     workspaceTabBar
                 }
-                if isFilterBarVisible {
+                if isFilterBarVisible && appState.preferences.activeLayoutPreset != .focus {
                     FilterBar(
                         availableDecades: availableDecades,
                         availableGenres: availableGenres
                     )
                 }
-                mainContentArea
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if appState.preferences.activeLayoutPreset == .focus {
+                    FocusModeWorkspaceView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    mainContentArea
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
+            .background(palette.background)
             .padding(.bottom, Self.transportHeight)
             .frame(minWidth: 480)
             .navigationTitle(resolvedDestinationTitle)
@@ -114,31 +131,52 @@ public struct MainWindowView: View {
                 HStack(spacing: 8) {
                     Image(systemName: toast.isError ? "exclamationmark.triangle" : "checkmark")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(toast.isError ? Color.red : Color.secondary)
+                        .foregroundStyle(toast.isError ? SKTokens.criticalColor : palette.secondaryInk)
                     Text(toast.title)
                         .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.ink)
                         .lineLimit(1)
                     if let detail = toast.detail, !detail.isEmpty {
                         Text("· \(detail)")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                    }
+                    if let actionTitle = toast.actionTitle {
+                        Button(actionTitle) {
+                            appState.triggerToastAction()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .frame(maxWidth: 420)
-                .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .frame(maxWidth: 480)
+                .background(.thickMaterial, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(Color.primary.opacity(0.14), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                        .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
                 )
                 .shadow(color: Color.black.opacity(0.18), radius: 8, y: 2)
                 .padding(.bottom, Self.transportHeight + 12)
-                .allowsHitTesting(false)
+                .allowsHitTesting(toast.actionTitle != nil)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(toast.title)
+                .accessibilityAction(named: Text(toast.actionTitle ?? "Dismiss")) {
+                    if toast.actionTitle != nil {
+                        appState.triggerToastAction()
+                    } else {
+                        appState.toast = nil
+                    }
+                }
             }
         }
+        .environment(\.skPalette, palette)
+        .environment(\.skTextSize, textSize)
+        .preferredColorScheme(palette.preferredColorScheme)
+        .tint(palette.preset == .studio ? nil : palette.accent)
         .toolbar(id: "sonokeep-main") {
             MainToolbarContent(
                 appState: appState,
@@ -184,14 +222,27 @@ public struct MainWindowView: View {
         .writingToolsDisabledIfAvailable()
         .onAppear {
             appState.undoManager = undoManager
+            if appState.preferences.activeLayoutPreset == .focus {
+                columnVisibility = .detailOnly
+            }
         }
-        .onChange(of: undoManager) { newManager in
+        .onChange(of: undoManager) { _, newManager in
             appState.undoManager = newManager
+        }
+        .onChange(of: appState.preferences.activeLayoutPreset) { _, newPreset in
+            let nextVisibility: NavigationSplitViewVisibility = (newPreset == .focus) ? .detailOnly : .all
+            if reduceMotion {
+                columnVisibility = nextVisibility
+            } else {
+                withAnimation(SKTokens.standardAnimation(reduceMotion: reduceMotion)) {
+                    columnVisibility = nextVisibility
+                }
+            }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: appState.isCommandPalettePresented)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
         .frame(minWidth: 900, minHeight: 580)
-        .onChange(of: appState.showInspector) { _ in
+        .onChange(of: appState.showInspector) { _, _ in
             appState.persistActiveLayoutEdits()
         }
         .onExitCommand {
@@ -208,6 +259,9 @@ public struct MainWindowView: View {
         .sheet(item: $appState.activeSheet) { sheet in
             sheetContent(for: sheet)
                 .environmentObject(appState)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, textSize)
+                .preferredColorScheme(palette.preferredColorScheme)
         }
         .sheet(isPresented: $showSearchSyntaxSheet) {
             SearchSyntaxCheatSheetView()
@@ -300,6 +354,8 @@ public struct MainWindowView: View {
             return appState.smartPlaylists.first(where: { $0.id == id })?.name ?? "Smart Playlist"
         case .source(let id):
             return appState.sources.first(where: { $0.id == id })?.name ?? "Source"
+        case .device(let id):
+            return appState.pairedDevices.first(where: { $0.id == id })?.name ?? "Devices"
         default:
             return appState.destination.title
         }
@@ -453,20 +509,26 @@ public struct MainWindowView: View {
                     }
                 }
             case .inbox:
-                VStack(spacing: 0) {
-                    inboxStagingBanner
-                    ZStack {
-                        TrackTableView(
-                            pendingRevealTrackID: pendingRevealTrackID,
-                            onRevealCompleted: { pendingRevealTrackID = nil }
-                        )
-                        if appState.displayedTracks.isEmpty && !appState.isScanning {
-                            emptyTrackTableOverlay
-                        }
+                NewMusicInboxView(
+                    onOpenSpectrogram: { track in
+                        appState.openSpectrogram(for: track)
+                    },
+                    onInspectTracks: { tracks in
+                        appState.selectedTrackIDs = Set(tracks.map(\.id))
+                        appState.showInspector = true
                     }
-                }
+                )
             case .albums:
-                AlbumGridView()
+                if appState.preferences.activeLayoutPreset == .gallery {
+                    HSplitView {
+                        AlbumGridView()
+                            .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                        GalleryNowPlayingPanel()
+                            .frame(minWidth: 260, idealWidth: 310, maxWidth: 380, maxHeight: .infinity)
+                    }
+                } else {
+                    AlbumGridView()
+                }
             case .artists:
                 ArtistsView()
             case .genres:
@@ -479,12 +541,46 @@ public struct MainWindowView: View {
                 YearsAndDecadesView()
             case .hiResAndFormats:
                 FormatsAndHiResView()
+            case .radio:
+                SonicRadioView(
+                    initialSeedTrack: appState.activeRadioSeedTrack,
+                    onAnalyzeLibrary: {
+                        appState.destination = .libraryHealth
+                    }
+                )
+            case .insights(let tab):
+                InsightsContainerView(
+                    initialTab: tab,
+                    onOpenFocusFilter: { title, filter in
+                        appState.openNewTab(destination: .allTracks, title: title, focusFilter: filter)
+                    },
+                    onReviewSuspectFiles: {
+                        appState.openNewTab(destination: .allTracks, title: "Suspect Files")
+                        appState.searchQuery = "integrity:suspect"
+                    },
+                    onOpenArtist: { artist in
+                        appState.pendingArtistName = artist
+                        appState.destination = .artists
+                    }
+                )
+            case .device(let deviceID):
+                DevicesSyncHubView(
+                    selectedDeviceID: deviceID,
+                    pairedDevices: appState.pairedDevices,
+                    onPairedDevicesChanged: { updated in
+                        appState.updatePairedDevices(updated)
+                    }
+                )
             case .tagWorkbench:
                 TagWorkbenchView()
             case .libraryHealth:
                 LibraryHealthView()
             case .duplicateFinder:
-                DuplicateFinderView()
+                DuplicateQualityMatrixView(
+                    onOpenSpectrogram: { track in
+                        appState.openSpectrogram(for: track)
+                    }
+                )
             case .genreCleanup:
                 GenreCleanupView()
             case .virtualTags:
@@ -497,8 +593,6 @@ public struct MainWindowView: View {
                 EQAndDSPView()
             case .playQueue:
                 PlayQueueView()
-            case .autoDJ:
-                AutoDJView()
             }
         }
     }
@@ -722,7 +816,250 @@ public struct MainWindowView: View {
             ReportBugSheetView(onExportDiagnostics: {
                 DiagnosticsExporter.exportWithSavePanel(from: appState)
             })
+        case .spectrogram(let track):
+            SpectrogramSheetView(track: track, onSeek: { seconds in
+                appState.seek(to: seconds)
+            })
+        case .importWizard(let step, let source, let fileURL):
+            ImportWizardSheet(
+                initialStep: step,
+                initialSource: source,
+                initialFileURL: fileURL
+            )
+        case .yearInReviewExport(let report, let bitPerfectPercent):
+            YearInReviewExportSheet(
+                report: report,
+                bitPerfectPercent: bitPerfectPercent
+            )
         }
+    }
+}
+
+// MARK: - v2 Layout Companion Views (Gallery Now Playing & Focus Mode, Opus Spec §2)
+
+private struct GalleryNowPlayingPanel: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SKTokens.space16) {
+            HStack {
+                Text("Now Playing")
+                    .font(SKTokens.captionFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.secondaryInk)
+                Spacer()
+                if let track = appState.currentTrack {
+                    SKIntegrityLabel(
+                        verdict: SpectralVerdict.resolved(from: track.spectralVerdict),
+                        sampleRateHz: Double(track.sampleRate),
+                        cutoffHz: track.effectiveCutoffHz
+                    )
+                }
+            }
+
+            if let track = appState.currentTrack {
+                CachedArtworkView(
+                    hash: track.artworkHash,
+                    fallbackPath: track.filePath,
+                    size: 240,
+                    cornerRadius: SKTokens.artworkRadius
+                )
+                .frame(maxWidth: .infinity, alignment: .center)
+
+                VStack(alignment: .leading, spacing: SKTokens.space4) {
+                    Text(track.displayTitle)
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(2)
+                    Text(track.artistDisplay)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+                    if !track.album.isEmpty {
+                        Text(track.album)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .lineLimit(1)
+                    }
+                }
+
+                HStack(spacing: SKTokens.space8) {
+                    Text("\(track.format.displayName) · \(track.bitDepth > 0 ? "\(track.bitDepth)/" : "")\(String(format: "%.1f kHz", Double(track.sampleRate) / 1000.0))")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                    Spacer()
+                    Button("Spectrogram") {
+                        appState.openSpectrogram(for: track)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            } else {
+                Spacer()
+                Text("Select an album or play a track.")
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                Spacer()
+            }
+
+            Divider()
+
+            Text("Up Next")
+                .font(SKTokens.captionFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.secondaryInk)
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: SKTokens.space4) {
+                    let upcoming = appState.queueTrackIDs.compactMap { appState.tracksByID[$0] }.prefix(12)
+                    ForEach(Array(upcoming)) { item in
+                        Button {
+                            Task { await appState.playTrack(item) }
+                        } label: {
+                            HStack(spacing: SKTokens.space8) {
+                                Text(item.displayTitle)
+                                    .font(SKTokens.captionFont(textSize, weight: item.id == appState.currentTrack?.id ? .semibold : .regular))
+                                    .foregroundStyle(item.id == appState.currentTrack?.id ? palette.accent : palette.ink)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text(SonoKeepFormatters.duration(item.effectiveDurationSeconds))
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.tertiaryInk)
+                                    .monospacedDigit()
+                            }
+                            .padding(.vertical, 3)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(SKTokens.space16)
+        .background(palette.surface)
+    }
+}
+
+private struct FocusModeWorkspaceView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: SKTokens.space24) {
+                Spacer()
+                if let track = appState.currentTrack {
+                    CachedArtworkView(
+                        hash: track.artworkHash,
+                        fallbackPath: track.filePath,
+                        size: 320,
+                        cornerRadius: SKTokens.artworkRadius
+                    )
+                    .shadow(color: Color.black.opacity(0.16), radius: 16, y: 6)
+
+                    VStack(spacing: SKTokens.space4) {
+                        Text(track.displayTitle)
+                            .font(.system(size: max(18, textSize.bodyFontSize + 5), weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                        Text([track.artistDisplay, track.album].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(SKTokens.bodyFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: 420)
+
+                    HStack(spacing: SKTokens.space12) {
+                        SKIntegrityLabel(
+                            verdict: SpectralVerdict.resolved(from: track.spectralVerdict),
+                            sampleRateHz: Double(track.sampleRate),
+                            cutoffHz: track.effectiveCutoffHz
+                        )
+                        Button("Exit Focus") {
+                            appState.applyLayoutPreset(.browser)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                } else {
+                    Text("No track playing.")
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                    Button("Exit Focus") {
+                        appState.applyLayoutPreset(.browser)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(SKTokens.space32)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: SKTokens.space8) {
+                HStack {
+                    Text("Queue")
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Spacer()
+                    Text("\(appState.queueTrackIDs.count) tracks")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .monospacedDigit()
+                }
+                .padding(.horizontal, SKTokens.space16)
+                .padding(.top, SKTokens.space16)
+
+                Divider()
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: SKTokens.space4) {
+                        ForEach(Array(appState.queueTrackIDs.enumerated()), id: \.offset) { idx, tid in
+                            if let item = appState.tracksByID[tid] {
+                                Button {
+                                    Task { await appState.jumpToQueueIndex(idx) }
+                                } label: {
+                                    HStack(spacing: SKTokens.space8) {
+                                        Text("\(idx + 1)")
+                                            .font(SKTokens.monoCaption(textSize))
+                                            .foregroundStyle(palette.tertiaryInk)
+                                            .frame(width: 24, alignment: .trailing)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(item.displayTitle)
+                                                .font(SKTokens.bodyFont(textSize, weight: item.id == appState.currentTrack?.id ? .semibold : .regular))
+                                                .foregroundStyle(item.id == appState.currentTrack?.id ? palette.accent : palette.ink)
+                                                .lineLimit(1)
+                                            Text(item.artistDisplay)
+                                                .font(SKTokens.captionFont(textSize))
+                                                .foregroundStyle(palette.secondaryInk)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        Text(SonoKeepFormatters.duration(item.effectiveDurationSeconds))
+                                            .font(SKTokens.monoCaption(textSize))
+                                            .foregroundStyle(palette.tertiaryInk)
+                                            .monospacedDigit()
+                                    }
+                                    .padding(.horizontal, SKTokens.space16)
+                                    .padding(.vertical, SKTokens.space4)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.vertical, SKTokens.space8)
+                }
+            }
+            .frame(width: 320)
+            .background(palette.surface)
+        }
+        .background(palette.background)
     }
 }
 

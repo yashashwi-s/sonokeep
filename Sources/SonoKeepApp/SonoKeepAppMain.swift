@@ -374,6 +374,19 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     appState.destination = .hiResAndFormats
                 case "workbench", "tagworkbench":
                     appState.destination = .tagWorkbench
+                case "inbox":
+                    appState.destination = .inbox
+                case "radio":
+                    appState.destination = .radio
+                case "insights":
+                    appState.destination = .insights(.overview)
+                case "yearinreview", "yir":
+                    appState.destination = .insights(.yearInReview)
+                case "duplicates":
+                    appState.destination = .duplicateFinder
+                case "devices":
+                    let deviceID = appState.pairedDevices.first?.id ?? UUID()
+                    appState.destination = .device(deviceID)
                 case "alltracks":
                     appState.destination = .allTracks
                 default:
@@ -818,6 +831,39 @@ struct SonoKeepCommands: Commands {
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
 
+            Button("Show Spectrogram") {
+                targetState.openSpectrogram()
+            }
+            .keyboardShortcut("y", modifiers: .command)
+            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+
+            Button("Open Digital Booklet") {
+                _ = targetState.openBooklet()
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option])
+            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+
+            Divider()
+
+            Button("Bigger Text") {
+                targetState.increaseTextSize()
+            }
+            .keyboardShortcut("=", modifiers: .command)
+
+            Button("Smaller Text") {
+                targetState.decreaseTextSize()
+            }
+            .keyboardShortcut("-", modifiers: .command)
+
+            Menu("Layout") {
+                ForEach(SKLayoutPreset.allCases) { preset in
+                    Button(preset.displayName) {
+                        targetState.applyLayoutPreset(preset)
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(preset.shortcutDigit)")), modifiers: [.command, .control])
+                }
+            }
+
             Divider()
 
             Menu("Go To") {
@@ -834,17 +880,45 @@ struct SonoKeepCommands: Commands {
                 Button("Classical") { targetState.destination = .classical }
                     .keyboardShortcut("6", modifiers: [.command, .option])
                 Divider()
+                Button("Inbox") { targetState.destination = .inbox }
+                    .keyboardShortcut("7", modifiers: [.command, .option])
+                Button("Radio") { targetState.destination = .radio }
+                    .keyboardShortcut("8", modifiers: [.command, .option])
+                Button("Insights") { targetState.destination = .insights(.overview) }
+                    .keyboardShortcut("9", modifiers: [.command, .option])
+                Button("Devices") {
+                    let deviceID = targetState.pairedDevices.first?.id ?? UUID()
+                    targetState.destination = .device(deviceID)
+                }
+                .keyboardShortcut("0", modifiers: [.command, .option])
+                Divider()
                 Button("Folders") { targetState.destination = .folders }
                 Button("Years & Decades") { targetState.destination = .yearsAndDecades }
                 Button("Formats & Hi-Res") { targetState.destination = .hiResAndFormats }
-                if targetState.sources.contains(where: \.isInbox) || targetState.inboxTracksCount > 0 {
-                    Button("Inbox") { targetState.destination = .inbox }
-                }
                 Divider()
                 Button("Queue & History") { targetState.destination = .playQueue }
                     .keyboardShortcut("u", modifiers: [.command, .option])
                 Button("Equalizer & Effects") { targetState.destination = .eqAndDSP }
             }
+
+            Button("Export Year in Review Card…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.destination = .insights(.yearInReview)
+                Task {
+                    let year = Calendar.current.component(.year, from: Date())
+                    let events = (try? await targetState.database.fetchPlayHistory(limit: 500_000)) ?? targetState.playHistory
+                    let report = YearInReviewService().computeReport(
+                        year: year,
+                        playEvents: events,
+                        libraryTracks: targetState.allTracks
+                    )
+                    targetState.activeSheet = .yearInReviewExport(
+                        report: report,
+                        bitPerfectPercent: targetState.bitPerfectPlaybackPercent
+                    )
+                }
+            }
+            .keyboardShortcut("e", modifiers: .command)
 
             Menu("Saved Layouts") {
                 ForEach(targetState.savedLayouts) { layout in
@@ -877,6 +951,30 @@ struct SonoKeepCommands: Commands {
             }
             .keyboardShortcut(.leftArrow, modifiers: .command)
             .disabled(appState.currentTrack == nil)
+
+            Button("Restart Track") {
+                Task { await appState.restartCurrentTrack() }
+            }
+            .disabled(appState.currentTrack == nil)
+
+            Button("Volume Up") {
+                appState.isMuted = false
+                appState.volume = min(1.0, appState.volume + 0.05)
+            }
+            .keyboardShortcut(.upArrow, modifiers: .command)
+
+            Button("Volume Down") {
+                appState.isMuted = false
+                appState.volume = max(0.0, appState.volume - 0.05)
+            }
+            .keyboardShortcut(.downArrow, modifiers: .command)
+
+            Button("Output Devices & AirPlay…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.refreshAudioDevices()
+                targetState.showAudioOutputPopover.toggle()
+            }
+            .keyboardShortcut("o", modifiers: [.command, .option])
 
             Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
                 .disabled(appState.currentTrack == nil)
@@ -953,10 +1051,11 @@ struct SonoKeepCommands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
 
-            Button("Auto-DJ & Mixes") {
+            Button("Start Radio from Selection") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .autoDJ
+                targetState.startRadio()
             }
+            .keyboardShortcut("r", modifiers: [.command, .option])
         }
 
         CommandMenu("Workbench") {

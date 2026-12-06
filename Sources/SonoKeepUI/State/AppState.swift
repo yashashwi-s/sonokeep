@@ -400,6 +400,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var isCommandPalettePresented: Bool = false
     @Published public var activeSheet: ActiveSheet?
     @Published public var toast: ToastNotification?
+    public var toastActionHandler: (@MainActor () -> Void)? = nil
+
+    // MARK: - SonoKeep v2 State (Devices, Radio, Output Popover, Inbox Albums, Playback Purity)
+    @Published public var pairedDevices: [PairedDeviceDescriptor] = []
+    @Published public var activeRadioSeedTrack: Track? = nil
+    @Published public var showAudioOutputPopover: Bool = false
+    @Published public var inboxWatchAlbumCount: Int = 0
+    @Published public var bitPerfectListenSeconds: Double = 0
+    @Published public var totalListenSecondsForRatio: Double = 0
+
+    public var bitPerfectPlaybackPercent: Double {
+        guard totalListenSecondsForRatio > 0 else { return 0 }
+        return min(100.0, max(0.0, (bitPerfectListenSeconds / totalListenSecondsForRatio) * 100.0))
+    }
 
     // MARK: - Memoized Library Projections & Lazy Discovery State
     private var cachedAlbums: [AlbumSummary] = []
@@ -437,6 +451,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var lastSpotlightIndexingEnabled: Bool = true
     private var scrobbleTrackedTrackID: UUID?
     private var hasScrobbledCurrentPlay: Bool = false
+    private var hasRecordedCurrentPlayEvent: Bool = false
     private var lastObservedPlaybackTime: Double = 0
     private var accumulatedListenSeconds: Double = 0
     public var onToggleMiniPlayerRequested: (() -> Void)?
@@ -766,6 +781,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .sink { [weak self] val in self?.preferences = val }
             .store(in: &cancellables)
 
+        primary.$pairedDevices
+            .dropFirst()
+            .sink { [weak self] val in self?.pairedDevices = val }
+            .store(in: &cancellables)
+
         primary.$libraryStats
             .dropFirst()
             .sink { [weak self] val in self?.libraryStats = val }
@@ -1044,6 +1064,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.manualPlaylists = try await database.fetchManualPlaylists()
             self.smartPlaylists = try await database.fetchSmartPlaylists()
             loadPersistedCustomAudioProfiles()
+            loadPersistedPairedDevices()
             self.lastSpotlightIndexingEnabled = loadedPrefs.spotlightIndexingEnabled
 
             await reloadTracksFromDatabase()
@@ -1623,9 +1644,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         var base: [Track]
         switch destination {
         case .allTracks, .albums, .artists, .genres, .classical, .folders,
-             .yearsAndDecades, .hiResAndFormats, .tagWorkbench, .libraryHealth,
-             .duplicateFinder, .genreCleanup, .virtualTags, .cueAndConverter,
-             .importExport, .eqAndDSP, .playQueue, .autoDJ:
+             .yearsAndDecades, .hiResAndFormats, .radio, .insights, .device,
+             .tagWorkbench, .libraryHealth, .duplicateFinder, .genreCleanup,
+             .virtualTags, .cueAndConverter, .importExport, .eqAndDSP, .playQueue:
             base = allTracks
         case .inbox:
             base = allTracks.filter { track in
@@ -1813,6 +1834,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 case "bitrate": cmp = a.bitrateKbps < b.bitrateKbps ? .orderedAscending : (a.bitrateKbps > b.bitrateKbps ? .orderedDescending : .orderedSame)
                 case "sampleRate": cmp = a.sampleRate < b.sampleRate ? .orderedAscending : (a.sampleRate > b.sampleRate ? .orderedDescending : .orderedSame)
                 case "dynamicRange": cmp = compareOptional(a.dynamicRangeDR, b.dynamicRangeDR)
+                case "integrity":
+                    let ra = SpectralVerdict.resolved(from: a.spectralVerdict).severityRank
+                    let rb = SpectralVerdict.resolved(from: b.spectralVerdict).severityRank
+                    cmp = ra < rb ? .orderedAscending : (ra > rb ? .orderedDescending : .orderedSame)
                 case "format": cmp = a.format.displayName.localizedStandardCompare(b.format.displayName)
                 case "dateAdded": cmp = a.dateAdded < b.dateAdded ? .orderedAscending : (a.dateAdded > b.dateAdded ? .orderedDescending : .orderedSame)
                 default: // album
@@ -2088,6 +2113,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             Task { await playTrack(first) }
             return
         }
+        if playbackStatus == .playing, let track = currentTrack {
+            let elapsed = currentTimeSeconds
+            let duration = max(durationSeconds, track.effectiveDurationSeconds)
+            Task { await persistResumePositionIfNeeded(for: track, elapsedSeconds: elapsed, durationSeconds: duration) }
+        }
         playbackEngine.togglePlayPause()
     }
 
@@ -2095,6 +2125,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let primary = primaryState {
             await primary.nextTrack()
             return
+        }
+        if let prev = currentTrack {
+            let elapsed = currentTimeSeconds
+            let duration = max(durationSeconds, prev.effectiveDurationSeconds)
+            await persistResumePositionIfNeeded(for: prev, elapsedSeconds: elapsed, durationSeconds: duration)
         }
         if let prev = currentTrack, currentTimeSeconds > 3.0 && durationSeconds > 10.0 && (currentTimeSeconds / durationSeconds) < 0.45 {
             // Mark skip in DB & memory
@@ -2155,24 +2190,51 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    private func startPlaybackOfCurrentQueueTrack() async {
+    private func startPlaybackOfCurrentQueueTrack(ignoreSavedResume: Bool = false) async {
+        if let previousTrack = currentTrack,
+           playbackStatus == .playing || playbackStatus == .paused {
+            let prevElapsed = currentTimeSeconds
+            let prevDuration = max(durationSeconds, previousTrack.effectiveDurationSeconds)
+            await persistResumePositionIfNeeded(for: previousTrack, elapsedSeconds: prevElapsed, durationSeconds: prevDuration)
+        }
         guard let tid = queueManager.currentTrackID, let track = tracksByID[tid] else { return }
         self.currentTrack = track
         self.scrobbleTrackedTrackID = track.id
         self.hasScrobbledCurrentPlay = false
+        self.hasRecordedCurrentPlayEvent = false
         self.lastObservedPlaybackTime = 0
         self.accumulatedListenSeconds = 0
 
         loadWaveformAsync(for: track)
 
+        let savedResume = ignoreSavedResume ? nil : track.resumePositionSeconds
+        let shouldResume = ResumePlaybackHelper.shouldResume(
+            durationSeconds: track.effectiveDurationSeconds,
+            resumePositionSeconds: savedResume,
+            thresholdMinutes: preferences.resumeThresholdMinutes
+        )
+
         do {
             try await playbackEngine.play(track: track)
+            if shouldResume, let pos = savedResume {
+                try? await playbackEngine.seek(to: pos)
+                self.lastObservedPlaybackTime = pos
+                let formatted = ResumePlaybackHelper.formattedTimestamp(pos)
+                let trackToRestart = track
+                showToast(
+                    "Resuming at \(formatted)",
+                    actionTitle: "Start Over"
+                ) { [weak self] in
+                    guard let self else { return }
+                    Task { await self.restartTrack(trackToRestart) }
+                }
+            }
             preloadNextInEngine()
             updateExternalNowPlaying()
             await scrobbleManager.notifyNowPlaying(track: track)
             #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
-                await discordPresence.updatePresence(track: track, elapsedSeconds: 0, isPlaying: true)
+                await discordPresence.updatePresence(track: track, elapsedSeconds: shouldResume ? (savedResume ?? 0) : 0, isPlaying: true)
             }
             #endif
         } catch {
@@ -2317,21 +2379,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     private func handleTrackDidFinish(_ finished: Track) async {
-        queueManager.recordPlay(track: finished, durationPlayedSeconds: finished.effectiveDurationSeconds, completed: true)
-        try? await database.recordPlay(trackID: finished.id, completed: true, durationPlayed: finished.effectiveDurationSeconds)
-        if var local = tracksByID[finished.id] {
-            local.playCount += 1
-            local.lastPlayed = Date()
-            tracksByID[finished.id] = local
-            if let idx = allTracks.firstIndex(where: { $0.id == finished.id }) {
-                allTracks[idx] = local
-            }
-            if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
-                writeTrackStatsTagInBackground(local, operationName: "Update Play Count")
-            }
-            self.libraryDataRevision &+= 1
-        }
+        await clearResumePosition(for: finished.id)
         let effectivePlayed = max(accumulatedListenSeconds, finished.effectiveDurationSeconds)
+        if !hasRecordedCurrentPlayEvent {
+            hasRecordedCurrentPlayEvent = true
+            await recordPlayEventAndCount(for: finished, durationPlayed: effectivePlayed, completed: true)
+        }
         let isAlbumFinalTrack = (finished.trackTotal ?? 0) > 1
             && (finished.trackNumber ?? 0) == finished.trackTotal
         reviewPromptManager.recordCompletedPlay(
@@ -2341,7 +2394,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             isFullAlbumCompleted: isAlbumFinalTrack,
             canPresentPrompt: canPresentReviewPrompt
         )
-        self.playHistory = (try? await database.fetchPlayHistory(limit: 200)) ?? self.playHistory
 
         if !hasScrobbledCurrentPlay && ScrobbleManager.shouldScrobble(durationSeconds: finished.effectiveDurationSeconds, listenedSeconds: effectivePlayed) {
             hasScrobbledCurrentPlay = true
@@ -2369,6 +2421,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.currentTrack = freshNext
             self.scrobbleTrackedTrackID = freshNext.id
             self.hasScrobbledCurrentPlay = false
+            self.hasRecordedCurrentPlayEvent = false
             self.lastObservedPlaybackTime = 0
             self.accumulatedListenSeconds = 0
             loadWaveformAsync(for: freshNext)
@@ -2404,10 +2457,36 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Only accumulate genuine linear listening time (ignore seeks/jumps)
         if delta > 0 && delta <= 1.5 {
             accumulatedListenSeconds += delta
+            totalListenSecondsForRatio += delta
+            if signalPath.badge == .bitPerfect || signalPath.isExclusiveMode {
+                bitPerfectListenSeconds += delta
+            }
         }
+        guard let track = currentTrack, scrobbleTrackedTrackID == track.id else {
+            return
+        }
+        let duration = max(durationSeconds, track.effectiveDurationSeconds)
+
+        // Clear saved resume position once playback reaches >= 95%
+        if track.resumePositionSeconds != nil,
+           ResumePlaybackHelper.shouldClearPosition(elapsedSeconds: elapsed, durationSeconds: duration) {
+            Task { [weak self] in
+                await self?.clearResumePosition(for: track.id)
+            }
+        }
+
+        // Rock-solid local play count & play_events recording at >= 50% or >= 4 minutes (240s)
+        let reachedPlayThreshold = (duration > 0 && (accumulatedListenSeconds >= duration * 0.5 || elapsed >= duration * 0.5))
+            || accumulatedListenSeconds >= 240.0
+        if !hasRecordedCurrentPlayEvent && reachedPlayThreshold && accumulatedListenSeconds >= 5.0 {
+            hasRecordedCurrentPlayEvent = true
+            let listened = accumulatedListenSeconds
+            Task { [weak self] in
+                await self?.recordPlayEventAndCount(for: track, durationPlayed: listened, completed: true)
+            }
+        }
+
         guard !hasScrobbledCurrentPlay,
-              let track = currentTrack,
-              scrobbleTrackedTrackID == track.id,
               ScrobbleManager.shouldScrobble(durationSeconds: track.effectiveDurationSeconds, listenedSeconds: accumulatedListenSeconds) else {
             return
         }
@@ -2418,6 +2497,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             _ = await self.scrobbleManager.handleTrackPlayback(track: track, listenedSeconds: listened)
             self.scrobbleQueue = (try? await self.database.fetchScrobbleQueue()) ?? self.scrobbleQueue
         }
+    }
+
+    private func recordPlayEventAndCount(for track: Track, durationPlayed: Double, completed: Bool) async {
+        queueManager.recordPlay(track: track, durationPlayedSeconds: durationPlayed, completed: completed)
+        try? await database.recordPlay(trackID: track.id, completed: completed, durationPlayed: durationPlayed)
+        if var local = tracksByID[track.id] {
+            if completed {
+                local.playCount += 1
+                local.lastPlayed = Date()
+            } else {
+                local.skipCount += 1
+            }
+            tracksByID[track.id] = local
+            if let idx = allTracks.firstIndex(where: { $0.id == track.id }) {
+                allTracks[idx] = local
+            }
+            if currentTrack?.id == track.id {
+                currentTrack = local
+            }
+            if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
+                writeTrackStatsTagInBackground(local, operationName: completed ? "Update Play Count" : "Update Skip Count")
+            }
+            self.libraryDataRevision &+= 1
+        }
+        self.playHistory = (try? await database.fetchPlayHistory(limit: 200)) ?? self.playHistory
     }
 
     private func makeCurrentNowPlayingSnapshot() -> NowPlayingSnapshot {
@@ -2444,6 +2548,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             artworkData: artData
         )
         AppleScriptBridge.updateCachedSnapshot(makeCurrentNowPlayingSnapshot())
+        let formatSummary: String
+        if let t = currentTrack {
+            formatSummary = "\(t.format.displayName) \(t.bitDepth > 0 ? "\(t.bitDepth)-bit " : "")\(t.sampleRate > 0 ? String(format: "%.1f kHz", Double(t.sampleRate) / 1000.0) : "")"
+                .trimmingCharacters(in: .whitespaces)
+        } else {
+            formatSummary = ""
+        }
+        let shared = SharedNowPlayingSnapshot(
+            trackID: currentTrack?.id,
+            title: currentTrack?.displayTitle ?? "",
+            artist: currentTrack?.artistDisplay ?? "",
+            album: currentTrack?.album ?? "",
+            formatSummary: formatSummary,
+            isPlaying: playbackStatus == .playing,
+            elapsedSeconds: currentTimeSeconds,
+            durationSeconds: durationSeconds,
+            artworkHash: currentTrack?.artworkHash
+        )
+        SharedNowPlayingSnapshot.write(shared, to: appDataDirectory)
     }
 
     private func syncQueueSnapshot() {
@@ -2630,6 +2753,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             try await database.upsertTracks(result.tracks)
             for p in result.manualPlaylists { try await database.upsertManualPlaylist(p) }
             for sp in result.smartPlaylists { try await database.upsertSmartPlaylist(sp) }
+            for ev in result.playEvents {
+                try? await database.recordPlay(
+                    trackID: ev.trackID,
+                    completed: ev.completed,
+                    durationPlayed: ev.durationSeconds,
+                    playedAt: ev.playedAt
+                )
+            }
 
             self.sources = try await database.fetchSources()
             self.manualPlaylists = try await database.fetchManualPlaylists()
@@ -2779,6 +2910,28 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Counts distinct albums staged in Inbox sources plus watch-folder albums (Opus Spec §0.1 & §1).
+    public var inboxAlbumCount: Int {
+        let inboxIDs = Set(sources.filter(\.isInbox).map(\.id))
+        var albumKeys = Set<String>()
+        if !inboxIDs.isEmpty {
+            for track in allTracks {
+                if let sid = track.sourceID, inboxIDs.contains(sid) {
+                    let artist = track.albumArtistDisplay.lowercased()
+                    let album = (track.album.isEmpty ? track.displayTitle : track.album).lowercased()
+                    albumKeys.insert("\(artist)|\(album)")
+                }
+            }
+        }
+        return max(albumKeys.count, inboxWatchAlbumCount)
+    }
+
+    public var shouldShowInboxSidebarRow: Bool {
+        !preferences.inboxWatchFolders.isEmpty
+            || sources.contains(where: \.isInbox)
+            || inboxAlbumCount > 0
+    }
+
     /// Promotes staged Inbox tracks into a main library source by moving files via `FileOrganizer`,
     /// updating `sourceID` & `filePath` in SQLite, and recording an undoable `TagEditTransaction`.
     @discardableResult
@@ -2883,16 +3036,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    public func openNewTab(destination newDestination: SidebarDestination = .allTracks, title: String? = nil) {
+    public func openNewTab(
+        destination newDestination: SidebarDestination = .allTracks,
+        title: String? = nil,
+        focusFilter initialFocusFilter: FocusFilterState = FocusFilterState()
+    ) {
         let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasCustomTitle = (trimmedTitle?.isEmpty == false)
         let tabTitle = hasCustomTitle ? trimmedTitle! : tabDisplayTitle(for: newDestination)
-        let newTab = WorkspaceTab(title: tabTitle, destination: newDestination)
+        let newTab = WorkspaceTab(
+            title: tabTitle,
+            destination: newDestination,
+            focusFilter: initialFocusFilter
+        )
         if hasCustomTitle {
             customTitledTabIDs.insert(newTab.id)
         }
         tabs.append(newTab)
         selectTab(id: newTab.id)
+        if initialFocusFilter.isActive {
+            showFocusBar = true
+        }
     }
 
     public func selectTab(id: UUID) {
@@ -2941,6 +3105,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return smartPlaylists.first(where: { $0.id == spid })?.name ?? "Smart Playlist"
         case .source(let sid):
             return sources.first(where: { $0.id == sid })?.name ?? "Source"
+        case .device(let did):
+            return pairedDevices.first(where: { $0.id == did })?.name ?? "Devices"
         default:
             return dest.title
         }
@@ -4683,18 +4849,202 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    public func showToast(_ title: String, detail: String? = nil, isError: Bool = false) {
+    public func showToast(
+        _ title: String,
+        detail: String? = nil,
+        isError: Bool = false,
+        actionTitle: String? = nil,
+        durationSeconds: Double = 3.5,
+        action: (@MainActor () -> Void)? = nil
+    ) {
         if isError {
             lastErrorTimestamp = Date()
             reviewPromptManager.recordSessionError()
         }
-        let item = ToastNotification(title: title, detail: detail, isError: isError)
+        let item = ToastNotification(title: title, detail: detail, isError: isError, actionTitle: actionTitle)
         self.toast = item
+        self.toastActionHandler = action
+
+        // Post VoiceOver announcement (Opus Spec §11.7)
+        let announcement = [title, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
+        if let app = NSApp {
+            NSAccessibility.post(
+                element: app as Any,
+                notification: .announcementRequested,
+                userInfo: [
+                    .announcement: announcement,
+                    .priority: NSAccessibilityPriorityLevel.medium.rawValue
+                ]
+            )
+        }
+
+        let sleepNs = UInt64(max(1.5, action != nil ? max(durationSeconds, 6.0) : durationSeconds) * 1_000_000_000)
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            try? await Task.sleep(nanoseconds: sleepNs)
             if self?.toast?.id == item.id {
                 self?.toast = nil
+                self?.toastActionHandler = nil
             }
+        }
+    }
+
+    public func triggerToastAction() {
+        let handler = toastActionHandler
+        toast = nil
+        toastActionHandler = nil
+        handler?()
+    }
+
+    // MARK: - SonoKeep v2 Helpers (Layouts, Text Size, Resume, Spectrogram, Radio, Booklet, Devices)
+
+    public func applyLayoutPreset(_ preset: SKLayoutPreset) {
+        preferences.activeLayoutPreset = preset
+        switch preset {
+        case .classic:
+            showColumnBrowser = false
+            showInspector = true
+            if case .albums = destination { destination = .allTracks }
+        case .browser:
+            showColumnBrowser = true
+            if !destination.supportsColumnBrowser { destination = .allTracks }
+        case .gallery:
+            destination = .albums
+            showColumnBrowser = false
+            showInspector = false
+        case .focus:
+            showColumnBrowser = false
+            showInspector = false
+        }
+        savePreferences()
+    }
+
+    public func increaseTextSize() {
+        let next = preferences.textSize.nextLarger
+        guard next != preferences.textSize else { return }
+        preferences.textSize = next
+        savePreferences()
+    }
+
+    public func decreaseTextSize() {
+        let next = preferences.textSize.nextSmaller
+        guard next != preferences.textSize else { return }
+        preferences.textSize = next
+        savePreferences()
+    }
+
+    public func openSpectrogram(for track: Track? = nil) {
+        guard let target = track ?? selectedTracks.first ?? currentTrack else { return }
+        activeSheet = .spectrogram(target)
+    }
+
+    public func startRadio(from track: Track? = nil) {
+        if let seed = track ?? selectedTracks.first ?? currentTrack {
+            activeRadioSeedTrack = seed
+        }
+        destination = .radio
+    }
+
+    @discardableResult
+    public func openBooklet(for track: Track? = nil) -> Bool {
+        guard let target = track ?? selectedTracks.first ?? currentTrack,
+              !target.filePath.isEmpty else {
+            return false
+        }
+        let dirURL = URL(fileURLWithPath: target.filePath).deletingLastPathComponent()
+        guard DigitalBookletItemLoader.hasBookletContent(in: dirURL) else {
+            return false
+        }
+        _ = DigitalBookletWindowController.open(for: target, appState: self)
+        return true
+    }
+
+    public func persistResumePositionIfNeeded(
+        for track: Track,
+        elapsedSeconds: Double,
+        durationSeconds: Double
+    ) async {
+        let effectiveDuration = max(durationSeconds, track.effectiveDurationSeconds)
+        guard ResumePlaybackHelper.shouldRememberPosition(
+            durationSeconds: effectiveDuration,
+            thresholdMinutes: preferences.resumeThresholdMinutes
+        ) else {
+            return
+        }
+        let valueToStore: Double?
+        if elapsedSeconds < 5.0 || ResumePlaybackHelper.shouldClearPosition(elapsedSeconds: elapsedSeconds, durationSeconds: effectiveDuration) {
+            valueToStore = nil
+        } else {
+            valueToStore = elapsedSeconds
+        }
+        try? await database.updateResumePosition(trackID: track.id, seconds: valueToStore)
+        updateInMemoryResumePosition(trackID: track.id, seconds: valueToStore)
+    }
+
+    public func clearResumePosition(for trackID: UUID) async {
+        try? await database.updateResumePosition(trackID: trackID, seconds: nil)
+        updateInMemoryResumePosition(trackID: trackID, seconds: nil)
+    }
+
+    private func updateInMemoryResumePosition(trackID: UUID, seconds: Double?) {
+        if var local = tracksByID[trackID] {
+            guard local.resumePositionSeconds != seconds else { return }
+            local.resumePositionSeconds = seconds
+            tracksByID[trackID] = local
+            if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
+                allTracks[idx] = local
+            }
+            if let idx = displayedTracks.firstIndex(where: { $0.id == trackID }) {
+                displayedTracks[idx] = local
+            }
+            if currentTrack?.id == trackID {
+                currentTrack = local
+            }
+            displayedTracksRevision &+= 1
+        }
+    }
+
+    public func restartCurrentTrack() async {
+        guard let track = currentTrack else { return }
+        await restartTrack(track)
+    }
+
+    public func restartTrack(_ track: Track) async {
+        if let primary = primaryState {
+            await primary.restartTrack(track)
+            return
+        }
+        await clearResumePosition(for: track.id)
+        if currentTrack?.id == track.id && playbackStatus != .stopped {
+            try? await playbackEngine.seek(to: 0)
+            lastObservedPlaybackTime = 0
+            updateExternalNowPlaying()
+            showToast("Restarted Track", detail: track.displayTitle)
+        } else {
+            queueManager.replaceQueue([track.id], startAt: 0, tracksByID: tracksByID)
+            syncQueueSnapshot()
+            await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
+        }
+    }
+
+    private var pairedDevicesFileURL: URL {
+        appDataDirectory.appendingPathComponent("paired-devices.json")
+    }
+
+    private func loadPersistedPairedDevices() {
+        if let data = try? Data(contentsOf: pairedDevicesFileURL),
+           let decoded = try? JSONDecoder().decode([PairedDeviceDescriptor].self, from: data) {
+            self.pairedDevices = decoded
+        }
+    }
+
+    public func updatePairedDevices(_ devices: [PairedDeviceDescriptor]) {
+        self.pairedDevices = devices
+        if let primary = primaryState {
+            primary.updatePairedDevices(devices)
+            return
+        }
+        if let data = try? JSONEncoder().encode(devices) {
+            try? data.write(to: pairedDevicesFileURL, options: .atomic)
         }
     }
 
@@ -4711,6 +5061,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     public func handlePause() async { playbackEngine.pause() }
     public func handleStop() async {
+        if let track = currentTrack {
+            let elapsed = currentTimeSeconds
+            let duration = max(durationSeconds, track.effectiveDurationSeconds)
+            await persistResumePositionIfNeeded(for: track, elapsedSeconds: elapsed, durationSeconds: duration)
+        }
         playbackEngine.stop()
         #if !MAC_APP_STORE
         if preferences.discordPresenceEnabled {
@@ -4801,7 +5156,73 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isCommandPalettePresented = true
     }
 
+    public func handleStartRadio() async {
+        startRadio()
+    }
+
+    public func handleOpenInbox() async {
+        destination = .inbox
+    }
+
+    public func handleShowYearInReview() async {
+        destination = .insights(.yearInReview)
+    }
+
     public func currentNowPlayingSnapshot() async -> NowPlayingSnapshot {
         makeCurrentNowPlayingSnapshot()
+    }
+}
+
+// MARK: - Resume Playback Pure Helpers (Opus Spec §9.7)
+
+public enum ResumePlaybackHelper {
+    public static let completionClearRatio: Double = 0.95
+    public static let minimumSaveElapsedSeconds: Double = 5.0
+
+    public static func shouldRememberPosition(durationSeconds: Double, thresholdMinutes: Int) -> Bool {
+        guard thresholdMinutes > 0 else { return false }
+        return durationSeconds >= Double(thresholdMinutes) * 60.0
+    }
+
+    public static func shouldClearPosition(elapsedSeconds: Double, durationSeconds: Double) -> Bool {
+        guard durationSeconds > 0 else { return true }
+        return (elapsedSeconds / durationSeconds) >= completionClearRatio
+    }
+
+    public static func shouldResume(
+        durationSeconds: Double,
+        resumePositionSeconds: Double?,
+        thresholdMinutes: Int
+    ) -> Bool {
+        guard let pos = resumePositionSeconds, pos >= minimumSaveElapsedSeconds else { return false }
+        guard shouldRememberPosition(durationSeconds: durationSeconds, thresholdMinutes: thresholdMinutes) else { return false }
+        return !shouldClearPosition(elapsedSeconds: pos, durationSeconds: durationSeconds)
+    }
+
+    public static func formattedRemainingBadge(
+        durationSeconds: Double,
+        resumePositionSeconds: Double?,
+        thresholdMinutes: Int = 15
+    ) -> String? {
+        guard shouldResume(
+            durationSeconds: durationSeconds,
+            resumePositionSeconds: resumePositionSeconds,
+            thresholdMinutes: thresholdMinutes
+        ), let pos = resumePositionSeconds else {
+            return nil
+        }
+        let remaining = max(1, Int((durationSeconds - pos).rounded()))
+        return "◔ \(formattedTimestamp(Double(remaining))) left"
+    }
+
+    public static func formattedTimestamp(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let hours = total / 3600
+        let mins = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, mins, secs)
+        }
+        return String(format: "%d:%02d", mins, secs)
     }
 }

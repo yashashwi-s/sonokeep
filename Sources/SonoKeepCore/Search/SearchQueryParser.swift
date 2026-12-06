@@ -302,6 +302,7 @@ public enum SearchField: Sendable, Hashable {
     case bpm
     case duration
     case dynamicRange
+    case integrity
     case path
     case source
     case label
@@ -596,6 +597,8 @@ public struct SearchQuery: Sendable, Hashable {
                 return matcher.matches(track.orchestra ?? "")
             case .format:
                 return matchesFormat(matcher, track: track)
+            case .integrity:
+                return matchesIntegrity(matcher, track: track)
             case .path:
                 return matcher.matches(track.filePath)
             case .source:
@@ -741,6 +744,15 @@ public struct SearchQuery: Sendable, Hashable {
         if matcher.matches(track.format.displayName) { return true }
         if !track.codecName.isEmpty && matcher.matches(track.codecName) { return true }
         return false
+    }
+
+    private func matchesIntegrity(_ matcher: SearchTextMatcher, track: Track) -> Bool {
+        let verdict = SpectralVerdict.resolved(from: track.spectralVerdict)
+        if case .contains(let needle) = matcher {
+            return verdict.matchesFilterToken(needle)
+        }
+        return matcher.matches(verdict.rawValue)
+            || matcher.matches(verdict.badgeLabel(sampleRateHz: Double(track.sampleRate), cutoffHz: track.effectiveCutoffHz))
     }
 
     private func matchesFreeText(_ matcher: SearchTextMatcher, track: Track, sourceName: String?) -> Bool {
@@ -1091,6 +1103,7 @@ public struct SearchQuery: Sendable, Hashable {
         case .bpm: return .bpm
         case .duration: return .duration
         case .dynamicRange: return .dynamicRange
+        case .integrity: return .integrity
         case .path: return .filePath
         case .source: return .sourceName
         case .label: return .recordLabel
@@ -1618,6 +1631,7 @@ public enum SearchQueryParser {
         case "bpm": return .bpm
         case "duration": return .duration
         case "dr", "dynamicrange", "dynamic_range": return .dynamicRange
+        case "integrity", "spectral", "spectral_verdict": return .integrity
         case "path", "filepath", "file_path": return .path
         case "source": return .source
         case "label", "recordlabel", "record_label": return .label
@@ -1647,7 +1661,7 @@ public enum SearchQueryParser {
         switch field {
         // Text fields
         case .title, .artist, .album, .albumArtist, .genre, .composer, .work, .movement,
-             .conductor, .performer, .orchestra, .format, .path, .source, .label, .comment, .grouping, .mood, .style:
+             .conductor, .performer, .orchestra, .format, .integrity, .path, .source, .label, .comment, .grouping, .mood, .style:
             let (matcher, _) = try parseFieldValue(rawValue, allowNumeric: false, strict: strict)
             return .textField(field, matcher)
 

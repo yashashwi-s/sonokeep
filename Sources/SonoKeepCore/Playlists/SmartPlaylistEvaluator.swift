@@ -450,6 +450,8 @@ public struct SmartPlaylistEvaluator: Sendable {
             return evalNumber(Double(track.artworkWidth), predicate: predicate)
         case .dynamicRange:
             return evalNumber(track.dynamicRangeDR.map(Double.init), predicate: predicate)
+        case .integrity:
+            return evalIntegrity(track, predicate: predicate)
 
         // Date fields
         case .lastPlayed:
@@ -478,6 +480,30 @@ public struct SmartPlaylistEvaluator: Sendable {
             return evalBool(track.hasLyrics, predicate: predicate)
         case .hasReplayGain:
             return evalBool(track.replayGainTrackDb != nil || track.replayGainAlbumDb != nil, predicate: predicate)
+        }
+    }
+
+    private func evalIntegrity(
+        _ track: Track,
+        predicate: CompiledPredicate
+    ) -> Bool {
+        let verdict = SpectralVerdict.resolved(from: track.spectralVerdict)
+        let tokenMatches = verdict.matchesFilterToken(predicate.trimmedValue)
+        switch predicate.op {
+        case .equals, .contains:
+            return tokenMatches
+        case .notEquals, .notContains:
+            return !tokenMatches
+        case .isEmpty:
+            return verdict == .unscanned
+        case .isNotEmpty:
+            return verdict != .unscanned
+        case .isTrue:
+            return verdict.isSuspect
+        case .isFalse:
+            return !verdict.isSuspect
+        default:
+            return evalStrings([verdict.rawValue], predicate: predicate)
         }
     }
 

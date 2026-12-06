@@ -173,10 +173,10 @@ public struct TagWorkbenchView: View {
             }
             syncActionGroupSelection()
         }
-        .onChange(of: appState.tagActionGroups) { _ in
+        .onChange(of: appState.tagActionGroups) { _, _ in
             syncActionGroupSelection()
         }
-        .onChange(of: appState.workbenchTab) { _ in
+        .onChange(of: appState.workbenchTab) { _, _ in
             errorMessage = nil
             clearPreview()
         }
@@ -1347,6 +1347,36 @@ public struct TagWorkbenchView: View {
                             .lineLimit(1)
                     }
                 }
+            }
+
+            WorkbenchCard(title: "Rule-Based Folder Organization") {
+                let effectiveRootPath = organizeRootPath.isEmpty
+                    ? (appState.sources.first?.rootPath ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music").path)
+                    : organizeRootPath
+                RuleBasedOrganizationEditorView(
+                    ruleTemplate: Binding(
+                        get: { appState.preferences.organizationRuleTemplate },
+                        set: { newRule in
+                            appState.preferences.organizationRuleTemplate = newRule
+                            appState.savePreferences()
+                        }
+                    ),
+                    rootDirectory: URL(fileURLWithPath: effectiveRootPath, isDirectory: true),
+                    tracks: Array(targetTracks.prefix(200)),
+                    fat32Safe: true,
+                    showApplyControls: true,
+                    canUndo: false,
+                    onApply: { plan in
+                        let backendPattern = OrganizationRuleEngine.toBackendPattern(appState.preferences.organizationRuleTemplate)
+                        organizePattern = backendPattern
+                        if organizeRootPath.isEmpty {
+                            organizeRootPath = effectiveRootPath
+                        }
+                        if !plan.isEmpty {
+                            appState.showToast("Organization Rule Applied", detail: "\(plan.count) track(s) planned")
+                        }
+                    }
+                )
             }
 
             WorkbenchCard(title: "Rename & Move Files by Pattern") {

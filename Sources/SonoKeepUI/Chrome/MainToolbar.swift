@@ -19,6 +19,7 @@ public struct SearchScopeToken: Identifiable, Sendable {
         SearchScopeToken(id: "hires", label: "hires:true", token: "hires:true", description: "Hi-Res lossless tracks only"),
         SearchScopeToken(id: "rating", label: "rating:>=4", token: "rating:>=4", description: "Rated 4 stars or higher"),
         SearchScopeToken(id: "dr", label: "dr:>=10", token: "dr:>=10", description: "Dynamic Range DR10 or higher"),
+        SearchScopeToken(id: "integrity", label: "integrity:suspect", token: "integrity:suspect", description: "Filter by spectral integrity (suspect, upsampled, lossy, hires, lossless)"),
         SearchScopeToken(id: "replaygain", label: "has:replaygain", token: "has:replaygain", description: "Tracks with ReplayGain metadata"),
         SearchScopeToken(id: "negate", label: "-genre:Live", token: "-genre:Live", description: "Exclude matching tracks"),
         SearchScopeToken(id: "virtual", label: "virtual:decade:", token: "virtual:decade:", description: "Filter by Virtual Tag value"),
@@ -162,6 +163,20 @@ public struct MainToolbarContent: CustomizableToolbarContent {
 
     @ViewBuilder
     private var layoutMenuItems: some View {
+        Section("Workspace Mode") {
+            ForEach(SKLayoutPreset.allCases) { preset in
+                Button {
+                    appState.applyLayoutPreset(preset)
+                } label: {
+                    if appState.preferences.activeLayoutPreset == preset {
+                        Label(preset.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(preset.displayName)
+                    }
+                }
+            }
+        }
+        Divider()
         Picker(
             "Layouts",
             selection: Binding<UUID>(
