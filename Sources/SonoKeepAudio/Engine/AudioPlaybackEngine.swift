@@ -3715,6 +3715,19 @@ public final class AudioPlaybackEngine: ObservableObject {
         }
     }
 
+    @inline(never)
+    private func resolveFallbackOutputDevice(excluding lostDeviceID: AudioDeviceID?) -> AudioDeviceInfo? {
+        guard let candidate = deviceManager.defaultOutputDevice() else {
+            return nil
+        }
+        if candidate.deviceID == lostDeviceID || !deviceManager.isDeviceAlive(deviceID: candidate.deviceID) {
+            return deviceManager.enumerateOutputDevices().first {
+                $0.deviceID != lostDeviceID && deviceManager.isDeviceAlive(deviceID: $0.deviceID)
+            }
+        }
+        return candidate
+    }
+
     private func handleActiveDeviceLost() {
         let wasPlaying = (status == .playing)
         let wasPaused = (status == .paused)
@@ -3726,12 +3739,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         deviceManager.stopMonitoringDeviceAlive()
         stopReaderAndEngine(releaseHog: true)
 
-        var fallback = deviceManager.defaultOutputDevice()
-        if let fb = fallback, fb.deviceID == lostDeviceID || !deviceManager.isDeviceAlive(deviceID: fb.deviceID) {
-            fallback = deviceManager.enumerateOutputDevices().first {
-                $0.deviceID != lostDeviceID && deviceManager.isDeviceAlive(deviceID: $0.deviceID)
-            }
-        }
+        let fallback = resolveFallbackOutputDevice(excluding: lostDeviceID)
 
         activeOutputDevice = fallback
         activeOutputDeviceUID = fallback?.uid
