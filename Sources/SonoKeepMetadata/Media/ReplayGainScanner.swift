@@ -388,17 +388,37 @@ public enum ReplayGainScanner {
         #endif
     }
 
-    // MARK: - Multi-Channel Float32 PCM Decoding (Native ExtAudioFile + ffmpeg Fallback)
+    // MARK: - Multi-Channel Float32 PCM Decoding (Native Built-in Codecs + ExtAudioFile + Non-MAS Fallback)
 
     internal static func decodePlanarFloatPCM(from url: URL) throws -> (channels: [[Float]], sampleRate: Double) {
+        let detected = detectCodecFormat(for: url)
+        if NativeSandboxAudioReader.supports(detected) {
+            return try NativeSandboxAudioReader.decodePlanarFloatPCM(from: url)
+        }
         #if MAC_APP_STORE
-        return try decodeWithExtAudioFile(url: url)
+        if let native = try? decodeWithExtAudioFile(url: url), !native.channels.isEmpty {
+            return native
+        }
+        return try NativeSandboxAudioReader.decodePlanarFloatPCM(from: url)
         #else
         if let native = try? decodeWithExtAudioFile(url: url), !native.channels.isEmpty {
             return native
         }
+        if let builtin = try? NativeSandboxAudioReader.decodePlanarFloatPCM(from: url), !builtin.channels.isEmpty {
+            return builtin
+        }
         return try decodeWithFFmpeg(url: url)
         #endif
+    }
+
+    private static func detectCodecFormat(for url: URL) -> AudioFormat {
+        if let handle = try? FileHandle(forReadingFrom: url) {
+            defer { try? handle.close() }
+            if let head = try? handle.read(upToCount: 128), !head.isEmpty {
+                return MetadataIO.detectFormat(data: head, fileExtension: url.pathExtension)
+            }
+        }
+        return AudioFormat.from(fileExtension: url.pathExtension)
     }
 
     private static func decodeWithExtAudioFile(url: URL) throws -> (channels: [[Float]], sampleRate: Double) {

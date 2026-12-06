@@ -27,8 +27,11 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CSonoKeepCodecs"
+        ),
+        .target(
             name: "SonoKeepMetadata",
-            dependencies: ["SonoKeepCore"],
+            dependencies: ["CSonoKeepCodecs", "SonoKeepCore"],
             swiftSettings: sharedSwiftSettings
         ),
         .target(
@@ -36,7 +39,7 @@ let package = Package(
         ),
         .target(
             name: "SonoKeepAudio",
-            dependencies: ["CSonoKeepAtomics", "SonoKeepCore", "SonoKeepMetadata"],
+            dependencies: ["CSonoKeepAtomics", "CSonoKeepCodecs", "SonoKeepCore", "SonoKeepMetadata"],
             swiftSettings: sharedSwiftSettings
         ),
         .target(

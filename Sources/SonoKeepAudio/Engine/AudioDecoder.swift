@@ -921,24 +921,19 @@ public enum AudioDecoderFactory {
             #endif
 
         case .ogg, .opus, .wavpack, .ape, .wma:
-            #if MAC_APP_STORE
-            throw SonoKeepError.unsupportedFormat("\(resolved.displayName) playback is not supported in Mac App Store builds.")
-            #else
-            return try FFmpegPipeDecoder(
+            return try NativeCodecStreamDecoder(
                 url: url,
-                hintSampleRate: hintSampleRate,
-                hintChannels: hintChannels,
-                hintBitDepth: hintBitDepth,
-                hintDurationSeconds: hintDurationSeconds,
-                hintCodecName: hintCodecName,
+                format: resolved,
                 startSeconds: startSeconds,
                 endSeconds: endSeconds
             )
-            #endif
 
         case .unknown:
             if let native = try? ExtAudioFileDecoder(url: url, startSeconds: startSeconds, endSeconds: endSeconds) {
                 return native
+            }
+            if let sandboxNative = try? NativeCodecStreamDecoder(url: url, format: nil, startSeconds: startSeconds, endSeconds: endSeconds) {
+                return sandboxNative
             }
             #if MAC_APP_STORE
             throw SonoKeepError.unsupportedFormat("Unsupported audio format for \(url.lastPathComponent).")

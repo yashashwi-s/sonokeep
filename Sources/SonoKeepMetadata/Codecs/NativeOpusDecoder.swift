@@ -1,0 +1,743 @@
+import Foundation
+import AudioToolbox
+import SonoKeepCore
+
+/// Native in-process Ogg Opus (RFC 3533 + RFC 7845 + RFC 6716) decoder backed by
+/// macOS's built-in `AudioToolbox` `AudioConverter` (`kAudioFormatOpus` -> 48 kHz Float32 PCM).
+///
+/// Supports exact pre-skip trimming, RFC 7845 Q7.8 output gain, end-of-stream granule trimming,
+/// and sample-accurate granule-position seeking with 80 ms decoder preroll. Zero subprocesses.
+public final class NativeOpusDecoder: @unchecked Sendable {
+    public struct StreamInfo: Sendable, Equatable {
+        public let sampleRate: Double
+        public let channels: Int
+        public let bitDepth: Int
+        public let totalFrames: Int64
+        public let preSkip: Int
+        public let outputGainLinear: Float
+        public let inputSampleRate: Int
+    }
+
+    private struct PageEntry {
+        let offset: Int
+        let bodyOffset: Int
+        let bodyLength: Int
+        let headerType: UInt8
+        let granulePosition: Int64
+        let segmentCount: Int
+    }
+
+    private struct DemuxedPacket {
+        let data: Data
+        /// Granule position of the Ogg page on which this packet ends (if known and >= 0).
+        let pageGranule: Int64
+        /// True when this is the final packet completed on its Ogg page.
+        let isLastPacketOnPage: Bool
+    }
+
+    private final class ConverterFeedBox {
+        var packetPtr: UnsafeMutablePointer<UInt8>?
+        var packetCapacity: Int = 0
+        var packetLength: Int = 0
+        var packetFrames: UInt32 = 960
+        var channels: UInt32 = 2
+        var desc = AudioStreamPacketDescription()
+        var consumed: Bool = false
+
+        deinit {
+            packetPtr?.deallocate()
+        }
+
+        func load(_ data: Data) {
+            let len = data.count
+            if len > packetCapacity {
+                packetPtr?.deallocate()
+                let newCap = max(len, 4096)
+                packetPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: newCap)
+                packetCapacity = newCap
+            }
+            if len > 0, let dst = packetPtr {
+                data.copyBytes(to: dst, count: len)
+            }
+            packetLength = len
+            consumed = false
+        }
+    }
+
+    private static let opusSampleRate: Double = 48_000.0
+    private static let seekPrerollSamples: Int64 = 3_840 // 80 ms at 48 kHz per RFC 7845 §4.6
+    private static let stopFeedStatus: OSStatus = 0x73746F70 // 'stop' sentinel returned when packet consumed
+
+    public let info: StreamInfo
+
+    private let lock = NSLock()
+    private let fileData: Data
+    private let serialNumber: UInt32
+    private let pages: [PageEntry]
+    private let firstAudioPageIndex: Int
+    private let lastValidGranule: Int64
+
+    private var converter: AudioConverterRef?
+    private let feedBox = ConverterFeedBox()
+
+    private var currentPageIndex: Int
+    private var packetQueue: [DemuxedPacket] = []
+    private var pendingPacketData = Data()
+
+    // Decoded interleaved Float32 FIFO buffer
+    private var pcmBuffer: [Float] = []
+    private var pcmReadOffset: Int = 0 // in frames
+
+    // Stream position tracking (in output PCM frames after preSkip)
+    private var _currentFrame: Int64 = 0
+    private var samplesToSkip: Int64 = 0
+    private var measuredConverterDelay: Int?
+    private var converterPrimed: Bool = false
+    private var flushedTail: Bool = false
+    private var reachedEOF: Bool = false
+    private var closed: Bool = false
+
+    public init(url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw SonoKeepError.fileNotFound(url.path)
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url, options: .mappedIfSafe)
+        } catch {
+            throw SonoKeepError.corruptFile("Unable to read Ogg Opus file \(url.lastPathComponent): \(error.localizedDescription)")
+        }
+        guard data.count >= 46 else {
+            throw SonoKeepError.corruptFile("Truncated Ogg Opus file: \(url.lastPathComponent)")
+        }
+
+        // 1. Scan all Ogg pages belonging to the first OpusHead logical bitstream.
+        var parsedPages: [PageEntry] = []
+        var opusSerial: UInt32?
+        var pos = 0
+
+        // Locate initial "OggS" sync (allow optional leading junk up to 4 KB, e.g. ID3)
+        let maxSyncScan = min(data.count - 27, 4096)
+        while pos <= maxSyncScan {
+            if data[pos] == 0x4F && data[pos + 1] == 0x67 && data[pos + 2] == 0x67 && data[pos + 3] == 0x53 {
+                break
+            }
+            pos += 1
+        }
+
+        while pos + 27 <= data.count {
+            guard data[pos] == 0x4F,
+                  data[pos + 1] == 0x67,
+                  data[pos + 2] == 0x67,
+                  data[pos + 3] == 0x53 else {
+                // Resync to next OggS if trailing padding/APEv2 tag exists
+                if let nextSync = Self.findNextOggSync(in: data, from: pos + 1) {
+                    pos = nextSync
+                    continue
+                }
+                break
+            }
+            let version = data[pos + 4]
+            guard version == 0 else {
+                pos += 4
+                continue
+            }
+            let headerType = data[pos + 5]
+            let granuleRaw = Self.readUInt64LE(data, at: pos + 6)
+            let granule = (granuleRaw == UInt64.max) ? Int64(-1) : Int64(bitPattern: granuleRaw)
+            let serial = Self.readUInt32LE(data, at: pos + 14)
+            let segCount = Int(data[pos + 26])
+            let segTableEnd = pos + 27 + segCount
+            guard segTableEnd <= data.count else { break }
+
+            var bodyLen = 0
+            for s in 0..<segCount {
+                bodyLen += Int(data[pos + 27 + s])
+            }
+            guard segTableEnd + bodyLen <= data.count else { break }
+
+            if opusSerial == nil {
+                if (headerType & 0x02) != 0,
+                   bodyLen >= 19,
+                   Self.matchesASCII(data, at: segTableEnd, "OpusHead") {
+                    opusSerial = serial
+                } else {
+                    pos = segTableEnd + bodyLen
+                    continue
+                }
+            }
+
+            if serial == opusSerial {
+                parsedPages.append(PageEntry(
+                    offset: pos,
+                    bodyOffset: segTableEnd,
+                    bodyLength: bodyLen,
+                    headerType: headerType,
+                    granulePosition: granule,
+                    segmentCount: segCount
+                ))
+            }
+
+            pos = segTableEnd + bodyLen
+        }
+
+        guard let targetSerial = opusSerial, !parsedPages.isEmpty else {
+            throw SonoKeepError.corruptFile("Missing valid OpusHead Ogg stream in \(url.lastPathComponent)")
+        }
+
+        // 2. Reassemble header packets (Packet 0 = OpusHead, Packet 1 = OpusTags).
+        var headerPackets: [Data] = []
+        var curPkt = Data()
+        var pageIdx = 0
+        var audioStartPageIdx = parsedPages.count
+
+        while pageIdx < parsedPages.count && headerPackets.count < 2 {
+            let p = parsedPages[pageIdx]
+            if (p.headerType & 0x01) == 0 && !curPkt.isEmpty {
+                headerPackets.append(curPkt)
+                curPkt.removeAll(keepingCapacity: true)
+                if headerPackets.count >= 2 { break }
+            }
+            var bodyPos = p.bodyOffset
+            for s in 0..<p.segmentCount {
+                let segLen = Int(data[p.offset + 27 + s])
+                curPkt.append(data[bodyPos..<(bodyPos + segLen)])
+                bodyPos += segLen
+                if segLen < 255 {
+                    headerPackets.append(curPkt)
+                    curPkt.removeAll(keepingCapacity: true)
+                    if headerPackets.count >= 2 {
+                        break
+                    }
+                }
+            }
+            pageIdx += 1
+        }
+        audioStartPageIdx = pageIdx
+
+        guard headerPackets.count >= 2 else {
+            throw SonoKeepError.corruptFile("Incomplete Ogg Opus headers in \(url.lastPathComponent)")
+        }
+
+        let headPacket = headerPackets[0]
+        guard headPacket.count >= 19,
+              Self.matchesASCII(headPacket, at: 0, "OpusHead") else {
+            throw SonoKeepError.corruptFile("Invalid OpusHead packet in \(url.lastPathComponent)")
+        }
+
+        let headVersion = headPacket[8]
+        guard (headVersion & 0xF0) == 0 else {
+            throw SonoKeepError.unsupportedFormat("Unsupported Opus major version \(headVersion >> 4)")
+        }
+
+        let channels = Int(headPacket[9])
+        guard channels >= 1 && channels <= 2 else {
+            // AudioConverter kAudioFormatOpus supports single-stream mono/stereo (mapping family 0).
+            throw SonoKeepError.unsupportedFormat("Unsupported Opus channel count \(channels) (supported: 1-2 channels)")
+        }
+
+        let preSkip = Int(Self.readUInt16LE(headPacket, at: 10))
+        let inputSampleRate = Int(Self.readUInt32LE(headPacket, at: 12))
+        let outputGainQ78 = Int16(bitPattern: Self.readUInt16LE(headPacket, at: 16))
+        let mappingFamily = headPacket[18]
+        guard mappingFamily == 0 else {
+            throw SonoKeepError.unsupportedFormat("Unsupported Opus channel mapping family \(mappingFamily)")
+        }
+
+        let tagsPacket = headerPackets[1]
+        guard tagsPacket.count >= 8,
+              Self.matchesASCII(tagsPacket, at: 0, "OpusTags") else {
+            throw SonoKeepError.corruptFile("Missing OpusTags header in \(url.lastPathComponent)")
+        }
+
+        // Output gain linear scale factor: 10^(gain / (20 * 256))
+        let gainLinear: Float = outputGainQ78 == 0
+            ? 1.0
+            : Float(pow(10.0, Double(outputGainQ78) / (20.0 * 256.0)))
+
+        // 3. Determine total stream duration from the final valid granule position.
+        var lastGranule: Int64 = 0
+        for p in parsedPages.reversed() {
+            if p.granulePosition > 0 {
+                lastGranule = p.granulePosition
+                break
+            }
+        }
+        let totalFrames: Int64 = lastGranule > Int64(preSkip) ? (lastGranule - Int64(preSkip)) : 0
+
+        // 4. Create macOS AudioConverter (kAudioFormatOpus -> 48 kHz Float32 interleaved PCM).
+        let conv = try Self.makeOpusConverter(channels: channels)
+
+        self.fileData = data
+        self.serialNumber = targetSerial
+        self.pages = parsedPages
+        self.firstAudioPageIndex = audioStartPageIdx
+        self.lastValidGranule = lastGranule
+        self.converter = conv
+        self.currentPageIndex = audioStartPageIdx
+        self.samplesToSkip = Int64(preSkip)
+        self.info = StreamInfo(
+            sampleRate: Self.opusSampleRate,
+            channels: channels,
+            bitDepth: 32,
+            totalFrames: totalFrames,
+            preSkip: preSkip,
+            outputGainLinear: gainLinear,
+            inputSampleRate: inputSampleRate > 0 ? inputSampleRate : 48_000
+        )
+        self.feedBox.channels = UInt32(channels)
+    }
+
+    deinit {
+        close()
+    }
+
+    public var currentFrame: Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return _currentFrame
+    }
+
+    public var isAtEnd: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let buffered = max(0, (pcmBuffer.count / info.channels) - pcmReadOffset)
+        return closed || (reachedEOF && buffered == 0)
+    }
+
+    public func readFrames(
+        into interleavedBuffer: UnsafeMutablePointer<Float>,
+        maxFrames: Int
+    ) throws -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard !closed, maxFrames > 0 else { return 0 }
+        let ch = info.channels
+        var written = 0
+
+        while written < maxFrames {
+            // Stop at exact stream end (trimmed to lastValidGranule - preSkip)
+            if info.totalFrames > 0 && _currentFrame >= info.totalFrames {
+                reachedEOF = true
+                pcmBuffer.removeAll(keepingCapacity: true)
+                pcmReadOffset = 0
+                break
+            }
+
+            let available = (pcmBuffer.count / ch) - pcmReadOffset
+            if available > 0 {
+                let remainingInStream: Int
+                if info.totalFrames > 0 {
+                    remainingInStream = Int(min(Int64(maxFrames - written), info.totalFrames - _currentFrame))
+                } else {
+                    remainingInStream = maxFrames - written
+                }
+                let toCopy = min(available, remainingInStream)
+                if toCopy > 0 {
+                    pcmBuffer.withUnsafeBufferPointer { src in
+                        let srcPtr = src.baseAddress!.advanced(by: pcmReadOffset * ch)
+                        let dstPtr = interleavedBuffer.advanced(by: written * ch)
+                        memcpy(dstPtr, srcPtr, toCopy * ch * MemoryLayout<Float>.size)
+                    }
+                    pcmReadOffset += toCopy
+                    written += toCopy
+                    _currentFrame += Int64(toCopy)
+
+                    if pcmReadOffset >= (pcmBuffer.count / ch) {
+                        pcmBuffer.removeAll(keepingCapacity: true)
+                        pcmReadOffset = 0
+                    }
+                }
+                continue
+            }
+
+            if reachedEOF {
+                break
+            }
+
+            try decodeNextPacketLocked()
+        }
+
+        return written
+    }
+
+    public func seek(toFrame frame: Int64) throws {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard !closed else { return }
+
+        let clampedTarget: Int64
+        if info.totalFrames > 0 {
+            clampedTarget = max(0, min(frame, info.totalFrames))
+        } else {
+            clampedTarget = max(0, frame)
+        }
+
+        // Reset converter and buffers
+        if let conv = converter {
+            _ = AudioConverterReset(conv)
+        }
+        packetQueue.removeAll(keepingCapacity: true)
+        pendingPacketData.removeAll(keepingCapacity: true)
+        pcmBuffer.removeAll(keepingCapacity: true)
+        pcmReadOffset = 0
+        converterPrimed = false
+        flushedTail = false
+        reachedEOF = false
+
+        if info.totalFrames > 0 && clampedTarget >= info.totalFrames {
+            _currentFrame = info.totalFrames
+            reachedEOF = true
+            return
+        }
+
+        if clampedTarget == 0 || firstAudioPageIndex >= pages.count {
+            currentPageIndex = firstAudioPageIndex
+            samplesToSkip = Int64(info.preSkip)
+            _currentFrame = 0
+            return
+        }
+
+        // Target absolute granule position including preSkip
+        let targetGranule = clampedTarget + Int64(info.preSkip)
+        let prerollTarget = max(0, targetGranule - Self.seekPrerollSamples)
+
+        // Find the last audio page whose granulePosition <= prerollTarget and does not start with a continued packet
+        var chosenPageIdx = firstAudioPageIndex
+        var startGranule: Int64 = 0
+
+        for idx in firstAudioPageIndex..<pages.count {
+            let p = pages[idx]
+            if p.granulePosition >= 0 && p.granulePosition <= prerollTarget {
+                // Start decoding from the NEXT page after this page so its granule is our exact starting granule!
+                let nextIdx = idx + 1
+                if nextIdx < pages.count && (pages[nextIdx].headerType & 0x01) == 0 {
+                    chosenPageIdx = nextIdx
+                    startGranule = p.granulePosition
+                }
+            } else if p.granulePosition > prerollTarget {
+                break
+            }
+        }
+
+        currentPageIndex = chosenPageIdx
+        samplesToSkip = max(0, targetGranule - startGranule)
+        _currentFrame = clampedTarget
+    }
+
+    public func close() {
+        lock.lock()
+        closed = true
+        let conv = converter
+        converter = nil
+        pcmBuffer.removeAll(keepingCapacity: false)
+        packetQueue.removeAll(keepingCapacity: false)
+        pendingPacketData.removeAll(keepingCapacity: false)
+        lock.unlock()
+
+        if let conv {
+            AudioConverterDispose(conv)
+        }
+    }
+
+    // MARK: - Internal Decoding
+
+    private func decodeNextPacketLocked() throws {
+        guard let conv = converter else {
+            reachedEOF = true
+            return
+        }
+
+        while packetQueue.isEmpty && currentPageIndex < pages.count {
+            enqueuePagePacketsLocked(at: currentPageIndex)
+            currentPageIndex += 1
+        }
+
+        if packetQueue.isEmpty {
+            // Flush converter's internal MDCT overlap latency (typically 120 samples) once at EOF
+            // if we still owe frames before totalFrames.
+            if !flushedTail,
+               let delay = measuredConverterDelay, delay > 0,
+               (info.totalFrames == 0 || _currentFrame < info.totalFrames) {
+                flushedTail = true
+                // Standard 3-byte Opus silence packet (20 ms CELT silence, TOC=0xF8)
+                let silencePacket = Data([0xF8, 0xFF, 0xFE])
+                decodeOpusPacketLocked(silencePacket, converter: conv, isFlush: true, flushLimit: delay)
+                return
+            }
+            reachedEOF = true
+            return
+        }
+
+        let pkt = packetQueue.removeFirst()
+        guard !pkt.data.isEmpty else { return }
+        decodeOpusPacketLocked(pkt.data, converter: conv, isFlush: false, flushLimit: nil)
+    }
+
+    private func decodeOpusPacketLocked(
+        _ packet: Data,
+        converter conv: AudioConverterRef,
+        isFlush: Bool,
+        flushLimit: Int?
+    ) {
+        let expectedFrames = Self.opusPacketFrameCount(packet)
+        guard expectedFrames > 0 && expectedFrames <= 5760 else { return }
+
+        let ch = info.channels
+        feedBox.load(packet)
+        feedBox.packetFrames = expectedFrames
+        feedBox.channels = UInt32(ch)
+
+        var outFrames = expectedFrames
+        var tempPCM = [Float](repeating: 0, count: Int(expectedFrames) * ch)
+
+        let status: OSStatus = tempPCM.withUnsafeMutableBytes { rawBuf in
+            var abl = AudioBufferList(
+                mNumberBuffers: 1,
+                mBuffers: AudioBuffer(
+                    mNumberChannels: UInt32(ch),
+                    mDataByteSize: outFrames * UInt32(ch * MemoryLayout<Float>.size),
+                    mData: rawBuf.baseAddress
+                )
+            )
+            return AudioConverterFillComplexBuffer(
+                conv,
+                Self.audioConverterInputProc,
+                Unmanaged.passUnretained(feedBox).toOpaque(),
+                &outFrames,
+                &abl,
+                nil
+            )
+        }
+
+        // AudioConverter returns either noErr or our sentinel stopFeedStatus when the single packet is drained
+        guard status == noErr || status == Self.stopFeedStatus else {
+            return
+        }
+
+        var producedFrames = Int(outFrames)
+        if isFlush, let limit = flushLimit {
+            producedFrames = min(producedFrames, limit)
+        }
+
+        // On the very first packet after init or reset, measure AudioConverter's internal priming delay
+        // (macOS Opus converter internally absorbs 120 samples = 2.5 ms MDCT overlap latency).
+        // Subtract that already-absorbed delay from samplesToSkip so preSkip & seeking are sample-exact!
+        if !converterPrimed {
+            converterPrimed = true
+            let absorbed = max(0, Int(expectedFrames) - producedFrames)
+            measuredConverterDelay = absorbed
+            if absorbed > 0 && samplesToSkip > 0 {
+                samplesToSkip = max(0, samplesToSkip - Int64(absorbed))
+            }
+        }
+
+        guard producedFrames > 0 else { return }
+
+        // Apply RFC 7845 output gain if non-unity
+        let gain = info.outputGainLinear
+        if abs(gain - 1.0) > 1e-6 {
+            let totalSamples = producedFrames * ch
+            for i in 0..<totalSamples {
+                tempPCM[i] *= gain
+            }
+        }
+
+        // Discard pre-skip / seek preroll frames
+        var startFrame = 0
+        if samplesToSkip > 0 {
+            let drop = Int(min(Int64(producedFrames), samplesToSkip))
+            samplesToSkip -= Int64(drop)
+            startFrame = drop
+        }
+
+        let keepFrames = producedFrames - startFrame
+        if keepFrames > 0 {
+            if pcmReadOffset > 0 && pcmReadOffset >= (pcmBuffer.count / ch) {
+                pcmBuffer.removeAll(keepingCapacity: true)
+                pcmReadOffset = 0
+            }
+            let startSample = startFrame * ch
+            let endSample = producedFrames * ch
+            pcmBuffer.append(contentsOf: tempPCM[startSample..<endSample])
+        }
+    }
+
+    private func enqueuePagePacketsLocked(at index: Int) {
+        let p = pages[index]
+        if (p.headerType & 0x01) == 0 && !pendingPacketData.isEmpty {
+            // Unterminated packet from a damaged prior page: flush it before starting fresh
+            pendingPacketData.removeAll(keepingCapacity: true)
+        }
+
+        var bodyPos = p.bodyOffset
+        var completedOnPage: [Data] = []
+        for s in 0..<p.segmentCount {
+            let segLen = Int(fileData[p.offset + 27 + s])
+            guard bodyPos + segLen <= fileData.count else { break }
+            if segLen > 0 {
+                pendingPacketData.append(fileData[bodyPos..<(bodyPos + segLen)])
+            }
+            bodyPos += segLen
+            if segLen < 255 {
+                if !pendingPacketData.isEmpty {
+                    completedOnPage.append(pendingPacketData)
+                    pendingPacketData = Data()
+                }
+            }
+        }
+
+        for (i, pktData) in completedOnPage.enumerated() {
+            packetQueue.append(DemuxedPacket(
+                data: pktData,
+                pageGranule: p.granulePosition,
+                isLastPacketOnPage: i == completedOnPage.count - 1
+            ))
+        }
+    }
+
+    // MARK: - AudioConverter Callback & Helpers
+
+    private static let audioConverterInputProc: AudioConverterComplexInputDataProc = {
+        _, ioNumberDataPackets, ioData, outDataPacketDescription, inUserData in
+        guard let inUserData else {
+            ioNumberDataPackets.pointee = 0
+            return stopFeedStatus
+        }
+        let box = Unmanaged<ConverterFeedBox>.fromOpaque(inUserData).takeUnretainedValue()
+        if box.consumed {
+            ioNumberDataPackets.pointee = 0
+            return stopFeedStatus
+        }
+        box.consumed = true
+        guard let ptr = box.packetPtr, box.packetLength > 0 else {
+            ioNumberDataPackets.pointee = 0
+            return stopFeedStatus
+        }
+        ioNumberDataPackets.pointee = 1
+        ioData.pointee.mNumberBuffers = 1
+        ioData.pointee.mBuffers.mNumberChannels = box.channels
+        ioData.pointee.mBuffers.mDataByteSize = UInt32(box.packetLength)
+        ioData.pointee.mBuffers.mData = UnsafeMutableRawPointer(ptr)
+        if let outDescPtr = outDataPacketDescription {
+            box.desc = AudioStreamPacketDescription(
+                mStartOffset: 0,
+                mVariableFramesInPacket: box.packetFrames,
+                mDataByteSize: UInt32(box.packetLength)
+            )
+            outDescPtr.pointee = withUnsafeMutablePointer(to: &box.desc) { $0 }
+        }
+        return noErr
+    }
+
+    private static func makeOpusConverter(channels: Int) throws -> AudioConverterRef {
+        var inDesc = AudioStreamBasicDescription(
+            mSampleRate: opusSampleRate,
+            mFormatID: kAudioFormatOpus,
+            mFormatFlags: 0,
+            mBytesPerPacket: 0,
+            mFramesPerPacket: 960,
+            mBytesPerFrame: 0,
+            mChannelsPerFrame: UInt32(channels),
+            mBitsPerChannel: 0,
+            mReserved: 0
+        )
+        var outDesc = AudioStreamBasicDescription(
+            mSampleRate: opusSampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: UInt32(channels * MemoryLayout<Float>.size),
+            mFramesPerPacket: 1,
+            mBytesPerFrame: UInt32(channels * MemoryLayout<Float>.size),
+            mChannelsPerFrame: UInt32(channels),
+            mBitsPerChannel: 32,
+            mReserved: 0
+        )
+        var conv: AudioConverterRef?
+        let status = AudioConverterNew(&inDesc, &outDesc, &conv)
+        guard status == noErr, let converter = conv else {
+            throw SonoKeepError.audioEngineError("Unable to initialize macOS CoreAudio Opus decoder (OSStatus \(status)).")
+        }
+        return converter
+    }
+
+    /// Parses RFC 6716 §3.1/§3.2 TOC byte to determine exact 48 kHz sample count for an Opus packet.
+    internal static func opusPacketFrameCount(_ packet: Data) -> UInt32 {
+        guard !packet.isEmpty else { return 0 }
+        let toc = packet[packet.startIndex]
+        let config = Int(toc >> 3)
+        let samplesPerFrame: UInt32
+        if config < 12 {
+            // SILK-only: 10, 20, 40, 60 ms
+            let table: [UInt32] = [480, 960, 1920, 2880]
+            samplesPerFrame = table[config & 3]
+        } else if config < 16 {
+            // Hybrid: 10, 20 ms
+            samplesPerFrame = (config & 1) == 0 ? 480 : 960
+        } else {
+            // CELT-only: 2.5, 5, 10, 20 ms
+            let table: [UInt32] = [120, 240, 480, 960]
+            samplesPerFrame = table[config & 3]
+        }
+
+        let code = toc & 0x03
+        switch code {
+        case 0:
+            return samplesPerFrame
+        case 1, 2:
+            return samplesPerFrame * 2
+        case 3:
+            guard packet.count >= 2 else { return 0 }
+            let frameCount = UInt32(packet[packet.startIndex + 1] & 0x3F)
+            guard frameCount >= 1 && frameCount <= 48 else { return 0 }
+            return samplesPerFrame * frameCount
+        default:
+            return 0
+        }
+    }
+
+    // MARK: - Binary Helpers
+
+    private static func findNextOggSync(in data: Data, from start: Int) -> Int? {
+        guard start + 4 <= data.count else { return nil }
+        let limit = data.count - 4
+        var i = start
+        while i <= limit {
+            if data[i] == 0x4F && data[i + 1] == 0x67 && data[i + 2] == 0x67 && data[i + 3] == 0x53 {
+                return i
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    private static func matchesASCII(_ data: Data, at offset: Int, _ ascii: String) -> Bool {
+        let bytes = Array(ascii.utf8)
+        guard offset >= 0, offset + bytes.count <= data.count else { return false }
+        for i in 0..<bytes.count {
+            if data[data.startIndex + offset + i] != bytes[i] { return false }
+        }
+        return true
+    }
+
+    private static func readUInt16LE(_ data: Data, at offset: Int) -> UInt16 {
+        let base = data.startIndex + offset
+        return UInt16(data[base]) | (UInt16(data[base + 1]) << 8)
+    }
+
+    private static func readUInt32LE(_ data: Data, at offset: Int) -> UInt32 {
+        let base = data.startIndex + offset
+        return UInt32(data[base])
+            | (UInt32(data[base + 1]) << 8)
+            | (UInt32(data[base + 2]) << 16)
+            | (UInt32(data[base + 3]) << 24)
+    }
+
+    private static func readUInt64LE(_ data: Data, at offset: Int) -> UInt64 {
+        let lo = UInt64(readUInt32LE(data, at: offset))
+        let hi = UInt64(readUInt32LE(data, at: offset + 4))
+        return lo | (hi << 32)
+    }
+}

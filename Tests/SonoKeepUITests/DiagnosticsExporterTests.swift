@@ -63,7 +63,7 @@ final class DiagnosticsExporterTests: XCTestCase {
         XCTAssertTrue(report.contains("CPU Architecture:"))
         XCTAssertTrue(report.contains("Physical Memory:"))
         #if MAC_APP_STORE
-        XCTAssertTrue(report.contains("Distribution: Mac App Store (8 native formats)"))
+        XCTAssertTrue(report.contains("Distribution: Mac App Store (13 native formats)"))
         XCTAssertFalse(report.contains("FFmpeg Configured:"))
         #else
         XCTAssertTrue(report.contains("FFmpeg Configured:"))
