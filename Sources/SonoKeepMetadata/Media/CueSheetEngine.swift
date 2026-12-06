@@ -498,15 +498,27 @@ public enum CueSheetEngine {
             let fileDuration = parentTrack.durationSeconds
 
             let start = cueTrack.index01Seconds
-            let end: Double
-            if idx + 1 < totalTracks && resolvedURLs[idx + 1].path == trackAudioURL.path {
-                end = sheet.tracks[idx + 1].index01Seconds
-            } else if let explicitDur = cueTrack.durationSeconds, explicitDur > 0 {
-                end = start + explicitDur
-            } else {
-                end = max(start, fileDuration)
+            guard start >= 0 else { continue }
+            if fileDuration > 0 && start >= fileDuration {
+                // Out-of-range INDEX 01 timestamp starts at or past the end of the backing audio file; skip to prevent 0s broken track.
+                continue
             }
-            let duration = max(0, end - start)
+
+            let rawEnd: Double
+            if idx + 1 < totalTracks && resolvedURLs[idx + 1].path == trackAudioURL.path {
+                rawEnd = sheet.tracks[idx + 1].index01Seconds
+            } else if let explicitDur = cueTrack.durationSeconds, explicitDur > 0 {
+                rawEnd = start + explicitDur
+            } else {
+                rawEnd = fileDuration
+            }
+
+            let end = fileDuration > 0 ? min(rawEnd, fileDuration) : rawEnd
+            let duration = end - start
+            guard duration > 0 else {
+                // Reject duplicate, non-monotonic, or zero-duration cue ranges so 0-second tracks are never emitted.
+                continue
+            }
 
             var t = parentTrack
             t.id = Self.deterministicTrackID(
@@ -554,7 +566,54 @@ public enum CueSheetEngine {
             virtualTracks.append(t)
         }
 
+        guard !virtualTracks.isEmpty else {
+            throw SonoKeepError.tagParseFailure(
+                "CUE sheet '\(sheet.sheetPath ?? sheet.audioFileName)' contains no tracks with valid timestamps within the backing audio duration"
+            )
+        }
+
+        if virtualTracks.count != totalTracks {
+            for idx in virtualTracks.indices {
+                virtualTracks[idx].trackTotal = virtualTracks.count
+            }
+        }
+
         return virtualTracks
+    }
+
+    /// Validates all `INDEX 01` timestamps in `sheet` against backing audio file durations,
+    /// returning human-readable diagnostics for any out-of-range, non-monotonic, or zero-duration tracks.
+    public static func validateTimestamps(
+        _ sheet: CueSheet,
+        audioDurationsByFile: [String: Double]
+    ) -> [String] {
+        var issues: [String] = []
+        for (idx, cueTrack) in sheet.tracks.enumerated() {
+            let fileName = audioFileName(for: cueTrack, in: sheet)
+            let fileDuration = audioDurationsByFile[fileName]
+                ?? audioDurationsByFile[URL(fileURLWithPath: fileName).lastPathComponent]
+            let start = cueTrack.index01Seconds
+            if start < 0 {
+                issues.append("Track \(cueTrack.number) has negative INDEX 01 timestamp (\(start)s)")
+                continue
+            }
+            if let dur = fileDuration, dur > 0, start >= dur {
+                issues.append("Track \(cueTrack.number) INDEX 01 (\(formatCueTimestamp(start))) exceeds audio duration (\(String(format: "%.2f", dur))s)")
+                continue
+            }
+            if idx + 1 < sheet.tracks.count {
+                let nextTrack = sheet.tracks[idx + 1]
+                if audioFileName(for: nextTrack, in: sheet) == fileName {
+                    let nextStart = nextTrack.index01Seconds
+                    if nextStart <= start {
+                        issues.append("Track \(cueTrack.number) has non-positive duration (next track \(nextTrack.number) starts at \(formatCueTimestamp(nextStart)) <= \(formatCueTimestamp(start)))")
+                    } else if let dur = fileDuration, dur > 0, nextStart > dur {
+                        issues.append("Track \(cueTrack.number) end (\(formatCueTimestamp(nextStart))) exceeds audio duration (\(String(format: "%.2f", dur))s) and will be clamped")
+                    }
+                }
+            }
+        }
+        return issues
     }
 
     /// Splits a single-file album + CUE sheet into individual properly tagged audio files via `FormatConverter`.
@@ -619,7 +678,10 @@ public enum CueSheetEngine {
         guard parts.count == 3,
               let mins = Double(parts[0]),
               let secs = Double(parts[1]),
-              let frames = Double(parts[2]) else {
+              let frames = Double(parts[2]),
+              mins >= 0,
+              secs >= 0 && secs < 60,
+              frames >= 0 && frames < 75 else {
             return nil
         }
         return mins * 60.0 + secs + (frames / 75.0)

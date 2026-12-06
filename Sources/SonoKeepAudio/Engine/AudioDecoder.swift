@@ -1,6 +1,7 @@
 import Foundation
 import AudioToolbox
 import SonoKeepCore
+import SonoKeepMetadata
 
 /// Describes the PCM stream properties produced by a `PCMStreamDecoder`.
 public struct DecodedAudioFormat: Sendable, Equatable {
@@ -77,10 +78,23 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
 
     private let lock = NSLock()
     private var extFile: ExtAudioFileRef?
+    private var audioFile: AudioFileID?
+    private let fileFormatID: AudioFormatID
+    private let fileTypeHint: AudioFileTypeID
+    private let framesPerPacket: Int64
     private let cueStartFrame: Int64
     private let cueEndFrame: Int64?
     private var absoluteFrame: Int64
     private var reachedEOF: Bool = false
+    private var totalDecodedFrames: Int64 = 0
+    private var _recoveredCorruptSpanCount: Int = 0
+
+    /// Number of mid-file corrupted packet spans recovered during playback (e.g., damaged AAC frames).
+    public var recoveredCorruptSpanCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _recoveredCorruptSpanCount
+    }
 
     public init(
         url: URL,
@@ -91,11 +105,13 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
             throw SonoKeepError.fileNotFound(url.path)
         }
 
-        var fileRef: ExtAudioFileRef?
-        let openStatus = ExtAudioFileOpenURL(url as CFURL, &fileRef)
-        guard openStatus == noErr, let ext = fileRef else {
-            throw SonoKeepError.unsupportedFormat("Unable to open \(url.lastPathComponent) for audio playback.")
+        // Inspect real magic bytes BEFORE opening in CoreAudio so mismatched extensions
+        // (e.g., FLAC renamed .mp3) use the true container parser and random bytes are rejected.
+        guard let magicFormat = MetadataIO.detectMagicFormat(at: url) else {
+            throw SonoKeepError.corruptFile("Unrecognized or corrupt audio header in \(url.lastPathComponent)")
         }
+
+        let (afID, ext, usedHint) = try Self.openWithMagicFormat(url: url, magicFormat: magicFormat)
 
         do {
             var fileASBD = AudioStreamBasicDescription()
@@ -103,6 +119,12 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
             let fmtStatus = ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileDataFormat, &asbdSize, &fileASBD)
             guard fmtStatus == noErr, fileASBD.mSampleRate > 0, fileASBD.mChannelsPerFrame > 0 else {
                 throw SonoKeepError.corruptFile("Invalid audio format in \(url.lastPathComponent)")
+            }
+
+            guard Self.isFormatID(fileASBD.mFormatID, compatibleWith: magicFormat) else {
+                throw SonoKeepError.corruptFile(
+                    "Audio stream codec mismatch in \(url.lastPathComponent) (detected \(magicFormat.displayName), CoreAudio reported \(fileASBD.mFormatID))"
+                )
             }
 
             var fileLengthFrames: Int64 = 0
@@ -114,17 +136,7 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
             let bitDepth = Self.resolveBitDepth(from: fileASBD)
             let codecName = Self.codecDisplayName(for: fileASBD.mFormatID, fallbackExtension: url.pathExtension)
 
-            var clientASBD = AudioStreamBasicDescription(
-                mSampleRate: sampleRate,
-                mFormatID: kAudioFormatLinearPCM,
-                mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-                mBytesPerPacket: UInt32(channels * MemoryLayout<Float>.size),
-                mFramesPerPacket: 1,
-                mBytesPerFrame: UInt32(channels * MemoryLayout<Float>.size),
-                mChannelsPerFrame: UInt32(channels),
-                mBitsPerChannel: 32,
-                mReserved: 0
-            )
+            var clientASBD = Self.makeClientFloatASBD(sampleRate: sampleRate, channels: channels)
             let setStatus = ExtAudioFileSetProperty(
                 ext,
                 kExtAudioFileProperty_ClientDataFormat,
@@ -162,6 +174,10 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
 
             self.url = url
             self.extFile = ext
+            self.audioFile = afID
+            self.fileFormatID = fileASBD.mFormatID
+            self.fileTypeHint = usedHint
+            self.framesPerPacket = max(Int64(fileASBD.mFramesPerPacket), 1024)
             self.cueStartFrame = clampedStart
             self.cueEndFrame = endFrame
             self.absoluteFrame = clampedStart
@@ -175,6 +191,7 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
             )
         } catch {
             ExtAudioFileDispose(ext)
+            AudioFileClose(afID)
             throw error
         }
     }
@@ -230,20 +247,145 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
         )
 
         let status = ExtAudioFileRead(ext, &ioFrames, &bufferList)
-        guard status == noErr else {
+        let isAACStream = Self.isAACFormatID(fileFormatID)
+
+        if status != noErr {
+            if isAACStream {
+                return try recoverFromCorruptAACFrameLocked(
+                    into: interleavedBuffer,
+                    maxFrames: framesToRequest
+                )
+            }
             throw SonoKeepError.audioEngineError("Unable to read audio frames from \(url.lastPathComponent).")
         }
 
         if ioFrames == 0 {
+            // CoreAudio sometimes reports 0 frames early on a mid-file corrupt AAC packet rather than an OSStatus error.
+            if isAACStream,
+               let end = cueEndFrame,
+               absoluteFrame + max(framesPerPacket * 2, 2048) < end {
+                return try recoverFromCorruptAACFrameLocked(
+                    into: interleavedBuffer,
+                    maxFrames: framesToRequest
+                )
+            }
             reachedEOF = true
             return 0
         }
 
-        absoluteFrame += Int64(ioFrames)
+        let readCount = Int(ioFrames)
+        Self.sanitizeNonFiniteSamples(interleavedBuffer, sampleCount: readCount * channels)
+        absoluteFrame += Int64(readCount)
+        totalDecodedFrames += Int64(readCount)
         if let end = cueEndFrame, absoluteFrame >= end {
             reachedEOF = true
         }
-        return Int(ioFrames)
+        return readCount
+    }
+
+    private func recoverFromCorruptAACFrameLocked(
+        into interleavedBuffer: UnsafeMutablePointer<Float>,
+        maxFrames: Int
+    ) throws -> Int {
+        let channels = format.channels
+        let limitFrame = cueEndFrame ?? (cueStartFrame + format.totalFrames)
+        guard limitFrame > 0 else {
+            reachedEOF = true
+            return 0
+        }
+
+        let baseStep = max(framesPerPacket, 1024)
+        var probeFrame = absoluteFrame + baseStep
+        var attempts = 0
+        let maxAttempts = 256
+
+        while probeFrame < limitFrame && attempts < maxAttempts {
+            attempts += 1
+
+            // Reopen a fresh ExtAudioFile+AudioConverter if seeking on the existing one fails or after initial wedge
+            if attempts == 1 || (attempts % 4 == 0) {
+                reopenExtAudioFileLocked()
+            }
+            guard let ext = extFile else { break }
+
+            let seekStatus = ExtAudioFileSeek(ext, probeFrame)
+            if seekStatus == noErr {
+                let remaining = Int(min(Int64(maxFrames), limitFrame - probeFrame))
+                if remaining > 0 {
+                    var probeIOFrames = UInt32(remaining)
+                    let probeByteSize = UInt32(remaining * channels * MemoryLayout<Float>.size)
+                    var probeBuf = AudioBufferList(
+                        mNumberBuffers: 1,
+                        mBuffers: AudioBuffer(
+                            mNumberChannels: UInt32(channels),
+                            mDataByteSize: probeByteSize,
+                            mData: UnsafeMutableRawPointer(interleavedBuffer)
+                        )
+                    )
+                    let readStatus = ExtAudioFileRead(ext, &probeIOFrames, &probeBuf)
+                    if readStatus == noErr && probeIOFrames > 0 {
+                        let recovered = Int(probeIOFrames)
+                        Self.sanitizeNonFiniteSamples(interleavedBuffer, sampleCount: recovered * channels)
+                        absoluteFrame = probeFrame + Int64(recovered)
+                        totalDecodedFrames += Int64(recovered)
+                        _recoveredCorruptSpanCount += 1
+                        if let end = cueEndFrame, absoluteFrame >= end {
+                            reachedEOF = true
+                        }
+                        return recovered
+                    }
+                }
+            }
+
+            // Step packet-by-packet across small damage, then widen step for multi-second corrupt regions
+            let stride: Int64
+            if attempts < 32 {
+                stride = baseStep
+            } else if attempts < 96 {
+                stride = baseStep * 4
+            } else {
+                stride = baseStep * 16
+            }
+            probeFrame += stride
+        }
+
+        reachedEOF = true
+        absoluteFrame = limitFrame
+        if totalDecodedFrames == 0 {
+            throw SonoKeepError.corruptFile("AAC audio stream in \(url.lastPathComponent) contains no decodable frames.")
+        }
+        return 0
+    }
+
+    private func reopenExtAudioFileLocked() {
+        var newAF: AudioFileID?
+        guard AudioFileOpenURL(url as CFURL, .readPermission, fileTypeHint, &newAF) == noErr,
+              let af = newAF else {
+            return
+        }
+        var newExt: ExtAudioFileRef?
+        guard ExtAudioFileWrapAudioFileID(af, false, &newExt) == noErr,
+              let ext = newExt else {
+            AudioFileClose(af)
+            return
+        }
+        var clientASBD = Self.makeClientFloatASBD(sampleRate: format.sampleRate, channels: format.channels)
+        guard ExtAudioFileSetProperty(
+            ext,
+            kExtAudioFileProperty_ClientDataFormat,
+            UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
+            &clientASBD
+        ) == noErr else {
+            ExtAudioFileDispose(ext)
+            AudioFileClose(af)
+            return
+        }
+        let oldExt = extFile
+        let oldAF = audioFile
+        extFile = ext
+        audioFile = af
+        if let oldExt { ExtAudioFileDispose(oldExt) }
+        if let oldAF { AudioFileClose(oldAF) }
     }
 
     public func seek(toFrame frame: Int64) throws {
@@ -266,11 +408,138 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
     public func close() {
         lock.lock()
         let file = extFile
+        let af = audioFile
         extFile = nil
+        audioFile = nil
         lock.unlock()
 
         if let file {
             ExtAudioFileDispose(file)
+        }
+        if let af {
+            AudioFileClose(af)
+        }
+    }
+
+    private static func makeClientFloatASBD(sampleRate: Double, channels: Int) -> AudioStreamBasicDescription {
+        AudioStreamBasicDescription(
+            mSampleRate: sampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: UInt32(channels * MemoryLayout<Float>.size),
+            mFramesPerPacket: 1,
+            mBytesPerFrame: UInt32(channels * MemoryLayout<Float>.size),
+            mChannelsPerFrame: UInt32(channels),
+            mBitsPerChannel: 32,
+            mReserved: 0
+        )
+    }
+
+    private static func sanitizeNonFiniteSamples(_ buffer: UnsafeMutablePointer<Float>, sampleCount: Int) {
+        for i in 0..<sampleCount {
+            if !buffer[i].isFinite {
+                buffer[i] = 0
+            }
+        }
+    }
+
+    private static func isAACFormatID(_ formatID: AudioFormatID) -> Bool {
+        formatID == kAudioFormatMPEG4AAC
+            || formatID == kAudioFormatMPEG4AAC_HE
+            || formatID == kAudioFormatMPEG4AAC_HE_V2
+            || formatID == kAudioFormatMPEG4AAC_LD
+            || formatID == kAudioFormatMPEG4AAC_ELD
+    }
+
+    private static func openWithMagicFormat(
+        url: URL,
+        magicFormat: AudioFormat
+    ) throws -> (AudioFileID, ExtAudioFileRef, AudioFileTypeID) {
+        let hints = candidateFileTypeHints(for: magicFormat, url: url)
+        guard !hints.isEmpty else {
+            throw SonoKeepError.unsupportedFormat("\(magicFormat.displayName) is not supported by CoreAudio ExtAudioFile.")
+        }
+        var lastStatus: OSStatus = noErr
+        for hint in hints {
+            var afID: AudioFileID?
+            let afStatus = AudioFileOpenURL(url as CFURL, .readPermission, hint, &afID)
+            guard afStatus == noErr, let af = afID else {
+                lastStatus = afStatus
+                continue
+            }
+            var extRef: ExtAudioFileRef?
+            let wrapStatus = ExtAudioFileWrapAudioFileID(af, false, &extRef)
+            if wrapStatus == noErr, let ext = extRef {
+                return (af, ext, hint)
+            }
+            lastStatus = wrapStatus
+            AudioFileClose(af)
+        }
+        throw SonoKeepError.corruptFile(
+            "Unable to open \(url.lastPathComponent) as \(magicFormat.displayName) (CoreAudio status \(lastStatus))."
+        )
+    }
+
+    private static func candidateFileTypeHints(for format: AudioFormat, url: URL) -> [AudioFileTypeID] {
+        switch format {
+        case .flac:
+            return [kAudioFileFLACType]
+        case .mp3:
+            return [kAudioFileMP3Type]
+        case .wav:
+            return [kAudioFileWAVEType]
+        case .aiff:
+            if let handle = try? FileHandle(forReadingFrom: url),
+               let head = try? handle.read(upToCount: 12),
+               head.count >= 12,
+               String(decoding: head[8..<12], as: UTF8.self) == "AIFC" {
+                try? handle.close()
+                return [kAudioFileAIFCType, kAudioFileAIFFType]
+            }
+            return [kAudioFileAIFFType, kAudioFileAIFCType]
+        case .aac, .alac:
+            if let handle = try? FileHandle(forReadingFrom: url),
+               let head = try? handle.read(upToCount: 12),
+               head.count >= 12 {
+                try? handle.close()
+                if head[0] == 0xFF && (head[1] & 0xF6) == 0xF0 {
+                    return [kAudioFileAAC_ADTSType, kAudioFileM4AType, kAudioFileMPEG4Type]
+                }
+                let brand = String(decoding: head[8..<12], as: UTF8.self)
+                if brand == "mp42" || brand == "isom" || brand == "mp41" {
+                    return [kAudioFileMPEG4Type, kAudioFileM4AType]
+                }
+            }
+            return [kAudioFileM4AType, kAudioFileMPEG4Type, kAudioFileAAC_ADTSType]
+        default:
+            return []
+        }
+    }
+
+    private static func isFormatID(_ formatID: AudioFormatID, compatibleWith magicFormat: AudioFormat) -> Bool {
+        switch magicFormat {
+        case .flac:
+            return formatID == kAudioFormatFLAC
+        case .mp3:
+            return formatID == kAudioFormatMPEGLayer3
+                || formatID == kAudioFormatMPEGLayer2
+                || formatID == kAudioFormatMPEGLayer1
+        case .wav:
+            return formatID == kAudioFormatLinearPCM
+                || formatID == kAudioFormatULaw
+                || formatID == kAudioFormatALaw
+        case .aiff:
+            return formatID == kAudioFormatLinearPCM
+                || formatID == kAudioFormatAppleIMA4
+                || formatID == kAudioFormatULaw
+                || formatID == kAudioFormatALaw
+        case .aac, .alac:
+            return isAACFormatID(formatID)
+                || formatID == kAudioFormatAppleLossless
+                || formatID == kAudioFormatFLAC
+                || formatID == kAudioFormatOpus
+        default:
+            return false
         }
     }
 
@@ -375,6 +644,11 @@ public final class DSDStreamDecoder: PCMStreamDecoder, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return closed || (cueStartFrame + relativeFrame) >= cueEndFrame
+    }
+
+    /// Indicates whether the backing DSF/DFF file was truncated on disk and clamped to available bytes.
+    public var isTruncated: Bool {
+        dsdDecoder.isTruncated
     }
 
     /// Next DoP marker parity (`false` -> `0x05`, `true` -> `0xFA`) for gapless DSD continuity.
@@ -879,7 +1153,13 @@ public enum AudioDecoderFactory {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
-        let resolved = format ?? AudioFormat.from(fileExtension: url.pathExtension)
+
+        // Always inspect real magic bytes first so mismatched extensions (e.g. FLAC renamed .mp3)
+        // route to the true decoder and random/corrupt bytes are rejected cleanly.
+        guard let magicFormat = MetadataIO.detectMagicFormat(at: url) else {
+            throw SonoKeepError.corruptFile("Unrecognized or corrupt audio header in \(url.lastPathComponent)")
+        }
+        let resolved = magicFormat
 
         switch resolved {
         case .dsf, .dff:

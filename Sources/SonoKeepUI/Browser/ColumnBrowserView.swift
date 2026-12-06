@@ -11,6 +11,18 @@ public struct ColumnBrowserView: View {
 
     public init() {}
 
+    public static func paneAccessibilityLabel(for field: BrowserPaneField) -> String {
+        "\(field.displayName) column browser"
+    }
+
+    public static func paneListAccessibilityLabel(for field: BrowserPaneField) -> String {
+        "\(field.displayName) list"
+    }
+
+    public static func allRowAccessibilityLabel(for field: BrowserPaneField, count: Int) -> String {
+        "All \(field.displayName) (\(count) \(count == 1 ? "item" : "items"))"
+    }
+
     private var panes: [BrowserPaneField] {
         let configured = appState.activeLayout.columnBrowserPanes
         if configured.isEmpty {
@@ -92,6 +104,9 @@ public struct ColumnBrowserView: View {
         }
         .frame(minHeight: 140, idealHeight: 180, maxHeight: 240)
         .background(Color(nsColor: .textBackgroundColor))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Column Browser")
+        .accessibilityIdentifier("columnBrowser")
         .onAppear {
             recomputeCachedPanes()
         }
@@ -347,6 +362,9 @@ private struct ColumnBrowserPane: View {
             paneList
         }
         .background(Color(nsColor: .textBackgroundColor))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(ColumnBrowserView.paneAccessibilityLabel(for: field))
+        .accessibilityIdentifier("columnBrowserPane.\(field.rawValue)")
         .focusable()
         .focusEffectDisabledIfAvailable()
         .onKeyPressIfAvailable(.upArrow) {
@@ -412,7 +430,7 @@ private struct ColumnBrowserPane: View {
             Text("\(items.count)")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("\(items.count) items")
+                .accessibilityLabel("\(items.count) \(field.displayName.lowercased()) \(items.count == 1 ? "item" : "items")")
         }
         .padding(.horizontal, 8)
         .frame(height: 22)
@@ -506,10 +524,13 @@ private struct ColumnBrowserPane: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clean up \(variantCount) genre case \(variantCount == 1 ? "variant" : "variants")")
                     }
                 }
                 .padding(.vertical, 2)
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(ColumnBrowserView.paneListAccessibilityLabel(for: field))
             .onChange(of: selectedValues) { newSel in
                 if let first = newSel.first {
                     proxy.scrollTo(first, anchor: .center)
@@ -537,8 +558,8 @@ private struct ColumnBrowserPane: View {
         .padding(.horizontal, 3)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("All \(items.count) items")
-        .accessibilityAddTraits(isAllSelected ? .isSelected : [])
+        .accessibilityLabel(ColumnBrowserView.allRowAccessibilityLabel(for: field, count: items.count))
+        .accessibilityAddTraits(isAllSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
     private func paneRow(label: String, isSelected: Bool) -> some View {
@@ -561,8 +582,8 @@ private struct ColumnBrowserPane: View {
         .padding(.horizontal, 3)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityLabel("\(label), \(field.displayName)")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
     private func stepSelection(delta: Int) {

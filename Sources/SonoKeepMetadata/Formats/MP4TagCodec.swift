@@ -622,6 +622,43 @@ public enum MP4TagCodec {
         )
     }
 
+    /// Extracts all MP4 container bytes outside the single `mdat` audio atom (`[0..<mdat.offset]` and `[mdat.end..<EOF]`)
+    /// so tag-region rollback restores the exact original `ftyp`, `moov`, `free` padding, and `stco`/`co64` offsets byte-for-byte
+    /// without duplicating the large `mdat` audio payload.
+    internal static func extractContainerAroundMdat(from data: Data) -> (leading: Data, trailing: Data)? {
+        let topAtoms = parseChildAtoms(in: data, range: 0..<data.count)
+        guard topAtoms.contains(where: { $0.type == "moov" }) else { return nil }
+        let mdatAtoms = topAtoms.filter { $0.type == "mdat" }
+        guard mdatAtoms.count == 1, let mdat = mdatAtoms.first,
+              mdat.offset >= 0, mdat.end <= data.count else {
+            return nil
+        }
+        return (
+            leading: Data(data[0..<mdat.offset]),
+            trailing: Data(data[mdat.end..<data.count])
+        )
+    }
+
+    /// Splices previously captured pre-`mdat` and post-`mdat` MP4 container bytes around the current `mdat` atom,
+    /// restoring the exact pre-edit file SHA-256 even when tag edits grew/shrank `moov`, consumed `free`, or shifted `stco`/`co64`.
+    internal static func spliceContainerAroundMdat(
+        into currentData: Data,
+        leading: Data,
+        trailing: Data
+    ) throws -> Data {
+        let topAtoms = parseChildAtoms(in: currentData, range: 0..<currentData.count)
+        let mdatAtoms = topAtoms.filter { $0.type == "mdat" }
+        guard mdatAtoms.count == 1, let mdat = mdatAtoms.first,
+              mdat.offset >= 0, mdat.end <= currentData.count else {
+            throw SonoKeepError.corruptFile("Cannot restore MP4 backup: expected single mdat atom")
+        }
+        var out = Data(capacity: leading.count + mdat.totalSize + trailing.count)
+        out.append(leading)
+        out.append(currentData[mdat.offset..<mdat.end])
+        out.append(trailing)
+        return out
+    }
+
     // MARK: - Write MP4 / M4A (Rebuilding moov + Reusing free Padding + Adjusting stco/co64 Offsets)
 
     public static func writeMP4(

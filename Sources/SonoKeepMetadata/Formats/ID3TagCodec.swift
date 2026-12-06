@@ -1637,12 +1637,35 @@ public enum ID3TagCodec {
         while pos + 4 <= searchLimit {
             if let hdr = parseFrameHeader(at: pos) {
                 let nextIdx = pos + hdr.frameLength
-                // Prefer confirmed consecutive frames, but allow single-frame minimal test streams
-                if nextIdx == audioEnd || parseFrameHeader(at: nextIdx) != nil {
-                    firstFrame = hdr
-                    break
-                } else if firstFrame == nil {
-                    firstFrame = hdr
+                // Single-frame minimal stream: must start at audioStart (or after zero-padding only) and fill exact audioEnd.
+                if nextIdx == audioEnd {
+                    var onlyZeroPrefix = true
+                    if pos > audioStart {
+                        for z in audioStart..<pos where data[z] != 0 {
+                            onlyZeroPrefix = false
+                            break
+                        }
+                    }
+                    if onlyZeroPrefix {
+                        firstFrame = hdr
+                        break
+                    }
+                } else if let nextHdr = parseFrameHeader(at: nextIdx),
+                          nextHdr.verBits == hdr.verBits,
+                          nextHdr.layerBits == hdr.layerBits,
+                          nextHdr.sampleRate == hdr.sampleRate {
+                    // Multi-frame stream: require a 3rd matching consecutive frame unless frame 2 reaches audioEnd cleanly.
+                    let thirdIdx = nextIdx + nextHdr.frameLength
+                    if thirdIdx >= audioEnd - 4 && thirdIdx <= audioEnd {
+                        firstFrame = hdr
+                        break
+                    } else if let thirdHdr = parseFrameHeader(at: thirdIdx),
+                              thirdHdr.verBits == hdr.verBits,
+                              thirdHdr.layerBits == hdr.layerBits,
+                              thirdHdr.sampleRate == hdr.sampleRate {
+                        firstFrame = hdr
+                        break
+                    }
                 }
             }
             pos += 1

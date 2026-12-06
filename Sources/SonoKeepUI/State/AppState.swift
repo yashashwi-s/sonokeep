@@ -963,6 +963,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             self.sources = try await database.fetchSources()
             await resolveSecurityScopedBookmarksForSources()
+
+            // Startup temp-file sweeper: safely removes leftover .sktmp / atomic-write temp files
+            // inside managed library directories and the snapshot directory without touching user audio files.
+            let startupManagedDirs = self.sources.compactMap { source -> URL? in
+                guard source.isOnline else { return nil }
+                return URL(fileURLWithPath: source.rootPath, isDirectory: true)
+            }
+            let startupWriter = self.safeTagWriter
+            _ = await Task.detached(priority: .utility) {
+                startupWriter.sweepLeftoverTempFiles(managedDirectories: startupManagedDirs)
+            }.value
             #if !MAC_APP_STORE
             _ = ExternalFFmpegBookmarkStore.shared.restoreBookmarkIfPresent()
             #endif
@@ -1001,6 +1012,28 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             if !suppressOnboarding && !preferences.hasCompletedOnboarding && allTracks.isEmpty {
                 activeSheet = .onboarding
+            }
+
+            // Recover any mid-batch persisted tag transaction manifests left on disk after a crash.
+            let persistedDiskTxs = await Task.detached(priority: .utility) {
+                startupWriter.loadPersistedTransactions()
+            }.value
+            if !persistedDiskTxs.isEmpty {
+                let dbTxs = (try? await database.fetchTagTransactions(limit: 200)) ?? []
+                let dbByID = Dictionary(uniqueKeysWithValues: dbTxs.map { ($0.id, $0) })
+                for diskTx in persistedDiskTxs where !diskTx.snapshots.isEmpty {
+                    if let existing = dbByID[diskTx.id] {
+                        let existingHasBackups = existing.snapshots.contains { $0.rawTagBackupPath != nil }
+                        let diskHasBackups = diskTx.snapshots.contains { $0.rawTagBackupPath != nil }
+                        if diskTx.snapshots.count > existing.snapshots.count
+                            || (diskHasBackups && !existingHasBackups)
+                            || (diskTx.isRestored && !existing.isRestored) {
+                            try? await database.saveTagTransaction(diskTx)
+                        }
+                    } else {
+                        try? await database.saveTagTransaction(diskTx)
+                    }
+                }
             }
 
             self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
@@ -3530,6 +3563,30 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
                 folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
             }
+
+            // Pre-batch undo persistence: persist the transaction record BEFORE the batch write loop starts
+            // so a crash mid-batch leaves a recoverable undo record in both SQLite and the snapshot manifest.
+            let preBatchSnapshots: [TagSnapshot] = diskEligibleTracks.compactMap { updated in
+                guard let prev = tracksByID[updated.id] else { return nil }
+                return TagSnapshot(
+                    transactionID: txID,
+                    trackID: updated.id,
+                    filePath: updated.filePath,
+                    operationName: operationName,
+                    previousTrack: prev
+                )
+            }
+            let preBatchTransaction = TagEditTransaction(
+                id: txID,
+                operationName: operationName,
+                snapshots: preBatchSnapshots,
+                fileMoves: fileMoves,
+                isRestored: false,
+                writePolicyAtCommit: policy,
+                modifiedFilesOnDisk: modifiedDisk
+            )
+            try? await database.saveTagTransaction(preBatchTransaction)
+
             do {
                 let tx = try await Task.detached(priority: .userInitiated) {
                     try writer.writeTracks(
@@ -3537,6 +3594,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         artworksByTrackID: artworksByTrackID,
                         policy: policy,
                         operationName: operationName,
+                        transactionID: txID,
                         id3Version: id3Version
                     )
                 }.value
@@ -3557,6 +3615,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     return enrichedSnap
                 }
             } catch {
+                if let diskTx = writer.loadPersistedTransaction(id: txID) {
+                    if diskTx.isRestored {
+                        try? await database.markTagTransactionRestored(id: txID)
+                    } else if !diskTx.snapshots.isEmpty {
+                        try? await database.saveTagTransaction(diskTx)
+                    }
+                }
                 if !suppressToast {
                     showToast("Tag Write Failed", detail: error.localizedDescription, isError: true)
                 }
@@ -3602,6 +3667,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         do {
             try await database.upsertTracks(updatedTracks)
             try await database.saveTagTransaction(transaction)
+            if modifiedDisk {
+                try? safeTagWriter.persistTransactionManifest(transaction)
+            }
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(updatedTracks)
             }
@@ -3741,6 +3809,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             try await database.upsertTracks(restored)
             try await database.markTagTransactionRestored(id: transaction.id)
+            safeTagWriter.markTransactionRestored(transaction.id)
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(restored)
             }

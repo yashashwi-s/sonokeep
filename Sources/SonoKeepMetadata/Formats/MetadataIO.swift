@@ -4,48 +4,231 @@ import SonoKeepCore
 
 public enum MetadataIO {
 
-    /// Detects audio format using magic bytes first, falling back to file extension.
-    public static func detectFormat(data: Data, fileExtension ext: String) -> AudioFormat {
+    private static let asfHeaderGUID = Data([
+        0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11,
+        0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C
+    ])
+
+    /// Inspects raw magic bytes (and real frame syncs for MP3/ADTS) to identify the true container format.
+    /// Returns `nil` when bytes do not match any valid audio header (e.g. random/corrupt bytes).
+    public static func detectMagicFormat(data: Data) -> AudioFormat? {
+        guard data.count >= 4 else { return nil }
+        let base = data.startIndex
+        let head4 = String(decoding: data[base..<(base + 4)], as: UTF8.self)
+
+        if head4 == "fLaC" { return .flac }
+
+        if head4 == "OggS" {
+            guard data.count >= 28 else { return nil }
+            let segCount = Int(data[base + 26])
+            let payloadStart = 27 + segCount
+            if payloadStart + 8 <= data.count {
+                let sig = String(decoding: data[(base + payloadStart)..<(base + payloadStart + 8)], as: UTF8.self)
+                if sig == "OpusHead" { return .opus }
+            }
+            return .ogg
+        }
+
+        if head4 == "RIFF" && data.count >= 12 &&
+            String(decoding: data[(base + 8)..<(base + 12)], as: UTF8.self) == "WAVE" {
+            return .wav
+        }
+
+        if head4 == "FORM" && data.count >= 12 {
+            let formType = String(decoding: data[(base + 8)..<(base + 12)], as: UTF8.self)
+            if formType == "AIFF" || formType == "AIFC" { return .aiff }
+        }
+
+        if head4 == "wvpk" && data.count >= 32 { return .wavpack }
+        if head4 == "MAC " && data.count >= 32 { return .ape }
+        if head4 == "DSD " && data.count >= 28 { return .dsf }
+        if head4 == "FRM8" && data.count >= 16 &&
+            String(decoding: data[(base + 12)..<(base + 16)], as: UTF8.self) == "DSD " {
+            return .dff
+        }
+        if data.count >= 16 && data[base..<(base + 16)] == asfHeaderGUID {
+            return .wma
+        }
+
         if data.count >= 12 {
-            let head4 = String(decoding: data[0..<4], as: UTF8.self)
-            if head4 == "fLaC" { return .flac }
-            if head4 == "OggS" {
-                // Peek inside first page payload for OpusHead vs vorbis
-                if data.count >= 36 {
-                    let segCount = Int(data[26])
-                    let payloadStart = 27 + segCount
-                    if payloadStart + 8 <= data.count {
-                        let sig = String(decoding: data[payloadStart..<(payloadStart + 8)], as: UTF8.self)
-                        if sig == "OpusHead" { return .opus }
-                    }
-                }
-                return .ogg
-            }
-            if head4 == "RIFF" && String(decoding: data[8..<12], as: UTF8.self) == "WAVE" { return .wav }
-            if head4 == "FORM" {
-                let formType = String(decoding: data[8..<12], as: UTF8.self)
-                if formType == "AIFF" || formType == "AIFC" { return .aiff }
-            }
-            if head4 == "wvpk" { return .wavpack }
-            if head4 == "MAC " { return .ape }
-            if head4 == "DSD " { return .dsf }
-            if head4 == "FRM8" && data.count >= 16 && String(decoding: data[12..<16], as: UTF8.self) == "DSD " { return .dff }
-            if data.count >= 16 && data[0] == 0x30 && data[1] == 0x26 && data[2] == 0xB2 && data[3] == 0x75 { return .wma }
-            let boxType = String(decoding: data[4..<8], as: UTF8.self)
-            if boxType == "ftyp" || boxType == "moov" || boxType == "mdat" || boxType == "free" {
+            let boxSize = (UInt32(data[base]) << 24)
+                | (UInt32(data[base + 1]) << 16)
+                | (UInt32(data[base + 2]) << 8)
+                | UInt32(data[base + 3])
+            let boxType = String(decoding: data[(base + 4)..<(base + 8)], as: UTF8.self)
+            if boxType == "ftyp" && boxSize >= 12 && Int(boxSize) <= data.count {
                 return .aac // Refined to .alac vs .aac by MP4TagCodec
             }
-            if head4.hasPrefix("ID3") {
-                // Could be MP3 or rarely FLAC with leading ID3v2
-                if ext.lowercased() == "flac" { return .flac }
-                return .mp3
+            if (boxType == "moov" || boxType == "mdat" || boxType == "free" || boxType == "wide") &&
+                (boxSize == 0 || boxSize == 1 || (boxSize >= 8 && Int(boxSize) <= data.count)) {
+                let topAtoms = MP4TagCodec.parseChildAtoms(in: data, range: 0..<data.count)
+                if topAtoms.contains(where: { $0.type == "ftyp" || $0.type == "moov" }) {
+                    return .aac
+                }
             }
-            // Raw MP3 frame sync (0xFF 0xE0)
-            if data[0] == 0xFF && (data[1] & 0xE0) == 0xE0 && ext.lowercased() == "mp3" {
+        }
+
+        // Leading ID3v2 tag(s): skip past them to distinguish FLAC-with-ID3 vs MP3 vs corrupt ID3-only garbage
+        if data.count >= 10,
+           data[base] == 0x49, data[base + 1] == 0x44, data[base + 2] == 0x33,
+           data[base + 3] <= 4,
+           data[base + 6] < 0x80, data[base + 7] < 0x80, data[base + 8] < 0x80, data[base + 9] < 0x80 {
+            let (leadEnd, trailStart) = ID3TagCodec.locateMP3TagRegions(in: data)
+            if leadEnd > 0 && leadEnd + 4 <= data.count {
+                let postMagic = String(decoding: data[(base + leadEnd)..<(base + leadEnd + 4)], as: UTF8.self)
+                if postMagic == "fLaC" {
+                    return .flac
+                }
+            }
+            if leadEnd > 0 && leadEnd < trailStart {
+                let mpeg = ID3TagCodec.inspectMPEGStream(data: data, audioStart: leadEnd, audioEnd: trailStart)
+                if mpeg.foundValidFrame {
+                    return .mp3
+                }
+            }
+            return nil
+        }
+
+        // Raw MPEG audio stream (confirmed consecutive frames or exact single-frame stream)
+        let (_, trailStart) = ID3TagCodec.locateMP3TagRegions(in: data)
+        if trailStart >= 4 {
+            let mpeg = ID3TagCodec.inspectMPEGStream(data: data, audioStart: 0, audioEnd: trailStart)
+            if mpeg.foundValidFrame {
                 return .mp3
             }
         }
+
+        // Raw ADTS AAC stream (confirmed consecutive ADTS frames)
+        if hasValidADTSFrames(in: data) {
+            return .aac
+        }
+
+        return nil
+    }
+
+    /// Inspects file header magic bytes on disk with bounded I/O (handles large ID3v2 cover art without mapping huge files).
+    /// Returns `nil` if the file has no recognized valid audio magic bytes / frame syncs.
+    public static func detectMagicFormat(at url: URL) -> AudioFormat? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let fileSize = try? handle.seekToEnd(), fileSize >= 4 else { return nil }
+        guard (try? handle.seek(toOffset: 0)) != nil,
+              let head = try? handle.read(upToCount: 65_536),
+              head.count >= 4 else {
+            return nil
+        }
+
+        // Check MP4 `ftyp` against full fileSize (in case `ftyp` + `moov` fits in header or file > 64 KB)
+        if head.count >= 12 {
+            let boxSize = (UInt32(head[0]) << 24)
+                | (UInt32(head[1]) << 16)
+                | (UInt32(head[2]) << 8)
+                | UInt32(head[3])
+            let boxType = String(decoding: head[4..<8], as: UTF8.self)
+            if boxType == "ftyp" && boxSize >= 12 && UInt64(boxSize) <= fileSize {
+                return .aac
+            }
+        }
+
+        // Handle MP3/FLAC with large leading ID3v2 tag (e.g., multi-MB artwork) by skipping directly past stacked ID3v2 tags
+        if head.count >= 10,
+           head[0] == 0x49, head[1] == 0x44, head[2] == 0x33,
+           head[3] <= 4,
+           head[6] < 0x80, head[7] < 0x80, head[8] < 0x80, head[9] < 0x80 {
+            var offset: UInt64 = 0
+            while offset + 10 <= fileSize {
+                guard (try? handle.seek(toOffset: offset)) != nil,
+                      let hdr = try? handle.read(upToCount: 10),
+                      hdr.count == 10,
+                      hdr[0] == 0x49, hdr[1] == 0x44, hdr[2] == 0x33,
+                      hdr[3] <= 4,
+                      hdr[6] < 0x80, hdr[7] < 0x80, hdr[8] < 0x80, hdr[9] < 0x80 else {
+                    break
+                }
+                let flags = hdr[5]
+                let syncSize = ((UInt64(hdr[6]) & 0x7F) << 21)
+                    | ((UInt64(hdr[7]) & 0x7F) << 14)
+                    | ((UInt64(hdr[8]) & 0x7F) << 7)
+                    | (UInt64(hdr[9]) & 0x7F)
+                let next = offset + 10 + syncSize + ((flags & 0x10) != 0 ? 10 : 0)
+                guard next <= fileSize else { return nil }
+                offset = next
+            }
+            guard offset > 0, offset < fileSize,
+                  (try? handle.seek(toOffset: offset)) != nil,
+                  let audioSlice = try? handle.read(upToCount: 65_536),
+                  audioSlice.count >= 4 else {
+                return nil
+            }
+            if String(decoding: audioSlice[0..<4], as: UTF8.self) == "fLaC" {
+                return .flac
+            }
+            var audioEnd = audioSlice.count
+            // If we read to EOF, strip trailing ID3v1/APEv2 from the slice before checking MPEG frames
+            if offset + UInt64(audioSlice.count) >= fileSize {
+                let (_, trailStart) = ID3TagCodec.locateMP3TagRegions(in: audioSlice)
+                audioEnd = trailStart
+            }
+            if audioEnd >= 4, ID3TagCodec.inspectMPEGStream(data: audioSlice, audioStart: 0, audioEnd: audioEnd).foundValidFrame {
+                return .mp3
+            }
+            return nil
+        }
+
+        // For files > 64 KB starting with `moov`/`mdat`/`free`/`wide`, check mapped bytes cleanly
+        if fileSize > UInt64(head.count), head.count >= 12 {
+            let boxType = String(decoding: head[4..<8], as: UTF8.self)
+            if boxType == "moov" || boxType == "mdat" || boxType == "free" || boxType == "wide" {
+                if let mapped = try? Data(contentsOf: url, options: .mappedIfSafe) {
+                    return detectMagicFormat(data: mapped)
+                }
+            }
+        }
+
+        return detectMagicFormat(data: head)
+    }
+
+    private static func hasValidADTSFrames(in data: Data) -> Bool {
+        let base = data.startIndex
+        let count = data.count
+        guard count >= 7 else { return false }
+        func parseADTSLength(at offset: Int) -> Int? {
+            guard offset + 7 <= count else { return nil }
+            let b0 = data[base + offset]
+            let b1 = data[base + offset + 1]
+            let b2 = data[base + offset + 2]
+            let b3 = data[base + offset + 3]
+            let b4 = data[base + offset + 4]
+            let b5 = data[base + offset + 5]
+            // Sync 0xFFF, layer bits == 00
+            guard b0 == 0xFF && (b1 & 0xF6) == 0xF0 else { return nil }
+            let srIndex = (b2 >> 2) & 0x0F
+            guard srIndex <= 12 else { return nil }
+            let frameLen = (Int(b3 & 0x03) << 11) | (Int(b4) << 3) | Int((b5 >> 5) & 0x07)
+            guard frameLen >= 7 && offset + frameLen <= count else { return nil }
+            return frameLen
+        }
+        guard let len1 = parseADTSLength(at: 0) else { return false }
+        if len1 == count { return true }
+        guard let len2 = parseADTSLength(at: len1) else { return false }
+        if len1 + len2 == count { return true }
+        return parseADTSLength(at: len1 + len2) != nil
+    }
+
+    /// Detects audio format using magic bytes first, falling back to file extension.
+    public static func detectFormat(data: Data, fileExtension ext: String) -> AudioFormat {
+        if let magic = detectMagicFormat(data: data) {
+            return magic
+        }
         return AudioFormat.from(fileExtension: ext)
+    }
+
+    /// Detects audio format on disk using magic bytes first, falling back to file extension.
+    public static func detectFormat(at url: URL) -> AudioFormat {
+        if let magic = detectMagicFormat(at: url) {
+            return magic
+        }
+        return AudioFormat.from(fileExtension: url.pathExtension)
     }
 
     /// Reads complete track metadata, audio technical properties, and embedded artworks from disk.
@@ -158,6 +341,9 @@ public enum MetadataIO {
     public static func validateFileIntegrity(at url: URL) -> (isCorrupt: Bool, reason: String?) {
         guard FileManager.default.fileExists(atPath: url.path) else {
             return (true, "File not found on disk")
+        }
+        if detectMagicFormat(at: url) == nil {
+            return (true, "Unrecognized or corrupt audio header in \(url.lastPathComponent)")
         }
         do {
             let (track, _) = try readTrack(at: url)

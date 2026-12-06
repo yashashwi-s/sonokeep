@@ -371,4 +371,49 @@ final class SearchQueryParserTests: XCTestCase {
             XCTAssertEqual(fromSearch, fromSmart, "Roundtrip mismatch for query: \(raw)")
         }
     }
+
+    func testCaseInsensitiveRegexByDefaultAndReDoSGuards() throws {
+        let lowerJazz = Track(filePath: "/m/1.flac", title: "late night jazz", genres: ["jazz"])
+        let titleJazz = Track(filePath: "/m/2.flac", title: "Modal Jazz", genres: ["Jazz"])
+        let upperJazz = Track(filePath: "/m/3.flac", title: "BLUE NOTE JAZZ", genres: ["JAZZ"])
+        let rockTrack = Track(filePath: "/m/4.flac", title: "Electric Guitar", genres: ["Rock"])
+        let all = [lowerJazz, titleJazz, upperJazz, rockTrack]
+
+        // Free-form /jazz/ WITHOUT /i flag MUST match "jazz", "Jazz", and "JAZZ"
+        let bareRegex = SearchQueryParser.parse("/jazz/")
+        XCTAssertTrue(bareRegex.matches(track: lowerJazz))
+        XCTAssertTrue(bareRegex.matches(track: titleJazz))
+        XCTAssertTrue(bareRegex.matches(track: upperJazz))
+        XCTAssertFalse(bareRegex.matches(track: rockTrack))
+
+        // Field-scoped regex without /i flag MUST also be case-insensitive by default
+        let fieldRegex = SearchQueryParser.parse("genre:/^jazz$/")
+        XCTAssertTrue(fieldRegex.matches(track: lowerJazz))
+        XCTAssertTrue(fieldRegex.matches(track: titleJazz))
+        XCTAssertTrue(fieldRegex.matches(track: upperJazz))
+        XCTAssertFalse(fieldRegex.matches(track: rockTrack))
+
+        // Explicit /i flag continues working identically
+        let explicitFlagRegex = SearchQueryParser.parse("/jazz/i")
+        XCTAssertEqual(
+            Set(all.filter { explicitFlagRegex.matches(track: $0) }.map(\.id)),
+            Set([lowerJazz.id, titleJazz.id, upperJazz.id])
+        )
+
+        // SmartPlaylist conversion preserves case-insensitive behavior for /jazz/
+        let smart = bareRegex.toSmartPlaylist(name: "Jazz Regex")
+        let evaluator = SmartPlaylistEvaluator()
+        XCTAssertEqual(
+            Set(evaluator.evaluate(smart, tracks: all).map(\.id)),
+            Set([lowerJazz.id, titleJazz.id, upperJazz.id])
+        )
+
+        // ReDoS safety guards must remain strictly intact
+        XCTAssertFalse(SearchRegex.isSafePattern("(a+)+"))
+        XCTAssertFalse(SearchRegex.isSafePattern("([a-zA-Z]+)*"))
+        XCTAssertFalse(SearchRegex.isSafePattern("(a|aa)+"))
+        XCTAssertFalse(SearchRegex.isSafePattern(#"(jazz)\1"#))
+        XCTAssertThrowsError(try SearchQueryParser.parseStrict("/(a+)+/"))
+        XCTAssertFalse(SearchQueryParser.parse("/(a+)+/").matches(track: titleJazz))
+    }
 }

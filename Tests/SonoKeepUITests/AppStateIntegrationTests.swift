@@ -1089,4 +1089,75 @@ final class AppStateIntegrationTests: XCTestCase {
         state.clearQueue()
         XCTAssertNil(state.activeAutoDJSeed)
     }
+
+    func testBootstrapSweepsLeftoverTempFilesRecoversCrashManifestAndColumnBrowserAccessibility() async throws {
+        // 1. Seed a real on-disk source directory + audio file + leftover .sktmp files
+        let managedDir = tempDir.appendingPathComponent("ManagedMusic", isDirectory: true)
+        try FileManager.default.createDirectory(at: managedDir, withIntermediateDirectories: true)
+        let wavURL = managedDir.appendingPathComponent("01 Track.wav")
+        try writeMinimalWAV(to: wavURL, title: "Before Crash", artist: "Bill Evans", album: "Waltz for Debby")
+        let origSHA = try MetadataIO.computeFileSHA256(at: wavURL)
+
+        let staleTemp1 = managedDir.appendingPathComponent("orphaned.sktmp")
+        let staleTemp2 = managedDir.appendingPathComponent(".01 Track.wav.sk-tmp-\(UUID().uuidString).sktmp")
+        try Data("orphan".utf8).write(to: staleTemp1)
+        try Data("orphan2".utf8).write(to: staleTemp2)
+
+        let appDataDir = tempDir.appendingPathComponent("AppData", isDirectory: true)
+        let snapshotsDir = appDataDir.appendingPathComponent("TagSnapshots", isDirectory: true)
+        try FileManager.default.createDirectory(at: snapshotsDir, withIntermediateDirectories: true)
+        let snapTemp = snapshotsDir.appendingPathComponent(".manifest.sk-tmp-\(UUID().uuidString).sktmp")
+        try Data("snap-orphan".utf8).write(to: snapTemp)
+
+        // Simulate a mid-batch disk edit where SafeTagWriter persisted transaction.json BEFORE app crashed
+        // (never reaching SQLite save after the batch!)
+        let crashWriter = SafeTagWriter(snapshotDirectory: snapshotsDir, backupMode: .tagRegionOnly)
+        var (diskTrack, _) = try MetadataIO.readTrack(at: wavURL)
+        var editedTrack = diskTrack
+        editedTrack.title = "Edited Right Before Crash"
+        let crashedTx = try crashWriter.writeTracks([editedTrack], policy: .canWriteTags, operationName: "Interrupted Batch")
+        XCTAssertNotEqual(try MetadataIO.computeFileSHA256(at: wavURL), origSHA)
+
+        // Seed the source into SQLite (without the crashed transaction in SQLite!)
+        let seedState = AppState(appDataDirectory: appDataDir, inMemory: false)
+        await seedState.bootstrap()
+        let source = LibrarySource(name: "Managed", rootPath: managedDir.path, managementMode: .managed)
+        try await seedState.database.upsertSource(source)
+        diskTrack.sourceID = source.id
+        try await seedState.database.upsertTracks([diskTrack])
+
+        // 2. Relaunch a fresh AppState -> performBootstrap() MUST:
+        //    (a) Sweep leftover .sktmp files in managedDir and TagSnapshots without touching 01 Track.wav
+        //    (b) Recover the crashed transaction manifest into tagTransactions
+        let relaunched = AppState(appDataDirectory: appDataDir, inMemory: false)
+        await relaunched.bootstrap()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staleTemp1.path), "Bootstrap must sweep .sktmp in managed directory")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staleTemp2.path), "Bootstrap must sweep atomic temp in managed directory")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: snapTemp.path), "Bootstrap must sweep atomic temp in TagSnapshots")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: wavURL.path), "Bootstrap must never delete user audio files")
+
+        let recoveredTx = try XCTUnwrap(
+            relaunched.tagTransactions.first { $0.id == crashedTx.id },
+            "Bootstrap must recover persisted crash transaction into tagTransactions"
+        )
+        XCTAssertFalse(recoveredTx.isRestored)
+        XCTAssertEqual(recoveredTx.snapshots.count, 1)
+
+        // One-click undo of recovered crash transaction restores exact pre-edit SHA-256!
+        relaunched.preferences.tagWritePolicy = .canWriteTags
+        await relaunched.restoreTagTransaction(recoveredTx)
+        XCTAssertEqual(try MetadataIO.computeFileSHA256(at: wavURL), origSHA)
+
+        // 3. ColumnBrowserView explicit screen-reader accessibility labels for every pane field
+        for field in BrowserPaneField.allCases {
+            XCTAssertEqual(ColumnBrowserView.paneAccessibilityLabel(for: field), "\(field.displayName) column browser")
+            XCTAssertEqual(ColumnBrowserView.paneListAccessibilityLabel(for: field), "\(field.displayName) list")
+            XCTAssertTrue(ColumnBrowserView.allRowAccessibilityLabel(for: field, count: 5).contains(field.displayName))
+        }
+        let hostingView = NSHostingView(rootView: ColumnBrowserView().environmentObject(relaunched))
+        hostingView.frame = NSRect(x: 0, y: 0, width: 800, height: 200)
+        hostingView.layoutSubtreeIfNeeded()
+        XCTAssertNotNil(hostingView)
+    }
 }
