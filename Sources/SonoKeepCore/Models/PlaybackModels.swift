@@ -1,0 +1,332 @@
+import Foundation
+
+public enum PlaybackStatus: String, Codable, Sendable, Hashable {
+    case stopped
+    case playing
+    case paused
+    case loading
+}
+
+public enum RepeatMode: String, Codable, CaseIterable, Sendable, Hashable {
+    case off
+    case all
+    case one
+}
+
+public enum ShuffleMode: String, Codable, CaseIterable, Sendable, Hashable {
+    case off
+    case tracks
+    case albums
+}
+
+public enum ReplayGainMode: String, Codable, CaseIterable, Sendable, Hashable {
+    case off
+    case track
+    case album
+    case auto
+}
+
+public struct ReplayGainSettings: Codable, Sendable, Hashable {
+    public var mode: ReplayGainMode
+    public var preampDb: Double
+    public var nonReplayGainPreampDb: Double
+    public var preventClipping: Bool
+
+    public init(
+        mode: ReplayGainMode = .auto,
+        preampDb: Double = 0.0,
+        nonReplayGainPreampDb: Double = -4.0,
+        preventClipping: Bool = true
+    ) {
+        self.mode = mode
+        self.preampDb = preampDb
+        self.nonReplayGainPreampDb = nonReplayGainPreampDb
+        self.preventClipping = preventClipping
+    }
+}
+
+public enum EQFilterType: String, Codable, CaseIterable, Sendable, Hashable {
+    case peaking
+    case lowShelf
+    case highShelf
+    case lowPass
+    case highPass
+}
+
+public struct EQBand: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var frequencyHz: Double
+    public var gainDb: Double
+    public var q: Double
+    public var filterType: EQFilterType
+    public var isEnabled: Bool
+
+    public init(
+        id: UUID = UUID(),
+        frequencyHz: Double,
+        gainDb: Double = 0.0,
+        q: Double = 1.41,
+        filterType: EQFilterType = .peaking,
+        isEnabled: Bool = true
+    ) {
+        self.id = id
+        self.frequencyHz = frequencyHz
+        self.gainDb = gainDb
+        self.q = q
+        self.filterType = filterType
+        self.isEnabled = isEnabled
+    }
+}
+
+public struct EQPreset: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var name: String
+    public var preampDb: Double
+    public var graphicGainsDb: [Double] // 10 bands: 31, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k
+    public var parametricBands: [EQBand]
+    public var isBuiltIn: Bool
+
+    public static let graphicFrequenciesHz: [Double] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+
+    public init(
+        id: String = UUID().uuidString,
+        name: String,
+        preampDb: Double = 0.0,
+        graphicGainsDb: [Double] = Array(repeating: 0.0, count: 10),
+        parametricBands: [EQBand] = [],
+        isBuiltIn: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.preampDb = preampDb
+        self.graphicGainsDb = graphicGainsDb
+        self.parametricBands = parametricBands
+        self.isBuiltIn = isBuiltIn
+    }
+}
+
+public struct HeadphoneProfile: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var name: String
+    public var manufacturer: String
+    public var preampDb: Double
+    public var bands: [EQBand]
+    public var source: String
+
+    public init(
+        id: String,
+        name: String,
+        manufacturer: String,
+        preampDb: Double,
+        bands: [EQBand],
+        source: String = "AutoEQ"
+    ) {
+        self.id = id
+        self.name = name
+        self.manufacturer = manufacturer
+        self.preampDb = preampDb
+        self.bands = bands
+        self.source = source
+    }
+}
+
+public enum CrossfeedPreset: String, Codable, CaseIterable, Sendable, Hashable {
+    case off
+    case `default` // 700 Hz, 4.5 dB
+    case cmoy      // 700 Hz, 6.0 dB
+    case jmeier    // 650 Hz, 9.5 dB
+
+    public var cutoffHz: Double {
+        switch self {
+        case .off: return 0
+        case .default, .cmoy: return 700
+        case .jmeier: return 650
+        }
+    }
+
+    public var feedLevelDb: Double {
+        switch self {
+        case .off: return 0
+        case .default: return 4.5
+        case .cmoy: return 6.0
+        case .jmeier: return 9.5
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .off: return "Off"
+        case .default: return "BS2B Default (700Hz / 4.5dB)"
+        case .cmoy: return "Chu Moy (700Hz / 6.0dB)"
+        case .jmeier: return "Jan Meier (650Hz / 9.5dB)"
+        }
+    }
+}
+
+public enum AudioTransportType: String, Codable, Sendable, Hashable {
+    case builtIn
+    case usb
+    case bluetooth
+    case airPlay
+    case hdmiDisplayPort
+    case networkRenderer
+    case virtual
+    case other
+}
+
+public struct AudioDeviceInfo: Codable, Sendable, Hashable, Identifiable {
+    public var id: String { uid }
+    public var deviceID: UInt32
+    public var uid: String
+    public var name: String
+    public var manufacturer: String
+    public var transportType: AudioTransportType
+    public var nominalSampleRate: Double
+    public var supportedSampleRates: [Double]
+    public var outputChannels: Int
+    public var supportsHogMode: Bool
+    public var isDefault: Bool
+
+    public init(
+        deviceID: UInt32,
+        uid: String,
+        name: String,
+        manufacturer: String = "",
+        transportType: AudioTransportType = .builtIn,
+        nominalSampleRate: Double = 44100,
+        supportedSampleRates: [Double] = [44100, 48000],
+        outputChannels: Int = 2,
+        supportsHogMode: Bool = false,
+        isDefault: Bool = false
+    ) {
+        self.deviceID = deviceID
+        self.uid = uid
+        self.name = name
+        self.manufacturer = manufacturer
+        self.transportType = transportType
+        self.nominalSampleRate = nominalSampleRate
+        self.supportedSampleRates = supportedSampleRates
+        self.outputChannels = outputChannels
+        self.supportsHogMode = supportsHogMode
+        self.isDefault = isDefault
+    }
+}
+
+public struct PerDeviceAudioSettings: Codable, Sendable, Hashable {
+    public var deviceUID: String
+    public var bitPerfectEnabled: Bool
+    public var exclusiveModeEnabled: Bool
+    public var autoSampleRateSwitching: Bool
+    public var dsdOverPCM: Bool
+    public var maxSampleRateHz: Double?
+    public var preferredHeadphoneProfileID: String?
+    public var crossfeedPreset: CrossfeedPreset
+
+    public init(
+        deviceUID: String,
+        bitPerfectEnabled: Bool = false,
+        exclusiveModeEnabled: Bool = false,
+        autoSampleRateSwitching: Bool = true,
+        dsdOverPCM: Bool = false,
+        maxSampleRateHz: Double? = nil,
+        preferredHeadphoneProfileID: String? = nil,
+        crossfeedPreset: CrossfeedPreset = .off
+    ) {
+        self.deviceUID = deviceUID
+        self.bitPerfectEnabled = bitPerfectEnabled
+        self.exclusiveModeEnabled = exclusiveModeEnabled
+        self.autoSampleRateSwitching = autoSampleRateSwitching
+        self.dsdOverPCM = dsdOverPCM
+        self.maxSampleRateHz = maxSampleRateHz
+        self.preferredHeadphoneProfileID = preferredHeadphoneProfileID
+        self.crossfeedPreset = crossfeedPreset
+    }
+}
+
+public enum SignalQualityBadge: String, Codable, Sendable, Hashable {
+    case bitPerfect
+    case lossless
+    case enhanced
+    case resampled
+    case lossy
+}
+
+public struct SignalPathNode: Codable, Sendable, Hashable, Identifiable {
+    public var id: String { "\(stage)-\(title)" }
+    public var stage: String
+    public var title: String
+    public var detail: String
+    public var isLosslessStep: Bool
+
+    public init(stage: String, title: String, detail: String, isLosslessStep: Bool = true) {
+        self.stage = stage
+        self.title = title
+        self.detail = detail
+        self.isLosslessStep = isLosslessStep
+    }
+}
+
+public struct SignalPathInfo: Codable, Sendable, Hashable {
+    public var badge: SignalQualityBadge
+    public var sourceSummary: String
+    public var outputSummary: String
+    public var isResampling: Bool
+    public var isExclusiveMode: Bool
+    public var isDoPActive: Bool
+    public var nodes: [SignalPathNode]
+
+    public init(
+        badge: SignalQualityBadge = .lossless,
+        sourceSummary: String = "",
+        outputSummary: String = "",
+        isResampling: Bool = false,
+        isExclusiveMode: Bool = false,
+        isDoPActive: Bool = false,
+        nodes: [SignalPathNode] = []
+    ) {
+        self.badge = badge
+        self.sourceSummary = sourceSummary
+        self.outputSummary = outputSummary
+        self.isResampling = isResampling
+        self.isExclusiveMode = isExclusiveMode
+        self.isDoPActive = isDoPActive
+        self.nodes = nodes
+    }
+}
+
+public enum SleepTimerMode: String, Codable, Sendable, Hashable {
+    case off
+    case countdown
+    case endOfTrack
+    case endOfAlbum
+}
+
+public struct SleepTimerState: Codable, Sendable, Hashable {
+    public var mode: SleepTimerMode
+    public var targetDate: Date?
+    public var fadeOutSeconds: Double
+
+    public init(mode: SleepTimerMode = .off, targetDate: Date? = nil, fadeOutSeconds: Double = 5.0) {
+        self.mode = mode
+        self.targetDate = targetDate
+        self.fadeOutSeconds = fadeOutSeconds
+    }
+
+    public var isActive: Bool { mode != .off }
+}
+
+
+public struct ABLoopState: Codable, Sendable, Hashable {
+    public var pointASeconds: Double?
+    public var pointBSeconds: Double?
+
+    public init(pointASeconds: Double? = nil, pointBSeconds: Double? = nil) {
+        self.pointASeconds = pointASeconds
+        self.pointBSeconds = pointBSeconds
+    }
+
+    public var isActive: Bool {
+        guard let a = pointASeconds, let b = pointBSeconds else { return false }
+        return b > a + 0.1
+    }
+}

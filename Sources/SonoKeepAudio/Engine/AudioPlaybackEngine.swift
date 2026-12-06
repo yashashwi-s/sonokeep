@@ -1,0 +1,4057 @@
+import Foundation
+import AVFoundation
+import CoreAudio
+import Synchronization
+import os
+import SonoKeepCore
+
+/// Reference-type wrapper around noncopyable `Atomic<Bool>` for safe cross-thread capture.
+internal final class AtomicBoolFlag: @unchecked Sendable {
+    private let storage: Atomic<Bool>
+
+    init(_ initialValue: Bool = false) {
+        self.storage = Atomic<Bool>(initialValue)
+    }
+
+    func load() -> Bool {
+        storage.load(ordering: .acquiring)
+    }
+
+    func store(_ value: Bool) {
+        storage.store(value, ordering: .releasing)
+    }
+}
+
+/// Thread-safe (`NSLock`-protected) live ReplayGain settings box shared between `@MainActor`
+/// `AudioPlaybackEngine` and the background decode reader thread so ReplayGain changes apply
+/// immediately to upcoming gapless/crossfade transitions without stale captures.
+internal final class LiveReplayGainSettingsBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _settings: ReplayGainSettings
+    private var _isSequentialAlbumPlayback: Bool
+
+    init(settings: ReplayGainSettings = ReplayGainSettings(), isSequentialAlbumPlayback: Bool = true) {
+        self._settings = settings
+        self._isSequentialAlbumPlayback = isSequentialAlbumPlayback
+    }
+
+    func update(settings: ReplayGainSettings, isSequentialAlbumPlayback: Bool) {
+        lock.lock()
+        _settings = settings
+        _isSequentialAlbumPlayback = isSequentialAlbumPlayback
+        lock.unlock()
+    }
+
+    func snapshot() -> (settings: ReplayGainSettings, isSequentialAlbumPlayback: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (_settings, _isSequentialAlbumPlayback)
+    }
+}
+
+// MARK: - Lock-Free Stereo PCM Ring Buffer (SPSC)
+
+/// Wait-free Single-Producer Single-Consumer stereo Float32 ring buffer.
+/// Producer = background decode thread; Consumer = real-time CoreAudio render callback.
+internal final class StereoPCMRingBuffer: @unchecked Sendable {
+    let capacityFrames: Int
+    private let mask: UInt64
+    private let leftStorage: UnsafeMutablePointer<Float>
+    private let rightStorage: UnsafeMutablePointer<Float>
+    private let writeIndex = Atomic<UInt64>(0)
+    private let readIndex = Atomic<UInt64>(0)
+    private let flushRequested = Atomic<Bool>(false)
+    private let flushTargetWriteFrame = Atomic<UInt64>(0)
+
+    /// Returns a power-of-two ring capacity holding at least `minimumSeconds` (default 2s) at `sampleRate`.
+    static func recommendedCapacityFrames(forSampleRate sampleRate: Double, minimumSeconds: Double = 2.0) -> Int {
+        let clampedRate = max(8000.0, sampleRate)
+        let minFrames = max(131_072, Int(ceil(clampedRate * max(0.5, minimumSeconds))))
+        var cap = 1024
+        while cap < minFrames && cap < 4_194_304 {
+            cap <<= 1
+        }
+        return cap
+    }
+
+    /// Safe clamped signed frame difference that can never trap on wraparound or transient index lag.
+    @inline(__always)
+    internal static func clampedUsedFrames(write w: UInt64, read r: UInt64, capacity: Int) -> Int {
+        let signedDiff = Int64(bitPattern: w &- r)
+        if signedDiff <= 0 { return 0 }
+        if signedDiff >= Int64(capacity) { return capacity }
+        return Int(signedDiff)
+    }
+
+    init(capacityPowerOfTwo: Int = 131_072) {
+        // Ensure power of two >= 1024
+        var cap = 1024
+        while cap < capacityPowerOfTwo { cap <<= 1 }
+        self.capacityFrames = cap
+        self.mask = UInt64(cap - 1)
+        self.leftStorage = UnsafeMutablePointer<Float>.allocate(capacity: cap)
+        self.rightStorage = UnsafeMutablePointer<Float>.allocate(capacity: cap)
+        self.leftStorage.initialize(repeating: 0, count: cap)
+        self.rightStorage.initialize(repeating: 0, count: cap)
+    }
+
+    deinit {
+        leftStorage.deallocate()
+        rightStorage.deallocate()
+    }
+
+    var currentWriteFrame: UInt64 {
+        writeIndex.load(ordering: .acquiring)
+    }
+
+    var currentReadFrame: UInt64 {
+        readIndex.load(ordering: .acquiring)
+    }
+
+    var isFlushPending: Bool {
+        flushRequested.load(ordering: .acquiring)
+    }
+
+    var availableToRead: Int {
+        var r = readIndex.load(ordering: .acquiring)
+        if flushRequested.load(ordering: .acquiring) {
+            let target = flushTargetWriteFrame.load(ordering: .acquiring)
+            if Int64(bitPattern: target &- r) > 0 {
+                r = target
+            }
+        }
+        let w = writeIndex.load(ordering: .acquiring)
+        return Self.clampedUsedFrames(write: w, read: r, capacity: capacityFrames)
+    }
+
+    var availableToWrite: Int {
+        let w = writeIndex.load(ordering: .relaxed)
+        let r = readIndex.load(ordering: .acquiring)
+        return max(0, capacityFrames - Self.clampedUsedFrames(write: w, read: r, capacity: capacityFrames))
+    }
+
+    /// Resets indices (caller must ensure BOTH producer and consumer are stopped/quiescent).
+    func reset() {
+        flushRequested.store(false, ordering: .releasing)
+        flushTargetWriteFrame.store(0, ordering: .releasing)
+        writeIndex.store(0, ordering: .releasing)
+        readIndex.store(0, ordering: .releasing)
+    }
+
+    /// Requests a lock-free consumer-owned flush up to the current `writeIndex`.
+    /// Safe to call while the real-time render thread is running; never overwrites `readIndex` from the main thread.
+    /// Returns the monotonic ring frame at which subsequent writes will begin.
+    @discardableResult
+    func requestFlush() -> UInt64 {
+        let target = writeIndex.load(ordering: .acquiring)
+        flushTargetWriteFrame.store(target, ordering: .releasing)
+        flushRequested.store(true, ordering: .releasing)
+        return target
+    }
+
+    /// Flushes buffered frames safely: advances `readIndex` synchronously ONLY when `consumerIsStopped == true`,
+    /// otherwise defers advancement to the render thread via `requestFlush()`.
+    @discardableResult
+    func flush(consumerIsStopped: Bool) -> UInt64 {
+        let target = writeIndex.load(ordering: .acquiring)
+        if consumerIsStopped {
+            flushRequested.store(false, ordering: .releasing)
+            flushTargetWriteFrame.store(target, ordering: .releasing)
+            readIndex.store(target, ordering: .releasing)
+            return target
+        }
+        return requestFlush()
+    }
+
+    @discardableResult
+    func write(
+        left: UnsafePointer<Float>,
+        right: UnsafePointer<Float>,
+        frameCount: Int
+    ) -> Int {
+        guard frameCount > 0 else { return 0 }
+        let w = writeIndex.load(ordering: .relaxed)
+        let r = readIndex.load(ordering: .acquiring)
+        let free = max(0, capacityFrames - Self.clampedUsedFrames(write: w, read: r, capacity: capacityFrames))
+        let count = min(frameCount, free)
+        guard count > 0 else { return 0 }
+
+        let startPos = Int(w & mask)
+        let firstPart = min(count, capacityFrames - startPos)
+        let secondPart = count - firstPart
+
+        leftStorage.advanced(by: startPos).update(from: left, count: firstPart)
+        rightStorage.advanced(by: startPos).update(from: right, count: firstPart)
+
+        if secondPart > 0 {
+            leftStorage.update(from: left.advanced(by: firstPart), count: secondPart)
+            rightStorage.update(from: right.advanced(by: firstPart), count: secondPart)
+        }
+
+        writeIndex.store(w &+ UInt64(count), ordering: .releasing)
+        return count
+    }
+
+    @discardableResult
+    func read(
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        frameCount: Int
+    ) -> Int {
+        guard frameCount > 0 else { return 0 }
+        var r = readIndex.load(ordering: .relaxed)
+        if flushRequested.exchange(false, ordering: .acquiringAndReleasing) {
+            let target = flushTargetWriteFrame.load(ordering: .acquiring)
+            if Int64(bitPattern: target &- r) > 0 {
+                r = target
+                readIndex.store(r, ordering: .releasing)
+            }
+        }
+        let w = writeIndex.load(ordering: .acquiring)
+        let avail = Self.clampedUsedFrames(write: w, read: r, capacity: capacityFrames)
+        let count = min(frameCount, avail)
+        guard count > 0 else { return 0 }
+
+        let startPos = Int(r & mask)
+        let firstPart = min(count, capacityFrames - startPos)
+        let secondPart = count - firstPart
+
+        left.update(from: leftStorage.advanced(by: startPos), count: firstPart)
+        right.update(from: rightStorage.advanced(by: startPos), count: firstPart)
+
+        if secondPart > 0 {
+            left.advanced(by: firstPart).update(from: leftStorage, count: secondPart)
+            right.advanced(by: firstPart).update(from: rightStorage, count: secondPart)
+        }
+
+        readIndex.store(r &+ UInt64(count), ordering: .releasing)
+        return count
+    }
+}
+
+// MARK: - Wait-Free POD Ring Buffer & RT Event Structures
+
+/// Power-of-two wait-free Single-Producer Single-Consumer ring buffer for trivial POD structs.
+internal final class LockFreePODRing<Element>: @unchecked Sendable {
+    let capacity: Int
+    private let mask: UInt64
+    private let storage: UnsafeMutablePointer<Element>
+    private let writeIndex = Atomic<UInt64>(0)
+    private let readIndex = Atomic<UInt64>(0)
+
+    init(capacityPowerOfTwo: Int = 64, defaultValue: Element) {
+        var cap = 4
+        while cap < capacityPowerOfTwo { cap <<= 1 }
+        self.capacity = cap
+        self.mask = UInt64(cap - 1)
+        self.storage = UnsafeMutablePointer<Element>.allocate(capacity: cap)
+        self.storage.initialize(repeating: defaultValue, count: cap)
+    }
+
+    deinit {
+        storage.deinitialize(count: capacity)
+        storage.deallocate()
+    }
+
+    var count: Int {
+        let w = writeIndex.load(ordering: .acquiring)
+        let r = readIndex.load(ordering: .acquiring)
+        let diff = Int64(bitPattern: w &- r)
+        if diff <= 0 { return 0 }
+        if diff >= Int64(capacity) { return capacity }
+        return Int(diff)
+    }
+
+    var isEmpty: Bool {
+        count == 0
+    }
+
+    @discardableResult
+    func push(_ value: Element) -> Bool {
+        let w = writeIndex.load(ordering: .relaxed)
+        let r = readIndex.load(ordering: .acquiring)
+        if Int64(bitPattern: w &- r) >= Int64(capacity) {
+            return false
+        }
+        storage[Int(w & mask)] = value
+        writeIndex.store(w &+ 1, ordering: .releasing)
+        return true
+    }
+
+    func peek() -> Element? {
+        let r = readIndex.load(ordering: .relaxed)
+        let w = writeIndex.load(ordering: .acquiring)
+        guard Int64(bitPattern: w &- r) > 0 else { return nil }
+        return storage[Int(r & mask)]
+    }
+
+    func pop() -> Element? {
+        let r = readIndex.load(ordering: .relaxed)
+        let w = writeIndex.load(ordering: .acquiring)
+        guard Int64(bitPattern: w &- r) > 0 else { return nil }
+        let value = storage[Int(r & mask)]
+        readIndex.store(r &+ 1, ordering: .releasing)
+        return value
+    }
+
+    /// Resets indices (caller must ensure both producer and consumer are quiescent).
+    func reset() {
+        writeIndex.store(0, ordering: .releasing)
+        readIndex.store(0, ordering: .releasing)
+    }
+}
+
+/// Real-time POD segment boundary marker (contains zero reference-counted Swift objects).
+internal struct RTSegmentMarker: Sendable, Equatable {
+    var ringFrame: UInt64
+    var markerID: UInt64
+    var generation: UInt64
+    var baseSeconds: Double
+    var replayGainLinear: Float
+    var replayGainBypassed: Bool
+    var preventClipping: Bool
+    var isDoP: Bool
+    var isLoopWrap: Bool
+
+    static let empty = RTSegmentMarker(
+        ringFrame: 0,
+        markerID: 0,
+        generation: 0,
+        baseSeconds: 0.0,
+        replayGainLinear: 1.0,
+        replayGainBypassed: true,
+        preventClipping: false,
+        isDoP: false,
+        isLoopWrap: false
+    )
+}
+
+/// Real-time POD render notification pushed wait-free from the CoreAudio thread and drained on `@MainActor`.
+internal struct RTRenderEvent: Sendable, Equatable {
+    enum Kind: UInt8, Sendable, Equatable {
+        case none = 0
+        case segmentAdvanced = 1
+        case streamCompleted = 2
+        case fadeOutActionReached = 3
+        case sleepFadeFinished = 4
+    }
+
+    var kind: Kind
+    var generation: UInt64
+    var markerID: UInt64
+    var fadeActionRaw: Int32
+
+    static let empty = RTRenderEvent(kind: .none, generation: 0, markerID: 0, fadeActionRaw: 0)
+}
+
+// MARK: - Mastering-Quality Streaming Resampler & ITU-R BS.775 Downmix
+
+/// Mastering-quality streaming resampler backed by `AVAudioConverter` (`AVAudioQuality.max`,
+/// `AVSampleRateConverterAlgorithm_Mastering`) with strict bit-transparent bypass
+/// whenever `isIdentity || isDoP` and ITU-R BS.775 normalized multichannel downmix.
+internal final class StreamingStereoResampler: @unchecked Sendable {
+    let inputRate: Double
+    let outputRate: Double
+    let isIdentity: Bool
+
+    private var converter: AVAudioConverter?
+    private var inputPCMBuffer: AVAudioPCMBuffer?
+    private var outputPCMBuffer: AVAudioPCMBuffer?
+    private var converterOutputFormat: AVAudioFormat?
+    private var decoderEOF: Bool = false
+    private var scratchInterleaved: [Float] = []
+
+    // Hermite fallback state used only if AVAudioConverter rejects an exotic sample rate
+    private var srcLeft: [Float] = []
+    private var srcRight: [Float] = []
+    private var srcAvailable: Int = 0
+    private var fracPos: Double = 0.0
+    private let step: Double
+
+    internal var usesMasteringAVAudioConverter: Bool {
+        converter != nil && !isIdentity
+    }
+
+    init(inputRate: Double, outputRate: Double) {
+        self.inputRate = max(1.0, inputRate)
+        self.outputRate = max(1.0, outputRate)
+        self.isIdentity = abs(self.inputRate - self.outputRate) < 1.0
+        self.step = self.inputRate / self.outputRate
+
+        if !self.isIdentity,
+           let inFmt = AVAudioFormat(
+               commonFormat: .pcmFormatFloat32,
+               sampleRate: self.inputRate,
+               channels: 2,
+               interleaved: false
+           ),
+           let outFmt = AVAudioFormat(
+               commonFormat: .pcmFormatFloat32,
+               sampleRate: self.outputRate,
+               channels: 2,
+               interleaved: false
+           ),
+           let conv = AVAudioConverter(from: inFmt, to: outFmt) {
+            conv.sampleRateConverterQuality = AVAudioQuality.max.rawValue
+            conv.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Mastering
+            self.converter = conv
+            self.converterOutputFormat = outFmt
+            self.inputPCMBuffer = AVAudioPCMBuffer(pcmFormat: inFmt, frameCapacity: 4096)
+            self.outputPCMBuffer = AVAudioPCMBuffer(pcmFormat: outFmt, frameCapacity: 4096)
+        }
+    }
+
+    func reset() {
+        converter?.reset()
+        srcLeft.removeAll(keepingCapacity: true)
+        srcRight.removeAll(keepingCapacity: true)
+        srcAvailable = 0
+        fracPos = 0.0
+        decoderEOF = false
+    }
+
+    /// Pulls up to `maxOutputFrames` stereo frames from `decoder`, resampling cleanly with mastering quality if needed.
+    func readStereoFrames(
+        from decoder: any PCMStreamDecoder,
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        maxOutputFrames: Int
+    ) throws -> Int {
+        guard maxOutputFrames > 0 else { return 0 }
+
+        let channels = max(1, decoder.format.channels)
+        let isDoP = decoder.format.isDoP
+        if isIdentity || isDoP {
+            let needed = maxOutputFrames * channels
+            if scratchInterleaved.count < needed {
+                scratchInterleaved = [Float](repeating: 0, count: needed)
+            }
+            let framesRead = try scratchInterleaved.withUnsafeMutableBufferPointer { buf -> Int in
+                try decoder.readFrames(into: buf.baseAddress!, maxFrames: maxOutputFrames)
+            }
+            guard framesRead > 0 else { return 0 }
+            Self.deinterleaveToStereo(
+                interleaved: scratchInterleaved,
+                channels: channels,
+                frames: framesRead,
+                isDoP: isDoP,
+                left: left,
+                right: right
+            )
+            return framesRead
+        }
+
+        if let conv = converter, let inBuf = inputPCMBuffer, let outFmt = converterOutputFormat {
+            // AVAudioConverter fills up to outputPCMBuffer.frameCapacity (ignoring smaller frameLength),
+            // so frameCapacity must match maxOutputFrames exactly to avoid over-producing past the caller's buffer.
+            if outputPCMBuffer == nil || Int(outputPCMBuffer!.frameCapacity) != maxOutputFrames {
+                outputPCMBuffer = AVAudioPCMBuffer(pcmFormat: outFmt, frameCapacity: AVAudioFrameCount(maxOutputFrames))
+            }
+            guard let outBuf = outputPCMBuffer else {
+                return try readStereoFramesCubicFallback(from: decoder, left: left, right: right, maxOutputFrames: maxOutputFrames)
+            }
+
+            outBuf.frameLength = AVAudioFrameCount(maxOutputFrames)
+            var convertError: NSError?
+            var pullError: Error?
+
+            let status = conv.convert(to: outBuf, error: &convertError) { [weak self] inNumPackets, outStatus in
+                guard let self else {
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+                if self.decoderEOF {
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+                let requestFrames = max(1, min(Int(inNumPackets), Int(inBuf.frameCapacity)))
+                let neededFloats = requestFrames * channels
+                if self.scratchInterleaved.count < neededFloats {
+                    self.scratchInterleaved = [Float](repeating: 0, count: neededFloats)
+                }
+                do {
+                    let read = try self.scratchInterleaved.withUnsafeMutableBufferPointer { buf -> Int in
+                        try decoder.readFrames(into: buf.baseAddress!, maxFrames: requestFrames)
+                    }
+                    if read == 0 {
+                        self.decoderEOF = true
+                        outStatus.pointee = .endOfStream
+                        return nil
+                    }
+                    guard let channelData = inBuf.floatChannelData else {
+                        outStatus.pointee = .endOfStream
+                        return nil
+                    }
+                    Self.deinterleaveToStereo(
+                        interleaved: self.scratchInterleaved,
+                        channels: channels,
+                        frames: read,
+                        isDoP: false,
+                        left: channelData[0],
+                        right: channelData[1]
+                    )
+                    inBuf.frameLength = AVAudioFrameCount(read)
+                    outStatus.pointee = .haveData
+                    return inBuf
+                } catch {
+                    pullError = error
+                    self.decoderEOF = true
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+            }
+
+            if let pullError {
+                throw pullError
+            }
+            if status == .error, let err = convertError {
+                throw SonoKeepError.audioEngineError("Sample rate conversion failed: \(err.localizedDescription)")
+            }
+
+            let produced = min(Int(outBuf.frameLength), maxOutputFrames)
+            if produced > 0, let outCh = outBuf.floatChannelData {
+                left.update(from: outCh[0], count: produced)
+                right.update(from: outCh[1], count: produced)
+            }
+            return produced
+        }
+
+        return try readStereoFramesCubicFallback(from: decoder, left: left, right: right, maxOutputFrames: maxOutputFrames)
+    }
+
+    private func readStereoFramesCubicFallback(
+        from decoder: any PCMStreamDecoder,
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        maxOutputFrames: Int
+    ) throws -> Int {
+        var produced = 0
+        while produced < maxOutputFrames {
+            let neededIndex = Int(floor(fracPos)) + 3
+            if neededIndex >= srcAvailable && !decoderEOF {
+                try pullSourceChunk(from: decoder, minSamples: max(1024, Int(ceil(Double(maxOutputFrames - produced) * step)) + 8))
+            }
+
+            let baseIdx = Int(floor(fracPos))
+            if baseIdx >= srcAvailable {
+                break
+            }
+            if baseIdx + 2 >= srcAvailable && !decoderEOF {
+                break
+            }
+
+            let t = Float(fracPos - Double(baseIdx))
+            let i0 = max(0, baseIdx - 1)
+            let i1 = min(srcAvailable - 1, baseIdx)
+            let i2 = min(srcAvailable - 1, baseIdx + 1)
+            let i3 = min(srcAvailable - 1, baseIdx + 2)
+
+            left[produced] = Self.hermite(srcLeft[i0], srcLeft[i1], srcLeft[i2], srcLeft[i3], t)
+            right[produced] = Self.hermite(srcRight[i0], srcRight[i1], srcRight[i2], srcRight[i3], t)
+
+            produced += 1
+            fracPos += step
+
+            let consume = Int(floor(fracPos)) - 2
+            if consume > 1024 {
+                srcLeft.removeFirst(consume)
+                srcRight.removeFirst(consume)
+                srcAvailable -= consume
+                fracPos -= Double(consume)
+            }
+        }
+        return produced
+    }
+
+    private func pullSourceChunk(from decoder: any PCMStreamDecoder, minSamples: Int) throws {
+        let channels = max(1, decoder.format.channels)
+        let neededFloats = minSamples * channels
+        if scratchInterleaved.count < neededFloats {
+            scratchInterleaved = [Float](repeating: 0, count: neededFloats)
+        }
+        let read = try scratchInterleaved.withUnsafeMutableBufferPointer { buf -> Int in
+            try decoder.readFrames(into: buf.baseAddress!, maxFrames: minSamples)
+        }
+        if read == 0 {
+            decoderEOF = true
+            return
+        }
+
+        var tmpL = [Float](repeating: 0, count: read)
+        var tmpR = [Float](repeating: 0, count: read)
+        tmpL.withUnsafeMutableBufferPointer { lPtr in
+            tmpR.withUnsafeMutableBufferPointer { rPtr in
+                Self.deinterleaveToStereo(
+                    interleaved: scratchInterleaved,
+                    channels: channels,
+                    frames: read,
+                    isDoP: false,
+                    left: lPtr.baseAddress!,
+                    right: rPtr.baseAddress!
+                )
+            }
+        }
+        srcLeft.append(contentsOf: tmpL)
+        srcRight.append(contentsOf: tmpR)
+        srcAvailable += read
+    }
+
+    @inline(__always)
+    private static func hermite(_ y0: Float, _ y1: Float, _ y2: Float, _ y3: Float, _ t: Float) -> Float {
+        let c0 = y1
+        let c1 = 0.5 * (y2 - y0)
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2)
+        return ((c3 * t + c2) * t + c1) * t + c0
+    }
+
+    /// Deinterleaves and downmixes PCM frames to stereo.
+    /// Stereo (`channels == 2`) and DoP streams are copied bit-identically with zero arithmetic.
+    /// Multichannel PCM (`>= 3` channels) uses ITU-R BS.775 normalized downmix so center and surround
+    /// channels are preserved at -3 dB relative weight and full-scale inputs never clip.
+    @inline(__always)
+    internal static func deinterleaveToStereo(
+        interleaved: [Float],
+        channels: Int,
+        frames: Int,
+        isDoP: Bool = false,
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>
+    ) {
+        if channels == 1 {
+            for i in 0..<frames {
+                let s = interleaved[i]
+                left[i] = s
+                right[i] = s
+            }
+            return
+        }
+
+        if channels == 2 || isDoP {
+            for i in 0..<frames {
+                let base = i * channels
+                left[i] = interleaved[base]
+                right[i] = interleaved[base + 1]
+            }
+            return
+        }
+
+        // ITU-R BS.775-1 normalized stereo downmix (LFE omitted per recommendation, full-scale safe <= 1.0)
+        let invSqrt2: Float = 0.7071067811865475
+
+        switch channels {
+        case 3:
+            // L, R, C
+            let norm: Float = 1.0 / (1.0 + invSqrt2)
+            for i in 0..<frames {
+                let base = i * 3
+                let c = interleaved[base + 2] * invSqrt2
+                left[i] = (interleaved[base] + c) * norm
+                right[i] = (interleaved[base + 1] + c) * norm
+            }
+        case 4:
+            // Quad: L, R, Ls, Rs
+            let norm: Float = 1.0 / (1.0 + invSqrt2)
+            for i in 0..<frames {
+                let base = i * 4
+                left[i] = (interleaved[base] + interleaved[base + 2] * invSqrt2) * norm
+                right[i] = (interleaved[base + 1] + interleaved[base + 3] * invSqrt2) * norm
+            }
+        case 5:
+            // 5.0: L, R, C, Ls, Rs
+            let norm: Float = 1.0 / (1.0 + 2.0 * invSqrt2)
+            for i in 0..<frames {
+                let base = i * 5
+                let c = interleaved[base + 2] * invSqrt2
+                left[i] = (interleaved[base] + c + interleaved[base + 3] * invSqrt2) * norm
+                right[i] = (interleaved[base + 1] + c + interleaved[base + 4] * invSqrt2) * norm
+            }
+        case 6:
+            // 5.1 SMPTE/ITU: L, R, C, LFE, Ls, Rs
+            let norm: Float = 1.0 / (1.0 + 2.0 * invSqrt2)
+            for i in 0..<frames {
+                let base = i * 6
+                let c = interleaved[base + 2] * invSqrt2
+                left[i] = (interleaved[base] + c + interleaved[base + 4] * invSqrt2) * norm
+                right[i] = (interleaved[base + 1] + c + interleaved[base + 5] * invSqrt2) * norm
+            }
+        case 7:
+            // 6.1: L, R, C, LFE, Ls, Rs, Cs
+            let norm: Float = 1.0 / (1.0 + 2.0 * invSqrt2 + 0.5)
+            for i in 0..<frames {
+                let base = i * 7
+                let c = interleaved[base + 2] * invSqrt2
+                let cs = interleaved[base + 6] * 0.5
+                left[i] = (interleaved[base] + c + interleaved[base + 4] * invSqrt2 + cs) * norm
+                right[i] = (interleaved[base + 1] + c + interleaved[base + 5] * invSqrt2 + cs) * norm
+            }
+        default:
+            // 7.1 (8ch) and higher: L, R, C, LFE, Ls, Rs, Lrs, Rrs (+ any extra pairs)
+            let extraPairs = max(0, (channels - 8) / 2)
+            let hasOddExtra = (channels - 8) % 2 == 1
+            let weightSum: Float = 1.0 + 3.0 * invSqrt2 + Float(extraPairs) * invSqrt2 + (hasOddExtra ? 0.5 : 0.0)
+            let norm: Float = 1.0 / weightSum
+            for i in 0..<frames {
+                let base = i * channels
+                let c = interleaved[base + 2] * invSqrt2
+                var l = interleaved[base] + c + interleaved[base + 4] * invSqrt2 + interleaved[base + 6] * invSqrt2
+                var r = interleaved[base + 1] + c + interleaved[base + 5] * invSqrt2 + interleaved[base + 7] * invSqrt2
+                var chIdx = 8
+                while chIdx + 1 < channels {
+                    l += interleaved[base + chIdx] * invSqrt2
+                    r += interleaved[base + chIdx + 1] * invSqrt2
+                    chIdx += 2
+                }
+                if chIdx < channels {
+                    let monoExtra = interleaved[base + chIdx] * 0.5
+                    l += monoExtra
+                    r += monoExtra
+                }
+                left[i] = l * norm
+                right[i] = r * norm
+            }
+        }
+    }
+}
+
+// MARK: - Gapless & Crossfade Stream Feeder
+
+/// Describes a track transition or sample-accurate A-B loop wrap occurring at an exact frame offset within a rendered audio block.
+public struct GaplessTransitionEvent: Sendable {
+    public let frameOffsetInBlock: Int
+    public let finishedTrack: Track
+    public let nextTrack: Track
+    public let nextFormat: DecodedAudioFormat
+    public let wasCrossfaded: Bool
+    public let isLoopWrap: Bool
+    public let loopTargetSeconds: Double
+
+    public init(
+        frameOffsetInBlock: Int,
+        finishedTrack: Track,
+        nextTrack: Track,
+        nextFormat: DecodedAudioFormat,
+        wasCrossfaded: Bool,
+        isLoopWrap: Bool = false,
+        loopTargetSeconds: Double = 0.0
+    ) {
+        self.frameOffsetInBlock = frameOffsetInBlock
+        self.finishedTrack = finishedTrack
+        self.nextTrack = nextTrack
+        self.nextFormat = nextFormat
+        self.wasCrossfaded = wasCrossfaded
+        self.isLoopWrap = isLoopWrap
+        self.loopTargetSeconds = loopTargetSeconds
+    }
+}
+
+/// Manages seamless 0-sample-gap transitions, sample-accurate A-B looping, AND equal-power dual-decoder crossfading
+/// across sequential `PCMStreamDecoder` tracks (including CUE sheet sub-tracks).
+public final class GaplessStreamFeeder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var primaryTrack: Track
+    private var primaryDecoder: any PCMStreamDecoder
+    private var primaryResampler: StreamingStereoResampler
+
+    private var nextTrack: Track?
+    private var nextDecoder: (any PCMStreamDecoder)?
+    private var nextResampler: StreamingStereoResampler?
+
+    private var outputSampleRate: Double
+    private var isCurrentlyCrossfading: Bool = false
+    private var crossfadeFramesTotal: Int64 = 0
+    private var crossfadeFramesElapsed: Int64 = 0
+
+    // Sample-accurate A-B loop bounds in primary decoder frames
+    private var loopStartFrame: Int64?
+    private var loopEndFrame: Int64?
+    private var loopStartSeconds: Double = 0.0
+
+    // Wait-free atomic mirrors so @MainActor timers/setters never contend on the I/O lock
+    private let atomicIsCrossfading = Atomic<Bool>(false)
+    private let atomicAllowTransition = Atomic<Bool>(true)
+    private let atomicCrossfadeSecondsBits: Atomic<UInt64>
+
+    // Scratch buffers for crossfade overlap blending
+    private var fadeNextL: [Float] = []
+    private var fadeNextR: [Float] = []
+
+    public init(
+        track: Track,
+        decoder: any PCMStreamDecoder,
+        outputSampleRate: Double,
+        crossfadeSeconds: Double = 0.0
+    ) {
+        self.primaryTrack = track
+        self.primaryDecoder = decoder
+        self.outputSampleRate = max(8000.0, outputSampleRate)
+        let clampedXfade = max(0.0, min(12.0, crossfadeSeconds))
+        self.atomicCrossfadeSecondsBits = Atomic<UInt64>(clampedXfade.bitPattern)
+        self.primaryResampler = StreamingStereoResampler(
+            inputRate: decoder.format.sampleRate,
+            outputRate: self.outputSampleRate
+        )
+    }
+
+    deinit {
+        closeAll()
+    }
+
+    public var currentTrack: Track {
+        lock.lock()
+        defer { lock.unlock() }
+        return primaryTrack
+    }
+
+    public var currentFormat: DecodedAudioFormat {
+        lock.lock()
+        defer { lock.unlock() }
+        return primaryDecoder.format
+    }
+
+    public var isCrossfading: Bool {
+        atomicIsCrossfading.load(ordering: .acquiring)
+    }
+
+    public var currentTrackPositionSeconds: Double {
+        lock.lock()
+        defer { lock.unlock() }
+        let sr = max(1.0, primaryDecoder.format.sampleRate)
+        return Double(primaryDecoder.currentFrame) / sr
+    }
+
+    public func setCrossfadeSeconds(_ seconds: Double) {
+        let clamped = max(0.0, min(12.0, seconds))
+        atomicCrossfadeSecondsBits.store(clamped.bitPattern, ordering: .releasing)
+    }
+
+    public func setAllowTransition(_ allow: Bool) {
+        atomicAllowTransition.store(allow, ordering: .releasing)
+    }
+
+    /// Configures a sample-accurate A-B loop window enforced directly inside `readStereoFrames`.
+    public func setLoopRange(startSeconds: Double?, endSeconds: Double?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let aSec = startSeconds, let bSec = endSeconds, bSec - aSec >= 0.1 else {
+            loopStartFrame = nil
+            loopEndFrame = nil
+            loopStartSeconds = 0.0
+            return
+        }
+        let sr = max(1.0, primaryDecoder.format.sampleRate)
+        let rawStart = max(0, Int64((max(0.0, aSec) * sr).rounded()))
+        var rawEnd = max(rawStart + 1, Int64((max(0.0, bSec) * sr).rounded()))
+        if primaryDecoder.format.totalFrames > 0 {
+            rawEnd = min(rawEnd, primaryDecoder.format.totalFrames)
+        }
+        if rawEnd > rawStart {
+            loopStartFrame = rawStart
+            loopEndFrame = rawEnd
+            loopStartSeconds = Double(rawStart) / sr
+        } else {
+            loopStartFrame = nil
+            loopEndFrame = nil
+            loopStartSeconds = 0.0
+        }
+    }
+
+    public var hasQueuedNext: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return nextDecoder != nil
+    }
+
+    /// Preloads the next track decoder for 0-sample gapless or crossfaded transition.
+    /// Refuses gapless handoff when sample rate or DoP status differs from the active stream so the
+    /// primary track reaches EOF cleanly and `play()` switches hardware sample rate / DoP mode safely.
+    public func setNext(track: Track?, decoder: (any PCMStreamDecoder)?) {
+        lock.lock()
+        let oldNext = nextDecoder
+
+        if let dec = decoder {
+            let rateDiffers = abs(primaryDecoder.format.sampleRate - dec.format.sampleRate) >= 1.0
+            let dopDiffers = primaryDecoder.format.isDoP != dec.format.isDoP
+            if rateDiffers || dopDiffers {
+                nextTrack = nil
+                nextDecoder = nil
+                nextResampler = nil
+                isCurrentlyCrossfading = false
+                atomicIsCrossfading.store(false, ordering: .releasing)
+                crossfadeFramesElapsed = 0
+                crossfadeFramesTotal = 0
+                lock.unlock()
+                oldNext?.close()
+                dec.close()
+                return
+            }
+            nextTrack = track
+            nextDecoder = dec
+            nextResampler = StreamingStereoResampler(
+                inputRate: dec.format.sampleRate,
+                outputRate: outputSampleRate
+            )
+        } else {
+            nextTrack = nil
+            nextDecoder = nil
+            nextResampler = nil
+        }
+
+        isCurrentlyCrossfading = false
+        atomicIsCrossfading.store(false, ordering: .releasing)
+        crossfadeFramesElapsed = 0
+        crossfadeFramesTotal = 0
+        lock.unlock()
+
+        oldNext?.close()
+    }
+
+    public func seekPrimary(toSeconds seconds: Double) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try primaryDecoder.seek(toSeconds: seconds)
+        primaryResampler.reset()
+        // Reset preloaded next decoder/resampler back to frame 0 so partial crossfades never resume mid-track later
+        if let nDec = nextDecoder {
+            try? nDec.seek(toFrame: 0)
+        }
+        nextResampler?.reset()
+        isCurrentlyCrossfading = false
+        atomicIsCrossfading.store(false, ordering: .releasing)
+        crossfadeFramesElapsed = 0
+        crossfadeFramesTotal = 0
+    }
+
+    public func closeAll() {
+        lock.lock()
+        let p = primaryDecoder
+        let n = nextDecoder
+        nextDecoder = nil
+        nextTrack = nil
+        nextResampler = nil
+        isCurrentlyCrossfading = false
+        atomicIsCrossfading.store(false, ordering: .releasing)
+        lock.unlock()
+        p.close()
+        n?.close()
+    }
+
+    /// Determines whether crossfade should be applied between `current` and `next`.
+    /// Automatically disabled for consecutive tracks from the same album (preserving album gapless flow)
+    /// and disabled whenever DoP is active.
+    public static func shouldCrossfade(
+        from current: Track,
+        to next: Track,
+        crossfadeSeconds: Double,
+        isDoP: Bool
+    ) -> Bool {
+        guard crossfadeSeconds > 0.05, !isDoP else { return false }
+        // Same CUE sheet or underlying audio file -> strictly gapless
+        if current.filePath == next.filePath { return false }
+        if let c1 = current.cueSheetPath, let c2 = next.cueSheetPath, !c1.isEmpty, c1 == c2 {
+            return false
+        }
+        // Same album & album artist -> strictly gapless
+        let albumA = current.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let albumB = next.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !albumA.isEmpty && albumA == albumB {
+            let artistA = current.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let artistB = next.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if artistA == artistB || artistA.isEmpty || artistB.isEmpty {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Reads up to `maxFrames` stereo frames into `left` and `right`, enforcing active A-B loops
+    /// sample-accurately and seamlessly transitioning to `nextDecoder` with ZERO samples dropped
+    /// on gapless boundaries or equal-power overlap on crossfade boundaries.
+    /// Returns `(framesProduced, transitions, reachedFinalEOF)`.
+    public func readStereoFrames(
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        maxFrames: Int
+    ) throws -> (frames: Int, transitions: [GaplessTransitionEvent], reachedEOF: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        var totalProduced = 0
+        var transitions: [GaplessTransitionEvent] = []
+        var hitFinalEOF = false
+        var consecutiveZeroLoopReads = 0
+
+        while totalProduced < maxFrames {
+            let remainingInRequest = maxFrames - totalProduced
+            let dstL = left.advanced(by: totalProduced)
+            let dstR = right.advanced(by: totalProduced)
+
+            // Sample-accurate A-B loop enforcement (takes precedence over track transition / EOF)
+            if let lStart = loopStartFrame, let lEnd = loopEndFrame, lEnd > lStart {
+                if primaryDecoder.currentFrame >= lEnd {
+                    try primaryDecoder.seek(toFrame: lStart)
+                    primaryResampler.reset()
+                    transitions.append(
+                        GaplessTransitionEvent(
+                            frameOffsetInBlock: totalProduced,
+                            finishedTrack: primaryTrack,
+                            nextTrack: primaryTrack,
+                            nextFormat: primaryDecoder.format,
+                            wasCrossfaded: false,
+                            isLoopWrap: true,
+                            loopTargetSeconds: loopStartSeconds
+                        )
+                    )
+                }
+
+                let inputRemaining = max(1, lEnd - primaryDecoder.currentFrame)
+                let maxFramesBeforeB: Int
+                if primaryResampler.isIdentity || primaryDecoder.format.isDoP {
+                    maxFramesBeforeB = Int(min(Int64(remainingInRequest), inputRemaining))
+                } else {
+                    let ratio = outputSampleRate / max(1.0, primaryDecoder.format.sampleRate)
+                    let estOut = max(1, Int(floor(Double(inputRemaining) * ratio)))
+                    maxFramesBeforeB = min(remainingInRequest, estOut)
+                }
+
+                let framesRead = try primaryResampler.readStereoFrames(
+                    from: primaryDecoder,
+                    left: dstL,
+                    right: dstR,
+                    maxOutputFrames: maxFramesBeforeB
+                )
+                totalProduced += framesRead
+
+                if framesRead == 0 {
+                    consecutiveZeroLoopReads += 1
+                    if consecutiveZeroLoopReads >= 2 {
+                        hitFinalEOF = true
+                        break
+                    }
+                } else {
+                    consecutiveZeroLoopReads = 0
+                }
+
+                if primaryDecoder.currentFrame >= lEnd || framesRead < maxFramesBeforeB {
+                    try primaryDecoder.seek(toFrame: lStart)
+                    primaryResampler.reset()
+                    transitions.append(
+                        GaplessTransitionEvent(
+                            frameOffsetInBlock: totalProduced,
+                            finishedTrack: primaryTrack,
+                            nextTrack: primaryTrack,
+                            nextFormat: primaryDecoder.format,
+                            wasCrossfaded: false,
+                            isLoopWrap: true,
+                            loopTargetSeconds: loopStartSeconds
+                        )
+                    )
+                }
+                continue
+            }
+
+            let allowTransitionNow = atomicAllowTransition.load(ordering: .acquiring)
+            let xfadeSec = Double(bitPattern: atomicCrossfadeSecondsBits.load(ordering: .acquiring))
+
+            // Check whether we should enter smart crossfade window
+            if allowTransitionNow,
+               !isCurrentlyCrossfading,
+               let queuedTrack = nextTrack,
+               nextDecoder != nil,
+               Self.shouldCrossfade(
+                   from: primaryTrack,
+                   to: queuedTrack,
+                   crossfadeSeconds: xfadeSec,
+                   isDoP: primaryDecoder.format.isDoP || (nextDecoder?.format.isDoP ?? false)
+               ),
+               primaryDecoder.format.totalFrames > 0 {
+                let remainingPrimarySec = Double(max(0, primaryDecoder.format.totalFrames - primaryDecoder.currentFrame))
+                    / max(1.0, primaryDecoder.format.sampleRate)
+                if remainingPrimarySec <= xfadeSec && remainingPrimarySec > 0.01 {
+                    isCurrentlyCrossfading = true
+                    atomicIsCrossfading.store(true, ordering: .releasing)
+                    crossfadeFramesTotal = max(1, Int64((min(xfadeSec, remainingPrimarySec) * outputSampleRate).rounded()))
+                    crossfadeFramesElapsed = 0
+                }
+            }
+
+            if isCurrentlyCrossfading, let nDec = nextDecoder, let nRes = nextResampler, let nTrack = nextTrack {
+                let readP = try primaryResampler.readStereoFrames(
+                    from: primaryDecoder,
+                    left: dstL,
+                    right: dstR,
+                    maxOutputFrames: remainingInRequest
+                )
+
+                if fadeNextL.count < remainingInRequest {
+                    fadeNextL = [Float](repeating: 0, count: remainingInRequest)
+                    fadeNextR = [Float](repeating: 0, count: remainingInRequest)
+                }
+
+                let targetBlendFrames = readP > 0 ? readP : remainingInRequest
+                let readN = try fadeNextL.withUnsafeMutableBufferPointer { lBuf in
+                    try fadeNextR.withUnsafeMutableBufferPointer { rBuf in
+                        try nRes.readStereoFrames(
+                            from: nDec,
+                            left: lBuf.baseAddress!,
+                            right: rBuf.baseAddress!,
+                            maxOutputFrames: targetBlendFrames
+                        )
+                    }
+                }
+
+                let blendCount = max(readP, readN)
+                if blendCount == 0 {
+                    // Promote next and exit
+                    let finished = primaryTrack
+                    promoteNextLocked()
+                    transitions.append(
+                        GaplessTransitionEvent(
+                            frameOffsetInBlock: totalProduced,
+                            finishedTrack: finished,
+                            nextTrack: nTrack,
+                            nextFormat: primaryDecoder.format,
+                            wasCrossfaded: true
+                        )
+                    )
+                    continue
+                }
+
+                let invTotal = 1.0 / Double(max(1, crossfadeFramesTotal))
+                for i in 0..<blendCount {
+                    let progress = min(1.0, Double(crossfadeFramesElapsed + Int64(i)) * invTotal)
+                    let angle = progress * (Double.pi * 0.5)
+                    let gainOut = Float(cos(angle))
+                    let gainIn = Float(sin(angle))
+
+                    let pL: Float = i < readP ? dstL[i] : 0.0
+                    let pR: Float = i < readP ? dstR[i] : 0.0
+                    let nL: Float = i < readN ? fadeNextL[i] : 0.0
+                    let nR: Float = i < readN ? fadeNextR[i] : 0.0
+
+                    dstL[i] = pL * gainOut + nL * gainIn
+                    dstR[i] = pR * gainOut + nR * gainIn
+                }
+
+                crossfadeFramesElapsed += Int64(blendCount)
+                totalProduced += blendCount
+
+                if readP < targetBlendFrames || crossfadeFramesElapsed >= crossfadeFramesTotal {
+                    let finished = primaryTrack
+                    promoteNextLocked()
+                    transitions.append(
+                        GaplessTransitionEvent(
+                            frameOffsetInBlock: totalProduced,
+                            finishedTrack: finished,
+                            nextTrack: nTrack,
+                            nextFormat: primaryDecoder.format,
+                            wasCrossfaded: true
+                        )
+                    )
+                }
+                continue
+            }
+
+            // Standard gapless read from primary decoder
+            let framesRead = try primaryResampler.readStereoFrames(
+                from: primaryDecoder,
+                left: dstL,
+                right: dstR,
+                maxOutputFrames: remainingInRequest
+            )
+
+            totalProduced += framesRead
+
+            if framesRead < remainingInRequest {
+                // Primary hit EOF! Seamlessly transition to preloaded nextDecoder with 0 samples dropped.
+                if allowTransitionNow, let queuedTrack = nextTrack, nextDecoder != nil {
+                    let finished = primaryTrack
+                    promoteNextLocked()
+                    transitions.append(
+                        GaplessTransitionEvent(
+                            frameOffsetInBlock: totalProduced,
+                            finishedTrack: finished,
+                            nextTrack: queuedTrack,
+                            nextFormat: primaryDecoder.format,
+                            wasCrossfaded: false
+                        )
+                    )
+                    // Loop immediately to fill the rest of the requested block from the new primary!
+                    continue
+                } else {
+                    hitFinalEOF = true
+                    break
+                }
+            }
+        }
+
+        return (totalProduced, transitions, hitFinalEOF)
+    }
+
+    private func promoteNextLocked() {
+        guard let nTrack = nextTrack, let nDec = nextDecoder, let nRes = nextResampler else { return }
+        let oldPrimary = primaryDecoder
+        // Carry DoP v1.1 marker alternation (0x05 / 0xFA) cleanly across gapless DSD handoffs
+        if oldPrimary.format.isDoP, nDec.format.isDoP,
+           let prevDSD = oldPrimary as? DSDStreamDecoder,
+           let nextDSD = nDec as? DSDStreamDecoder {
+            nextDSD.setDoPMarkerParity(prevDSD.nextDoPMarkerParity)
+        }
+        primaryTrack = nTrack
+        primaryDecoder = nDec
+        primaryResampler = nRes
+        nextTrack = nil
+        nextDecoder = nil
+        nextResampler = nil
+        loopStartFrame = nil
+        loopEndFrame = nil
+        loopStartSeconds = 0.0
+        isCurrentlyCrossfading = false
+        atomicIsCrossfading.store(false, ordering: .releasing)
+        crossfadeFramesTotal = 0
+        crossfadeFramesElapsed = 0
+        oldPrimary.close()
+    }
+}
+
+// MARK: - Real-Time Render State & Fade Controller
+
+/// Lock-free / wait-free audio-thread render core executed inside `AVAudioSourceNode` and `AudioHALOutputStream`.
+internal final class AudioRenderState: @unchecked Sendable {
+    enum FadeAction: Int {
+        case none = 0
+        case pauseWhenSilent = 1
+        case stopWhenSilent = 2
+    }
+
+    struct SegmentMarker {
+        var ringFrame: UInt64
+        var track: Track
+        var format: DecodedAudioFormat
+        var replayGain: ReplayGainComputation
+        var preventClipping: Bool
+        var isDoP: Bool
+        var wasCrossfaded: Bool
+        var finishedTrack: Track?
+        var generation: UInt64 = 0
+    }
+
+    private(set) var ringBuffer: StereoPCMRingBuffer
+    let equalizer: EqualizerDSP
+    let crossfeed: CrossfeedDSP
+    let replayGainProcessor: ReplayGainProcessor
+
+    // Wait-free SPSC rings bridging reader/RT and RT/@MainActor with zero heap/ARC on RT thread
+    private let markerRing = LockFreePODRing<RTSegmentMarker>(capacityPowerOfTwo: 64, defaultValue: .empty)
+    private let eventRing = LockFreePODRing<RTRenderEvent>(capacityPowerOfTwo: 64, defaultValue: .empty)
+
+    // Off-RT metadata table keyed by markerID / generation (never touched by the real-time audio thread)
+    private let metadataLock = NSLock()
+    private var nextMarkerID: UInt64 = 1
+    private var segmentMetadataByID: [UInt64: SegmentMarker] = [:]
+    private var initialTrackByGeneration: [UInt64: Track] = [:]
+
+    private var controlLock = os_unfair_lock_s()
+    private var targetVolume: Float = 1.0
+    private var currentVolume: Float = 1.0
+    private var isMuted: Bool = false
+    private var bitPerfectAllowed: Bool = false
+    private var sampleRate: Double = 44_100.0
+    private var streamGeneration: UInt64 = 0
+
+    // Lock-free atomic mirrors for busy-trylock render fallback (never blast full-scale audio on lock contention)
+    private let atomicVolumeBits = Atomic<UInt32>(Float(1.0).bitPattern)
+    private let atomicMuted = Atomic<Bool>(false)
+    private let atomicFadeGainBits = Atomic<UInt32>(Float(1.0).bitPattern)
+    private let atomicSleepGainBits = Atomic<UInt32>(Float(1.0).bitPattern)
+    private let atomicIsDoP = Atomic<Bool>(false)
+    private let atomicBitPerfect = Atomic<Bool>(false)
+
+    // Click-free fade envelope (0.0...1.0)
+    private var currentFadeGain: Float = 0.0
+    private var targetFadeGain: Float = 1.0
+    private var fadeStepPerSample: Float = 0.0
+    private var pendingFadeAction: FadeAction = .none
+
+    // Sleep timer fade multiplier (0.0...1.0) + DoP silence pad counter
+    private var sleepFadeGain: Float = 1.0
+    private var sleepTargetGain: Float = 1.0
+    private var sleepFadeStepPerSample: Float = 0.0
+    private var sleepExpiryPending: Bool = false
+    private var dopSleepSilenceFramesRemaining: Int = 0
+
+    // Stream position & boundary tracking (all POD; consumed frames derived monotonically from ringBuffer.currentReadFrame)
+    private var activeSegmentStartRingFrame: UInt64 = 0
+    private var activeSegmentBaseSeconds: Double = 0.0
+    private var activeMarkerID: UInt64 = 0
+    private var eofRingFrame: UInt64?
+    private var eofSignaled: Bool = false
+    private var activeIsDoP: Bool = false
+    // Audio-thread-owned DoP v1.1 marker parity (false -> 0x05, true -> 0xFA)
+    private var dopOutputMarkerParity: Bool = false
+
+    // Callbacks invoked on @MainActor via `drainEvents()` (tagged with stream generation)
+    var onSegmentAdvanced: ((SegmentMarker) -> Void)?
+    var onStreamCompleted: ((Track?, UInt64) -> Void)?
+    var onFadeOutActionReached: ((FadeAction, UInt64) -> Void)?
+    var onSleepFadeFinished: ((UInt64) -> Void)?
+
+    // Scratch buffers pre-allocated once (zero RT heap allocations)
+    private var tempLeft: [Float] = Array(repeating: 0, count: 4096)
+    private var tempRight: [Float] = Array(repeating: 0, count: 4096)
+
+    init(
+        ringBuffer: StereoPCMRingBuffer,
+        equalizer: EqualizerDSP,
+        crossfeed: CrossfeedDSP,
+        replayGainProcessor: ReplayGainProcessor
+    ) {
+        self.ringBuffer = ringBuffer
+        self.equalizer = equalizer
+        self.crossfeed = crossfeed
+        self.replayGainProcessor = replayGainProcessor
+    }
+
+    /// Replaces the backing ring buffer (caller must ensure both producer and consumer are stopped/quiescent).
+    func replaceRingBuffer(_ newBuffer: StereoPCMRingBuffer) {
+        os_unfair_lock_lock(&controlLock)
+        self.ringBuffer = newBuffer
+        os_unfair_lock_unlock(&controlLock)
+    }
+
+    /// Internal test hook to simulate lock contention deterministically.
+    internal func lockControlForTesting() {
+        os_unfair_lock_lock(&controlLock)
+    }
+
+    /// Internal test hook matching `lockControlForTesting()`.
+    internal func unlockControlForTesting() {
+        os_unfair_lock_unlock(&controlLock)
+    }
+
+    /// Current sleep fade multiplier for diagnostics and testing.
+    internal var currentSleepFadeGain: Float {
+        Float(bitPattern: atomicSleepGainBits.load(ordering: .acquiring))
+    }
+
+    func resetForNewStream(
+        track: Track,
+        startSeconds: Double,
+        sampleRate: Double,
+        isDoP: Bool,
+        fadeInMs: Double,
+        startRingFrame: UInt64 = 0,
+        generation: UInt64 = 0,
+        preserveSleepFade: Bool = false,
+        remainingSleepFadeSeconds: Double? = nil
+    ) {
+        metadataLock.lock()
+        initialTrackByGeneration[generation] = track
+        if initialTrackByGeneration.count > 16 {
+            let cutoff = generation > 8 ? generation - 8 : 0
+            initialTrackByGeneration = initialTrackByGeneration.filter { $0.key >= cutoff }
+            segmentMetadataByID = segmentMetadataByID.filter { $0.value.generation >= cutoff }
+        }
+        metadataLock.unlock()
+
+        let clampedRate = max(8000.0, sampleRate)
+        os_unfair_lock_lock(&controlLock)
+        self.sampleRate = clampedRate
+        self.streamGeneration = generation
+        self.activeSegmentStartRingFrame = startRingFrame
+        self.activeSegmentBaseSeconds = startSeconds
+        self.activeMarkerID = 0
+        self.eofRingFrame = nil
+        self.eofSignaled = false
+        self.activeIsDoP = isDoP
+        if startRingFrame == 0 {
+            self.dopOutputMarkerParity = false
+        }
+        self.pendingFadeAction = .none
+        self.currentVolume = self.targetVolume
+
+        if preserveSleepFade && (self.sleepExpiryPending || self.sleepFadeGain < 0.9999) {
+            if isDoP {
+                if self.sleepExpiryPending {
+                    self.dopSleepSilenceFramesRemaining = max(1, Int((0.030 * clampedRate).rounded()))
+                }
+            } else if self.sleepExpiryPending {
+                let remSec = max(0.05, remainingSleepFadeSeconds ?? 0.5)
+                let frames = max(1.0, remSec * clampedRate)
+                self.sleepTargetGain = 0.0
+                self.sleepFadeStepPerSample = Float(Double(self.sleepFadeGain) / frames)
+            }
+        } else {
+            self.sleepFadeGain = 1.0
+            self.sleepTargetGain = 1.0
+            self.sleepFadeStepPerSample = 0.0
+            self.sleepExpiryPending = false
+            self.dopSleepSilenceFramesRemaining = 0
+        }
+
+        if isDoP || fadeInMs <= 0.5 {
+            self.currentFadeGain = 1.0
+            self.targetFadeGain = 1.0
+            self.fadeStepPerSample = 0.0
+        } else {
+            self.currentFadeGain = 0.0
+            self.targetFadeGain = 1.0
+            let frames = max(1.0, (fadeInMs / 1000.0) * clampedRate)
+            self.fadeStepPerSample = Float(1.0 / frames)
+        }
+
+        atomicVolumeBits.store(self.currentVolume.bitPattern, ordering: .releasing)
+        atomicMuted.store(self.isMuted, ordering: .releasing)
+        atomicFadeGainBits.store(self.currentFadeGain.bitPattern, ordering: .releasing)
+        atomicSleepGainBits.store(self.sleepFadeGain.bitPattern, ordering: .releasing)
+        atomicIsDoP.store(isDoP, ordering: .releasing)
+        os_unfair_lock_unlock(&controlLock)
+    }
+
+    func setVolume(_ volume: Float, muted: Bool) {
+        let clamped = max(0.0, min(1.0, volume))
+        os_unfair_lock_lock(&controlLock)
+        targetVolume = clamped
+        isMuted = muted
+        atomicMuted.store(muted, ordering: .releasing)
+        let prevAtomicVol = Float(bitPattern: atomicVolumeBits.load(ordering: .relaxed))
+        if clamped < prevAtomicVol || abs(currentVolume - clamped) < 1e-5 {
+            atomicVolumeBits.store(clamped.bitPattern, ordering: .releasing)
+        }
+        os_unfair_lock_unlock(&controlLock)
+    }
+
+    func setBitPerfectAllowed(_ allowed: Bool) {
+        os_unfair_lock_lock(&controlLock)
+        bitPerfectAllowed = allowed
+        atomicBitPerfect.store(allowed, ordering: .releasing)
+        os_unfair_lock_unlock(&controlLock)
+    }
+
+    func startFade(to target: Float, durationMs: Double, actionOnComplete: FadeAction = .none) {
+        os_unfair_lock_lock(&controlLock)
+        let clamped = max(0.0, min(1.0, target))
+        let gen = streamGeneration
+        targetFadeGain = clamped
+        pendingFadeAction = actionOnComplete
+        if activeIsDoP || durationMs <= 0.5 {
+            currentFadeGain = clamped
+            fadeStepPerSample = 0.0
+            atomicFadeGainBits.store(clamped.bitPattern, ordering: .releasing)
+            if actionOnComplete != .none && clamped <= 0.0001 {
+                let act = actionOnComplete
+                pendingFadeAction = .none
+                os_unfair_lock_unlock(&controlLock)
+                DispatchQueue.main.async { [weak self] in
+                    self?.onFadeOutActionReached?(act, gen)
+                }
+                return
+            }
+        } else {
+            let frames = max(1.0, (durationMs / 1000.0) * sampleRate)
+            fadeStepPerSample = Float(abs(Double(clamped - currentFadeGain)) / frames)
+        }
+        os_unfair_lock_unlock(&controlLock)
+    }
+
+    func startSleepFadeOut(durationSeconds: Double) {
+        os_unfair_lock_lock(&controlLock)
+        sleepTargetGain = 0.0
+        sleepExpiryPending = true
+        if activeIsDoP {
+            // Pad ~30 ms of valid alternating DoP silence frames before stopping DoP cleanly
+            dopSleepSilenceFramesRemaining = max(1, Int((0.030 * sampleRate).rounded()))
+            sleepFadeStepPerSample = 0.0
+        } else {
+            let frames = max(1.0, max(0.05, durationSeconds) * sampleRate)
+            sleepFadeStepPerSample = Float(Double(sleepFadeGain) / frames)
+            dopSleepSilenceFramesRemaining = 0
+        }
+        os_unfair_lock_unlock(&controlLock)
+    }
+
+    func cancelSleepFade() {
+        os_unfair_lock_lock(&controlLock)
+        sleepTargetGain = 1.0
+        sleepExpiryPending = false
+        dopSleepSilenceFramesRemaining = 0
+        let frames = max(1.0, 0.05 * sampleRate)
+        sleepFadeStepPerSample = Float(Double(1.0 - sleepFadeGain) / frames)
+        os_unfair_lock_unlock(&controlLock)
+    }
+
+    func enqueueSegmentMarker(_ marker: SegmentMarker) {
+        let markerID: UInt64 = metadataLock.withLock {
+            let id = nextMarkerID
+            nextMarkerID &+= 1
+            segmentMetadataByID[id] = marker
+            return id
+        }
+        let rtMarker = RTSegmentMarker(
+            ringFrame: marker.ringFrame,
+            markerID: markerID,
+            generation: marker.generation,
+            baseSeconds: 0.0,
+            replayGainLinear: marker.replayGain.isActive ? marker.replayGain.linearGain : 1.0,
+            replayGainBypassed: marker.isDoP || !marker.replayGain.isActive,
+            preventClipping: !marker.isDoP && marker.preventClipping,
+            isDoP: marker.isDoP,
+            isLoopWrap: false
+        )
+        _ = markerRing.push(rtMarker)
+    }
+
+    func enqueueLoopWrapMarker(ringFrame: UInt64, targetSeconds: Double, generation: UInt64, isDoP: Bool) {
+        let rtMarker = RTSegmentMarker(
+            ringFrame: ringFrame,
+            markerID: 0,
+            generation: generation,
+            baseSeconds: targetSeconds,
+            replayGainLinear: 1.0,
+            replayGainBypassed: true,
+            preventClipping: false,
+            isDoP: isDoP,
+            isLoopWrap: true
+        )
+        _ = markerRing.push(rtMarker)
+    }
+
+    func markEOF(atRingFrame frame: UInt64, generation: UInt64 = 0) {
+        os_unfair_lock_lock(&controlLock)
+        if generation == streamGeneration {
+            eofRingFrame = frame
+        }
+        os_unfair_lock_unlock(&controlLock)
+    }
+
+    /// Drains wait-free render events on `@MainActor`, resolving off-RT `Track` / `DecodedAudioFormat` metadata.
+    func drainEvents() {
+        while let ev = eventRing.pop() {
+            switch ev.kind {
+            case .none:
+                break
+            case .segmentAdvanced:
+                let marker: SegmentMarker? = metadataLock.withLock {
+                    segmentMetadataByID[ev.markerID]
+                }
+                if let marker {
+                    onSegmentAdvanced?(marker)
+                }
+            case .streamCompleted:
+                let track: Track? = metadataLock.withLock {
+                    if ev.markerID != 0, let seg = segmentMetadataByID[ev.markerID] {
+                        return seg.track
+                    }
+                    return initialTrackByGeneration[ev.generation]
+                }
+                onStreamCompleted?(track, ev.generation)
+            case .fadeOutActionReached:
+                if let action = FadeAction(rawValue: Int(ev.fadeActionRaw)), action != .none {
+                    onFadeOutActionReached?(action, ev.generation)
+                }
+            case .sleepFadeFinished:
+                onSleepFadeFinished?(ev.generation)
+            }
+        }
+    }
+
+    func currentPositionSeconds() -> Double {
+        let consumed = ringBuffer.currentReadFrame
+        os_unfair_lock_lock(&controlLock)
+        let segStart = activeSegmentStartRingFrame
+        let baseSec = activeSegmentBaseSeconds
+        let sr = sampleRate
+        os_unfair_lock_unlock(&controlLock)
+        let diff = Int64(bitPattern: consumed &- segStart)
+        let elapsedFrames = diff > 0 ? UInt64(diff) : 0
+        return baseSec + Double(elapsedFrames) / max(1.0, sr)
+    }
+
+    /// Formats `tempLeft` and `tempRight` as valid DoP v1.1 frames with unbroken `0x05`/`0xFA` alternation.
+    /// On mute, pause-silence, underrun, seek, or EOF padding, emits valid DoP digital silence (`marker + 0x69 0x69`)
+    /// instead of `0x000000` zeros so the DAC never loses DoP lock or emits a pop.
+    private func prepareDoPOutputBuffer(framesRead: Int, totalFrames: Int, forceSilence: Bool) {
+        tempLeft.withUnsafeMutableBufferPointer { lBuf in
+            tempRight.withUnsafeMutableBufferPointer { rBuf in
+                for i in 0..<totalFrames {
+                    if forceSilence || i >= framesRead {
+                        let sil = DSDDecoder.dopSilenceFloat(markerParity: dopOutputMarkerParity)
+                        lBuf[i] = sil
+                        rBuf[i] = sil
+                    } else {
+                        let expectedMarker: UInt32 = dopOutputMarkerParity ? 0xFA : 0x05
+                        let wordL = DSDDecoder.floatToDoPWord24(lBuf[i])
+                        let wordR = DSDDecoder.floatToDoPWord24(rBuf[i])
+                        if ((wordL >> 16) & 0xFF) != expectedMarker {
+                            lBuf[i] = DSDDecoder.dopWord24ToFloat((expectedMarker << 16) | (wordL & 0xFFFF))
+                        }
+                        if ((wordR >> 16) & 0xFF) != expectedMarker {
+                            rBuf[i] = DSDDecoder.dopWord24ToFloat((expectedMarker << 16) | (wordR & 0xFFFF))
+                        }
+                    }
+                    dopOutputMarkerParity.toggle()
+                }
+            }
+        }
+    }
+
+    /// Applies current atomic gain/mute/fade and DSP chain when `controlLock` is contended on the render thread,
+    /// preventing full-scale audio blasts.
+    private func applyBusyLockFallbackPCM(frameCount count: Int) {
+        let muted = atomicMuted.load(ordering: .acquiring)
+        let vol = Float(bitPattern: atomicVolumeBits.load(ordering: .acquiring))
+        let fade = Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring))
+        let sleep = Float(bitPattern: atomicSleepGainBits.load(ordering: .acquiring))
+        let bp = atomicBitPerfect.load(ordering: .acquiring)
+        let totalGain: Float = muted ? 0.0 : (vol * fade * sleep)
+
+        if bp && !muted && totalGain >= 0.9999 {
+            return
+        }
+
+        tempLeft.withUnsafeMutableBufferPointer { lBuf in
+            tempRight.withUnsafeMutableBufferPointer { rBuf in
+                let lPtr = lBuf.baseAddress!
+                let rPtr = rBuf.baseAddress!
+
+                replayGainProcessor.processGainStereo(left: lPtr, right: rPtr, frameCount: count)
+                equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                let dspActive = equalizer.isAudioThreadActive || crossfeed.isAudioThreadActive
+                replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
+
+                for i in 0..<count {
+                    lPtr[i] *= totalGain
+                    rPtr[i] *= totalGain
+                }
+            }
+        }
+    }
+
+    /// Shared real-time chunk preparation for both `AVAudioSourceNode` and `AudioHALOutputStream`.
+    /// Completely wait-free for marker/event handoff: zero allocations, zero Swift ARC objects, zero `DispatchQueue.main.async`.
+    /// Returns `isDoP` for downstream packing.
+    private func prepareRenderChunk(frameCount count: Int) -> Bool {
+        let framesRead = tempLeft.withUnsafeMutableBufferPointer { lBuf in
+            tempRight.withUnsafeMutableBufferPointer { rBuf in
+                let n = ringBuffer.read(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: count)
+                if n < count {
+                    for i in n..<count {
+                        lBuf[i] = 0.0
+                        rBuf[i] = 0.0
+                    }
+                }
+                return n
+            }
+        }
+
+        // Always derive consumed frames monotonically from ringBuffer.currentReadFrame (never dropped on busy lock!)
+        let consumed = ringBuffer.currentReadFrame
+
+        var localIsDoP = false
+
+        if os_unfair_lock_trylock(&controlLock) {
+            let localBitPerfect = bitPerfectAllowed
+            let localTargetVol = targetVolume
+            let localMuted = isMuted
+            localIsDoP = activeIsDoP
+            let localSampleRate = sampleRate
+            let localGeneration = streamGeneration
+
+            // Wait-free marker boundary check (drop stale generations, apply reached segment or A-B loop wrap)
+            while let peeked = markerRing.peek() {
+                if peeked.generation != localGeneration {
+                    _ = markerRing.pop()
+                    continue
+                }
+                if Int64(bitPattern: consumed &- peeked.ringFrame) >= 0 {
+                    _ = markerRing.pop()
+                    activeSegmentStartRingFrame = peeked.ringFrame
+                    activeSegmentBaseSeconds = peeked.baseSeconds
+                    if !peeked.isLoopWrap {
+                        activeMarkerID = peeked.markerID
+                        activeIsDoP = peeked.isDoP
+                        localIsDoP = peeked.isDoP
+                        atomicIsDoP.store(peeked.isDoP, ordering: .releasing)
+                        // Wait-free ReplayGain update directly on the RT audio thread (zero locks!)
+                        replayGainProcessor.applyOnAudioThread(
+                            linearGain: peeked.replayGainLinear,
+                            bypassed: peeked.replayGainBypassed,
+                            preventClipping: peeked.preventClipping,
+                            sampleRate: localSampleRate
+                        )
+                        _ = eventRing.push(
+                            RTRenderEvent(
+                                kind: .segmentAdvanced,
+                                generation: localGeneration,
+                                markerID: peeked.markerID,
+                                fadeActionRaw: 0
+                            )
+                        )
+                    }
+                    continue
+                }
+                break
+            }
+
+            // Check EOF completion
+            if let eof = eofRingFrame, !eofSignaled, Int64(bitPattern: consumed &- eof) >= 0 {
+                eofSignaled = true
+                _ = eventRing.push(
+                    RTRenderEvent(
+                        kind: .streamCompleted,
+                        generation: localGeneration,
+                        markerID: activeMarkerID,
+                        fadeActionRaw: 0
+                    )
+                )
+            }
+
+            if localIsDoP {
+                let sPending = sleepExpiryPending
+                let forceDoPSilence = localMuted
+                    || targetFadeGain <= 0.0001
+                    || currentFadeGain <= 0.0001
+                    || sleepTargetGain <= 0.0001
+                    || sPending
+                currentVolume = 1.0
+                sleepFadeGain = 1.0
+                var completedDoPSleep = false
+                if sPending {
+                    dopSleepSilenceFramesRemaining -= count
+                    if dopSleepSilenceFramesRemaining <= 0 {
+                        dopSleepSilenceFramesRemaining = 0
+                        sleepExpiryPending = false
+                        completedDoPSleep = true
+                    }
+                }
+                os_unfair_lock_unlock(&controlLock)
+
+                prepareDoPOutputBuffer(framesRead: framesRead, totalFrames: count, forceSilence: forceDoPSilence)
+
+                if completedDoPSleep {
+                    _ = eventRing.push(
+                        RTRenderEvent(
+                            kind: .sleepFadeFinished,
+                            generation: localGeneration,
+                            markerID: 0,
+                            fadeActionRaw: 0
+                        )
+                    )
+                }
+            } else {
+                let effectiveTargetVol: Float = localMuted ? 0.0 : localTargetVol
+                let isUnitySteady = (
+                    localBitPerfect &&
+                    !localMuted &&
+                    effectiveTargetVol >= 0.9999 &&
+                    currentVolume >= 0.9999 &&
+                    currentFadeGain >= 0.9999 &&
+                    targetFadeGain >= 0.9999 &&
+                    sleepFadeGain >= 0.9999 &&
+                    sleepTargetGain >= 0.9999
+                )
+
+                if isUnitySteady {
+                    currentVolume = 1.0
+                    currentFadeGain = 1.0
+                    sleepFadeGain = 1.0
+                    atomicVolumeBits.store(Float(1.0).bitPattern, ordering: .releasing)
+                    atomicFadeGainBits.store(Float(1.0).bitPattern, ordering: .releasing)
+                    atomicSleepGainBits.store(Float(1.0).bitPattern, ordering: .releasing)
+                    os_unfair_lock_unlock(&controlLock)
+                    // PURE BIT-PERFECT PASS-THROUGH: ZERO float operations!
+                } else {
+                    var cVol = currentVolume
+                    var cFade = currentFadeGain
+                    let tFade = targetFadeGain
+                    let fStep = fadeStepPerSample
+                    var cSleep = sleepFadeGain
+                    let tSleep = sleepTargetGain
+                    let sStep = sleepFadeStepPerSample
+                    let pAction = pendingFadeAction
+                    let sPending = sleepExpiryPending
+                    os_unfair_lock_unlock(&controlLock)
+
+                    // Sample-rate-invariant 1-pole exponential volume smoother (8 ms time constant)
+                    let volCoeff = Float(exp(-1.0 / max(1.0, 0.008 * localSampleRate)))
+                    let oneMinusVolCoeff = 1.0 - volCoeff
+
+                    tempLeft.withUnsafeMutableBufferPointer { lBuf in
+                        tempRight.withUnsafeMutableBufferPointer { rBuf in
+                            let lPtr = lBuf.baseAddress!
+                            let rPtr = rBuf.baseAddress!
+
+                            // 1. ReplayGain linear gain (pre-EQ/Crossfeed)
+                            replayGainProcessor.processGainStereo(left: lPtr, right: rPtr, frameCount: count)
+                            // 2. 64-bit Double-Precision Graphic + Parametric + Headphone EQ
+                            equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                            // 3. BS2B Binaural Crossfeed
+                            crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                            // 4. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP is active)
+                            let dspActive = equalizer.isAudioThreadActive || crossfeed.isAudioThreadActive
+                            replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
+
+                            // 5. Smooth click-free Volume + Play/Pause/Seek Fade + Sleep Timer Fade
+                            for i in 0..<count {
+                                if abs(effectiveTargetVol - cVol) > 1e-5 {
+                                    cVol = volCoeff * cVol + oneMinusVolCoeff * effectiveTargetVol
+                                } else {
+                                    cVol = effectiveTargetVol
+                                }
+
+                                if abs(tFade - cFade) > 1e-5 && fStep > 0 {
+                                    if cFade < tFade {
+                                        cFade = min(tFade, cFade + fStep)
+                                    } else {
+                                        cFade = max(tFade, cFade - fStep)
+                                    }
+                                } else {
+                                    cFade = tFade
+                                }
+
+                                if abs(tSleep - cSleep) > 1e-5 && sStep > 0 {
+                                    if cSleep < tSleep {
+                                        cSleep = min(tSleep, cSleep + sStep)
+                                    } else {
+                                        cSleep = max(tSleep, cSleep - sStep)
+                                    }
+                                } else {
+                                    cSleep = tSleep
+                                }
+
+                                let totalGain = cVol * cFade * cSleep
+                                lPtr[i] *= totalGain
+                                rPtr[i] *= totalGain
+                            }
+                        }
+                    }
+
+                    // Always mirror latest ramp gains into atomics for busy-lock safety
+                    atomicVolumeBits.store(cVol.bitPattern, ordering: .releasing)
+                    atomicFadeGainBits.store(cFade.bitPattern, ordering: .releasing)
+                    atomicSleepGainBits.store(cSleep.bitPattern, ordering: .releasing)
+
+                    var completedAction: FadeAction = .none
+                    var completedSleep = false
+                    if os_unfair_lock_trylock(&controlLock) {
+                        currentVolume = cVol
+                        currentFadeGain = cFade
+                        sleepFadeGain = cSleep
+                        if pAction != .none && cFade <= 0.0005 && tFade <= 0.0005 {
+                            completedAction = pAction
+                            pendingFadeAction = .none
+                        }
+                        if sPending && cSleep <= 0.0005 && tSleep <= 0.0005 {
+                            completedSleep = true
+                            sleepExpiryPending = false
+                        }
+                        os_unfair_lock_unlock(&controlLock)
+                    }
+
+                    if completedAction != .none {
+                        _ = eventRing.push(
+                            RTRenderEvent(
+                                kind: .fadeOutActionReached,
+                                generation: localGeneration,
+                                markerID: 0,
+                                fadeActionRaw: Int32(completedAction.rawValue)
+                            )
+                        )
+                    }
+                    if completedSleep {
+                        _ = eventRing.push(
+                            RTRenderEvent(
+                                kind: .sleepFadeFinished,
+                                generation: localGeneration,
+                                markerID: 0,
+                                fadeActionRaw: 0
+                            )
+                        )
+                    }
+                }
+            }
+        } else {
+            // Lock contended briefly -> reuse atomic gain/mute/fade/DoP state (never output full-scale blast!)
+            localIsDoP = atomicIsDoP.load(ordering: .acquiring)
+            if localIsDoP {
+                let muted = atomicMuted.load(ordering: .acquiring)
+                let fade = Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring))
+                prepareDoPOutputBuffer(framesRead: framesRead, totalFrames: count, forceSilence: muted || fade <= 0.0001)
+            } else {
+                applyBusyLockFallbackPCM(frameCount: count)
+            }
+        }
+
+        return localIsDoP
+    }
+
+    /// Real-time audio render method invoked directly by `AVAudioSourceNode` (zero allocations, zero disk I/O).
+    /// Loops cleanly in chunks up to scratch capacity for arbitrary `frameCount` (including > 4096 frames).
+    func render(into audioBufferList: UnsafeMutablePointer<AudioBufferList>, frameCount: Int) {
+        guard frameCount > 0 else { return }
+        let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+        guard !buffers.isEmpty else { return }
+
+        var offset = 0
+        var remaining = frameCount
+        while remaining > 0 {
+            let count = min(remaining, tempLeft.count)
+            _ = prepareRenderChunk(frameCount: count)
+            writeStereoToBufferList(buffers: buffers, frameOffset: offset, frameCount: count)
+            offset += count
+            remaining -= count
+        }
+    }
+
+    /// Real-time audio render method invoked directly by `AudioHALOutputStream` (CoreAudio AUHAL),
+    /// packing bit-exact 24-bit/32-bit signed integer PCM or DoP v1.1 (`0x05`/`0xFA`) words with zero
+    /// `AVAudioEngine.mainMixerNode` Float32 mixing and zero heap allocations.
+    func renderDirectHALInteger(
+        into audioBufferList: UnsafeMutablePointer<AudioBufferList>,
+        frameCount: Int,
+        format: AudioHALIntegerFormat
+    ) {
+        guard frameCount > 0 else { return }
+        let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+        guard !buffers.isEmpty else { return }
+
+        var offset = 0
+        var remaining = frameCount
+        while remaining > 0 {
+            let count = min(remaining, tempLeft.count)
+            renderDirectHALChunk(
+                into: audioBufferList,
+                frameOffset: offset,
+                frameCount: count,
+                format: format
+            )
+            offset += count
+            remaining -= count
+        }
+    }
+
+    private func renderDirectHALChunk(
+        into audioBufferList: UnsafeMutablePointer<AudioBufferList>,
+        frameOffset: Int,
+        frameCount count: Int,
+        format: AudioHALIntegerFormat
+    ) {
+        let isDoPOutput = prepareRenderChunk(frameCount: count)
+        tempLeft.withUnsafeBufferPointer { lSrc in
+            tempRight.withUnsafeBufferPointer { rSrc in
+                AudioHALOutputStream.packStereoFloatToAudioBufferList(
+                    left: lSrc.baseAddress!,
+                    right: rSrc.baseAddress!,
+                    frameCount: count,
+                    frameOffset: frameOffset,
+                    format: format,
+                    isDoP: isDoPOutput,
+                    into: audioBufferList
+                )
+            }
+        }
+    }
+
+    @inline(__always)
+    private func writeStereoToBufferList(
+        buffers: UnsafeMutableAudioBufferListPointer,
+        frameOffset: Int,
+        frameCount: Int
+    ) {
+        guard frameCount > 0, frameOffset >= 0 else { return }
+        if buffers.count >= 2 {
+            // Standard macOS non-interleaved Float32 Stereo with mDataByteSize bounds checks
+            let bytesPerFloat = MemoryLayout<Float>.size
+            let capL = buffers[0].mDataByteSize > 0
+                ? max(0, Int(buffers[0].mDataByteSize) / bytesPerFloat - frameOffset)
+                : frameCount
+            let capR = buffers[1].mDataByteSize > 0
+                ? max(0, Int(buffers[1].mDataByteSize) / bytesPerFloat - frameOffset)
+                : frameCount
+            let safeCount = min(frameCount, min(capL, capR))
+            guard safeCount > 0 else { return }
+
+            if let lOut = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+               let rOut = buffers[1].mData?.assumingMemoryBound(to: Float.self) {
+                let lDst = lOut.advanced(by: frameOffset)
+                let rDst = rOut.advanced(by: frameOffset)
+                tempLeft.withUnsafeBufferPointer { lSrc in
+                    lDst.update(from: lSrc.baseAddress!, count: safeCount)
+                }
+                tempRight.withUnsafeBufferPointer { rSrc in
+                    rDst.update(from: rSrc.baseAddress!, count: safeCount)
+                }
+            }
+        } else if buffers.count == 1, let out = buffers[0].mData?.assumingMemoryBound(to: Float.self) {
+            let ch = max(1, Int(buffers[0].mNumberChannels))
+            let bytesPerFrame = ch * MemoryLayout<Float>.size
+            let cap = buffers[0].mDataByteSize > 0
+                ? max(0, Int(buffers[0].mDataByteSize) / bytesPerFrame - frameOffset)
+                : frameCount
+            let safeCount = min(frameCount, cap)
+            guard safeCount > 0 else { return }
+
+            let dst = out.advanced(by: frameOffset * ch)
+            if ch == 1 {
+                for i in 0..<safeCount {
+                    dst[i] = 0.5 * (tempLeft[i] + tempRight[i])
+                }
+            } else {
+                for i in 0..<safeCount {
+                    let base = i * ch
+                    dst[base] = tempLeft[i]
+                    dst[base + 1] = tempRight[i]
+                    for extra in 2..<ch {
+                        dst[base + extra] = 0.0
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Main-Actor Audio Playback Engine
+
+/// Production macOS gapless audiophile playback engine built on `AVAudioEngine` + `AVAudioSourceNode`,
+/// a lock-free background decode ring buffer, CoreAudio Hog Mode & sample-rate switching,
+/// live 64-bit DSP (EQ, Headphone Correction, BS2B Crossfeed, ReplayGain), DoP DSD, and Sleep Timer.
+@MainActor
+public final class AudioPlaybackEngine: ObservableObject {
+    // MARK: - Published Observable State
+    @Published public private(set) var status: PlaybackStatus = .stopped
+    @Published public private(set) var currentTrack: Track?
+    @Published public private(set) var nextTrack: Track?
+    @Published public private(set) var currentTimeSeconds: Double = 0.0
+    @Published public private(set) var durationSeconds: Double = 0.0
+    @Published public private(set) var sleepTimer: SleepTimerState = SleepTimerState()
+    @Published public private(set) var signalPath: SignalPathInfo = SignalPathInfo()
+    @Published public private(set) var activeOutputDevice: AudioDeviceInfo?
+    @Published public private(set) var isExclusiveModeActive: Bool = false
+    @Published public private(set) var isDoPActive: Bool = false
+    @Published public private(set) var isDirectHALOutputActive: Bool = false
+    @Published public private(set) var abLoop: ABLoopState = ABLoopState()
+
+    private final class ReaderSession: @unchecked Sendable {
+        let generation: UInt64
+        let cancelFlag = AtomicBoolFlag(false)
+        let wakeSemaphore = DispatchSemaphore(value: 0)
+
+        init(generation: UInt64) {
+            self.generation = generation
+        }
+
+        func cancel() {
+            cancelFlag.store(true)
+            wakeSemaphore.signal()
+        }
+    }
+
+    /// Maps a UI volume slider in `0.0...1.0` onto a perceptual logarithmic gain curve (`dynamicRangeDb` dB, default 60 dB).
+    /// Returns exact `0.0` at slider `<= 0` and exact `1.0` at slider `>= 0.9999` for bit-perfect unity bypass.
+    public static func perceptualVolumeToLinear(_ slider: Float, dynamicRangeDb: Float = 60.0) -> Float {
+        let clamped = max(0.0, min(1.0, slider))
+        if clamped <= 1e-6 { return 0.0 }
+        if clamped >= 0.9999 { return 1.0 }
+        let db = (clamped - 1.0) * max(1.0, dynamicRangeDb)
+        return powf(10.0, db / 20.0)
+    }
+
+    @Published public var volume: Float = 1.0 {
+        didSet {
+            let clamped = max(0.0, min(1.0, volume))
+            if clamped != volume { volume = clamped }
+            renderState.setVolume(Self.perceptualVolumeToLinear(clamped), muted: isMuted)
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    @Published public var isMuted: Bool = false {
+        didSet {
+            renderState.setVolume(Self.perceptualVolumeToLinear(volume), muted: isMuted)
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    @Published public var stopAfterCurrent: Bool = false {
+        didSet {
+            updateFeederTransitionAllowance()
+        }
+    }
+
+    @Published public var replayGainSettings: ReplayGainSettings = ReplayGainSettings() {
+        didSet {
+            liveReplayGainConfig.update(
+                settings: replayGainSettings,
+                isSequentialAlbumPlayback: isSequentialAlbumPlayback
+            )
+            recomputeCurrentReplayGain()
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    @Published public var crossfadeSeconds: Double = 0.0 {
+        didSet {
+            let clamped = max(0.0, min(12.0, crossfadeSeconds))
+            if clamped != crossfadeSeconds { crossfadeSeconds = clamped }
+            feederLock.lock()
+            activeFeeder?.setCrossfadeSeconds(clamped)
+            feederLock.unlock()
+        }
+    }
+
+    @Published public var pauseFadeMilliseconds: Double = 35.0
+    @Published public var isSequentialAlbumPlayback: Bool = true {
+        didSet {
+            liveReplayGainConfig.update(
+                settings: replayGainSettings,
+                isSequentialAlbumPlayback: isSequentialAlbumPlayback
+            )
+            recomputeCurrentReplayGain()
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    @Published public var crossfeedPreset: CrossfeedPreset = .off {
+        didSet {
+            crossfeed.preset = crossfeedPreset
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    // MARK: - Public DSP & Device Subsystems
+    public let equalizer: EqualizerDSP
+    public let crossfeed: CrossfeedDSP
+    public let replayGainProcessor: ReplayGainProcessor
+    public let deviceManager: CoreAudioDeviceManager
+
+    // MARK: - Event Callbacks
+    public var onTrackFinished: ((Track) -> Void)?
+    public var onTrackChanged: ((Track?) -> Void)?
+    public var onPositionUpdated: ((Double, Double) -> Void)?
+    public var onPlaybackStateChanged: ((PlaybackStatus) -> Void)?
+    public var onSignalPathChanged: ((SignalPathInfo) -> Void)?
+    public var onSleepTimerExpired: (() -> Void)?
+    public var onPlaybackError: ((Track?, Error) -> Void)?
+
+    // Multi-subscriber AsyncStream continuations
+    private var stateContinuations: [UUID: AsyncStream<PlaybackStatus>.Continuation] = [:]
+    private var positionContinuations: [UUID: AsyncStream<(Double, Double)>.Continuation] = [:]
+    private var trackContinuations: [UUID: AsyncStream<Track?>.Continuation] = [:]
+    private var signalPathContinuations: [UUID: AsyncStream<SignalPathInfo>.Continuation] = [:]
+
+    // MARK: - Internal Audio Graph & Reader Thread
+    private var avEngine: AVAudioEngine?
+    private var sourceNode: AVAudioSourceNode?
+    private var avEngineConfigObserver: NSObjectProtocol?
+    private var halOutputStream: AudioHALOutputStream?
+    private var directHALRejectedForCurrentTrack: Bool = false
+    private var ringBuffer: StereoPCMRingBuffer
+    private let renderState: AudioRenderState
+    private let liveReplayGainConfig = LiveReplayGainSettingsBox()
+
+    /// Monotonic generation counter incremented at the start of `play`, `stop`, and `seek`
+    /// to drop stale async continuations, reader events, and render callbacks.
+    internal private(set) var playbackGeneration: UInt64 = 0
+
+    private let readerQueue = DispatchQueue(label: "audio.sonokeep.audio.reader", qos: .userInteractive)
+    private var activeReaderSession: ReaderSession?
+    private let feederLock = NSLock()
+    private var activeFeeder: GaplessStreamFeeder?
+    private var activeDecoderFormat: DecodedAudioFormat?
+    private var currentReplayGain: ReplayGainComputation = .unity
+
+    private var perDeviceSettings: [String: PerDeviceAudioSettings] = [:]
+    private var customHeadphoneProfiles: [String: HeadphoneProfile] = [:]
+    private var globalHeadphoneProfileID: String?
+    private var isApplyingInternalEQUpdate: Bool = false
+
+    // UID-based active device tracking & system-default following
+    private var activeOutputDeviceUID: String?
+    private var pinnedOutputDeviceUID: String?
+    private var needsOutputRebuildOnResume: Bool = false
+
+    private var currentOutputSampleRate: Double = 44_100.0
+    private var currentOutputLatencySeconds: Double = 0.0
+    private var activeEQPresetName: String = "Flat"
+    private var isCurrentlyCrossfading: Bool = false
+    private var isABLoopSeeking: Bool = false
+
+    private var positionTimer: Timer?
+    private var renderEventTimer: Timer?
+    private var sleepCountdownTimer: Timer?
+    private var sleepFadeTriggered: Bool = false
+    private var isDoPSleepStopPending: Bool = false
+
+    public init(deviceManager: CoreAudioDeviceManager = CoreAudioDeviceManager()) {
+        self.deviceManager = deviceManager
+        self.equalizer = EqualizerDSP(sampleRate: 44_100.0)
+        self.crossfeed = CrossfeedDSP(preset: .off, sampleRate: 44_100.0)
+        self.replayGainProcessor = ReplayGainProcessor(sampleRate: 44_100.0)
+        let defaultDev = deviceManager.defaultOutputDevice()
+        let initialRate = defaultDev?.nominalSampleRate ?? 44_100.0
+        self.ringBuffer = StereoPCMRingBuffer(
+            capacityPowerOfTwo: StereoPCMRingBuffer.recommendedCapacityFrames(forSampleRate: initialRate)
+        )
+        self.renderState = AudioRenderState(
+            ringBuffer: ringBuffer,
+            equalizer: equalizer,
+            crossfeed: crossfeed,
+            replayGainProcessor: replayGainProcessor
+        )
+        self.activeOutputDevice = defaultDev
+        self.activeOutputDeviceUID = defaultDev?.uid
+        self.pinnedOutputDeviceUID = nil
+        self.currentOutputSampleRate = initialRate
+        self.liveReplayGainConfig.update(
+            settings: replayGainSettings,
+            isSequentialAlbumPlayback: isSequentialAlbumPlayback
+        )
+
+        wireEqualizerNotifications()
+        wireRenderCallbacks()
+        wireDeviceHotPlug()
+    }
+
+    deinit {
+        activeReaderSession?.cancel()
+        positionTimer?.invalidate()
+        renderEventTimer?.invalidate()
+        sleepCountdownTimer?.invalidate()
+        if let obs = avEngineConfigObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        halOutputStream?.close()
+        avEngine?.stop()
+        deviceManager.stopMonitoringNominalSampleRate()
+        deviceManager.stopMonitoringDeviceAlive()
+        deviceManager.releaseAllHogModes()
+    }
+
+    /// Strict DoP v1.1 eligibility gate: requires DSD source, stereo (`channels <= 2`),
+    /// `dsdOverPCM`, `bitPerfectEnabled`, `exclusiveModeEnabled == true`, and a Hog-Mode-capable device.
+    internal static func canRequestDoP(
+        track: Track,
+        device: AudioDeviceInfo?,
+        deviceSettings: PerDeviceAudioSettings?
+    ) -> Bool {
+        guard track.format.isDSD else { return false }
+        guard track.channels <= 2 else { return false }
+        guard let settings = deviceSettings,
+              settings.dsdOverPCM,
+              settings.bitPerfectEnabled,
+              settings.exclusiveModeEnabled else {
+            return false
+        }
+        guard let dev = device, dev.supportsHogMode else {
+            return false
+        }
+        return true
+    }
+
+    // MARK: - AsyncStream Subscriptions
+
+    public func playbackStateStream() -> AsyncStream<PlaybackStatus> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            stateContinuations[id] = continuation
+            continuation.yield(status)
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor in self?.stateContinuations.removeValue(forKey: id) }
+            }
+        }
+    }
+
+    public func positionStream() -> AsyncStream<(Double, Double)> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            positionContinuations[id] = continuation
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor in self?.positionContinuations.removeValue(forKey: id) }
+            }
+        }
+    }
+
+    public func trackChangedStream() -> AsyncStream<Track?> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            trackContinuations[id] = continuation
+            continuation.yield(currentTrack)
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor in self?.trackContinuations.removeValue(forKey: id) }
+            }
+        }
+    }
+
+    public func signalPathStream() -> AsyncStream<SignalPathInfo> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            signalPathContinuations[id] = continuation
+            continuation.yield(signalPath)
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor in self?.signalPathContinuations.removeValue(forKey: id) }
+            }
+        }
+    }
+
+    // MARK: - Preferences, AutoEQ & Device Configuration
+
+    /// Registers a custom/imported AutoEQ headphone profile for resolution by ID.
+    public func registerHeadphoneProfile(_ profile: HeadphoneProfile) {
+        customHeadphoneProfiles[profile.id] = profile
+        HeadphoneProfile.registerCustom(profile)
+    }
+
+    /// Registers multiple custom/imported AutoEQ headphone profiles for resolution by ID.
+    public func registerHeadphoneProfiles(_ profiles: [HeadphoneProfile]) {
+        for profile in profiles {
+            customHeadphoneProfiles[profile.id] = profile
+        }
+        HeadphoneProfile.registerCustom(profiles)
+    }
+
+    /// Resolves a headphone profile by ID across custom/imported AutoEQ profiles and built-ins.
+    public func resolveHeadphoneProfile(id: String) -> HeadphoneProfile? {
+        if let local = customHeadphoneProfiles[id] {
+            return local
+        }
+        if let current = equalizer.headphoneProfile, current.id == id {
+            customHeadphoneProfiles[id] = current
+            return current
+        }
+        if let resolved = HeadphoneProfile.resolve(id: id, customProfiles: customHeadphoneProfiles) {
+            customHeadphoneProfiles[id] = resolved
+            return resolved
+        }
+        return nil
+    }
+
+    public func applyPreferences(_ preferences: AppPreferences) {
+        crossfadeSeconds = preferences.crossfadeSeconds
+        pauseFadeMilliseconds = preferences.pauseFadeMilliseconds
+        replayGainSettings = preferences.replayGain
+        perDeviceSettings = preferences.perDeviceAudioSettings
+        globalHeadphoneProfileID = preferences.activeHeadphoneProfileID
+
+        isApplyingInternalEQUpdate = true
+        if let preset = EQPreset.builtIn(id: preferences.selectedEQPresetID) {
+            activeEQPresetName = preset.name
+            equalizer.apply(preset: preset)
+        }
+        equalizer.isEnabled = preferences.eqEnabled
+
+        let activeDevSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
+        let hpID = activeDevSettings?.preferredHeadphoneProfileID ?? preferences.activeHeadphoneProfileID
+        equalizer.headphoneProfile = hpID.flatMap { resolveHeadphoneProfile(id: $0) }
+        isApplyingInternalEQUpdate = false
+
+        if let devCrossfeed = activeDevSettings?.crossfeedPreset, devCrossfeed != .off {
+            crossfeedPreset = devCrossfeed
+        } else {
+            crossfeedPreset = preferences.crossfeedPreset
+        }
+
+        refreshBitPerfectAndSignalPath()
+    }
+
+    public func updateDeviceSettings(_ settings: PerDeviceAudioSettings) {
+        perDeviceSettings[settings.deviceUID] = settings
+        if activeOutputDevice?.uid == settings.deviceUID {
+            isApplyingInternalEQUpdate = true
+            if let hpID = settings.preferredHeadphoneProfileID {
+                equalizer.headphoneProfile = resolveHeadphoneProfile(id: hpID)
+            } else {
+                equalizer.headphoneProfile = globalHeadphoneProfileID.flatMap { resolveHeadphoneProfile(id: $0) }
+            }
+            isApplyingInternalEQUpdate = false
+            crossfeedPreset = settings.crossfeedPreset
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    public func selectOutputDevice(uid: String, settings: PerDeviceAudioSettings? = nil) throws {
+        guard let target = deviceManager.device(forUID: uid) else {
+            throw SonoKeepError.audioEngineError("Output device not found: \(uid)")
+        }
+        if let settings {
+            perDeviceSettings[uid] = settings
+        }
+        let wasPlaying = (status == .playing)
+        let wasPaused = (status == .paused)
+        let savedTrack = currentTrack
+        let savedPos = currentTimeSeconds
+        let deviceChanged = (activeOutputDeviceUID != target.uid || activeOutputDevice?.deviceID != target.deviceID)
+
+        if deviceChanged {
+            deviceManager.releaseAllHogModes()
+            isExclusiveModeActive = false
+        }
+
+        pinnedOutputDeviceUID = target.uid
+        activeOutputDeviceUID = target.uid
+        activeOutputDevice = target
+        currentOutputSampleRate = target.nominalSampleRate
+        directHALRejectedForCurrentTrack = false
+        deviceManager.monitorDeviceAlive(deviceID: target.deviceID)
+
+        if let devSettings = perDeviceSettings[uid] {
+            isApplyingInternalEQUpdate = true
+            if let hpID = devSettings.preferredHeadphoneProfileID {
+                equalizer.headphoneProfile = resolveHeadphoneProfile(id: hpID)
+            } else {
+                equalizer.headphoneProfile = globalHeadphoneProfileID.flatMap { resolveHeadphoneProfile(id: $0) }
+            }
+            isApplyingInternalEQUpdate = false
+            crossfeedPreset = devSettings.crossfeedPreset
+        }
+
+        if wasPlaying, let track = savedTrack {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.play(track: track, startAt: savedPos)
+                } catch {
+                    self.stop()
+                }
+            }
+        } else if wasPaused, deviceChanged {
+            // Tear down output bound to the old device so resume() cleanly opens on the newly selected device
+            teardownOutputStreamsOnly(releaseHog: true)
+            needsOutputRebuildOnResume = true
+            refreshBitPerfectAndSignalPath()
+        } else {
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    /// Unpins any user-selected device so playback automatically follows the macOS system default output.
+    public func useSystemDefaultOutputDevice() {
+        pinnedOutputDeviceUID = nil
+        let def = deviceManager.defaultOutputDevice()
+        applyResolvedOutputDeviceChange(def)
+    }
+
+    // MARK: - Playback Controls
+
+    /// Opens and plays `track` starting at `seconds` with sample-rate matching, optional Exclusive/Hog Mode,
+    /// DoP DSD routing, and click-free fade-in.
+    public func play(track: Track, startAt seconds: Double = 0.0) async throws {
+        playbackGeneration &+= 1
+        let generation = playbackGeneration
+        setStatus(.loading)
+        needsOutputRebuildOnResume = false
+        isDoPSleepStopPending = false
+        await stopReaderAndEngineAsync(releaseHog: false)
+        guard generation == playbackGeneration else { return }
+
+        do {
+            let outputDev = resolveActiveOutputDevice()
+            activeOutputDevice = outputDev
+            activeOutputDeviceUID = outputDev?.uid
+            let devSettings = outputDev.flatMap { perDeviceSettings[$0.uid] }
+            let wantDoP = Self.canRequestDoP(track: track, device: outputDev, deviceSettings: devSettings)
+
+            // Open decoder off the main thread
+            var openedDecoder: any PCMStreamDecoder = try await Task.detached(priority: .userInitiated) {
+                let dec = try AudioDecoderFactory.open(
+                    track: track,
+                    preferDoP: wantDoP,
+                    decimationFactor: .factor16
+                )
+                if seconds > 0.001 {
+                    try dec.seek(toSeconds: seconds)
+                }
+                return dec
+            }.value
+
+            guard generation == playbackGeneration else {
+                closeDecoderOffMainActor(openedDecoder)
+                return
+            }
+
+            var decFormat = openedDecoder.format
+
+            // Hardware sample-rate switching (non-blocking async) & Exclusive/Hog Mode
+            var targetOutputRate = outputDev?.nominalSampleRate ?? decFormat.sampleRate
+            if let dev = outputDev {
+                let shouldSwitchRate = devSettings?.autoSampleRateSwitching ?? true
+                if shouldSwitchRate || decFormat.isDoP {
+                    if let switched = try? await deviceManager.switchSampleRateAsync(
+                        deviceID: dev.deviceID,
+                        targetRate: decFormat.sampleRate,
+                        maxRate: devSettings?.maxSampleRateHz
+                    ) {
+                        targetOutputRate = switched
+                    }
+                    guard generation == playbackGeneration else {
+                        closeDecoderOffMainActor(openedDecoder)
+                        return
+                    }
+                }
+                if (devSettings?.exclusiveModeEnabled ?? false) && dev.supportsHogMode {
+                    do {
+                        try deviceManager.acquireHogMode(deviceID: dev.deviceID)
+                        isExclusiveModeActive = true
+                    } catch {
+                        isExclusiveModeActive = false
+                    }
+                } else {
+                    deviceManager.releaseHogMode(deviceID: dev.deviceID)
+                    isExclusiveModeActive = false
+                }
+            } else {
+                isExclusiveModeActive = false
+            }
+
+            currentOutputSampleRate = max(8000.0, targetOutputRate)
+
+            // Bulletproof DoP v1.1 verification:
+            // Must have Exclusive/Hog Mode active, stereo (<= 2ch), valid device, and exact confirmed sample rate == dsdRate / 16 (zero resampling!)
+            if decFormat.isDoP {
+                let expectedDoPRate = decFormat.sourceDSDRate.map { Double($0) / 16.0 } ?? decFormat.sampleRate
+                let exactRateConfirmed = abs(currentOutputSampleRate - expectedDoPRate) < 1.0
+                let dopHardwareValid = (
+                    outputDev != nil &&
+                    isExclusiveModeActive &&
+                    decFormat.channels <= 2 &&
+                    exactRateConfirmed
+                )
+                if !dopHardwareValid {
+                    closeDecoderOffMainActor(openedDecoder)
+                    guard let pcmFallback = try await reopenDSDAsPCMDecimated(
+                        track: track,
+                        startAt: seconds,
+                        generation: generation
+                    ) else {
+                        return
+                    }
+                    openedDecoder = pcmFallback
+                    decFormat = openedDecoder.format
+
+                    if let dev = outputDev, (devSettings?.autoSampleRateSwitching ?? true) {
+                        if let switched = try? await deviceManager.switchSampleRateAsync(
+                            deviceID: dev.deviceID,
+                            targetRate: decFormat.sampleRate,
+                            maxRate: devSettings?.maxSampleRateHz
+                        ) {
+                            currentOutputSampleRate = max(8000.0, switched)
+                        }
+                        guard generation == playbackGeneration else {
+                            closeDecoderOffMainActor(openedDecoder)
+                            return
+                        }
+                    }
+                }
+            }
+
+            isDoPActive = decFormat.isDoP
+            directHALRejectedForCurrentTrack = false
+
+            // Configure ring buffer, DSP, ReplayGain, feeder, and render state, then pre-fill
+            try await configureAndStartPipeline(
+                track: track,
+                decoder: openedDecoder,
+                startSeconds: seconds,
+                generation: generation
+            )
+
+            guard generation == playbackGeneration else { return }
+
+            // Start hardware output stream
+            if decFormat.isDoP {
+                guard let devID = outputDev?.deviceID else {
+                    throw SonoKeepError.audioEngineError("Direct HAL device required for DoP output")
+                }
+                do {
+                    try startDirectHALOutput(
+                        sampleRate: currentOutputSampleRate,
+                        deviceID: devID,
+                        sourceBitDepth: decFormat.bitDepth,
+                        isDoP: true
+                    )
+                    // Strictly refuse DoP unless verified physical format is signed-int >= 24-bit
+                    guard halOutputStream?.verifiedHardwareState.supportsBitExact24BitOutput == true else {
+                        halOutputStream?.close()
+                        halOutputStream = nil
+                        throw SonoKeepError.audioEngineError("Output device does not support verified 24-bit signed integer format for DoP")
+                    }
+                    isDirectHALOutputActive = true
+                } catch {
+                    // NEVER fall back DoP to AVAudioEngine: reopen cleanly with .pcmDecimated instead!
+                    await stopReaderAndEngineAsync(releaseHog: false)
+                    guard generation == playbackGeneration else { return }
+                    directHALRejectedForCurrentTrack = true
+                    isDirectHALOutputActive = false
+                    isDoPActive = false
+
+                    guard let pcmFallback = try await reopenDSDAsPCMDecimated(
+                        track: track,
+                        startAt: seconds,
+                        generation: generation
+                    ) else {
+                        return
+                    }
+                    decFormat = pcmFallback.format
+                    if let dev = outputDev, (devSettings?.autoSampleRateSwitching ?? true) {
+                        if let switched = try? await deviceManager.switchSampleRateAsync(
+                            deviceID: dev.deviceID,
+                            targetRate: decFormat.sampleRate,
+                            maxRate: devSettings?.maxSampleRateHz
+                        ) {
+                            currentOutputSampleRate = max(8000.0, switched)
+                        }
+                        guard generation == playbackGeneration else {
+                            closeDecoderOffMainActor(pcmFallback)
+                            return
+                        }
+                    }
+
+                    try await configureAndStartPipeline(
+                        track: track,
+                        decoder: pcmFallback,
+                        startSeconds: seconds,
+                        generation: generation
+                    )
+                    guard generation == playbackGeneration else { return }
+
+                    try startAVAudioEngine(sampleRate: currentOutputSampleRate, deviceID: devID)
+                }
+            } else if shouldUseDirectHALOutput(devSettings: devSettings, decodedFormat: decFormat),
+                      let devID = outputDev?.deviceID {
+                do {
+                    try startDirectHALOutput(
+                        sampleRate: currentOutputSampleRate,
+                        deviceID: devID,
+                        sourceBitDepth: decFormat.bitDepth,
+                        isDoP: false
+                    )
+                    isDirectHALOutputActive = true
+                } catch {
+                    directHALRejectedForCurrentTrack = true
+                    isDirectHALOutputActive = false
+                    try startAVAudioEngine(sampleRate: currentOutputSampleRate, deviceID: devID)
+                }
+            } else {
+                isDirectHALOutputActive = false
+                try startAVAudioEngine(sampleRate: currentOutputSampleRate, deviceID: outputDev?.deviceID)
+            }
+
+            guard generation == playbackGeneration else { return }
+
+            if let dev = outputDev {
+                deviceManager.monitorDeviceAlive(deviceID: dev.deviceID)
+                deviceManager.monitorNominalSampleRate(deviceID: dev.deviceID)
+                currentOutputLatencySeconds = deviceManager.totalOutputLatencySeconds(
+                    deviceID: dev.deviceID,
+                    sampleRate: currentOutputSampleRate
+                )
+            } else {
+                currentOutputLatencySeconds = 0.0
+            }
+
+            refreshBitPerfectAndSignalPath()
+            setStatus(.playing)
+            notifyTrackChanged(track)
+            startRenderEventTimer()
+            startPositionTimer()
+        } catch {
+            // Reset status from .loading to .stopped on failure if still the active generation
+            if generation == playbackGeneration {
+                stopReaderAndEngine(releaseHog: true)
+                isDoPActive = false
+                isCurrentlyCrossfading = false
+                setStatus(.stopped)
+                refreshBitPerfectAndSignalPath()
+            }
+            throw error
+        }
+    }
+
+    private func reopenDSDAsPCMDecimated(
+        track: Track,
+        startAt seconds: Double,
+        generation: UInt64
+    ) async throws -> (any PCMStreamDecoder)? {
+        let pcmDecoder: any PCMStreamDecoder = try await Task.detached(priority: .userInitiated) {
+            let dec = try AudioDecoderFactory.open(
+                track: track,
+                preferDoP: false,
+                decimationFactor: .factor16
+            )
+            if seconds > 0.001 {
+                try dec.seek(toSeconds: seconds)
+            }
+            return dec
+        }.value
+
+        guard generation == playbackGeneration else {
+            pcmDecoder.close()
+            return nil
+        }
+        return pcmDecoder
+    }
+
+    private func configureAndStartPipeline(
+        track: Track,
+        decoder: any PCMStreamDecoder,
+        startSeconds seconds: Double,
+        generation: UInt64
+    ) async throws {
+        let decFormat = decoder.format
+
+        // Size ring buffer dynamically by sample rate (>= 2s capacity; prevents DSD128/384kHz underruns)
+        ensureRingBufferCapacity(forSampleRate: currentOutputSampleRate)
+
+        // Sync DSP sample rates without firing redundant signal path rebuilds
+        isApplyingInternalEQUpdate = true
+        equalizer.sampleRate = currentOutputSampleRate
+        isApplyingInternalEQUpdate = false
+        crossfeed.sampleRate = currentOutputSampleRate
+
+        // Configure ReplayGain
+        let rg = ReplayGainProcessor.compute(
+            track: track,
+            settings: replayGainSettings,
+            isSequentialAlbumPlayback: isSequentialAlbumPlayback
+        )
+        currentReplayGain = rg
+        replayGainProcessor.configure(
+            computation: decFormat.isDoP ? .unity : rg,
+            preventClipping: !decFormat.isDoP && replayGainSettings.preventClipping,
+            sampleRate: currentOutputSampleRate,
+            immediate: true
+        )
+
+        let isSwitchingTrack = (currentTrack?.id != track.id)
+        if isSwitchingTrack {
+            clearABLoop()
+        }
+
+        let feeder = GaplessStreamFeeder(
+            track: track,
+            decoder: decoder,
+            outputSampleRate: currentOutputSampleRate,
+            crossfadeSeconds: crossfadeSeconds
+        )
+        feeder.setAllowTransition(!stopAfterCurrent && sleepTimer.mode != .endOfTrack && !abLoop.isActive)
+        feeder.setLoopRange(
+            startSeconds: abLoop.isActive ? abLoop.pointASeconds : nil,
+            endSeconds: abLoop.isActive ? abLoop.pointBSeconds : nil
+        )
+        replaceActiveFeeder(feeder)
+
+        activeDecoderFormat = decFormat
+        currentTrack = track
+        nextTrack = nil
+        durationSeconds = decFormat.durationSeconds > 0 ? decFormat.durationSeconds : track.effectiveDurationSeconds
+        currentTimeSeconds = max(0.0, seconds)
+        isCurrentlyCrossfading = false
+
+        // Preserve active countdown sleep fade across non-gapless track switches
+        let preserveCountdownFade = (sleepTimer.mode == .countdown)
+        if !preserveCountdownFade {
+            sleepFadeTriggered = false
+        }
+
+        ringBuffer.reset()
+        renderState.resetForNewStream(
+            track: track,
+            startSeconds: max(0.0, seconds),
+            sampleRate: currentOutputSampleRate,
+            isDoP: decFormat.isDoP,
+            fadeInMs: min(25.0, pauseFadeMilliseconds),
+            startRingFrame: 0,
+            generation: generation,
+            preserveSleepFade: preserveCountdownFade,
+            remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil
+        )
+        renderState.setVolume(Self.perceptualVolumeToLinear(volume), muted: isMuted)
+        refreshBitPerfectAndSignalPath()
+
+        // Start background decode producer & pre-fill initial audio frames
+        startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate)
+        try await Task.sleep(nanoseconds: 15_000_000)
+    }
+
+    /// Preloads `track` on a background queue for 0-sample gapless transition or smart crossfade.
+    /// Refuses gapless handoff when sample rate or DoP status differs so `play()` switches hardware cleanly.
+    public func preloadNext(track: Track?) {
+        nextTrack = track
+        guard let track else {
+            feederLock.lock()
+            activeFeeder?.setNext(track: nil, decoder: nil)
+            feederLock.unlock()
+            return
+        }
+
+        let generation = playbackGeneration
+        let devSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
+        let activeDoP = isDoPActive
+        let activeRate = activeDecoderFormat?.sampleRate ?? currentOutputSampleRate
+        let preferDoP = activeDoP
+            && isDirectHALOutputActive
+            && isExclusiveModeActive
+            && Self.canRequestDoP(track: track, device: activeOutputDevice, deviceSettings: devSettings)
+
+        let capturedFeeder: GaplessStreamFeeder? = {
+            feederLock.lock()
+            defer { feederLock.unlock() }
+            return activeFeeder
+        }()
+
+        guard let feeder = capturedFeeder else { return }
+
+        Task.detached(priority: .utility) { [weak self] in
+            do {
+                let nextDec = try AudioDecoderFactory.open(
+                    track: track,
+                    preferDoP: preferDoP,
+                    decimationFactor: .factor16
+                )
+                await MainActor.run { [weak self] in
+                    guard let self,
+                          self.playbackGeneration == generation,
+                          self.nextTrack?.id == track.id,
+                          self.currentActiveFeeder() === feeder else {
+                        self?.closeDecoderOffMainActor(nextDec)
+                        if self == nil { nextDec.close() }
+                        return
+                    }
+
+                    // Refuse gapless handoff when sample rate or DoP mode differs from the active stream
+                    let rateDiffers = abs(nextDec.format.sampleRate - activeRate) >= 1.0
+                        || abs(nextDec.format.sampleRate - self.currentOutputSampleRate) >= 1.0
+                    let dopDiffers = nextDec.format.isDoP != self.isDoPActive
+                    if rateDiffers || dopDiffers {
+                        self.closeDecoderOffMainActor(nextDec)
+                        feeder.setNext(track: nil, decoder: nil)
+                        return
+                    }
+
+                    feeder.setNext(track: track, decoder: nextDec)
+                    self.updateFeederTransitionAllowance()
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    guard let self,
+                          self.playbackGeneration == generation,
+                          self.currentActiveFeeder() === feeder else {
+                        return
+                    }
+                    feeder.setNext(track: nil, decoder: nil)
+                }
+            }
+        }
+    }
+
+    /// Pauses playback with a smooth `pauseFadeMilliseconds` ramp and releases Exclusive/Hog Mode cleanly.
+    public func pause() {
+        guard status == .playing else { return }
+        setStatus(.paused)
+        stopPositionTimer()
+        renderState.startFade(to: 0.0, durationMs: pauseFadeMilliseconds, actionOnComplete: .pauseWhenSilent)
+    }
+
+    /// Resumes paused playback with a click-free ramp and re-acquires Exclusive/Hog Mode if enabled.
+    public func resume() {
+        guard status == .paused, let track = currentTrack else { return }
+
+        if needsOutputRebuildOnResume || (halOutputStream == nil && avEngine == nil) {
+            needsOutputRebuildOnResume = false
+            let resumePos = currentTimeSeconds
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.play(track: track, startAt: resumePos)
+                } catch {
+                    self.stop()
+                }
+            }
+            return
+        }
+
+        if let dev = activeOutputDevice,
+           (perDeviceSettings[dev.uid]?.exclusiveModeEnabled ?? false),
+           dev.supportsHogMode {
+            isExclusiveModeActive = (try? deviceManager.acquireHogMode(deviceID: dev.deviceID)) != nil
+        }
+
+        // Never resume DoP if Exclusive/Hog Mode could not be re-acquired -> reopen cleanly via play()
+        if isDoPActive && !isExclusiveModeActive {
+            let resumePos = currentTimeSeconds
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.play(track: track, startAt: resumePos)
+                } catch {
+                    self.stop()
+                }
+            }
+            return
+        }
+
+        if let hal = halOutputStream, !hal.isRunning {
+            do {
+                try hal.start()
+            } catch {
+                let resumePos = currentTimeSeconds
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    do {
+                        try await self.play(track: track, startAt: resumePos)
+                    } catch {
+                        self.stop()
+                    }
+                }
+                return
+            }
+        } else if let engine = avEngine, !engine.isRunning {
+            do {
+                try engine.start()
+            } catch {
+                let resumePos = currentTimeSeconds
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    do {
+                        try await self.play(track: track, startAt: resumePos)
+                    } catch {
+                        self.stop()
+                    }
+                }
+                return
+            }
+        }
+
+        renderState.startFade(to: 1.0, durationMs: min(30.0, pauseFadeMilliseconds), actionOnComplete: .none)
+        setStatus(.playing)
+        startRenderEventTimer()
+        startPositionTimer()
+        refreshBitPerfectAndSignalPath()
+    }
+
+    public func togglePlayPause() {
+        switch status {
+        case .playing: pause()
+        case .paused: resume()
+        case .stopped, .loading: break
+        }
+    }
+
+    /// Stops playback smoothly, cancels background reader, and releases Exclusive/Hog Mode cleanly.
+    public func stop() {
+        playbackGeneration &+= 1
+        let wasActive = (status != .stopped)
+        needsOutputRebuildOnResume = false
+        isDoPSleepStopPending = false
+        stopPositionTimer()
+        stopRenderEventTimer()
+        stopReaderAndEngine(releaseHog: true)
+        deviceManager.stopMonitoringNominalSampleRate()
+        deviceManager.stopMonitoringDeviceAlive()
+        currentTimeSeconds = 0.0
+        currentOutputLatencySeconds = 0.0
+        isCurrentlyCrossfading = false
+        isDoPActive = false
+        if wasActive {
+            setStatus(.stopped)
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    /// Seeks cleanly to `seconds` within the active track with click-free fade-out / lock-free flush / fade-in.
+    public func seek(to seconds: Double) async throws {
+        guard let track = currentTrack else { return }
+        playbackGeneration &+= 1
+        let generation = playbackGeneration
+        let clamped = max(0.0, min(seconds, durationSeconds > 0 ? durationSeconds : seconds))
+        let wasPlaying = (status == .playing)
+
+        // If paused pending output rebuild (e.g. after switching output device while paused), just update seek cursor
+        if status == .paused && needsOutputRebuildOnResume {
+            currentTimeSeconds = clamped
+            notifyPositionUpdated(clamped, durationSeconds)
+            return
+        }
+
+        if wasPlaying {
+            renderState.startFade(to: 0.0, durationMs: isDoPActive ? 0.0 : 12.0, actionOnComplete: .none)
+            if !isDoPActive {
+                try? await Task.sleep(nanoseconds: 14_000_000)
+                guard generation == playbackGeneration else { return }
+            }
+        }
+
+        // Stop current reader asynchronously (never blocking @MainActor with readerQueue.sync)
+        activeReaderSession?.cancel()
+        activeReaderSession = nil
+        await waitForReaderQueueDrainAsync()
+        guard generation == playbackGeneration else { return }
+
+        // If the reader already promoted to the next track near track end (or feeder is absent),
+        // fall back to full play(track:startAt:) instead of seeking inside the next track's decoder!
+        guard let feeder = currentActiveFeeder(), feeder.currentTrack.id == track.id else {
+            try await play(track: track, startAt: clamped)
+            if !wasPlaying {
+                pause()
+            }
+            return
+        }
+
+        // Run file/ffmpeg seek off @MainActor on readerQueue
+        try await seekFeederOffMainActor(feeder: feeder, toSeconds: clamped)
+        guard generation == playbackGeneration else { return }
+
+        // Crash-safe lock-free ring buffer flush: never directly overwrite readIndex while consumer runs
+        let isOutputRunning = (halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false)
+        let newStartRingFrame = ringBuffer.flush(consumerIsStopped: !isOutputRunning)
+
+        equalizer.reset()
+        crossfeed.reset()
+
+        let preserveCountdownFade = (sleepTimer.mode == .countdown)
+        renderState.resetForNewStream(
+            track: track,
+            startSeconds: clamped,
+            sampleRate: currentOutputSampleRate,
+            isDoP: isDoPActive,
+            fadeInMs: (wasPlaying && !isDoPActive) ? 15.0 : 0.0,
+            startRingFrame: newStartRingFrame,
+            generation: generation,
+            preserveSleepFade: preserveCountdownFade,
+            remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil
+        )
+        renderState.setVolume(Self.perceptualVolumeToLinear(volume), muted: isMuted)
+        currentTimeSeconds = clamped
+        notifyPositionUpdated(clamped, durationSeconds)
+
+        startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate)
+        if wasPlaying {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            guard generation == playbackGeneration else { return }
+            if let hal = halOutputStream, !hal.isRunning {
+                try? hal.start()
+            } else if let engine = avEngine, !engine.isRunning {
+                try? engine.start()
+            }
+        }
+    }
+
+    // MARK: - A-B Loop (AIMP-Style Lightweight Section Repeat)
+
+    /// Sets A-B loop start point A (defaults to `currentTimeSeconds`).
+    /// Swaps A and B automatically if A is placed after an existing point B.
+    public func setLoopPointA(_ seconds: Double? = nil) {
+        let raw = seconds ?? currentTimeSeconds
+        let clamped = clampLoopSeconds(raw)
+        if let existingB = abLoop.pointBSeconds, clamped > existingB {
+            abLoop = ABLoopState(pointASeconds: existingB, pointBSeconds: clamped)
+        } else {
+            abLoop = ABLoopState(pointASeconds: clamped, pointBSeconds: abLoop.pointBSeconds)
+        }
+        syncABLoopToFeeder()
+        updateFeederTransitionAllowance()
+    }
+
+    /// Sets A-B loop end point B (defaults to `currentTimeSeconds`).
+    /// Swaps A and B automatically if B < A.
+    public func setLoopPointB(_ seconds: Double? = nil) {
+        let raw = seconds ?? currentTimeSeconds
+        let clamped = clampLoopSeconds(raw)
+        if let existingA = abLoop.pointASeconds, clamped < existingA {
+            abLoop = ABLoopState(pointASeconds: clamped, pointBSeconds: existingA)
+        } else {
+            abLoop = ABLoopState(pointASeconds: abLoop.pointASeconds, pointBSeconds: clamped)
+        }
+        syncABLoopToFeeder()
+        updateFeederTransitionAllowance()
+    }
+
+    /// Clears both A-B loop markers and resumes normal linear playback.
+    public func clearABLoop() {
+        abLoop = ABLoopState()
+        isABLoopSeeking = false
+        syncABLoopToFeeder()
+        updateFeederTransitionAllowance()
+    }
+
+    private func syncABLoopToFeeder() {
+        let loopA = abLoop.isActive ? abLoop.pointASeconds : nil
+        let loopB = abLoop.isActive ? abLoop.pointBSeconds : nil
+        feederLock.lock()
+        let feeder = activeFeeder
+        feederLock.unlock()
+        feeder?.setLoopRange(startSeconds: loopA, endSeconds: loopB)
+    }
+
+    private func clampLoopSeconds(_ seconds: Double) -> Double {
+        let nonNegative = max(0.0, seconds)
+        return durationSeconds > 0 ? min(nonNegative, durationSeconds) : nonNegative
+    }
+
+    /// Internal inspection helper for verifying live thread-safe ReplayGain settings in unit tests.
+    internal func liveReplayGainSnapshot() -> (settings: ReplayGainSettings, isSequentialAlbumPlayback: Bool) {
+        liveReplayGainConfig.snapshot()
+    }
+
+    /// Internal inspection helper for verifying dynamic ring buffer sizing in unit tests.
+    internal var currentRingBufferCapacityFrames: Int {
+        ringBuffer.capacityFrames
+    }
+
+    // MARK: - Sleep Timer
+
+    public func startSleepTimer(minutes: Double, fadeOutSeconds: Double = 5.0) {
+        let clampedMin = max(0.05, minutes)
+        let target = Date().addingTimeInterval(clampedMin * 60.0)
+        sleepTimer = SleepTimerState(mode: .countdown, targetDate: target, fadeOutSeconds: max(0.5, fadeOutSeconds))
+        sleepFadeTriggered = false
+        updateFeederTransitionAllowance()
+        startSleepCountdownMonitor()
+    }
+
+    public func setSleepTimerEndOfTrack(fadeOutSeconds: Double = 5.0) {
+        sleepCountdownTimer?.invalidate()
+        sleepCountdownTimer = nil
+        sleepTimer = SleepTimerState(mode: .endOfTrack, targetDate: nil, fadeOutSeconds: max(0.5, fadeOutSeconds))
+        sleepFadeTriggered = false
+        updateFeederTransitionAllowance()
+    }
+
+    public func setSleepTimerEndOfAlbum(fadeOutSeconds: Double = 5.0) {
+        sleepCountdownTimer?.invalidate()
+        sleepCountdownTimer = nil
+        sleepTimer = SleepTimerState(mode: .endOfAlbum, targetDate: nil, fadeOutSeconds: max(0.5, fadeOutSeconds))
+        sleepFadeTriggered = false
+        updateFeederTransitionAllowance()
+    }
+
+    public func cancelSleepTimer() {
+        sleepCountdownTimer?.invalidate()
+        sleepCountdownTimer = nil
+        sleepTimer = SleepTimerState(mode: .off, targetDate: nil, fadeOutSeconds: sleepTimer.fadeOutSeconds)
+        sleepFadeTriggered = false
+        renderState.cancelSleepFade()
+        updateFeederTransitionAllowance()
+    }
+
+    /// Remaining seconds on a countdown sleep timer (nil if not in countdown mode).
+    public var sleepTimerRemainingSeconds: Double? {
+        guard sleepTimer.mode == .countdown, let target = sleepTimer.targetDate else { return nil }
+        return max(0.0, target.timeIntervalSinceNow)
+    }
+
+    // MARK: - Private Audio Graph & Reader Management
+
+    private func resolveActiveOutputDevice() -> AudioDeviceInfo? {
+        if let pinnedUID = pinnedOutputDeviceUID {
+            if let pinned = deviceManager.device(forUID: pinnedUID) {
+                return pinned
+            }
+            // Pinned device unplugged: fall back gracefully to system default
+            return deviceManager.defaultOutputDevice()
+        }
+        return deviceManager.defaultOutputDevice()
+    }
+
+    private func ensureRingBufferCapacity(forSampleRate sampleRate: Double) {
+        let recommended = StereoPCMRingBuffer.recommendedCapacityFrames(forSampleRate: sampleRate, minimumSeconds: 2.0)
+        if ringBuffer.capacityFrames < recommended {
+            let newRing = StereoPCMRingBuffer(capacityPowerOfTwo: recommended)
+            self.ringBuffer = newRing
+            renderState.replaceRingBuffer(newRing)
+        }
+    }
+
+    private func shouldUseDirectHALOutput(
+        devSettings: PerDeviceAudioSettings?,
+        decodedFormat: DecodedAudioFormat?
+    ) -> Bool {
+        if isDoPActive {
+            return true
+        }
+        // Keep Direct HAL active for bit-perfect-enabled devices so toggling volume/DSP mid-track
+        // cleanly switches bit-perfect bypass inside renderDirectHALInteger without closing/reopening hardware.
+        return (devSettings?.bitPerfectEnabled ?? false) && !directHALRejectedForCurrentTrack
+    }
+
+    private func startDirectHALOutput(
+        sampleRate: Double,
+        deviceID: AudioDeviceID,
+        sourceBitDepth: Int,
+        isDoP: Bool
+    ) throws {
+        let capturedRenderState = renderState
+        let stream = try AudioHALOutputStream(
+            deviceID: deviceID,
+            sampleRate: sampleRate,
+            sourceBitDepth: sourceBitDepth,
+            isDoP: isDoP
+        ) { frameCount, format, ioData in
+            capturedRenderState.renderDirectHALInteger(
+                into: ioData,
+                frameCount: frameCount,
+                format: format
+            )
+            return noErr
+        }
+        try stream.start()
+        self.halOutputStream = stream
+    }
+
+    private func removeAVEngineConfigObserver() {
+        if let obs = avEngineConfigObserver {
+            NotificationCenter.default.removeObserver(obs)
+            avEngineConfigObserver = nil
+        }
+    }
+
+    private func startAVAudioEngine(sampleRate: Double, deviceID: AudioDeviceID?) throws {
+        let engine = AVAudioEngine()
+        if let devID = deviceID, let audioUnit = engine.outputNode.audioUnit {
+            try deviceManager.setOutputDevice(devID, on: audioUnit)
+        }
+
+        guard let format = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: sampleRate,
+            channels: 2,
+            interleaved: false
+        ) else {
+            throw SonoKeepError.audioEngineError("Failed to create stereo Float32 AVAudioFormat at \(sampleRate) Hz")
+        }
+
+        let capturedRenderState = renderState
+        let node = AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList -> OSStatus in
+            capturedRenderState.render(into: audioBufferList, frameCount: Int(frameCount))
+            return noErr
+        }
+
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: format)
+        engine.mainMixerNode.outputVolume = 1.0
+        engine.prepare()
+
+        removeAVEngineConfigObserver()
+        let engineID = ObjectIdentifier(engine)
+        avEngineConfigObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.handleAVAudioEngineConfigurationChange(engineID: engineID)
+            }
+        }
+
+        do {
+            try engine.start()
+        } catch {
+            removeAVEngineConfigObserver()
+            engine.detach(node)
+            throw error
+        }
+
+        self.avEngine = engine
+        self.sourceNode = node
+    }
+
+    private func teardownOutputStreamsOnly(releaseHog: Bool) {
+        removeAVEngineConfigObserver()
+
+        halOutputStream?.close()
+        halOutputStream = nil
+        isDirectHALOutputActive = false
+
+        if let engine = avEngine {
+            engine.stop()
+            if let node = sourceNode {
+                engine.detach(node)
+            }
+        }
+        avEngine = nil
+        sourceNode = nil
+
+        if releaseHog {
+            deviceManager.releaseAllHogModes()
+            isExclusiveModeActive = false
+        }
+    }
+
+    private func currentActiveFeeder() -> GaplessStreamFeeder? {
+        feederLock.withLock { activeFeeder }
+    }
+
+    private func replaceActiveFeeder(_ newFeeder: GaplessStreamFeeder?) {
+        let old: GaplessStreamFeeder? = feederLock.withLock {
+            let prev = activeFeeder
+            activeFeeder = newFeeder
+            return prev
+        }
+        if let old {
+            closeFeederOffMainActor(old)
+        }
+    }
+
+    private func closeFeederOffMainActor(_ feeder: GaplessStreamFeeder) {
+        readerQueue.async {
+            feeder.closeAll()
+        }
+    }
+
+    private func closeDecoderOffMainActor(_ decoder: any PCMStreamDecoder) {
+        readerQueue.async {
+            decoder.close()
+        }
+    }
+
+    private func waitForReaderQueueDrainAsync() async {
+        let queue = readerQueue
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async {
+                continuation.resume()
+            }
+        }
+    }
+
+    private func seekFeederOffMainActor(feeder: GaplessStreamFeeder, toSeconds seconds: Double) async throws {
+        let queue = readerQueue
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            queue.async {
+                do {
+                    try feeder.seekPrimary(toSeconds: seconds)
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    private func stopReaderAndEngine(releaseHog: Bool) {
+        activeReaderSession?.cancel()
+        activeReaderSession = nil
+
+        teardownOutputStreamsOnly(releaseHog: releaseHog)
+
+        let oldFeeder: GaplessStreamFeeder? = feederLock.withLock {
+            let existing = activeFeeder
+            activeFeeder = nil
+            return existing
+        }
+        if let oldFeeder {
+            closeFeederOffMainActor(oldFeeder)
+        }
+    }
+
+    private func stopReaderAndEngineAsync(releaseHog: Bool) async {
+        activeReaderSession?.cancel()
+        activeReaderSession = nil
+
+        teardownOutputStreamsOnly(releaseHog: releaseHog)
+
+        let oldFeeder: GaplessStreamFeeder? = feederLock.withLock {
+            let existing = activeFeeder
+            activeFeeder = nil
+            return existing
+        }
+        if let oldFeeder {
+            closeFeederOffMainActor(oldFeeder)
+        }
+        await waitForReaderQueueDrainAsync()
+    }
+
+    private func startReaderLoop(feeder: GaplessStreamFeeder, generation: UInt64, sampleRate: Double) {
+        activeReaderSession?.cancel()
+        let session = ReaderSession(generation: generation)
+        activeReaderSession = session
+
+        let ring = ringBuffer
+        let rState = renderState
+        let liveRGBox = liveReplayGainConfig
+        let chunkSize = sampleRate >= 176_400.0 ? 4096 : 2048
+
+        readerQueue.async { [weak self] in
+            var leftBuf = [Float](repeating: 0, count: chunkSize)
+            var rightBuf = [Float](repeating: 0, count: chunkSize)
+
+            while !session.cancelFlag.load() {
+                let freeSpace = ring.availableToWrite
+                if freeSpace < chunkSize * 4 {
+                    _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(15))
+                    continue
+                }
+
+                do {
+                    let ringWriteBefore = ring.currentWriteFrame
+                    let (produced, transitions, reachedEOF) = try leftBuf.withUnsafeMutableBufferPointer { lPtr in
+                        try rightBuf.withUnsafeMutableBufferPointer { rPtr in
+                            try feeder.readStereoFrames(
+                                left: lPtr.baseAddress!,
+                                right: rPtr.baseAddress!,
+                                maxFrames: min(chunkSize, freeSpace)
+                            )
+                        }
+                    }
+
+                    if session.cancelFlag.load() {
+                        break
+                    }
+
+                    if produced > 0 {
+                        leftBuf.withUnsafeBufferPointer { lPtr in
+                            rightBuf.withUnsafeBufferPointer { rPtr in
+                                _ = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: produced)
+                            }
+                        }
+                    }
+
+                    for ev in transitions {
+                        if ev.isLoopWrap {
+                            rState.enqueueLoopWrapMarker(
+                                ringFrame: ringWriteBefore &+ UInt64(ev.frameOffsetInBlock),
+                                targetSeconds: ev.loopTargetSeconds,
+                                generation: generation,
+                                isDoP: ev.nextFormat.isDoP
+                            )
+                            continue
+                        }
+                        // Read live thread-safe ReplayGain settings at exact transition time (never stale!)
+                        let (liveRGSettings, liveSeqAlbum) = liveRGBox.snapshot()
+                        let nextRG = ReplayGainProcessor.compute(
+                            track: ev.nextTrack,
+                            settings: liveRGSettings,
+                            isSequentialAlbumPlayback: liveSeqAlbum
+                        )
+                        let marker = AudioRenderState.SegmentMarker(
+                            ringFrame: ringWriteBefore &+ UInt64(ev.frameOffsetInBlock),
+                            track: ev.nextTrack,
+                            format: ev.nextFormat,
+                            replayGain: ev.nextFormat.isDoP ? .unity : nextRG,
+                            preventClipping: !ev.nextFormat.isDoP && liveRGSettings.preventClipping,
+                            isDoP: ev.nextFormat.isDoP,
+                            wasCrossfaded: ev.wasCrossfaded,
+                            finishedTrack: ev.finishedTrack,
+                            generation: generation
+                        )
+                        rState.enqueueSegmentMarker(marker)
+                    }
+
+                    if reachedEOF {
+                        if !session.cancelFlag.load() {
+                            rState.markEOF(atRingFrame: ring.currentWriteFrame, generation: generation)
+                        }
+                        break
+                    }
+                    if produced == 0 {
+                        _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(4))
+                    }
+                } catch {
+                    if !session.cancelFlag.load() {
+                        let failedTrack = feeder.currentTrack
+                        Task { @MainActor [weak self] in
+                            guard let self, self.playbackGeneration == generation else { return }
+                            self.stop()
+                            self.onPlaybackError?(failedTrack, error)
+                        }
+                    }
+                    break
+                }
+            }
+        }
+    }
+
+    private func wireEqualizerNotifications() {
+        equalizer.onConfigurationChanged = { [weak self] in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.handleEqualizerConfigurationChanged()
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.handleEqualizerConfigurationChanged()
+                }
+            }
+        }
+    }
+
+    private func handleEqualizerConfigurationChanged() {
+        if let hp = equalizer.headphoneProfile {
+            customHeadphoneProfiles[hp.id] = hp
+        }
+        if let presetName = equalizer.activePresetName {
+            activeEQPresetName = presetName
+        }
+        guard !isApplyingInternalEQUpdate else { return }
+        refreshBitPerfectAndSignalPath()
+    }
+
+    private func wireRenderCallbacks() {
+        renderState.onSegmentAdvanced = { [weak self] marker in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.handleSegmentAdvanced(marker)
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.handleSegmentAdvanced(marker)
+                }
+            }
+        }
+
+        renderState.onStreamCompleted = { [weak self] finishedTrack, generation in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.handleStreamCompleted(finishedTrack: finishedTrack, generation: generation)
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.handleStreamCompleted(finishedTrack: finishedTrack, generation: generation)
+                }
+            }
+        }
+
+        renderState.onFadeOutActionReached = { [weak self] action, generation in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.handleFadeOutActionReached(action, generation: generation)
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.handleFadeOutActionReached(action, generation: generation)
+                }
+            }
+        }
+
+        renderState.onSleepFadeFinished = { [weak self] generation in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.handleSleepFadeFinished(generation: generation)
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.handleSleepFadeFinished(generation: generation)
+                }
+            }
+        }
+    }
+
+    private func handleSegmentAdvanced(_ marker: AudioRenderState.SegmentMarker) {
+        guard marker.generation == playbackGeneration else { return }
+        if let finished = marker.finishedTrack {
+            onTrackFinished?(finished)
+        }
+        if currentTrack?.id != marker.track.id {
+            clearABLoop()
+        }
+        currentTrack = marker.track
+        nextTrack = nil
+        activeDecoderFormat = marker.format
+        isDoPActive = marker.isDoP
+        isCurrentlyCrossfading = false
+        durationSeconds = marker.format.durationSeconds > 0
+            ? marker.format.durationSeconds
+            : marker.track.effectiveDurationSeconds
+        currentTimeSeconds = 0.0
+        // Re-apply latest live ReplayGain in case settings changed after marker was buffered
+        recomputeCurrentReplayGain()
+        notifyTrackChanged(marker.track)
+        refreshBitPerfectAndSignalPath()
+    }
+
+    private func handleStreamCompleted(finishedTrack: Track?, generation: UInt64) {
+        guard generation == playbackGeneration else { return }
+        let shouldExpireSleep: Bool = {
+            switch sleepTimer.mode {
+            case .endOfTrack:
+                return true
+            case .endOfAlbum:
+                if let finished = finishedTrack, let nxt = nextTrack {
+                    return !Self.isSameAlbum(finished, nxt)
+                }
+                return true
+            case .countdown, .off:
+                return false
+            }
+        }()
+        stop()
+        if let finished = finishedTrack {
+            onTrackFinished?(finished)
+        }
+        if shouldExpireSleep {
+            cancelSleepTimer()
+            onSleepTimerExpired?()
+        }
+    }
+
+    private func handleFadeOutActionReached(_ action: AudioRenderState.FadeAction, generation: UInt64) {
+        guard generation == playbackGeneration else { return }
+        switch action {
+        case .pauseWhenSilent:
+            // Drop stale pause fade completion if playback already resumed or stopped
+            guard status == .paused else { return }
+            halOutputStream?.pause()
+            avEngine?.pause()
+            stopRenderEventTimer()
+            deviceManager.releaseAllHogModes()
+            isExclusiveModeActive = false
+            refreshBitPerfectAndSignalPath()
+        case .stopWhenSilent:
+            stop()
+        case .none:
+            break
+        }
+    }
+
+    private func handleSleepFadeFinished(generation: UInt64) {
+        guard generation == playbackGeneration else { return }
+        isDoPSleepStopPending = false
+        stop()
+        cancelSleepTimer()
+        onSleepTimerExpired?()
+    }
+
+    private func wireDeviceHotPlug() {
+        deviceManager.onDefaultDeviceChanged = { [weak self] newDefault in
+            Task { @MainActor in
+                guard let self else { return }
+                // Automatically follow system default whenever the user has NOT pinned a specific output device
+                if self.pinnedOutputDeviceUID == nil {
+                    self.applyResolvedOutputDeviceChange(newDefault)
+                }
+            }
+        }
+
+        deviceManager.onDeviceAliveChanged = { [weak self] deviceID, isAlive in
+            Task { @MainActor in
+                guard let self, !isAlive else { return }
+                if self.activeOutputDevice?.deviceID == deviceID {
+                    self.handleActiveDeviceLost()
+                }
+            }
+        }
+
+        deviceManager.onNominalSampleRateChanged = { [weak self] deviceID, newRate in
+            Task { @MainActor in
+                guard let self, self.activeOutputDevice?.deviceID == deviceID else { return }
+                self.currentOutputSampleRate = max(8000.0, newRate)
+                self.currentOutputLatencySeconds = self.deviceManager.totalOutputLatencySeconds(
+                    deviceID: deviceID,
+                    sampleRate: self.currentOutputSampleRate
+                )
+                self.refreshBitPerfectAndSignalPath()
+            }
+        }
+
+        deviceManager.onDevicesChangedInternal = { [weak self] devices in
+            Task { @MainActor in
+                guard let self else { return }
+                if let activeUID = self.activeOutputDeviceUID {
+                    if let refreshed = devices.first(where: { $0.uid == activeUID }) {
+                        self.activeOutputDevice = refreshed
+                    } else {
+                        self.handleActiveDeviceLost()
+                    }
+                } else if self.pinnedOutputDeviceUID == nil,
+                          let def = devices.first(where: \.isDefault) ?? devices.first {
+                    self.applyResolvedOutputDeviceChange(def)
+                }
+            }
+        }
+    }
+
+    private func applyResolvedOutputDeviceChange(_ newDevice: AudioDeviceInfo?) {
+        let changed = (newDevice?.uid != activeOutputDeviceUID || newDevice?.deviceID != activeOutputDevice?.deviceID)
+        guard changed else { return }
+
+        let wasPlaying = (status == .playing)
+        let wasPaused = (status == .paused)
+        let savedTrack = currentTrack
+        let savedPos = currentTimeSeconds
+
+        deviceManager.releaseAllHogModes()
+        isExclusiveModeActive = false
+
+        activeOutputDevice = newDevice
+        activeOutputDeviceUID = newDevice?.uid
+        currentOutputSampleRate = newDevice?.nominalSampleRate ?? 44_100.0
+        directHALRejectedForCurrentTrack = false
+
+        if let dev = newDevice {
+            deviceManager.monitorDeviceAlive(deviceID: dev.deviceID)
+            if let devSettings = perDeviceSettings[dev.uid] {
+                isApplyingInternalEQUpdate = true
+                if let hpID = devSettings.preferredHeadphoneProfileID {
+                    equalizer.headphoneProfile = resolveHeadphoneProfile(id: hpID)
+                } else {
+                    equalizer.headphoneProfile = globalHeadphoneProfileID.flatMap { resolveHeadphoneProfile(id: $0) }
+                }
+                isApplyingInternalEQUpdate = false
+                crossfeedPreset = devSettings.crossfeedPreset
+            }
+        } else {
+            deviceManager.stopMonitoringDeviceAlive()
+        }
+
+        if wasPlaying, let track = savedTrack {
+            guard newDevice != nil else {
+                stop()
+                return
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.play(track: track, startAt: savedPos)
+                } catch {
+                    self.stop()
+                }
+            }
+        } else if wasPaused {
+            teardownOutputStreamsOnly(releaseHog: true)
+            needsOutputRebuildOnResume = true
+            refreshBitPerfectAndSignalPath()
+        } else {
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    private func handleActiveDeviceLost() {
+        let wasPlaying = (status == .playing)
+        let wasPaused = (status == .paused)
+        let savedTrack = currentTrack
+        let savedPos = currentTimeSeconds
+        let lostDeviceID = activeOutputDevice?.deviceID
+
+        deviceManager.stopMonitoringNominalSampleRate()
+        deviceManager.stopMonitoringDeviceAlive()
+        stopReaderAndEngine(releaseHog: true)
+
+        var fallback = deviceManager.defaultOutputDevice()
+        if let fb = fallback, fb.deviceID == lostDeviceID || !deviceManager.isDeviceAlive(deviceID: fb.deviceID) {
+            fallback = deviceManager.enumerateOutputDevices().first {
+                $0.deviceID != lostDeviceID && deviceManager.isDeviceAlive(deviceID: $0.deviceID)
+            }
+        }
+
+        activeOutputDevice = fallback
+        activeOutputDeviceUID = fallback?.uid
+        currentOutputSampleRate = fallback?.nominalSampleRate ?? 44_100.0
+        directHALRejectedForCurrentTrack = false
+
+        guard let fb = fallback else {
+            // No output device available: never hang in .playing
+            isDoPActive = false
+            isCurrentlyCrossfading = false
+            stopPositionTimer()
+            if status != .stopped {
+                setStatus(.stopped)
+            }
+            refreshBitPerfectAndSignalPath()
+            return
+        }
+
+        deviceManager.monitorDeviceAlive(deviceID: fb.deviceID)
+
+        if wasPlaying, let track = savedTrack {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.play(track: track, startAt: savedPos)
+                } catch {
+                    self.stop()
+                }
+            }
+        } else if wasPaused {
+            needsOutputRebuildOnResume = true
+            refreshBitPerfectAndSignalPath()
+        } else {
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    private func handleAVAudioEngineConfigurationChange(engineID: ObjectIdentifier) {
+        guard let engine = avEngine, ObjectIdentifier(engine) == engineID else { return }
+
+        if status == .playing, let track = currentTrack {
+            let savedPos = currentTimeSeconds
+            if !engine.isRunning {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    do {
+                        try await self.play(track: track, startAt: savedPos)
+                    } catch {
+                        self.stop()
+                    }
+                }
+            } else {
+                refreshBitPerfectAndSignalPath()
+            }
+        } else if status == .paused {
+            teardownOutputStreamsOnly(releaseHog: false)
+            needsOutputRebuildOnResume = true
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    private static func isSameAlbum(_ lhs: Track, _ rhs: Track) -> Bool {
+        let a = lhs.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        let b = rhs.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !a.isEmpty, a.caseInsensitiveCompare(b) == .orderedSame else { return false }
+        let artistA = lhs.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+        let artistB = rhs.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !artistA.isEmpty && !artistB.isEmpty {
+            return artistA.caseInsensitiveCompare(artistB) == .orderedSame
+        }
+        return true
+    }
+
+    private func updateFeederTransitionAllowance() {
+        var allow = !stopAfterCurrent && !abLoop.isActive
+        if sleepTimer.mode == .endOfTrack {
+            allow = false
+        } else if sleepTimer.mode == .endOfAlbum {
+            if let cur = currentTrack, let nxt = nextTrack {
+                if !Self.isSameAlbum(cur, nxt) {
+                    allow = false
+                }
+            } else {
+                allow = false
+            }
+        }
+        feederLock.lock()
+        let feeder = activeFeeder
+        feederLock.unlock()
+        feeder?.setAllowTransition(allow)
+    }
+
+    private func recomputeCurrentReplayGain() {
+        guard let track = currentTrack else { return }
+        let rg = ReplayGainProcessor.compute(
+            track: track,
+            settings: replayGainSettings,
+            isSequentialAlbumPlayback: isSequentialAlbumPlayback
+        )
+        currentReplayGain = rg
+        replayGainProcessor.configure(
+            computation: isDoPActive ? .unity : rg,
+            preventClipping: !isDoPActive && replayGainSettings.preventClipping,
+            sampleRate: currentOutputSampleRate
+        )
+    }
+
+    private func refreshBitPerfectAndSignalPath() {
+        let devSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
+        let eqActive = equalizer.isEffectivelyActive
+        let rgActive = !isDoPActive && currentReplayGain.isActive
+        let decodedRate = activeDecoderFormat?.sampleRate ?? Double(currentTrack?.sampleRate ?? 44_100)
+        let rateMatches = abs(decodedRate - currentOutputSampleRate) < 1.0
+        let isLosslessSource = (currentTrack?.format.isLossless ?? false) || (currentTrack?.isLossless ?? false)
+        let linearVol = isMuted ? 0.0 : Self.perceptualVolumeToLinear(volume)
+
+        let canBeBitPerfect = (
+            (devSettings?.bitPerfectEnabled ?? false) &&
+            isLosslessSource &&
+            rateMatches &&
+            !eqActive &&
+            crossfeedPreset == .off &&
+            !rgActive &&
+            !isMuted &&
+            linearVol >= 0.9999 &&
+            !isCurrentlyCrossfading &&
+            (!(currentTrack?.format.isDSD ?? false) || isDoPActive)
+        )
+        // Toggle bit-perfect bypass cleanly without closing or reopening the active HAL device mid-track!
+        renderState.setBitPerfectAllowed(canBeBitPerfect || isDoPActive)
+
+        guard let track = currentTrack else {
+            let empty = SignalPathInfo()
+            if signalPath != empty {
+                signalPath = empty
+                notifySignalPathChanged(empty)
+            }
+            return
+        }
+
+        let verifiedHW: AudioHALVerifiedHardwareState?
+        if let hal = halOutputStream {
+            verifiedHW = hal.verifiedHardwareState
+        } else if let devID = activeOutputDevice?.deviceID {
+            verifiedHW = AudioHALOutputStream.readVerifiedHardwareState(
+                deviceID: devID,
+                expectedRate: currentOutputSampleRate
+            )
+        } else {
+            verifiedHW = nil
+        }
+        let verifiedRate = verifiedHW?.verifiedNominalSampleRate
+            ?? activeOutputDevice.flatMap { deviceManager.currentNominalSampleRate(deviceID: $0.deviceID) }
+
+        let ctx = SignalPathContext(
+            track: track,
+            decoderFormat: activeDecoderFormat,
+            outputDevice: activeOutputDevice,
+            deviceSettings: devSettings,
+            outputSampleRate: currentOutputSampleRate,
+            replayGain: currentReplayGain,
+            eqActive: equalizer.isEnabled && eqActive,
+            eqDescription: equalizer.activePresetName ?? activeEQPresetName,
+            headphoneProfileName: equalizer.headphoneProfile?.name,
+            crossfeedPreset: crossfeedPreset,
+            volumeLinear: linearVol,
+            isExclusiveModeActive: isExclusiveModeActive,
+            isDoPActive: isDoPActive,
+            isCrossfading: isCurrentlyCrossfading,
+            isDirectHALOutput: isDirectHALOutputActive,
+            directHALFormat: halOutputStream?.activeFormat,
+            verifiedHardwareState: verifiedHW,
+            verifiedHardwareSampleRate: verifiedRate
+        )
+        let built = SignalPathBuilder.build(context: ctx)
+        if built != signalPath {
+            signalPath = built
+            notifySignalPathChanged(built)
+        }
+    }
+
+    private func startRenderEventTimer() {
+        guard renderEventTimer == nil else { return }
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.renderState.drainEvents()
+            }
+        }
+        timer.tolerance = 0.005
+        renderEventTimer = timer
+    }
+
+    private func stopRenderEventTimer() {
+        renderEventTimer?.invalidate()
+        renderEventTimer = nil
+    }
+
+    private func startPositionTimer() {
+        positionTimer?.invalidate()
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.status == .playing else { return }
+                let rawPos = self.renderState.currentPositionSeconds()
+                let compensated = max(0.0, rawPos - self.currentOutputLatencySeconds)
+                let pos = self.durationSeconds > 0 ? min(compensated, self.durationSeconds) : compensated
+                self.currentTimeSeconds = pos
+                self.notifyPositionUpdated(pos, self.durationSeconds)
+
+                // A-B loop wraps sample-accurately inside GaplessStreamFeeder; only seek if user placed B behind already-buffered audio
+                if self.abLoop.isActive,
+                   !self.isABLoopSeeking,
+                   let loopA = self.abLoop.pointASeconds,
+                   let loopB = self.abLoop.pointBSeconds,
+                   pos > loopB + 0.15 {
+                    self.isABLoopSeeking = true
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        defer { self.isABLoopSeeking = false }
+                        try? await self.seek(to: loopA)
+                    }
+                    return
+                }
+
+                // Read wait-free atomic crossfade state without contending on feeder I/O lock
+                let xfade: Bool = {
+                    self.feederLock.lock()
+                    let feeder = self.activeFeeder
+                    self.feederLock.unlock()
+                    return feeder?.isCrossfading ?? false
+                }()
+                if xfade != self.isCurrentlyCrossfading {
+                    self.isCurrentlyCrossfading = xfade
+                    self.refreshBitPerfectAndSignalPath()
+                }
+            }
+        }
+        timer.tolerance = 0.05
+        positionTimer = timer
+    }
+
+    private func stopPositionTimer() {
+        positionTimer?.invalidate()
+        positionTimer = nil
+    }
+
+    private func startSleepCountdownMonitor() {
+        sleepCountdownTimer?.invalidate()
+        sleepCountdownTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.sleepTimer.mode == .countdown,
+                      let target = self.sleepTimer.targetDate else {
+                    self?.sleepCountdownTimer?.invalidate()
+                    self?.sleepCountdownTimer = nil
+                    return
+                }
+                let remaining = target.timeIntervalSinceNow
+                if self.isDoPActive && self.status == .playing {
+                    // DoP cannot be linearly faded; pad ~30 ms of valid alternating DoP silence right at expiry
+                    if remaining <= 0.04 && !self.isDoPSleepStopPending {
+                        self.isDoPSleepStopPending = true
+                        self.sleepFadeTriggered = true
+                        let gen = self.playbackGeneration
+                        self.renderState.startSleepFadeOut(durationSeconds: 0.030)
+                        Task { @MainActor [weak self] in
+                            try? await Task.sleep(nanoseconds: 40_000_000)
+                            guard let self, self.isDoPSleepStopPending, self.playbackGeneration == gen else { return }
+                            self.isDoPSleepStopPending = false
+                            self.stop()
+                            self.cancelSleepTimer()
+                            self.onSleepTimerExpired?()
+                        }
+                    }
+                    return
+                }
+
+                if remaining <= self.sleepTimer.fadeOutSeconds && !self.sleepFadeTriggered {
+                    self.sleepFadeTriggered = true
+                    if self.status == .playing {
+                        self.renderState.startSleepFadeOut(durationSeconds: max(0.5, remaining))
+                    } else {
+                        self.stop()
+                        self.cancelSleepTimer()
+                        self.onSleepTimerExpired?()
+                    }
+                } else if remaining <= 0 {
+                    self.stop()
+                    self.cancelSleepTimer()
+                    self.onSleepTimerExpired?()
+                }
+            }
+        }
+    }
+
+    private func setStatus(_ newStatus: PlaybackStatus) {
+        guard status != newStatus else { return }
+        status = newStatus
+        onPlaybackStateChanged?(newStatus)
+        for cont in stateContinuations.values {
+            cont.yield(newStatus)
+        }
+    }
+
+    private func notifyTrackChanged(_ track: Track?) {
+        onTrackChanged?(track)
+        for cont in trackContinuations.values {
+            cont.yield(track)
+        }
+    }
+
+    private func notifyPositionUpdated(_ elapsed: Double, _ duration: Double) {
+        onPositionUpdated?(elapsed, duration)
+        for cont in positionContinuations.values {
+            cont.yield((elapsed, duration))
+        }
+    }
+
+    private func notifySignalPathChanged(_ info: SignalPathInfo) {
+        onSignalPathChanged?(info)
+        for cont in signalPathContinuations.values {
+            cont.yield(info)
+        }
+    }
+}

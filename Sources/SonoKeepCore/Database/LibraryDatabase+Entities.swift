@@ -1,0 +1,1159 @@
+import Foundation
+import SQLite3
+
+extension LibraryDatabase {
+
+    // MARK: - Library Sources & Offline Handling
+
+    public func upsertSource(_ source: LibrarySource) throws {
+        let handle = try requireHandle()
+        let filterData = try JSONEncoder().encode(source.filter)
+        let filterJSON = String(data: filterData, encoding: .utf8) ?? "{}"
+
+        let stmt = try prepare("""
+        INSERT INTO sources (
+            id, name, root_path, volume_uuid, volume_name, is_external, is_network,
+            is_online, management_mode, managed_pattern, filter_json, watch_enabled, is_inbox, last_scan_date, bookmark_data
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            root_path = excluded.root_path,
+            volume_uuid = excluded.volume_uuid,
+            volume_name = excluded.volume_name,
+            is_external = excluded.is_external,
+            is_network = excluded.is_network,
+            is_online = excluded.is_online,
+            management_mode = excluded.management_mode,
+            managed_pattern = excluded.managed_pattern,
+            filter_json = excluded.filter_json,
+            watch_enabled = excluded.watch_enabled,
+            is_inbox = excluded.is_inbox,
+            last_scan_date = excluded.last_scan_date,
+            bookmark_data = excluded.bookmark_data;
+        """)
+        defer { sqlite3_finalize(stmt) }
+
+        Self.bindText(stmt, 1, source.id.uuidString)
+        Self.bindText(stmt, 2, source.name)
+        Self.bindText(stmt, 3, source.rootPath)
+        Self.bindOptionalText(stmt, 4, source.volumeUUID)
+        Self.bindOptionalText(stmt, 5, source.volumeName)
+        sqlite3_bind_int(stmt, 6, source.isExternal ? 1 : 0)
+        sqlite3_bind_int(stmt, 7, source.isNetwork ? 1 : 0)
+        sqlite3_bind_int(stmt, 8, source.isOnline ? 1 : 0)
+        Self.bindText(stmt, 9, source.managementMode.rawValue)
+        Self.bindText(stmt, 10, source.managedPattern)
+        Self.bindText(stmt, 11, filterJSON)
+        sqlite3_bind_int(stmt, 12, source.watchEnabled ? 1 : 0)
+        sqlite3_bind_int(stmt, 13, source.isInbox ? 1 : 0)
+        Self.bindOptionalDate(stmt, 14, source.lastScanDate)
+        Self.bindBlob(stmt, 15, source.bookmarkData)
+
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func deleteSource(id: UUID, deleteTracks: Bool = false) throws {
+        let handle = try requireHandle()
+        try withTransaction {
+            if deleteTracks {
+                let findStmt = try prepare("""
+                SELECT rowid, duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
+                       is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
+                       album, is_compilation, album_artist_display, artists_json, genres_json
+                FROM tracks WHERE source_id = ?;
+                """)
+                defer { sqlite3_finalize(findStmt) }
+                Self.bindText(findStmt, 1, id.uuidString)
+                var rowIDs: [Int64] = []
+                var statsDelta = LibraryStatsDelta()
+                while sqlite3_step(findStmt) == SQLITE_ROW {
+                    rowIDs.append(sqlite3_column_int64(findStmt, 0))
+                    statsDelta.recordSQLRow(findStmt, startCol: 1, sign: -1)
+                }
+                let delFts = try prepare("DELETE FROM tracks_fts WHERE rowid = ?;")
+                defer { sqlite3_finalize(delFts) }
+                for r in rowIDs {
+                    sqlite3_reset(delFts)
+                    sqlite3_bind_int64(delFts, 1, r)
+                    guard sqlite3_step(delFts) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+                let delPlaylistTracks = try prepare("DELETE FROM manual_playlist_tracks WHERE track_id IN (SELECT id FROM tracks WHERE source_id = ?);")
+                defer { sqlite3_finalize(delPlaylistTracks) }
+                Self.bindText(delPlaylistTracks, 1, id.uuidString)
+                guard sqlite3_step(delPlaylistTracks) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+                let delTracks = try prepare("DELETE FROM tracks WHERE source_id = ?;")
+                defer { sqlite3_finalize(delTracks) }
+                Self.bindText(delTracks, 1, id.uuidString)
+                guard sqlite3_step(delTracks) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+                try Self.applyLibraryStatsDelta(statsDelta, handle: handle)
+            }
+            let stmt = try prepare("DELETE FROM sources WHERE id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, id.uuidString)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+        }
+    }
+
+    public func fetchSources() throws -> [LibrarySource] {
+        let stmt = try prepare("""
+        SELECT id, name, root_path, volume_uuid, volume_name, is_external, is_network,
+               is_online, management_mode, managed_pattern, filter_json, watch_enabled, is_inbox, last_scan_date, bookmark_data
+        FROM sources
+        ORDER BY name COLLATE MAC_LOCALIZED ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+
+        var results: [LibrarySource] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            results.append(Self.readSource(from: stmt))
+        }
+        return results
+    }
+
+    public func fetchSource(id: UUID) throws -> LibrarySource? {
+        let stmt = try prepare("""
+        SELECT id, name, root_path, volume_uuid, volume_name, is_external, is_network,
+               is_online, management_mode, managed_pattern, filter_json, watch_enabled, is_inbox, last_scan_date, bookmark_data
+        FROM sources WHERE id = ? LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return Self.readSource(from: stmt)
+    }
+
+    /// Marks an external/network source and all its tracks as offline (or back online) without deleting any tracks or metadata.
+    public func markSourceOffline(sourceID: UUID, isOffline: Bool) throws {
+        let handle = try requireHandle()
+        try withTransaction {
+            let srcStmt = try prepare("UPDATE sources SET is_online = ? WHERE id = ?;")
+            defer { sqlite3_finalize(srcStmt) }
+            sqlite3_bind_int(srcStmt, 1, isOffline ? 0 : 1)
+            Self.bindText(srcStmt, 2, sourceID.uuidString)
+            guard sqlite3_step(srcStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            let countStmt = try prepare("SELECT COUNT(*) FROM tracks WHERE source_id = ? AND is_offline = ?;")
+            defer { sqlite3_finalize(countStmt) }
+            Self.bindText(countStmt, 1, sourceID.uuidString)
+            sqlite3_bind_int(countStmt, 2, isOffline ? 0 : 1)
+            let changingCount = (sqlite3_step(countStmt) == SQLITE_ROW) ? Self.columnInt(countStmt, 0) : 0
+
+            let trkStmt = try prepare("UPDATE tracks SET is_offline = ? WHERE source_id = ?;")
+            defer { sqlite3_finalize(trkStmt) }
+            sqlite3_bind_int(trkStmt, 1, isOffline ? 1 : 0)
+            Self.bindText(trkStmt, 2, sourceID.uuidString)
+            guard sqlite3_step(trkStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            if changingCount > 0 {
+                var statsDelta = LibraryStatsDelta()
+                statsDelta.offline = isOffline ? changingCount : -changingCount
+                try Self.applyLibraryStatsDelta(statsDelta, handle: handle)
+            }
+        }
+    }
+
+    internal func fetchSourceNameMap() throws -> [UUID: String] {
+        let stmt = try prepare("SELECT id, name FROM sources;")
+        defer { sqlite3_finalize(stmt) }
+        var map: [UUID: String] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
+                map[uuid] = Self.columnString(stmt, 1)
+            }
+        }
+        return map
+    }
+
+    private static func readSource(from stmt: OpaquePointer) -> LibrarySource {
+        let id = UUID(uuidString: columnString(stmt, 0)) ?? UUID()
+        let mode = SourceManagementMode(rawValue: columnString(stmt, 8)) ?? .nonDestructive
+        let filterJSON = columnString(stmt, 10)
+        let filter: SourceFilter
+        if let data = filterJSON.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(SourceFilter.self, from: data) {
+            filter = decoded
+        } else {
+            filter = SourceFilter()
+        }
+        return LibrarySource(
+            id: id,
+            name: columnString(stmt, 1),
+            rootPath: columnString(stmt, 2),
+            volumeUUID: columnOptionalString(stmt, 3),
+            volumeName: columnOptionalString(stmt, 4),
+            isExternal: columnBool(stmt, 5),
+            isNetwork: columnBool(stmt, 6),
+            isOnline: columnBool(stmt, 7),
+            managementMode: mode,
+            managedPattern: columnString(stmt, 9),
+            filter: filter,
+            watchEnabled: columnBool(stmt, 11),
+            isInbox: columnBool(stmt, 12),
+            lastScanDate: columnOptionalDate(stmt, 13),
+            bookmarkData: columnData(stmt, 14)
+        )
+    }
+
+    // MARK: - Playlist Folders
+
+    public func upsertPlaylistFolder(_ folder: PlaylistFolder) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO playlist_folders (id, name, parent_folder_id, sort_order)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            parent_folder_id = excluded.parent_folder_id,
+            sort_order = excluded.sort_order;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, folder.id.uuidString)
+        Self.bindText(stmt, 2, folder.name)
+        Self.bindOptionalText(stmt, 3, folder.parentFolderID?.uuidString)
+        sqlite3_bind_int(stmt, 4, Int32(folder.sortOrder))
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func deletePlaylistFolder(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM playlist_folders WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchPlaylistFolders() throws -> [PlaylistFolder] {
+        let stmt = try prepare("""
+        SELECT id, name, parent_folder_id, sort_order
+        FROM playlist_folders
+        ORDER BY sort_order ASC, name COLLATE MAC_LOCALIZED ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        var folders: [PlaylistFolder] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            folders.append(PlaylistFolder(
+                id: UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID(),
+                name: Self.columnString(stmt, 1),
+                parentFolderID: Self.columnOptionalString(stmt, 2).flatMap(UUID.init(uuidString:)),
+                sortOrder: Self.columnInt(stmt, 3)
+            ))
+        }
+        return folders
+    }
+
+    // MARK: - Manual Playlists
+
+    public func upsertManualPlaylist(_ playlist: ManualPlaylist) throws {
+        let handle = try requireHandle()
+        try withTransaction {
+            let stmt = try prepare("""
+            INSERT INTO manual_playlists (id, name, folder_id, date_created, date_modified, description)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                folder_id = excluded.folder_id,
+                date_created = excluded.date_created,
+                date_modified = excluded.date_modified,
+                description = excluded.description;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            let idStr = playlist.id.uuidString
+            Self.bindText(stmt, 1, idStr)
+            Self.bindText(stmt, 2, playlist.name)
+            Self.bindOptionalText(stmt, 3, playlist.folderID?.uuidString)
+            sqlite3_bind_double(stmt, 4, playlist.dateCreated.timeIntervalSince1970)
+            sqlite3_bind_double(stmt, 5, playlist.dateModified.timeIntervalSince1970)
+            Self.bindText(stmt, 6, playlist.description)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            let delStmt = try prepare("DELETE FROM manual_playlist_tracks WHERE playlist_id = ?;")
+            defer { sqlite3_finalize(delStmt) }
+            Self.bindText(delStmt, 1, idStr)
+            guard sqlite3_step(delStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            if !playlist.trackIDs.isEmpty {
+                let insStmt = try prepare("INSERT INTO manual_playlist_tracks (playlist_id, position, track_id) VALUES (?, ?, ?);")
+                defer { sqlite3_finalize(insStmt) }
+                for (pos, trackID) in playlist.trackIDs.enumerated() {
+                    sqlite3_reset(insStmt)
+                    sqlite3_clear_bindings(insStmt)
+                    Self.bindText(insStmt, 1, idStr)
+                    sqlite3_bind_int(insStmt, 2, Int32(pos))
+                    Self.bindText(insStmt, 3, trackID.uuidString)
+                    guard sqlite3_step(insStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+            }
+        }
+    }
+
+    public func deleteManualPlaylist(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM manual_playlists WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchManualPlaylists() throws -> [ManualPlaylist] {
+        let stmt = try prepare("""
+        SELECT id, name, folder_id, date_created, date_modified, description
+        FROM manual_playlists
+        ORDER BY name COLLATE MAC_LOCALIZED ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+
+        var playlists: [ManualPlaylist] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let id = UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID()
+            playlists.append(ManualPlaylist(
+                id: id,
+                name: Self.columnString(stmt, 1),
+                folderID: Self.columnOptionalString(stmt, 2).flatMap(UUID.init(uuidString:)),
+                trackIDs: [],
+                dateCreated: Self.columnDate(stmt, 3),
+                dateModified: Self.columnDate(stmt, 4),
+                description: Self.columnString(stmt, 5)
+            ))
+        }
+
+        let trackStmt = try prepare("""
+        SELECT playlist_id, track_id
+        FROM manual_playlist_tracks
+        ORDER BY playlist_id, position ASC;
+        """)
+        defer { sqlite3_finalize(trackStmt) }
+
+        var tracksByPlaylist: [UUID: [UUID]] = [:]
+        while sqlite3_step(trackStmt) == SQLITE_ROW {
+            if let pid = UUID(uuidString: Self.columnString(trackStmt, 0)),
+               let tid = UUID(uuidString: Self.columnString(trackStmt, 1)) {
+                tracksByPlaylist[pid, default: []].append(tid)
+            }
+        }
+
+        for i in 0..<playlists.count {
+            playlists[i].trackIDs = tracksByPlaylist[playlists[i].id] ?? []
+        }
+        return playlists
+    }
+
+    public func fetchManualPlaylist(id: UUID) throws -> ManualPlaylist? {
+        let stmt = try prepare("""
+        SELECT id, name, folder_id, date_created, date_modified, description
+        FROM manual_playlists WHERE id = ? LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+
+        let trackStmt = try prepare("SELECT track_id FROM manual_playlist_tracks WHERE playlist_id = ? ORDER BY position ASC;")
+        defer { sqlite3_finalize(trackStmt) }
+        Self.bindText(trackStmt, 1, id.uuidString)
+        var trackIDs: [UUID] = []
+        while sqlite3_step(trackStmt) == SQLITE_ROW {
+            if let tid = UUID(uuidString: Self.columnString(trackStmt, 0)) {
+                trackIDs.append(tid)
+            }
+        }
+
+        return ManualPlaylist(
+            id: id,
+            name: Self.columnString(stmt, 1),
+            folderID: Self.columnOptionalString(stmt, 2).flatMap(UUID.init(uuidString:)),
+            trackIDs: trackIDs,
+            dateCreated: Self.columnDate(stmt, 3),
+            dateModified: Self.columnDate(stmt, 4),
+            description: Self.columnString(stmt, 5)
+        )
+    }
+
+    // MARK: - Smart Playlists
+
+    public func upsertSmartPlaylist(_ playlist: SmartPlaylist) throws {
+        let handle = try requireHandle()
+        let jsonData = try JSONEncoder().encode(playlist)
+        let json = String(data: jsonData, encoding: .utf8) ?? "{}"
+
+        let stmt = try prepare("""
+        INSERT INTO smart_playlists (id, name, folder_id, definition_json, date_created, date_modified)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            folder_id = excluded.folder_id,
+            definition_json = excluded.definition_json,
+            date_created = excluded.date_created,
+            date_modified = excluded.date_modified;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, playlist.id.uuidString)
+        Self.bindText(stmt, 2, playlist.name)
+        Self.bindOptionalText(stmt, 3, playlist.folderID?.uuidString)
+        Self.bindText(stmt, 4, json)
+        sqlite3_bind_double(stmt, 5, playlist.dateCreated.timeIntervalSince1970)
+        sqlite3_bind_double(stmt, 6, playlist.dateModified.timeIntervalSince1970)
+
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func deleteSmartPlaylist(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM smart_playlists WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchSmartPlaylists() throws -> [SmartPlaylist] {
+        let stmt = try prepare("SELECT definition_json FROM smart_playlists ORDER BY name COLLATE MAC_LOCALIZED ASC;")
+        defer { sqlite3_finalize(stmt) }
+        let decoder = JSONDecoder()
+        var results: [SmartPlaylist] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let data = Self.columnString(stmt, 0).data(using: .utf8),
+               let decoded = try? decoder.decode(SmartPlaylist.self, from: data) {
+                results.append(decoded)
+            }
+        }
+        return results
+    }
+
+    public func fetchSmartPlaylist(id: UUID) throws -> SmartPlaylist? {
+        let stmt = try prepare("SELECT definition_json FROM smart_playlists WHERE id = ? LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW,
+              let data = Self.columnString(stmt, 0).data(using: .utf8) else { return nil }
+        return try JSONDecoder().decode(SmartPlaylist.self, from: data)
+    }
+
+    // MARK: - Virtual Tags
+
+    public func upsertVirtualTag(_ tag: VirtualTagDefinition) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO virtual_tags (id, key, display_name, expression, is_built_in, description)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            key = excluded.key,
+            display_name = excluded.display_name,
+            expression = excluded.expression,
+            is_built_in = excluded.is_built_in,
+            description = excluded.description;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, tag.id.uuidString)
+        Self.bindText(stmt, 2, tag.key)
+        Self.bindText(stmt, 3, tag.displayName)
+        Self.bindText(stmt, 4, tag.expression)
+        sqlite3_bind_int(stmt, 5, tag.isBuiltIn ? 1 : 0)
+        Self.bindText(stmt, 6, tag.description)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func deleteVirtualTag(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM virtual_tags WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchVirtualTags() throws -> [VirtualTagDefinition] {
+        let stmt = try prepare("""
+        SELECT id, key, display_name, expression, is_built_in, description
+        FROM virtual_tags
+        ORDER BY is_built_in DESC, display_name COLLATE MAC_LOCALIZED ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        var tags: [VirtualTagDefinition] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            tags.append(VirtualTagDefinition(
+                id: UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID(),
+                key: Self.columnString(stmt, 1),
+                displayName: Self.columnString(stmt, 2),
+                expression: Self.columnString(stmt, 3),
+                isBuiltIn: Self.columnBool(stmt, 4),
+                description: Self.columnString(stmt, 5)
+            ))
+        }
+        return tags
+    }
+
+    // MARK: - Tag Edit Transactions & Snapshots
+
+    public func saveTagTransaction(_ transaction: TagEditTransaction) throws {
+        let handle = try requireHandle()
+        let encoder = JSONEncoder()
+        let movesJSON = String(data: try encoder.encode(transaction.fileMoves), encoding: .utf8) ?? "[]"
+
+        try withTransaction {
+            let txStmt = try prepare("""
+            INSERT INTO tag_transactions (
+                id, operation_name, created_at, file_moves_json, is_restored,
+                write_policy_at_commit, modified_files_on_disk
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                operation_name = excluded.operation_name,
+                created_at = excluded.created_at,
+                file_moves_json = excluded.file_moves_json,
+                is_restored = excluded.is_restored,
+                write_policy_at_commit = excluded.write_policy_at_commit,
+                modified_files_on_disk = excluded.modified_files_on_disk;
+            """)
+            defer { sqlite3_finalize(txStmt) }
+            Self.bindText(txStmt, 1, transaction.id.uuidString)
+            Self.bindText(txStmt, 2, transaction.operationName)
+            sqlite3_bind_double(txStmt, 3, transaction.createdAt.timeIntervalSince1970)
+            Self.bindText(txStmt, 4, movesJSON)
+            sqlite3_bind_int(txStmt, 5, transaction.isRestored ? 1 : 0)
+            Self.bindText(txStmt, 6, transaction.writePolicyAtCommit.rawValue)
+            sqlite3_bind_int(txStmt, 7, transaction.modifiedFilesOnDisk ? 1 : 0)
+            guard sqlite3_step(txStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            let delSnap = try prepare("DELETE FROM tag_snapshots WHERE transaction_id = ?;")
+            defer { sqlite3_finalize(delSnap) }
+            Self.bindText(delSnap, 1, transaction.id.uuidString)
+            guard sqlite3_step(delSnap) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            if !transaction.snapshots.isEmpty {
+                let snapStmt = try prepare("""
+                INSERT INTO tag_snapshots (
+                    id, transaction_id, track_id, file_path, created_at,
+                    operation_name, previous_track_json, raw_tag_backup_path
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                """)
+                defer { sqlite3_finalize(snapStmt) }
+                for snap in transaction.snapshots {
+                    let prevJSON = String(data: try encoder.encode(snap.previousTrack), encoding: .utf8) ?? "{}"
+                    sqlite3_reset(snapStmt)
+                    sqlite3_clear_bindings(snapStmt)
+                    Self.bindText(snapStmt, 1, snap.id.uuidString)
+                    Self.bindText(snapStmt, 2, transaction.id.uuidString)
+                    Self.bindText(snapStmt, 3, snap.trackID.uuidString)
+                    Self.bindText(snapStmt, 4, snap.filePath)
+                    sqlite3_bind_double(snapStmt, 5, snap.createdAt.timeIntervalSince1970)
+                    Self.bindText(snapStmt, 6, snap.operationName)
+                    Self.bindText(snapStmt, 7, prevJSON)
+                    Self.bindOptionalText(snapStmt, 8, snap.rawTagBackupPath)
+                    guard sqlite3_step(snapStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+            }
+        }
+    }
+
+    /// Fetches lightweight tag transaction headers (without decoding snapshot blobs).
+    /// Use `fetchTagTransaction(id:)` to load full snapshots for a specific transaction.
+    public func fetchTagTransactionSummaries(limit: Int = 50) throws -> [TagEditTransaction] {
+        let stmt = try prepare("""
+        SELECT id, operation_name, created_at, file_moves_json, is_restored,
+               write_policy_at_commit, modified_files_on_disk
+        FROM tag_transactions
+        ORDER BY created_at DESC
+        LIMIT ?;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int(stmt, 1, Int32(max(1, limit)))
+
+        let decoder = JSONDecoder()
+        var transactions: [TagEditTransaction] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let id = UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID()
+            let movesJSON = Self.columnString(stmt, 3)
+            let moves = (movesJSON.data(using: .utf8).flatMap { try? decoder.decode([FileMoveRecord].self, from: $0) }) ?? []
+            let policy = TagWritePolicy(rawValue: Self.columnString(stmt, 5)) ?? .canWriteTags
+            let modifiedFiles = Self.columnBool(stmt, 6)
+            transactions.append(TagEditTransaction(
+                id: id,
+                operationName: Self.columnString(stmt, 1),
+                createdAt: Self.columnDate(stmt, 2),
+                snapshots: [],
+                fileMoves: moves,
+                isRestored: Self.columnBool(stmt, 4),
+                writePolicyAtCommit: policy,
+                modifiedFilesOnDisk: modifiedFiles
+            ))
+        }
+        return transactions
+    }
+
+    public func fetchTagTransactions(limit: Int = 50) throws -> [TagEditTransaction] {
+        var transactions = try fetchTagTransactionSummaries(limit: limit)
+        for i in 0..<transactions.count {
+            transactions[i].snapshots = try fetchSnapshots(forTransactionID: transactions[i].id)
+        }
+        return transactions
+    }
+
+    public func fetchTagTransaction(id: UUID) throws -> TagEditTransaction? {
+        let stmt = try prepare("""
+        SELECT id, operation_name, created_at, file_moves_json, is_restored,
+               write_policy_at_commit, modified_files_on_disk
+        FROM tag_transactions WHERE id = ? LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        let decoder = JSONDecoder()
+        let movesJSON = Self.columnString(stmt, 3)
+        let moves = (movesJSON.data(using: .utf8).flatMap { try? decoder.decode([FileMoveRecord].self, from: $0) }) ?? []
+        let snapshots = try fetchSnapshots(forTransactionID: id)
+        let policy = TagWritePolicy(rawValue: Self.columnString(stmt, 5)) ?? .canWriteTags
+        let modifiedFiles = Self.columnBool(stmt, 6)
+        return TagEditTransaction(
+            id: id,
+            operationName: Self.columnString(stmt, 1),
+            createdAt: Self.columnDate(stmt, 2),
+            snapshots: snapshots,
+            fileMoves: moves,
+            isRestored: Self.columnBool(stmt, 4),
+            writePolicyAtCommit: policy,
+            modifiedFilesOnDisk: modifiedFiles
+        )
+    }
+
+    public func markTagTransactionRestored(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("UPDATE tag_transactions SET is_restored = 1 WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    private func fetchSnapshots(forTransactionID txID: UUID) throws -> [TagSnapshot] {
+        let stmt = try prepare("""
+        SELECT id, transaction_id, track_id, file_path, created_at,
+               operation_name, previous_track_json, raw_tag_backup_path
+        FROM tag_snapshots
+        WHERE transaction_id = ?
+        ORDER BY created_at ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, txID.uuidString)
+
+        let decoder = JSONDecoder()
+        var snapshots: [TagSnapshot] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let prevData = Self.columnString(stmt, 6).data(using: .utf8),
+                  let prevTrack = try? decoder.decode(Track.self, from: prevData) else {
+                continue
+            }
+            snapshots.append(TagSnapshot(
+                id: UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID(),
+                transactionID: UUID(uuidString: Self.columnString(stmt, 1)) ?? txID,
+                trackID: UUID(uuidString: Self.columnString(stmt, 2)) ?? prevTrack.id,
+                filePath: Self.columnString(stmt, 3),
+                createdAt: Self.columnDate(stmt, 4),
+                operationName: Self.columnString(stmt, 5),
+                previousTrack: prevTrack,
+                rawTagBackupPath: Self.columnOptionalString(stmt, 7)
+            ))
+        }
+        return snapshots
+    }
+
+    // MARK: - Scrobble Queue
+
+    public func enqueueScrobble(_ item: ScrobbleQueueItem) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO scrobble_queue (
+            id, service, track_id, artist, title, album, album_artist,
+            duration_seconds, played_at, musicbrainz_recording_id, retry_count, last_error
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            retry_count = excluded.retry_count,
+            last_error = excluded.last_error;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, item.id.uuidString)
+        Self.bindText(stmt, 2, item.service.rawValue)
+        Self.bindOptionalText(stmt, 3, item.trackID?.uuidString)
+        Self.bindText(stmt, 4, item.artist)
+        Self.bindText(stmt, 5, item.title)
+        Self.bindOptionalText(stmt, 6, item.album)
+        Self.bindOptionalText(stmt, 7, item.albumArtist)
+        sqlite3_bind_double(stmt, 8, item.durationSeconds)
+        sqlite3_bind_double(stmt, 9, item.playedAt.timeIntervalSince1970)
+        Self.bindOptionalText(stmt, 10, item.musicBrainzRecordingID)
+        sqlite3_bind_int(stmt, 11, Int32(item.retryCount))
+        Self.bindOptionalText(stmt, 12, item.lastError)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchScrobbleQueue(service: ScrobbleServiceKind? = nil) throws -> [ScrobbleQueueItem] {
+        let sql: String
+        if service != nil {
+            sql = """
+            SELECT id, service, track_id, artist, title, album, album_artist,
+                   duration_seconds, played_at, musicbrainz_recording_id, retry_count, last_error
+            FROM scrobble_queue WHERE service = ? ORDER BY played_at ASC;
+            """
+        } else {
+            sql = """
+            SELECT id, service, track_id, artist, title, album, album_artist,
+                   duration_seconds, played_at, musicbrainz_recording_id, retry_count, last_error
+            FROM scrobble_queue ORDER BY played_at ASC;
+            """
+        }
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+        if let service {
+            Self.bindText(stmt, 1, service.rawValue)
+        }
+
+        var items: [ScrobbleQueueItem] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let svc = ScrobbleServiceKind(rawValue: Self.columnString(stmt, 1)) ?? .lastFM
+            items.append(ScrobbleQueueItem(
+                id: UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID(),
+                service: svc,
+                trackID: Self.columnOptionalString(stmt, 2).flatMap(UUID.init(uuidString:)),
+                artist: Self.columnString(stmt, 3),
+                title: Self.columnString(stmt, 4),
+                album: Self.columnOptionalString(stmt, 5),
+                albumArtist: Self.columnOptionalString(stmt, 6),
+                durationSeconds: Self.columnDouble(stmt, 7),
+                playedAt: Self.columnDate(stmt, 8),
+                musicBrainzRecordingID: Self.columnOptionalString(stmt, 9),
+                retryCount: Self.columnInt(stmt, 10),
+                lastError: Self.columnOptionalString(stmt, 11)
+            ))
+        }
+        return items
+    }
+
+    public func updateScrobbleItem(_ item: ScrobbleQueueItem) throws {
+        try enqueueScrobble(item)
+    }
+
+    public func deleteScrobbleItem(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM scrobble_queue WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    // MARK: - Play History & Play Stat Changes (Device Sync Hook)
+
+    public func fetchPlayHistory(limit: Int = 100) throws -> [PlayHistoryEntry] {
+        let stmt = try prepare("""
+        SELECT id, track_id, track_title, artist_display, album, played_at, duration_played_seconds, completed
+        FROM play_history
+        ORDER BY played_at DESC
+        LIMIT ?;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int(stmt, 1, Int32(max(1, limit)))
+
+        var entries: [PlayHistoryEntry] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            entries.append(PlayHistoryEntry(
+                id: UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID(),
+                trackID: UUID(uuidString: Self.columnString(stmt, 1)) ?? UUID(),
+                trackTitle: Self.columnString(stmt, 2),
+                artistDisplay: Self.columnString(stmt, 3),
+                album: Self.columnString(stmt, 4),
+                playedAt: Self.columnDate(stmt, 5),
+                durationPlayedSeconds: Self.columnDouble(stmt, 6),
+                completed: Self.columnBool(stmt, 7)
+            ))
+        }
+        return entries
+    }
+
+    public func clearPlayHistory() throws {
+        try execute("DELETE FROM play_history;")
+    }
+
+    public func fetchPlayStatChanges(since: Date? = nil) throws -> [PlayStatChangeEvent] {
+        let sql: String
+        if since != nil {
+            sql = """
+            SELECT id, track_id, file_hash, rating, play_count_delta, skip_count_delta, last_played, recorded_at
+            FROM play_stat_changes WHERE recorded_at >= ? ORDER BY recorded_at ASC;
+            """
+        } else {
+            sql = """
+            SELECT id, track_id, file_hash, rating, play_count_delta, skip_count_delta, last_played, recorded_at
+            FROM play_stat_changes ORDER BY recorded_at ASC;
+            """
+        }
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+        if let since {
+            sqlite3_bind_double(stmt, 1, since.timeIntervalSince1970)
+        }
+
+        var events: [PlayStatChangeEvent] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            events.append(PlayStatChangeEvent(
+                id: UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID(),
+                trackID: UUID(uuidString: Self.columnString(stmt, 1)) ?? UUID(),
+                fileHash: Self.columnOptionalString(stmt, 2),
+                rating: Self.columnInt(stmt, 3),
+                playCountDelta: Self.columnInt(stmt, 4),
+                skipCountDelta: Self.columnInt(stmt, 5),
+                lastPlayed: Self.columnOptionalDate(stmt, 6),
+                recordedAt: Self.columnDate(stmt, 7)
+            ))
+        }
+        return events
+    }
+
+    public func clearPlayStatChanges(ids: [UUID]) throws {
+        guard !ids.isEmpty else { return }
+        let handle = try requireHandle()
+        try withTransaction {
+            let stmt = try prepare("DELETE FROM play_stat_changes WHERE id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            for id in ids {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                Self.bindText(stmt, 1, id.uuidString)
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
+        }
+    }
+
+    // MARK: - Artwork Cache
+
+    public func saveArtwork(hash: String, mimeType: String, width: Int, height: Int, data: Data) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO artwork_cache (hash, mime_type, width, height, data, cached_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(hash) DO UPDATE SET
+            mime_type = excluded.mime_type,
+            width = excluded.width,
+            height = excluded.height,
+            data = excluded.data,
+            cached_at = excluded.cached_at;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, hash)
+        Self.bindText(stmt, 2, mimeType)
+        sqlite3_bind_int(stmt, 3, Int32(width))
+        sqlite3_bind_int(stmt, 4, Int32(height))
+        Self.bindBlob(stmt, 5, data)
+        sqlite3_bind_double(stmt, 6, Date().timeIntervalSince1970)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchArtwork(hash: String) throws -> CachedArtwork? {
+        let stmt = try prepare("SELECT hash, mime_type, width, height, data FROM artwork_cache WHERE hash = ? LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, hash)
+        guard sqlite3_step(stmt) == SQLITE_ROW,
+              let data = Self.columnData(stmt, 4) else { return nil }
+        return CachedArtwork(
+            hash: Self.columnString(stmt, 0),
+            mimeType: Self.columnString(stmt, 1),
+            width: Self.columnInt(stmt, 2),
+            height: Self.columnInt(stmt, 3),
+            data: data
+        )
+    }
+
+    public func deleteArtwork(hash: String) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM artwork_cache WHERE hash = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, hash)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func artworkCacheSizeBytes() throws -> Int64 {
+        let stmt = try prepare("SELECT COALESCE(SUM(LENGTH(data)), 0) FROM artwork_cache;")
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return 0 }
+        return Self.columnInt64(stmt, 0)
+    }
+
+    /// Removes cached artwork entries that are no longer referenced by any track.
+    /// Returns the number of pruned artwork rows.
+    @discardableResult
+    public func pruneOrphanedArtwork() throws -> Int {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        DELETE FROM artwork_cache
+        WHERE NOT EXISTS (
+            SELECT 1 FROM tracks t WHERE t.artwork_hash = artwork_cache.hash
+        );
+        """)
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+        return Int(sqlite3_changes(handle))
+    }
+
+    // MARK: - Saved Layouts & App Preferences
+
+    public func upsertSavedLayout(_ layout: SavedLayout) throws {
+        let handle = try requireHandle()
+        let jsonData = try JSONEncoder().encode(layout)
+        let json = String(data: jsonData, encoding: .utf8) ?? "{}"
+        let stmt = try prepare("""
+        INSERT INTO saved_layouts (id, name, layout_json, is_built_in)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            layout_json = excluded.layout_json,
+            is_built_in = excluded.is_built_in;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, layout.id.uuidString)
+        Self.bindText(stmt, 2, layout.name)
+        Self.bindText(stmt, 3, json)
+        sqlite3_bind_int(stmt, 4, layout.isBuiltIn ? 1 : 0)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func deleteSavedLayout(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM saved_layouts WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchSavedLayouts() throws -> [SavedLayout] {
+        let stmt = try prepare("SELECT layout_json FROM saved_layouts ORDER BY is_built_in DESC, name COLLATE MAC_LOCALIZED ASC;")
+        defer { sqlite3_finalize(stmt) }
+        let decoder = JSONDecoder()
+        var layouts: [SavedLayout] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let data = Self.columnString(stmt, 0).data(using: .utf8),
+               let decoded = try? decoder.decode(SavedLayout.self, from: data) {
+                layouts.append(decoded)
+            }
+        }
+        return layouts
+    }
+
+    public func savePreferences(_ preferences: AppPreferences) throws {
+        let handle = try requireHandle()
+        let jsonData = try JSONEncoder().encode(preferences)
+        let json = String(data: jsonData, encoding: .utf8) ?? "{}"
+        let stmt = try prepare("""
+        INSERT INTO app_preferences (key, value_json, updated_at)
+        VALUES ('app_preferences', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET
+            value_json = excluded.value_json,
+            updated_at = excluded.updated_at;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, json)
+        sqlite3_bind_double(stmt, 2, Date().timeIntervalSince1970)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchPreferences() throws -> AppPreferences {
+        let stmt = try prepare("SELECT value_json FROM app_preferences WHERE key = 'app_preferences' LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW,
+              let data = Self.columnString(stmt, 0).data(using: .utf8) else {
+            return AppPreferences()
+        }
+        return Self.decodePreferencesResiliently(from: data)
+    }
+
+    private static func decodePreferencesResiliently(from data: Data) -> AppPreferences {
+        let decoder = JSONDecoder()
+        if let decoded = try? decoder.decode(AppPreferences.self, from: data) {
+            return decoded
+        }
+
+        let defaults = AppPreferences()
+        let encoder = JSONEncoder()
+        guard let storedObj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let defaultData = try? encoder.encode(defaults),
+              let defaultObj = try? JSONSerialization.jsonObject(with: defaultData) as? [String: Any] else {
+            return defaults
+        }
+
+        var merged = deepMergeJSON(base: defaultObj, overlay: storedObj)
+
+        // Ensure nested per-device entries also receive defaults for any newly added fields
+        if var deviceMap = merged["perDeviceAudioSettings"] as? [String: Any],
+           let defaultDeviceData = try? encoder.encode(PerDeviceAudioSettings(deviceUID: "")),
+           let defaultDeviceObj = try? JSONSerialization.jsonObject(with: defaultDeviceData) as? [String: Any] {
+            for (uid, rawEntry) in deviceMap {
+                if let entryDict = rawEntry as? [String: Any] {
+                    var deviceBase = defaultDeviceObj
+                    deviceBase["deviceUID"] = uid
+                    deviceMap[uid] = deepMergeJSON(base: deviceBase, overlay: entryDict)
+                }
+            }
+            merged["perDeviceAudioSettings"] = deviceMap
+        }
+
+        if let mergedData = try? JSONSerialization.data(withJSONObject: merged),
+           let decoded = try? decoder.decode(AppPreferences.self, from: mergedData) {
+            return decoded
+        }
+
+        // Per-key resilient fallback: preserve every valid key even if one stored key has an incompatible type/value
+        var safeDict = defaultObj
+        for (key, value) in storedObj {
+            var candidate = safeDict
+            if let baseNested = safeDict[key] as? [String: Any],
+               let overlayNested = value as? [String: Any] {
+                candidate[key] = deepMergeJSON(base: baseNested, overlay: overlayNested)
+            } else {
+                candidate[key] = value
+            }
+            if let candidateData = try? JSONSerialization.data(withJSONObject: candidate),
+               (try? decoder.decode(AppPreferences.self, from: candidateData)) != nil {
+                safeDict = candidate
+            }
+        }
+
+        if let finalData = try? JSONSerialization.data(withJSONObject: safeDict),
+           let decoded = try? decoder.decode(AppPreferences.self, from: finalData) {
+            return decoded
+        }
+        return defaults
+    }
+
+    private static func deepMergeJSON(base: [String: Any], overlay: [String: Any]) -> [String: Any] {
+        var result = base
+        for (key, value) in overlay {
+            if let baseDict = base[key] as? [String: Any],
+               let overlayDict = value as? [String: Any] {
+                result[key] = deepMergeJSON(base: baseDict, overlay: overlayDict)
+            } else {
+                result[key] = value
+            }
+        }
+        return result
+    }
+
+    // MARK: - Tag Action Groups (Saved Multi-Step Pipelines)
+
+    public func upsertTagActionGroup(_ group: TagActionGroup) throws {
+        let handle = try requireHandle()
+        let jsonData = try JSONEncoder().encode(group)
+        let json = String(data: jsonData, encoding: .utf8) ?? "{}"
+        let stmt = try prepare("""
+        INSERT INTO tag_action_groups (id, name, payload_json)
+        VALUES (?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            payload_json = excluded.payload_json;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, group.id.uuidString)
+        Self.bindText(stmt, 2, group.name)
+        Self.bindText(stmt, 3, json)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchTagActionGroups() throws -> [TagActionGroup] {
+        let handle = try requireHandle()
+        try Self.seedTagActionGroupsIfEmpty(handle)
+
+        let stmt = try prepare("""
+        SELECT payload_json FROM tag_action_groups
+        ORDER BY name COLLATE MAC_LOCALIZED ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+
+        let decoder = JSONDecoder()
+        var groups: [TagActionGroup] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let data = Self.columnString(stmt, 0).data(using: .utf8),
+               let decoded = try? decoder.decode(TagActionGroup.self, from: data) {
+                groups.append(decoded)
+            }
+        }
+        return groups.sorted { lhs, rhs in
+            if lhs.isBuiltIn != rhs.isBuiltIn {
+                return lhs.isBuiltIn && !rhs.isBuiltIn
+            }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+    }
+
+    public func fetchTagActionGroup(id: UUID) throws -> TagActionGroup? {
+        let stmt = try prepare("SELECT payload_json FROM tag_action_groups WHERE id = ? LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW,
+              let data = Self.columnString(stmt, 0).data(using: .utf8) else {
+            return nil
+        }
+        return try JSONDecoder().decode(TagActionGroup.self, from: data)
+    }
+
+    public func deleteTagActionGroup(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM tag_action_groups WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+}

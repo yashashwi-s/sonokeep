@@ -1,0 +1,904 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepIntegrations
+
+public struct SidebarView: View {
+    @EnvironmentObject private var appState: AppState
+
+    @AppStorage("sidebar.browse.expanded") private var browseExpanded = false
+    @AppStorage("sidebar.tools.expanded") private var toolsExpanded = true
+
+    private enum PendingDestructiveAction: Identifiable {
+        case deleteManualPlaylist(ManualPlaylist)
+        case deleteSmartPlaylist(SmartPlaylist)
+        case deletePlaylistFolder(PlaylistFolder)
+        case removeSourceAndDeleteTracks(LibrarySource)
+
+        var id: String {
+            switch self {
+            case .deleteManualPlaylist(let p): return "mp-\(p.id.uuidString)"
+            case .deleteSmartPlaylist(let sp): return "sp-\(sp.id.uuidString)"
+            case .deletePlaylistFolder(let f): return "pf-\(f.id.uuidString)"
+            case .removeSourceAndDeleteTracks(let s): return "src-\(s.id.uuidString)"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .deleteManualPlaylist(let p): return "Delete Playlist “\(p.name)”?"
+            case .deleteSmartPlaylist(let sp): return "Delete Smart Playlist “\(sp.name)”?"
+            case .deletePlaylistFolder(let f): return "Delete Folder “\(f.name)”?"
+            case .removeSourceAndDeleteTracks(let s): return "Remove “\(s.name)” and Delete Library Tracks?"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .deleteManualPlaylist:
+                return "This deletes the playlist. Your audio files and library tracks will not be removed."
+            case .deleteSmartPlaylist:
+                return "This deletes the smart playlist rules. Your audio files and library tracks will not be removed."
+            case .deletePlaylistFolder:
+                return "This deletes the playlist folder. Playlists inside it will remain in your library."
+            case .removeSourceAndDeleteTracks:
+                return "This removes the source and deletes all of its indexed track entries from SonoKeep’s library. Audio files on disk will not be deleted."
+            }
+        }
+
+        var confirmTitle: String {
+            switch self {
+            case .deleteManualPlaylist: return "Delete Playlist"
+            case .deleteSmartPlaylist: return "Delete Smart Playlist"
+            case .deletePlaylistFolder: return "Delete Folder"
+            case .removeSourceAndDeleteTracks: return "Remove Source & Tracks"
+            }
+        }
+    }
+
+    @State private var renamingPlaylist: ManualPlaylist?
+    @State private var renameText: String = ""
+    @State private var renamingSmartPlaylist: SmartPlaylist?
+    @State private var smartRenameText: String = ""
+    @State private var renamingFolder: PlaylistFolder?
+    @State private var folderRenameText: String = ""
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
+
+    public init() {}
+
+    private var selectionBinding: Binding<SidebarDestination?> {
+        Binding(
+            get: { appState.destination },
+            set: { newValue in
+                if let newValue {
+                    appState.destination = newValue
+                }
+            }
+        )
+    }
+
+    private var shouldShowInboxRow: Bool {
+        appState.sources.contains(where: \.isInbox) || appState.inboxTracksCount > 0
+    }
+
+    public var body: some View {
+        List(selection: selectionBinding) {
+            librarySection
+            playlistsSection
+            smartPlaylistsSection
+            browseSection
+            toolsSection
+            sourcesSection
+        }
+        .listStyle(.sidebar)
+        .listItemTint(.monochrome)
+        .scrollContentBackground(.automatic)
+        .onDeleteCommand {
+            handleSidebarDeleteCommand()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if appState.shouldShowSilentReviewNudge {
+                    silentReviewNudgeCard
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+                Divider()
+                sidebarBottomActionBar
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: appState.shouldShowSilentReviewNudge)
+        .sheet(item: $renamingPlaylist) { playlist in
+            RenameItemSheet(
+                title: "Rename Playlist",
+                initialName: playlist.name,
+                text: $renameText,
+                onSave: { newName in
+                    Task { await commitPlaylistRename(playlist, to: newName) }
+                }
+            )
+        }
+        .sheet(item: $renamingSmartPlaylist) { sp in
+            RenameItemSheet(
+                title: "Rename Smart Playlist",
+                initialName: sp.name,
+                text: $smartRenameText,
+                onSave: { newName in
+                    Task { await commitSmartPlaylistRename(sp, to: newName) }
+                }
+            )
+        }
+        .sheet(item: $renamingFolder) { folder in
+            RenameItemSheet(
+                title: "Rename Playlist Folder",
+                initialName: folder.name,
+                text: $folderRenameText,
+                onSave: { newName in
+                    Task { await commitFolderRename(folder, to: newName) }
+                }
+            )
+        }
+        .confirmationDialog(
+            pendingDestructiveAction?.title ?? "",
+            isPresented: Binding(
+                get: { pendingDestructiveAction != nil },
+                set: { if !$0 { pendingDestructiveAction = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let action = pendingDestructiveAction {
+                Button(action.confirmTitle, role: .destructive) {
+                    pendingDestructiveAction = nil
+                    executeDestructiveAction(action)
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingDestructiveAction = nil
+                }
+            }
+        } message: {
+            if let action = pendingDestructiveAction {
+                Text(action.message)
+            }
+        }
+    }
+
+    // MARK: - Sections (Library → Playlists → Smart Playlists → Browse → Tools → Sources)
+
+    private var silentReviewNudgeCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "star")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Text("Rate SonoKeep")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 4)
+            }
+
+            Text("A rating on the App Store helps others find SonoKeep.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 6) {
+                Button("Write a Review") {
+                    appState.reviewPromptManager.requestReviewManually()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button("Not Now") {
+                    appState.reviewPromptManager.dismissNudgeQuietly()
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        )
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Rate SonoKeep")
+    }
+
+    private var sidebarBottomActionBar: some View {
+        HStack(spacing: 6) {
+            Menu {
+                Button("New Playlist…") {
+                    appState.activeSheet = .newManualPlaylist
+                }
+                Button("New Smart Playlist…") {
+                    appState.activeSheet = .smartPlaylistEditor(nil)
+                }
+                Button("New Playlist Folder…") {
+                    appState.activeSheet = .newPlaylistFolder
+                }
+                Divider()
+                Button("Add Music Folder…") {
+                    appState.activeSheet = .addSource
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Add Playlist, Smart Playlist, Folder, or Music Folder")
+            .accessibilityLabel("Add Playlist, Smart Playlist, Folder, or Music Folder")
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+    }
+
+    private var librarySection: some View {
+        Section {
+            sidebarRow(.allTracks, title: "All Tracks", icon: "music.note.list")
+            sidebarRow(.recentlyAdded, title: "Recently Added", icon: "clock")
+            sidebarRow(.albums, title: "Albums", icon: "square.stack")
+            sidebarRow(.artists, title: "Artists", icon: "music.mic")
+            sidebarRow(.genres, title: "Genres", icon: "guitars")
+            sidebarRow(.classical, title: "Classical", icon: "music.quarternote.3")
+            if shouldShowInboxRow {
+                sidebarRow(.inbox, title: "Inbox", icon: "tray", badgeCount: appState.inboxTracksCount)
+            }
+        } header: {
+            Text("Library")
+        }
+        .collapsible(false)
+    }
+
+    private var playlistsSection: some View {
+        Section {
+            let rootFolders = appState.playlistFolders
+                .filter { $0.parentFolderID == nil }
+                .sorted { ($0.sortOrder, $0.name.lowercased()) < ($1.sortOrder, $1.name.lowercased()) }
+            let rootPlaylists = appState.manualPlaylists
+                .filter { $0.folderID == nil }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+
+            ForEach(rootFolders) { folder in
+                PlaylistFolderDisclosureRow(
+                    folder: folder,
+                    allFolders: appState.playlistFolders,
+                    allPlaylists: appState.manualPlaylists,
+                    onPlay: { playlist in Task { await playManualPlaylist(playlist) } },
+                    onRenamePlaylist: { playlist in
+                        renameText = playlist.name
+                        renamingPlaylist = playlist
+                    },
+                    onExportM3U8: { playlist in exportPlaylistM3U8(playlist) },
+                    onDeletePlaylist: { playlist in
+                        pendingDestructiveAction = .deleteManualPlaylist(playlist)
+                    },
+                    onRenameFolder: { f in
+                        folderRenameText = f.name
+                        renamingFolder = f
+                    },
+                    onDeleteFolder: { f in
+                        pendingDestructiveAction = .deletePlaylistFolder(f)
+                    },
+                    onCreatePlaylistInFolder: { f in
+                        Task {
+                            let existingIDs = Set(appState.manualPlaylists.map(\.id))
+                            await appState.createManualPlaylist(name: "Untitled Playlist", folderID: f.id)
+                            if let created = appState.manualPlaylists.first(where: { !existingIDs.contains($0.id) }) {
+                                renameText = created.name
+                                renamingPlaylist = created
+                            }
+                        }
+                    }
+                )
+            }
+
+            ForEach(rootPlaylists) { playlist in
+                ManualPlaylistSidebarRow(
+                    playlist: playlist,
+                    onPlay: { Task { await playManualPlaylist(playlist) } },
+                    onRename: {
+                        renameText = playlist.name
+                        renamingPlaylist = playlist
+                    },
+                    onExportM3U8: { exportPlaylistM3U8(playlist) },
+                    onDelete: { pendingDestructiveAction = .deleteManualPlaylist(playlist) }
+                )
+            }
+        } header: {
+            Text("Playlists")
+                .contextMenu {
+                    Button("New Playlist…") {
+                        appState.activeSheet = .newManualPlaylist
+                    }
+                    Button("New Playlist Folder…") {
+                        appState.activeSheet = .newPlaylistFolder
+                    }
+                }
+        }
+        .collapsible(false)
+    }
+
+    private var smartPlaylistsSection: some View {
+        Section {
+            ForEach(appState.smartPlaylists) { sp in
+                HStack(spacing: 8) {
+                    Image(systemName: "gearshape")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16)
+                    Text(sp.name)
+                        .lineLimit(1)
+                }
+                .tag(SidebarDestination.smartPlaylist(sp.id))
+                .contextMenu {
+                    Button("Play Smart Playlist") {
+                        Task { await playSmartPlaylist(sp) }
+                    }
+                    Button("Edit Rules…") {
+                        appState.activeSheet = .smartPlaylistEditor(sp)
+                    }
+                    Button("Rename…") {
+                        smartRenameText = sp.name
+                        renamingSmartPlaylist = sp
+                    }
+                    Button("Duplicate") {
+                        Task { await duplicateSmartPlaylist(sp) }
+                    }
+                    Button("Export M3U8…") {
+                        exportSmartPlaylistM3U8(sp)
+                    }
+                    Divider()
+                    Button("Delete", role: .destructive) {
+                        pendingDestructiveAction = .deleteSmartPlaylist(sp)
+                    }
+                }
+                .accessibilityLabel("Smart Playlist \(sp.name)")
+            }
+        } header: {
+            Text("Smart Playlists")
+                .contextMenu {
+                    Button("New Smart Playlist…") {
+                        appState.activeSheet = .smartPlaylistEditor(nil)
+                    }
+                }
+        }
+        .collapsible(false)
+    }
+
+    private var browseSection: some View {
+        Section(isExpanded: $browseExpanded) {
+            sidebarRow(.folders, title: "Folders", icon: "folder")
+            sidebarRow(.yearsAndDecades, title: "Years & Decades", icon: "calendar")
+            sidebarRow(.hiResAndFormats, title: "Formats & Hi-Res", icon: "hifispeaker")
+        } header: {
+            Text("Browse")
+        }
+    }
+
+    private var toolsSection: some View {
+        Section(isExpanded: $toolsExpanded) {
+            sidebarRow(.tagWorkbench, title: "Tag Workbench", icon: "tag")
+            sidebarRow(
+                .libraryHealth,
+                title: "Library Health",
+                icon: "checkmark.seal",
+                badgeCount: appState.latestHealthReport?.issues.count ?? 0
+            )
+            sidebarRow(
+                .duplicateFinder,
+                title: "Duplicates",
+                icon: "doc.on.doc",
+                badgeCount: appState.latestDuplicateGroups.count
+            )
+            sidebarRow(.genreCleanup, title: "Genre Cleanup", icon: "text.badge.checkmark")
+            sidebarRow(.virtualTags, title: "Virtual Tags", icon: "tag.square")
+            sidebarRow(.cueAndConverter, title: "CUE & Convert", icon: "arrow.triangle.2.circlepath")
+            sidebarRow(.importExport, title: "Import & Export", icon: "arrow.left.arrow.right.square")
+        } header: {
+            Text("Tools")
+        }
+        .listItemTint(.monochrome)
+    }
+
+    private var sourcesSection: some View {
+        Section {
+            if appState.sources.isEmpty {
+                Button {
+                    appState.activeSheet = .addSource
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 16)
+                        Text("Add Music Folder…")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+            } else {
+                ForEach(appState.sources) { source in
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(source.isOnline ? Color.green : Color.secondary.opacity(0.45))
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Image(systemName: sourceIcon(for: source))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 16)
+                        Text(source.name)
+                            .lineLimit(1)
+                            .foregroundStyle(source.isOnline ? .primary : .secondary)
+                        Spacer(minLength: 4)
+                        if source.isInbox {
+                            Text("Inbox")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if !source.isOnline {
+                            Text("Offline")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .tag(SidebarDestination.source(source.id))
+                    .help("\(source.rootPath) (\(source.isOnline ? "Online" : "Offline"))")
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Source \(source.name)")
+                    .accessibilityValue(source.isOnline ? "Online" : "Offline")
+                    .contextMenu {
+                        if !source.isOnline {
+                            Button("Reconnect Folder…") {
+                                reconnectSourceFolder(source)
+                            }
+                            Divider()
+                        }
+                        Button("Rescan Source") {
+                            Task { await appState.scanSource(source) }
+                        }
+                        .disabled(!source.isOnline)
+                        Button("Reveal in Finder") {
+                            FinderIntegration.revealInFinder(urls: [URL(fileURLWithPath: source.rootPath)])
+                        }
+                        .disabled(!source.isOnline)
+                        Divider()
+                        Button("Remove Source (Keep Tracks)") {
+                            Task { await appState.removeSource(source, deleteTracks: false) }
+                        }
+                        Button("Remove Source & Delete Tracks", role: .destructive) {
+                            pendingDestructiveAction = .removeSourceAndDeleteTracks(source)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Sources")
+                .contextMenu {
+                    Button("Add Music Folder…") {
+                        appState.activeSheet = .addSource
+                    }
+                }
+        }
+        .collapsible(false)
+    }
+
+    // MARK: - Row Helper
+
+    private func sidebarRow(
+        _ destination: SidebarDestination,
+        title: String,
+        icon: String,
+        badgeCount: Int = 0
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+            Text(title)
+                .lineLimit(1)
+        }
+        .badge(badgeCount)
+        .tag(destination)
+    }
+
+    private func sourceIcon(for source: LibrarySource) -> String {
+        if source.isNetwork { return "externaldrive.connected.to.line.below" }
+        if source.isExternal { return "externaldrive" }
+        return "folder"
+    }
+
+    // MARK: - Actions
+
+    private func playManualPlaylist(_ playlist: ManualPlaylist) async {
+        let tracks = playlist.trackIDs.compactMap { appState.tracksByID[$0] }
+        await appState.playTracks(tracks)
+    }
+
+    private func playSmartPlaylist(_ sp: SmartPlaylist) async {
+        let sourceNames = Dictionary(uniqueKeysWithValues: appState.sources.map { ($0.id, $0.name) })
+        let tracks = appState.smartPlaylistEvaluator.evaluate(
+            sp,
+            tracks: appState.allTracks,
+            virtualTagDefinitions: appState.virtualTags,
+            sourceNames: sourceNames
+        )
+        await appState.playTracks(tracks)
+    }
+
+    private func duplicateSmartPlaylist(_ sp: SmartPlaylist) async {
+        var copy = sp
+        copy.id = UUID()
+        copy.name = "\(sp.name) Copy"
+        copy.dateCreated = Date()
+        copy.dateModified = Date()
+        await appState.upsertSmartPlaylist(copy)
+        appState.showToast("Smart Playlist Duplicated", detail: copy.name)
+    }
+
+    private func commitPlaylistRename(_ playlist: ManualPlaylist, to newName: String) async {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var updated = playlist
+        updated.name = trimmed
+        updated.dateModified = Date()
+        try? await appState.database.upsertManualPlaylist(updated)
+        appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+        appState.showToast("Playlist Renamed", detail: trimmed)
+    }
+
+    private func commitSmartPlaylistRename(_ sp: SmartPlaylist, to newName: String) async {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var updated = sp
+        updated.name = trimmed
+        updated.dateModified = Date()
+        await appState.upsertSmartPlaylist(updated)
+        appState.showToast("Smart Playlist Renamed", detail: trimmed)
+    }
+
+    private func handleSidebarDeleteCommand() {
+        switch appState.destination {
+        case .manualPlaylist(let id):
+            if let playlist = appState.manualPlaylists.first(where: { $0.id == id }) {
+                pendingDestructiveAction = .deleteManualPlaylist(playlist)
+            }
+        case .smartPlaylist(let id):
+            if let sp = appState.smartPlaylists.first(where: { $0.id == id }) {
+                pendingDestructiveAction = .deleteSmartPlaylist(sp)
+            }
+        default:
+            break
+        }
+    }
+
+    private func reconnectSourceFolder(_ source: LibrarySource) {
+        let panel = NSOpenPanel()
+        panel.title = "Reconnect “\(source.name)”"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            await appState.reconnectSource(source, to: url)
+        }
+    }
+
+    private func exportSmartPlaylistM3U8(_ sp: SmartPlaylist) {
+        let panel = NSSavePanel()
+        panel.title = "Export Smart Playlist as M3U8"
+        panel.nameFieldStringValue = "\(sp.name).m3u8"
+        panel.canCreateDirectories = true
+        panel.allowedContentTypes = [UTType(filenameExtension: "m3u8") ?? .plainText]
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let sourceNames = Dictionary(uniqueKeysWithValues: appState.sources.map { ($0.id, $0.name) })
+        let tracks = appState.smartPlaylistEvaluator.evaluate(
+            sp,
+            tracks: appState.allTracks,
+            virtualTagDefinitions: appState.virtualTags,
+            sourceNames: sourceNames
+        )
+        do {
+            try PlaylistFileIO.exportPlaylist(
+                name: sp.name,
+                tracks: tracks,
+                to: url,
+                format: .m3u8,
+                useRelativePaths: true
+            )
+            appState.showToast("Exported M3U8", detail: url.lastPathComponent)
+        } catch {
+            appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func commitFolderRename(_ folder: PlaylistFolder, to newName: String) async {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var updated = folder
+        updated.name = trimmed
+        try? await appState.database.upsertPlaylistFolder(updated)
+        appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
+    }
+
+    private func executeDestructiveAction(_ action: PendingDestructiveAction) {
+        switch action {
+        case .deleteManualPlaylist(let playlist):
+            Task { await appState.deleteManualPlaylist(id: playlist.id) }
+        case .deleteSmartPlaylist(let sp):
+            Task { await appState.deleteSmartPlaylist(id: sp.id) }
+        case .deletePlaylistFolder(let folder):
+            Task { await deletePlaylistFolder(folder) }
+        case .removeSourceAndDeleteTracks(let source):
+            Task { await appState.removeSource(source, deleteTracks: true) }
+        }
+    }
+
+    private func deletePlaylistFolder(_ folder: PlaylistFolder) async {
+        try? await appState.database.deletePlaylistFolder(id: folder.id)
+        appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
+        appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+    }
+
+    private func exportPlaylistM3U8(_ playlist: ManualPlaylist) {
+        let panel = NSSavePanel()
+        panel.title = "Export Playlist as M3U8"
+        panel.nameFieldStringValue = "\(playlist.name).m3u8"
+        panel.canCreateDirectories = true
+        panel.allowedContentTypes = [UTType(filenameExtension: "m3u8") ?? .plainText]
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let tracks = playlist.trackIDs.compactMap { appState.tracksByID[$0] }
+        do {
+            try PlaylistFileIO.exportPlaylist(
+                name: playlist.name,
+                tracks: tracks,
+                to: url,
+                format: .m3u8,
+                useRelativePaths: true
+            )
+            appState.showToast("Exported M3U8", detail: url.lastPathComponent)
+        } catch {
+            appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+}
+
+// MARK: - Nested Folder & Drop-Enabled Playlist Rows
+
+private struct PlaylistFolderDisclosureRow: View {
+    let folder: PlaylistFolder
+    let allFolders: [PlaylistFolder]
+    let allPlaylists: [ManualPlaylist]
+    let onPlay: (ManualPlaylist) -> Void
+    let onRenamePlaylist: (ManualPlaylist) -> Void
+    let onExportM3U8: (ManualPlaylist) -> Void
+    let onDeletePlaylist: (ManualPlaylist) -> Void
+    let onRenameFolder: (PlaylistFolder) -> Void
+    let onDeleteFolder: (PlaylistFolder) -> Void
+    let onCreatePlaylistInFolder: (PlaylistFolder) -> Void
+
+    @State private var isExpanded = true
+
+    var body: some View {
+        let childFolders = allFolders
+            .filter { $0.parentFolderID == folder.id }
+            .sorted { ($0.sortOrder, $0.name.lowercased()) < ($1.sortOrder, $1.name.lowercased()) }
+        let childPlaylists = allPlaylists
+            .filter { $0.folderID == folder.id }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+
+        DisclosureGroup(isExpanded: $isExpanded) {
+            ForEach(childFolders) { sub in
+                PlaylistFolderDisclosureRow(
+                    folder: sub,
+                    allFolders: allFolders,
+                    allPlaylists: allPlaylists,
+                    onPlay: onPlay,
+                    onRenamePlaylist: onRenamePlaylist,
+                    onExportM3U8: onExportM3U8,
+                    onDeletePlaylist: onDeletePlaylist,
+                    onRenameFolder: onRenameFolder,
+                    onDeleteFolder: onDeleteFolder,
+                    onCreatePlaylistInFolder: onCreatePlaylistInFolder
+                )
+            }
+            ForEach(childPlaylists) { playlist in
+                ManualPlaylistSidebarRow(
+                    playlist: playlist,
+                    onPlay: { onPlay(playlist) },
+                    onRename: { onRenamePlaylist(playlist) },
+                    onExportM3U8: { onExportM3U8(playlist) },
+                    onDelete: { onDeletePlaylist(playlist) }
+                )
+            }
+        } label: {
+            Label(folder.name, systemImage: "folder")
+                .lineLimit(1)
+                .listItemTint(.monochrome)
+                .contextMenu {
+                    Button("New Playlist in Folder") { onCreatePlaylistInFolder(folder) }
+                    Button("Rename Folder…") { onRenameFolder(folder) }
+                    Divider()
+                    Button("Delete Folder", role: .destructive) { onDeleteFolder(folder) }
+                }
+        }
+    }
+}
+
+private struct ManualPlaylistSidebarRow: View {
+    @EnvironmentObject private var appState: AppState
+
+    let playlist: ManualPlaylist
+    let onPlay: () -> Void
+    let onRename: () -> Void
+    let onExportM3U8: () -> Void
+    let onDelete: () -> Void
+
+    @State private var isDropTargeted = false
+
+    var body: some View {
+        Label(playlist.name, systemImage: "music.note.list")
+            .lineLimit(1)
+            .listItemTint(.monochrome)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: isDropTargeted ? 1.5 : 0)
+            )
+            .tag(SidebarDestination.manualPlaylist(playlist.id))
+            .onDrop(of: [.sonoKeepTrackID, .fileURL, .utf8PlainText], isTargeted: $isDropTargeted) { providers in
+                handleDrop(providers: providers)
+            }
+            .contextMenu {
+                Button("Play") { onPlay() }
+                Button("Play Next") {
+                    let tracks = playlist.trackIDs.compactMap { appState.tracksByID[$0] }
+                    appState.playNext(tracks)
+                }
+                Divider()
+                Button("Rename…") { onRename() }
+                Button("Export M3U8…") { onExportM3U8() }
+                Divider()
+                Button("Delete", role: .destructive) { onDelete() }
+            }
+            .accessibilityLabel("Playlist \(playlist.name), \(playlist.trackIDs.count) tracks")
+            .accessibilityHint("Drop tracks here to add to playlist")
+    }
+
+    private func handleDrop(providers: [NSItemProvider]) -> Bool {
+        guard !providers.isEmpty else { return false }
+        let targetPlaylistID = playlist.id
+        let tracksSnapshot = appState.allTracks
+
+        Task {
+            var resolvedIDs: [UUID] = []
+            var unmatchedFileURLs: [URL] = []
+            var pathIndex: [String: UUID]?
+
+            for provider in providers {
+                if provider.hasItemConformingToTypeIdentifier(UTType.sonoKeepTrackID.identifier) {
+                    if let str = await loadString(from: provider, typeID: UTType.sonoKeepTrackID.identifier),
+                       let uuid = UUID(uuidString: str.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                        resolvedIDs.append(uuid)
+                        continue
+                    }
+                }
+                if provider.hasItemConformingToTypeIdentifier(UTType.utf8PlainText.identifier) {
+                    if let str = await loadString(from: provider, typeID: UTType.utf8PlainText.identifier) {
+                        let lines = str.components(separatedBy: .newlines)
+                        var matchedAny = false
+                        for line in lines {
+                            if let uuid = UUID(uuidString: line.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                                resolvedIDs.append(uuid)
+                                matchedAny = true
+                            }
+                        }
+                        if matchedAny { continue }
+                    }
+                }
+                if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                    if let url = await loadFileURL(from: provider) {
+                        if pathIndex == nil {
+                            pathIndex = Dictionary(
+                                tracksSnapshot.map { (URL(fileURLWithPath: $0.filePath).standardizedFileURL.path.lowercased(), $0.id) },
+                                uniquingKeysWith: { first, _ in first }
+                            )
+                        }
+                        let path = url.standardizedFileURL.path.lowercased()
+                        if let matchID = pathIndex?[path] {
+                            resolvedIDs.append(matchID)
+                        } else {
+                            unmatchedFileURLs.append(url)
+                        }
+                    }
+                }
+            }
+            if !resolvedIDs.isEmpty {
+                await appState.addTracks(resolvedIDs, toManualPlaylist: targetPlaylistID)
+            }
+            if !unmatchedFileURLs.isEmpty {
+                await appState.importDroppedURLs(unmatchedFileURLs, targetPlaylistID: targetPlaylistID)
+            }
+        }
+        return true
+    }
+
+    private func loadString(from provider: NSItemProvider, typeID: String) async -> String? {
+        await withCheckedContinuation { continuation in
+            provider.loadDataRepresentation(forTypeIdentifier: typeID) { data, _ in
+                if let data, let s = String(data: data, encoding: .utf8) {
+                    continuation.resume(returning: s)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    private func loadFileURL(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+                if let data, let url = URL(dataRepresentation: data, relativeTo: nil) {
+                    continuation.resume(returning: url)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+}
+
+private struct RenameItemSheet: View {
+    let title: String
+    let initialName: String
+    @Binding var text: String
+    let onSave: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var isFieldFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title)
+                .font(.headline)
+            TextField("Name", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .focused($isFieldFocused)
+                .onSubmit { saveAndDismiss() }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Rename") { saveAndDismiss() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 320)
+        .onAppear {
+            if text.isEmpty { text = initialName }
+            isFieldFocused = true
+        }
+    }
+
+    private func saveAndDismiss() {
+        onSave(text)
+        dismiss()
+    }
+}

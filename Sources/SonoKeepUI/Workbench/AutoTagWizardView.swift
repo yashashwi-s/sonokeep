@@ -1,0 +1,843 @@
+import AppKit
+import Foundation
+import SwiftUI
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepIntegrations
+
+public struct AutoTagWizardView: View {
+    @EnvironmentObject var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    private let explicitTrackIDs: [UUID]?
+
+    // Target track navigation
+    @State private var activeTrackID: UUID?
+
+    // Lookup sources & persisted AcoustID API key
+    @State private var useMusicBrainz: Bool = true
+    @State private var useDiscogs: Bool = true
+    @State private var useAcoustID: Bool = true
+    @AppStorage("sonokeep.acoustIDAPIKey") private var acoustIDAPIKey: String = ""
+    @State private var useManualQuery: Bool = false
+    @State private var queryTitle: String = ""
+    @State private var queryArtist: String = ""
+    @State private var queryAlbum: String = ""
+    @State private var queryISRC: String = ""
+
+    // Results & Diff Plan state
+    @State private var isLookingUp: Bool = false
+    @State private var lookupError: String?
+    @State private var acoustIDNote: String?
+    @State private var candidates: [ScoredAutoTagCandidate] = []
+    @State private var selectedCandidateID: UUID?
+    @State private var diffPlan: AutoTagDiffPlan?
+
+    // Cover Art Archive preview
+    @State private var isFetchingCoverArt: Bool = false
+    @State private var fetchedCoverArt: EmbeddedArtwork?
+    @State private var coverArtMessage: String?
+    @State private var includeCoverArt: Bool = true
+
+    // Apply state
+    @State private var isApplying: Bool = false
+
+    public init(trackIDs: [UUID]? = nil) {
+        self.explicitTrackIDs = trackIDs
+    }
+
+    private var fpcalcAvailable: Bool {
+        ExternalToolLocator.fpcalcURL != nil
+    }
+
+    private var isLibraryOnly: Bool {
+        appState.preferences.tagWritePolicy == .neverModifyFiles
+    }
+
+    private var targetTracks: [Track] {
+        if let ids = explicitTrackIDs, !ids.isEmpty {
+            return ids.compactMap { appState.tracksByID[$0] }
+        }
+        let selected = appState.selectedTracks
+        if !selected.isEmpty {
+            return selected
+        }
+        let pool = appState.displayedTracks.isEmpty ? appState.allTracks : appState.displayedTracks
+        return Array(pool.prefix(25))
+    }
+
+    private var activeTrack: Track? {
+        if let id = activeTrackID, let t = targetTracks.first(where: { $0.id == id }) {
+            return t
+        }
+        return targetTracks.first
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+            Divider()
+
+            if let track = activeTrack {
+                HSplitView {
+                    VStack(spacing: 10) {
+                        if targetTracks.count > 1 {
+                            trackSwitcherStrip
+                        }
+                        lookupControlsCard(for: track)
+                        candidateListPanel
+                    }
+                    .padding(12)
+                    .frame(minWidth: 330, idealWidth: 400)
+
+                    VStack(spacing: 10) {
+                        diffPlanPanel(for: track)
+                    }
+                    .padding(12)
+                    .frame(minWidth: 380, idealWidth: 490)
+                }
+            } else {
+                VStack(spacing: 6) {
+                    Text("No Tracks Selected")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Select one or more tracks to search MusicBrainz, Discogs, or AcoustID.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(minWidth: 740, minHeight: 520)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            if acoustIDAPIKey.isEmpty,
+               let legacyKey = UserDefaults.standard.string(forKey: "MusicBee.AcoustIDAPIKey"),
+               !legacyKey.isEmpty {
+                acoustIDAPIKey = legacyKey
+                UserDefaults.standard.removeObject(forKey: "MusicBee.AcoustIDAPIKey")
+            }
+            if activeTrackID == nil {
+                activeTrackID = targetTracks.first?.id
+            }
+            syncQueryFieldsFromActiveTrack()
+        }
+        .onChange(of: activeTrackID) { _, _ in
+            syncQueryFieldsFromActiveTrack()
+            candidates = []
+            selectedCandidateID = nil
+            diffPlan = nil
+            fetchedCoverArt = nil
+            coverArtMessage = nil
+            lookupError = nil
+            acoustIDNote = nil
+        }
+    }
+
+    // MARK: - Header
+
+    private var headerBar: some View {
+        HStack(spacing: 10) {
+            Text("Auto-Tag")
+                .font(.subheadline.weight(.semibold))
+            Spacer()
+            TagWritePolicyBadge()
+            if explicitTrackIDs != nil && appState.activeSheet != nil {
+                Button("Done") { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: - Track Switcher
+
+    private var trackSwitcherStrip: some View {
+        HStack(spacing: 6) {
+            Text("Track:")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Picker("Track", selection: Binding(
+                get: { activeTrack?.id ?? targetTracks.first?.id ?? UUID() },
+                set: { activeTrackID = $0 }
+            )) {
+                ForEach(targetTracks) { track in
+                    Text("\(track.displayTitle) · \(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)")
+                        .tag(track.id)
+                }
+            }
+            .labelsHidden()
+            .controlSize(.small)
+
+            if let track = activeTrack, let idx = targetTracks.firstIndex(where: { $0.id == track.id }) {
+                Text("\(idx + 1)/\(targetTracks.count)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    if idx > 0 { activeTrackID = targetTracks[idx - 1].id }
+                } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(idx <= 0)
+
+                Button {
+                    if idx + 1 < targetTracks.count { activeTrackID = targetTracks[idx + 1].id }
+                } label: {
+                    Image(systemName: "chevron.right")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(idx + 1 >= targetTracks.count)
+            }
+        }
+    }
+
+    // MARK: - Lookup Controls
+
+    private func lookupControlsCard(for track: Track) -> some View {
+        WorkbenchCard(
+            title: track.displayTitle,
+            subtitle: "\(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay) · \(track.album.isEmpty ? "No Album" : track.album) · \(WorkbenchFormatters.duration(track.effectiveDurationSeconds))"
+        ) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Toggle("MusicBrainz", isOn: $useMusicBrainz)
+                    Toggle("Discogs", isOn: $useDiscogs)
+                    Toggle("AcoustID", isOn: $useAcoustID)
+                }
+                .toggleStyle(.checkbox)
+                .font(.caption)
+
+                if useAcoustID {
+                    if fpcalcAvailable {
+                        HStack(spacing: 6) {
+                            Text("AcoustID Key:")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            SecureField("API key (persisted)", text: $acoustIDAPIKey)
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                            Text("fpcalc ready")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("AcoustID requires fpcalc (Chromaprint) CLI. MusicBrainz and Discogs search work without it.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                DisclosureGroup("Manual Query", isExpanded: $useManualQuery) {
+                    VStack(spacing: 5) {
+                        HStack(spacing: 6) {
+                            TextField("Title", text: $queryTitle)
+                            TextField("Artist", text: $queryArtist)
+                        }
+                        HStack(spacing: 6) {
+                            TextField("Album", text: $queryAlbum)
+                            TextField("ISRC", text: $queryISRC)
+                        }
+                    }
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .padding(.top, 4)
+                }
+                .font(.caption)
+
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await runLookup(for: track) }
+                    } label: {
+                        if isLookingUp {
+                            HStack(spacing: 5) {
+                                ProgressView().controlSize(.small)
+                                Text("Searching…")
+                            }
+                        } else {
+                            Text("Search")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(isLookingUp || (!useMusicBrainz && !useDiscogs && !useAcoustID))
+
+                    if !candidates.isEmpty {
+                        Text("\(candidates.count) match(es)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+
+                if let acoustIDNote {
+                    Text(acoustIDNote)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let lookupError {
+                    Text(lookupError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+    }
+
+    // MARK: - Candidate List
+
+    private var candidateListPanel: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("CANDIDATES")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            if isLookingUp {
+                VStack(spacing: 8) {
+                    ProgressView()
+                    Text("Querying metadata providers…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if candidates.isEmpty {
+                Text("Run a search to rank candidates.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    )
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(candidates) { scored in
+                            candidateRow(scored)
+                            Divider()
+                        }
+                    }
+                }
+                .background(Color(nsColor: .textBackgroundColor))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func candidateRow(_ scored: ScoredAutoTagCandidate) -> some View {
+        let isSelected = selectedCandidateID == scored.id
+        let cand = scored.candidate
+        let bd = scored.breakdown
+
+        return Button {
+            selectCandidate(scored)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(cand.title ?? "(Album Match)")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer()
+                    Text(cand.sourceName)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
+                Text(cand.artists.isEmpty ? "Unknown Artist" : cand.artists.joined(separator: "; "))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                HStack(spacing: 5) {
+                    if let alb = cand.album, !alb.isEmpty {
+                        Text(alb).lineLimit(1)
+                    }
+                    if let y = cand.year {
+                        Text("· \(String(y))").monospacedDigit()
+                    }
+                    if let tn = cand.trackNumber {
+                        Text("· #\(tn)").monospacedDigit()
+                    }
+                    if let dur = cand.durationSeconds, dur > 0 {
+                        Text("· \(WorkbenchFormatters.duration(dur))").monospacedDigit()
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+
+                ConfidenceScoreBar(score: bd.finalScore)
+
+                Text("Title \(Int((bd.titleSimilarity * 100).rounded()))% · Artist \(Int((bd.artistSimilarity * 100).rounded()))% · Album \(Int((bd.albumSimilarity * 100).rounded()))%\(bd.durationPenalty > 0.005 ? " · Dur -\(Int((bd.durationPenalty * 100).rounded()))%" : "")\(bd.trackNumberBonus > 0.005 ? " · # +\(Int((bd.trackNumberBonus * 100).rounded()))%" : "")")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Interactive Field Diff & Cover Art Panel
+
+    private func diffPlanPanel(for track: Track) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let plan = diffPlan {
+                WorkbenchCard(
+                    title: "Field Diff (\(plan.selectedItems.count)/\(plan.items.count) selected)",
+                    subtitle: "Source: \(plan.candidate.sourceName)"
+                ) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Button("Select All") { diffPlan?.setAllSelected(true) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            Button("None") { diffPlan?.setAllSelected(false) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            Spacer()
+                            if plan.candidate.confidence < 0.65 {
+                                Text("Low confidence · review fields")
+                                    .font(.caption2)
+                                    .foregroundStyle(.red)
+                            }
+                        }
+
+                        if plan.items.isEmpty {
+                            Text("All fields already match this candidate.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.vertical, 12)
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            HStack(spacing: 6) {
+                                Text("").frame(width: 18)
+                                Text("Field").frame(width: 96, alignment: .leading)
+                                Text("Current").frame(maxWidth: .infinity, alignment: .leading)
+                                Text("New").frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+
+                            ScrollView {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(plan.items.indices, id: \.self) { idx in
+                                        let item = plan.items[idx]
+                                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                            Toggle("", isOn: Binding(
+                                                get: { diffPlan?.items[idx].isSelected ?? false },
+                                                set: { diffPlan?.items[idx].isSelected = $0 }
+                                            ))
+                                            .toggleStyle(.checkbox)
+                                            .labelsHidden()
+                                            .frame(width: 18)
+
+                                            Text(item.entry.field == .custom ? (item.entry.customKey ?? "Custom") : item.entry.field.displayLabel)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .frame(width: 96, alignment: .leading)
+                                                .lineLimit(1)
+
+                                            Text(item.entry.oldValue.isEmpty ? "(empty)" : item.entry.oldValue)
+                                                .font(.system(.caption, design: .monospaced))
+                                                .foregroundStyle(item.entry.oldValue.isEmpty ? .tertiary : .secondary)
+                                                .strikethrough(item.isSelected && !item.entry.oldValue.isEmpty)
+                                                .lineLimit(2)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                            Text(item.entry.newValue)
+                                                .font(.system(.caption, design: .monospaced))
+                                                .foregroundStyle(item.isSelected ? .primary : .tertiary)
+                                                .lineLimit(2)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                        }
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 4)
+                                        Divider()
+                                    }
+                                }
+                            }
+                            .background(Color(nsColor: .textBackgroundColor))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            )
+                            .frame(minHeight: 150, maxHeight: 280)
+                        }
+                    }
+                }
+
+                // Cover Art Preview
+                WorkbenchCard(
+                    title: "Cover Art",
+                    subtitle: plan.candidate.musicBrainzReleaseID.map { "MBID: \($0)" }
+                ) {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Color(nsColor: .textBackgroundColor))
+                                .frame(width: 80, height: 80)
+
+                            if let art = fetchedCoverArt, let img = NSImage(data: art.data) {
+                                Image(nsImage: img)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 80, height: 80)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            } else if isFetchingCoverArt {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "photo")
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        )
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let art = fetchedCoverArt {
+                                Text("\(art.width) × \(art.height) px · \(WorkbenchFormatters.byteCount(Int64(art.data.count)))")
+                                    .font(.caption.monospacedDigit())
+                                Toggle(
+                                    "Embed cover art into files",
+                                    isOn: isLibraryOnly ? .constant(false) : $includeCoverArt
+                                )
+                                .toggleStyle(.checkbox)
+                                .font(.caption)
+                                .disabled(isLibraryOnly)
+                                .help(isLibraryOnly ? "Turn on Safe Tag Writing in Settings ▸ General" : "Embed cover art into files on apply")
+                                if isLibraryOnly {
+                                    Text("Library Only mode: tags save to library only; cover embedding requires Safe Tag Writing.")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } else if let msg = coverArtMessage {
+                                Text(msg)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("No cover art fetched.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            HStack(spacing: 6) {
+                                Button("Fetch Cover") {
+                                    Task { await fetchCoverArt(for: plan.candidate) }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(isFetchingCoverArt || (plan.candidate.musicBrainzReleaseID == nil && plan.candidate.coverArtURL == nil))
+
+                                if fetchedCoverArt != nil {
+                                    Button("Clear") { fetchedCoverArt = nil }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                }
+                            }
+                        }
+                        Spacer()
+                    }
+                }
+
+                HStack {
+                    Spacer()
+                    Button {
+                        Task { await applySelectedPlan(to: track) }
+                    } label: {
+                        if isApplying {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("Apply Selected")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(isApplying || (plan.selectedItems.isEmpty && !(!isLibraryOnly && includeCoverArt && fetchedCoverArt != nil)))
+                }
+            } else {
+                Text("Select a candidate on the left to review field changes.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    )
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private func syncQueryFieldsFromActiveTrack() {
+        guard let track = activeTrack else { return }
+        queryTitle = track.displayTitle
+        queryArtist = track.primaryArtist
+        queryAlbum = track.album
+        queryISRC = track.isrc ?? ""
+    }
+
+    private func runLookup(for track: Track) async {
+        isLookingUp = true
+        lookupError = nil
+        acoustIDNote = nil
+        candidates = []
+        selectedCandidateID = nil
+        diffPlan = nil
+        fetchedCoverArt = nil
+        coverArtMessage = nil
+        defer { isLookingUp = false }
+
+        let token = appState.preferences.discogsPersonalToken.isEmpty ? nil : appState.preferences.discogsPersonalToken
+        let key = acoustIDAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        var queryTrack = track
+        if useManualQuery {
+            queryTrack.title = queryTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedArtist = queryArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+            queryTrack.artists = trimmedArtist.isEmpty ? [] : [trimmedArtist]
+            queryTrack.album = queryAlbum.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedISRC = queryISRC.trimmingCharacters(in: .whitespacesAndNewlines)
+            queryTrack.isrc = trimmedISRC.isEmpty ? nil : trimmedISRC
+        }
+
+        // CRITICAL BUG #8 FIX:
+        // NEVER POST the proprietary "mbaf1:..." spectral hash to AcoustID's web API!
+        // Only invoke lookupAcoustID when genuine Chromaprint (fpcalc CLI) succeeds.
+        var chromaprintResult: (duration: Int, fingerprint: String)? = nil
+        if useAcoustID {
+            if let fpcalcURL = ExternalToolLocator.fpcalcURL {
+                if key.isEmpty {
+                    acoustIDNote = "Enter an AcoustID API key to enable fingerprint lookup."
+                } else if !track.isOffline {
+                    chromaprintResult = await Self.computeChromaprintViaFpcalc(
+                        filePath: track.filePath,
+                        fpcalcURL: fpcalcURL
+                    )
+                    if chromaprintResult == nil {
+                        acoustIDNote = "fpcalc did not return a Chromaprint fingerprint for this file."
+                    }
+                }
+            } else {
+                acoustIDNote = "AcoustID skipped: requires fpcalc (Chromaprint) CLI."
+            }
+        }
+
+        let mbClient = appState.musicBrainzClient
+        let dcClient = appState.discogsClient
+        let runMB = useMusicBrainz
+        let runDC = useDiscogs
+        let capturedQuery = queryTrack
+        let capturedChroma = chromaprintResult
+
+        let collected: [AutoTagCandidate] = await withTaskGroup(of: [AutoTagCandidate].self) { group in
+            if runMB {
+                group.addTask {
+                    (try? await mbClient.searchRecordings(
+                        title: capturedQuery.displayTitle,
+                        artist: capturedQuery.primaryArtist.isEmpty ? nil : capturedQuery.primaryArtist,
+                        album: capturedQuery.album.isEmpty ? nil : capturedQuery.album,
+                        isrc: capturedQuery.isrc,
+                        limit: 10
+                    )) ?? []
+                }
+            }
+
+            if let chroma = capturedChroma, !key.isEmpty, chroma.duration > 0, !chroma.fingerprint.hasPrefix("mbaf1:") {
+                group.addTask {
+                    (try? await mbClient.lookupAcoustID(
+                        fingerprint: chroma.fingerprint,
+                        durationSeconds: chroma.duration,
+                        clientAPIKey: key
+                    )) ?? []
+                }
+            }
+
+            if runDC {
+                group.addTask {
+                    (try? await dcClient.searchTrackCandidates(
+                        title: capturedQuery.displayTitle,
+                        artist: capturedQuery.primaryArtist.isEmpty ? nil : capturedQuery.primaryArtist,
+                        album: capturedQuery.album.isEmpty ? nil : capturedQuery.album,
+                        maxReleaseExpansions: 2,
+                        token: token
+                    )) ?? []
+                }
+            }
+
+            var all: [AutoTagCandidate] = []
+            for await batch in group {
+                all.append(contentsOf: batch)
+            }
+            return all
+        }
+
+        let ranked = appState.autoTagMatcher.combineAndRank(candidates: collected, for: track)
+        self.candidates = ranked
+        if let top = ranked.first {
+            selectCandidate(top)
+        } else {
+            lookupError = "No candidates returned. Refine the manual query or enable additional sources."
+        }
+    }
+
+    private nonisolated static func computeChromaprintViaFpcalc(
+        filePath: String,
+        fpcalcURL: URL
+    ) async -> (duration: Int, fingerprint: String)? {
+        await Task.detached(priority: .userInitiated) {
+            struct FpcalcJSON: Decodable {
+                let duration: Double
+                let fingerprint: String
+            }
+
+            func run(_ args: [String]) -> (Int32, Data)? {
+                let process = Process()
+                process.executableURL = fpcalcURL
+                process.arguments = args
+                let outPipe = Pipe()
+                let errPipe = Pipe()
+                process.standardInput = FileHandle.nullDevice
+                process.standardOutput = outPipe
+                process.standardError = errPipe
+                do {
+                    try process.run()
+                } catch {
+                    return nil
+                }
+                var outData = Data()
+                let group = DispatchGroup()
+                group.enter()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+                    group.leave()
+                }
+                group.enter()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    _ = errPipe.fileHandleForReading.readDataToEndOfFile()
+                    group.leave()
+                }
+                process.waitUntilExit()
+                group.wait()
+                return (process.terminationStatus, outData)
+            }
+
+            // Preferred: fpcalc -json <path> (returns compressed base64 Chromaprint directly)
+            if let (code, data) = run(["-json", filePath]), code == 0,
+               let parsed = try? JSONDecoder().decode(FpcalcJSON.self, from: data),
+               !parsed.fingerprint.isEmpty, parsed.duration > 0 {
+                return (Int(parsed.duration.rounded()), parsed.fingerprint)
+            }
+
+            // Fallback: plain `fpcalc <path>` (without -raw)
+            if let (code, data) = run([filePath]), code == 0 {
+                let text = String(decoding: data, as: UTF8.self)
+                var dur: Int?
+                var fp: String?
+                for line in text.components(separatedBy: .newlines) {
+                    if line.hasPrefix("DURATION=") {
+                        dur = Int(Double(line.dropFirst("DURATION=".count))?.rounded() ?? 0)
+                    } else if line.hasPrefix("FINGERPRINT=") {
+                        fp = String(line.dropFirst("FINGERPRINT=".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
+                if let dur, dur > 0, let fp, !fp.isEmpty {
+                    return (dur, fp)
+                }
+            }
+
+            return nil
+        }.value
+    }
+
+    private func selectCandidate(_ scored: ScoredAutoTagCandidate) {
+        selectedCandidateID = scored.id
+        fetchedCoverArt = nil
+        coverArtMessage = nil
+        if let track = activeTrack {
+            diffPlan = appState.autoTagMatcher.buildDiffPlan(for: track, candidate: scored.candidate)
+        }
+    }
+
+    private func fetchCoverArt(for candidate: AutoTagCandidate) async {
+        isFetchingCoverArt = true
+        coverArtMessage = nil
+        defer { isFetchingCoverArt = false }
+
+        do {
+            if let mbid = candidate.musicBrainzReleaseID, !mbid.isEmpty {
+                let manifest = try await appState.coverArtClient.fetchManifest(releaseMBID: mbid)
+                if let front = manifest.frontCover ?? manifest.images.first {
+                    let art = try await appState.coverArtClient.downloadImage(from: front, preferredSize: .thumbnail1200)
+                    self.fetchedCoverArt = art
+                    return
+                }
+            }
+            if let rawURL = candidate.coverArtURL, let url = URL(string: rawURL) {
+                let art = try await appState.coverArtClient.downloadImage(url: url, kind: .frontCover)
+                self.fetchedCoverArt = art
+                return
+            }
+            coverArtMessage = "No cover art found for this release."
+        } catch {
+            coverArtMessage = "Cover art fetch failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func applySelectedPlan(to track: Track) async {
+        guard let plan = diffPlan else { return }
+        isApplying = true
+        defer { isApplying = false }
+
+        var updated = plan.applySelected(to: track)
+        var artworksMap: [UUID: [EmbeddedArtwork]] = [:]
+
+        if !isLibraryOnly, includeCoverArt, let art = fetchedCoverArt {
+            if let info = ArtworkManager.inspectImage(art.data) {
+                updated.artworkHash = info.sha256
+                updated.artworkWidth = info.width
+                updated.artworkHeight = info.height
+                updated.hasFrontCover = true
+                try? await appState.database.saveArtwork(
+                    hash: info.sha256,
+                    mimeType: info.mimeType,
+                    width: info.width,
+                    height: info.height,
+                    data: art.data
+                )
+                appState.artworkCache.store(hash: info.sha256, data: art.data)
+            }
+            artworksMap[updated.id] = [art]
+        }
+
+        let ok = await appState.commitTagEdits(
+            updatedTracks: [updated],
+            operationName: "Auto-Tag from \(plan.candidate.sourceName)",
+            artworksByTrackID: artworksMap
+        )
+        if ok, let refreshed = appState.tracksByID[updated.id] {
+            diffPlan = appState.autoTagMatcher.buildDiffPlan(for: refreshed, candidate: plan.candidate)
+        }
+    }
+}

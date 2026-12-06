@@ -1,0 +1,620 @@
+import Foundation
+
+/// Serializable snapshot of `PlayQueueManager` state for session persistence.
+public struct PlayQueueSnapshot: Codable, Sendable, Hashable {
+    public var queue: [UUID]
+    public var originalOrder: [UUID]
+    public var currentIndex: Int?
+    public var repeatMode: RepeatMode
+    public var shuffleMode: ShuffleMode
+    public var stopAfterCurrent: Bool
+    public var history: [PlayHistoryEntry]
+
+    public init(
+        queue: [UUID] = [],
+        originalOrder: [UUID] = [],
+        currentIndex: Int? = nil,
+        repeatMode: RepeatMode = .off,
+        shuffleMode: ShuffleMode = .off,
+        stopAfterCurrent: Bool = false,
+        history: [PlayHistoryEntry] = []
+    ) {
+        self.queue = queue
+        self.originalOrder = originalOrder
+        self.currentIndex = currentIndex
+        self.repeatMode = repeatMode
+        self.shuffleMode = shuffleMode
+        self.stopAfterCurrent = stopAfterCurrent
+        self.history = history
+    }
+}
+
+/// Manages the active playback queue, play-next injection, reordering, track & album shuffle,
+/// repeat modes, stop-after-current, play history, and saving the queue as a manual playlist.
+public final class PlayQueueManager: @unchecked Sendable {
+    private struct TrackAlbumMeta {
+        let albumKey: String
+        let discNumber: Int
+        let trackNumber: Int
+    }
+
+    private let lock = NSLock()
+    private var _queue: [UUID]
+    private var _originalOrder: [UUID]
+    private var _currentIndex: Int?
+    private var _repeatMode: RepeatMode
+    private var _shuffleMode: ShuffleMode
+    private var _stopAfterCurrent: Bool
+    private var _history: [PlayHistoryEntry]
+    private var _albumMeta: [UUID: TrackAlbumMeta] = [:]
+    private let maxHistoryCount: Int
+
+    public init(
+        queue: [UUID] = [],
+        currentIndex: Int? = nil,
+        repeatMode: RepeatMode = .off,
+        shuffleMode: ShuffleMode = .off,
+        maxHistoryCount: Int = 500
+    ) {
+        self._queue = queue
+        self._originalOrder = queue
+        if let idx = currentIndex, idx >= 0 && idx < queue.count {
+            self._currentIndex = idx
+        } else {
+            self._currentIndex = nil
+        }
+        self._repeatMode = repeatMode
+        self._shuffleMode = shuffleMode
+        self._stopAfterCurrent = false
+        self._history = []
+        self.maxHistoryCount = max(1, maxHistoryCount)
+    }
+
+    // MARK: - Thread-safe Properties
+
+    public var queue: [UUID] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _queue
+    }
+
+    public var currentIndex: Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _currentIndex
+    }
+
+    public var currentTrackID: UUID? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let idx = _currentIndex, idx >= 0 && idx < _queue.count else { return nil }
+        return _queue[idx]
+    }
+
+    public var upcomingTrackIDs: [UUID] {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !_queue.isEmpty else { return [] }
+        guard let idx = _currentIndex else { return _queue }
+        let nextStart = idx + 1
+        guard nextStart < _queue.count else { return [] }
+        return Array(_queue[nextStart...])
+    }
+
+    public var repeatMode: RepeatMode {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _repeatMode
+        }
+        set {
+            lock.lock()
+            _repeatMode = newValue
+            lock.unlock()
+        }
+    }
+
+    public var shuffleMode: ShuffleMode {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _shuffleMode
+        }
+        set {
+            setShuffleMode(newValue)
+        }
+    }
+
+    public var stopAfterCurrent: Bool {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _stopAfterCurrent
+        }
+        set {
+            lock.lock()
+            _stopAfterCurrent = newValue
+            lock.unlock()
+        }
+    }
+
+    public var history: [PlayHistoryEntry] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _history
+    }
+
+    // MARK: - Metadata Registration for Album Shuffle
+
+    internal var albumMetaCountForTesting: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _albumMeta.count
+    }
+
+    public func updateTrackMetadata(_ tracks: [Track]) {
+        lock.lock()
+        defer { lock.unlock() }
+        ingestTrackMetaLocked(tracks)
+    }
+
+    private func ingestTrackMetaLocked(_ tracks: [Track]) {
+        for track in tracks {
+            recordTrackMetaLocked(track)
+        }
+    }
+
+    private func ingestTrackMetaLocked(forIDs ids: [UUID], from tracksByID: [UUID: Track]) {
+        guard !ids.isEmpty, !tracksByID.isEmpty else { return }
+        for id in ids {
+            guard let track = tracksByID[id] else { continue }
+            recordTrackMetaLocked(track)
+        }
+    }
+
+    private func recordTrackMetaLocked(_ track: Track) {
+        let albumTrimmed = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key: String
+        if albumTrimmed.isEmpty {
+            key = "single|\(track.id.uuidString)"
+        } else {
+            let artist = track.isCompilation
+                ? "various artists"
+                : track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            key = "\(artist)|\(albumTrimmed.lowercased())"
+        }
+        _albumMeta[track.id] = TrackAlbumMeta(
+            albumKey: key,
+            discNumber: track.discNumber ?? 1,
+            trackNumber: track.trackNumber ?? Int.max
+        )
+    }
+
+    // MARK: - Queue Operations
+
+    /// Replaces the entire queue and starts playback at `startAt`.
+    public func replaceQueue(
+        _ trackIDs: [UUID],
+        startAt index: Int = 0,
+        tracksByID: [UUID: Track] = [:],
+        seed: UInt64? = nil
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if !tracksByID.isEmpty {
+            ingestTrackMetaLocked(forIDs: trackIDs, from: tracksByID)
+        }
+
+        _originalOrder = trackIDs
+        _stopAfterCurrent = false
+
+        guard !trackIDs.isEmpty else {
+            _queue = []
+            _currentIndex = nil
+            return
+        }
+
+        let clampedIndex = max(0, min(index, trackIDs.count - 1))
+        let anchorID = trackIDs[clampedIndex]
+
+        if _shuffleMode == .off {
+            _queue = trackIDs
+            _currentIndex = clampedIndex
+        } else {
+            applyShuffleLocked(mode: _shuffleMode, anchorTrackID: anchorID, seed: seed)
+        }
+    }
+
+    /// Inserts tracks immediately after the currently playing track (or at index 0 if idle).
+    public func playNext(_ trackIDs: [UUID]) {
+        guard !trackIDs.isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
+
+        if let idx = _currentIndex, idx >= 0 && idx < _queue.count {
+            let insertPos = idx + 1
+            _queue.insert(contentsOf: trackIDs, at: insertPos)
+            if let origIdx = _originalOrder.firstIndex(of: _queue[idx]) {
+                _originalOrder.insert(contentsOf: trackIDs, at: origIdx + 1)
+            } else {
+                _originalOrder.append(contentsOf: trackIDs)
+            }
+        } else {
+            _queue.insert(contentsOf: trackIDs, at: 0)
+            _originalOrder.insert(contentsOf: trackIDs, at: 0)
+        }
+    }
+
+    /// Appends tracks to the end of the queue.
+    public func append(_ trackIDs: [UUID]) {
+        guard !trackIDs.isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        _queue.append(contentsOf: trackIDs)
+        _originalOrder.append(contentsOf: trackIDs)
+    }
+
+    /// Reorders items in the queue using standard `IndexSet` move semantics while keeping `currentIndex` synced.
+    public func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !_queue.isEmpty else { return }
+
+        let validOffsets = IndexSet(offsets.filter { $0 >= 0 && $0 < _queue.count })
+        guard !validOffsets.isEmpty else { return }
+
+        let tagged: [(origIdx: Int, id: UUID)] = _queue.enumerated().map { ($0.offset, $0.element) }
+        var moving: [(origIdx: Int, id: UUID)] = []
+        var remaining: [(origIdx: Int, id: UUID)] = []
+        var removedBeforeDestination = 0
+
+        for item in tagged {
+            if validOffsets.contains(item.origIdx) {
+                moving.append(item)
+                if item.origIdx < destination {
+                    removedBeforeDestination += 1
+                }
+            } else {
+                remaining.append(item)
+            }
+        }
+
+        let insertAt = max(0, min(destination - removedBeforeDestination, remaining.count))
+        remaining.insert(contentsOf: moving, at: insertAt)
+
+        _queue = remaining.map(\.id)
+        if let oldCurrent = _currentIndex {
+            _currentIndex = remaining.firstIndex(where: { $0.origIdx == oldCurrent })
+        }
+        if _shuffleMode == .off {
+            _originalOrder = _queue
+        }
+    }
+
+    /// Removes a single track at `index` and adjusts `currentIndex` safely.
+    public func remove(at index: Int) {
+        remove(atOffsets: IndexSet(integer: index))
+    }
+
+    /// Removes tracks at the given offsets and adjusts `currentIndex` safely.
+    public func remove(atOffsets offsets: IndexSet) {
+        lock.lock()
+        defer { lock.unlock() }
+        let valid = offsets.filter { $0 >= 0 && $0 < _queue.count }.sorted(by: >)
+        guard !valid.isEmpty else { return }
+
+        var removedIDs: [UUID] = []
+        for idx in valid {
+            let removed = _queue.remove(at: idx)
+            removedIDs.append(removed)
+            if let cur = _currentIndex {
+                if idx < cur {
+                    _currentIndex = cur - 1
+                } else if idx == cur {
+                    if _queue.isEmpty || cur == 0 {
+                        _currentIndex = nil
+                    } else {
+                        _currentIndex = min(cur - 1, _queue.count - 1)
+                    }
+                }
+            }
+        }
+
+        if _shuffleMode == .off {
+            _originalOrder = _queue
+        } else {
+            for id in removedIDs {
+                if let pos = _originalOrder.firstIndex(of: id) {
+                    _originalOrder.remove(at: pos)
+                }
+            }
+        }
+    }
+
+    /// Empties the queue and resets playback position.
+    public func clear() {
+        lock.lock()
+        defer { lock.unlock() }
+        _queue.removeAll()
+        _originalOrder.removeAll()
+        _currentIndex = nil
+        _stopAfterCurrent = false
+    }
+
+    /// Jumps directly to a specific index in the queue.
+    @discardableResult
+    public func jumpTo(index: Int) -> UUID? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard index >= 0 && index < _queue.count else { return nil }
+        _currentIndex = index
+        return _queue[index]
+    }
+
+    // MARK: - Playback Advancement
+
+    /// Advances to the next track according to `stopAfterCurrent` and `repeatMode`.
+    /// When `manual` is `false` (default), `stopAfterCurrent` halts advancement and resets to `false`,
+    /// and `repeatMode == .one` replays the current track.
+    @discardableResult
+    public func nextTrack(manual: Bool = false) -> UUID? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard !_queue.isEmpty else { return nil }
+
+        if _stopAfterCurrent && !manual {
+            _stopAfterCurrent = false
+            return nil
+        }
+
+        guard let idx = _currentIndex else {
+            _currentIndex = 0
+            return _queue[0]
+        }
+
+        if _repeatMode == .one && !manual {
+            return _queue[idx]
+        }
+
+        if idx + 1 < _queue.count {
+            _currentIndex = idx + 1
+            return _queue[idx + 1]
+        }
+
+        if _repeatMode == .all {
+            _currentIndex = 0
+            return _queue[0]
+        }
+
+        return nil
+    }
+
+    /// Moves to the previous track according to `repeatMode`.
+    @discardableResult
+    public func previousTrack() -> UUID? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard !_queue.isEmpty else { return nil }
+
+        guard let idx = _currentIndex else {
+            _currentIndex = 0
+            return _queue[0]
+        }
+
+        if _repeatMode == .one {
+            return _queue[idx]
+        }
+
+        if idx > 0 {
+            _currentIndex = idx - 1
+            return _queue[idx - 1]
+        }
+
+        if _repeatMode == .all {
+            _currentIndex = _queue.count - 1
+            return _queue[_queue.count - 1]
+        }
+
+        return nil
+    }
+
+    // MARK: - Shuffle Mode
+
+    /// Sets shuffle mode (`.off`, `.tracks`, or `.albums`), optionally providing track metadata for album grouping and a deterministic seed.
+    public func setShuffleMode(
+        _ mode: ShuffleMode,
+        tracksByID: [UUID: Track] = [:],
+        seed: UInt64? = nil
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if !tracksByID.isEmpty {
+            ingestTrackMetaLocked(forIDs: _originalOrder, from: tracksByID)
+        }
+
+        let currentID: UUID? = _currentIndex.flatMap { ($0 >= 0 && $0 < _queue.count) ? _queue[$0] : nil }
+        _shuffleMode = mode
+
+        guard !_queue.isEmpty else { return }
+
+        if mode == .off {
+            _queue = _originalOrder
+            if let currentID {
+                _currentIndex = _queue.firstIndex(of: currentID)
+            }
+        } else {
+            applyShuffleLocked(mode: mode, anchorTrackID: currentID, seed: seed)
+        }
+    }
+
+    private func applyShuffleLocked(mode: ShuffleMode, anchorTrackID: UUID?, seed: UInt64?) {
+        switch mode {
+        case .off:
+            _queue = _originalOrder
+            if let anchorTrackID {
+                _currentIndex = _queue.firstIndex(of: anchorTrackID)
+            }
+
+        case .tracks:
+            var remaining = _originalOrder
+            var result: [UUID] = []
+            if let anchor = anchorTrackID, let pos = remaining.firstIndex(of: anchor) {
+                remaining.remove(at: pos)
+                result.append(anchor)
+            }
+            if let seed {
+                var rng = SeededRandomGenerator(seed: seed)
+                remaining.shuffle(using: &rng)
+            } else {
+                remaining.shuffle()
+            }
+            result.append(contentsOf: remaining)
+            _queue = result
+            _currentIndex = anchorTrackID != nil ? 0 : nil
+
+        case .albums:
+            // Group original order into contiguous album groups, keeping each album's tracks sorted together.
+            var groupsByKey: [String: [UUID]] = [:]
+            var keyOrder: [String] = []
+
+            for id in _originalOrder {
+                let key = _albumMeta[id]?.albumKey ?? "single|\(id.uuidString)"
+                if groupsByKey[key] == nil {
+                    keyOrder.append(key)
+                }
+                groupsByKey[key, default: []].append(id)
+            }
+
+            var albumGroups: [(key: String, tracks: [UUID])] = keyOrder.compactMap { key in
+                guard var ids = groupsByKey[key] else { return nil }
+                ids.sort { a, b in
+                    guard let ma = _albumMeta[a], let mb = _albumMeta[b] else { return false }
+                    if ma.discNumber != mb.discNumber { return ma.discNumber < mb.discNumber }
+                    return ma.trackNumber < mb.trackNumber
+                }
+                return (key: key, tracks: ids)
+            }
+
+            var anchorAlbum: [UUID]?
+            if let anchor = anchorTrackID {
+                let anchorKey = _albumMeta[anchor]?.albumKey ?? "single|\(anchor.uuidString)"
+                if let groupIdx = albumGroups.firstIndex(where: { $0.key == anchorKey }) {
+                    anchorAlbum = albumGroups.remove(at: groupIdx).tracks
+                }
+            }
+
+            if let seed {
+                var rng = SeededRandomGenerator(seed: seed)
+                albumGroups.shuffle(using: &rng)
+            } else {
+                albumGroups.shuffle()
+            }
+
+            var flattened: [UUID] = []
+            if let anchorAlbum {
+                flattened.append(contentsOf: anchorAlbum)
+            }
+            for group in albumGroups {
+                flattened.append(contentsOf: group.tracks)
+            }
+
+            _queue = flattened
+            if let anchor = anchorTrackID {
+                _currentIndex = flattened.firstIndex(of: anchor)
+            } else {
+                _currentIndex = nil
+            }
+        }
+    }
+
+    // MARK: - Play History & Save as Playlist
+
+    public func recordHistory(_ entry: PlayHistoryEntry) {
+        lock.lock()
+        defer { lock.unlock() }
+        _history.insert(entry, at: 0)
+        if _history.count > maxHistoryCount {
+            _history.removeLast(_history.count - maxHistoryCount)
+        }
+    }
+
+    public func recordPlay(
+        track: Track,
+        durationPlayedSeconds: Double,
+        completed: Bool = true,
+        playedAt: Date = Date()
+    ) {
+        let entry = PlayHistoryEntry(
+            trackID: track.id,
+            trackTitle: track.displayTitle,
+            artistDisplay: track.artistDisplay,
+            album: track.album,
+            playedAt: playedAt,
+            durationPlayedSeconds: durationPlayedSeconds,
+            completed: completed
+        )
+        recordHistory(entry)
+    }
+
+    public func clearHistory() {
+        lock.lock()
+        defer { lock.unlock() }
+        _history.removeAll()
+    }
+
+    /// Saves the current queue order as a new `ManualPlaylist`.
+    public func saveQueueAsPlaylist(
+        name: String,
+        folderID: UUID? = nil,
+        description: String = ""
+    ) -> ManualPlaylist {
+        lock.lock()
+        let ids = _queue
+        lock.unlock()
+        let now = Date()
+        return ManualPlaylist(
+            name: name,
+            folderID: folderID,
+            trackIDs: ids,
+            dateCreated: now,
+            dateModified: now,
+            description: description
+        )
+    }
+
+    // MARK: - Snapshot Persistence
+
+    public func snapshot() -> PlayQueueSnapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        return PlayQueueSnapshot(
+            queue: _queue,
+            originalOrder: _originalOrder,
+            currentIndex: _currentIndex,
+            repeatMode: _repeatMode,
+            shuffleMode: _shuffleMode,
+            stopAfterCurrent: _stopAfterCurrent,
+            history: _history
+        )
+    }
+
+    public func restore(from snapshot: PlayQueueSnapshot) {
+        lock.lock()
+        defer { lock.unlock() }
+        _queue = snapshot.queue
+        _originalOrder = snapshot.originalOrder.isEmpty ? snapshot.queue : snapshot.originalOrder
+        if let idx = snapshot.currentIndex, idx >= 0 && idx < _queue.count {
+            _currentIndex = idx
+        } else {
+            _currentIndex = nil
+        }
+        _repeatMode = snapshot.repeatMode
+        _shuffleMode = snapshot.shuffleMode
+        _stopAfterCurrent = snapshot.stopAfterCurrent
+        _history = Array(snapshot.history.prefix(maxHistoryCount))
+    }
+}

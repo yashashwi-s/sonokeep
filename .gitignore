@@ -1,0 +1,16 @@
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+*.xcuserstate
+DerivedData/
+dist/
+*.app/
+.DS_Store
+.vercel/
+.env
+.env.*
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sktagbak

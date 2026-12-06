@@ -1,0 +1,2443 @@
+import AppKit
+import QuickLookUI
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+import SonoKeepIntegrations
+
+// MARK: - Public SwiftUI Wrapper
+
+public struct TrackTableView: View {
+    @EnvironmentObject private var appState: AppState
+    private let customTracks: [Track]?
+    private let pendingRevealTrackID: UUID?
+    private let onRevealCompleted: (() -> Void)?
+
+    public init(
+        tracks: [Track]? = nil,
+        pendingRevealTrackID: UUID? = nil,
+        onRevealCompleted: (() -> Void)? = nil
+    ) {
+        self.customTracks = tracks
+        self.pendingRevealTrackID = pendingRevealTrackID
+        self.onRevealCompleted = onRevealCompleted
+    }
+
+    public var body: some View {
+        AppKitTrackTableRepresentable(
+            appState: appState,
+            tracks: customTracks ?? appState.displayedTracks,
+            displayedTracksRevision: appState.displayedTracksRevision,
+            isUsingAppStateDisplayedTracks: customTracks == nil,
+            columns: appState.activeLayout.columns,
+            sortSpec: appState.sortSpec,
+            groupByField: appState.activeLayout.groupByField,
+            destination: appState.destination,
+            selectedTrackIDs: appState.selectedTrackIDs,
+            currentTrackID: appState.currentTrack?.id,
+            playbackStatus: appState.playbackStatus,
+            virtualTags: appState.virtualTags,
+            pendingRevealTrackID: pendingRevealTrackID,
+            onRevealCompleted: onRevealCompleted
+        )
+        .accessibilityLabel("Tracks table")
+    }
+}
+
+// MARK: - Drag-Out Pasteboard Writer (Finder / DAWs / Playlists)
+
+private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
+    let track: Track
+
+    init(track: Track) {
+        self.track = track
+        super.init()
+    }
+
+    func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+        if !track.isOffline && !track.filePath.isEmpty {
+            return [.fileURL, .sonoKeepTrackID, .string]
+        }
+        return [.sonoKeepTrackID, .string]
+    }
+
+    func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+        if type == .fileURL && !track.isOffline && !track.filePath.isEmpty {
+            let url = URL(fileURLWithPath: track.filePath) as NSURL
+            return url.pasteboardPropertyList(forType: .fileURL)
+        }
+        if type == .sonoKeepTrackID || type == .string {
+            return track.id.uuidString
+        }
+        return nil
+    }
+}
+
+// MARK: - Custom AppKit NSTableView (⌘Y Quick Look, Return Play, ⌥Return Inline Edit)
+
+private final class SonoKeepNSTableView: NSTableView {
+    var onQuickLookPressed: (() -> Void)?
+    var onReturnPressed: (() -> Void)?
+    var onOptionReturnPressed: (() -> Void)?
+    var onDeletePressed: ((Bool) -> Void)?
+    var onCopyRequested: (() -> Void)?
+    var onCutRequested: (() -> Void)?
+    var onPasteRequested: (() -> Void)?
+    var canCopy: (() -> Bool)?
+    var canCut: (() -> Bool)?
+    var canPaste: (() -> Bool)?
+    var canDelete: (() -> Bool)?
+    var onContextMenuRequested: ((Int) -> NSMenu?)?
+    var isGroupRow: ((Int) -> Bool)?
+    var isEditingInline: (() -> Bool)?
+
+    private var currentlyEditing: Bool {
+        editedRow != -1 || (isEditingInline?() ?? false)
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        guard let action = item.action else {
+            return super.validateUserInterfaceItem(item)
+        }
+        switch action {
+        case #selector(copy(_:)):
+            return !currentlyEditing && (canCopy?() ?? false)
+        case #selector(cut(_:)):
+            return !currentlyEditing && (canCut?() ?? false)
+        case #selector(paste(_:)):
+            return !currentlyEditing && (canPaste?() ?? false)
+        case #selector(delete(_:)):
+            return !currentlyEditing && (canDelete?() ?? false)
+        case #selector(selectAll(_:)):
+            return !currentlyEditing && numberOfRows > 0
+        default:
+            return super.validateUserInterfaceItem(item)
+        }
+    }
+
+    @objc func copy(_ sender: Any?) {
+        guard !currentlyEditing else { return }
+        onCopyRequested?()
+    }
+
+    @objc func cut(_ sender: Any?) {
+        guard !currentlyEditing else { return }
+        onCutRequested?()
+    }
+
+    @objc func paste(_ sender: Any?) {
+        guard !currentlyEditing else { return }
+        onPasteRequested?()
+    }
+
+    @objc func delete(_ sender: Any?) {
+        guard !currentlyEditing else { return }
+        onDeletePressed?(false)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        // ⌘Y -> Quick Look when table has focus
+        if !currentlyEditing,
+           window?.firstResponder === self,
+           flags == .command,
+           event.charactersIgnoringModifiers?.lowercased() == "y" {
+            onQuickLookPressed?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard !currentlyEditing else {
+            super.keyDown(with: event)
+            return
+        }
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+
+        // ⌘Y -> Quick Look preview of selected tracks
+        if flags == .command && event.charactersIgnoringModifiers?.lowercased() == "y" {
+            onQuickLookPressed?()
+            return
+        }
+
+        // Return / Enter -> Play selected track; ⌥Return -> Inline edit selected track
+        if event.keyCode == 36 || event.keyCode == 76 {
+            if flags.isEmpty {
+                onReturnPressed?()
+                return
+            } else if flags == .option {
+                onOptionReturnPressed?()
+                return
+            }
+        }
+
+        // Delete / Backspace -> Remove from Playlist (plain) or Remove from Library (⌘⌫)
+        if (event.keyCode == 51 || event.keyCode == 117) && (flags.isEmpty || flags == .command) {
+            onDeletePressed?(flags == .command)
+            return
+        }
+
+        super.keyDown(with: event)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let point = convert(event.locationInWindow, from: nil)
+        let row = row(at: point)
+        guard row >= 0 else { return nil }
+        if !(isGroupRow?(row) ?? false) && !selectedRowIndexes.contains(row) {
+            selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
+        return onContextMenuRequested?(row)
+    }
+
+    // Native macOS Quick Look Responder Chain Support
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        true
+    }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        guard let panel else { return }
+        QuickLookPreviewController.shared.beginControl(of: panel)
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        guard let panel else { return }
+        QuickLookPreviewController.shared.endControl(of: panel)
+    }
+}
+
+// MARK: - Reusable Virtualized Cell Views
+
+private final class TrackTextCellView: NSTableCellView {
+    let iconView = NSImageView()
+    let labelField = NSTextField()
+
+    private var leadingWithIconConstraint: NSLayoutConstraint!
+    private var leadingWithoutIconConstraint: NSLayoutConstraint!
+
+    private var normalTextColor: NSColor = .labelColor
+    private var normalIconTint: NSColor? = nil
+    private var isSecondaryText: Bool = false
+    private var isOfflineRow: Bool = false
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet {
+            applyBackgroundStyle()
+        }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setup()
+    }
+
+    private func setup() {
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconView.imageScaling = .scaleProportionallyDown
+        iconView.isHidden = true
+
+        labelField.translatesAutoresizingMaskIntoConstraints = false
+        labelField.isBordered = false
+        labelField.isBezeled = false
+        labelField.drawsBackground = false
+        labelField.isEditable = false
+        labelField.isSelectable = false
+        labelField.lineBreakMode = .byTruncatingTail
+        labelField.cell?.truncatesLastVisibleLine = true
+        labelField.font = NSFont.systemFont(ofSize: 12)
+
+        addSubview(iconView)
+        addSubview(labelField)
+        self.textField = labelField
+        self.imageView = iconView
+
+        leadingWithIconConstraint = labelField.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 4)
+        leadingWithoutIconConstraint = labelField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4)
+
+        NSLayoutConstraint.activate([
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: 12),
+            iconView.heightAnchor.constraint(equalToConstant: 12),
+
+            leadingWithoutIconConstraint,
+            labelField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            labelField.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    func configureStyle(normalTextColor: NSColor, isSecondary: Bool, isOffline: Bool) {
+        self.normalTextColor = normalTextColor
+        self.isSecondaryText = isSecondary
+        self.isOfflineRow = isOffline
+        self.alphaValue = isOffline ? 0.45 : 1.0
+        applyBackgroundStyle()
+    }
+
+    func setIcon(_ image: NSImage?, tint: NSColor?, reserveSlot: Bool = false) {
+        self.normalIconTint = tint
+        if let image {
+            iconView.image = image
+            iconView.isHidden = false
+            leadingWithoutIconConstraint.isActive = false
+            leadingWithIconConstraint.isActive = true
+        } else {
+            iconView.image = nil
+            iconView.isHidden = true
+            leadingWithIconConstraint.isActive = reserveSlot
+            leadingWithoutIconConstraint.isActive = !reserveSlot
+        }
+        applyBackgroundStyle()
+    }
+
+    func applyBackgroundStyle() {
+        if labelField.isEditable {
+            labelField.textColor = .controlTextColor
+            return
+        }
+        if backgroundStyle == .emphasized {
+            if isOfflineRow {
+                labelField.textColor = NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.75)
+                iconView.contentTintColor = NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.75)
+            } else if isSecondaryText {
+                labelField.textColor = NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.85)
+                iconView.contentTintColor = .alternateSelectedControlTextColor
+            } else {
+                labelField.textColor = .alternateSelectedControlTextColor
+                iconView.contentTintColor = .alternateSelectedControlTextColor
+            }
+        } else {
+            labelField.textColor = normalTextColor
+            iconView.contentTintColor = normalIconTint
+        }
+    }
+}
+
+private final class StarRatingCellView: NSTableCellView {
+    var onRatingSelected: ((Int) -> Void)?
+    private var currentRating: Int = 0
+    private var isOfflineRow: Bool = false
+    private var hoveredStar: Int? = nil
+    private var trackingAreaRef: NSTrackingArea?
+
+    private let stackView = NSStackView()
+    private var starButtons: [NSButton] = []
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet {
+            applyStarAppearance()
+        }
+    }
+
+    private var isRowSelected: Bool {
+        (superview as? NSTableRowView)?.isSelected ?? (backgroundStyle == .emphasized)
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setup()
+    }
+
+    private func setup() {
+        stackView.orientation = .horizontal
+        stackView.spacing = 1
+        stackView.alignment = .centerY
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stackView)
+
+        NSLayoutConstraint.activate([
+            stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            stackView.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+
+        for i in 1...5 {
+            let btn = NSButton()
+            btn.isBordered = false
+            btn.bezelStyle = .inline
+            btn.imagePosition = .imageOnly
+            btn.tag = i
+            btn.target = self
+            btn.action = #selector(starClicked(_:))
+            btn.setAccessibilityLabel("Rate \(i) star\(i == 1 ? "" : "s")")
+            btn.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                btn.widthAnchor.constraint(equalToConstant: 13),
+                btn.heightAnchor.constraint(equalToConstant: 13)
+            ])
+            starButtons.append(btn)
+            stackView.addArrangedSubview(btn)
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // Prevent accidental rating clicks on first click into an unselected row unless hovered or selected.
+        guard isRowSelected || hoveredStar != nil else {
+            return nil
+        }
+        return super.hitTest(point)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        var matched: Int? = nil
+        for btn in starButtons {
+            let btnFrame = convert(btn.bounds, from: btn)
+            if btnFrame.insetBy(dx: -1, dy: -4).contains(pt) {
+                matched = btn.tag
+                break
+            }
+        }
+        if hoveredStar != matched {
+            hoveredStar = matched
+            applyStarAppearance()
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if hoveredStar != nil {
+            hoveredStar = nil
+            applyStarAppearance()
+        }
+    }
+
+    func configure(rating: Int, isOffline: Bool) {
+        self.currentRating = rating
+        self.isOfflineRow = isOffline
+        self.hoveredStar = nil
+        self.alphaValue = isOffline ? 0.45 : 1.0
+        applyStarAppearance()
+    }
+
+    private func applyStarAppearance() {
+        let filledStars = hoveredStar ?? Int((Double(max(0, min(100, currentRating))) / 20.0).rounded())
+        let isEmphasized = (backgroundStyle == .emphasized)
+        let isSelected = isRowSelected
+        let isHovering = (hoveredStar != nil)
+        let showHollowStars = isEmphasized || isSelected || isHovering
+        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
+
+        for (idx, btn) in starButtons.enumerated() {
+            let starNum = idx + 1
+            let isFilled = starNum <= filledStars
+            btn.isHidden = !isFilled && !showHollowStars
+            let symbolName = isFilled ? "star.fill" : "star"
+            btn.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+                .withSymbolConfiguration(symbolConfig)
+
+            if isEmphasized {
+                btn.contentTintColor = isFilled
+                    ? .alternateSelectedControlTextColor
+                    : NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.45)
+            } else if isHovering {
+                btn.contentTintColor = isFilled ? .controlAccentColor : .tertiaryLabelColor
+            } else {
+                btn.contentTintColor = isFilled ? .secondaryLabelColor : .quaternaryLabelColor
+            }
+        }
+    }
+
+    @objc private func starClicked(_ sender: NSButton) {
+        guard isRowSelected || hoveredStar == sender.tag else { return }
+        let clickedRating = sender.tag * 20
+        let target = (clickedRating == currentRating) ? 0 : clickedRating
+        onRatingSelected?(target)
+    }
+}
+
+private final class GroupHeaderCellView: NSTableCellView {
+    private let titleField = NSTextField()
+    private let subtitleField = NSTextField()
+    private let bottomHairline = NSView()
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setup()
+    }
+
+    private func setup() {
+        wantsLayer = true
+        layer?.isOpaque = true
+
+        titleField.translatesAutoresizingMaskIntoConstraints = false
+        titleField.isBordered = false
+        titleField.isBezeled = false
+        titleField.drawsBackground = false
+        titleField.isEditable = false
+        titleField.isSelectable = false
+        titleField.lineBreakMode = .byTruncatingTail
+        titleField.font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+        titleField.textColor = .labelColor
+
+        subtitleField.translatesAutoresizingMaskIntoConstraints = false
+        subtitleField.isBordered = false
+        subtitleField.isBezeled = false
+        subtitleField.drawsBackground = false
+        subtitleField.isEditable = false
+        subtitleField.isSelectable = false
+        subtitleField.alignment = .left
+        subtitleField.lineBreakMode = .byTruncatingTail
+        subtitleField.font = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+        subtitleField.textColor = .secondaryLabelColor
+        subtitleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        bottomHairline.translatesAutoresizingMaskIntoConstraints = false
+        bottomHairline.wantsLayer = true
+
+        addSubview(titleField)
+        addSubview(subtitleField)
+        addSubview(bottomHairline)
+
+        NSLayoutConstraint.activate([
+            titleField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            titleField.centerYAnchor.constraint(equalTo: centerYAnchor),
+
+            subtitleField.leadingAnchor.constraint(equalTo: titleField.trailingAnchor, constant: 8),
+            subtitleField.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
+            subtitleField.centerYAnchor.constraint(equalTo: centerYAnchor),
+
+            bottomHairline.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bottomHairline.trailingAnchor.constraint(equalTo: trailingAnchor),
+            bottomHairline.bottomAnchor.constraint(equalTo: bottomAnchor),
+            bottomHairline.heightAnchor.constraint(equalToConstant: 0.5)
+        ])
+
+        applyAppearanceColors()
+    }
+
+    override func updateLayer() {
+        super.updateLayer()
+        applyAppearanceColors()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+        applyAppearanceColors()
+    }
+
+    private func applyAppearanceColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.isOpaque = true
+            layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            bottomHairline.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        }
+    }
+
+    func configure(title: String, subtitle: String) {
+        titleField.stringValue = title
+        subtitleField.stringValue = subtitle.isEmpty ? "" : "· \(subtitle)"
+        applyAppearanceColors()
+    }
+}
+
+// MARK: - NSViewRepresentable Bridge
+
+private struct AppKitTrackTableRepresentable: NSViewRepresentable {
+    let appState: AppState
+    let tracks: [Track]
+    let displayedTracksRevision: Int
+    let isUsingAppStateDisplayedTracks: Bool
+    let columns: [TableColumnConfig]
+    let sortSpec: TrackSortSpec
+    let groupByField: String?
+    let destination: SidebarDestination
+    let selectedTrackIDs: Set<UUID>
+    let currentTrackID: UUID?
+    let playbackStatus: PlaybackStatus
+    let virtualTags: [VirtualTagDefinition]
+    let pendingRevealTrackID: UUID?
+    let onRevealCompleted: (() -> Void)?
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(appState: appState)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = .textBackgroundColor
+
+        let tableView = SonoKeepNSTableView()
+        tableView.style = .plain
+        tableView.usesAlternatingRowBackgroundColors = true
+        tableView.allowsMultipleSelection = true
+        tableView.allowsEmptySelection = true
+        tableView.allowsColumnReordering = true
+        tableView.allowsColumnResizing = true
+        tableView.allowsColumnSelection = false
+        tableView.rowHeight = 23
+        tableView.intercellSpacing = NSSize(width: 6, height: 1)
+        tableView.columnAutoresizingStyle = .noColumnAutoresizing
+        tableView.gridStyleMask = []
+        tableView.focusRingType = .none
+
+        tableView.delegate = context.coordinator
+        tableView.dataSource = context.coordinator
+        tableView.target = context.coordinator
+        tableView.doubleAction = #selector(Coordinator.handleDoubleClick(_:))
+
+        tableView.setDraggingSourceOperationMask([.copy, .link], forLocal: false)
+        tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
+        tableView.registerForDraggedTypes([.sonoKeepTrackID, .fileURL])
+
+        let headerMenu = NSMenu(title: "Columns")
+        headerMenu.delegate = context.coordinator
+        tableView.headerView?.menu = headerMenu
+
+        tableView.isEditingInline = { [weak coord = context.coordinator] in
+            coord?.isInlineEditing ?? false
+        }
+        tableView.onQuickLookPressed = { [weak coord = context.coordinator] in
+            coord?.triggerQuickLookForSelection()
+        }
+        tableView.onReturnPressed = { [weak coord = context.coordinator] in
+            coord?.playSelectedRow()
+        }
+        tableView.onOptionReturnPressed = { [weak coord = context.coordinator] in
+            coord?.beginInlineEditForSelectedRow(preferredColumnID: nil)
+        }
+        tableView.onDeletePressed = { [weak coord = context.coordinator] commandHeld in
+            coord?.handleDeleteKey(commandHeld: commandHeld)
+        }
+        tableView.onCopyRequested = { [weak coord = context.coordinator] in
+            coord?.copySelectedTracksToPasteboard()
+        }
+        tableView.onCutRequested = { [weak coord = context.coordinator] in
+            coord?.cutSelectedTracksFromPlaylist()
+        }
+        tableView.onPasteRequested = { [weak coord = context.coordinator] in
+            coord?.pasteTracksFromPasteboard()
+        }
+        tableView.canCopy = { [weak coord = context.coordinator] in
+            coord?.hasSelectedTracks ?? false
+        }
+        tableView.canCut = { [weak coord = context.coordinator] in
+            coord?.canCutSelection ?? false
+        }
+        tableView.canPaste = { [weak coord = context.coordinator] in
+            coord?.canPasteIntoCurrentDestination ?? false
+        }
+        tableView.canDelete = { [weak coord = context.coordinator] in
+            coord?.hasSelectedTracks ?? false
+        }
+        tableView.onContextMenuRequested = { [weak coord = context.coordinator] row in
+            coord?.buildContextMenu(clickedRow: row)
+        }
+        tableView.isGroupRow = { [weak coord = context.coordinator] row in
+            coord?.isGroupRow(at: row) ?? false
+        }
+
+        context.coordinator.tableView = tableView
+        scrollView.documentView = tableView
+
+        DispatchQueue.main.async { [weak tableView] in
+            guard let tableView, let win = tableView.window else { return }
+            if win.firstResponder == nil || win.firstResponder === win {
+                win.makeFirstResponder(tableView)
+            }
+        }
+
+        context.coordinator.applyUpdate(
+            tracks: tracks,
+            displayedTracksRevision: displayedTracksRevision,
+            isUsingAppStateDisplayedTracks: isUsingAppStateDisplayedTracks,
+            columns: columns,
+            sortSpec: sortSpec,
+            groupByField: groupByField,
+            destination: destination,
+            selectedTrackIDs: selectedTrackIDs,
+            currentTrackID: currentTrackID,
+            playbackStatus: playbackStatus,
+            virtualTags: virtualTags,
+            pendingRevealTrackID: pendingRevealTrackID,
+            onRevealCompleted: onRevealCompleted
+        )
+
+        return scrollView
+    }
+
+    func updateNSView(_ nsView: NSScrollView, context: Context) {
+        context.coordinator.appState = appState
+        context.coordinator.applyUpdate(
+            tracks: tracks,
+            displayedTracksRevision: displayedTracksRevision,
+            isUsingAppStateDisplayedTracks: isUsingAppStateDisplayedTracks,
+            columns: columns,
+            sortSpec: sortSpec,
+            groupByField: groupByField,
+            destination: destination,
+            selectedTrackIDs: selectedTrackIDs,
+            currentTrackID: currentTrackID,
+            playbackStatus: playbackStatus,
+            virtualTags: virtualTags,
+            pendingRevealTrackID: pendingRevealTrackID,
+            onRevealCompleted: onRevealCompleted
+        )
+    }
+
+    // MARK: - AppKit Coordinator
+
+    @MainActor
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSMenuDelegate {
+        enum TableRow {
+            case groupHeader(key: String, title: String, subtitle: String, trackIDs: [UUID])
+            case track(Track, displayIndex: Int)
+        }
+
+        var appState: AppState
+        weak var tableView: SonoKeepNSTableView?
+
+        private var tracks: [Track] = []
+        private var trackByID: [UUID: Track] = [:]
+        private var rows: [TableRow] = []
+        private var trackRowIndexByID: [UUID: Int] = [:]
+        private var lastTracksRevision: Int = -1
+        private var lastTracksCount: Int = -1
+        private var lastColumns: [TableColumnConfig] = []
+        private var lastSortSpec: TrackSortSpec = TrackSortSpec()
+        private var lastGroupByField: String?
+        private var currentDestination: SidebarDestination = .allTracks
+        private var currentTrackID: UUID?
+        private var playbackStatus: PlaybackStatus = .stopped
+        private var virtualTags: [VirtualTagDefinition] = []
+        private var virtualTagByKey: [String: VirtualTagDefinition] = [:]
+
+        private var isSyncingSelection = false
+        private var isUpdatingColumns = false
+
+        // Inline editing guards so updateNSView never tears down an active editor
+        private(set) var isInlineEditing = false
+        private var pendingReloadAfterEdit = false
+        private var didCancelInlineEdit = false
+        private var editingTrackID: UUID?
+        private var editingColumnID: String?
+        private var editingOriginalText: String = ""
+
+        private var columnResizePersistTask: Task<Void, Never>?
+        private var revealObserverToken: NotificationObserverToken?
+        private var pendingRevealTrackID: UUID?
+        private var onRevealCompleted: (() -> Void)?
+
+        private static let editableColumns: Set<String> = [
+            "title", "artist", "album", "albumArtist", "genre", "year",
+            "composer", "work", "movement", "conductor"
+        ]
+
+        private static let monospacedColumns: Set<String> = [
+            "trackNumber", "year", "duration", "playCount", "bitrate", "sampleRate", "replayGain", "dynamicRange"
+        ]
+
+        init(appState: AppState) {
+            self.appState = appState
+            super.init()
+            let token = NotificationCenter.default.addObserver(
+                forName: Notification.Name("audio.sonokeep.revealCurrentTrack"),
+                object: nil,
+                queue: .main
+            ) { [weak self] note in
+                let stateID = note.userInfo?["stateID"] as? ObjectIdentifier
+                let targetID = (note.userInfo?["trackID"] as? UUID) ?? (note.object as? UUID)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if let stateID, stateID != ObjectIdentifier(self.appState) {
+                        return
+                    }
+                    self.handleRevealNotification(trackID: targetID)
+                }
+            }
+            self.revealObserverToken = NotificationObserverToken(token)
+        }
+
+        func isGroupRow(at row: Int) -> Bool {
+            guard rows.indices.contains(row) else { return false }
+            if case .groupHeader = rows[row] {
+                return true
+            }
+            return false
+        }
+
+        // MARK: - Efficient Zero-Thrash Updates
+
+        func applyUpdate(
+            tracks newTracks: [Track],
+            displayedTracksRevision newTracksRevision: Int,
+            isUsingAppStateDisplayedTracks: Bool,
+            columns newColumns: [TableColumnConfig],
+            sortSpec newSortSpec: TrackSortSpec,
+            groupByField newGroupByField: String?,
+            destination newDestination: SidebarDestination,
+            selectedTrackIDs: Set<UUID>,
+            currentTrackID newCurrentTrackID: UUID?,
+            playbackStatus newStatus: PlaybackStatus,
+            virtualTags newVirtualTags: [VirtualTagDefinition],
+            pendingRevealTrackID externalPendingRevealTrackID: UUID?,
+            onRevealCompleted: (() -> Void)?
+        ) {
+            guard let tableView else { return }
+
+            let isInitialLoad = (lastTracksCount == -1)
+            let editingNow = isInlineEditing || tableView.editedRow != -1
+            if let onRevealCompleted {
+                self.onRevealCompleted = onRevealCompleted
+            }
+            if let externalPendingRevealTrackID {
+                self.pendingRevealTrackID = externalPendingRevealTrackID
+            }
+
+            let vtagsChanged = (newVirtualTags != self.virtualTags)
+            if vtagsChanged {
+                self.virtualTags = newVirtualTags
+                self.virtualTagByKey = Dictionary(uniqueKeysWithValues: newVirtualTags.map { ($0.key, $0) })
+            }
+
+            // 1. Update columns only if visibility / order / width changed (never mid-edit)
+            if newColumns != lastColumns && !editingNow {
+                syncColumns(newColumns, on: tableView)
+                lastColumns = newColumns
+            }
+
+            // 2. Update sort indicator
+            let sortChanged = (newSortSpec != lastSortSpec)
+            if sortChanged {
+                lastSortSpec = newSortSpec
+                if !editingNow {
+                    applySortIndicator(newSortSpec, on: tableView)
+                }
+            }
+
+            let normalizedGroupBy = (newGroupByField?.isEmpty == false) ? newGroupByField : nil
+            let groupByChanged = (normalizedGroupBy != lastGroupByField)
+            if groupByChanged {
+                lastGroupByField = normalizedGroupBy
+            }
+            let destinationChanged = (newDestination != currentDestination)
+            if destinationChanged {
+                currentDestination = newDestination
+            }
+
+            // 3. Detect whether track data actually changed without pointer-aliasing bugs
+            let tracksChanged: Bool
+            if isUsingAppStateDisplayedTracks {
+                let sameRevision = (newTracksRevision == lastTracksRevision && newTracks.count == lastTracksCount)
+                tracksChanged = !sameRevision || vtagsChanged
+            } else {
+                tracksChanged = (newTracks.count != lastTracksCount) || (newTracks != self.tracks) || sortChanged || vtagsChanged
+            }
+
+            let oldCurrentTrackID = self.currentTrackID
+            let statusChanged = (newStatus != self.playbackStatus)
+            self.currentTrackID = newCurrentTrackID
+            self.playbackStatus = newStatus
+
+            if tracksChanged || groupByChanged || destinationChanged || sortChanged {
+                let effectiveTracks: [Track]
+                if tracksChanged || sortChanged {
+                    effectiveTracks = isUsingAppStateDisplayedTracks
+                        ? newTracks
+                        : appState.sortTracks(newTracks, by: newSortSpec)
+                    self.tracks = effectiveTracks
+                    self.lastTracksRevision = newTracksRevision
+                    self.lastTracksCount = newTracks.count
+
+                    var byID: [UUID: Track] = [:]
+                    byID.reserveCapacity(effectiveTracks.count)
+                    for t in effectiveTracks { byID[t.id] = t }
+                    self.trackByID = byID
+                } else {
+                    effectiveTracks = self.tracks
+                }
+
+                let rebuiltRows = Self.buildRows(from: effectiveTracks, groupByField: normalizedGroupBy)
+                self.rows = rebuiltRows
+
+                var rowMap: [UUID: Int] = [:]
+                rowMap.reserveCapacity(effectiveTracks.count)
+                for (rowIdx, row) in rebuiltRows.enumerated() {
+                    if case .track(let t, _) = row {
+                        rowMap[t.id] = rowIdx
+                    }
+                }
+                self.trackRowIndexByID = rowMap
+
+                if editingNow {
+                    pendingReloadAfterEdit = true
+                } else {
+                    tableView.reloadData()
+                }
+            } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged) && !editingNow {
+                var dirtyRows = IndexSet()
+                if let oldID = oldCurrentTrackID, let idx = trackRowIndexByID[oldID] { dirtyRows.insert(idx) }
+                if let newID = newCurrentTrackID, let idx = trackRowIndexByID[newID] { dirtyRows.insert(idx) }
+                if !dirtyRows.isEmpty && tableView.numberOfColumns > 0 {
+                    tableView.reloadData(
+                        forRowIndexes: dirtyRows,
+                        columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns)
+                    )
+                }
+            }
+
+            // 4. Sync selection only when not editing
+            if !editingNow {
+                syncSelection(selectedTrackIDs, on: tableView)
+                if isInitialLoad,
+                   selectedTrackIDs.count == 1,
+                   let onlyID = selectedTrackIDs.first,
+                   onlyID == newCurrentTrackID,
+                   let rowIdx = trackRowIndexByID[onlyID] {
+                    tableView.scrollRowToVisible(rowIdx)
+                }
+                if pendingRevealTrackID != nil {
+                    attemptRevealPendingTrack(on: tableView)
+                }
+            }
+        }
+
+        private static func buildRows(from tracks: [Track], groupByField: String?) -> [TableRow] {
+            guard let groupByField, !groupByField.isEmpty else {
+                return tracks.enumerated().map { idx, track in
+                    .track(track, displayIndex: idx + 1)
+                }
+            }
+
+            var orderedKeys: [String] = []
+            var titlesByKey: [String: String] = [:]
+            var buckets: [String: [Track]] = [:]
+
+            for track in tracks {
+                let title = groupTitle(for: track, field: groupByField)
+                let key = title.lowercased()
+                if buckets[key] == nil {
+                    orderedKeys.append(key)
+                    titlesByKey[key] = title
+                    buckets[key] = [track]
+                } else {
+                    buckets[key]?.append(track)
+                }
+            }
+
+            var result: [TableRow] = []
+            result.reserveCapacity(tracks.count + orderedKeys.count)
+            for key in orderedKeys {
+                guard let groupTracks = buckets[key], !groupTracks.isEmpty else { continue }
+                let title = titlesByKey[key] ?? ""
+                let subtitle = groupSubtitle(for: groupTracks)
+                result.append(.groupHeader(key: key, title: title, subtitle: subtitle, trackIDs: groupTracks.map(\.id)))
+                for (idx, t) in groupTracks.enumerated() {
+                    result.append(.track(t, displayIndex: idx + 1))
+                }
+            }
+            return result
+        }
+
+        private static func groupTitle(for track: Track, field: String) -> String {
+            switch field {
+            case "album":
+                return track.album.isEmpty ? "(No Album)" : track.album
+            case "artist":
+                let val = track.artistDisplay
+                return val.isEmpty ? "(Unknown Artist)" : val
+            case "composer":
+                let val = track.composerDisplay
+                return val.isEmpty ? "(No Composer)" : val
+            case "work":
+                let val = track.work ?? ""
+                return val.isEmpty ? "(No Work)" : val
+            case "genre":
+                let val = track.genreDisplay
+                return val.isEmpty ? "(No Genre)" : val
+            case "year":
+                return track.year.map(String.init) ?? "(Unknown Year)"
+            default:
+                return track.album.isEmpty ? "(No Album)" : track.album
+            }
+        }
+
+        private static func groupSubtitle(for groupTracks: [Track]) -> String {
+            let countStr = "\(groupTracks.count) track\(groupTracks.count == 1 ? "" : "s")"
+            let formats = Set(groupTracks.map { $0.format.displayName })
+            let formatStr = formats.count == 1 ? (formats.first ?? "") : "\(formats.count) formats"
+            let totalDuration = groupTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
+            let durationStr = SonoKeepFormatters.duration(totalDuration)
+            return [countStr, formatStr, durationStr].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+
+        private func handleRevealNotification(trackID: UUID?) {
+            guard let targetID = trackID ?? appState.currentTrack?.id else { return }
+            pendingRevealTrackID = targetID
+            if let tableView {
+                attemptRevealPendingTrack(on: tableView)
+            }
+        }
+
+        private func attemptRevealPendingTrack(on tableView: NSTableView) {
+            guard let targetID = pendingRevealTrackID,
+                  let rowIdx = trackRowIndexByID[targetID] else {
+                return
+            }
+            pendingRevealTrackID = nil
+            isSyncingSelection = true
+            tableView.selectRowIndexes(IndexSet(integer: rowIdx), byExtendingSelection: false)
+            isSyncingSelection = false
+            if appState.selectedTrackIDs != [targetID] {
+                appState.selectedTrackIDs = [targetID]
+            }
+            tableView.scrollRowToVisible(rowIdx)
+            if let completion = onRevealCompleted {
+                Task { @MainActor in
+                    completion()
+                }
+            }
+        }
+
+        private func syncColumns(_ configs: [TableColumnConfig], on tableView: NSTableView) {
+            isUpdatingColumns = true
+            defer { isUpdatingColumns = false }
+
+            let visibleConfigs = configs.filter(\.isVisible)
+            let desiredIDs = visibleConfigs.map(\.id)
+            let currentIDs = tableView.tableColumns.map(\.identifier.rawValue)
+
+            if desiredIDs == currentIDs {
+                for (idx, cfg) in visibleConfigs.enumerated() {
+                    let col = tableView.tableColumns[idx]
+                    col.title = cfg.title
+                    if abs(Double(col.width) - cfg.width) > 1.5 {
+                        col.width = CGFloat(max(36, cfg.width))
+                    }
+                }
+                applySortIndicator(lastSortSpec, on: tableView)
+                return
+            }
+
+            while let col = tableView.tableColumns.last {
+                tableView.removeTableColumn(col)
+            }
+
+            for cfg in visibleConfigs {
+                let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(cfg.id))
+                col.title = cfg.title
+                col.width = CGFloat(max(36, cfg.width))
+                col.minWidth = 36
+                col.maxWidth = 650
+                col.resizingMask = .userResizingMask
+                col.headerCell.alignment = .left
+                if cfg.id == "trackNumber" {
+                    col.headerToolTip = "Track Number / Position"
+                }
+                tableView.addTableColumn(col)
+            }
+            applySortIndicator(lastSortSpec, on: tableView)
+        }
+
+        private func applySortIndicator(_ spec: TrackSortSpec, on tableView: NSTableView) {
+            let arrowName = spec.ascending ? "chevron.up" : "chevron.down"
+            let indicator = NSImage(systemSymbolName: arrowName, accessibilityDescription: spec.ascending ? "Ascending" : "Descending")?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold))
+            for col in tableView.tableColumns {
+                if col.identifier.rawValue == spec.field {
+                    tableView.setIndicatorImage(indicator, in: col)
+                } else {
+                    tableView.setIndicatorImage(nil, in: col)
+                }
+            }
+        }
+
+        private func syncSelection(_ desiredIDs: Set<UUID>, on tableView: NSTableView) {
+            var desiredIndexes = IndexSet()
+            for id in desiredIDs {
+                if let idx = trackRowIndexByID[id] {
+                    desiredIndexes.insert(idx)
+                }
+            }
+            if desiredIndexes != tableView.selectedRowIndexes {
+                isSyncingSelection = true
+                tableView.selectRowIndexes(desiredIndexes, byExtendingSelection: false)
+                isSyncingSelection = false
+            }
+        }
+
+        // MARK: - NSTableViewDataSource
+
+        func numberOfRows(in tableView: NSTableView) -> Int {
+            rows.count
+        }
+
+        func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
+            guard rows.indices.contains(row), case .track(let track, _) = rows[row] else { return nil }
+            return TrackPasteboardWriter(track: track)
+        }
+
+        func tableView(
+            _ tableView: NSTableView,
+            validateDrop info: any NSDraggingInfo,
+            proposedRow row: Int,
+            proposedDropOperation dropOperation: NSTableView.DropOperation
+        ) -> NSDragOperation {
+            let pb = info.draggingPasteboard
+            let isInternalDrag = (info.draggingSource as? NSTableView) === tableView
+
+            // 1. Reorder tracks inside a manual playlist only when in playlist order (#), ungrouped, and unfiltered
+            if isInternalDrag,
+               case .manualPlaylist = currentDestination,
+               lastGroupByField == nil,
+               lastSortSpec.field == "trackNumber",
+               !appState.hasActiveTrackFilters,
+               pb.types?.contains(.sonoKeepTrackID) == true {
+                tableView.setDropRow(row, dropOperation: .above)
+                return .move
+            }
+
+            // 2. Drop audio files / folders / CUE / playlists from Finder onto the track table
+            if !isInternalDrag,
+               let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+               urls.contains(where: Self.isImportableFileOrFolder) {
+                tableView.setDropRow(-1, dropOperation: .on)
+                return .copy
+            }
+
+            return []
+        }
+
+        func tableView(
+            _ tableView: NSTableView,
+            acceptDrop info: any NSDraggingInfo,
+            row: Int,
+            dropOperation: NSTableView.DropOperation
+        ) -> Bool {
+            let pb = info.draggingPasteboard
+            let isInternalDrag = (info.draggingSource as? NSTableView) === tableView
+
+            if isInternalDrag,
+               case .manualPlaylist(let playlistID) = currentDestination,
+               lastGroupByField == nil,
+               lastSortSpec.field == "trackNumber",
+               !appState.hasActiveTrackFilters {
+                var draggedIDs: [UUID] = []
+                if let items = pb.pasteboardItems {
+                    for item in items {
+                        if let raw = item.string(forType: .sonoKeepTrackID)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           let uuid = UUID(uuidString: raw) {
+                            draggedIDs.append(uuid)
+                        }
+                    }
+                }
+                guard !draggedIDs.isEmpty else { return false }
+
+                let currentOrder = appState.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs ?? tracks.map(\.id)
+                let draggedSet = Set(draggedIDs)
+
+                // Count how many dragged tracks originally appeared before the drop row
+                let clampedRow = max(0, min(row, tracks.count))
+                let prefixIDs = tracks.prefix(clampedRow).map(\.id)
+                let removedBeforeTarget = prefixIDs.filter { draggedSet.contains($0) }.count
+
+                var remaining = currentOrder.filter { !draggedSet.contains($0) }
+                // Preserve relative order of dragged tracks as they appeared in the playlist
+                let orderedDragged = currentOrder.filter { draggedSet.contains($0) }
+                let insertIdx = max(0, min(clampedRow - removedBeforeTarget, remaining.count))
+                remaining.insert(contentsOf: orderedDragged, at: insertIdx)
+
+                Task {
+                    await appState.reorderManualPlaylistTracks(playlistID: playlistID, orderedTrackIDs: remaining)
+                }
+                return true
+            }
+
+            if !isInternalDrag,
+               let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
+                let valid = urls.filter(Self.isImportableFileOrFolder)
+                guard !valid.isEmpty else { return false }
+                let targetPlaylistID: UUID?
+                if case .manualPlaylist(let pid) = currentDestination {
+                    targetPlaylistID = pid
+                } else {
+                    targetPlaylistID = nil
+                }
+                Task {
+                    await appState.importDroppedURLs(valid, targetPlaylistID: targetPlaylistID)
+                }
+                return true
+            }
+
+            return false
+        }
+
+        private static func isImportableFileOrFolder(_ url: URL) -> Bool {
+            guard url.isFileURL else { return false }
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return false }
+            if isDir.boolValue { return true }
+            let ext = url.pathExtension.lowercased()
+            return AudioFormat.supportedExtensions.contains(ext)
+                || ext == "cue"
+                || ["m3u", "m3u8", "pls", "xspf"].contains(ext)
+        }
+
+        // MARK: - NSTableViewDelegate (Virtualized Cells & Group Rows)
+
+        func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+            guard rows.indices.contains(row) else { return false }
+            if case .groupHeader = rows[row] {
+                return true
+            }
+            return false
+        }
+
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            guard rows.indices.contains(row) else { return 23 }
+            if case .groupHeader = rows[row] {
+                return 26
+            }
+            return 23
+        }
+
+        func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposedSelectionIndexes: IndexSet) -> IndexSet {
+            if proposedSelectionIndexes.count == 1,
+               let row = proposedSelectionIndexes.first,
+               rows.indices.contains(row),
+               case .groupHeader(_, _, _, let trackIDs) = rows[row] {
+                var groupIndexes = IndexSet()
+                for id in trackIDs {
+                    if let idx = trackRowIndexByID[id] {
+                        groupIndexes.insert(idx)
+                    }
+                }
+                return groupIndexes
+            }
+            var filtered = IndexSet()
+            for idx in proposedSelectionIndexes where rows.indices.contains(idx) {
+                if case .track = rows[idx] {
+                    filtered.insert(idx)
+                }
+            }
+            return filtered
+        }
+
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            guard rows.indices.contains(row) else { return nil }
+
+            switch rows[row] {
+            case .groupHeader(_, let title, let subtitle, _):
+                // AppKit invokes viewFor(tableColumn: nil, row:) for isGroupRow == true
+                let cellID = NSUserInterfaceItemIdentifier("GroupHeaderCell")
+                let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? GroupHeaderCellView) ?? {
+                    let v = GroupHeaderCellView()
+                    v.identifier = cellID
+                    return v
+                }()
+                cell.configure(title: title, subtitle: subtitle)
+                return cell
+
+            case .track(let track, let displayIndex):
+                guard let tableColumn else { return nil }
+                let colID = tableColumn.identifier.rawValue
+
+                if colID == "rating" {
+                    let cellID = NSUserInterfaceItemIdentifier("StarRatingCell")
+                    let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? StarRatingCellView) ?? {
+                        let v = StarRatingCellView()
+                        v.identifier = cellID
+                        return v
+                    }()
+                    cell.configure(rating: track.rating, isOffline: track.isOffline)
+                    let trackID = track.id
+                    cell.onRatingSelected = { [weak self] newRating in
+                        guard let self else { return }
+                        Task { await self.appState.setTrackRating(trackID: trackID, rating: newRating) }
+                    }
+                    return cell
+                }
+
+                let cellID = NSUserInterfaceItemIdentifier("TrackTextCell")
+                let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? TrackTextCellView) ?? {
+                    let v = TrackTextCellView()
+                    v.identifier = cellID
+                    return v
+                }()
+
+                let isPlayingRow = (track.id == currentTrackID)
+                let valueText = formattedValue(for: colID, track: track, displayIndex: displayIndex)
+
+                cell.labelField.stringValue = valueText
+                cell.labelField.alignment = .left
+                cell.labelField.isEditable = false
+                cell.labelField.isSelectable = false
+                cell.labelField.isBezeled = false
+                cell.labelField.drawsBackground = false
+                cell.labelField.delegate = self
+
+                let baseFont: NSFont
+                if Self.monospacedColumns.contains(colID) {
+                    baseFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: isPlayingRow ? .semibold : .regular)
+                } else if colID == "title" {
+                    baseFont = NSFont.systemFont(ofSize: 12, weight: isPlayingRow ? .semibold : .regular)
+                } else {
+                    baseFont = NSFont.systemFont(ofSize: 12, weight: .regular)
+                }
+                cell.labelField.font = baseFont
+
+                let isSecondaryCol = ["duration", "bitrate", "sampleRate", "replayGain", "dynamicRange", "playCount", "dateAdded", "format"].contains(colID)
+                let normalColor: NSColor
+                if track.isOffline {
+                    normalColor = .secondaryLabelColor
+                } else if isPlayingRow && (colID == "title" || colID == "trackNumber") {
+                    normalColor = .controlAccentColor
+                } else if isSecondaryCol {
+                    normalColor = .secondaryLabelColor
+                } else {
+                    normalColor = .labelColor
+                }
+                cell.configureStyle(
+                    normalTextColor: normalColor,
+                    isSecondary: isSecondaryCol,
+                    isOffline: track.isOffline
+                )
+
+                // Minimal contextual symbols; title column reserves a fixed leading slot so all titles align cleanly.
+                let isTitleCol = (colID == "title")
+                cell.toolTip = nil
+                if colID == "trackNumber" && isPlayingRow {
+                    let sym = playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill"
+                    cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: .controlAccentColor, reserveSlot: false)
+                    cell.labelField.stringValue = ""
+                    cell.toolTip = nil
+                } else if isTitleCol && track.isOffline {
+                    cell.setIcon(
+                        NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: "Offline Drive"),
+                        tint: .secondaryLabelColor,
+                        reserveSlot: true
+                    )
+                    cell.toolTip = "Offline drive · file preserved in library (\(track.filePath))"
+                } else if isTitleCol && track.isLoved {
+                    cell.setIcon(
+                        NSImage(systemSymbolName: "heart.fill", accessibilityDescription: "Loved"),
+                        tint: .secondaryLabelColor,
+                        reserveSlot: true
+                    )
+                    cell.toolTip = nil
+                } else {
+                    cell.setIcon(nil, tint: nil, reserveSlot: isTitleCol)
+                    cell.toolTip = isTitleCol ? track.filePath : nil
+                }
+
+                return cell
+            }
+        }
+
+        func tableViewSelectionDidChange(_ notification: Notification) {
+            guard !isSyncingSelection, tableView != nil else { return }
+            let selected = selectedTracksInTable()
+            let ids = Set(selected.map(\.id))
+            if ids != appState.selectedTrackIDs {
+                appState.selectedTrackIDs = ids
+            }
+            QuickLookPreviewController.shared.updateSelection(tracks: selected)
+        }
+
+        func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
+            let field = tableColumn.identifier.rawValue
+            if case .manualPlaylist = currentDestination, field == "trackNumber" {
+                appState.sortSpec = TrackSortSpec(field: "trackNumber", ascending: true)
+            } else if appState.sortSpec.field == field {
+                appState.sortSpec = TrackSortSpec(field: field, ascending: !appState.sortSpec.ascending)
+            } else {
+                appState.sortSpec = TrackSortSpec(field: field, ascending: true)
+            }
+            appState.persistActiveLayoutEdits()
+        }
+
+        func tableViewColumnDidMove(_ notification: Notification) {
+            guard !isUpdatingColumns, let tableView else { return }
+            let visibleIDs = tableView.tableColumns.map(\.identifier.rawValue)
+            var byID = Dictionary(uniqueKeysWithValues: appState.activeLayout.columns.map { ($0.id, $0) })
+            var reordered: [TableColumnConfig] = []
+            for id in visibleIDs {
+                if let cfg = byID.removeValue(forKey: id) {
+                    reordered.append(cfg)
+                }
+            }
+            for oldCfg in appState.activeLayout.columns where byID[oldCfg.id] != nil {
+                reordered.append(oldCfg)
+            }
+            lastColumns = reordered
+            appState.activeLayout.columns = reordered
+            appState.persistActiveLayoutEdits()
+        }
+
+        func tableViewColumnDidResize(_ notification: Notification) {
+            guard !isUpdatingColumns,
+                  let col = notification.userInfo?["NSTableColumn"] as? NSTableColumn else { return }
+            let colID = col.identifier.rawValue
+            if let idx = appState.activeLayout.columns.firstIndex(where: { $0.id == colID }) {
+                let newWidth = Double(col.width)
+                if abs(appState.activeLayout.columns[idx].width - newWidth) > 1.0 {
+                    appState.activeLayout.columns[idx].width = newWidth
+                    lastColumns = appState.activeLayout.columns
+                    scheduleColumnResizePersist()
+                }
+            }
+        }
+
+        private func scheduleColumnResizePersist() {
+            columnResizePersistTask?.cancel()
+            columnResizePersistTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled else { return }
+                self?.appState.persistActiveLayoutEdits()
+            }
+        }
+
+        // MARK: - Double Click & Quick Look
+
+        func playSelectedRow() {
+            let selected = selectedTracksInTable()
+            guard let first = selected.first else { return }
+            let contextSnapshot = tracks
+            Task {
+                await appState.playTrack(first, inContext: contextSnapshot)
+            }
+        }
+
+        @objc func handleDoubleClick(_ sender: Any?) {
+            guard let tableView else { return }
+            let row = tableView.clickedRow
+            guard rows.indices.contains(row) else { return }
+            switch rows[row] {
+            case .groupHeader(_, _, _, let trackIDs):
+                let groupTracks = trackIDs.compactMap { trackByID[$0] }
+                guard !groupTracks.isEmpty else { return }
+                Task {
+                    await appState.playTracks(groupTracks, startAt: 0)
+                }
+            case .track(let track, _):
+                let contextSnapshot = tracks
+                Task {
+                    await appState.playTrack(track, inContext: contextSnapshot)
+                }
+            }
+        }
+
+        var hasSelectedTracks: Bool {
+            !selectedTracksInTable().isEmpty
+        }
+
+        var canCutSelection: Bool {
+            guard case .manualPlaylist = currentDestination else { return false }
+            return !selectedTracksInTable().isEmpty
+        }
+
+        var canPasteIntoCurrentDestination: Bool {
+            guard case .manualPlaylist = currentDestination else { return false }
+            let pb = NSPasteboard.general
+            return pb.canReadItem(withDataConformingToTypes: [
+                NSPasteboard.PasteboardType.sonoKeepTrackID.rawValue,
+                NSPasteboard.PasteboardType.fileURL.rawValue
+            ])
+        }
+
+        func copySelectedTracksToPasteboard() {
+            let selected = selectedTracksInTable()
+            guard !selected.isEmpty else { return }
+            let pb = NSPasteboard.general
+            pb.clearContents()
+
+            var items: [NSPasteboardItem] = []
+            for track in selected {
+                let item = NSPasteboardItem()
+                item.setString(track.id.uuidString, forType: .sonoKeepTrackID)
+                if !track.isOffline && !track.filePath.isEmpty {
+                    let urlStr = URL(fileURLWithPath: track.filePath).absoluteString
+                    item.setString(urlStr, forType: .fileURL)
+                }
+                let tsv = "\(track.displayTitle)\t\(track.artistDisplay)\t\(track.album)"
+                item.setString(tsv, forType: .string)
+                items.append(item)
+            }
+            pb.writeObjects(items)
+        }
+
+        func cutSelectedTracksFromPlaylist() {
+            guard case .manualPlaylist(let playlistID) = currentDestination else { return }
+            let selected = selectedTracksInTable()
+            guard !selected.isEmpty else { return }
+            copySelectedTracksToPasteboard()
+            let ids = Set(selected.map(\.id))
+            Task { await appState.removeTracks(ids, fromManualPlaylist: playlistID) }
+        }
+
+        func pasteTracksFromPasteboard() {
+            guard case .manualPlaylist(let playlistID) = currentDestination else { return }
+            let pb = NSPasteboard.general
+            var trackIDs: [UUID] = []
+            var externalURLs: [URL] = []
+
+            if let items = pb.pasteboardItems {
+                for item in items {
+                    if let rawID = item.string(forType: .sonoKeepTrackID),
+                       let uuid = UUID(uuidString: rawID.trimmingCharacters(in: .whitespacesAndNewlines)),
+                       appState.tracksByID[uuid] != nil {
+                        trackIDs.append(uuid)
+                        continue
+                    }
+                    if let rawURL = item.string(forType: .fileURL),
+                       let url = URL(string: rawURL), url.isFileURL {
+                        externalURLs.append(url)
+                    }
+                }
+            }
+            if !trackIDs.isEmpty {
+                Task { await appState.addTracks(trackIDs, toManualPlaylist: playlistID) }
+            }
+            if !externalURLs.isEmpty {
+                Task { await appState.importDroppedURLs(externalURLs, targetPlaylistID: playlistID) }
+            }
+        }
+
+        func handleDeleteKey(commandHeld: Bool) {
+            let selected = selectedTracksInTable()
+            guard !selected.isEmpty else { return }
+            let ids = Set(selected.map(\.id))
+            if case .manualPlaylist(let playlistID) = currentDestination, !commandHeld {
+                Task { await appState.removeTracks(ids, fromManualPlaylist: playlistID) }
+                return
+            }
+            confirmAndRemoveFromLibrary(selected)
+        }
+
+        private func confirmAndRemoveFromLibrary(_ targets: [Track]) {
+            guard !targets.isEmpty else { return }
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            if targets.count == 1 {
+                alert.messageText = "Remove “\(targets[0].displayTitle)” from Library?"
+            } else {
+                alert.messageText = "Remove \(targets.count) tracks from Library?"
+            }
+            alert.informativeText = "This removes the \(targets.count == 1 ? "track" : "tracks") from SonoKeep’s library and playlists. Your audio files on disk will not be deleted."
+            alert.addButton(withTitle: "Remove from Library")
+            alert.addButton(withTitle: "Cancel")
+            let ids = Set(targets.map(\.id))
+            let handleResponse: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+                guard response == .alertFirstButtonReturn, let self else { return }
+                Task { await self.appState.removeTracksFromLibrary(ids) }
+            }
+            if let window = tableView?.window {
+                alert.beginSheetModal(for: window, completionHandler: handleResponse)
+            } else {
+                handleResponse(alert.runModal())
+            }
+        }
+
+        func triggerQuickLookForSelection() {
+            let selected = selectedTracksInTable()
+            guard !selected.isEmpty else { return }
+            QuickLookPreviewController.shared.updateSelection(tracks: selected)
+            QuickLookPreviewController.shared.togglePreviewPanel()
+        }
+
+        // MARK: - Inline Editing
+
+        func beginInlineEditForSelectedRow(preferredColumnID: String?) {
+            guard let tableView else { return }
+            let row = tableView.selectedRow
+            guard rows.indices.contains(row), case .track(let track, _) = rows[row] else { return }
+            if track.cueSheetPath != nil || track.cueTrackNumber != nil {
+                NSSound.beep()
+                appState.showToast("CUE Track", detail: "Edit CUE track tags in the Inspector (saved to library only).")
+                return
+            }
+
+            let targetColumnIndex: Int?
+            if let preferredColumnID,
+               let idx = tableView.tableColumns.firstIndex(where: { $0.identifier.rawValue == preferredColumnID }) {
+                targetColumnIndex = idx
+            } else if let titleIdx = tableView.tableColumns.firstIndex(where: { $0.identifier.rawValue == "title" }) {
+                targetColumnIndex = titleIdx
+            } else {
+                targetColumnIndex = tableView.tableColumns.firstIndex(where: { Self.editableColumns.contains($0.identifier.rawValue) })
+            }
+
+            guard let colIdx = targetColumnIndex else { return }
+            let colID = tableView.tableColumns[colIdx].identifier.rawValue
+            guard Self.editableColumns.contains(colID) else { return }
+
+            tableView.scrollRowToVisible(row)
+            tableView.scrollColumnToVisible(colIdx)
+
+            guard let cell = tableView.view(atColumn: colIdx, row: row, makeIfNecessary: true) as? TrackTextCellView else {
+                return
+            }
+
+            isInlineEditing = true
+            pendingReloadAfterEdit = false
+            didCancelInlineEdit = false
+            editingTrackID = track.id
+            editingColumnID = colID
+            editingOriginalText = rawEditableValue(for: colID, track: track)
+
+            cell.labelField.stringValue = editingOriginalText
+            cell.labelField.isEditable = true
+            cell.labelField.isSelectable = true
+            cell.labelField.isBezeled = true
+            cell.labelField.bezelStyle = .squareBezel
+            cell.labelField.drawsBackground = true
+            cell.labelField.backgroundColor = .textBackgroundColor
+            cell.labelField.textColor = .controlTextColor
+            cell.labelField.delegate = self
+
+            tableView.editColumn(colIdx, row: row, with: nil, select: true)
+            if tableView.editedRow == -1 {
+                tableView.window?.makeFirstResponder(cell.labelField)
+                cell.labelField.currentEditor()?.selectAll(nil)
+            }
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+                didCancelInlineEdit = true
+                control.stringValue = editingOriginalText
+                if let tableView {
+                    tableView.window?.makeFirstResponder(tableView)
+                }
+                return true
+            }
+            return false
+        }
+
+        func controlTextDidEndEditing(_ obj: Notification) {
+            guard let field = obj.object as? NSTextField else { return }
+            field.isEditable = false
+            field.isSelectable = false
+            field.isBezeled = false
+            field.drawsBackground = false
+
+            let canceled = didCancelInlineEdit
+            didCancelInlineEdit = false
+            isInlineEditing = false
+
+            let trackID = editingTrackID
+            let colID = editingColumnID
+            let original = editingOriginalText
+            editingTrackID = nil
+            editingColumnID = nil
+            editingOriginalText = ""
+
+            let shouldReloadAll = pendingReloadAfterEdit
+            pendingReloadAfterEdit = false
+
+            let newText = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if canceled || newText == original || trackID == nil || colID == nil {
+                if shouldReloadAll, let tableView {
+                    tableView.reloadData()
+                } else if let trackID, let row = trackRowIndexByID[trackID], let tableView, tableView.numberOfColumns > 0 {
+                    tableView.reloadData(
+                        forRowIndexes: IndexSet(integer: row),
+                        columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns)
+                    )
+                }
+                if let tableView {
+                    tableView.window?.makeFirstResponder(tableView)
+                }
+                return
+            }
+
+            guard let trackID, let colID, var updated = appState.tracksByID[trackID] else {
+                if shouldReloadAll { tableView?.reloadData() }
+                return
+            }
+
+            let opLabel: String
+            switch colID {
+            case "title":
+                updated.title = newText
+                opLabel = "Edit Title"
+            case "artist":
+                updated.artists = splitMultiValue(newText)
+                opLabel = "Edit Artist"
+            case "album":
+                updated.album = newText
+                opLabel = "Edit Album"
+            case "albumArtist":
+                updated.albumArtists = splitMultiValue(newText)
+                opLabel = "Edit Album Artist"
+            case "genre":
+                updated.genres = splitMultiValue(newText)
+                opLabel = "Edit Genre"
+            case "year":
+                if newText.isEmpty {
+                    updated.year = nil
+                } else if let parsedYear = Int(newText), (1000...2999).contains(parsedYear) {
+                    updated.year = parsedYear
+                } else {
+                    NSSound.beep()
+                    if shouldReloadAll { tableView?.reloadData() }
+                    return
+                }
+                opLabel = "Edit Year"
+            case "composer":
+                updated.composers = splitMultiValue(newText)
+                opLabel = "Edit Composer"
+            case "work":
+                updated.work = newText.isEmpty ? nil : newText
+                opLabel = "Edit Work"
+            case "movement":
+                updated.movement = newText.isEmpty ? nil : newText
+                opLabel = "Edit Movement"
+            case "conductor":
+                updated.conductors = splitMultiValue(newText)
+                opLabel = "Edit Conductor"
+            default:
+                return
+            }
+
+            if let tableView {
+                tableView.window?.makeFirstResponder(tableView)
+            }
+
+            Task {
+                _ = await appState.commitTagEdits(updatedTracks: [updated], operationName: opLabel)
+            }
+        }
+
+        private func splitMultiValue(_ text: String) -> [String] {
+            text.split(separator: ";")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+
+        // MARK: - Column Header Right-Click Menu (Standard + Classical + Virtual Tags)
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            guard menu === tableView?.headerView?.menu else { return }
+            menu.removeAllItems()
+
+            let existingByID = Dictionary(uniqueKeysWithValues: appState.activeLayout.columns.map { ($0.id, $0) })
+
+            let standardIDs = TableColumnConfig.defaults.filter { !$0.isVirtualTag }
+            let headerStandard = NSMenuItem(title: "Columns", action: nil, keyEquivalent: "")
+            headerStandard.isEnabled = false
+            menu.addItem(headerStandard)
+
+            for def in standardIDs {
+                let isVisible = existingByID[def.id]?.isVisible ?? def.isVisible
+                let item = NSMenuItem(title: def.title, action: #selector(toggleColumnFromMenu(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = def
+                item.state = isVisible ? .on : .off
+                menu.addItem(item)
+            }
+
+            if !appState.virtualTags.isEmpty {
+                menu.addItem(.separator())
+                let vHeader = NSMenuItem(title: "Virtual Tags", action: nil, keyEquivalent: "")
+                vHeader.isEnabled = false
+                menu.addItem(vHeader)
+
+                for vtag in appState.virtualTags {
+                    let colID = "virtual:\(vtag.key)"
+                    let cfg = existingByID[colID] ?? TableColumnConfig(
+                        id: colID,
+                        title: vtag.displayName,
+                        width: 110,
+                        isVisible: false,
+                        isVirtualTag: true
+                    )
+                    let item = NSMenuItem(title: vtag.displayName, action: #selector(toggleColumnFromMenu(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.representedObject = cfg
+                    item.state = (existingByID[colID]?.isVisible ?? false) ? .on : .off
+                    menu.addItem(item)
+                }
+            }
+        }
+
+        @objc private func toggleColumnFromMenu(_ sender: NSMenuItem) {
+            guard let colConfig = sender.representedObject as? TableColumnConfig else { return }
+            var cols = appState.activeLayout.columns
+            if let idx = cols.firstIndex(where: { $0.id == colConfig.id }) {
+                let visibleCount = cols.filter(\.isVisible).count
+                if cols[idx].isVisible && visibleCount <= 1 { return }
+                cols[idx].isVisible.toggle()
+            } else {
+                var inserted = colConfig
+                inserted.isVisible = true
+                cols.append(inserted)
+            }
+            appState.activeLayout.columns = cols
+            appState.persistActiveLayoutEdits()
+        }
+
+        // MARK: - Row Context Menu
+
+        func buildContextMenu(clickedRow: Int) -> NSMenu? {
+            guard rows.indices.contains(clickedRow) else { return nil }
+
+            if case .groupHeader(_, let groupTitle, _, let trackIDs) = rows[clickedRow] {
+                let groupTracks = trackIDs.compactMap { trackByID[$0] }
+                guard !groupTracks.isEmpty else { return nil }
+                let groupMenu = NSMenu(title: "Group Actions")
+                groupMenu.addItem(makeActionItem("Play Group", symbol: "play.fill") { [weak self] in
+                    guard let self else { return }
+                    Task { await self.appState.playTracks(groupTracks, startAt: 0) }
+                })
+                groupMenu.addItem(makeActionItem("Play Next", symbol: "text.insert") { [weak self] in
+                    self?.appState.playNext(groupTracks)
+                })
+                groupMenu.addItem(makeActionItem("Queue Group", symbol: "text.badge.plus") { [weak self] in
+                    self?.appState.appendToQueue(groupTracks)
+                })
+                groupMenu.addItem(.separator())
+                groupMenu.addItem(makeActionItem("Select All in Group (\(groupTracks.count))", symbol: "checkmark.circle") { [weak self] in
+                    guard let self else { return }
+                    self.appState.selectedTrackIDs = Set(trackIDs)
+                    if let tableView = self.tableView {
+                        self.syncSelection(self.appState.selectedTrackIDs, on: tableView)
+                    }
+                })
+                _ = groupTitle
+                return groupMenu
+            }
+
+            let targets = selectedTracksInTable()
+            let clickedTrack: Track? = {
+                if case .track(let t, _) = rows[clickedRow] { return t }
+                return nil
+            }()
+            guard let primary = targets.first ?? clickedTrack else {
+                return nil
+            }
+            let effectiveTargets = targets.isEmpty ? [primary] : targets
+            let plural = effectiveTargets.count > 1 ? " (\(effectiveTargets.count))" : ""
+
+            let menu = NSMenu(title: "Track Actions")
+
+            menu.addItem(makeActionItem("Play\(plural)", symbol: "play.fill") { [weak self] in
+                guard let self else { return }
+                let ctx = self.tracks
+                Task {
+                    if effectiveTargets.count > 1 {
+                        await self.appState.playTracks(effectiveTargets)
+                    } else {
+                        await self.appState.playTrack(primary, inContext: ctx)
+                    }
+                }
+            })
+
+            menu.addItem(makeActionItem("Play Next", symbol: "text.insert") { [weak self] in
+                self?.appState.playNext(effectiveTargets)
+            })
+
+            menu.addItem(makeActionItem("Add to Queue", symbol: "text.badge.plus") { [weak self] in
+                self?.appState.appendToQueue(effectiveTargets)
+            })
+
+            menu.addItem(makeActionItem("Start Auto-DJ Radio from Track", symbol: "waveform.path") { [weak self] in
+                guard let self else { return }
+                Task { await self.appState.startAutoDJ(seed: .track(primary.id)) }
+            })
+
+            if !primary.album.isEmpty {
+                menu.addItem(makeActionItem("Go to Album", symbol: "square.stack") { [weak self] in
+                    self?.appState.goToAlbum(for: primary)
+                })
+            }
+
+            let artistTarget = primary.albumArtistDisplay.isEmpty ? primary.primaryArtist : primary.albumArtistDisplay
+            if !artistTarget.isEmpty {
+                menu.addItem(makeActionItem("Go to Artist", symbol: "music.mic") { [weak self] in
+                    self?.appState.goToArtist(named: artistTarget)
+                })
+            }
+
+            if !primary.directoryPath.isEmpty {
+                menu.addItem(makeActionItem("Show in Folder View", symbol: "folder") { [weak self] in
+                    self?.appState.showInFolderView(directoryPath: primary.directoryPath)
+                })
+            }
+
+            let filterCandidates: [(String, String, String)] = [
+                ("Artist", primary.primaryArtist, "artist"),
+                ("Album", primary.album, "album"),
+                ("Composer", primary.composers.first ?? "", "composer")
+            ].filter { !$0.1.isEmpty }
+
+            if !filterCandidates.isEmpty {
+                let filterItem = NSMenuItem(title: "Filter Library by…", action: nil, keyEquivalent: "")
+                filterItem.image = NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: nil)
+                let filterMenu = NSMenu(title: "Filter Library by…")
+                for (label, value, scope) in filterCandidates {
+                    filterMenu.addItem(makeActionItem("\(label): \(value)", symbol: nil) { [weak self] in
+                        guard let self else { return }
+                        let escaped = self.escapedSearchValue(value)
+                        self.appState.destination = .allTracks
+                        self.appState.searchQuery = "\(scope):\"\(escaped)\""
+                    })
+                }
+                filterItem.submenu = filterMenu
+                menu.addItem(filterItem)
+            }
+
+            menu.addItem(makeActionItem("Open in New Tab", symbol: "plus.square.on.square") { [weak self] in
+                guard let self else { return }
+                if !primary.album.isEmpty {
+                    let escaped = self.escapedSearchValue(primary.album)
+                    self.appState.openNewTab(destination: .allTracks, title: primary.album)
+                    self.appState.searchQuery = "album:\"\(escaped)\""
+                } else if !primary.primaryArtist.isEmpty {
+                    let escaped = self.escapedSearchValue(primary.primaryArtist)
+                    self.appState.openNewTab(destination: .allTracks, title: primary.primaryArtist)
+                    self.appState.searchQuery = "artist:\"\(escaped)\""
+                } else {
+                    self.appState.openNewTab(destination: self.appState.destination)
+                }
+            })
+
+            menu.addItem(.separator())
+
+            let uniformRating: Int? = {
+                guard let first = effectiveTargets.first else { return nil }
+                return effectiveTargets.allSatisfy { $0.rating == first.rating } ? first.rating : nil
+            }()
+            let rateItem = NSMenuItem()
+            let ratingView = MenuStarRatingView(currentRating: uniformRating ?? 0) { [weak self] newRating in
+                guard let self else { return }
+                let ids = effectiveTargets.map(\.id)
+                Task {
+                    await self.appState.setTracksRating(trackIDs: ids, rating: newRating)
+                }
+            }
+            rateItem.view = ratingView
+            menu.addItem(rateItem)
+
+            let allLoved = effectiveTargets.allSatisfy(\.isLoved)
+            menu.addItem(makeActionItem(allLoved ? "Unlove" : "Love", symbol: allLoved ? "heart.slash" : "heart") { [weak self] in
+                guard let self else { return }
+                let nextState = !allLoved
+                let ids = effectiveTargets.map(\.id)
+                Task {
+                    await self.appState.setTracksLoved(trackIDs: ids, isLoved: nextState)
+                }
+            })
+
+            let playlistItem = NSMenuItem(title: "Add to Playlist", action: nil, keyEquivalent: "")
+            playlistItem.image = NSImage(systemSymbolName: "music.note.list", accessibilityDescription: nil)
+            let playlistMenu = NSMenu(title: "Add to Playlist")
+            if appState.manualPlaylists.isEmpty {
+                let empty = NSMenuItem(title: "No Manual Playlists", action: nil, keyEquivalent: "")
+                empty.isEnabled = false
+                playlistMenu.addItem(empty)
+            } else {
+                for pl in appState.manualPlaylists {
+                    playlistMenu.addItem(makeActionItem(pl.name, symbol: "music.note.list") { [weak self] in
+                        guard let self else { return }
+                        Task { await self.appState.addTracks(effectiveTargets.map(\.id), toManualPlaylist: pl.id) }
+                    })
+                }
+            }
+            playlistMenu.addItem(.separator())
+            playlistMenu.addItem(makeActionItem("New Playlist from Selection", symbol: "plus") { [weak self] in
+                guard let self else { return }
+                let defaultName = primary.album.isEmpty ? primary.displayTitle : primary.album
+                Task {
+                    await self.appState.createManualPlaylist(name: defaultName, trackIDs: effectiveTargets.map(\.id))
+                }
+            })
+            playlistItem.submenu = playlistMenu
+            menu.addItem(playlistItem)
+
+            if case .manualPlaylist(let playlistID) = currentDestination {
+                let removePlaylistItem = makeActionItem("Remove from Playlist\(plural)", symbol: "minus.circle") { [weak self] in
+                    guard let self else { return }
+                    let ids = Set(effectiveTargets.map(\.id))
+                    Task { await self.appState.removeTracks(ids, fromManualPlaylist: playlistID) }
+                }
+                removePlaylistItem.keyEquivalent = String(UnicodeScalar(NSBackspaceCharacter)!)
+                removePlaylistItem.keyEquivalentModifierMask = []
+                menu.addItem(removePlaylistItem)
+            }
+
+            menu.addItem(.separator())
+
+            let getInfoItem = makeActionItem("Get Info", symbol: "info.circle") { [weak self] in
+                guard let self else { return }
+                self.appState.selectedTrackIDs = Set(effectiveTargets.map(\.id))
+                self.appState.inspectorTab = .tags
+                self.appState.showInspector = true
+                self.appState.persistActiveLayoutEdits()
+            }
+            getInfoItem.keyEquivalent = "i"
+            getInfoItem.keyEquivalentModifierMask = .command
+            menu.addItem(getInfoItem)
+
+            if effectiveTargets.count == 1, primary.cueSheetPath == nil && primary.cueTrackNumber == nil {
+                let editItem = NSMenuItem(title: "Edit Inline", action: nil, keyEquivalent: "")
+                editItem.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)
+                let editMenu = NSMenu(title: "Edit Inline")
+                let inlineFields: [(String, String)] = [
+                    ("Title", "title"),
+                    ("Artist", "artist"),
+                    ("Album", "album"),
+                    ("Genre", "genre"),
+                    ("Year", "year")
+                ]
+                for (title, colID) in inlineFields {
+                    let hasCol = tableView?.tableColumns.contains(where: { $0.identifier.rawValue == colID }) ?? false
+                    let item = makeActionItem("Edit \(title)", symbol: nil) { [weak self] in
+                        self?.beginInlineEditForSelectedRow(preferredColumnID: colID)
+                    }
+                    item.isEnabled = hasCol
+                    editMenu.addItem(item)
+                }
+                editItem.submenu = editMenu
+                menu.addItem(editItem)
+            }
+
+            menu.addItem(makeActionItem("Open in Tag Workbench", symbol: "tag") { [weak self] in
+                guard let self else { return }
+                self.appState.selectedTrackIDs = Set(effectiveTargets.map(\.id))
+                self.appState.destination = .tagWorkbench
+            })
+
+            menu.addItem(makeActionItem("Auto-Tag (MusicBrainz / Discogs)…", symbol: "magnifyingglass") { [weak self] in
+                self?.appState.activeSheet = .autoTagTracks(effectiveTargets.map(\.id))
+            })
+
+            menu.addItem(.separator())
+
+            let hasOnlineTarget = effectiveTargets.contains { !$0.isOffline }
+            let revealItem = makeActionItem("Reveal in Finder", symbol: "folder") {
+                FinderIntegration.revealInFinder(tracks: effectiveTargets.filter { !$0.isOffline })
+            }
+            revealItem.isEnabled = hasOnlineTarget
+            menu.addItem(revealItem)
+
+            let qlItem = makeActionItem("Quick Look", symbol: "eye") {
+                QuickLookPreviewController.shared.showPreviewPanel(for: effectiveTargets.filter { !$0.isOffline })
+            }
+            qlItem.keyEquivalent = "y"
+            qlItem.keyEquivalentModifierMask = .command
+            qlItem.isEnabled = hasOnlineTarget
+            menu.addItem(qlItem)
+
+            let copyPathTitle = effectiveTargets.count == 1 ? "Copy File Path" : "Copy File Paths"
+            menu.addItem(makeActionItem(copyPathTitle, symbol: "doc.on.doc") { [weak self] in
+                let paths = effectiveTargets.map(\.filePath).joined(separator: "\n")
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                pb.setString(paths, forType: .string)
+                self?.appState.showToast(copyPathTitle, detail: effectiveTargets.count == 1 ? URL(fileURLWithPath: primary.filePath).lastPathComponent : "\(effectiveTargets.count) paths copied")
+            })
+
+            menu.addItem(.separator())
+
+            let removeLibItem = makeActionItem("Remove from Library\(plural)…", symbol: "trash") { [weak self] in
+                self?.confirmAndRemoveFromLibrary(effectiveTargets)
+            }
+            removeLibItem.keyEquivalent = String(UnicodeScalar(NSBackspaceCharacter)!)
+            removeLibItem.keyEquivalentModifierMask = [.command]
+            menu.addItem(removeLibItem)
+
+            return menu
+        }
+
+        private func makeActionItem(_ title: String, symbol: String?, action: @escaping @MainActor () -> Void) -> NSMenuItem {
+            let closureBox = MenuActionBox(action: action)
+            let item = NSMenuItem(title: title, action: #selector(runMenuActionBox(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = closureBox
+            if let symbol {
+                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            }
+            return item
+        }
+
+        @objc private func runMenuActionBox(_ sender: NSMenuItem) {
+            if let box = sender.representedObject as? MenuActionBox {
+                box.action()
+            }
+        }
+
+        private func presentFilePathAlert(for tracks: [Track]) {
+            let paths = tracks.map(\.filePath)
+            let alert = NSAlert()
+            alert.messageText = tracks.count == 1 ? tracks[0].displayTitle : "\(tracks.count) Selected Track Paths"
+            alert.informativeText = paths.prefix(10).joined(separator: "\n") + (paths.count > 10 ? "\n…and \(paths.count - 10) more" : "")
+            alert.addButton(withTitle: tracks.count == 1 ? "Copy Path" : "Copy Paths")
+            alert.addButton(withTitle: "Reveal in Finder")
+            alert.addButton(withTitle: "Close")
+            let handleResponse: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+                guard let self else { return }
+                if response == .alertFirstButtonReturn {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(paths.joined(separator: "\n"), forType: .string)
+                    self.appState.showToast("Copied File Path", detail: paths.first)
+                } else if response == .alertSecondButtonReturn {
+                    FinderIntegration.revealInFinder(tracks: tracks)
+                }
+            }
+            if let window = tableView?.window {
+                alert.beginSheetModal(for: window, completionHandler: handleResponse)
+            } else {
+                handleResponse(alert.runModal())
+            }
+        }
+
+        // MARK: - Formatting & Selection Helpers
+
+        private func selectedTracksInTable() -> [Track] {
+            guard let tableView else { return [] }
+            return tableView.selectedRowIndexes.compactMap { idx in
+                guard rows.indices.contains(idx), case .track(let track, _) = rows[idx] else {
+                    return nil
+                }
+                return track
+            }
+        }
+
+        private func escapedSearchValue(_ raw: String) -> String {
+            raw.replacingOccurrences(of: "\"", with: "\\\"")
+        }
+
+        private func rawEditableValue(for colID: String, track: Track) -> String {
+            switch colID {
+            case "title": return track.title.isEmpty ? track.displayTitle : track.title
+            case "artist": return track.artistDisplay
+            case "album": return track.album
+            case "albumArtist": return track.albumArtistDisplay
+            case "genre": return track.genreDisplay
+            case "year": return track.year.map(String.init) ?? ""
+            case "composer": return track.composerDisplay
+            case "work": return track.work ?? ""
+            case "movement": return track.movement ?? ""
+            case "conductor": return track.conductorDisplay
+            default: return ""
+            }
+        }
+
+        private var shouldUseAlbumTrackNumbers: Bool {
+            if let group = lastGroupByField {
+                return group == "album"
+            }
+            switch currentDestination {
+            case .manualPlaylist, .recentlyAdded:
+                return false
+            default:
+                return lastSortSpec.field == "album"
+            }
+        }
+
+        private func formattedValue(for colID: String, track: Track, displayIndex: Int) -> String {
+            if colID.hasPrefix("virtual:") {
+                let key = String(colID.dropFirst("virtual:".count))
+                if let def = virtualTagByKey[key] {
+                    return VirtualTagEngine.shared.evaluate(definition: def, for: track)
+                }
+                return ""
+            }
+            switch colID {
+            case "trackNumber":
+                if shouldUseAlbumTrackNumbers, let tn = track.trackNumber {
+                    if let dn = track.discNumber, (track.discTotal ?? 1) > 1 || dn > 1 {
+                        return "\(dn)-\(tn)"
+                    }
+                    return "\(tn)"
+                }
+                return "\(displayIndex)"
+            case "title": return track.displayTitle
+            case "artist": return track.artistDisplay
+            case "album": return track.album
+            case "albumArtist": return track.albumArtistDisplay
+            case "genre": return track.genreDisplay
+            case "year": return track.year.map(String.init) ?? ""
+            case "duration": return SonoKeepFormatters.duration(track.effectiveDurationSeconds)
+            case "format": return track.formatBadge
+            case "playCount": return track.playCount > 0 ? "\(track.playCount)" : ""
+            case "composer": return track.composerDisplay
+            case "work": return track.work ?? ""
+            case "movement":
+                if let mn = track.movementNumber, let mv = track.movement, !mv.isEmpty {
+                    return "\(SonoKeepFormatters.romanNumeral(mn)). \(mv)"
+                }
+                return track.movement ?? ""
+            case "conductor": return track.conductorDisplay
+            case "bitrate": return track.bitrateKbps > 0 ? "\(track.bitrateKbps) kbps" : ""
+            case "sampleRate": return SonoKeepFormatters.sampleRate(track.sampleRate, isDSD: track.format.isDSD)
+            case "replayGain": return SonoKeepFormatters.replayGain(track.replayGainTrackDb ?? track.replayGainAlbumDb)
+            case "dynamicRange": return track.dynamicRangeDR.map { "DR\($0)" } ?? ""
+            case "dateAdded": return SonoKeepFormatters.dateShort(track.dateAdded)
+            default: return ""
+            }
+        }
+    }
+}
+
+private final class NotificationObserverToken {
+    private let token: NSObjectProtocol
+    init(_ token: NSObjectProtocol) {
+        self.token = token
+    }
+    deinit {
+        NotificationCenter.default.removeObserver(token)
+    }
+}
+
+private final class MenuActionBox: NSObject {
+    let action: @MainActor () -> Void
+    init(action: @escaping @MainActor () -> Void) {
+        self.action = action
+    }
+}
+
+/// Native inline 5-star rating row embedded directly inside track context menus (zero nested submenu).
+@MainActor
+private final class MenuStarRatingView: NSView {
+    private let currentStars: Int
+    private let onSelectRating: @MainActor (Int) -> Void
+    private var hoveredStars: Int?
+    private var isHoveringClear: Bool = false
+    private var trackingAreaRef: NSTrackingArea?
+
+    private let labelOriginX: CGFloat = 32
+    private let starsStartX: CGFloat = 86
+    private let starSlotWidth: CGFloat = 20
+    private let clearOriginX: CGFloat = 192
+    private let clearWidth: CGFloat = 20
+
+    init(currentRating: Int, onSelectRating: @escaping @MainActor (Int) -> Void) {
+        self.currentStars = max(0, min(5, Int((Double(currentRating) / 20.0).rounded())))
+        self.onSelectRating = onSelectRating
+        super.init(frame: NSRect(x: 0, y: 0, width: 224, height: 28))
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("Rating")
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func accessibilityChildren() -> [Any]? {
+        var elements: [NSAccessibilityElement] = []
+        for star in 1...5 {
+            let slotRect = NSRect(
+                x: starsStartX + CGFloat(star - 1) * starSlotWidth,
+                y: 2,
+                width: starSlotWidth,
+                height: bounds.height - 4
+            )
+            let screenRect = window.map { $0.convertToScreen(convert(slotRect, to: nil)) } ?? slotRect
+            let element = MenuStarAccessibilityElement(
+                parent: self,
+                frameInScreen: screenRect,
+                label: "Rate \(star) \(star == 1 ? "star" : "stars")",
+                onPress: { [weak self] in
+                    guard let self else { return }
+                    let nextRating = (star == self.currentStars) ? 0 : star * 20
+                    self.onSelectRating(nextRating)
+                    self.enclosingMenuItem?.menu?.cancelTracking()
+                }
+            )
+            elements.append(element)
+        }
+        if currentStars > 0 {
+            let clearRect = NSRect(x: clearOriginX, y: 2, width: clearWidth, height: bounds.height - 4)
+            let screenRect = window.map { $0.convertToScreen(convert(clearRect, to: nil)) } ?? clearRect
+            let clearElement = MenuStarAccessibilityElement(
+                parent: self,
+                frameInScreen: screenRect,
+                label: "Clear Rating",
+                onPress: { [weak self] in
+                    guard let self else { return }
+                    self.onSelectRating(0)
+                    self.enclosingMenuItem?.menu?.cancelTracking()
+                }
+            )
+            elements.append(clearElement)
+        }
+        return elements
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+
+        // Align "Rating" label cleanly with sibling menu item titles
+        let labelAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.menuFont(ofSize: 13),
+            .foregroundColor: NSColor.labelColor
+        ]
+        let labelStr = NSAttributedString(string: "Rating", attributes: labelAttrs)
+        let labelSize = labelStr.size()
+        labelStr.draw(at: NSPoint(x: labelOriginX, y: (bounds.height - labelSize.height) * 0.5))
+
+        let displayStars = hoveredStars ?? currentStars
+        let fillCfg = NSImage.SymbolConfiguration(pointSize: 12.5, weight: .medium)
+        let filledStar = NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(fillCfg)
+        let emptyStar = NSImage(systemSymbolName: "star", accessibilityDescription: nil)?
+            .withSymbolConfiguration(fillCfg)
+
+        for index in 1...5 {
+            let isFilled = index <= displayStars
+            guard let baseImg = isFilled ? filledStar : emptyStar else { continue }
+            let tint: NSColor
+            if hoveredStars != nil {
+                tint = isFilled ? .controlAccentColor : .tertiaryLabelColor
+            } else {
+                tint = isFilled ? .labelColor : .tertiaryLabelColor
+            }
+            let img = tintedSymbol(baseImg, color: tint)
+            let slotX = starsStartX + CGFloat(index - 1) * starSlotWidth
+            let drawRect = NSRect(
+                x: slotX + (starSlotWidth - img.size.width) * 0.5,
+                y: (bounds.height - img.size.height) * 0.5,
+                width: img.size.width,
+                height: img.size.height
+            )
+            img.draw(in: drawRect)
+        }
+
+        if currentStars > 0,
+           let xBase = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Clear Rating")?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11.5, weight: .regular)) {
+            let xImg = tintedSymbol(xBase, color: isHoveringClear ? .labelColor : .tertiaryLabelColor)
+            let drawRect = NSRect(
+                x: clearOriginX + (clearWidth - xImg.size.width) * 0.5,
+                y: (bounds.height - xImg.size.height) * 0.5,
+                width: xImg.size.width,
+                height: xImg.size.height
+            )
+            xImg.draw(in: drawRect)
+        }
+    }
+
+    private func tintedSymbol(_ image: NSImage, color: NSColor) -> NSImage {
+        let copy = NSImage(size: image.size)
+        copy.lockFocus()
+        color.set()
+        let rect = NSRect(origin: .zero, size: image.size)
+        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1.0)
+        rect.fill(using: .sourceAtop)
+        copy.unlockFocus()
+        copy.isTemplate = false
+        return copy
+    }
+
+    private func hitTarget(at point: NSPoint) -> (stars: Int?, isClear: Bool) {
+        if currentStars > 0 && point.x >= clearOriginX - 2 && point.x <= clearOriginX + clearWidth + 4 {
+            return (nil, true)
+        }
+        let relX = point.x - starsStartX
+        if relX >= -4 && relX <= starSlotWidth * 5 + 4 {
+            let raw = Int(floor(relX / starSlotWidth)) + 1
+            return (max(1, min(5, raw)), false)
+        }
+        return (nil, false)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        let target = hitTarget(at: pt)
+        if hoveredStars != target.stars || isHoveringClear != target.isClear {
+            hoveredStars = target.stars
+            isHoveringClear = target.isClear
+            needsDisplay = true
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if hoveredStars != nil || isHoveringClear {
+            hoveredStars = nil
+            isHoveringClear = false
+            needsDisplay = true
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        let target = hitTarget(at: pt)
+        if target.isClear {
+            onSelectRating(0)
+            enclosingMenuItem?.menu?.cancelTracking()
+            return
+        }
+        if let stars = target.stars {
+            let nextRating = (stars == currentStars) ? 0 : stars * 20
+            onSelectRating(nextRating)
+            enclosingMenuItem?.menu?.cancelTracking()
+        }
+    }
+}
+
+@MainActor
+private final class MenuStarAccessibilityElement: NSAccessibilityElement {
+    private let onPress: @MainActor () -> Void
+
+    init(parent: NSView, frameInScreen: NSRect, label: String, onPress: @escaping @MainActor () -> Void) {
+        self.onPress = onPress
+        super.init()
+        setAccessibilityParent(parent)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(label)
+        setAccessibilityFrame(frameInScreen)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onPress()
+        return true
+    }
+}

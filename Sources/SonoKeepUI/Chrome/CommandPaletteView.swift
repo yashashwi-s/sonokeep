@@ -1,0 +1,866 @@
+import AppKit
+import SwiftUI
+import SonoKeepCore
+
+public struct CommandPaletteView: View {
+    @EnvironmentObject private var appState: AppState
+
+    @State private var query: String = ""
+    @State private var selectedIndex: Int = 0
+    @State private var baseCandidates: [ResolvedEntry] = []
+    @State private var entries: [ResolvedEntry] = []
+    @State private var trackSearchTask: Task<Void, Never>?
+    @FocusState private var isQueryFocused: Bool
+
+    public init() {}
+
+    private struct ResolvedEntry: Identifiable {
+        let item: CommandPaletteItem
+        let score: Int
+        let action: @MainActor () -> Void
+        var id: String { item.id }
+    }
+
+    public var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.22)
+                .ignoresSafeArea()
+                .onTapGesture {
+                    dismissPalette()
+                }
+
+            VStack(spacing: 0) {
+                headerSearchBar
+                Divider()
+                resultsList
+                Divider()
+                footerHintBar
+            }
+            .frame(width: 560)
+            .frame(maxHeight: 420)
+            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+            )
+            .shadow(color: .black.opacity(0.22), radius: 22, x: 0, y: 10)
+            .padding(.top, 64)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityLabel("Command Palette")
+        }
+        .onAppear {
+            baseCandidates = buildCandidates()
+            selectedIndex = 0
+            isQueryFocused = true
+            refreshResults(for: query)
+        }
+        .onDisappear {
+            trackSearchTask?.cancel()
+            trackSearchTask = nil
+        }
+        .onChange(of: query) { _, newValue in
+            selectedIndex = 0
+            refreshResults(for: newValue)
+        }
+        .onKeyPress(.upArrow) {
+            moveSelection(delta: -1)
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            moveSelection(delta: 1)
+            return .handled
+        }
+        .onKeyPress(.escape) {
+            dismissPalette()
+            return .handled
+        }
+        .onKeyPress(.return) {
+            executeSelected()
+            return .handled
+        }
+    }
+
+    // MARK: - Subviews
+
+    private var headerSearchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+            TextField("Jump to view, layout, playlist, track, or command…", text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
+                .focused($isQueryFocused)
+                .onSubmit {
+                    executeSelected()
+                }
+                .accessibilityLabel("Command Palette search")
+
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+
+            Button {
+                dismissPalette()
+            } label: {
+                Text("Esc")
+                    .font(Font.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close Command Palette")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+    }
+
+    private var resultsList: some View {
+        Group {
+            if entries.isEmpty {
+                VStack(spacing: 6) {
+                    Text("No matching commands, playlists, or tracks")
+                        .font(Font.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 140)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 1) {
+                            ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
+                                paletteRow(entry: entry, isSelected: idx == clampedIndex(in: entries))
+                                    .id(entry.id)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        selectedIndex = idx
+                                        execute(entry)
+                                    }
+                            }
+                        }
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 6)
+                    }
+                    .onChange(of: selectedIndex) { _, newIdx in
+                        if entries.indices.contains(newIdx) {
+                            proxy.scrollTo(entries[newIdx].id, anchor: .center)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func paletteRow(entry: ResolvedEntry, isSelected: Bool) -> some View {
+        let primaryText = isSelected ? Color(nsColor: .alternateSelectedControlTextColor) : Color.primary
+        let secondaryText = isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : Color.secondary
+        let isKeyShortcut = entry.item.shortcutHint.map { hint in
+            hint.contains("⌘") || hint.contains("⇧") || hint.contains("⌥") || hint.contains("⌃") || hint == "[" || hint == "]" || hint == "\\"
+        } ?? false
+
+        return HStack(spacing: 9) {
+            Image(systemName: entry.item.systemImage)
+                .font(Font.callout)
+                .foregroundStyle(isSelected ? primaryText : Color.secondary)
+                .frame(width: 18, alignment: .center)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entry.item.title)
+                    .font(Font.callout.weight(.medium))
+                    .foregroundStyle(primaryText)
+                    .lineLimit(1)
+                if !entry.item.subtitle.isEmpty {
+                    Text(entry.item.subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(secondaryText)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Text(entry.item.category)
+                .font(Font.caption)
+                .foregroundStyle(secondaryText)
+
+            if let hint = entry.item.shortcutHint {
+                if isKeyShortcut {
+                    Text(hint)
+                        .font(Font.caption.weight(.medium).monospaced())
+                        .foregroundStyle(isSelected ? primaryText.opacity(0.9) : Color.secondary)
+                        .padding(.horizontal, 4.5)
+                        .padding(.vertical, 1.5)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? primaryText.opacity(0.35) : Color.primary.opacity(0.14),
+                                    lineWidth: 0.5
+                                )
+                        )
+                } else {
+                    Text(hint)
+                        .font(Font.caption.weight(.medium))
+                        .foregroundStyle(secondaryText)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(isSelected ? primaryText.opacity(0.18) : Color.primary.opacity(0.07))
+                        )
+                }
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(
+            isSelected ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(entry.item.title), \(entry.item.category)")
+        .accessibilityValue(entry.item.subtitle)
+    }
+
+    private var footerHintBar: some View {
+        HStack(spacing: 14) {
+            Text("↑↓ Navigate")
+            Text("↵ Run")
+            Text("Esc Close")
+            Spacer()
+            Text("\(entries.count) results")
+                .monospacedDigit()
+        }
+        .font(Font.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 14)
+        .frame(height: 26)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+    }
+
+    // MARK: - Search Engine (Zero Main-Thread Stutter at 200k Tracks)
+
+    private func refreshResults(for rawQuery: String) {
+        trackSearchTask?.cancel()
+        trackSearchTask = nil
+
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            entries = baseCandidates
+            return
+        }
+
+        var scoredCommands: [ResolvedEntry] = []
+        scoredCommands.reserveCapacity(32)
+        for candidate in baseCandidates {
+            let titleScore = fuzzyScore(query: trimmed, target: candidate.item.title)
+            let subtitleScore = candidate.item.subtitle.isEmpty ? 0 : fuzzyScore(query: trimmed, target: candidate.item.subtitle)
+            let categoryScore = fuzzyScore(query: trimmed, target: candidate.item.category)
+            let combined = max(titleScore * 2, max(subtitleScore, categoryScore))
+            if combined > 0 {
+                scoredCommands.append(ResolvedEntry(item: candidate.item, score: combined, action: candidate.action))
+            }
+        }
+
+        scoredCommands.sort { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return lhs.item.title.localizedStandardCompare(rhs.item.title) == .orderedAscending
+        }
+
+        guard trimmed.count >= 2 else {
+            entries = Array(scoredCommands.prefix(40))
+            return
+        }
+
+        let allTracksSnapshot = appState.allTracks
+        // Fast synchronous path for small libraries (<= 4,000 tracks)
+        if allTracksSnapshot.count <= 4_000 {
+            let trackMatches = Self.fastSearchTracks(allTracksSnapshot, query: trimmed, limit: 12)
+            entries = mergeEntries(commands: scoredCommands, trackMatches: trackMatches)
+            return
+        }
+
+        // Immediate command results while capped track search runs off main thread
+        entries = Array(scoredCommands.prefix(40))
+        let baseCommands = scoredCommands
+        let queryCopy = trimmed
+
+        trackSearchTask = Task.detached(priority: .userInitiated) {
+            let trackMatches = Self.fastSearchTracks(allTracksSnapshot, query: queryCopy, limit: 12)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard query.trimmingCharacters(in: .whitespacesAndNewlines) == queryCopy else { return }
+                entries = mergeEntries(commands: baseCommands, trackMatches: trackMatches)
+            }
+        }
+    }
+
+    private func mergeEntries(
+        commands: [ResolvedEntry],
+        trackMatches: [(track: Track, score: Int)]
+    ) -> [ResolvedEntry] {
+        var combined = commands
+        combined.reserveCapacity(commands.count + trackMatches.count)
+        for match in trackMatches {
+            let track = match.track
+            let subtitleParts = [
+                track.artistDisplay,
+                track.album,
+                SonoKeepFormatters.duration(track.effectiveDurationSeconds)
+            ].filter { !$0.isEmpty }
+            let item = CommandPaletteItem(
+                id: "track-\(track.id.uuidString)",
+                title: track.displayTitle,
+                subtitle: subtitleParts.joined(separator: " · "),
+                category: "Track",
+                systemImage: track.isOffline ? "externaldrive.badge.xmark" : "music.note",
+                shortcutHint: track.computedIsHiRes ? "Hi-Res" : nil
+            )
+            combined.append(ResolvedEntry(item: item, score: match.score) {
+                Task { await appState.playTrack(track, inContext: appState.allTracks) }
+            })
+        }
+        combined.sort { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return lhs.item.title.localizedStandardCompare(rhs.item.title) == .orderedAscending
+        }
+        return Array(combined.prefix(40))
+    }
+
+    private nonisolated static func fastSearchTracks(
+        _ tracks: [Track],
+        query: String,
+        limit: Int
+    ) -> [(track: Track, score: Int)] {
+        let compareOptions: String.CompareOptions = query.allSatisfy(\.isASCII)
+            ? [.caseInsensitive]
+            : [.caseInsensitive, .diacriticInsensitive]
+
+        var prefixMatches: [(track: Track, score: Int)] = []
+        var substringMatches: [(track: Track, score: Int)] = []
+        prefixMatches.reserveCapacity(limit)
+        substringMatches.reserveCapacity(limit)
+
+        for (idx, track) in tracks.enumerated() {
+            if (idx & 2047) == 0 && Task.isCancelled { return [] }
+
+            let title = track.displayTitle
+            let artist = track.artistDisplay
+            let album = track.album
+
+            var bestScore = 0
+            if let r = title.range(of: query, options: compareOptions) {
+                bestScore = (r.lowerBound == title.startIndex) ? 1100 : 820
+            } else if let r = artist.range(of: query, options: compareOptions) {
+                bestScore = (r.lowerBound == artist.startIndex) ? 920 : 680
+            } else if let r = album.range(of: query, options: compareOptions) {
+                bestScore = (r.lowerBound == album.startIndex) ? 880 : 640
+            }
+
+            if bestScore >= 900 {
+                prefixMatches.append((track, bestScore))
+                if prefixMatches.count >= limit {
+                    return prefixMatches
+                }
+            } else if bestScore > 0 && substringMatches.count < limit {
+                substringMatches.append((track, bestScore))
+            }
+        }
+
+        let remaining = limit - prefixMatches.count
+        return prefixMatches + substringMatches.prefix(remaining)
+    }
+
+    // MARK: - Candidate Builder
+
+    private func buildCandidates() -> [ResolvedEntry] {
+        var list: [ResolvedEntry] = []
+
+        let destinations: [(SidebarDestination, String, String, String)] = [
+            (.allTracks, "All Tracks", "Main track library", "music.note.list"),
+            (.inbox, "Inbox", "Staged incoming tracks ready to promote", "tray"),
+            (.albums, "Albums", "Album grid and multi-disc tracklists", "square.stack"),
+            (.artists, "Artists", "Artist browser", "music.mic"),
+            (.genres, "Genres", "Browse by genre", "guitars"),
+            (.classical, "Classical", "Composers, works, conductors, and movements", "music.quarternote.3"),
+            (.folders, "Folders", "Filesystem folder hierarchy", "folder"),
+            (.yearsAndDecades, "Years & Decades", "Timeline and decade filter", "calendar"),
+            (.hiResAndFormats, "Formats & Hi-Res", "Filter by codec, sample rate, and bit depth", "hifispeaker"),
+            (.recentlyAdded, "Recently Added", "Newest tracks in library", "clock"),
+            (.tagWorkbench, "Tag Workbench", "Find & Replace, Case, Auto-Tag, ReplayGain", "tag"),
+            (.libraryHealth, "Library Health", "Audit covers, missing tags, and file integrity", "stethoscope"),
+            (.duplicateFinder, "Duplicates", "Exact, acoustic, and metadata duplicates", "doc.on.doc"),
+            (.genreCleanup, "Genre Cleanup", "Normalize and merge genre names", "text.badge.checkmark"),
+            (.virtualTags, "Virtual Tags", "Computed expression tags for columns and search", "function"),
+            (.cueAndConverter, "CUE & Convert", "Split CUE sheets and convert formats", "opticaldisc"),
+            (.importExport, "Import & Export", "iTunes/Music.app XML, CSV/JSON, and M3U8", "arrow.left.arrow.right.square"),
+            (.eqAndDSP, "Equalizer & Effects", "Parametric EQ, AutoEQ headphones, crossfeed", "slider.vertical.3"),
+            (.playQueue, "Queue & History", "Reorder queue and view play history", "list.bullet.indent"),
+            (.autoDJ, "Auto-DJ", "Automated track mixes", "waveform.path")
+        ]
+
+        for (dest, title, sub, icon) in destinations {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(id: "view-\(title)", title: title, subtitle: sub, category: "View", systemImage: icon),
+                score: 0
+            ) {
+                appState.destination = dest
+            })
+        }
+
+        for layout in appState.savedLayouts {
+            let activeTag = layout.id == appState.activeLayout.id ? "Active" : nil
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "layout-\(layout.id.uuidString)",
+                    title: "Layout: \(layout.name)",
+                    subtitle: layout.columnBrowserPanes.map(\.displayName).joined(separator: " → "),
+                    category: "Layout",
+                    systemImage: "rectangle.3.group",
+                    shortcutHint: activeTag
+                ),
+                score: 0
+            ) {
+                appState.applyLayout(layout)
+            })
+        }
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-playpause",
+                title: appState.playbackStatus == .playing ? "Pause Playback" : "Play / Resume Playback",
+                subtitle: appState.currentTrack.map { "\($0.displayTitle) · \($0.artistDisplay)" } ?? "Play selected or first track",
+                category: "Playback",
+                systemImage: appState.playbackStatus == .playing ? "pause.fill" : "play.fill"
+            ),
+            score: 0
+        ) {
+            appState.togglePlayPause()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(id: "cmd-next", title: "Next Track", subtitle: "Advance queue", category: "Playback", systemImage: "forward.end.fill"),
+            score: 0
+        ) {
+            Task { await appState.nextTrack() }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(id: "cmd-prev", title: "Previous Track", subtitle: "Restart or previous track", category: "Playback", systemImage: "backward.end.fill"),
+            score: 0
+        ) {
+            Task { await appState.previousTrack() }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-stop-after",
+                title: appState.stopAfterCurrent ? "Disable Stop After Current Track" : "Stop After Current Track",
+                subtitle: "Stop playback when the current track ends",
+                category: "Playback",
+                systemImage: "stop.circle",
+                shortcutHint: appState.stopAfterCurrent ? "ON" : nil
+            ),
+            score: 0
+        ) {
+            appState.stopAfterCurrent.toggle()
+            appState.showToast(appState.stopAfterCurrent ? "Stop After Current Enabled" : "Stop After Current Disabled")
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-shuffle-albums",
+                title: appState.shuffleMode == .albums ? "Turn Off Album Shuffle" : "Shuffle Whole Albums",
+                subtitle: "Keep tracks within each album ordered",
+                category: "Playback",
+                systemImage: "shuffle",
+                shortcutHint: appState.shuffleMode == .albums ? "ON" : nil
+            ),
+            score: 0
+        ) {
+            appState.shuffleMode = appState.shuffleMode == .albums ? .off : .albums
+            appState.showToast("Shuffle Mode", detail: appState.shuffleMode.rawValue.capitalized)
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-autodj-never",
+                title: "Auto-DJ: Never Played Mix",
+                subtitle: "Queue unplayed tracks",
+                category: "Auto-DJ",
+                systemImage: "waveform.path"
+            ),
+            score: 0
+        ) {
+            Task { await appState.startAutoDJ(seed: .neverPlayed) }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-autodj-forgotten",
+                title: "Auto-DJ: Forgotten Favorites Mix",
+                subtitle: "Queue highly rated tracks not heard recently",
+                category: "Auto-DJ",
+                systemImage: "heart"
+            ),
+            score: 0
+        ) {
+            Task { await appState.startAutoDJ(seed: .forgottenFavorites) }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-autodj-hires",
+                title: "Auto-DJ: Hi-Res Discovery Mix",
+                subtitle: "Queue Hi-Res PCM, DSD, and lossless tracks",
+                category: "Auto-DJ",
+                systemImage: "hifispeaker"
+            ),
+            score: 0
+        ) {
+            Task { await appState.startAutoDJ(seed: .hiResDiscovery) }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-miniplayer",
+                title: "Toggle Mini Player",
+                subtitle: "Show or hide compact player window",
+                category: "Playback",
+                systemImage: "pip"
+            ),
+            score: 0
+        ) {
+            appState.toggleMiniPlayer()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-health",
+                title: "Run Library Health Scan",
+                subtitle: "Audit artwork, missing tags, and file integrity",
+                category: "Action",
+                systemImage: "stethoscope"
+            ),
+            score: 0
+        ) {
+            appState.runHealthScan()
+            appState.destination = .libraryHealth
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-backup",
+                title: "Create Database Backup",
+                subtitle: "Save timestamped SQLite snapshot",
+                category: "Action",
+                systemImage: "externaldrive.badge.checkmark"
+            ),
+            score: 0
+        ) {
+            Task { await appState.createDatabaseBackup() }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-scan-sources",
+                title: "Scan All Library Sources",
+                subtitle: "Re-index online monitored folders",
+                category: "Action",
+                systemImage: "arrow.clockwise"
+            ),
+            score: 0
+        ) {
+            let sources = appState.sources
+            Task {
+                for src in sources {
+                    await appState.scanSource(src)
+                }
+            }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-new-smart",
+                title: "New Smart Playlist…",
+                subtitle: "Create a rule-based playlist",
+                category: "Action",
+                systemImage: "gearshape"
+            ),
+            score: 0
+        ) {
+            appState.activeSheet = .smartPlaylistEditor(nil)
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-new-manual",
+                title: "New Manual Playlist…",
+                subtitle: "Create an empty playlist",
+                category: "Action",
+                systemImage: "plus"
+            ),
+            score: 0
+        ) {
+            appState.activeSheet = .newManualPlaylist
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-toggle-browser",
+                title: appState.showColumnBrowser ? "Hide Column Browser" : "Show Column Browser",
+                subtitle: "Toggle cascading column browser panes",
+                category: "Action",
+                systemImage: "rectangle.split.3x1"
+            ),
+            score: 0
+        ) {
+            appState.showColumnBrowser.toggle()
+            appState.persistActiveLayoutEdits()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-toggle-inspector",
+                title: appState.showInspector ? "Hide Inspector" : "Show Inspector",
+                subtitle: "Toggle right-hand inspector drawer",
+                category: "Action",
+                systemImage: "sidebar.trailing"
+            ),
+            score: 0
+        ) {
+            appState.showInspector.toggle()
+            appState.persistActiveLayoutEdits()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-toggle-focus",
+                title: "Toggle Filter Bar",
+                subtitle: appState.showFocusBar ? "Hide filter bar" : "Show filter bar",
+                category: "Action",
+                systemImage: "line.3.horizontal.decrease.circle",
+                shortcutHint: "⇧⌘F"
+            ),
+            score: 0
+        ) {
+            appState.showFocusBar.toggle()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-new-tab",
+                title: "New Workspace Tab",
+                subtitle: "Open an independent library browsing tab",
+                category: "Action",
+                systemImage: "plus.square.on.square",
+                shortcutHint: "⌘T"
+            ),
+            score: 0
+        ) {
+            appState.openNewTab()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-tag-action-groups",
+                title: "Tag Action Groups",
+                subtitle: "Run multi-step tag transformation pipelines",
+                category: "Action",
+                systemImage: "bolt.horizontal"
+            ),
+            score: 0
+        ) {
+            appState.destination = .tagWorkbench
+            appState.workbenchTab = .actionGroups
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-reveal-current",
+                title: "Go to Current Track",
+                subtitle: appState.currentTrack.map { "\($0.displayTitle) · \($0.artistDisplay)" } ?? "Jump to active playing track",
+                category: "Playback",
+                systemImage: "scope",
+                shortcutHint: "⌘L"
+            ),
+            score: 0
+        ) {
+            if let track = appState.currentTrack {
+                appState.selectedTrackIDs = [track.id]
+                NotificationCenter.default.post(
+                    name: Notification.Name("audio.sonokeep.revealCurrentTrack"),
+                    object: track.id,
+                    userInfo: ["trackID": track.id, "stateID": ObjectIdentifier(appState)]
+                )
+            }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-loop-a",
+                title: "Set Loop Point A",
+                subtitle: "Mark A-B loop start at current playhead",
+                category: "Playback",
+                systemImage: "arrow.right.to.line",
+                shortcutHint: "["
+            ),
+            score: 0
+        ) {
+            appState.setLoopPointA()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-loop-b",
+                title: "Set Loop Point B",
+                subtitle: "Mark A-B loop end at current playhead",
+                category: "Playback",
+                systemImage: "arrow.left.to.line",
+                shortcutHint: "]"
+            ),
+            score: 0
+        ) {
+            appState.setLoopPointB()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-loop-clear",
+                title: "Clear A-B Loop",
+                subtitle: "Remove active A-B loop points",
+                category: "Playback",
+                systemImage: "xmark.circle",
+                shortcutHint: "\\"
+            ),
+            score: 0
+        ) {
+            appState.clearABLoop()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "act-onboarding",
+                title: "Open Library Setup…",
+                subtitle: "Add folders, file safety policy, and XML import",
+                category: "Action",
+                systemImage: "slider.horizontal.3"
+            ),
+            score: 0
+        ) {
+            appState.activeSheet = .onboarding
+        })
+
+        for sp in appState.smartPlaylists {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "sp-\(sp.id.uuidString)",
+                    title: sp.name,
+                    subtitle: "Smart Playlist",
+                    category: "Playlist",
+                    systemImage: "gearshape"
+                ),
+                score: 0
+            ) {
+                appState.destination = .smartPlaylist(sp.id)
+            })
+        }
+
+        for mp in appState.manualPlaylists {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "mp-\(mp.id.uuidString)",
+                    title: mp.name,
+                    subtitle: "\(mp.trackIDs.count) tracks",
+                    category: "Playlist",
+                    systemImage: "music.note.list"
+                ),
+                score: 0
+            ) {
+                appState.destination = .manualPlaylist(mp.id)
+            })
+        }
+
+        return list
+    }
+
+    // MARK: - Keyboard & Fuzzy Matching
+
+    private func clampedIndex(in list: [ResolvedEntry]) -> Int {
+        guard !list.isEmpty else { return 0 }
+        return max(0, min(selectedIndex, list.count - 1))
+    }
+
+    private func moveSelection(delta: Int) {
+        let count = entries.count
+        guard count > 0 else { return }
+        selectedIndex = (selectedIndex + delta + count) % count
+    }
+
+    private func executeSelected() {
+        guard !entries.isEmpty else { return }
+        execute(entries[clampedIndex(in: entries)])
+    }
+
+    private func execute(_ entry: ResolvedEntry) {
+        dismissPalette()
+        entry.action()
+    }
+
+    private func dismissPalette() {
+        trackSearchTask?.cancel()
+        appState.isCommandPalettePresented = false
+    }
+
+    private func fuzzyScore(query: String, target: String) -> Int {
+        let q = query.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let t = target.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        guard !q.isEmpty && !t.isEmpty else { return 0 }
+
+        if t == q { return 1200 }
+        if t.hasPrefix(q) { return 950 - min(200, t.count - q.count) }
+        if let range = t.range(of: q) {
+            let offset = t.distance(from: t.startIndex, to: range.lowerBound)
+            let isWordStart = offset == 0 || !t[t.index(before: range.lowerBound)].isLetter
+            return (isWordStart ? 780 : 620) - min(150, offset * 2)
+        }
+
+        var qIdx = q.startIndex
+        var tIdx = t.startIndex
+        var score = 0
+        var consecutive = 0
+        var prevChar: Character = " "
+
+        while qIdx < q.endIndex && tIdx < t.endIndex {
+            let tc = t[tIdx]
+            if tc == q[qIdx] {
+                consecutive += 1
+                score += 18 + consecutive * 8
+                if !prevChar.isLetter && !prevChar.isNumber {
+                    score += 24
+                }
+                qIdx = q.index(after: qIdx)
+            } else {
+                consecutive = 0
+            }
+            prevChar = tc
+            tIdx = t.index(after: tIdx)
+        }
+
+        return qIdx == q.endIndex ? max(1, score) : 0
+    }
+}

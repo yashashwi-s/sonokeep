@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f6f6f4"/>
+      <stop offset="100%" stop-color="#dcddd9"/>
+    </linearGradient>
+    <linearGradient id="sleeve" x1="12" y1="12" x2="38" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2c2e32"/>
+      <stop offset="100%" stop-color="#1e2023"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14.5" fill="url(#bg)" stroke="#d2d3cf" stroke-width="1.2"/>
+  <circle cx="37.5" cy="32" r="18.5" fill="#17181b"/>
+  <circle cx="37.5" cy="32" r="15" stroke="#2a2c30" stroke-width="0.8"/>
+  <circle cx="37.5" cy="32" r="11.5" stroke="#25272b" stroke-width="0.8"/>
+  <circle cx="37.5" cy="32" r="6.8" fill="#df511c"/>
+  <circle cx="37.5" cy="32" r="2.2" fill="#d8d9db"/>
+  <rect x="11" y="12.5" width="26.5" height="39" rx="4.2" fill="url(#sleeve)"/>
+  <line x1="15.5" y1="12.5" x2="15.5" y2="51.5" stroke="#151618" stroke-width="1" opacity="0.65"/>
+  <rect x="18.5" y="18.5" width="8.5" height="2.4" rx="1.2" fill="#e5e6e8"/>
+  <rect x="18.5" y="42.5" width="7.5" height="1.2" rx="0.6" fill="#5e6066"/>
+  <rect x="18.5" y="45.2" width="12" height="1.2" rx="0.6" fill="#5e6066"/>
+</svg>

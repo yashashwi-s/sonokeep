@@ -1,0 +1,416 @@
+import XCTest
+import SonoKeepCore
+@testable import SonoKeepAudio
+
+final class DSPTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    private func makeSineWave(frequencyHz: Double, sampleRate: Double, frameCount: Int, amplitude: Float = 0.5) -> [Float] {
+        (0..<frameCount).map { i in
+            amplitude * Float(sin(2.0 * Double.pi * frequencyHz * Double(i) / sampleRate))
+        }
+    }
+
+    private func rms(of samples: ArraySlice<Float>) -> Double {
+        guard !samples.isEmpty else { return 0 }
+        let sumSq = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
+        return sqrt(sumSq / Double(samples.count))
+    }
+
+    // MARK: - BiquadFilter Tests
+
+    func testBiquadPeakingBoost1kHzPlus6dBProducesApprox2xAmplitude() {
+        let sampleRate = 48_000.0
+        let freq = 1000.0
+        let frames = 12_000 // 250 ms for full steady-state settling
+
+        var left = makeSineWave(frequencyHz: freq, sampleRate: sampleRate, frameCount: frames, amplitude: 0.25)
+        var right = left
+        let inputRMS = rms(of: left[4000..<frames])
+
+        var filter = StereoBiquadFilter(
+            type: .peaking,
+            frequencyHz: freq,
+            sampleRate: sampleRate,
+            gainDb: 6.0,
+            q: 1.41
+        )
+
+        left.withUnsafeMutableBufferPointer { lBuf in
+            right.withUnsafeMutableBufferPointer { rBuf in
+                filter.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+
+        let outputRMSL = rms(of: left[4000..<frames])
+        let outputRMSR = rms(of: right[4000..<frames])
+        let expectedGain = pow(10.0, 6.0 / 20.0) // ~1.9953
+
+        XCTAssertEqual(outputRMSL / inputRMS, expectedGain, accuracy: 0.03)
+        XCTAssertEqual(outputRMSR / inputRMS, expectedGain, accuracy: 0.03)
+        XCTAssertEqual(filter.coefficients.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sampleRate), 6.0, accuracy: 0.05)
+    }
+
+    func testBiquadHighPassAttenuates100Hz() {
+        let sampleRate = 48_000.0
+        let frames = 12_000
+        var lowSine = makeSineWave(frequencyHz: 100.0, sampleRate: sampleRate, frameCount: frames, amplitude: 0.5)
+        var highSine = makeSineWave(frequencyHz: 4000.0, sampleRate: sampleRate, frameCount: frames, amplitude: 0.5)
+
+        let lowInputRMS = rms(of: lowSine[4000..<frames])
+        let highInputRMS = rms(of: highSine[4000..<frames])
+
+        var filter = StereoBiquadFilter(
+            type: .highPass,
+            frequencyHz: 500.0,
+            sampleRate: sampleRate,
+            gainDb: 0.0,
+            q: 0.7071
+        )
+
+        lowSine.withUnsafeMutableBufferPointer { lBuf in
+            highSine.withUnsafeMutableBufferPointer { rBuf in
+                filter.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+
+        let lowGainDb = 20.0 * log10(rms(of: lowSine[4000..<frames]) / lowInputRMS)
+        let highGainDb = 20.0 * log10(rms(of: highSine[4000..<frames]) / highInputRMS)
+
+        // 2nd-order HPF at 500 Hz -> 100 Hz is >2.3 octaves below cutoff -> >26 dB attenuation
+        XCTAssertLessThan(lowGainDb, -24.0)
+        // 4 kHz passes essentially untouched (~0 dB)
+        XCTAssertEqual(highGainDb, 0.0, accuracy: 0.25)
+    }
+
+    func testBiquadDoublePrecisionLowFrequencyStabilityAt384kHz() {
+        // Low-frequency biquad at extreme 384 kHz sample rate would fail or distort in Float32
+        let sampleRate = 384_000.0
+        let coeffs = BiquadCoefficients.design(
+            type: .peaking,
+            frequencyHz: 31.0,
+            sampleRate: sampleRate,
+            gainDb: 6.0,
+            q: 1.41
+        )
+        XCTAssertFalse(coeffs.b0.isNaN)
+        XCTAssertEqual(coeffs.magnitudeResponseDb(atFrequencyHz: 31.0, sampleRate: sampleRate), 6.0, accuracy: 0.05)
+        XCTAssertEqual(coeffs.magnitudeResponseDb(atFrequencyHz: 10_000.0, sampleRate: sampleRate), 0.0, accuracy: 0.05)
+    }
+
+    func testBiquadShelvesAndLowPassAnalyticResponse() {
+        let sr = 48_000.0
+        let lowShelf = BiquadCoefficients.design(type: .lowShelf, frequencyHz: 105.0, sampleRate: sr, gainDb: 6.0, q: 0.71)
+        XCTAssertEqual(lowShelf.magnitudeResponseDb(atFrequencyHz: 20.0, sampleRate: sr), 6.0, accuracy: 0.3)
+        XCTAssertEqual(lowShelf.magnitudeResponseDb(atFrequencyHz: 5000.0, sampleRate: sr), 0.0, accuracy: 0.1)
+
+        let highShelf = BiquadCoefficients.design(type: .highShelf, frequencyHz: 8000.0, sampleRate: sr, gainDb: -6.0, q: 0.71)
+        XCTAssertEqual(highShelf.magnitudeResponseDb(atFrequencyHz: 100.0, sampleRate: sr), 0.0, accuracy: 0.1)
+        XCTAssertLessThan(highShelf.magnitudeResponseDb(atFrequencyHz: 18_000.0, sampleRate: sr), -4.5)
+
+        let lowPass = BiquadCoefficients.design(type: .lowPass, frequencyHz: 1000.0, sampleRate: sr, q: 0.7071)
+        XCTAssertEqual(lowPass.magnitudeResponseDb(atFrequencyHz: 100.0, sampleRate: sr), 0.0, accuracy: 0.1)
+        XCTAssertLessThan(lowPass.magnitudeResponseDb(atFrequencyHz: 8000.0, sampleRate: sr), -30.0)
+    }
+
+    // MARK: - EqualizerDSP, Built-in Presets & AutoEQ Parser Tests
+
+    func testEqualizerBuiltInPresetsAndHeadphoneProfiles() {
+        XCTAssertEqual(EQPreset.builtIns.count, 10)
+        let presetNames = Set(EQPreset.builtIns.map(\.name))
+        let expectedPresets: Set<String> = [
+            "Flat", "Acoustic", "Bass Boost", "Classical", "Electronic",
+            "Jazz", "Late Night", "Vocal Clarity", "Warm Studio", "Treble Boost"
+        ]
+        XCTAssertEqual(presetNames, expectedPresets)
+        XCTAssertNotNil(EQPreset.builtIn(id: "flat"))
+        for preset in EQPreset.builtIns {
+            XCTAssertEqual(preset.graphicGainsDb.count, 10)
+            XCTAssertTrue(preset.isBuiltIn)
+        }
+
+        XCTAssertEqual(HeadphoneProfile.builtIns.count, 10)
+        let hpNames = Set(HeadphoneProfile.builtIns.map(\.name))
+        let expectedHPs: Set<String> = [
+            "Sennheiser HD 650", "Sennheiser HD 600", "Sennheiser HD 800S",
+            "Apple AirPods Max", "Sony WH-1000XM5", "Beyerdynamic DT 1990 Pro",
+            "HiFiMAN Sundara", "Audio-Technica ATH-M50x", "Focal Clear",
+            "Apple AirPods Pro 2"
+        ]
+        XCTAssertEqual(hpNames, expectedHPs)
+        for profile in HeadphoneProfile.builtIns {
+            XCTAssertFalse(profile.bands.isEmpty)
+            XCTAssertLessThanOrEqual(profile.preampDb, 0.0)
+        }
+    }
+
+    func testAutoEQParametricParser() {
+        let text = """
+        # AutoEQ ParametricEQ export
+        Preamp: -6.2 dB
+        Filter 1: ON LSC Fc 105 Hz Gain 4.8 dB Q 0.70
+        Filter 2: ON PK Fc 234 Hz Gain -1.9 dB Q 1.41
+        Filter 3: OFF PK Fc 500 Hz Gain 3.0 dB Q 1.00
+        Filter 4: ON HSC Fc 10000 Hz Gain 2.5 dB Q 0.71
+        Filter 5: ON HP Fc 20 Hz Gain 0.0 dB Q 0.707
+        """
+
+        guard let profile = HeadphoneProfile.parseAutoEQText(text, name: "Sennheiser HD 660S2") else {
+            return XCTFail("Expected valid HeadphoneProfile from AutoEQ ParametricEQ text")
+        }
+
+        XCTAssertEqual(profile.name, "Sennheiser HD 660S2")
+        XCTAssertEqual(profile.manufacturer, "Sennheiser")
+        XCTAssertEqual(profile.preampDb, -6.2, accuracy: 0.001)
+        XCTAssertEqual(profile.bands.count, 5)
+
+        XCTAssertEqual(profile.bands[0].filterType, .lowShelf)
+        XCTAssertEqual(profile.bands[0].frequencyHz, 105, accuracy: 0.01)
+        XCTAssertEqual(profile.bands[0].gainDb, 4.8, accuracy: 0.01)
+        XCTAssertEqual(profile.bands[0].q, 0.70, accuracy: 0.01)
+        XCTAssertTrue(profile.bands[0].isEnabled)
+
+        XCTAssertEqual(profile.bands[1].filterType, .peaking)
+        XCTAssertEqual(profile.bands[1].gainDb, -1.9, accuracy: 0.01)
+
+        XCTAssertFalse(profile.bands[2].isEnabled)
+        XCTAssertEqual(profile.bands[3].filterType, .highShelf)
+        XCTAssertEqual(profile.bands[4].filterType, .highPass)
+    }
+
+    func testAutoEQGraphicEQParser() {
+        let text = "GraphicEQ: 25 -1.2; 63 2.5; 250 -0.8; 1000 0.0; 4000 3.2; 10000 1.5"
+        guard let profile = HeadphoneProfile.parseAutoEQText(text, name: "Audio-Technica ATH-R70x") else {
+            return XCTFail("Expected valid HeadphoneProfile from GraphicEQ text")
+        }
+
+        XCTAssertEqual(profile.manufacturer, "Audio-Technica")
+        XCTAssertEqual(profile.bands.count, 6)
+        XCTAssertEqual(profile.preampDb, -3.2, accuracy: 0.01) // Auto anti-clipping preamp
+        XCTAssertEqual(profile.bands[0].frequencyHz, 25.0, accuracy: 0.01)
+        XCTAssertEqual(profile.bands[4].gainDb, 3.2, accuracy: 0.01)
+
+        XCTAssertNil(HeadphoneProfile.parseAutoEQText("not valid eq text", name: "Invalid"))
+    }
+
+    func testEqualizerDSPAppliesGraphicBoostAndLiveSwap() {
+        let sr = 48_000.0
+        let eq = EqualizerDSP(sampleRate: sr)
+        eq.isEnabled = true
+        eq.setGraphicGain(bandIndex: 5, gainDb: 6.0) // Band 5 = 1000 Hz
+        eq.resetImmediate()
+
+        let frames = 12_000
+        var left = makeSineWave(frequencyHz: 1000.0, sampleRate: sr, frameCount: frames, amplitude: 0.2)
+        var right = left
+        let inRMS = rms(of: left[4000..<frames])
+
+        left.withUnsafeMutableBufferPointer { lBuf in
+            right.withUnsafeMutableBufferPointer { rBuf in
+                eq.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+
+        let outRMS = rms(of: left[4000..<frames])
+        let gainRatio = outRMS / inRMS
+        XCTAssertEqual(gainRatio, pow(10.0, 6.0 / 20.0), accuracy: 0.06)
+        XCTAssertTrue(eq.isEffectivelyActive)
+
+        // Dynamically change band mid-stream and verify no NaN or clipping burst
+        eq.setGraphicGain(bandIndex: 5, gainDb: -6.0)
+        var blockL = makeSineWave(frequencyHz: 1000.0, sampleRate: sr, frameCount: 2048, amplitude: 0.2)
+        var blockR = blockL
+        blockL.withUnsafeMutableBufferPointer { lBuf in
+            blockR.withUnsafeMutableBufferPointer { rBuf in
+                eq.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: 2048)
+            }
+        }
+        XCTAssertFalse(blockL.contains(where: { $0.isNaN || $0.isInfinite }))
+        XCTAssertLessThan(rms(of: blockL[1024..<2048]), inRMS)
+    }
+
+    // MARK: - CrossfeedDSP Tests
+
+    func testCrossfeedOffProducesZeroContralateralBleed() {
+        let crossfeed = CrossfeedDSP(preset: .off, sampleRate: 44_100.0)
+        let frames = 1024
+        var left = [Float](repeating: 0.0, count: frames)
+        var right = [Float](repeating: 0.0, count: frames)
+        left[0] = 1.0 // L-only impulse
+
+        left.withUnsafeMutableBufferPointer { lBuf in
+            right.withUnsafeMutableBufferPointer { rBuf in
+                crossfeed.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+
+        XCTAssertEqual(left[0], 1.0, accuracy: 1e-6)
+        let maxRight = right.map(abs).max() ?? 0.0
+        XCTAssertEqual(maxRight, 0.0, accuracy: 1e-7)
+    }
+
+    func testCrossfeedBS2BModesProduceAttenuatedLowPassedRightBleed() {
+        let sr = 48_000.0
+        let frames = 8192
+
+        // 1. Impulse test: L-only impulse must bleed into R with delay and attenuation
+        for preset in [CrossfeedPreset.default, .cmoy, .jmeier] {
+            let cf = CrossfeedDSP(preset: preset, sampleRate: sr)
+            var left = [Float](repeating: 0.0, count: 512)
+            var right = [Float](repeating: 0.0, count: 512)
+            left[0] = 1.0
+
+            left.withUnsafeMutableBufferPointer { lBuf in
+                right.withUnsafeMutableBufferPointer { rBuf in
+                    cf.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: 512)
+                }
+            }
+
+            let rightPeak = right.map(abs).max() ?? 0.0
+            let leftPeak = left.map(abs).max() ?? 0.0
+            XCTAssertGreaterThan(rightPeak, 0.001, "Preset \(preset) should produce contralateral bleed")
+            XCTAssertLessThan(rightPeak, leftPeak, "Contralateral bleed must be attenuated vs direct signal")
+            // Confirm interaural delay (sample 0 on right should still be 0 before ITD elapses)
+            XCTAssertEqual(right[0], 0.0, accuracy: 1e-7)
+        }
+
+        // 2. Low-pass verification: 150 Hz L-only sine bleeds much more into R than 8 kHz L-only sine
+        var bleedByPreset: [CrossfeedPreset: Double] = [:]
+        for preset in [CrossfeedPreset.default, .cmoy, .jmeier] {
+            let cfLow = CrossfeedDSP(preset: preset, sampleRate: sr)
+            var lLow = makeSineWave(frequencyHz: 150.0, sampleRate: sr, frameCount: frames, amplitude: 0.5)
+            var rLow = [Float](repeating: 0.0, count: frames)
+            lLow.withUnsafeMutableBufferPointer { lBuf in
+                rLow.withUnsafeMutableBufferPointer { rBuf in
+                    cfLow.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+                }
+            }
+            let lowBleedRMS = rms(of: rLow[2000..<frames])
+            bleedByPreset[preset] = lowBleedRMS
+
+            let cfHigh = CrossfeedDSP(preset: preset, sampleRate: sr)
+            var lHigh = makeSineWave(frequencyHz: 8000.0, sampleRate: sr, frameCount: frames, amplitude: 0.5)
+            var rHigh = [Float](repeating: 0.0, count: frames)
+            lHigh.withUnsafeMutableBufferPointer { lBuf in
+                rHigh.withUnsafeMutableBufferPointer { rBuf in
+                    cfHigh.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+                }
+            }
+            let highBleedRMS = rms(of: rHigh[2000..<frames])
+
+            XCTAssertGreaterThan(lowBleedRMS, highBleedRMS * 4.0, "Crossfeed must low-pass contralateral bleed")
+        }
+
+        // Default (4.5 dB attenuation) bleeds more than CMoy (6.0 dB) which bleeds more than J.Meier (9.5 dB)
+        XCTAssertGreaterThan(bleedByPreset[.default]!, bleedByPreset[.cmoy]!)
+        XCTAssertGreaterThan(bleedByPreset[.cmoy]!, bleedByPreset[.jmeier]!)
+    }
+
+    // MARK: - ReplayGainProcessor Tests
+
+    func testReplayGainModeSelectionPreampAndClippingGuard() {
+        let track = Track(
+            filePath: "/tmp/test.flac",
+            format: .flac,
+            replayGainTrackDb: -6.0,
+            replayGainTrackPeak: 0.95,
+            replayGainAlbumDb: -3.0,
+            replayGainAlbumPeak: 0.98
+        )
+
+        // Off mode
+        let off = ReplayGainProcessor.compute(
+            track: track,
+            settings: ReplayGainSettings(mode: .off),
+            isSequentialAlbumPlayback: true
+        )
+        XCTAssertEqual(off.linearGain, 1.0, accuracy: 1e-6)
+        XCTAssertFalse(off.isActive)
+
+        // Track mode with +1 dB preamp -> -5 dB
+        let trackRG = ReplayGainProcessor.compute(
+            track: track,
+            settings: ReplayGainSettings(mode: .track, preampDb: 1.0, preventClipping: true),
+            isSequentialAlbumPlayback: true
+        )
+        XCTAssertEqual(trackRG.sourceModeUsed, .track)
+        XCTAssertEqual(trackRG.appliedGainDb, -5.0, accuracy: 0.01)
+        XCTAssertFalse(trackRG.wasClippingPrevented)
+
+        // Auto mode sequential album -> chooses album gain (-3 dB)
+        let autoAlbum = ReplayGainProcessor.compute(
+            track: track,
+            settings: ReplayGainSettings(mode: .auto, preampDb: 0.0, preventClipping: true),
+            isSequentialAlbumPlayback: true
+        )
+        XCTAssertEqual(autoAlbum.sourceModeUsed, .album)
+        XCTAssertEqual(autoAlbum.appliedGainDb, -3.0, accuracy: 0.01)
+
+        // Auto mode non-sequential (shuffle/playlist) -> chooses track gain (-6 dB)
+        let autoTrack = ReplayGainProcessor.compute(
+            track: track,
+            settings: ReplayGainSettings(mode: .auto, preampDb: 0.0, preventClipping: true),
+            isSequentialAlbumPlayback: false
+        )
+        XCTAssertEqual(autoTrack.sourceModeUsed, .track)
+        XCTAssertEqual(autoTrack.appliedGainDb, -6.0, accuracy: 0.01)
+
+        // Clipping protection clamp: +8 dB track gain with peak 0.8 -> raw linear ~2.51, peak*linear > 1.0 -> clamped to 1/0.8 = 1.25!
+        let loudBoostTrack = Track(
+            filePath: "/tmp/quiet_master.flac",
+            format: .flac,
+            replayGainTrackDb: 8.0,
+            replayGainTrackPeak: 0.8
+        )
+        let clamped = ReplayGainProcessor.compute(
+            track: loudBoostTrack,
+            settings: ReplayGainSettings(mode: .track, preampDb: 0.0, preventClipping: true),
+            isSequentialAlbumPlayback: false
+        )
+        XCTAssertTrue(clamped.wasClippingPrevented)
+        XCTAssertLessThanOrEqual(Double(clamped.linearGain) * 0.8, 1.0001)
+        XCTAssertEqual(clamped.linearGain, 1.25, accuracy: 0.001)
+
+        // Non-ReplayGain fallback preamp when tags are missing
+        let untagged = Track(filePath: "/tmp/untagged.flac", format: .flac)
+        let fallback = ReplayGainProcessor.compute(
+            track: untagged,
+            settings: ReplayGainSettings(mode: .auto, preampDb: 0.0, nonReplayGainPreampDb: -4.0, preventClipping: true),
+            isSequentialAlbumPlayback: false
+        )
+        XCTAssertTrue(fallback.usedNonReplayGainPreamp)
+        XCTAssertEqual(fallback.appliedGainDb, -4.0, accuracy: 0.01)
+    }
+
+    func testReplayGainSoftKneeLimiterPreventsOutputClipping() {
+        let processor = ReplayGainProcessor(sampleRate: 48_000.0)
+        // Force huge +12 dB gain with clipping prevention enabled on hot 0.9 amplitude sine
+        let computation = ReplayGainComputation(
+            appliedGainDb: 12.0,
+            linearGain: Float(pow(10.0, 12.0 / 20.0)),
+            sourceModeUsed: .track,
+            peakValue: nil,
+            wasClippingPrevented: false,
+            usedNonReplayGainPreamp: false,
+            isActive: true
+        )
+        processor.configure(computation: computation, preventClipping: true, sampleRate: 48_000.0, immediate: true)
+
+        let frames = 4096
+        var left = makeSineWave(frequencyHz: 440.0, sampleRate: 48_000.0, frameCount: frames, amplitude: 0.9)
+        var right = left
+
+        left.withUnsafeMutableBufferPointer { lBuf in
+            right.withUnsafeMutableBufferPointer { rBuf in
+                processor.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+
+        let peakL = left.map(abs).max() ?? 0.0
+        let peakR = right.map(abs).max() ?? 0.0
+        XCTAssertLessThanOrEqual(peakL, 1.0)
+        XCTAssertLessThanOrEqual(peakR, 1.0)
+        XCTAssertGreaterThan(peakL, 0.9)
+    }
+}

@@ -1,0 +1,1389 @@
+import Foundation
+import os
+import SonoKeepCore
+
+// MARK: - Built-in EQ Presets
+
+public extension EQPreset {
+    static let builtIns: [EQPreset] = [
+        EQPreset(
+            id: "flat",
+            name: "Flat",
+            preampDb: 0.0,
+            graphicGainsDb: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            isBuiltIn: true
+        ),
+        EQPreset(
+            id: "acoustic",
+            name: "Acoustic",
+            preampDb: -2.5,
+            graphicGainsDb: [2.5, 2.0, 1.5, 0.5, 1.0, 1.5, 2.0, 2.5, 2.0, 1.5],
+            isBuiltIn: true
+        ),
+        EQPreset(
+            id: "bass_boost",
+            name: "Bass Boost",
+            preampDb: -6.0,
+            graphicGainsDb: [6.0, 5.0, 3.5, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            isBuiltIn: true
+        ),
+        EQPreset(
+            id: "classical",
+            name: "Classical",
+            preampDb: -3.0,
+            graphicGainsDb: [3.0, 2.0, 1.0, 0.0, -0.5, -0.5, 0.0, 1.5, 2.5, 3.0],
+            isBuiltIn: true
+        ),
+        EQPreset(
+            id: "electronic",
+            name: "Electronic",
+            preampDb: -4.5,
+            graphicGainsDb: [4.5, 3.5, 1.5, 0.0, -1.5, 0.5, 1.5, 3.0, 4.0, 4.5],
+            isBuiltIn: true
+        ),
+        EQPreset(
+            id: "jazz",
+            name: "Jazz",
+            preampDb: -2.5,
+            graphicGainsDb: [2.0, 1.5, 0.5, 1.5, -1.0, -1.0, 0.5, 1.5, 2.5, 2.0],
+            isBuiltIn: true
+        ),
+        EQPreset(
+            id: "late_night",
+            name: "Late Night",
+            preampDb: -3.5,
+            graphicGainsDb: [3.5, 2.5, 1.5, 0.5, 0.0, 0.0, 0.5, 1.5, 2.5, 3.0],
+            isBuiltIn: true
+        ),
+        EQPreset(
+            id: "vocal_clarity",
+            name: "Vocal Clarity",
+            preampDb: -3.5,
+            graphicGainsDb: [-2.0, -1.5, -0.5, 0.5, 2.0, 3.5, 3.5, 2.0, 0.5, -0.5],
+            isBuiltIn: true
+        ),
+        EQPreset(
+            id: "warm_studio",
+            name: "Warm Studio",
+            preampDb: -2.5,
+            graphicGainsDb: [2.0, 2.5, 2.0, 1.0, 0.0, -0.5, -1.0, -1.5, -2.0, -2.5],
+            isBuiltIn: true
+        ),
+        EQPreset(
+            id: "treble_boost",
+            name: "Treble Boost",
+            preampDb: -5.5,
+            graphicGainsDb: [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.5, 4.0, 5.0, 5.5],
+            isBuiltIn: true
+        )
+    ]
+
+    static func builtIn(id: String) -> EQPreset? {
+        builtIns.first { $0.id == id }
+    }
+}
+
+// MARK: - Built-in Headphone Profiles & AutoEQ Parser
+
+/// Thread-safe in-memory registry for imported/custom AutoEQ `HeadphoneProfile` instances.
+/// Persisted `custom-headphone-profiles.json` is loaded at most once off `@MainActor`.
+private final class CustomHeadphoneProfileRegistry: @unchecked Sendable {
+    static let shared = CustomHeadphoneProfileRegistry()
+    private let lock = NSLock()
+    private let diskQueue = DispatchQueue(label: "audio.sonokeep.audio.headphoneprofiles", qos: .utility)
+    private var profiles: [String: HeadphoneProfile] = [:]
+    private var hasLoadedFromDisk: Bool = false
+    private var isLoadingFromDisk: Bool = false
+    private var pendingCompletions: [@Sendable () -> Void] = []
+
+    func register(_ profile: HeadphoneProfile) {
+        lock.lock()
+        profiles[profile.id] = profile
+        lock.unlock()
+    }
+
+    func register(_ list: [HeadphoneProfile]) {
+        lock.lock()
+        for profile in list {
+            profiles[profile.id] = profile
+        }
+        lock.unlock()
+    }
+
+    func profile(id: String) -> HeadphoneProfile? {
+        lock.lock()
+        defer { lock.unlock() }
+        return profiles[id]
+    }
+
+    func preloadFromDiskAsync(completion: (@Sendable () -> Void)? = nil) {
+        lock.lock()
+        if hasLoadedFromDisk {
+            lock.unlock()
+            completion?()
+            return
+        }
+        if let completion {
+            pendingCompletions.append(completion)
+        }
+        if isLoadingFromDisk {
+            lock.unlock()
+            return
+        }
+        isLoadingFromDisk = true
+        lock.unlock()
+
+        diskQueue.async { [weak self] in
+            guard let self else { return }
+            let loaded = Self.readPersistedProfilesFromDisk()
+            self.lock.lock()
+            for p in loaded where self.profiles[p.id] == nil {
+                self.profiles[p.id] = p
+            }
+            self.hasLoadedFromDisk = true
+            self.isLoadingFromDisk = false
+            let completions = self.pendingCompletions
+            self.pendingCompletions.removeAll()
+            self.lock.unlock()
+
+            for cb in completions {
+                cb()
+            }
+        }
+    }
+
+    /// Loads persisted profiles synchronously ONLY when already off the main thread.
+    /// On the main thread, kicks off a one-shot background load so `@MainActor` never blocks on disk I/O.
+    func resolveFromDiskIfNeeded(id: String) -> HeadphoneProfile? {
+        lock.lock()
+        if hasLoadedFromDisk {
+            let found = profiles[id]
+            lock.unlock()
+            return found
+        }
+        lock.unlock()
+
+        if Thread.isMainThread {
+            preloadFromDiskAsync()
+            return nil
+        }
+
+        let loaded = Self.readPersistedProfilesFromDisk()
+        lock.lock()
+        for p in loaded where profiles[p.id] == nil {
+            profiles[p.id] = p
+        }
+        hasLoadedFromDisk = true
+        let found = profiles[id]
+        lock.unlock()
+        return found
+    }
+
+    private static func readPersistedProfilesFromDisk() -> [HeadphoneProfile] {
+        guard let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return []
+        }
+        var results: [HeadphoneProfile] = []
+        for folder in ["SonoKeep", "MusicBee"] {
+            let url = appSupport
+                .appendingPathComponent(folder, isDirectory: true)
+                .appendingPathComponent("custom-headphone-profiles.json")
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode([HeadphoneProfile].self, from: data) {
+                results.append(contentsOf: decoded)
+            }
+        }
+        return results
+    }
+}
+
+public extension HeadphoneProfile {
+    static let builtIns: [HeadphoneProfile] = [
+        // 1. Sennheiser HD 650 (Harman Over-Ear 2018 target)
+        HeadphoneProfile(
+            id: "sennheiser-hd650",
+            name: "Sennheiser HD 650",
+            manufacturer: "Sennheiser",
+            preampDb: -6.4,
+            bands: [
+                EQBand(frequencyHz: 105, gainDb: 5.5, q: 0.71, filterType: .lowShelf),
+                EQBand(frequencyHz: 75, gainDb: 1.4, q: 1.40, filterType: .peaking),
+                EQBand(frequencyHz: 210, gainDb: -2.2, q: 0.80, filterType: .peaking),
+                EQBand(frequencyHz: 1250, gainDb: -0.9, q: 2.00, filterType: .peaking),
+                EQBand(frequencyHz: 3000, gainDb: -1.4, q: 2.20, filterType: .peaking),
+                EQBand(frequencyHz: 4600, gainDb: 1.8, q: 3.10, filterType: .peaking),
+                EQBand(frequencyHz: 6200, gainDb: -1.6, q: 4.50, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: 2.5, q: 0.71, filterType: .highShelf)
+            ],
+            source: "AutoEQ (Harman Over-Ear)"
+        ),
+
+        // 2. Sennheiser HD 600
+        HeadphoneProfile(
+            id: "sennheiser-hd600",
+            name: "Sennheiser HD 600",
+            manufacturer: "Sennheiser",
+            preampDb: -6.8,
+            bands: [
+                EQBand(frequencyHz: 105, gainDb: 5.8, q: 0.71, filterType: .lowShelf),
+                EQBand(frequencyHz: 185, gainDb: -1.7, q: 0.90, filterType: .peaking),
+                EQBand(frequencyHz: 1400, gainDb: -1.0, q: 1.80, filterType: .peaking),
+                EQBand(frequencyHz: 3300, gainDb: -2.4, q: 2.50, filterType: .peaking),
+                EQBand(frequencyHz: 5100, gainDb: 1.9, q: 3.50, filterType: .peaking),
+                EQBand(frequencyHz: 7800, gainDb: -1.5, q: 4.00, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: 2.0, q: 0.71, filterType: .highShelf)
+            ],
+            source: "AutoEQ (Harman Over-Ear)"
+        ),
+
+        // 3. Sennheiser HD 800S
+        HeadphoneProfile(
+            id: "sennheiser-hd800s",
+            name: "Sennheiser HD 800S",
+            manufacturer: "Sennheiser",
+            preampDb: -6.2,
+            bands: [
+                EQBand(frequencyHz: 105, gainDb: 5.5, q: 0.71, filterType: .lowShelf),
+                EQBand(frequencyHz: 160, gainDb: -1.3, q: 1.10, filterType: .peaking),
+                EQBand(frequencyHz: 1950, gainDb: 2.6, q: 1.60, filterType: .peaking),
+                EQBand(frequencyHz: 5900, gainDb: -5.4, q: 3.80, filterType: .peaking),
+                EQBand(frequencyHz: 7500, gainDb: -2.0, q: 4.50, filterType: .peaking),
+                EQBand(frequencyHz: 10500, gainDb: -2.8, q: 2.80, filterType: .peaking),
+                EQBand(frequencyHz: 13000, gainDb: 1.5, q: 0.71, filterType: .highShelf)
+            ],
+            source: "AutoEQ (Harman Over-Ear)"
+        ),
+
+        // 4. Apple AirPods Max
+        HeadphoneProfile(
+            id: "apple-airpods-max",
+            name: "Apple AirPods Max",
+            manufacturer: "Apple",
+            preampDb: -5.6,
+            bands: [
+                EQBand(frequencyHz: 42, gainDb: -1.8, q: 0.90, filterType: .peaking),
+                EQBand(frequencyHz: 105, gainDb: -1.2, q: 0.71, filterType: .lowShelf),
+                EQBand(frequencyHz: 280, gainDb: 0.8, q: 1.30, filterType: .peaking),
+                EQBand(frequencyHz: 1650, gainDb: -1.4, q: 2.10, filterType: .peaking),
+                EQBand(frequencyHz: 3300, gainDb: 3.4, q: 2.20, filterType: .peaking),
+                EQBand(frequencyHz: 5200, gainDb: 4.8, q: 2.60, filterType: .peaking),
+                EQBand(frequencyHz: 8500, gainDb: -2.6, q: 4.20, filterType: .peaking),
+                EQBand(frequencyHz: 10500, gainDb: 2.2, q: 0.71, filterType: .highShelf)
+            ],
+            source: "AutoEQ (Harman Over-Ear)"
+        ),
+
+        // 5. Sony WH-1000XM5
+        HeadphoneProfile(
+            id: "sony-wh1000xm5",
+            name: "Sony WH-1000XM5",
+            manufacturer: "Sony",
+            preampDb: -5.8,
+            bands: [
+                EQBand(frequencyHz: 35, gainDb: -2.5, q: 0.80, filterType: .peaking),
+                EQBand(frequencyHz: 125, gainDb: -4.8, q: 0.75, filterType: .peaking),
+                EQBand(frequencyHz: 260, gainDb: -1.8, q: 1.40, filterType: .peaking),
+                EQBand(frequencyHz: 720, gainDb: 1.6, q: 1.60, filterType: .peaking),
+                EQBand(frequencyHz: 2200, gainDb: 3.2, q: 1.80, filterType: .peaking),
+                EQBand(frequencyHz: 4600, gainDb: 5.2, q: 2.40, filterType: .peaking),
+                EQBand(frequencyHz: 7900, gainDb: -3.2, q: 4.50, filterType: .peaking),
+                EQBand(frequencyHz: 10500, gainDb: 2.5, q: 0.71, filterType: .highShelf)
+            ],
+            source: "AutoEQ (Harman Over-Ear)"
+        ),
+
+        // 6. Beyerdynamic DT 1990 Pro (Balanced Pads)
+        HeadphoneProfile(
+            id: "beyerdynamic-dt1990-pro",
+            name: "Beyerdynamic DT 1990 Pro",
+            manufacturer: "Beyerdynamic",
+            preampDb: -5.5,
+            bands: [
+                EQBand(frequencyHz: 105, gainDb: 4.5, q: 0.71, filterType: .lowShelf),
+                EQBand(frequencyHz: 205, gainDb: -2.6, q: 1.10, filterType: .peaking),
+                EQBand(frequencyHz: 1750, gainDb: 1.8, q: 1.90, filterType: .peaking),
+                EQBand(frequencyHz: 4250, gainDb: 2.8, q: 3.20, filterType: .peaking),
+                EQBand(frequencyHz: 8300, gainDb: -7.6, q: 4.20, filterType: .peaking),
+                EQBand(frequencyHz: 11200, gainDb: -2.4, q: 3.50, filterType: .peaking),
+                EQBand(frequencyHz: 13500, gainDb: -1.5, q: 0.71, filterType: .highShelf)
+            ],
+            source: "AutoEQ (Harman Over-Ear)"
+        ),
+
+        // 7. HiFiMAN Sundara
+        HeadphoneProfile(
+            id: "hifiman-sundara",
+            name: "HiFiMAN Sundara",
+            manufacturer: "HiFiMAN",
+            preampDb: -6.2,
+            bands: [
+                EQBand(frequencyHz: 105, gainDb: 5.5, q: 0.71, filterType: .lowShelf),
+                EQBand(frequencyHz: 65, gainDb: 1.1, q: 1.40, filterType: .peaking),
+                EQBand(frequencyHz: 950, gainDb: -1.3, q: 2.10, filterType: .peaking),
+                EQBand(frequencyHz: 2150, gainDb: 2.8, q: 1.90, filterType: .peaking),
+                EQBand(frequencyHz: 3900, gainDb: -1.6, q: 3.00, filterType: .peaking),
+                EQBand(frequencyHz: 6400, gainDb: -2.5, q: 4.10, filterType: .peaking),
+                EQBand(frequencyHz: 8700, gainDb: -2.8, q: 4.80, filterType: .peaking),
+                EQBand(frequencyHz: 11500, gainDb: 1.2, q: 0.71, filterType: .highShelf)
+            ],
+            source: "AutoEQ (Harman Over-Ear)"
+        ),
+
+        // 8. Audio-Technica ATH-M50x
+        HeadphoneProfile(
+            id: "audio-technica-ath-m50x",
+            name: "Audio-Technica ATH-M50x",
+            manufacturer: "Audio-Technica",
+            preampDb: -5.1,
+            bands: [
+                EQBand(frequencyHz: 105, gainDb: -1.8, q: 0.71, filterType: .lowShelf),
+                EQBand(frequencyHz: 155, gainDb: -3.2, q: 1.20, filterType: .peaking),
+                EQBand(frequencyHz: 315, gainDb: 2.4, q: 1.60, filterType: .peaking),
+                EQBand(frequencyHz: 1450, gainDb: -2.1, q: 2.00, filterType: .peaking),
+                EQBand(frequencyHz: 3600, gainDb: 3.1, q: 2.40, filterType: .peaking),
+                EQBand(frequencyHz: 5100, gainDb: -3.4, q: 4.20, filterType: .peaking),
+                EQBand(frequencyHz: 9600, gainDb: -4.2, q: 3.80, filterType: .peaking),
+                EQBand(frequencyHz: 12000, gainDb: 2.0, q: 0.71, filterType: .highShelf)
+            ],
+            source: "AutoEQ (Harman Over-Ear)"
+        ),
+
+        // 9. Focal Clear
+        HeadphoneProfile(
+            id: "focal-clear",
+            name: "Focal Clear",
+            manufacturer: "Focal",
+            preampDb: -4.9,
+            bands: [
+                EQBand(frequencyHz: 105, gainDb: 4.2, q: 0.71, filterType: .lowShelf),
+                EQBand(frequencyHz: 210, gainDb: -1.4, q: 1.10, filterType: .peaking),
+                EQBand(frequencyHz: 1250, gainDb: -1.8, q: 2.30, filterType: .peaking),
+                EQBand(frequencyHz: 2600, gainDb: 1.9, q: 2.00, filterType: .peaking),
+                EQBand(frequencyHz: 5600, gainDb: -2.6, q: 4.40, filterType: .peaking),
+                EQBand(frequencyHz: 8400, gainDb: 2.2, q: 3.80, filterType: .peaking),
+                EQBand(frequencyHz: 11000, gainDb: -2.1, q: 2.90, filterType: .peaking)
+            ],
+            source: "AutoEQ (Harman Over-Ear)"
+        ),
+
+        // 10. Apple AirPods Pro 2 (Harman In-Ear 2019v2 target)
+        HeadphoneProfile(
+            id: "apple-airpods-pro-2",
+            name: "Apple AirPods Pro 2",
+            manufacturer: "Apple",
+            preampDb: -4.2,
+            bands: [
+                EQBand(frequencyHz: 85, gainDb: 1.4, q: 0.71, filterType: .lowShelf),
+                EQBand(frequencyHz: 210, gainDb: -1.6, q: 1.20, filterType: .peaking),
+                EQBand(frequencyHz: 1100, gainDb: -0.9, q: 1.80, filterType: .peaking),
+                EQBand(frequencyHz: 2950, gainDb: 2.4, q: 2.10, filterType: .peaking),
+                EQBand(frequencyHz: 5600, gainDb: 3.1, q: 3.20, filterType: .peaking),
+                EQBand(frequencyHz: 7800, gainDb: -2.4, q: 4.50, filterType: .peaking),
+                EQBand(frequencyHz: 11500, gainDb: 2.6, q: 0.71, filterType: .highShelf)
+            ],
+            source: "AutoEQ (Harman In-Ear)"
+        )
+    ]
+
+    static func builtIn(id: String) -> HeadphoneProfile? {
+        builtIns.first { $0.id == id }
+    }
+
+    /// Registers a custom or imported AutoEQ profile so `HeadphoneProfile.resolve(id:)` can locate it.
+    static func registerCustom(_ profile: HeadphoneProfile) {
+        CustomHeadphoneProfileRegistry.shared.register(profile)
+    }
+
+    /// Registers multiple custom or imported AutoEQ profiles.
+    static func registerCustom(_ profiles: [HeadphoneProfile]) {
+        CustomHeadphoneProfileRegistry.shared.register(profiles)
+    }
+
+    /// Preloads persisted `custom-headphone-profiles.json` asynchronously off `@MainActor` (cached once in memory).
+    static func preloadCustomProfilesAsync(completion: (@Sendable () -> Void)? = nil) {
+        CustomHeadphoneProfileRegistry.shared.preloadFromDiskAsync(completion: completion)
+    }
+
+    /// Resolves a headphone profile by ID across explicit `customProfiles`, in-memory imported/registered
+    /// AutoEQ profiles, built-in profiles, and cached persisted `custom-headphone-profiles.json`.
+    static func resolve(id: String, customProfiles: [String: HeadphoneProfile] = [:]) -> HeadphoneProfile? {
+        if let local = customProfiles[id] {
+            return local
+        }
+        if let registered = CustomHeadphoneProfileRegistry.shared.profile(id: id) {
+            return registered
+        }
+        if let builtIn = builtIn(id: id) {
+            return builtIn
+        }
+        return CustomHeadphoneProfileRegistry.shared.resolveFromDiskIfNeeded(id: id)
+    }
+
+    /// Parses an AutoEQ / EqualizerAPO ParametricEQ or GraphicEQ text file into a `HeadphoneProfile`.
+    ///
+    /// Supported formats:
+    /// 1. ParametricEQ:
+    ///    ```
+    ///    Preamp: -6.2 dB
+    ///    Filter 1: ON LSC Fc 105 Hz Gain 4.8 dB Q 0.70
+    ///    Filter 2: ON PK Fc 234 Hz Gain -1.9 dB Q 1.41
+    ///    ```
+    /// 2. GraphicEQ:
+    ///    ```
+    ///    GraphicEQ: 25 -1.2; 40 0.5; 63 1.8; ...
+    ///    ```
+    static func parseAutoEQText(_ text: String, name: String) -> HeadphoneProfile? {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profileName = trimmedName.isEmpty ? "Imported Headphone Profile" : trimmedName
+
+        var parsedPreampDb: Double? = nil
+        var parsedBands: [EQBand] = []
+        var graphicPairs: [(Double, Double)] = []
+
+        let lines = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+
+        let preampRegex = try? NSRegularExpression(
+            pattern: #"^\s*Preamp\s*:\s*([+-]?\d+(?:\.\d+)?)\s*(?:dB)?\s*$"#,
+            options: [.caseInsensitive]
+        )
+        let filterRegex = try? NSRegularExpression(
+            pattern: #"^\s*Filter(?:\s+\d+)?\s*:\s*(ON|OFF)\s+(PK|PEQ|LSC|LS|HSC|HS|LP|LPQ|HP|HPQ)\s+Fc\s+([+-]?\d+(?:\.\d+)?)\s*(?:Hz)?(?:\s+Gain\s+([+-]?\d+(?:\.\d+)?)\s*(?:dB)?)?(?:\s+Q\s+([+-]?\d+(?:\.\d+)?))?"#,
+            options: [.caseInsensitive]
+        )
+
+        for rawLine in lines {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("//") {
+                continue
+            }
+
+            let nsLine = line as NSString
+            let fullRange = NSRange(location: 0, length: nsLine.length)
+
+            if let match = preampRegex?.firstMatch(in: line, range: fullRange),
+               match.range(at: 1).location != NSNotFound,
+               let val = Double(nsLine.substring(with: match.range(at: 1))) {
+                parsedPreampDb = val
+                continue
+            }
+
+            if line.lowercased().hasPrefix("graphiceq:") {
+                let payload = String(line.dropFirst("graphiceq:".count))
+                let entries = payload.components(separatedBy: ";")
+                for entry in entries {
+                    let tokens = entry
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .split(whereSeparator: { $0.isWhitespace })
+                    if tokens.count >= 2,
+                       let freq = Double(tokens[0]),
+                       let gain = Double(tokens[1]),
+                       freq > 0 {
+                        graphicPairs.append((freq, gain))
+                    }
+                }
+                continue
+            }
+
+            if let match = filterRegex?.firstMatch(in: line, range: fullRange) {
+                let stateStr = nsLine.substring(with: match.range(at: 1)).uppercased()
+                let typeStr = nsLine.substring(with: match.range(at: 2)).uppercased()
+                let freqStr = nsLine.substring(with: match.range(at: 3))
+                guard let freq = Double(freqStr), freq > 0 else { continue }
+
+                let gain: Double
+                if match.range(at: 4).location != NSNotFound {
+                    gain = Double(nsLine.substring(with: match.range(at: 4))) ?? 0.0
+                } else {
+                    gain = 0.0
+                }
+
+                let q: Double
+                if match.range(at: 5).location != NSNotFound {
+                    q = Double(nsLine.substring(with: match.range(at: 5))) ?? 0.7071
+                } else {
+                    q = 0.7071
+                }
+
+                let filterType: EQFilterType
+                switch typeStr {
+                case "PK", "PEQ": filterType = .peaking
+                case "LSC", "LS": filterType = .lowShelf
+                case "HSC", "HS": filterType = .highShelf
+                case "LP", "LPQ": filterType = .lowPass
+                case "HP", "HPQ": filterType = .highPass
+                default: continue
+                }
+
+                parsedBands.append(
+                    EQBand(
+                        frequencyHz: freq,
+                        gainDb: gain,
+                        q: max(0.05, q),
+                        filterType: filterType,
+                        isEnabled: stateStr == "ON"
+                    )
+                )
+            }
+        }
+
+        if parsedBands.isEmpty && !graphicPairs.isEmpty {
+            let sortedPairs = graphicPairs.sorted { $0.0 < $1.0 }
+            for idx in 0..<sortedPairs.count {
+                let (freq, gain) = sortedPairs[idx]
+                // Estimate octave bandwidth from adjacent frequencies for accurate Q
+                let bwOctaves: Double
+                if sortedPairs.count == 1 {
+                    bwOctaves = 1.0
+                } else if idx == 0 {
+                    bwOctaves = max(0.1, log2(sortedPairs[1].0 / freq))
+                } else if idx == sortedPairs.count - 1 {
+                    bwOctaves = max(0.1, log2(freq / sortedPairs[idx - 1].0))
+                } else {
+                    let lo = log2(freq / sortedPairs[idx - 1].0)
+                    let hi = log2(sortedPairs[idx + 1].0 / freq)
+                    bwOctaves = max(0.1, 0.5 * (lo + hi))
+                }
+                let twoPowBW = pow(2.0, bwOctaves)
+                let q = sqrt(twoPowBW) / max(1e-4, twoPowBW - 1.0)
+                parsedBands.append(
+                    EQBand(
+                        frequencyHz: freq,
+                        gainDb: gain,
+                        q: min(max(q, 0.4), 12.0),
+                        filterType: .peaking,
+                        isEnabled: true
+                    )
+                )
+            }
+            if parsedPreampDb == nil {
+                let peakBoost = sortedPairs.map(\.1).max() ?? 0.0
+                parsedPreampDb = peakBoost > 0 ? -peakBoost : 0.0
+            }
+        }
+
+        guard !parsedBands.isEmpty else { return nil }
+
+        let slug = profileName
+            .lowercased()
+            .map { $0.isLetter || $0.isNumber ? $0 : "-" }
+            .reduce(into: "") { acc, ch in
+                if ch == "-", acc.last == "-" { return }
+                acc.append(ch)
+            }
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+
+        let manufacturer = inferManufacturer(from: profileName)
+        let profile = HeadphoneProfile(
+            id: "autoeq-\(slug.isEmpty ? UUID().uuidString.lowercased() : slug)",
+            name: profileName,
+            manufacturer: manufacturer,
+            preampDb: parsedPreampDb ?? 0.0,
+            bands: parsedBands,
+            source: "AutoEQ Import"
+        )
+        registerCustom(profile)
+        return profile
+    }
+
+    private static func inferManufacturer(from name: String) -> String {
+        let multiWordBrands = [
+            "Audio-Technica", "Dan Clark Audio", "Campfire Audio",
+            "Final Audio", "64 Audio", "Moondrop", "Meze Audio",
+            "Bang & Olufsen", "Bowers & Wilkins", "Master & Dynamic"
+        ]
+        for brand in multiWordBrands {
+            if name.lowercased().hasPrefix(brand.lowercased()) {
+                return brand
+            }
+        }
+        return name.split(separator: " ").first.map(String.init) ?? "Custom"
+    }
+}
+
+// MARK: - Lock-Free Real-Time Equalizer DSP
+
+/// Real-time stereo Equalizer DSP combining:
+/// - 10-band graphic EQ (`31..16000 Hz`)
+/// - Arbitrary parametric EQ bands
+/// - Active `HeadphoneProfile` correction bands
+/// - Master preamp (plus active headphone profile preamp)
+///
+/// Updates from the UI/main thread stage new coefficients into a pre-allocated slot,
+/// and the audio render thread adopts updates via non-blocking `os_unfair_lock_trylock`
+/// with zero heap allocations and in-place coefficient updates (no clicks/pops while dragging sliders).
+public final class EqualizerDSP: @unchecked Sendable {
+    public static let maxActiveBands = 192
+    public static let graphicBandCount = 10
+    public static let graphicBandQ = 1.4142135623730951
+    private static let dryScratchCapacity = 4096
+    private static let bypassCrossfadeSeconds = 0.015
+    private static let coefficientSmoothingSeconds = 0.010
+
+    private struct StagedBand {
+        var coefficients: BiquadCoefficients = .identity
+        var filterType: EQFilterType = .peaking
+    }
+
+    private final class StagingSlot {
+        var version: UInt64 = 0
+        var isEnabled: Bool = false
+        var sampleRate: Double = 44100.0
+        var preampLinear: Float = 1.0
+        var bandCount: Int = 0
+        var bands: [StagedBand] = Array(repeating: StagedBand(), count: EqualizerDSP.maxActiveBands)
+        var isEffectivelyActive: Bool = false
+    }
+
+    // Configuration state protected by configLock (for writers & queries)
+    private var configLock = os_unfair_lock_s()
+    private var _isEnabled: Bool = false
+    private var _sampleRate: Double = 44100.0
+    private var _preampDb: Double = 0.0
+    private var _graphicGainsDb: [Double] = Array(repeating: 0.0, count: 10)
+    private var _parametricBands: [EQBand] = []
+    private var _headphoneProfile: HeadphoneProfile? = nil
+    private var _activePresetName: String? = nil
+    private var _onConfigurationChanged: (@Sendable () -> Void)? = nil
+
+    // Non-blocking handoff slot between writer and real-time audio thread
+    private var stagingLock = os_unfair_lock_s()
+    private let staged = StagingSlot()
+
+    // Audio-thread-exclusive state (pre-allocated once at init -> zero real-time allocations!)
+    private var audioVersion: UInt64 = 0
+    private var audioEnabled: Bool = false
+    private var audioSampleRate: Double = 44100.0
+    private var audioBandCount: Int = 0
+    private var audioFilters: [StereoBiquadFilter]
+    private var audioFilterTypes: [EQFilterType]
+    private var currentPreampLinear: Float = 1.0
+    private var targetPreampLinear: Float = 1.0
+    private var bypassMix: Float = 0.0
+    private var targetBypassMix: Float = 0.0
+    private var dryScratchL: [Float]
+    private var dryScratchR: [Float]
+    private var pendingReset: Bool = false
+
+    public init(sampleRate: Double = 44100.0) {
+        let sr = max(8000.0, sampleRate)
+        self._sampleRate = sr
+        self.audioSampleRate = sr
+        self.audioFilters = Array(repeating: StereoBiquadFilter(), count: Self.maxActiveBands)
+        self.audioFilterTypes = Array(repeating: .peaking, count: Self.maxActiveBands)
+        self.dryScratchL = Array(repeating: 0.0, count: Self.dryScratchCapacity)
+        self.dryScratchR = Array(repeating: 0.0, count: Self.dryScratchCapacity)
+        rebuildAndPublishLocked()
+    }
+
+    // MARK: - Thread-Safe Properties
+
+    /// Optional callback invoked (outside internal locks) whenever EQ or headphone profile settings change.
+    public var onConfigurationChanged: (@Sendable () -> Void)? {
+        get {
+            os_unfair_lock_lock(&configLock)
+            defer { os_unfair_lock_unlock(&configLock) }
+            return _onConfigurationChanged
+        }
+        set {
+            os_unfair_lock_lock(&configLock)
+            _onConfigurationChanged = newValue
+            os_unfair_lock_unlock(&configLock)
+        }
+    }
+
+    /// Name of the most recently applied EQ preset, if any.
+    public var activePresetName: String? {
+        os_unfair_lock_lock(&configLock)
+        defer { os_unfair_lock_unlock(&configLock) }
+        return _activePresetName
+    }
+
+    /// Lock-free audio-thread active check for post-DSP limiter gating (only call from the real-time render thread).
+    internal var isAudioThreadActive: Bool {
+        audioEnabled || bypassMix > 1e-6 || abs(currentPreampLinear - 1.0) > 1e-5
+    }
+
+    /// Internal inspection helpers for verifying stable graphic band slots in unit tests.
+    internal var stagedBandCount: Int {
+        os_unfair_lock_lock(&stagingLock)
+        defer { os_unfair_lock_unlock(&stagingLock) }
+        return staged.bandCount
+    }
+
+    internal func stagedSlotCoefficients(at index: Int) -> BiquadCoefficients {
+        os_unfair_lock_lock(&stagingLock)
+        defer { os_unfair_lock_unlock(&stagingLock) }
+        guard index >= 0 && index < staged.bands.count else { return .identity }
+        return staged.bands[index].coefficients
+    }
+
+    public var isEnabled: Bool {
+        get {
+            os_unfair_lock_lock(&configLock)
+            defer { os_unfair_lock_unlock(&configLock) }
+            return _isEnabled
+        }
+        set {
+            os_unfair_lock_lock(&configLock)
+            _isEnabled = newValue
+            rebuildAndPublishLocked()
+            let cb = _onConfigurationChanged
+            os_unfair_lock_unlock(&configLock)
+            cb?()
+        }
+    }
+
+    public var sampleRate: Double {
+        get {
+            os_unfair_lock_lock(&configLock)
+            defer { os_unfair_lock_unlock(&configLock) }
+            return _sampleRate
+        }
+        set {
+            let clamped = max(8000.0, newValue)
+            var cb: (@Sendable () -> Void)?
+            os_unfair_lock_lock(&configLock)
+            if abs(_sampleRate - clamped) > 0.5 {
+                _sampleRate = clamped
+                rebuildAndPublishLocked()
+                cb = _onConfigurationChanged
+            }
+            os_unfair_lock_unlock(&configLock)
+            cb?()
+        }
+    }
+
+    public var preampDb: Double {
+        get {
+            os_unfair_lock_lock(&configLock)
+            defer { os_unfair_lock_unlock(&configLock) }
+            return _preampDb
+        }
+        set {
+            os_unfair_lock_lock(&configLock)
+            _preampDb = newValue
+            rebuildAndPublishLocked()
+            let cb = _onConfigurationChanged
+            os_unfair_lock_unlock(&configLock)
+            cb?()
+        }
+    }
+
+    public var graphicGainsDb: [Double] {
+        get {
+            os_unfair_lock_lock(&configLock)
+            defer { os_unfair_lock_unlock(&configLock) }
+            return _graphicGainsDb
+        }
+        set {
+            os_unfair_lock_lock(&configLock)
+            var normalized = Array(repeating: 0.0, count: 10)
+            for i in 0..<min(10, newValue.count) {
+                normalized[i] = newValue[i]
+            }
+            _graphicGainsDb = normalized
+            rebuildAndPublishLocked()
+            let cb = _onConfigurationChanged
+            os_unfair_lock_unlock(&configLock)
+            cb?()
+        }
+    }
+
+    public var parametricBands: [EQBand] {
+        get {
+            os_unfair_lock_lock(&configLock)
+            defer { os_unfair_lock_unlock(&configLock) }
+            return _parametricBands
+        }
+        set {
+            os_unfair_lock_lock(&configLock)
+            _parametricBands = newValue
+            rebuildAndPublishLocked()
+            let cb = _onConfigurationChanged
+            os_unfair_lock_unlock(&configLock)
+            cb?()
+        }
+    }
+
+    public var headphoneProfile: HeadphoneProfile? {
+        get {
+            os_unfair_lock_lock(&configLock)
+            defer { os_unfair_lock_unlock(&configLock) }
+            return _headphoneProfile
+        }
+        set {
+            if let profile = newValue {
+                HeadphoneProfile.registerCustom(profile)
+            }
+            os_unfair_lock_lock(&configLock)
+            _headphoneProfile = newValue
+            rebuildAndPublishLocked()
+            let cb = _onConfigurationChanged
+            os_unfair_lock_unlock(&configLock)
+            cb?()
+        }
+    }
+
+    /// True if EQ or a Headphone Profile is actively modifying the signal (used by SignalPath & bit-perfect bypass).
+    public var isEffectivelyActive: Bool {
+        os_unfair_lock_lock(&stagingLock)
+        defer { os_unfair_lock_unlock(&stagingLock) }
+        return staged.isEffectivelyActive
+    }
+
+    // MARK: - Batch Updates
+
+    public func setGraphicGain(bandIndex: Int, gainDb: Double) {
+        guard (0..<10).contains(bandIndex) else { return }
+        os_unfair_lock_lock(&configLock)
+        _graphicGainsDb[bandIndex] = gainDb
+        rebuildAndPublishLocked()
+        let cb = _onConfigurationChanged
+        os_unfair_lock_unlock(&configLock)
+        cb?()
+    }
+
+    public func apply(preset: EQPreset) {
+        os_unfair_lock_lock(&configLock)
+        _activePresetName = preset.name
+        _preampDb = preset.preampDb
+        var normalized = Array(repeating: 0.0, count: 10)
+        for i in 0..<min(10, preset.graphicGainsDb.count) {
+            normalized[i] = preset.graphicGainsDb[i]
+        }
+        _graphicGainsDb = normalized
+        _parametricBands = preset.parametricBands
+        rebuildAndPublishLocked()
+        let cb = _onConfigurationChanged
+        os_unfair_lock_unlock(&configLock)
+        cb?()
+    }
+
+    public func updateConfiguration(
+        enabled: Bool,
+        sampleRate: Double? = nil,
+        preampDb: Double,
+        graphicGainsDb: [Double],
+        parametricBands: [EQBand],
+        headphoneProfile: HeadphoneProfile?
+    ) {
+        if let profile = headphoneProfile {
+            HeadphoneProfile.registerCustom(profile)
+        }
+        os_unfair_lock_lock(&configLock)
+        _isEnabled = enabled
+        if let sr = sampleRate {
+            _sampleRate = max(8000.0, sr)
+        }
+        _preampDb = preampDb
+        var normalized = Array(repeating: 0.0, count: 10)
+        for i in 0..<min(10, graphicGainsDb.count) {
+            normalized[i] = graphicGainsDb[i]
+        }
+        _graphicGainsDb = normalized
+        _parametricBands = parametricBands
+        _headphoneProfile = headphoneProfile
+        rebuildAndPublishLocked()
+        let cb = _onConfigurationChanged
+        os_unfair_lock_unlock(&configLock)
+        cb?()
+    }
+
+    /// Requests filter delay-line reset on the next audio render block (or immediately if offline).
+    public func reset() {
+        os_unfair_lock_lock(&stagingLock)
+        pendingReset = true
+        os_unfair_lock_unlock(&stagingLock)
+    }
+
+    /// Immediately syncs staged coefficients and resets filter states (safe when audio thread is stopped or in unit tests).
+    public func resetImmediate() {
+        os_unfair_lock_lock(&stagingLock)
+        let newCount = staged.bandCount
+        audioSampleRate = staged.sampleRate
+        for i in 0..<newCount {
+            audioFilters[i].coefficients = staged.bands[i].coefficients
+            audioFilterTypes[i] = staged.bands[i].filterType
+            audioFilters[i].reset()
+        }
+        for i in newCount..<audioFilters.count {
+            audioFilters[i].coefficients = .identity
+            audioFilters[i].reset()
+        }
+        audioBandCount = newCount
+        audioEnabled = staged.isEnabled
+        audioVersion = staged.version
+        pendingReset = false
+        currentPreampLinear = staged.isEnabled || staged.isEffectivelyActive ? staged.preampLinear : 1.0
+        targetPreampLinear = currentPreampLinear
+        bypassMix = staged.isEnabled ? 1.0 : 0.0
+        targetBypassMix = bypassMix
+        os_unfair_lock_unlock(&stagingLock)
+    }
+
+    /// Computes combined magnitude response in dB across preamp, graphic EQ, parametric bands, and headphone profile.
+    public func combinedMagnitudeResponseDb(atFrequencyHz freq: Double) -> Double {
+        os_unfair_lock_lock(&configLock)
+        let sr = _sampleRate
+        let enabled = _isEnabled
+        let preamp = _preampDb
+        let graphic = _graphicGainsDb
+        let parametric = _parametricBands
+        let profile = _headphoneProfile
+        os_unfair_lock_unlock(&configLock)
+
+        var totalDb = 0.0
+
+        if enabled {
+            totalDb += preamp
+            for i in 0..<min(10, graphic.count) {
+                let gain = graphic[i]
+                if abs(gain) > 1e-4 {
+                    let coeffs = BiquadCoefficients.design(
+                        type: .peaking,
+                        frequencyHz: EQPreset.graphicFrequenciesHz[i],
+                        sampleRate: sr,
+                        gainDb: gain,
+                        q: Self.graphicBandQ
+                    )
+                    totalDb += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
+                }
+            }
+            for band in parametric where band.isEnabled {
+                let coeffs = BiquadCoefficients.design(
+                    type: band.filterType,
+                    frequencyHz: band.frequencyHz,
+                    sampleRate: sr,
+                    gainDb: band.gainDb,
+                    q: band.q
+                )
+                totalDb += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
+            }
+        }
+
+        if let profile {
+            totalDb += profile.preampDb
+            for band in profile.bands where band.isEnabled {
+                let coeffs = BiquadCoefficients.design(
+                    type: band.filterType,
+                    frequencyHz: band.frequencyHz,
+                    sampleRate: sr,
+                    gainDb: band.gainDb,
+                    q: band.q
+                )
+                totalDb += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
+            }
+        }
+
+        return totalDb
+    }
+
+    // MARK: - Coefficient Publishing (Non-Audio Thread)
+
+    private func rebuildAndPublishLocked() {
+        var newBands: [StagedBand] = []
+        newBands.reserveCapacity(32)
+
+        var combinedPreampDb = 0.0
+        var hasActiveProcessing = false
+
+        // Always keep stable slots 0..<10 for the 10 graphic bands (identity at 0 dB or when disabled)
+        // so crossing 0 dB on any band never shifts neighboring biquad delay lines.
+        for i in 0..<Self.graphicBandCount {
+            let gain = (_isEnabled && i < _graphicGainsDb.count) ? _graphicGainsDb[i] : 0.0
+            if _isEnabled && abs(gain) > 1e-4 {
+                let coeffs = BiquadCoefficients.design(
+                    type: .peaking,
+                    frequencyHz: EQPreset.graphicFrequenciesHz[i],
+                    sampleRate: _sampleRate,
+                    gainDb: gain,
+                    q: Self.graphicBandQ
+                )
+                newBands.append(StagedBand(coefficients: coeffs, filterType: .peaking))
+                if !coeffs.isIdentity {
+                    hasActiveProcessing = true
+                }
+            } else {
+                newBands.append(StagedBand(coefficients: .identity, filterType: .peaking))
+            }
+        }
+
+        if _isEnabled {
+            combinedPreampDb += _preampDb
+            if abs(_preampDb) > 1e-4 {
+                hasActiveProcessing = true
+            }
+
+            // Keep parametric band slots stable (identity when disabled)
+            for band in _parametricBands where newBands.count < Self.maxActiveBands {
+                if band.isEnabled {
+                    let coeffs = BiquadCoefficients.design(
+                        type: band.filterType,
+                        frequencyHz: band.frequencyHz,
+                        sampleRate: _sampleRate,
+                        gainDb: band.gainDb,
+                        q: band.q
+                    )
+                    newBands.append(StagedBand(coefficients: coeffs, filterType: band.filterType))
+                    if !coeffs.isIdentity {
+                        hasActiveProcessing = true
+                    }
+                } else {
+                    newBands.append(StagedBand(coefficients: .identity, filterType: band.filterType))
+                }
+            }
+        }
+
+        if let profile = _headphoneProfile {
+            combinedPreampDb += profile.preampDb
+            if abs(profile.preampDb) > 1e-4 {
+                hasActiveProcessing = true
+            }
+            for band in profile.bands where newBands.count < Self.maxActiveBands {
+                if band.isEnabled {
+                    let coeffs = BiquadCoefficients.design(
+                        type: band.filterType,
+                        frequencyHz: band.frequencyHz,
+                        sampleRate: _sampleRate,
+                        gainDb: band.gainDb,
+                        q: band.q
+                    )
+                    newBands.append(StagedBand(coefficients: coeffs, filterType: band.filterType))
+                    if !coeffs.isIdentity {
+                        hasActiveProcessing = true
+                    }
+                } else {
+                    newBands.append(StagedBand(coefficients: .identity, filterType: band.filterType))
+                }
+            }
+        }
+
+        let linearPreamp = Float(pow(10.0, combinedPreampDb / 20.0))
+
+        os_unfair_lock_lock(&stagingLock)
+        staged.isEnabled = hasActiveProcessing
+        staged.isEffectivelyActive = hasActiveProcessing
+        staged.sampleRate = _sampleRate
+        staged.preampLinear = hasActiveProcessing ? linearPreamp : 1.0
+        staged.bandCount = newBands.count
+        for i in 0..<newBands.count {
+            staged.bands[i] = newBands[i]
+        }
+        staged.version &+= 1
+        os_unfair_lock_unlock(&stagingLock)
+    }
+
+    // MARK: - Real-Time Audio Thread Processing (Zero Allocations, Non-Blocking)
+
+    @inline(__always)
+    private func syncFromStagingNonBlocking() {
+        guard os_unfair_lock_trylock(&stagingLock) else { return }
+        defer { os_unfair_lock_unlock(&stagingLock) }
+
+        if pendingReset {
+            for i in 0..<audioBandCount {
+                audioFilters[i].reset()
+            }
+            pendingReset = false
+        }
+
+        if staged.version != audioVersion {
+            let previousCount = audioBandCount
+            let newCount = staged.bandCount
+            let wasEnabled = audioEnabled
+            let nowEnabled = staged.isEnabled
+            audioSampleRate = max(8000.0, staged.sampleRate)
+            let coeffRampFrames = max(1, Int((Self.coefficientSmoothingSeconds * audioSampleRate).rounded()))
+
+            if !nowEnabled && wasEnabled {
+                // Keep active filters and preamp intact while dry/wet crossfade ramps smoothly to 0.0 over 15 ms
+                audioEnabled = false
+                targetBypassMix = 0.0
+                audioVersion = staged.version
+                return
+            }
+
+            if nowEnabled && !wasEnabled && bypassMix <= 1e-6 {
+                // Starting cleanly from full bypass -> snap target coefficients with clean state and crossfade wet in over 15 ms
+                for i in 0..<newCount {
+                    let stagedBand = staged.bands[i]
+                    audioFilters[i].coefficients = stagedBand.coefficients
+                    audioFilterTypes[i] = stagedBand.filterType
+                    audioFilters[i].reset()
+                }
+                if newCount < previousCount {
+                    for i in newCount..<previousCount {
+                        audioFilters[i].coefficients = .identity
+                        audioFilters[i].reset()
+                    }
+                }
+                currentPreampLinear = staged.preampLinear
+                targetPreampLinear = staged.preampLinear
+                audioBandCount = newCount
+                audioEnabled = true
+                targetBypassMix = 1.0
+                audioVersion = staged.version
+                return
+            }
+
+            // Live parameter update while active (or re-enabling mid-fade): smooth coefficients per sample
+            for i in 0..<newCount {
+                let stagedBand = staged.bands[i]
+                let isNewSlot = (i >= previousCount)
+                let typeChanged = !isNewSlot && (audioFilterTypes[i] != stagedBand.filterType)
+                audioFilterTypes[i] = stagedBand.filterType
+                if isNewSlot || typeChanged {
+                    audioFilters[i].coefficients = stagedBand.coefficients
+                    audioFilters[i].reset()
+                } else {
+                    audioFilters[i].setTargetCoefficients(stagedBand.coefficients, rampFrames: coeffRampFrames)
+                }
+            }
+            if newCount < previousCount {
+                for i in newCount..<previousCount {
+                    audioFilters[i].coefficients = .identity
+                    audioFilters[i].reset()
+                }
+            }
+
+            audioBandCount = newCount
+            audioEnabled = nowEnabled
+            targetBypassMix = nowEnabled ? 1.0 : 0.0
+            if nowEnabled {
+                targetPreampLinear = staged.preampLinear
+            }
+            audioVersion = staged.version
+        }
+    }
+
+    @inline(__always)
+    private func processWetStereoInPlace(
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        frameCount: Int
+    ) {
+        let targetGain = targetPreampLinear
+        if abs(currentPreampLinear - targetGain) > 1e-5 {
+            var g = currentPreampLinear
+            let rampFrames = min(frameCount, max(1, Int((Self.coefficientSmoothingSeconds * audioSampleRate).rounded())))
+            let step = (targetGain - g) / Float(rampFrames)
+            for i in 0..<rampFrames {
+                g += step
+                left[i] *= g
+                right[i] *= g
+            }
+            currentPreampLinear = (rampFrames < frameCount) ? targetGain : g
+            if rampFrames < frameCount, abs(targetGain - 1.0) > 1e-5 {
+                for i in rampFrames..<frameCount {
+                    left[i] *= targetGain
+                    right[i] *= targetGain
+                }
+            }
+        } else {
+            currentPreampLinear = targetGain
+            if abs(targetGain - 1.0) > 1e-5 {
+                for i in 0..<frameCount {
+                    left[i] *= targetGain
+                    right[i] *= targetGain
+                }
+            }
+        }
+
+        if audioBandCount > 0 {
+            for b in 0..<audioBandCount {
+                audioFilters[b].processStereo(left: left, right: right, frameCount: frameCount)
+            }
+        }
+    }
+
+    /// Processes de-interleaved stereo buffers in-place on the real-time audio thread.
+    public func processStereo(
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        frameCount: Int
+    ) {
+        guard frameCount > 0 else { return }
+        syncFromStagingNonBlocking()
+
+        if !audioEnabled && bypassMix <= 1e-6 && targetBypassMix <= 1e-6 {
+            return
+        }
+
+        // Steady-state full wet path (zero scratch copy overhead)
+        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 {
+            bypassMix = 1.0
+            processWetStereoInPlace(left: left, right: right, frameCount: frameCount)
+            return
+        }
+
+        // Click-free 15 ms dry/wet bypass crossfade using pre-allocated scratch buffers
+        let fadeStep = Float(1.0 / max(1.0, Self.bypassCrossfadeSeconds * audioSampleRate))
+        var offset = 0
+        var remaining = frameCount
+
+        while remaining > 0 {
+            let chunk = min(remaining, Self.dryScratchCapacity)
+            let lPtr = left.advanced(by: offset)
+            let rPtr = right.advanced(by: offset)
+
+            dryScratchL.withUnsafeMutableBufferPointer { dL in
+                dryScratchR.withUnsafeMutableBufferPointer { dR in
+                    dL.baseAddress!.update(from: lPtr, count: chunk)
+                    dR.baseAddress!.update(from: rPtr, count: chunk)
+
+                    processWetStereoInPlace(left: lPtr, right: rPtr, frameCount: chunk)
+
+                    var mix = bypassMix
+                    let target = targetBypassMix
+                    for i in 0..<chunk {
+                        if mix < target {
+                            mix = min(target, mix + fadeStep)
+                        } else if mix > target {
+                            mix = max(target, mix - fadeStep)
+                        }
+                        let dryGain = 1.0 - mix
+                        lPtr[i] = dL[i] * dryGain + lPtr[i] * mix
+                        rPtr[i] = dR[i] * dryGain + rPtr[i] * mix
+                    }
+                    bypassMix = mix
+                }
+            }
+
+            offset += chunk
+            remaining -= chunk
+        }
+
+        if !audioEnabled && bypassMix <= 1e-6 {
+            bypassMix = 0.0
+            currentPreampLinear = 1.0
+            targetPreampLinear = 1.0
+            for b in 0..<audioBandCount {
+                audioFilters[b].reset()
+            }
+        }
+    }
+
+    @inline(__always)
+    private func processWetInterleavedInPlace(
+        _ buffer: UnsafeMutablePointer<Float>,
+        frameCount: Int,
+        channels: Int
+    ) {
+        let targetGain = targetPreampLinear
+        if abs(currentPreampLinear - targetGain) > 1e-5 {
+            var g = currentPreampLinear
+            let rampFrames = min(frameCount, max(1, Int((Self.coefficientSmoothingSeconds * audioSampleRate).rounded())))
+            let step = (targetGain - g) / Float(rampFrames)
+            for i in 0..<rampFrames {
+                g += step
+                let base = i * channels
+                for c in 0..<channels {
+                    buffer[base + c] *= g
+                }
+            }
+            currentPreampLinear = (rampFrames < frameCount) ? targetGain : g
+            if rampFrames < frameCount, abs(targetGain - 1.0) > 1e-5 {
+                for i in rampFrames..<frameCount {
+                    let base = i * channels
+                    for c in 0..<channels {
+                        buffer[base + c] *= targetGain
+                    }
+                }
+            }
+        } else {
+            currentPreampLinear = targetGain
+            if abs(targetGain - 1.0) > 1e-5 {
+                let totalSamples = frameCount * channels
+                for i in 0..<totalSamples {
+                    buffer[i] *= targetGain
+                }
+            }
+        }
+
+        if audioBandCount > 0 {
+            for b in 0..<audioBandCount {
+                audioFilters[b].processInterleaved(samples: buffer, frameCount: frameCount, channels: channels)
+            }
+        }
+    }
+
+    /// Processes interleaved PCM samples in-place on the real-time audio thread.
+    public func processInterleaved(
+        _ buffer: UnsafeMutablePointer<Float>,
+        frameCount: Int,
+        channels: Int = 2
+    ) {
+        guard frameCount > 0, channels >= 1 else { return }
+        syncFromStagingNonBlocking()
+
+        if !audioEnabled && bypassMix <= 1e-6 && targetBypassMix <= 1e-6 {
+            return
+        }
+
+        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 {
+            bypassMix = 1.0
+            processWetInterleavedInPlace(buffer, frameCount: frameCount, channels: channels)
+            return
+        }
+
+        let fadeStep = Float(1.0 / max(1.0, Self.bypassCrossfadeSeconds * audioSampleRate))
+        var offset = 0
+        var remaining = frameCount
+
+        while remaining > 0 {
+            let chunk = min(remaining, Self.dryScratchCapacity)
+            let ptr = buffer.advanced(by: offset * channels)
+
+            dryScratchL.withUnsafeMutableBufferPointer { dL in
+                dryScratchR.withUnsafeMutableBufferPointer { dR in
+                    if channels == 1 {
+                        for i in 0..<chunk { dL[i] = ptr[i] }
+                    } else {
+                        for i in 0..<chunk {
+                            let base = i * channels
+                            dL[i] = ptr[base]
+                            dR[i] = ptr[base + 1]
+                        }
+                    }
+
+                    processWetInterleavedInPlace(ptr, frameCount: chunk, channels: channels)
+
+                    var mix = bypassMix
+                    let target = targetBypassMix
+                    if channels == 1 {
+                        for i in 0..<chunk {
+                            if mix < target { mix = min(target, mix + fadeStep) }
+                            else if mix > target { mix = max(target, mix - fadeStep) }
+                            ptr[i] = dL[i] * (1.0 - mix) + ptr[i] * mix
+                        }
+                    } else {
+                        for i in 0..<chunk {
+                            if mix < target { mix = min(target, mix + fadeStep) }
+                            else if mix > target { mix = max(target, mix - fadeStep) }
+                            let dryGain = 1.0 - mix
+                            let base = i * channels
+                            ptr[base] = dL[i] * dryGain + ptr[base] * mix
+                            ptr[base + 1] = dR[i] * dryGain + ptr[base + 1] * mix
+                        }
+                    }
+                    bypassMix = mix
+                }
+            }
+
+            offset += chunk
+            remaining -= chunk
+        }
+
+        if !audioEnabled && bypassMix <= 1e-6 {
+            bypassMix = 0.0
+            currentPreampLinear = 1.0
+            targetPreampLinear = 1.0
+            for b in 0..<audioBandCount {
+                audioFilters[b].reset()
+            }
+        }
+    }
+}

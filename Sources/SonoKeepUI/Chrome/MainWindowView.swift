@@ -1,0 +1,951 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepAudio
+import SonoKeepIntegrations
+
+public struct MainWindowView: View {
+    public static let transportHeight: CGFloat = 60
+
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.undoManager) private var undoManager
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var availableDecades: [Int] = []
+    @State private var availableGenres: [String] = []
+    @State private var selectedPromoteSourceID: UUID?
+    @State private var pendingRevealTrackID: UUID? = nil
+
+    @State private var showSaveLayoutPopover: Bool = false
+    @State private var newLayoutName: String = ""
+    @State private var showSearchSyntaxSheet: Bool = false
+    @FocusState private var isSearchFocused: Bool
+
+    private struct FocusFacetSignature: Equatable {
+        let isFilterBarVisible: Bool
+        let count: Int
+        let firstID: UUID?
+        let lastID: UUID?
+    }
+
+    private var hasQuery: Bool {
+        !appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var hasActiveColumnFilters: Bool {
+        appState.columnBrowserSelections.values.contains { !$0.isEmpty }
+    }
+
+    private var isFilterBarVisible: Bool {
+        appState.showFocusBar || appState.focusFilter.isActive || hasActiveColumnFilters
+    }
+
+    private var focusFacetSignature: FocusFacetSignature {
+        FocusFacetSignature(
+            isFilterBarVisible: isFilterBarVisible,
+            count: appState.allTracks.count,
+            firstID: appState.allTracks.first?.id,
+            lastID: appState.allTracks.last?.id
+        )
+    }
+
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            SidebarView()
+                .padding(.bottom, Self.transportHeight)
+                .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
+        } detail: {
+            VStack(spacing: 0) {
+                Divider()
+                if let dbErr = appState.databaseOpenError {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                        Text("Database failed to open. Running in temporary in-memory mode; changes will not be saved. (\(dbErr))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color.orange.opacity(0.10))
+                    Divider()
+                }
+                if appState.tabs.count > 1 {
+                    workspaceTabBar
+                }
+                if isFilterBarVisible {
+                    FilterBar(
+                        availableDecades: availableDecades,
+                        availableGenres: availableGenres
+                    )
+                }
+                mainContentArea
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(.bottom, Self.transportHeight)
+            .frame(minWidth: 480)
+            .navigationTitle(resolvedDestinationTitle)
+            .navigationSubtitle(navigationSubtitleText)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        }
+        .inspector(isPresented: $appState.showInspector) {
+            InspectorDrawerView()
+                .padding(.bottom, Self.transportHeight)
+                .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            TransportBarView()
+        }
+        .overlay {
+            // Keyboard-first Command Palette overlay (⌘K)
+            if appState.isCommandPalettePresented {
+                CommandPaletteView()
+            }
+        }
+        .overlay(alignment: .bottom) {
+            // Quiet native status toast anchored above the 60pt transport bar
+            if let toast = appState.toast {
+                HStack(spacing: 8) {
+                    Image(systemName: toast.isError ? "exclamationmark.triangle" : "checkmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(toast.isError ? Color.red : Color.secondary)
+                    Text(toast.title)
+                        .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                    if let detail = toast.detail, !detail.isEmpty {
+                        Text("· \(detail)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: 420)
+                .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color.primary.opacity(0.14), lineWidth: 0.5)
+                )
+                .shadow(color: Color.black.opacity(0.18), radius: 8, y: 2)
+                .padding(.bottom, Self.transportHeight + 12)
+                .allowsHitTesting(false)
+            }
+        }
+        .toolbar(id: "sonokeep-main") {
+            MainToolbarContent(
+                appState: appState,
+                showSaveLayoutPopover: $showSaveLayoutPopover,
+                newLayoutName: $newLayoutName,
+                onCommitSaveLayout: commitSaveLayout
+            )
+        }
+        .searchable(text: $appState.searchQuery, placement: .toolbar, prompt: "Search")
+        .searchSuggestions {
+            if shouldShowOperatorSuggestions {
+                Section("Operators") {
+                    ForEach(SearchScopeToken.builtIns) { item in
+                        HStack {
+                            Text(item.label)
+                                .font(.callout.monospaced())
+                            Spacer()
+                            Text(item.description)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .searchCompletion(searchCompletionText(for: item.token))
+                    }
+                }
+                if !appState.virtualTags.isEmpty {
+                    Section("Virtual Tags") {
+                        ForEach(appState.virtualTags) { vtag in
+                            HStack {
+                                Text("virtual:\(vtag.key):")
+                                    .font(.callout.monospaced())
+                                Spacer()
+                                Text(vtag.displayName)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .searchCompletion(searchCompletionText(for: "virtual:\(vtag.key):"))
+                        }
+                    }
+                }
+            }
+        }
+        .searchFocused($isSearchFocused)
+        .writingToolsBehavior(.disabled)
+        .onAppear {
+            appState.undoManager = undoManager
+        }
+        .onChange(of: undoManager) { _, newManager in
+            appState.undoManager = newManager
+        }
+        .animation(.easeOut(duration: 0.16), value: appState.isCommandPalettePresented)
+        .animation(.easeOut(duration: 0.18), value: appState.toast?.id)
+        .frame(minWidth: 900, minHeight: 580)
+        .onChange(of: appState.showInspector) { _, _ in
+            appState.persistActiveLayoutEdits()
+        }
+        .onExitCommand {
+            if appState.isCommandPalettePresented {
+                appState.isCommandPalettePresented = false
+            } else if hasQuery || appState.focusFilter.isActive || hasActiveColumnFilters {
+                if hasQuery { appState.searchQuery = "" }
+                if appState.focusFilter.isActive { appState.clearFocusFilter() }
+                if hasActiveColumnFilters { appState.clearColumnBrowserSelections() }
+            } else if appState.showFocusBar {
+                appState.showFocusBar = false
+            }
+        }
+        .sheet(item: $appState.activeSheet) { sheet in
+            sheetContent(for: sheet)
+                .environmentObject(appState)
+        }
+        .sheet(isPresented: $showSearchSyntaxSheet) {
+            SearchSyntaxCheatSheetView()
+        }
+        .task(id: focusFacetSignature) {
+            guard isFilterBarVisible else { return }
+            let snapshot = appState.allTracks
+            let computed = await Task.detached(priority: .utility) { () -> ([Int], [String]) in
+                var decadeSet = Set<Int>()
+                var genreSet = Set<String>()
+                for (idx, track) in snapshot.enumerated() {
+                    if (idx & 4095) == 0 && Task.isCancelled { return ([], []) }
+                    if let year = track.year, year > 1000 {
+                        decadeSet.insert((year / 10) * 10)
+                    }
+                    for genre in track.genres where !genre.isEmpty {
+                        genreSet.insert(genre)
+                    }
+                }
+                let decades = decadeSet.sorted(by: >)
+                let genres = genreSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                return (decades, genres)
+            }.value
+            guard !Task.isCancelled else { return }
+            availableDecades = computed.0
+            availableGenres = computed.1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.focusSearch"))) { note in
+            if let stateID = note.userInfo?["stateID"] as? ObjectIdentifier,
+               stateID != ObjectIdentifier(appState) {
+                return
+            }
+            isSearchFocused = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.showSearchSyntax"))) { note in
+            if let stateID = note.userInfo?["stateID"] as? ObjectIdentifier,
+               stateID != ObjectIdentifier(appState) {
+                return
+            }
+            showSearchSyntaxSheet = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.revealCurrentTrack"))) { note in
+            if let stateID = note.userInfo?["stateID"] as? ObjectIdentifier,
+               stateID != ObjectIdentifier(appState) {
+                return
+            }
+            let targetID = (note.userInfo?["trackID"] as? UUID) ?? (note.object as? UUID) ?? appState.currentTrack?.id
+            guard let trackID = targetID else { return }
+            let isTableDestination: Bool
+            switch appState.destination {
+            case .allTracks, .inbox, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
+                isTableDestination = true
+            default:
+                isTableDestination = false
+            }
+            let isDisplayed = appState.displayedTracks.contains { $0.id == trackID }
+            if !isTableDestination || !isDisplayed {
+                if !isTableDestination {
+                    appState.destination = .allTracks
+                }
+                if !appState.searchQuery.isEmpty {
+                    appState.searchQuery = ""
+                }
+                if appState.focusFilter.isActive {
+                    appState.clearFocusFilter()
+                }
+                if appState.columnBrowserSelections.values.contains(where: { !$0.isEmpty }) {
+                    appState.clearColumnBrowserSelections()
+                }
+                if !appState.displayedTracks.contains(where: { $0.id == trackID }) && appState.destination != .allTracks {
+                    appState.destination = .allTracks
+                }
+            }
+            appState.selectedTrackIDs = [trackID]
+            pendingRevealTrackID = trackID
+        }
+    }
+
+    // MARK: - Title, Subtitle & Search Suggestions
+
+    private var resolvedDestinationTitle: String {
+        switch appState.destination {
+        case .manualPlaylist(let id):
+            return appState.manualPlaylists.first(where: { $0.id == id })?.name ?? "Playlist"
+        case .smartPlaylist(let id):
+            return appState.smartPlaylists.first(where: { $0.id == id })?.name ?? "Smart Playlist"
+        case .source(let id):
+            return appState.sources.first(where: { $0.id == id })?.name ?? "Source"
+        default:
+            return appState.destination.title
+        }
+    }
+
+    private var navigationSubtitleText: String {
+        if appState.isScanning {
+            return appState.scanStatusText.isEmpty ? "Scanning…" : appState.scanStatusText
+        }
+        guard appState.libraryStats.totalTracks > 0 else {
+            return ""
+        }
+        let baseSummary: String
+        switch appState.destination {
+        case .albums:
+            let albumCount = appState.albums.count
+            let countLabel = "\(albumCount.formatted()) album\(albumCount == 1 ? "" : "s")"
+            baseSummary = composeSubtitleParts(countLabel: countLabel)
+        default:
+            baseSummary = statusSummaryText
+        }
+
+        let selectedCount = appState.selectedTracks.count
+        if selectedCount > 0 {
+            return "\(selectedCount.formatted()) selected · \(baseSummary)"
+        }
+        return baseSummary
+    }
+
+    private func composeSubtitleParts(countLabel: String) -> String {
+        var parts = [countLabel]
+        if let duration = formatCompactTotalDuration(appState.libraryStats.totalDurationSeconds) {
+            parts.append(duration)
+        }
+        if appState.libraryStats.totalBytes > 0 {
+            parts.append(ByteCountFormatter.string(fromByteCount: appState.libraryStats.totalBytes, countStyle: .file))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var statusSummaryText: String {
+        let count = appState.displayedTracks.count
+        let totalCount = appState.libraryStats.totalTracks
+        let countLabel: String
+        if count != totalCount && totalCount > 0 {
+            countLabel = "\(count.formatted()) of \(totalCount.formatted()) tracks"
+        } else {
+            countLabel = "\(totalCount.formatted()) track\(totalCount == 1 ? "" : "s")"
+        }
+        return composeSubtitleParts(countLabel: countLabel)
+    }
+
+    private func formatCompactTotalDuration(_ seconds: Double) -> String? {
+        guard seconds > 0 else { return nil }
+        let total = Int(seconds.rounded())
+        if total < 60 { return "<1 min" }
+        let days = total / 86_400
+        let hours = (total % 86_400) / 3600
+        let mins = (total % 3600) / 60
+        if days > 0 { return "\(days)d \(hours)h" }
+        if hours > 0 { return "\(hours)h \(mins)m" }
+        return "\(mins) min"
+    }
+
+    private var shouldShowOperatorSuggestions: Bool {
+        appState.searchQuery.isEmpty || appState.searchQuery.hasSuffix(" ")
+    }
+
+    private func searchCompletionText(for token: String) -> String {
+        if appState.searchQuery.isEmpty {
+            return token
+        }
+        return appState.searchQuery + token
+    }
+
+    private func commitSaveLayout() {
+        let name = newLayoutName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        showSaveLayoutPopover = false
+        Task {
+            await appState.saveCurrentAsLayout(name: name)
+        }
+    }
+
+    // MARK: - Native macOS Style Workspace Tab Bar (Safari / Finder Equal-Width Strip)
+
+    private var workspaceTabBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(Array(appState.tabs.enumerated()), id: \.element.id) { index, tab in
+                    let isActive = (tab.id == appState.activeTabID)
+                    let nextIsActive = (index + 1 < appState.tabs.count)
+                        && (appState.tabs[index + 1].id == appState.activeTabID)
+
+                    WorkspaceTabItemView(
+                        title: tab.title,
+                        isActive: isActive,
+                        canClose: appState.tabs.count > 1,
+                        showTrailingSeparator: !isActive && !nextIsActive && index < appState.tabs.count - 1,
+                        onSelect: { appState.selectTab(id: tab.id) },
+                        onClose: { appState.closeTab(id: tab.id) }
+                    )
+                }
+
+                Divider()
+                    .frame(height: 16)
+
+                Button {
+                    appState.openNewTab()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("New Tab (⌘T)")
+                .accessibilityLabel("New Workspace Tab")
+            }
+            .frame(height: 28)
+            .background(Color.primary.opacity(0.035))
+
+            Divider()
+        }
+    }
+
+    // MARK: - Main Content Area
+
+    @ViewBuilder
+    private var mainContentArea: some View {
+        if appState.allTracks.isEmpty && !appState.isScanning && appState.destination.isLibraryOrBrowseDestination {
+            LibraryEmptyStateView()
+        } else {
+            switch appState.destination {
+            case .allTracks, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
+                VStack(spacing: 0) {
+                    if appState.showColumnBrowser {
+                        ColumnBrowserView()
+                            .frame(minHeight: 140, idealHeight: 180, maxHeight: 240)
+                        Divider()
+                    }
+                    ZStack {
+                        TrackTableView(
+                            pendingRevealTrackID: pendingRevealTrackID,
+                            onRevealCompleted: { pendingRevealTrackID = nil }
+                        )
+                        if appState.displayedTracks.isEmpty && !appState.isScanning {
+                            emptyTrackTableOverlay
+                        }
+                    }
+                }
+            case .inbox:
+                VStack(spacing: 0) {
+                    inboxStagingBanner
+                    ZStack {
+                        TrackTableView(
+                            pendingRevealTrackID: pendingRevealTrackID,
+                            onRevealCompleted: { pendingRevealTrackID = nil }
+                        )
+                        if appState.displayedTracks.isEmpty && !appState.isScanning {
+                            emptyTrackTableOverlay
+                        }
+                    }
+                }
+            case .albums:
+                AlbumGridView()
+            case .artists:
+                ArtistsView()
+            case .genres:
+                GenresView()
+            case .classical:
+                ClassicalBrowserView()
+            case .folders:
+                FolderTreeView()
+            case .yearsAndDecades:
+                YearsAndDecadesView()
+            case .hiResAndFormats:
+                FormatsAndHiResView()
+            case .tagWorkbench:
+                TagWorkbenchView()
+            case .libraryHealth:
+                LibraryHealthView()
+            case .duplicateFinder:
+                DuplicateFinderView()
+            case .genreCleanup:
+                GenreCleanupView()
+            case .virtualTags:
+                VirtualTagsEditorView()
+            case .cueAndConverter:
+                CueAndConverterView()
+            case .importExport:
+                ImportExportView()
+            case .eqAndDSP:
+                EQAndDSPView()
+            case .playQueue:
+                PlayQueueView()
+            case .autoDJ:
+                AutoDJView()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var emptyTrackTableOverlay: some View {
+        Group {
+            if hasQuery {
+                ContentUnavailableView.search(text: appState.searchQuery)
+            } else if appState.focusFilter.isActive || hasActiveColumnFilters {
+                ContentUnavailableView {
+                    Label("No Matching Tracks", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("No tracks match the active filters.")
+                } actions: {
+                    Button("Clear Filters") {
+                        if appState.focusFilter.isActive { appState.clearFocusFilter() }
+                        if hasActiveColumnFilters { appState.clearColumnBrowserSelections() }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            } else if case .manualPlaylist(let playlistID) = appState.destination {
+                ContentUnavailableView {
+                    Label("Empty Playlist", systemImage: "music.note.list")
+                } description: {
+                    Text("Drag tracks or audio files here, or right-click tracks to add them.")
+                }
+                .onDrop(of: [.sonoKeepTrackID, .fileURL], isTargeted: nil) { providers in
+                    handleEmptyPlaylistDrop(providers: providers, playlistID: playlistID)
+                }
+            } else if case .smartPlaylist(let spID) = appState.destination {
+                ContentUnavailableView {
+                    Label("No Matching Tracks", systemImage: "gearshape")
+                } description: {
+                    Text("No tracks in your library match this smart playlist’s rules.")
+                } actions: {
+                    if let sp = appState.smartPlaylists.first(where: { $0.id == spID }) {
+                        Button("Edit Rules…") {
+                            appState.activeSheet = .smartPlaylistEditor(sp)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            } else if case .inbox = appState.destination {
+                ContentUnavailableView(
+                    "Inbox Is Empty",
+                    systemImage: "tray",
+                    description: Text("Files added to your Inbox folder appear here for tagging before promotion.")
+                )
+            } else {
+                ContentUnavailableView(
+                    "No Tracks",
+                    systemImage: "music.note",
+                    description: Text("Add a music folder or drop audio files here to get started.")
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .textBackgroundColor))
+    }
+
+    private func handleEmptyPlaylistDrop(providers: [NSItemProvider], playlistID: UUID) -> Bool {
+        guard !providers.isEmpty else { return false }
+        Task {
+            var trackIDs: [UUID] = []
+            var fileURLs: [URL] = []
+            for provider in providers {
+                if provider.hasItemConformingToTypeIdentifier(UTType.sonoKeepTrackID.identifier) {
+                    let str: String? = await withCheckedContinuation { cont in
+                        provider.loadDataRepresentation(forTypeIdentifier: UTType.sonoKeepTrackID.identifier) { data, _ in
+                            cont.resume(returning: data.flatMap { String(data: $0, encoding: .utf8) })
+                        }
+                    }
+                    if let raw = str?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       let uuid = UUID(uuidString: raw) {
+                        trackIDs.append(uuid)
+                        continue
+                    }
+                }
+                if provider.hasItemConformingToTypeIdentifier("public.file-url") {
+                    let url: URL? = await withCheckedContinuation { cont in
+                        provider.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
+                            cont.resume(returning: data.flatMap { URL(dataRepresentation: $0, relativeTo: nil) })
+                        }
+                    }
+                    if let url { fileURLs.append(url) }
+                }
+            }
+            if !trackIDs.isEmpty {
+                await appState.addTracks(trackIDs, toManualPlaylist: playlistID)
+            }
+            if !fileURLs.isEmpty {
+                await appState.importDroppedURLs(fileURLs, targetPlaylistID: playlistID)
+            }
+        }
+        return true
+    }
+
+    private var inboxStagingBanner: some View {
+        let isReadOnly = appState.preferences.tagWritePolicy == .neverModifyFiles
+        let onlineMainSources = appState.sources.filter { !$0.isInbox && $0.isOnline }
+        let resolvedSource = onlineMainSources.first(where: { $0.id == selectedPromoteSourceID }) ?? onlineMainSources.first
+        let sourceBinding = Binding<UUID?>(
+            get: { resolvedSource?.id },
+            set: { selectedPromoteSourceID = $0 }
+        )
+
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "tray")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Inbox Staging · \(appState.displayedTracks.count) track\(appState.displayedTracks.count == 1 ? "" : "s")")
+                        .font(.callout.weight(.semibold))
+                    Text("Verify tags, artwork, and loudness before promoting into your main library.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                if onlineMainSources.isEmpty {
+                    Text("No online main library folder configured.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Add Music Folder…") {
+                        appState.activeSheet = .addSource
+                    }
+                    .controlSize(.small)
+                } else if let targetSource = resolvedSource {
+                    Picker("Target", selection: sourceBinding) {
+                        ForEach(onlineMainSources) { src in
+                            Text(src.name).tag(Optional(src.id))
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 190)
+                    .controlSize(.small)
+
+                    Button("Promote Selected to Main Library") {
+                        let selected = appState.selectedTracks
+                        Task {
+                            _ = await appState.promoteInboxTracks(selected, to: targetSource)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(appState.selectedTracks.isEmpty || isReadOnly)
+                    .help(isReadOnly ? "Turn on Safe Tag Writing in Settings ▸ General." : "Move selected tracks into \(targetSource.name)")
+
+                    Button("Promote All") {
+                        let all = appState.displayedTracks
+                        Task {
+                            _ = await appState.promoteInboxTracks(all, to: targetSource)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(appState.displayedTracks.isEmpty || isReadOnly)
+                    .help(isReadOnly ? "Turn on Safe Tag Writing in Settings ▸ General." : "Move all Inbox tracks into \(targetSource.name)")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color(nsColor: .windowBackgroundColor))
+
+            Divider()
+        }
+    }
+
+    @ViewBuilder
+    private func sheetContent(for sheet: ActiveSheet) -> some View {
+        switch sheet {
+        case .onboarding:
+            OnboardingSheetView()
+        case .smartPlaylistEditor(let existing):
+            SmartPlaylistEditorSheet(existing: existing)
+        case .autoTagTracks(let ids):
+            AutoTagWizardView(trackIDs: ids)
+                .frame(minWidth: 820, minHeight: 560)
+        case .newManualPlaylist:
+            NewPlaylistPromptSheet(
+                selectedCount: appState.selectedTrackIDs.count
+            ) { name, includeSelection in
+                let ids = includeSelection ? Array(appState.selectedTrackIDs) : []
+                Task { await appState.createManualPlaylist(name: name, trackIDs: ids) }
+                appState.activeSheet = nil
+            } onCancel: {
+                appState.activeSheet = nil
+            }
+        case .newPlaylistFolder:
+            NewItemPromptSheet(
+                title: "New Playlist Folder",
+                placeholder: "Folder name",
+                confirmLabel: "Create"
+            ) { name in
+                Task { await appState.createPlaylistFolder(name: name) }
+                appState.activeSheet = nil
+            } onCancel: {
+                appState.activeSheet = nil
+            }
+        case .addSource:
+            AddSourceSheet()
+        case .saveLayout:
+            NewItemPromptSheet(
+                title: "Save Current Layout",
+                placeholder: "Layout name",
+                confirmLabel: "Save"
+            ) { name in
+                Task { await appState.saveCurrentAsLayout(name: name) }
+                appState.activeSheet = nil
+            } onCancel: {
+                appState.activeSheet = nil
+            }
+        }
+    }
+}
+
+private struct WorkspaceTabItemView: View {
+    let title: String
+    let isActive: Bool
+    let canClose: Bool
+    let showTrailingSeparator: Bool
+    let onSelect: () -> Void
+    let onClose: () -> Void
+
+    @State private var isHovered: Bool = false
+    @State private var isCloseHovered: Bool = false
+
+    var body: some View {
+        ZStack {
+            if isActive {
+                Color(nsColor: .textBackgroundColor)
+            } else if isHovered {
+                Color.primary.opacity(0.03)
+            } else {
+                Color.clear
+            }
+
+            HStack(spacing: 4) {
+                if canClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(isCloseHovered ? .primary : .secondary)
+                            .frame(width: 16, height: 16)
+                            .background(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(isCloseHovered ? Color.primary.opacity(0.12) : Color.clear)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(isHovered || isActive ? (isHovered ? 1.0 : 0.65) : 0.0)
+                    .onHover { isCloseHovered = $0 }
+                    .help("Close Tab (⌘W)")
+                    .accessibilityLabel("Close tab \(title)")
+                } else {
+                    Color.clear.frame(width: 16, height: 16)
+                }
+
+                Spacer(minLength: 4)
+
+                Text(title)
+                    .font(.caption.weight(isActive ? .semibold : .regular))
+                    .foregroundStyle(isActive ? .primary : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer(minLength: 4)
+
+                // Mirror spacer keeps title visually centered
+                Color.clear.frame(width: 16, height: 16)
+            }
+            .padding(.horizontal, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .leading) {
+            if isActive {
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 0.5)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if isActive || showTrailingSeparator {
+                Rectangle()
+                    .fill(Color(nsColor: .separatorColor))
+                    .frame(width: 0.5)
+                    .padding(.vertical, isActive ? 0 : 6)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
+        .onHover { isHovered = $0 }
+    }
+}
+
+private struct NewPlaylistPromptSheet: View {
+    let selectedCount: Int
+    let onConfirm: (String, Bool) -> Void
+    let onCancel: () -> Void
+    @State private var text: String = ""
+    @State private var includeSelectedTracks: Bool = false
+    @FocusState private var isFieldFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("New Playlist").font(.headline)
+            TextField("Playlist name", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .focused($isFieldFocused)
+                .onSubmit { submit() }
+            if selectedCount > 0 {
+                Toggle(
+                    "Include \(selectedCount) selected track\(selectedCount == 1 ? "" : "s")",
+                    isOn: $includeSelectedTracks
+                )
+                .font(.callout)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                Button("Create") { submit() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 340)
+        .onAppear {
+            isFieldFocused = true
+        }
+    }
+
+    private func submit() {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onConfirm(trimmed, includeSelectedTracks)
+    }
+}
+
+private struct NewItemPromptSheet: View {
+    let title: String
+    let placeholder: String
+    let confirmLabel: String
+    let onConfirm: (String) -> Void
+    let onCancel: () -> Void
+    @State private var text: String = ""
+    @FocusState private var isFieldFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.headline)
+            TextField(placeholder, text: $text)
+                .textFieldStyle(.roundedBorder)
+                .focused($isFieldFocused)
+                .onSubmit { submit() }
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                Button(confirmLabel) { submit() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 340)
+        .onAppear {
+            isFieldFocused = true
+        }
+    }
+
+    private func submit() {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onConfirm(trimmed)
+    }
+}
+
+private struct AddSourceSheet: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var folderURL: URL?
+    @State private var name: String = ""
+    @State private var mode: SourceManagementMode = .nonDestructive
+    @State private var excludePattern: String = "*/.Trashes/*, */._*"
+    @State private var isInbox: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Add Music Folder")
+                .font(.headline)
+            HStack {
+                Text(folderURL?.path ?? "No folder selected")
+                    .font(.callout)
+                    .foregroundStyle(folderURL == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                Button("Choose Folder…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = true
+                    panel.canChooseFiles = false
+                    panel.allowsMultipleSelection = false
+                    if panel.runModal() == .OK, let url = panel.url {
+                        folderURL = url
+                        if name.isEmpty { name = url.lastPathComponent }
+                    }
+                }
+            }
+            TextField("Source Display Name", text: $name)
+                .textFieldStyle(.roundedBorder)
+            Picker("Organization Mode", selection: $mode) {
+                Text("Non-Destructive (keep files where they are)").tag(SourceManagementMode.nonDestructive)
+                Text("Managed (organize by pattern)").tag(SourceManagementMode.managed)
+            }
+            TextField("Exclude Globs (comma-separated)", text: $excludePattern)
+                .textFieldStyle(.roundedBorder)
+            Toggle("Inbox / Staging Folder", isOn: $isInbox)
+            HStack {
+                Spacer()
+                Button("Cancel") { appState.activeSheet = nil }
+                    .keyboardShortcut(.cancelAction)
+                Button("Add & Scan") {
+                    guard let url = folderURL else { return }
+                    let excludes = excludePattern
+                        .split(separator: ",")
+                        .map { $0.trimmingCharacters(in: .whitespaces) }
+                        .filter { !$0.isEmpty }
+                    let filter = SourceFilter(excludePatterns: excludes)
+                    Task {
+                        await appState.addSource(
+                            url: url,
+                            name: name.isEmpty ? url.lastPathComponent : name,
+                            mode: mode,
+                            filter: filter,
+                            isInbox: isInbox
+                        )
+                    }
+                    appState.activeSheet = nil
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(folderURL == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+}

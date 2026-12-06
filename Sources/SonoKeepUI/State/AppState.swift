@@ -1,0 +1,4531 @@
+import AppKit
+import Combine
+import Foundation
+import SwiftUI
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepAudio
+import SonoKeepIntegrations
+
+public struct LaunchOverrides: Sendable, Equatable {
+    public var dataDirectory: URL?
+    public var loadDemoLibrary: Bool
+    public var scanFolderPath: String?
+    public var suppressOnboarding: Bool
+
+    public init(
+        dataDirectory: URL? = nil,
+        loadDemoLibrary: Bool = false,
+        scanFolderPath: String? = nil,
+        suppressOnboarding: Bool = false
+    ) {
+        self.dataDirectory = dataDirectory
+        let trimmedScan = scanFolderPath?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveScan = (trimmedScan?.isEmpty == false) ? trimmedScan : nil
+        self.scanFolderPath = effectiveScan
+        // --scan-folder / MUSICBEE_SCAN_FOLDER must NEVER load the demo library
+        self.loadDemoLibrary = (effectiveScan == nil) ? loadDemoLibrary : false
+        self.suppressOnboarding = suppressOnboarding || self.loadDemoLibrary || (effectiveScan != nil)
+    }
+
+    public static func parse(
+        arguments: [String] = ProcessInfo.processInfo.arguments,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> LaunchOverrides {
+        var dataDir: URL?
+        var loadDemo = false
+        var scanFolder: String?
+        var suppress = false
+
+        func isTruthy(_ value: String?) -> Bool {
+            guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
+                return false
+            }
+            return raw == "1" || raw == "true" || raw == "yes"
+        }
+
+        if let envDataDir = (environment["SONOKEEP_DATA_DIR"] ?? environment["MUSICBEE_DATA_DIR"])?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !envDataDir.isEmpty {
+            dataDir = URL(fileURLWithPath: envDataDir, isDirectory: true)
+        }
+        if isTruthy(environment["SONOKEEP_DEMO_LIBRARY"]) || isTruthy(environment["MUSICBEE_DEMO_LIBRARY"]) {
+            loadDemo = true
+            suppress = true
+        }
+        if let envScan = (environment["SONOKEEP_SCAN_FOLDER"] ?? environment["MUSICBEE_SCAN_FOLDER"])?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !envScan.isEmpty {
+            scanFolder = envScan
+            suppress = true
+        }
+        if isTruthy(environment["SONOKEEP_SUPPRESS_ONBOARDING"]) || isTruthy(environment["MUSICBEE_SUPPRESS_ONBOARDING"]) {
+            suppress = true
+        }
+
+        var idx = 1
+        while idx < arguments.count {
+            let arg = arguments[idx]
+            if arg == "--data-dir", idx + 1 < arguments.count {
+                let val = arguments[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !val.isEmpty {
+                    dataDir = URL(fileURLWithPath: val, isDirectory: true)
+                }
+                idx += 2
+                continue
+            } else if arg.hasPrefix("--data-dir=") {
+                let val = String(arg.dropFirst("--data-dir=".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !val.isEmpty {
+                    dataDir = URL(fileURLWithPath: val, isDirectory: true)
+                }
+            } else if arg == "--demo-library" {
+                loadDemo = true
+                suppress = true
+            } else if arg == "--scan-folder", idx + 1 < arguments.count {
+                let val = arguments[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !val.isEmpty {
+                    scanFolder = val
+                    suppress = true
+                }
+                idx += 2
+                continue
+            } else if arg.hasPrefix("--scan-folder=") {
+                let val = String(arg.dropFirst("--scan-folder=".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !val.isEmpty {
+                    scanFolder = val
+                    suppress = true
+                }
+            } else if arg == "--suppress-onboarding" {
+                suppress = true
+            }
+            idx += 1
+        }
+
+        return LaunchOverrides(
+            dataDirectory: dataDir,
+            loadDemoLibrary: loadDemo,
+            scanFolderPath: scanFolder,
+            suppressOnboarding: suppress
+        )
+    }
+}
+
+public struct PendingAlbumSelection: Equatable, Hashable, Sendable {
+    public var album: String
+    public var albumArtist: String
+
+    public init(album: String, albumArtist: String) {
+        self.album = album
+        self.albumArtist = albumArtist
+    }
+}
+
+@MainActor
+public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
+    public enum CredentialKey {
+        public static let lastFMAPISecret = "lastfm.apiSecret"
+        public static let lastFMSessionKey = "lastfm.sessionKey"
+        public static let listenBrainzToken = "listenbrainz.token"
+    }
+
+    // MARK: - Core Services
+    public let appDataDirectory: URL
+    public let database: LibraryDatabase
+    public let playbackEngine: AudioPlaybackEngine
+    public let nowPlayingController: NowPlayingController
+    public let folderWatcher: FolderWatcher
+    public let networkRendererDiscovery: NetworkRendererDiscovery
+    public let queueManager: PlayQueueManager
+    public let safeTagWriter: SafeTagWriter
+    public let autoDJEngine: AutoDJEngine
+    public let smartPlaylistEvaluator: SmartPlaylistEvaluator
+    public let musicBrainzClient: MusicBrainzClient
+    public let discogsClient: DiscogsClient
+    public let coverArtClient: CoverArtArchiveClient
+    public let lyricsLookupClient: LyricsLookupClient
+    public let autoTagMatcher: AutoTagMatcher
+    public let lastFMClient: LastFMClient
+    public let listenBrainzClient: ListenBrainzClient
+    public let scrobbleManager: ScrobbleManager
+    public let discordPresence: DiscordPresenceClient
+    public let spotlightIndexer: SpotlightIndexer
+    public let cdRipperService: CDRipperService
+
+    // MARK: - Published Library State
+    @Published public var allTracks: [Track] = []
+    @Published public var displayedTracks: [Track] = []
+    @Published public var tracksByID: [UUID: Track] = [:]
+    @Published public var sources: [LibrarySource] = []
+    @Published public var manualPlaylists: [ManualPlaylist] = []
+    @Published public var playlistFolders: [PlaylistFolder] = []
+    @Published public var smartPlaylists: [SmartPlaylist] = []
+    @Published public var virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
+    @Published public var tagActionGroups: [TagActionGroup] = TagActionGroup.builtIns
+    @Published public var savedLayouts: [SavedLayout] = SavedLayout.builtIns
+    @Published public var activeLayout: SavedLayout = SavedLayout.builtIns[0]
+    @Published public var preferences: AppPreferences = AppPreferences()
+    @Published public var libraryStats: LibraryStats = LibraryStats()
+    @Published public var tagTransactions: [TagEditTransaction] = []
+    @Published public var playHistory: [PlayHistoryEntry] = []
+    @Published public var scrobbleQueue: [ScrobbleQueueItem] = []
+
+    // MARK: - Navigation, Tabs, Focus & Selection
+    @Published public var tabs: [WorkspaceTab]
+    @Published public var activeTabID: UUID
+    private var isSwitchingTabs: Bool = false
+    private var customTitledTabIDs: Set<UUID> = []
+
+    @Published public var destination: SidebarDestination = .allTracks {
+        didSet {
+            if !isSwitchingTabs && destination != oldValue {
+                if !columnBrowserSelections.isEmpty {
+                    columnBrowserSelections.removeAll()
+                }
+                switch (oldValue, destination) {
+                case (_, .manualPlaylist):
+                    if case .manualPlaylist = oldValue {
+                        // Staying between manual playlists: reset to playlist order
+                    } else {
+                        previousNonPlaylistSortSpec = sortSpec
+                    }
+                    if sortSpec != TrackSortSpec(field: "trackNumber", ascending: true) {
+                        sortSpec = TrackSortSpec(field: "trackNumber", ascending: true)
+                    }
+                case (.manualPlaylist, _):
+                    if sortSpec.field == "trackNumber", let saved = previousNonPlaylistSortSpec {
+                        sortSpec = saved
+                    }
+                default:
+                    break
+                }
+            }
+            syncActiveTab()
+            recomputeDisplayedTracks()
+        }
+    }
+    @Published public var pendingAlbumSelection: PendingAlbumSelection? = nil
+    @Published public var pendingArtistName: String? = nil
+    @Published public var pendingFolderPath: String? = nil
+    @Published public var activeAutoDJSeed: AutoDJSeed? = nil
+    private var previousNonPlaylistSortSpec: TrackSortSpec? = nil
+    @Published public var searchQuery: String = "" {
+        didSet {
+            syncActiveTab()
+            scheduleSearchRefresh()
+        }
+    }
+    @Published public var focusFilter: FocusFilterState = FocusFilterState() {
+        didSet {
+            syncActiveTab()
+            recomputeDisplayedTracks()
+        }
+    }
+    @Published public var showFocusBar: Bool = false
+    @Published public var selectedTrackIDs: Set<UUID> = []
+    @Published public var columnBrowserSelections: [BrowserPaneField: Set<String>] = [:] {
+        didSet {
+            syncActiveTab()
+        }
+    }
+    @Published public var sortSpec: TrackSortSpec = TrackSortSpec(field: "album", ascending: true) {
+        didSet { recomputeDisplayedTracks() }
+    }
+    @Published public var showColumnBrowser: Bool = true {
+        didSet {
+            if showColumnBrowser != oldValue {
+                recomputeDisplayedTracks()
+            }
+        }
+    }
+    @Published public var showInspector: Bool = false
+    @Published public var inspectorTab: InspectorTab = .tags
+    @Published public var workbenchTab: WorkbenchToolTab = .findReplace
+
+    // MARK: - Isolated High-Frequency & Bounded Cache Subsystems
+    public let playbackProgress: PlaybackProgressState
+    public let artworkCache: ArtworkImageCache
+    public let reviewPromptManager: ReviewPromptManager
+
+    public var shouldShowSilentReviewNudge: Bool {
+        !isSecondaryWindow
+            && reviewPromptManager.isNudgeEligible
+            && !isScanning
+            && activeSheet == nil
+            && !isCommandPalettePresented
+            && !allTracks.isEmpty
+    }
+
+    // MARK: - Playback Mirror & Media State
+    @Published public var currentTrack: Track?
+    @Published public var playbackStatus: PlaybackStatus = .stopped
+    /// Non-publishing accessors forwarded to `playbackProgress` so playback ticks never re-render the main library UI.
+    public var currentTimeSeconds: Double { playbackProgress.currentTimeSeconds }
+    public var durationSeconds: Double { playbackProgress.durationSeconds }
+    public var currentWaveform: [Float] { playbackProgress.currentWaveform }
+    @Published public var signalPath: SignalPathInfo = SignalPathInfo()
+    @Published public var outputDevices: [AudioDeviceInfo] = []
+    @Published public var networkRenderers: [NetworkAudioRenderer] = []
+    @Published public var activeOutputDevice: AudioDeviceInfo?
+    @Published public var volume: Float = 1.0 {
+        didSet {
+            guard !isSyncingFromPrimary else { return }
+            if let primary = primaryState {
+                if primary.volume != volume { primary.volume = volume }
+            } else {
+                playbackEngine.volume = volume
+            }
+        }
+    }
+    @Published public var isMuted: Bool = false {
+        didSet {
+            guard !isSyncingFromPrimary else { return }
+            if let primary = primaryState {
+                if primary.isMuted != isMuted { primary.isMuted = isMuted }
+            } else {
+                playbackEngine.isMuted = isMuted
+            }
+        }
+    }
+    @Published public var repeatMode: RepeatMode = .off {
+        didSet {
+            guard !isSyncingFromPrimary else { return }
+            if let primary = primaryState {
+                if primary.repeatMode != repeatMode { primary.repeatMode = repeatMode }
+            } else {
+                queueManager.repeatMode = repeatMode
+                preloadNextInEngine()
+            }
+        }
+    }
+    @Published public var shuffleMode: ShuffleMode = .off {
+        didSet {
+            guard !isSyncingFromPrimary else { return }
+            if let primary = primaryState {
+                if primary.shuffleMode != shuffleMode { primary.shuffleMode = shuffleMode }
+            } else {
+                queueManager.setShuffleMode(shuffleMode, tracksByID: tracksByID)
+                syncQueueSnapshot()
+                preloadNextInEngine()
+            }
+        }
+    }
+    @Published public var stopAfterCurrent: Bool = false {
+        didSet {
+            guard !isSyncingFromPrimary else { return }
+            if let primary = primaryState {
+                if primary.stopAfterCurrent != stopAfterCurrent { primary.stopAfterCurrent = stopAfterCurrent }
+            } else {
+                queueManager.stopAfterCurrent = stopAfterCurrent
+                playbackEngine.stopAfterCurrent = stopAfterCurrent
+                preloadNextInEngine()
+            }
+        }
+    }
+    @Published public var sleepTimer: SleepTimerState = SleepTimerState()
+    @Published public var abLoop: ABLoopState = ABLoopState()
+    @Published public var queueTrackIDs: [UUID] = []
+    @Published public var queueCurrentIndex: Int?
+    @Published public var eqPresets: [EQPreset] = EQPreset.builtIns
+    @Published public var activeEQPreset: EQPreset = EQPreset.builtIns[0]
+    @Published public var headphoneProfiles: [HeadphoneProfile] = HeadphoneProfile.builtIns
+
+    // MARK: - Workbench & Tool State
+    @Published public var latestHealthReport: LibraryHealthReport?
+    @Published public var latestDuplicateGroups: [DuplicateGroup] = []
+    @Published public var isScanning: Bool = false
+    @Published public var scanStatusText: String = ""
+    @Published public var isCommandPalettePresented: Bool = false
+    @Published public var activeSheet: ActiveSheet?
+    @Published public var toast: ToastNotification?
+
+    // MARK: - Memoized Library Projections & Lazy Discovery State
+    private var cachedAlbums: [AlbumSummary] = []
+    private var cachedAlbumsRevision: Int = -1
+    private var cachedClassicalWorks: [ClassicalWorkSummary] = []
+    private var cachedClassicalRevision: Int = -1
+    private var cachedFolderTree: [FolderTreeNode] = []
+    private var cachedFolderTreeRevision: Int = -1
+    public private(set) var displayedTracksRevision: Int = 0
+    @Published public private(set) var libraryDataRevision: Int = 0
+    @Published public var missingTracksCache: [Track] = []
+    @Published public var isHealthScanning: Bool = false
+    private var outputDiscoveryRefCount: Int = 0
+    private var filterTask: Task<Void, Never>?
+
+    // MARK: - Internal Tasks & Callbacks
+    public let launchOverrides: LaunchOverrides
+    public private(set) var suppressOnboarding: Bool = false
+    public let isSecondaryWindow: Bool
+    public let isUsingInMemoryDatabase: Bool
+    @Published public private(set) var databaseOpenError: String? = nil
+    private weak var primaryState: AppState?
+    private var isSyncingFromPrimary: Bool = false
+    private var bootstrapTask: Task<Void, Never>?
+    private var hasCompletedBootstrap: Bool = false
+    private var hasAppliedLaunchOverrides: Bool = false
+
+    private var searchDebounceTask: Task<Void, Never>?
+    private var watcherTask: Task<Void, Never>?
+    private var backupTask: Task<Void, Never>?
+    private var autoDJTopUpTask: Task<Void, Never>?
+    private var cancellables: Set<AnyCancellable> = []
+    private var activeSecurityScopedURLs: [UUID: URL] = [:]
+    private var lastSpotlightIndexingEnabled: Bool = true
+    private var scrobbleTrackedTrackID: UUID?
+    private var hasScrobbledCurrentPlay: Bool = false
+    private var lastObservedPlaybackTime: Double = 0
+    private var accumulatedListenSeconds: Double = 0
+    public var onToggleMiniPlayerRequested: (() -> Void)?
+    public var onOpenBrowserWindowRequested: (() -> Void)?
+    public weak var undoManager: UndoManager?
+
+    public func toggleMiniPlayer() {
+        if let primary = primaryState {
+            primary.toggleMiniPlayer()
+            return
+        }
+        onToggleMiniPlayerRequested?()
+    }
+
+    public func openOrFrontBrowserWindow() {
+        if let primary = primaryState {
+            primary.openOrFrontBrowserWindow()
+            return
+        }
+        onOpenBrowserWindowRequested?()
+    }
+
+    deinit {
+        bootstrapTask?.cancel()
+        filterTask?.cancel()
+        searchDebounceTask?.cancel()
+        watcherTask?.cancel()
+        backupTask?.cancel()
+        autoDJTopUpTask?.cancel()
+        cancellables.removeAll()
+        if Thread.isMainThread, let um = undoManager {
+            MainActor.assumeIsolated {
+                um.removeAllActions(withTarget: self)
+            }
+        }
+        if !isSecondaryWindow {
+            for url in activeSecurityScopedURLs.values {
+                url.stopAccessingSecurityScopedResource()
+            }
+            activeSecurityScopedURLs.removeAll()
+        }
+    }
+
+    // MARK: - Initialization
+    public init(
+        appDataDirectory: URL? = nil,
+        inMemory: Bool = false,
+        launchOverrides: LaunchOverrides? = nil
+    ) {
+        let resolvedOverrides: LaunchOverrides
+        if let launchOverrides {
+            resolvedOverrides = launchOverrides
+        } else if appDataDirectory == nil {
+            resolvedOverrides = LaunchOverrides.parse()
+        } else {
+            resolvedOverrides = LaunchOverrides()
+        }
+        self.launchOverrides = resolvedOverrides
+        self.suppressOnboarding = resolvedOverrides.suppressOnboarding
+        self.isSecondaryWindow = false
+
+        let initialTab = WorkspaceTab(title: "All Tracks", destination: .allTracks)
+        self._tabs = Published(initialValue: [initialTab])
+        self._activeTabID = Published(initialValue: initialTab.id)
+
+        let fm = FileManager.default
+        let resolvedDir: URL
+        if let appDataDirectory {
+            resolvedDir = appDataDirectory
+        } else if let overrideDir = resolvedOverrides.dataDirectory {
+            resolvedDir = overrideDir
+        } else {
+            let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? fm.temporaryDirectory
+            resolvedDir = appSupport.appendingPathComponent("SonoKeep", isDirectory: true)
+        }
+        self.appDataDirectory = resolvedDir
+        try? fm.createDirectory(at: resolvedDir, withIntermediateDirectories: true)
+
+        let dbURL = resolvedDir.appendingPathComponent("library.sqlite")
+        let snapshotsDir = resolvedDir.appendingPathComponent("TagSnapshots", isDirectory: true)
+        try? fm.createDirectory(at: snapshotsDir, withIntermediateDirectories: true)
+
+        if inMemory {
+            self.database = (try? LibraryDatabase(inMemory: true))!
+            self.isUsingInMemoryDatabase = true
+            self.databaseOpenError = nil
+        } else {
+            do {
+                self.database = try LibraryDatabase(url: dbURL)
+                self.isUsingInMemoryDatabase = false
+                self.databaseOpenError = nil
+            } catch {
+                self.database = try! LibraryDatabase(inMemory: true)
+                self.isUsingInMemoryDatabase = true
+                self.databaseOpenError = error.localizedDescription
+            }
+        }
+
+        self.playbackEngine = AudioPlaybackEngine()
+        self.nowPlayingController = NowPlayingController()
+        self.folderWatcher = FolderWatcher()
+        self.networkRendererDiscovery = NetworkRendererDiscovery()
+        self.queueManager = PlayQueueManager()
+        self.safeTagWriter = SafeTagWriter(snapshotDirectory: snapshotsDir, backupRawFiles: false)
+        self.autoDJEngine = AutoDJEngine()
+        self.smartPlaylistEvaluator = SmartPlaylistEvaluator()
+
+        let http = URLSessionHTTPClient()
+        self.musicBrainzClient = MusicBrainzClient(httpClient: http)
+        self.discogsClient = DiscogsClient(httpClient: http)
+        self.coverArtClient = CoverArtArchiveClient(httpClient: http)
+        self.lyricsLookupClient = LyricsLookupClient(httpClient: http)
+        self.autoTagMatcher = AutoTagMatcher(musicBrainzClient: musicBrainzClient, discogsClient: discogsClient)
+        self.lastFMClient = LastFMClient(httpClient: http)
+        self.listenBrainzClient = ListenBrainzClient(httpClient: http)
+
+        let dbRef = self.database
+        let persistence = ScrobbleQueuePersistence(
+            loadAll: { (try? await dbRef.fetchScrobbleQueue()) ?? [] },
+            save: { item in try? await dbRef.enqueueScrobble(item) },
+            delete: { ids in
+                for id in ids {
+                    try? await dbRef.deleteScrobbleItem(id: id)
+                }
+            }
+        )
+        self.scrobbleManager = ScrobbleManager(
+            lastFMClient: lastFMClient,
+            listenBrainzClient: listenBrainzClient,
+            persistence: persistence
+        )
+        self.discordPresence = DiscordPresenceClient()
+        self.spotlightIndexer = SpotlightIndexer()
+        self.cdRipperService = CDRipperService()
+        self.playbackProgress = PlaybackProgressState()
+        self.artworkCache = ArtworkImageCache()
+        self.reviewPromptManager = ReviewPromptManager(
+            suppressedByEnvironment: inMemory || resolvedOverrides.suppressOnboarding || ReviewPromptManager.isAutomatedSession()
+        )
+
+        self.playbackEngine.volume = self.volume
+        wireSubsystems()
+        self.bootstrapTask = Task { [weak self] in
+            guard let self else { return }
+            await self.performBootstrap()
+        }
+    }
+
+    private init(sharingPrimary primary: AppState) {
+        self.primaryState = primary
+        self.isSecondaryWindow = true
+        self.isUsingInMemoryDatabase = primary.isUsingInMemoryDatabase
+        self.databaseOpenError = primary.databaseOpenError
+        self.launchOverrides = primary.launchOverrides
+        self.suppressOnboarding = true
+
+        let initialTab = WorkspaceTab(title: "All Tracks", destination: .allTracks)
+        self._tabs = Published(initialValue: [initialTab])
+        self._activeTabID = Published(initialValue: initialTab.id)
+
+        self.appDataDirectory = primary.appDataDirectory
+        self.database = primary.database
+        self.playbackEngine = primary.playbackEngine
+        self.nowPlayingController = primary.nowPlayingController
+        self.folderWatcher = primary.folderWatcher
+        self.networkRendererDiscovery = primary.networkRendererDiscovery
+        self.queueManager = primary.queueManager
+        self.safeTagWriter = primary.safeTagWriter
+        self.autoDJEngine = primary.autoDJEngine
+        self.smartPlaylistEvaluator = primary.smartPlaylistEvaluator
+        self.musicBrainzClient = primary.musicBrainzClient
+        self.discogsClient = primary.discogsClient
+        self.coverArtClient = primary.coverArtClient
+        self.lyricsLookupClient = primary.lyricsLookupClient
+        self.autoTagMatcher = primary.autoTagMatcher
+        self.lastFMClient = primary.lastFMClient
+        self.listenBrainzClient = primary.listenBrainzClient
+        self.scrobbleManager = primary.scrobbleManager
+        self.discordPresence = primary.discordPresence
+        self.spotlightIndexer = primary.spotlightIndexer
+        self.cdRipperService = primary.cdRipperService
+        self.playbackProgress = primary.playbackProgress
+        self.artworkCache = primary.artworkCache
+        self.reviewPromptManager = primary.reviewPromptManager
+        self.onToggleMiniPlayerRequested = { [weak primary] in primary?.toggleMiniPlayer() }
+        self.onOpenBrowserWindowRequested = { [weak primary] in primary?.openOrFrontBrowserWindow() }
+
+        self.isSyncingFromPrimary = true
+        self.allTracks = primary.allTracks
+        self.tracksByID = primary.tracksByID
+        self.sources = primary.sources
+        self.manualPlaylists = primary.manualPlaylists
+        self.playlistFolders = primary.playlistFolders
+        self.smartPlaylists = primary.smartPlaylists
+        self.virtualTags = primary.virtualTags
+        self.tagActionGroups = primary.tagActionGroups
+        self.savedLayouts = primary.savedLayouts
+        self.activeLayout = primary.activeLayout
+        self.preferences = primary.preferences
+        self.libraryStats = primary.libraryStats
+        self.tagTransactions = primary.tagTransactions
+        self.playHistory = primary.playHistory
+        self.scrobbleQueue = primary.scrobbleQueue
+        self.currentTrack = primary.currentTrack
+        self.playbackStatus = primary.playbackStatus
+        self.signalPath = primary.signalPath
+        self.outputDevices = primary.outputDevices
+        self.networkRenderers = primary.networkRenderers
+        self.activeOutputDevice = primary.activeOutputDevice
+        self.volume = primary.volume
+        self.isMuted = primary.isMuted
+        self.repeatMode = primary.repeatMode
+        self.shuffleMode = primary.shuffleMode
+        self.stopAfterCurrent = primary.stopAfterCurrent
+        self.sleepTimer = primary.sleepTimer
+        self.abLoop = primary.abLoop
+        self.queueTrackIDs = primary.queueTrackIDs
+        self.queueCurrentIndex = primary.queueCurrentIndex
+        self.eqPresets = primary.eqPresets
+        self.activeEQPreset = primary.activeEQPreset
+        self.headphoneProfiles = primary.headphoneProfiles
+        self.isScanning = primary.isScanning
+        self.scanStatusText = primary.scanStatusText
+        self.showColumnBrowser = primary.activeLayout.showColumnBrowser
+        self.showInspector = primary.activeLayout.showInspector
+        self.sortSpec = TrackSortSpec(field: primary.activeLayout.sortColumnID, ascending: primary.activeLayout.sortAscending)
+        self.isSyncingFromPrimary = false
+
+        bindToPrimary(primary)
+        recomputeDisplayedTracks()
+    }
+
+    public func makeSecondaryBrowserState() -> AppState {
+        AppState(sharingPrimary: primaryState ?? self)
+    }
+
+    private func bindToPrimary(_ primary: AppState) {
+        primary.$allTracks
+            .dropFirst()
+            .sink { [weak self] tracks in
+                self?.allTracks = tracks
+            }
+            .store(in: &cancellables)
+
+        primary.$tracksByID
+            .dropFirst()
+            .sink { [weak self] map in
+                self?.tracksByID = map
+            }
+            .store(in: &cancellables)
+
+        primary.$libraryDataRevision
+            .dropFirst()
+            .sink { [weak self] rev in
+                guard let self else { return }
+                self.libraryDataRevision = rev
+                self.recomputeDisplayedTracks()
+            }
+            .store(in: &cancellables)
+
+        primary.$sources
+            .dropFirst()
+            .sink { [weak self] val in
+                self?.sources = val
+                self?.recomputeDisplayedTracks()
+            }
+            .store(in: &cancellables)
+
+        primary.$manualPlaylists
+            .dropFirst()
+            .sink { [weak self] val in
+                self?.manualPlaylists = val
+                self?.recomputeDisplayedTracks()
+            }
+            .store(in: &cancellables)
+
+        primary.$playlistFolders
+            .dropFirst()
+            .sink { [weak self] val in self?.playlistFolders = val }
+            .store(in: &cancellables)
+
+        primary.$smartPlaylists
+            .dropFirst()
+            .sink { [weak self] val in
+                self?.smartPlaylists = val
+                self?.recomputeDisplayedTracks()
+            }
+            .store(in: &cancellables)
+
+        primary.$virtualTags
+            .dropFirst()
+            .sink { [weak self] val in
+                self?.virtualTags = val
+                self?.recomputeDisplayedTracks()
+            }
+            .store(in: &cancellables)
+
+        primary.$tagActionGroups
+            .dropFirst()
+            .sink { [weak self] val in self?.tagActionGroups = val }
+            .store(in: &cancellables)
+
+        primary.$savedLayouts
+            .dropFirst()
+            .sink { [weak self] val in self?.savedLayouts = val }
+            .store(in: &cancellables)
+
+        primary.$preferences
+            .dropFirst()
+            .sink { [weak self] val in self?.preferences = val }
+            .store(in: &cancellables)
+
+        primary.$libraryStats
+            .dropFirst()
+            .sink { [weak self] val in self?.libraryStats = val }
+            .store(in: &cancellables)
+
+        primary.$tagTransactions
+            .dropFirst()
+            .sink { [weak self] val in self?.tagTransactions = val }
+            .store(in: &cancellables)
+
+        primary.$playHistory
+            .dropFirst()
+            .sink { [weak self] val in self?.playHistory = val }
+            .store(in: &cancellables)
+
+        primary.$scrobbleQueue
+            .dropFirst()
+            .sink { [weak self] val in self?.scrobbleQueue = val }
+            .store(in: &cancellables)
+
+        primary.$currentTrack
+            .dropFirst()
+            .sink { [weak self] val in self?.currentTrack = val }
+            .store(in: &cancellables)
+
+        primary.$playbackStatus
+            .dropFirst()
+            .sink { [weak self] val in self?.playbackStatus = val }
+            .store(in: &cancellables)
+
+        primary.$signalPath
+            .dropFirst()
+            .sink { [weak self] val in self?.signalPath = val }
+            .store(in: &cancellables)
+
+        primary.$outputDevices
+            .dropFirst()
+            .sink { [weak self] val in self?.outputDevices = val }
+            .store(in: &cancellables)
+
+        primary.$networkRenderers
+            .dropFirst()
+            .sink { [weak self] val in self?.networkRenderers = val }
+            .store(in: &cancellables)
+
+        primary.$activeOutputDevice
+            .dropFirst()
+            .sink { [weak self] val in self?.activeOutputDevice = val }
+            .store(in: &cancellables)
+
+        primary.$abLoop
+            .dropFirst()
+            .sink { [weak self] val in self?.abLoop = val }
+            .store(in: &cancellables)
+
+        primary.$sleepTimer
+            .dropFirst()
+            .sink { [weak self] val in self?.sleepTimer = val }
+            .store(in: &cancellables)
+
+        primary.$queueTrackIDs
+            .dropFirst()
+            .sink { [weak self] val in self?.queueTrackIDs = val }
+            .store(in: &cancellables)
+
+        primary.$queueCurrentIndex
+            .dropFirst()
+            .sink { [weak self] val in self?.queueCurrentIndex = val }
+            .store(in: &cancellables)
+
+        primary.$eqPresets
+            .dropFirst()
+            .sink { [weak self] val in self?.eqPresets = val }
+            .store(in: &cancellables)
+
+        primary.$activeEQPreset
+            .dropFirst()
+            .sink { [weak self] val in self?.activeEQPreset = val }
+            .store(in: &cancellables)
+
+        primary.$headphoneProfiles
+            .dropFirst()
+            .sink { [weak self] val in self?.headphoneProfiles = val }
+            .store(in: &cancellables)
+
+        primary.$isScanning
+            .dropFirst()
+            .sink { [weak self] val in self?.isScanning = val }
+            .store(in: &cancellables)
+
+        primary.$scanStatusText
+            .dropFirst()
+            .sink { [weak self] val in self?.scanStatusText = val }
+            .store(in: &cancellables)
+
+        primary.$volume
+            .dropFirst()
+            .sink { [weak self] val in
+                guard let self, self.volume != val else { return }
+                self.isSyncingFromPrimary = true
+                self.volume = val
+                self.isSyncingFromPrimary = false
+            }
+            .store(in: &cancellables)
+
+        primary.$isMuted
+            .dropFirst()
+            .sink { [weak self] val in
+                guard let self, self.isMuted != val else { return }
+                self.isSyncingFromPrimary = true
+                self.isMuted = val
+                self.isSyncingFromPrimary = false
+            }
+            .store(in: &cancellables)
+
+        primary.$repeatMode
+            .dropFirst()
+            .sink { [weak self] val in
+                guard let self, self.repeatMode != val else { return }
+                self.isSyncingFromPrimary = true
+                self.repeatMode = val
+                self.isSyncingFromPrimary = false
+            }
+            .store(in: &cancellables)
+
+        primary.$shuffleMode
+            .dropFirst()
+            .sink { [weak self] val in
+                guard let self, self.shuffleMode != val else { return }
+                self.isSyncingFromPrimary = true
+                self.shuffleMode = val
+                self.isSyncingFromPrimary = false
+            }
+            .store(in: &cancellables)
+
+        primary.$stopAfterCurrent
+            .dropFirst()
+            .sink { [weak self] val in
+                guard let self, self.stopAfterCurrent != val else { return }
+                self.isSyncingFromPrimary = true
+                self.stopAfterCurrent = val
+                self.isSyncingFromPrimary = false
+            }
+            .store(in: &cancellables)
+    }
+
+    // MARK: - Bootstrap
+    public func ensureBootstrapped() async {
+        guard !isSecondaryWindow else { return }
+        if hasCompletedBootstrap { return }
+        await bootstrap()
+    }
+
+    public func bootstrap() async {
+        guard !isSecondaryWindow else { return }
+        if let inFlight = bootstrapTask {
+            await inFlight.value
+            return
+        }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.performBootstrap()
+        }
+        self.bootstrapTask = task
+        await task.value
+    }
+
+    private func performBootstrap() async {
+        defer {
+            self.bootstrapTask = nil
+            self.hasCompletedBootstrap = true
+        }
+        do {
+            var loadedPrefs = try await database.fetchPreferences()
+
+            var loadedLayouts = try await database.fetchSavedLayouts()
+            if loadedLayouts.isEmpty {
+                loadedLayouts = SavedLayout.builtIns
+            }
+
+            // One-shot migration: hide inspector by default on unmodified built-in browser layouts
+            // without touching user-customized or custom layouts.
+            if !loadedPrefs.hasMigratedBuiltInInspectorDefaults {
+                let targetBuiltInIDs: Set<UUID> = [
+                    SavedLayout.builtIns[0].id, // Standard Browser
+                    SavedLayout.builtIns[1].id  // Classical Collector
+                ]
+                let builtInsByID = Dictionary(uniqueKeysWithValues: SavedLayout.builtIns.map { ($0.id, $0) })
+                for idx in loadedLayouts.indices {
+                    var layout = loadedLayouts[idx]
+                    guard layout.isBuiltIn,
+                          targetBuiltInIDs.contains(layout.id),
+                          layout.showInspector == true,
+                          let canonical = builtInsByID[layout.id] else {
+                        continue
+                    }
+                    // Only migrate if the user hasn't customized this built-in layout
+                    let isUnmodified = layout.name == canonical.name
+                        && layout.showColumnBrowser == canonical.showColumnBrowser
+                        && layout.columnBrowserPanes == canonical.columnBrowserPanes
+                        && layout.defaultViewMode == canonical.defaultViewMode
+                        && layout.groupByField == canonical.groupByField
+                        && layout.sortColumnID == canonical.sortColumnID
+                        && layout.sortAscending == canonical.sortAscending
+                        && layout.columns == canonical.columns
+                    if isUnmodified {
+                        layout.showInspector = false
+                        loadedLayouts[idx] = layout
+                        try? await database.upsertSavedLayout(layout)
+                    }
+                }
+                loadedPrefs.hasMigratedBuiltInInspectorDefaults = true
+                try? await database.savePreferences(loadedPrefs)
+            }
+
+            if !isUsingInMemoryDatabase {
+                var migratedLegacySecrets = false
+                if let kcSecret = KeychainCredentialStore.load(key: CredentialKey.lastFMAPISecret), !kcSecret.isEmpty {
+                    loadedPrefs.lastFMAPISecret = kcSecret
+                } else if !loadedPrefs.lastFMAPISecret.isEmpty {
+                    try? KeychainCredentialStore.save(key: CredentialKey.lastFMAPISecret, value: loadedPrefs.lastFMAPISecret)
+                    migratedLegacySecrets = true
+                }
+                if let kcSession = KeychainCredentialStore.load(key: CredentialKey.lastFMSessionKey), !kcSession.isEmpty {
+                    loadedPrefs.lastFMSessionKey = kcSession
+                } else if !loadedPrefs.lastFMSessionKey.isEmpty {
+                    try? KeychainCredentialStore.save(key: CredentialKey.lastFMSessionKey, value: loadedPrefs.lastFMSessionKey)
+                    migratedLegacySecrets = true
+                }
+                if let kcLB = KeychainCredentialStore.load(key: CredentialKey.listenBrainzToken), !kcLB.isEmpty {
+                    loadedPrefs.listenBrainzToken = kcLB
+                } else if !loadedPrefs.listenBrainzToken.isEmpty {
+                    try? KeychainCredentialStore.save(key: CredentialKey.listenBrainzToken, value: loadedPrefs.listenBrainzToken)
+                    migratedLegacySecrets = true
+                }
+                if migratedLegacySecrets {
+                    var scrubbed = loadedPrefs
+                    scrubbed.lastFMAPISecret = ""
+                    scrubbed.lastFMSessionKey = ""
+                    scrubbed.listenBrainzToken = ""
+                    try? await database.savePreferences(scrubbed)
+                }
+            }
+
+            self.preferences = loadedPrefs
+            self.savedLayouts = loadedLayouts
+            if let match = self.savedLayouts.first(where: { $0.id == loadedPrefs.activeLayoutID }) {
+                applyLayout(match, persist: false)
+            } else if let first = self.savedLayouts.first {
+                applyLayout(first, persist: false)
+            }
+
+            let loadedVTags = try await database.fetchVirtualTags()
+            self.virtualTags = loadedVTags.isEmpty ? VirtualTagDefinition.builtIns : loadedVTags
+
+            let loadedActionGroups = try await database.fetchTagActionGroups()
+            self.tagActionGroups = loadedActionGroups.isEmpty ? TagActionGroup.builtIns : loadedActionGroups
+
+            self.sources = try await database.fetchSources()
+            await resolveSecurityScopedBookmarksForSources()
+            self.playlistFolders = try await database.fetchPlaylistFolders()
+            self.manualPlaylists = try await database.fetchManualPlaylists()
+            self.smartPlaylists = try await database.fetchSmartPlaylists()
+            loadPersistedCustomAudioProfiles()
+            self.lastSpotlightIndexingEnabled = loadedPrefs.spotlightIndexingEnabled
+
+            await reloadTracksFromDatabase()
+            reviewPromptManager.updateLibraryTrackCount(allTracks.count)
+            reviewPromptManager.recordAppActiveDay()
+            AppCommandBridge.shared.delegate = self
+
+            // Yield to allow SwiftUI/AppKit to render the primary window before non-critical startup work
+            await Task.yield()
+
+            if !hasAppliedLaunchOverrides {
+                hasAppliedLaunchOverrides = true
+                if let scanPath = launchOverrides.scanFolderPath {
+                    if preferences.tagWritePolicy != .neverModifyFiles {
+                        preferences.tagWritePolicy = .neverModifyFiles
+                        try? await database.savePreferences(preferences)
+                    }
+                    let scanURL = URL(fileURLWithPath: scanPath, isDirectory: true).standardizedFileURL
+                    let alreadyAdded = sources.contains {
+                        URL(fileURLWithPath: $0.rootPath, isDirectory: true).standardizedFileURL.path == scanURL.path
+                    }
+                    if !alreadyAdded, FileManager.default.fileExists(atPath: scanURL.path) {
+                        await addSource(url: scanURL, mode: .nonDestructive)
+                    }
+                } else if launchOverrides.loadDemoLibrary && allTracks.isEmpty {
+                    await loadDemoLibrary()
+                }
+            }
+
+            if !suppressOnboarding && !preferences.hasCompletedOnboarding && allTracks.isEmpty {
+                activeSheet = .onboarding
+            }
+
+            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            self.playHistory = try await database.fetchPlayHistory(limit: 200)
+            self.scrobbleQueue = try await database.fetchScrobbleQueue()
+
+            await applyPreferencesToEngines()
+            try? await scrobbleManager.loadPersistedQueue()
+            if preferences.lastFMEnabled || preferences.listenBrainzEnabled {
+                await scrobbleManager.startAutoRetryLoop()
+            }
+
+            playbackEngine.deviceManager.startMonitoring()
+            refreshAudioDevices()
+            startFolderWatchers()
+            if !isUsingInMemoryDatabase {
+                startAutoBackupLoop()
+            }
+            nowPlayingController.activate()
+            if let dbErr = databaseOpenError {
+                showToast(
+                    "Database Open Failed",
+                    detail: "Temporary in-memory mode active: \(dbErr)",
+                    isError: true
+                )
+            }
+        } catch {
+            showToast("Library Load Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func wireSubsystems() {
+        // Mirror AudioPlaybackEngine published properties cleanly
+        playbackEngine.$status
+            .receive(on: RunLoop.main)
+            .sink { [weak self] status in
+                guard let self else { return }
+                self.playbackStatus = status
+                self.updateExternalNowPlaying()
+                if status == .stopped && self.preferences.discordPresenceEnabled {
+                    Task { await self.discordPresence.clearPresence() }
+                }
+            }
+            .store(in: &cancellables)
+
+        playbackEngine.$currentTimeSeconds
+            .receive(on: RunLoop.main)
+            .sink { [weak self] t in
+                guard let self else { return }
+                self.playbackProgress.currentTimeSeconds = t
+                self.checkScrobbleThresholdIfNeeded(elapsed: t)
+            }
+            .store(in: &cancellables)
+
+        playbackEngine.$durationSeconds
+            .receive(on: RunLoop.main)
+            .sink { [weak self] d in self?.playbackProgress.durationSeconds = d }
+            .store(in: &cancellables)
+
+        playbackEngine.$signalPath
+            .receive(on: RunLoop.main)
+            .sink { [weak self] sp in self?.signalPath = sp }
+            .store(in: &cancellables)
+
+        playbackEngine.$sleepTimer
+            .receive(on: RunLoop.main)
+            .sink { [weak self] st in self?.sleepTimer = st }
+            .store(in: &cancellables)
+
+        playbackEngine.$abLoop
+            .receive(on: RunLoop.main)
+            .sink { [weak self] loop in self?.abLoop = loop }
+            .store(in: &cancellables)
+
+        playbackEngine.onTrackFinished = { [weak self] finishedTrack in
+            Task { @MainActor [weak self] in
+                await self?.handleTrackDidFinish(finishedTrack)
+            }
+        }
+
+        playbackEngine.onPlaybackError = { [weak self] failedTrack, error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let detail = failedTrack.map { "\($0.displayTitle): \(error.localizedDescription)" }
+                    ?? error.localizedDescription
+                self.showToast("Playback Error", detail: detail, isError: true)
+            }
+        }
+
+        AppleScriptBridge.liveSnapshotProvider = { [weak self] in
+            self?.makeCurrentNowPlayingSnapshot() ?? NowPlayingSnapshot()
+        }
+
+        playbackEngine.deviceManager.onDevicesChanged = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshAudioDevices()
+            }
+        }
+
+        networkRendererDiscovery.onRenderersChanged = { [weak self] renderers in
+            Task { @MainActor [weak self] in
+                self?.networkRenderers = renderers
+            }
+        }
+        // NOTE: Network renderer discovery starts lazily via beginOutputDiscovery() only while
+        // the output picker or audio settings are open, with zero idle Bonjour/SSDP sockets at rest.
+
+        nowPlayingController.bind(
+            to: playbackEngine,
+            onPlay: { [weak self] in
+                Task { @MainActor in await self?.handlePlay() }
+            },
+            onTogglePlayPause: { [weak self] in
+                self?.togglePlayPause()
+            },
+            onNextTrack: { [weak self] in Task { @MainActor in await self?.nextTrack() } },
+            onPreviousTrack: { [weak self] in Task { @MainActor in await self?.previousTrack() } },
+            onLikeChanged: { [weak self] loved in
+                Task { @MainActor in
+                    guard let track = self?.currentTrack else { return }
+                    await self?.setTrackLoved(trackID: track.id, isLoved: loved)
+                }
+            },
+            onRatingChanged: { [weak self] rating in
+                Task { @MainActor in
+                    guard let track = self?.currentTrack else { return }
+                    await self?.setTrackRating(trackID: track.id, rating: rating)
+                }
+            }
+        )
+    }
+
+    // MARK: - Reload & Filtering
+    public func reloadTracksFromDatabase() async {
+        if let primary = primaryState {
+            await primary.reloadTracksFromDatabase()
+            return
+        }
+        do {
+            let tracks = try await database.fetchAllTracks(sort: sortSpec, limit: nil, offset: 0)
+            self.allTracks = tracks
+            var dict: [UUID: Track] = [:]
+            dict.reserveCapacity(tracks.count)
+            for t in tracks { dict[t.id] = t }
+            self.tracksByID = dict
+            self.libraryStats = try await database.fetchLibraryStats()
+            queueManager.updateTrackMetadata(tracks)
+            self.libraryDataRevision &+= 1
+            recomputeDisplayedTracks()
+        } catch {
+            showToast("Database Read Error", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    /// Incrementally patches `allTracks` and `tracksByID` without reloading the entire SQLite library.
+    public func applyUpsertedTracks(_ upserted: [Track], refreshedStats: LibraryStats? = nil) {
+        if let primary = primaryState {
+            primary.applyUpsertedTracks(upserted, refreshedStats: refreshedStats)
+            return
+        }
+        guard !upserted.isEmpty else { return }
+        if upserted.count <= 4 {
+            for track in upserted {
+                tracksByID[track.id] = track
+                if let idx = allTracks.firstIndex(where: { $0.id == track.id }) {
+                    allTracks[idx] = track
+                } else {
+                    allTracks.append(track)
+                }
+                if currentTrack?.id == track.id {
+                    currentTrack = track
+                }
+            }
+        } else {
+            var indexByID: [UUID: Int] = [:]
+            indexByID.reserveCapacity(allTracks.count)
+            for (idx, t) in allTracks.enumerated() {
+                indexByID[t.id] = idx
+            }
+            for track in upserted {
+                tracksByID[track.id] = track
+                if let idx = indexByID[track.id] {
+                    allTracks[idx] = track
+                } else {
+                    indexByID[track.id] = allTracks.count
+                    allTracks.append(track)
+                }
+                if currentTrack?.id == track.id {
+                    currentTrack = track
+                }
+            }
+        }
+        if let refreshedStats {
+            self.libraryStats = refreshedStats
+        }
+        queueManager.updateTrackMetadata(upserted)
+        self.libraryDataRevision &+= 1
+        recomputeDisplayedTracks()
+    }
+
+    /// Incrementally removes deleted track IDs from `allTracks` and `tracksByID` without a full database reload.
+    public func applyDeletedTrackIDs(_ deletedIDs: Set<UUID>, refreshedStats: LibraryStats? = nil) {
+        if let primary = primaryState {
+            primary.applyDeletedTrackIDs(deletedIDs, refreshedStats: refreshedStats)
+            return
+        }
+        guard !deletedIDs.isEmpty else { return }
+        for id in deletedIDs {
+            tracksByID.removeValue(forKey: id)
+        }
+        allTracks.removeAll { deletedIDs.contains($0.id) }
+        selectedTrackIDs.subtract(deletedIDs)
+        if let currentID = currentTrack?.id, deletedIDs.contains(currentID) {
+            currentTrack = nil
+        }
+        if let refreshedStats {
+            self.libraryStats = refreshedStats
+        }
+        self.libraryDataRevision &+= 1
+        recomputeDisplayedTracks()
+    }
+
+    public var hasActiveTrackFilters: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || focusFilter.isActive
+            || (showColumnBrowser && columnBrowserSelections.values.contains { !$0.isEmpty })
+    }
+
+    public var currentDestinationUnfilteredCount: Int {
+        switch destination {
+        case .inbox:
+            return inboxTracksCount
+        case .source(let sid):
+            return allTracks.reduce(0) { $0 + ($1.sourceID == sid ? 1 : 0) }
+        case .manualPlaylist(let pid):
+            guard let pl = manualPlaylists.first(where: { $0.id == pid }) else { return 0 }
+            return pl.trackIDs.reduce(0) { $0 + (tracksByID[$1] != nil ? 1 : 0) }
+        case .smartPlaylist(let spid):
+            guard let sp = smartPlaylists.first(where: { $0.id == spid }) else { return 0 }
+            let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+            return smartPlaylistEvaluator.evaluate(
+                sp,
+                tracks: allTracks,
+                virtualTagDefinitions: virtualTags,
+                sourceNames: sourceNames
+            ).count
+        default:
+            return allTracks.count
+        }
+    }
+
+    public func goToAlbum(for track: Track) {
+        guard !track.album.isEmpty else { return }
+        if hasActiveTrackFilters {
+            searchQuery = ""
+            focusFilter.clear()
+            columnBrowserSelections.removeAll()
+        }
+        pendingAlbumSelection = PendingAlbumSelection(
+            album: track.album,
+            albumArtist: track.albumArtistDisplay
+        )
+        destination = .albums
+    }
+
+    public func goToArtist(named artistName: String) {
+        let trimmed = artistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if hasActiveTrackFilters {
+            searchQuery = ""
+            focusFilter.clear()
+            columnBrowserSelections.removeAll()
+        }
+        pendingArtistName = trimmed
+        destination = .artists
+    }
+
+    public func showInFolderView(directoryPath: String) {
+        let trimmed = directoryPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if hasActiveTrackFilters {
+            searchQuery = ""
+            focusFilter.clear()
+            columnBrowserSelections.removeAll()
+        }
+        pendingFolderPath = trimmed
+        destination = .folders
+    }
+
+    private func scheduleSearchRefresh() {
+        searchDebounceTask?.cancel()
+        searchDebounceTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 65_000_000)
+            guard !Task.isCancelled else { return }
+            self?.recomputeDisplayedTracks()
+        }
+    }
+
+    public func recomputeDisplayedTracks() {
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+        let inboxSourceIDs = Set(sources.filter(\.isInbox).map(\.id))
+        let capturedFocus = focusFilter
+
+        // Fast synchronous path for small libraries (<= 2,500 tracks)
+        if allTracks.count <= 2_500 {
+            filterTask?.cancel()
+            let result = Self.computeFilteredTracks(
+                allTracks: allTracks,
+                tracksByID: tracksByID,
+                destination: destination,
+                manualPlaylists: manualPlaylists,
+                smartPlaylists: smartPlaylists,
+                smartEvaluator: smartPlaylistEvaluator,
+                virtualTags: virtualTags,
+                sourceNames: sourceNames,
+                inboxSourceIDs: inboxSourceIDs,
+                showColumnBrowser: showColumnBrowser,
+                columnSelections: columnBrowserSelections,
+                focusFilter: capturedFocus,
+                searchQuery: trimmed,
+                sortSpec: sortSpec
+            )
+            self.displayedTracksRevision &+= 1
+            self.displayedTracks = result
+            pruneHiddenSelectionIfTableDestination(visibleTracks: result)
+            return
+        }
+
+        // Large-library asynchronous path (scales cleanly to 200k+ tracks using SQLite FTS5 + background sort)
+        filterTask?.cancel()
+        let capturedAll = allTracks
+        let capturedByID = tracksByID
+        let capturedDest = destination
+        let capturedManual = manualPlaylists
+        let capturedSmart = smartPlaylists
+        let capturedEval = smartPlaylistEvaluator
+        let capturedVTags = virtualTags
+        let capturedShowCol = showColumnBrowser
+        let capturedColSel = columnBrowserSelections
+        let capturedSort = sortSpec
+        let db = database
+
+        filterTask = Task.detached(priority: .userInitiated) { [weak self] in
+            // Use SQLite FTS5 + full query parity via searchTrackIDs across destinations at scale
+            let candidateTracks: [Track]
+            let queryAlreadyApplied: Bool
+            if !trimmed.isEmpty {
+                let parsedQuery = SearchQueryParser.parse(trimmed)
+                let scopedSourceID: UUID?
+                if case .source(let sid) = capturedDest {
+                    scopedSourceID = sid
+                } else {
+                    scopedSourceID = nil
+                }
+                if let matchedIDs = try? await db.searchTrackIDs(
+                    query: parsedQuery,
+                    sourceID: scopedSourceID,
+                    virtualTags: capturedVTags
+                ) {
+                    candidateTracks = capturedAll.filter { matchedIDs.contains($0.id) }
+                    queryAlreadyApplied = true
+                } else {
+                    candidateTracks = capturedAll
+                    queryAlreadyApplied = false
+                }
+            } else {
+                candidateTracks = capturedAll
+                queryAlreadyApplied = false
+            }
+            guard !Task.isCancelled else { return }
+
+            let effectiveTracksByID: [UUID: Track]
+            if queryAlreadyApplied, case .manualPlaylist = capturedDest {
+                var filteredMap: [UUID: Track] = [:]
+                filteredMap.reserveCapacity(candidateTracks.count)
+                for t in candidateTracks { filteredMap[t.id] = t }
+                effectiveTracksByID = filteredMap
+            } else {
+                effectiveTracksByID = capturedByID
+            }
+
+            let result = Self.computeFilteredTracks(
+                allTracks: candidateTracks,
+                tracksByID: effectiveTracksByID,
+                destination: capturedDest,
+                manualPlaylists: capturedManual,
+                smartPlaylists: capturedSmart,
+                smartEvaluator: capturedEval,
+                virtualTags: capturedVTags,
+                sourceNames: sourceNames,
+                inboxSourceIDs: inboxSourceIDs,
+                showColumnBrowser: capturedShowCol,
+                columnSelections: capturedColSel,
+                focusFilter: capturedFocus,
+                searchQuery: queryAlreadyApplied ? "" : trimmed,
+                sortSpec: capturedSort
+            )
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.displayedTracksRevision &+= 1
+                self.displayedTracks = result
+                self.pruneHiddenSelectionIfTableDestination(visibleTracks: result)
+            }
+        }
+    }
+
+    private func pruneHiddenSelectionIfTableDestination(visibleTracks: [Track]) {
+        guard !selectedTrackIDs.isEmpty else { return }
+        switch destination {
+        case .allTracks, .inbox, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
+            let visibleIDs = Set(visibleTracks.map(\.id))
+            let pruned = selectedTrackIDs.intersection(visibleIDs)
+            if pruned != selectedTrackIDs {
+                selectedTrackIDs = pruned
+            }
+        default:
+            break
+        }
+    }
+
+    private nonisolated static func computeFilteredTracks(
+        allTracks: [Track],
+        tracksByID: [UUID: Track],
+        destination: SidebarDestination,
+        manualPlaylists: [ManualPlaylist],
+        smartPlaylists: [SmartPlaylist],
+        smartEvaluator: SmartPlaylistEvaluator,
+        virtualTags: [VirtualTagDefinition],
+        sourceNames: [UUID: String],
+        inboxSourceIDs: Set<UUID>,
+        showColumnBrowser: Bool,
+        columnSelections: [BrowserPaneField: Set<String>],
+        focusFilter: FocusFilterState,
+        searchQuery: String,
+        sortSpec: TrackSortSpec
+    ) -> [Track] {
+        var base: [Track]
+        switch destination {
+        case .allTracks, .albums, .artists, .genres, .classical, .folders,
+             .yearsAndDecades, .hiResAndFormats, .tagWorkbench, .libraryHealth,
+             .duplicateFinder, .genreCleanup, .virtualTags, .cueAndConverter,
+             .importExport, .eqAndDSP, .playQueue, .autoDJ:
+            base = allTracks
+        case .inbox:
+            base = allTracks.filter { track in
+                guard let sid = track.sourceID else { return false }
+                return inboxSourceIDs.contains(sid)
+            }
+        case .recentlyAdded:
+            base = allTracks.sorted { $0.dateAdded > $1.dateAdded }
+        case .source(let sid):
+            base = allTracks.filter { $0.sourceID == sid }
+        case .manualPlaylist(let pid):
+            if let playlist = manualPlaylists.first(where: { $0.id == pid }) {
+                base = playlist.trackIDs.compactMap { tracksByID[$0] }
+            } else {
+                base = []
+            }
+        case .smartPlaylist(let spid):
+            if let sp = smartPlaylists.first(where: { $0.id == spid }) {
+                base = smartEvaluator.evaluate(
+                    sp,
+                    tracks: allTracks,
+                    virtualTagDefinitions: virtualTags,
+                    sourceNames: sourceNames
+                )
+            } else {
+                base = []
+            }
+        }
+
+        if showColumnBrowser && !columnSelections.isEmpty {
+            let vEngine = VirtualTagEngine.shared
+            for (field, selected) in columnSelections where !selected.isEmpty {
+                base = base.filter { track in
+                    let values = Self.staticColumnValues(for: field, track: track, vEngine: vEngine, virtualTags: virtualTags, sourceNames: sourceNames)
+                    return values.contains { selected.contains($0) }
+                }
+            }
+        }
+
+        if focusFilter.isActive {
+            base = base.filter { focusFilter.matches($0) }
+        }
+
+        if !searchQuery.isEmpty {
+            let parsed = SearchQueryParser.parse(searchQuery)
+            let needsVTags = parsed.referencesVirtualTags
+            let vEngine = VirtualTagEngine.shared
+            base = base.filter { track in
+                let vMap = needsVTags ? vEngine.evaluateAll(definitions: virtualTags, for: track) : [:]
+                let sName = track.sourceID.flatMap { sourceNames[$0] }
+                return parsed.matches(track: track, virtualTags: vMap, sourceName: sName)
+            }
+        }
+
+        switch destination {
+        case .manualPlaylist:
+            if sortSpec.field != "trackNumber" {
+                base = Self.staticSortTracks(base, by: sortSpec, virtualTags: virtualTags)
+            }
+        case .smartPlaylist, .recentlyAdded:
+            break
+        default:
+            base = Self.staticSortTracks(base, by: sortSpec, virtualTags: virtualTags)
+        }
+        return base
+    }
+
+    private nonisolated static func staticColumnValues(
+        for field: BrowserPaneField,
+        track: Track,
+        vEngine: VirtualTagEngine,
+        virtualTags: [VirtualTagDefinition],
+        sourceNames: [UUID: String]
+    ) -> [String] {
+        switch field {
+        case .genre: return track.genres.isEmpty ? ["(No Genre)"] : track.genres
+        case .albumArtist: return [track.albumArtistDisplay.isEmpty ? "(Unknown Artist)" : track.albumArtistDisplay]
+        case .artist: return track.artists.isEmpty ? ["(Unknown Artist)"] : track.artists
+        case .album: return [track.album.isEmpty ? "(No Album)" : track.album]
+        case .composer: return track.composers.isEmpty ? ["(No Composer)"] : track.composers
+        case .work: return [track.work?.isEmpty == false ? track.work! : "(No Work)"]
+        case .conductor: return track.conductors.isEmpty ? ["(No Conductor)"] : track.conductors
+        case .year: return [track.year.map(String.init) ?? "(Unknown Year)"]
+        case .decade:
+            if let def = virtualTags.first(where: { $0.key == "decade" }) {
+                return [vEngine.evaluate(definition: def, for: track)]
+            }
+            return [track.year.map { "\(($0 / 10) * 10)s" } ?? "Unknown"]
+        case .format: return [track.format.displayName]
+        case .hiRes: return [track.computedIsHiRes ? "Hi-Res" : (track.isLossless ? "CD Lossless" : "Lossy")]
+        case .recordLabel: return [track.recordLabel?.isEmpty == false ? track.recordLabel! : "(No Label)"]
+        case .source: return [track.sourceID.flatMap { sourceNames[$0] } ?? "(Unassigned)"]
+        }
+    }
+
+    private func columnValues(
+        for field: BrowserPaneField,
+        track: Track,
+        vEngine: VirtualTagEngine,
+        sourceNames: [UUID: String]
+    ) -> [String] {
+        Self.staticColumnValues(for: field, track: track, vEngine: vEngine, virtualTags: virtualTags, sourceNames: sourceNames)
+    }
+
+    public func columnBrowserItems(for paneIndex: Int) -> [String] {
+        let panes = activeLayout.columnBrowserPanes
+        guard paneIndex >= 0 && paneIndex < panes.count else { return [] }
+        let targetField = panes[paneIndex]
+        let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+        let vEngine = VirtualTagEngine.shared
+
+        // Cascading filter: apply selections from earlier panes only
+        var subset = allTracks
+        if case .source(let sid) = destination {
+            subset = subset.filter { $0.sourceID == sid }
+        }
+        for priorIdx in 0..<paneIndex {
+            let priorField = panes[priorIdx]
+            if let sel = columnBrowserSelections[priorField], !sel.isEmpty {
+                subset = subset.filter { track in
+                    columnValues(for: priorField, track: track, vEngine: vEngine, sourceNames: sourceNames)
+                        .contains { sel.contains($0) }
+                }
+            }
+        }
+
+        var unique = Set<String>()
+        for t in subset {
+            for val in columnValues(for: targetField, track: t, vEngine: vEngine, sourceNames: sourceNames) {
+                unique.insert(val)
+            }
+        }
+        return unique.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    public func toggleColumnBrowserSelection(field: BrowserPaneField, value: String) {
+        var set = columnBrowserSelections[field] ?? []
+        if set.contains(value) {
+            set.remove(value)
+        } else {
+            set = [value]
+        }
+        columnBrowserSelections[field] = set
+        recomputeDisplayedTracks()
+    }
+
+    public func clearColumnBrowserSelections() {
+        columnBrowserSelections.removeAll()
+        recomputeDisplayedTracks()
+    }
+
+    public func sortTracks(_ tracks: [Track], by spec: TrackSortSpec) -> [Track] {
+        Self.staticSortTracks(tracks, by: spec, virtualTags: virtualTags)
+    }
+
+    private nonisolated static func staticSortTracks(_ tracks: [Track], by spec: TrackSortSpec, virtualTags: [VirtualTagDefinition]) -> [Track] {
+        let asc = spec.ascending
+        let vEngine = VirtualTagEngine.shared
+        return tracks.sorted { a, b in
+            let cmp: ComparisonResult
+            if spec.field.hasPrefix("virtual:") {
+                let key = String(spec.field.dropFirst("virtual:".count))
+                let def = virtualTags.first(where: { $0.key == key })
+                let va = def.map { vEngine.evaluate(definition: $0, for: a) } ?? ""
+                let vb = def.map { vEngine.evaluate(definition: $0, for: b) } ?? ""
+                cmp = va.localizedStandardCompare(vb)
+            } else {
+                switch spec.field {
+                case "trackNumber":
+                    let da = a.discNumber ?? 1, db = b.discNumber ?? 1
+                    if da != db { cmp = da < db ? .orderedAscending : .orderedDescending }
+                    else { cmp = (a.trackNumber ?? 0) < (b.trackNumber ?? 0) ? .orderedAscending : ((a.trackNumber ?? 0) > (b.trackNumber ?? 0) ? .orderedDescending : .orderedSame) }
+                case "title": cmp = (a.sortTitle ?? a.displayTitle).localizedStandardCompare(b.sortTitle ?? b.displayTitle)
+                case "artist": cmp = (a.sortArtist ?? a.artistDisplay).localizedStandardCompare(b.sortArtist ?? b.artistDisplay)
+                case "albumArtist": cmp = (a.sortAlbumArtist ?? a.albumArtistDisplay).localizedStandardCompare(b.sortAlbumArtist ?? b.albumArtistDisplay)
+                case "genre": cmp = a.genreDisplay.localizedStandardCompare(b.genreDisplay)
+                case "composer": cmp = (a.sortComposer ?? a.composerDisplay).localizedStandardCompare(b.sortComposer ?? b.composerDisplay)
+                case "work": cmp = (a.work ?? "").localizedStandardCompare(b.work ?? "")
+                case "movement": cmp = (a.movement ?? "").localizedStandardCompare(b.movement ?? "")
+                case "conductor": cmp = a.conductorDisplay.localizedStandardCompare(b.conductorDisplay)
+                case "year": cmp = compareOptional(a.year, b.year)
+                case "duration": cmp = a.effectiveDurationSeconds < b.effectiveDurationSeconds ? .orderedAscending : (a.effectiveDurationSeconds > b.effectiveDurationSeconds ? .orderedDescending : .orderedSame)
+                case "rating": cmp = a.rating < b.rating ? .orderedAscending : (a.rating > b.rating ? .orderedDescending : .orderedSame)
+                case "playCount": cmp = a.playCount < b.playCount ? .orderedAscending : (a.playCount > b.playCount ? .orderedDescending : .orderedSame)
+                case "bitrate": cmp = a.bitrateKbps < b.bitrateKbps ? .orderedAscending : (a.bitrateKbps > b.bitrateKbps ? .orderedDescending : .orderedSame)
+                case "sampleRate": cmp = a.sampleRate < b.sampleRate ? .orderedAscending : (a.sampleRate > b.sampleRate ? .orderedDescending : .orderedSame)
+                case "dynamicRange": cmp = compareOptional(a.dynamicRangeDR, b.dynamicRangeDR)
+                case "format": cmp = a.format.displayName.localizedStandardCompare(b.format.displayName)
+                case "dateAdded": cmp = a.dateAdded < b.dateAdded ? .orderedAscending : (a.dateAdded > b.dateAdded ? .orderedDescending : .orderedSame)
+                default: // album
+                    let albCmp = (a.sortAlbum ?? a.album).localizedStandardCompare(b.sortAlbum ?? b.album)
+                    if albCmp != .orderedSame {
+                        cmp = albCmp
+                    } else if (a.discNumber ?? 1) != (b.discNumber ?? 1) {
+                        cmp = (a.discNumber ?? 1) < (b.discNumber ?? 1) ? .orderedAscending : .orderedDescending
+                    } else {
+                        cmp = (a.trackNumber ?? 0) < (b.trackNumber ?? 0) ? .orderedAscending : ((a.trackNumber ?? 0) > (b.trackNumber ?? 0) ? .orderedDescending : .orderedSame)
+                    }
+                }
+            }
+            if cmp == .orderedSame {
+                return a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
+            }
+            return asc ? (cmp == .orderedAscending) : (cmp == .orderedDescending)
+        }
+    }
+
+    private nonisolated static func compareOptional<T: Comparable>(_ a: T?, _ b: T?) -> ComparisonResult {
+        switch (a, b) {
+        case (nil, nil): return .orderedSame
+        case (nil, _): return .orderedDescending
+        case (_, nil): return .orderedAscending
+        case (let x?, let y?):
+            if x < y { return .orderedAscending }
+            if x > y { return .orderedDescending }
+            return .orderedSame
+        }
+    }
+
+    // MARK: - Selection & Memoized Projections
+    public var selectedTracks: [Track] {
+        guard !selectedTrackIDs.isEmpty else { return [] }
+        return displayedTracks.filter { selectedTrackIDs.contains($0.id) }
+    }
+
+    public var albums: [AlbumSummary] {
+        if cachedAlbumsRevision != displayedTracksRevision {
+            cachedAlbums = LibraryDatabase.buildAlbums(from: displayedTracks)
+            cachedAlbumsRevision = displayedTracksRevision
+        }
+        return cachedAlbums
+    }
+
+    public var classicalWorks: [ClassicalWorkSummary] {
+        if cachedClassicalRevision != displayedTracksRevision {
+            cachedClassicalWorks = LibraryDatabase.buildClassicalWorks(from: displayedTracks)
+            cachedClassicalRevision = displayedTracksRevision
+        }
+        return cachedClassicalWorks
+    }
+
+    public var folderTree: [FolderTreeNode] {
+        if cachedFolderTreeRevision != displayedTracksRevision {
+            cachedFolderTree = LibraryDatabase.buildFolderTree(from: displayedTracks, sources: sources)
+            cachedFolderTreeRevision = displayedTracksRevision
+        }
+        return cachedFolderTree
+    }
+
+    // MARK: - Lazy Network Audio Discovery (Zero Idle Sockets)
+    public func beginOutputDiscovery() {
+        if let primary = primaryState {
+            primary.beginOutputDiscovery()
+            return
+        }
+        outputDiscoveryRefCount += 1
+        if outputDiscoveryRefCount == 1 {
+            networkRendererDiscovery.startDiscovery(includeSSDP: true)
+        }
+    }
+
+    public func endOutputDiscovery() {
+        if let primary = primaryState {
+            primary.endOutputDiscovery()
+            return
+        }
+        outputDiscoveryRefCount = max(0, outputDiscoveryRefCount - 1)
+        if outputDiscoveryRefCount == 0 {
+            networkRendererDiscovery.stopDiscovery()
+        }
+    }
+
+    // MARK: - Bounded Artwork Cache Helpers
+    public func artworkImage(for track: Track, maxPixelSize: Int = 192) -> NSImage? {
+        guard let hash = track.artworkHash, !hash.isEmpty else { return nil }
+        return artworkCache.cachedThumbnail(hash: hash, maxPixelSize: maxPixelSize)
+    }
+
+    public func artworkImage(forHash hash: String?, maxPixelSize: Int = 384) -> NSImage? {
+        guard let hash, !hash.isEmpty else { return nil }
+        return artworkCache.cachedThumbnail(hash: hash, maxPixelSize: maxPixelSize)
+    }
+
+    // MARK: - Playback & Queue Control
+    public func playTrack(_ track: Track, inContext contextTracks: [Track]? = nil) async {
+        if let primary = primaryState {
+            await primary.playTrack(track, inContext: contextTracks ?? displayedTracks)
+            return
+        }
+        guard !track.isOffline else {
+            showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+            return
+        }
+        activeAutoDJSeed = nil
+        autoDJTopUpTask?.cancel()
+        let context = contextTracks ?? displayedTracks
+        let ids = context.filter { !$0.isOffline }.map(\.id)
+        if let idx = ids.firstIndex(of: track.id) {
+            queueManager.replaceQueue(ids, startAt: idx, tracksByID: tracksByID)
+        } else {
+            queueManager.replaceQueue([track.id], startAt: 0, tracksByID: tracksByID)
+        }
+        syncQueueSnapshot()
+        await startPlaybackOfCurrentQueueTrack()
+    }
+
+    public func playTracks(_ tracks: [Track], startAt index: Int = 0) async {
+        await playTracksInternal(tracks, startAt: index, preserveAutoDJSeed: false)
+    }
+
+    private func playTracksInternal(_ tracks: [Track], startAt index: Int = 0, preserveAutoDJSeed: Bool) async {
+        if let primary = primaryState {
+            await primary.playTracksInternal(tracks, startAt: index, preserveAutoDJSeed: preserveAutoDJSeed)
+            return
+        }
+        let online = tracks.filter { !$0.isOffline }
+        guard !online.isEmpty else { return }
+        if !preserveAutoDJSeed {
+            activeAutoDJSeed = nil
+            autoDJTopUpTask?.cancel()
+        }
+        let clamped = max(0, min(index, online.count - 1))
+        queueManager.replaceQueue(online.map(\.id), startAt: clamped, tracksByID: tracksByID)
+        syncQueueSnapshot()
+        await startPlaybackOfCurrentQueueTrack()
+    }
+
+    public func playNext(_ tracks: [Track]) {
+        if let primary = primaryState {
+            primary.playNext(tracks)
+            return
+        }
+        queueManager.playNext(tracks.filter { !$0.isOffline }.map(\.id))
+        syncQueueSnapshot()
+        preloadNextInEngine()
+        showToast("Queued Play Next", detail: "\(tracks.count) track(s)")
+    }
+
+    public func appendToQueue(_ tracks: [Track]) {
+        if let primary = primaryState {
+            primary.appendToQueue(tracks)
+            return
+        }
+        queueManager.append(tracks.filter { !$0.isOffline }.map(\.id))
+        syncQueueSnapshot()
+        preloadNextInEngine()
+        showToast("Added to Queue", detail: "\(tracks.count) track(s)")
+    }
+
+    public func moveQueueItems(from source: IndexSet, to destination: Int) {
+        if let primary = primaryState {
+            primary.moveQueueItems(from: source, to: destination)
+            return
+        }
+        queueManager.move(fromOffsets: source, toOffset: destination)
+        syncQueueSnapshot()
+        preloadNextInEngine()
+    }
+
+    public func removeQueueItem(at index: Int) {
+        if let primary = primaryState {
+            primary.removeQueueItem(at: index)
+            return
+        }
+        queueManager.remove(at: index)
+        syncQueueSnapshot()
+        preloadNextInEngine()
+    }
+
+    public func clearQueue() {
+        if let primary = primaryState {
+            primary.clearQueue()
+            return
+        }
+        activeAutoDJSeed = nil
+        autoDJTopUpTask?.cancel()
+        queueManager.clear()
+        syncQueueSnapshot()
+    }
+
+    public func jumpToQueueIndex(_ index: Int) async {
+        if let primary = primaryState {
+            await primary.jumpToQueueIndex(index)
+            return
+        }
+        if queueManager.jumpTo(index: index) != nil {
+            syncQueueSnapshot()
+            await startPlaybackOfCurrentQueueTrack()
+        }
+    }
+
+    public func saveQueueAsPlaylist(name: String) async {
+        if let primary = primaryState {
+            await primary.saveQueueAsPlaylist(name: name)
+            return
+        }
+        let playlist = queueManager.saveQueueAsPlaylist(name: name)
+        try? await database.upsertManualPlaylist(playlist)
+        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        showToast("Saved Queue", detail: "Created playlist \"\(name)\"")
+    }
+
+    public func startAutoDJ(seed: AutoDJSeed, count: Int = 30) async {
+        if let primary = primaryState {
+            await primary.startAutoDJ(seed: seed, count: count)
+            return
+        }
+        let recent = Set(playHistory.prefix(20).map(\.trackID))
+        let librarySnapshot = allTracks
+        let engine = autoDJEngine
+        let mix = await Task.detached(priority: .userInitiated) {
+            engine.generateMix(seed: seed, library: librarySnapshot, count: count, recentHistoryTrackIDs: recent)
+        }.value
+        guard !mix.isEmpty else {
+            showToast("Auto-DJ Unavailable", detail: "No matching tracks found.", isError: true)
+            return
+        }
+        activeAutoDJSeed = seed
+        await playTracksInternal(mix, startAt: 0, preserveAutoDJSeed: true)
+        showToast("Auto-DJ Started", detail: "\(mix.count) tracks queued")
+    }
+
+    private func scheduleAutoDJTopUpIfNeeded() {
+        guard let seed = activeAutoDJSeed else { return }
+        guard queueManager.upcomingTrackIDs.count < 5 else { return }
+        autoDJTopUpTask?.cancel()
+        let librarySnapshot = allTracks
+        let engine = autoDJEngine
+        let existingQueueIDs = Set(queueManager.queue)
+        let recentIDs = Set(playHistory.prefix(30).map(\.trackID)).union(existingQueueIDs)
+
+        autoDJTopUpTask = Task.detached(priority: .utility) { [weak self] in
+            let additions = engine.generateMix(
+                seed: seed,
+                library: librarySnapshot,
+                count: 20,
+                recentHistoryTrackIDs: recentIDs
+            ).filter { !existingQueueIDs.contains($0.id) }
+            guard !Task.isCancelled, !additions.isEmpty else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.activeAutoDJSeed == seed else { return }
+                self.queueManager.append(additions.map(\.id))
+                self.syncQueueSnapshot()
+                self.preloadNextInEngine()
+            }
+        }
+    }
+
+    public func togglePlayPause() {
+        if let primary = primaryState {
+            if primary.playbackStatus == .stopped,
+               let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) {
+                Task { await primary.playTrack(first, inContext: displayedTracks) }
+                return
+            }
+            primary.togglePlayPause()
+            return
+        }
+        if playbackStatus == .stopped, let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) {
+            Task { await playTrack(first) }
+            return
+        }
+        playbackEngine.togglePlayPause()
+    }
+
+    public func nextTrack() async {
+        if let primary = primaryState {
+            await primary.nextTrack()
+            return
+        }
+        if let prev = currentTrack, currentTimeSeconds > 3.0 && durationSeconds > 10.0 && (currentTimeSeconds / durationSeconds) < 0.45 {
+            // Mark skip in DB & memory
+            try? await database.recordPlay(trackID: prev.id, completed: false, durationPlayed: currentTimeSeconds)
+            if var local = tracksByID[prev.id] {
+                local.skipCount += 1
+                tracksByID[prev.id] = local
+                if let idx = allTracks.firstIndex(where: { $0.id == prev.id }) { allTracks[idx] = local }
+                if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
+                    writeTrackStatsTagInBackground(local, operationName: "Update Skip Count")
+                }
+                self.libraryDataRevision &+= 1
+            }
+        }
+        if queueManager.nextTrack(manual: true) != nil {
+            syncQueueSnapshot()
+            await startPlaybackOfCurrentQueueTrack()
+        } else {
+            playbackEngine.stop()
+        }
+    }
+
+    public func previousTrack() async {
+        if let primary = primaryState {
+            await primary.previousTrack()
+            return
+        }
+        if currentTimeSeconds > 3.0 {
+            try? await playbackEngine.seek(to: 0)
+            lastObservedPlaybackTime = 0
+            updateExternalNowPlaying()
+            return
+        }
+        if queueManager.previousTrack() != nil {
+            syncQueueSnapshot()
+            await startPlaybackOfCurrentQueueTrack()
+        }
+    }
+
+    public func seek(to seconds: Double) {
+        if let primary = primaryState {
+            primary.seek(to: seconds)
+            return
+        }
+        lastObservedPlaybackTime = seconds
+        Task {
+            try? await playbackEngine.seek(to: seconds)
+            updateExternalNowPlaying()
+            if preferences.discordPresenceEnabled, let track = currentTrack {
+                await discordPresence.updatePresence(
+                    track: track,
+                    elapsedSeconds: seconds,
+                    isPlaying: playbackStatus == .playing
+                )
+            }
+        }
+    }
+
+    private func startPlaybackOfCurrentQueueTrack() async {
+        guard let tid = queueManager.currentTrackID, let track = tracksByID[tid] else { return }
+        self.currentTrack = track
+        self.scrobbleTrackedTrackID = track.id
+        self.hasScrobbledCurrentPlay = false
+        self.lastObservedPlaybackTime = 0
+        self.accumulatedListenSeconds = 0
+
+        loadWaveformAsync(for: track)
+
+        do {
+            try await playbackEngine.play(track: track)
+            preloadNextInEngine()
+            updateExternalNowPlaying()
+            await scrobbleManager.notifyNowPlaying(track: track)
+            if preferences.discordPresenceEnabled {
+                await discordPresence.updatePresence(track: track, elapsedSeconds: 0, isPlaying: true)
+            }
+        } catch {
+            playbackEngine.stop()
+            playbackStatus = .stopped
+            showToast("Playback Error", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func loadWaveformAsync(for track: Track) {
+        if !track.waveformPeaks.isEmpty {
+            self.playbackProgress.currentWaveform = track.waveformPeaks
+        } else {
+            self.playbackProgress.currentWaveform = []
+            let db = self.database
+            Task.detached(priority: .utility) { [weak self] in
+                if let cached = try? await db.fetchWaveform(trackID: track.id), !cached.isEmpty {
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        if self.currentTrack?.id == track.id {
+                            self.playbackProgress.currentWaveform = cached
+                            self.currentTrack?.waveformPeaks = cached
+                        }
+                        self.tracksByID[track.id]?.waveformPeaks = cached
+                        if let idx = self.allTracks.firstIndex(where: { $0.id == track.id }) {
+                            self.allTracks[idx].waveformPeaks = cached
+                        }
+                    }
+                    return
+                }
+                let analyzer = WaveformAnalyzer()
+                if let peaks = try? await analyzer.extractPeaks(for: track, bins: 360), !peaks.isEmpty {
+                    let encoded = Self.encodeWaveformData(peaks)
+                    try? await db.updateWaveform(trackID: track.id, peaks: encoded)
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        if self.currentTrack?.id == track.id {
+                            self.playbackProgress.currentWaveform = peaks
+                            self.currentTrack?.waveformPeaks = peaks
+                        }
+                        self.tracksByID[track.id]?.waveformPeaks = peaks
+                        if let idx = self.allTracks.firstIndex(where: { $0.id == track.id }) {
+                            self.allTracks[idx].waveformPeaks = peaks
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Loads plain and synced LRC lyrics on demand from SQLite (since bulk list queries omit lyrics blobs)
+    /// and falls back to embedded audio tags and sidecar `.lrc`/`.txt` files off the main actor.
+    public func loadLyrics(for track: Track) async -> LyricsData {
+        let dbLyrics = try? await database.fetchLyrics(trackID: track.id)
+        var hydrated = track
+        if let plain = dbLyrics?.plain, !plain.isEmpty {
+            hydrated.lyricsPlain = plain
+        }
+        if let synced = dbLyrics?.syncedLRC, !synced.isEmpty {
+            hydrated.lyricsSyncedLRC = synced
+        }
+        let target = hydrated
+        return await Task.detached(priority: .userInitiated) {
+            LyricsManager.loadLyrics(for: URL(fileURLWithPath: target.filePath), track: target)
+        }.value
+    }
+
+    private func isSampleLibraryTrack(_ track: Track) -> Bool {
+        if let sid = track.sourceID,
+           let src = sources.first(where: { $0.id == sid }) {
+            let lowerName = src.name.lowercased()
+            if lowerName == "sample library" || lowerName == "demo library" {
+                return true
+            }
+        }
+        let demoRoot = appDataDirectory.appendingPathComponent("DemoLibrary", isDirectory: true).standardizedFileURL.path
+        let trackPath = URL(fileURLWithPath: track.filePath).standardizedFileURL.path
+        return trackPath == demoRoot || trackPath.hasPrefix(demoRoot + "/")
+    }
+
+    private nonisolated static func resolvedID3Version(from pref: ID3WriteVersionPreference) -> ID3Version? {
+        switch pref {
+        case .preserveExisting: return nil
+        case .v23: return .v23
+        case .v24: return .v24
+        }
+    }
+
+    private func writeTrackStatsTagInBackground(_ track: Track, operationName: String) {
+        let writer = safeTagWriter
+        let policy = preferences.tagWritePolicy
+        let id3Version = Self.resolvedID3Version(from: preferences.id3WriteVersion)
+        let watcher = folderWatcher
+        watcher.suppressPath(track.filePath, duration: 5.0)
+        Task.detached(priority: .utility) {
+            _ = try? writer.writeTrack(
+                track,
+                artworks: nil,
+                policy: policy,
+                operationName: operationName,
+                id3Version: id3Version
+            )
+        }
+    }
+
+    private nonisolated static func encodeWaveformData(_ peaks: [Float]) -> Data {
+        var data = Data(capacity: peaks.count * MemoryLayout<UInt32>.size)
+        for peak in peaks {
+            var bits = peak.bitPattern.littleEndian
+            withUnsafeBytes(of: &bits) { data.append(contentsOf: $0) }
+        }
+        return data
+    }
+
+    private func preloadNextInEngine() {
+        if stopAfterCurrent {
+            playbackEngine.preloadNext(track: nil)
+            return
+        }
+        let nextID: UUID?
+        switch queueManager.repeatMode {
+        case .one:
+            nextID = queueManager.currentTrackID
+        case .all:
+            nextID = queueManager.upcomingTrackIDs.first ?? queueManager.queue.first
+        case .off:
+            nextID = queueManager.upcomingTrackIDs.first
+        }
+        if let nextID, let nextTrack = tracksByID[nextID], !nextTrack.isOffline {
+            playbackEngine.preloadNext(track: nextTrack)
+        } else {
+            playbackEngine.preloadNext(track: nil)
+        }
+    }
+
+    private func handleTrackDidFinish(_ finished: Track) async {
+        queueManager.recordPlay(track: finished, durationPlayedSeconds: finished.effectiveDurationSeconds, completed: true)
+        try? await database.recordPlay(trackID: finished.id, completed: true, durationPlayed: finished.effectiveDurationSeconds)
+        if var local = tracksByID[finished.id] {
+            local.playCount += 1
+            local.lastPlayed = Date()
+            tracksByID[finished.id] = local
+            if let idx = allTracks.firstIndex(where: { $0.id == finished.id }) {
+                allTracks[idx] = local
+            }
+            if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
+                writeTrackStatsTagInBackground(local, operationName: "Update Play Count")
+            }
+            self.libraryDataRevision &+= 1
+        }
+        let effectivePlayed = max(accumulatedListenSeconds, finished.effectiveDurationSeconds)
+        reviewPromptManager.recordCompletedPlay(
+            libraryTrackCount: allTracks.count,
+            playedDurationSeconds: effectivePlayed,
+            isSampleLibraryTrack: isSampleLibraryTrack(finished)
+        )
+        self.playHistory = (try? await database.fetchPlayHistory(limit: 200)) ?? self.playHistory
+
+        if !hasScrobbledCurrentPlay && ScrobbleManager.shouldScrobble(durationSeconds: finished.effectiveDurationSeconds, listenedSeconds: effectivePlayed) {
+            hasScrobbledCurrentPlay = true
+            _ = await scrobbleManager.handleTrackPlayback(track: finished, listenedSeconds: effectivePlayed)
+            self.scrobbleQueue = (try? await database.fetchScrobbleQueue()) ?? self.scrobbleQueue
+        }
+
+        scheduleAutoDJTopUpIfNeeded()
+
+        if stopAfterCurrent {
+            stopAfterCurrent = false
+            playbackEngine.stop()
+            return
+        }
+
+        // CRITICAL: If AudioPlaybackEngine already performed a seamless gapless / crossfade
+        // transition into the preloaded next track, DO NOT restart playbackEngine.play()!
+        // Note: Allow both .playing and .paused so pausing during a gapless transition doesn't restart from 0.
+        if let engineTrack = playbackEngine.currentTrack,
+           engineTrack.id != finished.id,
+           playbackEngine.status != .stopped {
+            _ = queueManager.nextTrack(manual: false)
+            syncQueueSnapshot()
+            let freshNext = tracksByID[engineTrack.id] ?? engineTrack
+            self.currentTrack = freshNext
+            self.scrobbleTrackedTrackID = freshNext.id
+            self.hasScrobbledCurrentPlay = false
+            self.lastObservedPlaybackTime = 0
+            self.accumulatedListenSeconds = 0
+            loadWaveformAsync(for: freshNext)
+            preloadNextInEngine()
+            updateExternalNowPlaying()
+            await scrobbleManager.notifyNowPlaying(track: freshNext)
+            if preferences.discordPresenceEnabled {
+                await discordPresence.updatePresence(track: freshNext, elapsedSeconds: 0, isPlaying: playbackStatus == .playing)
+            }
+            scheduleAutoDJTopUpIfNeeded()
+            return
+        }
+
+        if queueManager.nextTrack(manual: false) != nil {
+            syncQueueSnapshot()
+            await startPlaybackOfCurrentQueueTrack()
+            scheduleAutoDJTopUpIfNeeded()
+        } else {
+            playbackEngine.stop()
+            if preferences.discordPresenceEnabled {
+                await discordPresence.clearPresence()
+            }
+        }
+    }
+
+    private func checkScrobbleThresholdIfNeeded(elapsed: Double) {
+        let delta = elapsed - lastObservedPlaybackTime
+        lastObservedPlaybackTime = elapsed
+        // Only accumulate genuine linear listening time (ignore seeks/jumps)
+        if delta > 0 && delta <= 1.5 {
+            accumulatedListenSeconds += delta
+        }
+        guard !hasScrobbledCurrentPlay,
+              let track = currentTrack,
+              scrobbleTrackedTrackID == track.id,
+              ScrobbleManager.shouldScrobble(durationSeconds: track.effectiveDurationSeconds, listenedSeconds: accumulatedListenSeconds) else {
+            return
+        }
+        hasScrobbledCurrentPlay = true
+        let listened = accumulatedListenSeconds
+        Task { [weak self] in
+            guard let self else { return }
+            _ = await self.scrobbleManager.handleTrackPlayback(track: track, listenedSeconds: listened)
+            self.scrobbleQueue = (try? await self.database.fetchScrobbleQueue()) ?? self.scrobbleQueue
+        }
+    }
+
+    private func makeCurrentNowPlayingSnapshot() -> NowPlayingSnapshot {
+        NowPlayingSnapshot(
+            trackID: currentTrack?.id,
+            title: currentTrack?.displayTitle ?? "",
+            artist: currentTrack?.artistDisplay ?? "",
+            album: currentTrack?.album ?? "",
+            durationSeconds: durationSeconds,
+            elapsedSeconds: currentTimeSeconds,
+            rating: currentTrack?.rating ?? 0,
+            isLoved: currentTrack?.isLoved ?? false,
+            status: playbackStatus
+        )
+    }
+
+    private func updateExternalNowPlaying() {
+        let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) }
+        nowPlayingController.updateNowPlaying(
+            track: currentTrack,
+            status: playbackStatus,
+            elapsedSeconds: currentTimeSeconds,
+            durationSeconds: durationSeconds,
+            artworkData: artData
+        )
+        AppleScriptBridge.updateCachedSnapshot(makeCurrentNowPlayingSnapshot())
+    }
+
+    private func syncQueueSnapshot() {
+        self.queueTrackIDs = queueManager.queue
+        self.queueCurrentIndex = queueManager.currentIndex
+    }
+
+    // MARK: - Ratings & Play Stats
+    public func setTrackRating(trackID: UUID, rating: Int) async {
+        await setTracksRating(trackIDs: [trackID], rating: rating)
+    }
+
+    public func setTracksRating(trackIDs: [UUID], rating: Int) async {
+        let initiatingUndo = self.undoManager
+        if let primary = primaryState {
+            await primary.setTracksRatingInternal(trackIDs: trackIDs, rating: rating, undoManager: initiatingUndo)
+            return
+        }
+        await setTracksRatingInternal(trackIDs: trackIDs, rating: rating, undoManager: initiatingUndo)
+    }
+
+    private func setTracksRatingInternal(trackIDs: [UUID], rating: Int, undoManager: UndoManager?) async {
+        guard !trackIDs.isEmpty else { return }
+        let clamped = max(0, min(100, rating))
+        let previousRatings: [(UUID, Int)] = trackIDs.compactMap { id in
+            guard let existing = tracksByID[id] else { return nil }
+            return (id, existing.rating)
+        }
+        guard !previousRatings.isEmpty else { return }
+        do {
+            try await database.setTracksRating(trackIDs: trackIDs, rating: clamped)
+        } catch {
+            showToast("Rating Failed", detail: error.localizedDescription, isError: true)
+            return
+        }
+        var patched: [Track] = []
+        patched.reserveCapacity(previousRatings.count)
+        for (id, _) in previousRatings {
+            if var t = tracksByID[id] {
+                t.rating = clamped
+                patched.append(t)
+            }
+        }
+        guard !patched.isEmpty else { return }
+        applyUpsertedTracks(patched)
+
+        if let undoManager {
+            let newRatings = previousRatings.map { ($0.0, clamped) }
+            registerRatingUndo(previous: previousRatings, next: newRatings, on: undoManager)
+        }
+
+        if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
+            let writer = safeTagWriter
+            let policy = preferences.tagWritePolicy
+            let id3Version = Self.resolvedID3Version(from: preferences.id3WriteVersion)
+            let watcher = folderWatcher
+            let diskWritable = patched.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
+            for t in diskWritable { watcher.suppressPath(t.filePath, duration: 5.0) }
+            Task.detached(priority: .utility) {
+                for t in diskWritable {
+                    _ = try? writer.writeTrack(
+                        t,
+                        artworks: nil,
+                        policy: policy,
+                        operationName: "Update Rating",
+                        id3Version: id3Version
+                    )
+                }
+            }
+        }
+    }
+
+    private func registerRatingUndo(previous: [(UUID, Int)], next: [(UUID, Int)], on undoManager: UndoManager) {
+        undoManager.registerUndo(withTarget: self) { target in
+            target.registerRatingUndo(previous: next, next: previous, on: undoManager)
+            Task { @MainActor in
+                await target.applyIndividualRatings(previous)
+            }
+        }
+        undoManager.setActionName("Rate \(previous.count == 1 ? "Track" : "Tracks")")
+    }
+
+    private func applyIndividualRatings(_ pairs: [(UUID, Int)]) async {
+        var patched: [Track] = []
+        for (id, value) in pairs {
+            try? await database.setTracksRating(trackIDs: [id], rating: value)
+            if var t = tracksByID[id] {
+                t.rating = value
+                patched.append(t)
+            }
+        }
+        if !patched.isEmpty {
+            applyUpsertedTracks(patched)
+        }
+    }
+
+    public func setTrackLoved(trackID: UUID, isLoved: Bool) async {
+        await setTracksLoved(trackIDs: [trackID], isLoved: isLoved)
+    }
+
+    public func setTracksLoved(trackIDs: [UUID], isLoved: Bool) async {
+        let initiatingUndo = self.undoManager
+        if let primary = primaryState {
+            await primary.setTracksLovedInternal(trackIDs: trackIDs, isLoved: isLoved, undoManager: initiatingUndo)
+            return
+        }
+        await setTracksLovedInternal(trackIDs: trackIDs, isLoved: isLoved, undoManager: initiatingUndo)
+    }
+
+    private func setTracksLovedInternal(trackIDs: [UUID], isLoved: Bool, undoManager: UndoManager?) async {
+        guard !trackIDs.isEmpty else { return }
+        let previousLoved: [(UUID, Bool)] = trackIDs.compactMap { id in
+            guard let existing = tracksByID[id] else { return nil }
+            return (id, existing.isLoved)
+        }
+        guard !previousLoved.isEmpty else { return }
+        do {
+            try await database.setTracksLoved(trackIDs: trackIDs, isLoved: isLoved)
+        } catch {
+            showToast("Update Failed", detail: error.localizedDescription, isError: true)
+            return
+        }
+        var patched: [Track] = []
+        patched.reserveCapacity(previousLoved.count)
+        for (id, _) in previousLoved {
+            if var t = tracksByID[id] {
+                t.isLoved = isLoved
+                patched.append(t)
+            }
+        }
+        guard !patched.isEmpty else { return }
+        applyUpsertedTracks(patched)
+        if let undoManager {
+            let nextLoved = previousLoved.map { ($0.0, isLoved) }
+            registerLovedUndo(previous: previousLoved, next: nextLoved, on: undoManager)
+        }
+    }
+
+    private func registerLovedUndo(previous: [(UUID, Bool)], next: [(UUID, Bool)], on undoManager: UndoManager) {
+        undoManager.registerUndo(withTarget: self) { target in
+            target.registerLovedUndo(previous: next, next: previous, on: undoManager)
+            Task { @MainActor in
+                var patched: [Track] = []
+                for (id, value) in previous {
+                    try? await target.database.setTracksLoved(trackIDs: [id], isLoved: value)
+                    if var t = target.tracksByID[id] {
+                        t.isLoved = value
+                        patched.append(t)
+                    }
+                }
+                if !patched.isEmpty {
+                    target.applyUpsertedTracks(patched)
+                }
+            }
+        }
+        undoManager.setActionName("Love \(previous.count == 1 ? "Track" : "Tracks")")
+    }
+
+    // MARK: - Sources, Live Watching & Sample Library
+    public func loadDemoLibrary() async {
+        if let primary = primaryState {
+            await primary.loadDemoLibrary()
+            return
+        }
+        isScanning = true
+        scanStatusText = "Generating playable Sample Library..."
+        defer { isScanning = false; scanStatusText = "" }
+        do {
+            let targetDir = appDataDirectory
+            let result = try await Task.detached(priority: .userInitiated) {
+                try DemoLibraryGenerator().generate(in: targetDir)
+            }.value
+            try await database.upsertSource(result.source)
+            for (_, art) in result.artworks {
+                try await database.saveArtwork(
+                    hash: art.hash,
+                    mimeType: art.mimeType,
+                    width: art.width,
+                    height: art.height,
+                    data: art.data
+                )
+                artworkCache.store(hash: art.hash, data: art.data)
+            }
+            try await database.upsertTracks(result.tracks)
+            for p in result.manualPlaylists { try await database.upsertManualPlaylist(p) }
+            for sp in result.smartPlaylists { try await database.upsertSmartPlaylist(sp) }
+
+            self.sources = try await database.fetchSources()
+            self.manualPlaylists = try await database.fetchManualPlaylists()
+            self.smartPlaylists = try await database.fetchSmartPlaylists()
+            await reloadTracksFromDatabase()
+            startFolderWatchers()
+            if preferences.spotlightIndexingEnabled {
+                try? await spotlightIndexer.indexTracks(result.tracks)
+            }
+            showToast("Sample Library Ready", detail: "\(result.tracks.count) playable tracks, playlists & CUE album loaded")
+        } catch {
+            showToast("Sample Library Error", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func resolveSecurityScopedBookmarksForSources() async {
+        var updatedAny = false
+        for idx in sources.indices {
+            var source = sources[idx]
+            guard let data = source.bookmarkData, !data.isEmpty else { continue }
+            var isStale = false
+            guard let resolvedURL = try? URL(
+                resolvingBookmarkData: data,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ) else {
+                continue
+            }
+            if activeSecurityScopedURLs[source.id] == nil {
+                if resolvedURL.startAccessingSecurityScopedResource() {
+                    activeSecurityScopedURLs[source.id] = resolvedURL
+                }
+            }
+            let resolvedPath = resolvedURL.standardizedFileURL.path
+            var needsSave = false
+            if resolvedPath != source.rootPath {
+                source.rootPath = resolvedPath
+                needsSave = true
+            }
+            if isStale,
+               let freshData = try? resolvedURL.bookmarkData(
+                   options: [.withSecurityScope],
+                   includingResourceValuesForKeys: nil,
+                   relativeTo: nil
+               ) {
+                source.bookmarkData = freshData
+                needsSave = true
+            }
+            if needsSave {
+                sources[idx] = source
+                try? await database.upsertSource(source)
+                updatedAny = true
+            }
+        }
+        if updatedAny {
+            self.sources = (try? await database.fetchSources()) ?? self.sources
+        }
+    }
+
+    public func addSource(url: URL, name: String? = nil, mode: SourceManagementMode = .nonDestructive, filter: SourceFilter = SourceFilter(), isInbox: Bool = false) async {
+        if let primary = primaryState {
+            await primary.addSource(url: url, name: name, mode: mode, filter: filter, isInbox: isInbox)
+            return
+        }
+        let stdURL = url.standardizedFileURL
+        let bookmarkData = try? stdURL.bookmarkData(
+            options: [.withSecurityScope],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+        let vol = FolderWatcher.inspectVolume(at: stdURL)
+        let source = LibrarySource(
+            name: name ?? stdURL.lastPathComponent,
+            rootPath: stdURL.path,
+            volumeUUID: vol?.volumeUUID,
+            volumeName: vol?.volumeName,
+            isExternal: vol?.isExternal ?? false,
+            isNetwork: vol?.isNetwork ?? false,
+            isOnline: true,
+            managementMode: mode,
+            filter: filter,
+            watchEnabled: true,
+            isInbox: isInbox,
+            bookmarkData: bookmarkData
+        )
+        if stdURL.startAccessingSecurityScopedResource() {
+            activeSecurityScopedURLs[source.id] = stdURL
+        }
+        try? await database.upsertSource(source)
+        self.sources = (try? await database.fetchSources()) ?? self.sources
+        await scanSource(source)
+        startFolderWatchers()
+    }
+
+    /// Reconnects an existing source to a newly selected folder URL, persisting fresh security-scoped bookmark data.
+    public func reconnectSource(_ source: LibrarySource, to url: URL) async {
+        if let primary = primaryState {
+            await primary.reconnectSource(source, to: url)
+            return
+        }
+        let stdURL = url.standardizedFileURL
+        activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
+        if stdURL.startAccessingSecurityScopedResource() {
+            activeSecurityScopedURLs[source.id] = stdURL
+        }
+        let oldPrefix = source.rootPath
+        let newPrefix = stdURL.path
+        let bookmarkData = try? stdURL.bookmarkData(
+            options: [.withSecurityScope],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+        let vol = FolderWatcher.inspectVolume(at: stdURL)
+        var updated = source
+        updated.rootPath = newPrefix
+        updated.volumeUUID = vol?.volumeUUID
+        updated.volumeName = vol?.volumeName
+        updated.isExternal = vol?.isExternal ?? false
+        updated.isNetwork = vol?.isNetwork ?? false
+        updated.isOnline = true
+        updated.bookmarkData = bookmarkData
+
+        try? await database.upsertSource(updated)
+        if oldPrefix != newPrefix {
+            _ = try? await database.updateTrackPathsForDirectoryRename(
+                sourceID: source.id,
+                oldPrefix: oldPrefix,
+                newPrefix: newPrefix
+            )
+        }
+        try? await database.markSourceOffline(sourceID: source.id, isOffline: false)
+        self.sources = (try? await database.fetchSources()) ?? self.sources
+        await reloadTracksFromDatabase()
+        startFolderWatchers()
+        showToast("Source Reconnected", detail: updated.name)
+    }
+
+    // MARK: - Inbox Staging, Workspace Tabs, Focus Facets, Tag Action Groups & A-B Loop
+
+    public var inboxTracksCount: Int {
+        let inboxIDs = Set(sources.filter(\.isInbox).map(\.id))
+        guard !inboxIDs.isEmpty else { return 0 }
+        return allTracks.reduce(0) { count, track in
+            if let sid = track.sourceID, inboxIDs.contains(sid) { return count + 1 }
+            return count
+        }
+    }
+
+    /// Promotes staged Inbox tracks into a main library source by moving files via `FileOrganizer`,
+    /// updating `sourceID` & `filePath` in SQLite, and recording an undoable `TagEditTransaction`.
+    @discardableResult
+    public func promoteInboxTracks(
+        _ tracks: [Track],
+        to destinationSource: LibrarySource,
+        organizePattern: String? = nil
+    ) async -> Bool {
+        if let primary = primaryState {
+            let ok = await primary.promoteInboxTracks(tracks, to: destinationSource, organizePattern: organizePattern)
+            if ok { showToast("Promoted to \(destinationSource.name)", detail: "\(tracks.filter { !$0.isOffline }.count) track(s) moved (undoable)") }
+            return ok
+        }
+        guard preferences.tagWritePolicy != .neverModifyFiles else {
+            showToast(
+                "Library Only Mode",
+                detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                isError: true
+            )
+            return false
+        }
+        let online = tracks.filter { !$0.isOffline }
+        guard !online.isEmpty else { return false }
+
+        let pattern = (organizePattern?.isEmpty == false ? organizePattern! : nil)
+            ?? (destinationSource.managedPattern.isEmpty ? "%albumartist%/%year% - %album%/%disc%-%track:02d% %title%" : destinationSource.managedPattern)
+        let destRoot = URL(fileURLWithPath: destinationSource.rootPath, isDirectory: true)
+        let policy = preferences.tagWritePolicy
+
+        let txID = UUID()
+        let snapshots = online.map { prev in
+            TagSnapshot(
+                transactionID: txID,
+                trackID: prev.id,
+                filePath: prev.filePath,
+                operationName: "Promote from Inbox",
+                previousTrack: prev
+            )
+        }
+
+        do {
+            let plan = await Task.detached(priority: .userInitiated) {
+                FileOrganizer.previewOrganizePlan(
+                    tracks: online,
+                    rootDirectory: destRoot,
+                    pattern: pattern,
+                    fat32Safe: true
+                )
+            }.value
+            let moves = plan.filter(\.willChange).map(\.moveRecord)
+            for move in moves {
+                folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
+                folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+            }
+
+            let executedMoves: [FileMoveRecord] = try await Task.detached(priority: .userInitiated) {
+                moves.isEmpty
+                    ? []
+                    : try FileOrganizer.executeMoves(
+                        moves,
+                        createDirectories: true,
+                        removeEmptySourceDirs: false,
+                        policy: policy
+                    )
+            }.value
+            let destByID = Dictionary(
+                executedMoves.map { ($0.trackID, $0.destinationPath) },
+                uniquingKeysWith: { first, _ in first }
+            )
+
+            let updatedTracks: [Track] = online.map { track in
+                var copy = track
+                copy.sourceID = destinationSource.id
+                if let newPath = destByID[track.id] {
+                    copy.filePath = newPath
+                }
+                return copy
+            }
+
+            let tx = TagEditTransaction(
+                id: txID,
+                operationName: "Promote \(updatedTracks.count) Track(s) to \(destinationSource.name)",
+                snapshots: snapshots,
+                fileMoves: executedMoves,
+                writePolicyAtCommit: policy,
+                modifiedFilesOnDisk: !executedMoves.isEmpty
+            )
+
+            try await database.upsertTracks(updatedTracks)
+            try await database.saveTagTransaction(tx)
+            if preferences.spotlightIndexingEnabled {
+                try? await spotlightIndexer.indexTracks(updatedTracks)
+            }
+            self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
+            let stats = try? await database.fetchLibraryStats()
+            applyUpsertedTracks(updatedTracks, refreshedStats: stats)
+            showToast("Tracks Promoted", detail: "Moved \(updatedTracks.count) track(s) to \(destinationSource.name)")
+            return true
+        } catch {
+            showToast("Inbox Promote Failed", detail: error.localizedDescription, isError: true)
+            return false
+        }
+    }
+
+    public func openNewTab(destination newDestination: SidebarDestination = .allTracks, title: String? = nil) {
+        let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasCustomTitle = (trimmedTitle?.isEmpty == false)
+        let tabTitle = hasCustomTitle ? trimmedTitle! : tabDisplayTitle(for: newDestination)
+        let newTab = WorkspaceTab(title: tabTitle, destination: newDestination)
+        if hasCustomTitle {
+            customTitledTabIDs.insert(newTab.id)
+        }
+        tabs.append(newTab)
+        selectTab(id: newTab.id)
+    }
+
+    public func selectTab(id: UUID) {
+        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        isSwitchingTabs = true
+        activeTabID = tab.id
+        destination = tab.destination
+        searchQuery = tab.searchQuery
+        focusFilter = tab.focusFilter
+        columnBrowserSelections = tab.columnBrowserSelections
+        isSwitchingTabs = false
+        recomputeDisplayedTracks()
+    }
+
+    public func closeTab(id: UUID) {
+        guard tabs.count > 1, let idx = tabs.firstIndex(where: { $0.id == id }) else { return }
+        customTitledTabIDs.remove(id)
+        tabs.remove(at: idx)
+        if activeTabID == id {
+            let nextIdx = min(idx, tabs.count - 1)
+            selectTab(id: tabs[nextIdx].id)
+        }
+    }
+
+    private func syncActiveTab() {
+        guard !isSwitchingTabs else { return }
+        guard let idx = tabs.firstIndex(where: { $0.id == activeTabID }) else { return }
+        let previousDestination = tabs[idx].destination
+        tabs[idx].destination = destination
+        tabs[idx].searchQuery = searchQuery
+        tabs[idx].focusFilter = focusFilter
+        tabs[idx].columnBrowserSelections = columnBrowserSelections
+        if destination != previousDestination {
+            customTitledTabIDs.remove(tabs[idx].id)
+        }
+        if !customTitledTabIDs.contains(tabs[idx].id) {
+            tabs[idx].title = tabDisplayTitle(for: destination)
+        }
+    }
+
+    private func tabDisplayTitle(for dest: SidebarDestination) -> String {
+        switch dest {
+        case .manualPlaylist(let pid):
+            return manualPlaylists.first(where: { $0.id == pid })?.name ?? "Playlist"
+        case .smartPlaylist(let spid):
+            return smartPlaylists.first(where: { $0.id == spid })?.name ?? "Smart Playlist"
+        case .source(let sid):
+            return sources.first(where: { $0.id == sid })?.name ?? "Source"
+        default:
+            return dest.title
+        }
+    }
+
+    public func clearFocusFilter() {
+        focusFilter.clear()
+    }
+
+    public func saveFocusAsSmartPlaylist(name: String) async {
+        let trimmedSearch = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        var sp = focusFilter.toSmartPlaylist(name: name)
+        if !trimmedSearch.isEmpty {
+            let searchSP = SearchQueryParser.parse(trimmedSearch).toSmartPlaylist(name: name)
+            var mergedChildren = sp.rootGroup.children
+            mergedChildren.append(contentsOf: searchSP.rootGroup.children)
+            sp.rootGroup = SmartRuleGroup(matchMode: .all, children: mergedChildren)
+        }
+        try? await database.upsertSmartPlaylist(sp)
+        let refreshed = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
+        if let primary = primaryState {
+            primary.smartPlaylists = refreshed
+        }
+        self.smartPlaylists = refreshed
+        destination = .smartPlaylist(sp.id)
+        showToast("Smart Playlist Created", detail: name)
+    }
+
+    public func upsertTagActionGroup(_ group: TagActionGroup) async {
+        if let primary = primaryState {
+            await primary.upsertTagActionGroup(group)
+            return
+        }
+        try? await database.upsertTagActionGroup(group)
+        let fetched = (try? await database.fetchTagActionGroups()) ?? []
+        self.tagActionGroups = fetched.isEmpty ? TagActionGroup.builtIns : fetched
+    }
+
+    public func deleteTagActionGroup(id: UUID) async {
+        if let primary = primaryState {
+            await primary.deleteTagActionGroup(id: id)
+            return
+        }
+        try? await database.deleteTagActionGroup(id: id)
+        let fetched = (try? await database.fetchTagActionGroups()) ?? []
+        self.tagActionGroups = fetched.isEmpty ? TagActionGroup.builtIns : fetched
+    }
+
+    public func previewTagActionGroup(_ group: TagActionGroup, on tracks: [Track]) throws -> (updatedTracks: [Track], preview: TagDiffPreview) {
+        try TagActionRunner.run(group: group, on: tracks)
+    }
+
+    public func setLoopPointA() {
+        if let primary = primaryState {
+            primary.setLoopPointA()
+            return
+        }
+        let pos = playbackProgress.currentTimeSeconds
+        playbackEngine.setLoopPointA(pos)
+        showToast("Loop A Set", detail: SonoKeepFormatters.duration(pos))
+    }
+
+    public func setLoopPointB() {
+        if let primary = primaryState {
+            primary.setLoopPointB()
+            return
+        }
+        let pos = playbackProgress.currentTimeSeconds
+        playbackEngine.setLoopPointB(pos)
+        showToast("Loop B Set", detail: SonoKeepFormatters.duration(pos))
+    }
+
+    public func clearABLoop() {
+        if let primary = primaryState {
+            primary.clearABLoop()
+            return
+        }
+        playbackEngine.clearABLoop()
+        showToast("A-B Loop Cleared")
+    }
+
+    public func setGroupByField(_ field: String?) {
+        activeLayout.groupByField = field
+        persistActiveLayoutEdits()
+    }
+
+    public func removeSource(_ source: LibrarySource, deleteTracks: Bool) async {
+        if let primary = primaryState {
+            await primary.removeSource(source, deleteTracks: deleteTracks)
+            return
+        }
+        folderWatcher.stopWatching(sourceID: source.id)
+        activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
+        let removedTrackIDs: [UUID] = deleteTracks
+            ? allTracks.filter { $0.sourceID == source.id }.map(\.id)
+            : []
+        try? await database.deleteSource(id: source.id, deleteTracks: deleteTracks)
+        if deleteTracks && !removedTrackIDs.isEmpty {
+            try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
+        }
+        self.sources = (try? await database.fetchSources()) ?? []
+        if deleteTracks && !removedTrackIDs.isEmpty {
+            let stats = try? await database.fetchLibraryStats()
+            applyDeletedTrackIDs(Set(removedTrackIDs), refreshedStats: stats)
+        } else {
+            await reloadTracksFromDatabase()
+        }
+        reviewPromptManager.updateLibraryTrackCount(allTracks.count)
+    }
+
+    public func scanSource(_ source: LibrarySource) async {
+        if let primary = primaryState {
+            await primary.scanSource(source)
+            return
+        }
+        guard FolderWatcher.isSourceOnline(source) else {
+            try? await database.markSourceOffline(sourceID: source.id, isOffline: true)
+            await reloadTracksFromDatabase()
+            return
+        }
+        isScanning = true
+        scanStatusText = "Scanning \(source.name)..."
+        defer { isScanning = false; scanStatusText = "" }
+
+        let db = self.database
+        let policy = self.preferences.tagWritePolicy
+        let spotlightEnabled = self.preferences.spotlightIndexingEnabled
+        let spotlight = self.spotlightIndexer
+        let watcher = self.folderWatcher
+        let chunkSize = 500
+
+        do {
+            try await db.markSourceOffline(sourceID: source.id, isOffline: false)
+            let manifest = try await db.fetchScanManifest(sourceID: source.id)
+            let urls = try await FolderWatcher.scanSource(source)
+
+            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int) in
+                let fm = FileManager.default
+                var manifestByKey: [String: [TrackScanFingerprint]] = [:]
+                manifestByKey.reserveCapacity(manifest.count)
+                for (path, fps) in manifest {
+                    manifestByKey[CanonicalPath.key(path), default: []].append(contentsOf: fps)
+                }
+
+                var pendingBatch: [Track] = []
+                pendingBatch.reserveCapacity(chunkSize)
+                var importedCount = 0
+                var skippedUnchangedCount = 0
+                var foundCanonicalPaths = Set<String>()
+
+                func flushBatch() async throws {
+                    guard !pendingBatch.isEmpty else { return }
+                    let batch = pendingBatch
+                    pendingBatch.removeAll(keepingCapacity: true)
+                    try await db.upsertTracks(batch)
+                    if spotlightEnabled {
+                        try? await spotlight.indexTracks(batch)
+                    }
+                    importedCount += batch.count
+                }
+
+                // Pass 1: Index CUE sheets first (single-file AND multi-file CUE sheets via referencedAudioFiles)
+                var cueBackingAudioKeys = Set<String>()
+                let cueURLs = urls.filter { $0.pathExtension.lowercased() == "cue" }
+                let audioURLs = urls.filter { $0.pathExtension.lowercased() != "cue" }
+
+                for cueURL in cueURLs {
+                    guard let sheet = try? CueSheetEngine.parse(url: cueURL) else { continue }
+                    let cueDir = cueURL.deletingLastPathComponent()
+                    let referencedNames = CueSheetEngine.referencedAudioFiles(in: sheet)
+                    let resolvedAudioURLs: [URL] = referencedNames.compactMap { name in
+                        let normalized = name.replacingOccurrences(of: "\\", with: "/")
+                        let direct = cueDir.appendingPathComponent(normalized).standardizedFileURL
+                        if fm.fileExists(atPath: direct.path) { return direct }
+                        let fallback = cueDir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
+                        return fm.fileExists(atPath: fallback.path) ? fallback : nil
+                    }
+                    guard !resolvedAudioURLs.isEmpty else { continue }
+
+                    var latestDiskMod = Self.fileAttributes(at: cueURL)?.dateModified ?? .distantPast
+                    var sizeByKey: [String: Int64] = [:]
+                    for audioURL in resolvedAudioURLs {
+                        let key = CanonicalPath.key(audioURL.path)
+                        cueBackingAudioKeys.insert(key)
+                        foundCanonicalPaths.insert(key)
+                        if let attrs = Self.fileAttributes(at: audioURL) {
+                            sizeByKey[key] = attrs.fileSize
+                            if attrs.dateModified > latestDiskMod {
+                                latestDiskMod = attrs.dateModified
+                            }
+                        }
+                    }
+
+                    let existingFingerprints = resolvedAudioURLs.flatMap { manifestByKey[CanonicalPath.key($0.path)] ?? [] }
+                        .filter { $0.cueSheetPath != nil }
+
+                    let isUnchanged = !existingFingerprints.isEmpty
+                        && existingFingerprints.count >= sheet.tracks.count
+                        && existingFingerprints.allSatisfy { fp in
+                            guard let expectedSize = sizeByKey[CanonicalPath.key(fp.filePath)] else { return false }
+                            return fp.fileSize == expectedSize
+                                && abs(fp.dateModified.timeIntervalSince(latestDiskMod)) < 1.0
+                        }
+
+                    if isUnchanged {
+                        let offlineIDs = existingFingerprints.filter { $0.isOffline || $0.sourceID != source.id }.map(\.id)
+                        if !offlineIDs.isEmpty, let fetched = try? await db.fetchTracks(ids: offlineIDs) {
+                            for var existing in fetched {
+                                existing.isOffline = false
+                                if existing.sourceID == nil { existing.sourceID = source.id }
+                                pendingBatch.append(existing)
+                                if pendingBatch.count >= chunkSize { try await flushBatch() }
+                            }
+                        }
+                        skippedUnchangedCount += existingFingerprints.count
+                        continue
+                    }
+
+                    let expandTarget = resolvedAudioURLs.count > 1 ? cueDir : resolvedAudioURLs[0]
+                    if let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: expandTarget, sourceID: source.id) {
+                        var existingTracksByKey: [String: [Track]] = [:]
+                        for audioURL in resolvedAudioURLs {
+                            let existingAtPath = (try? await db.fetchTracks(filePath: audioURL.path)) ?? []
+                            existingTracksByKey[CanonicalPath.key(audioURL.path)] = existingAtPath.filter { $0.cueSheetPath != nil }
+                        }
+                        for var ct in cueTracks {
+                            ct.dateModified = latestDiskMod
+                            foundCanonicalPaths.insert(CanonicalPath.key(ct.filePath))
+                            let existingCueTracks = existingTracksByKey[CanonicalPath.key(ct.filePath)] ?? []
+                            if let existing = existingCueTracks.first(where: {
+                                $0.cueTrackNumber == ct.cueTrackNumber &&
+                                ($0.cueSheetPath == ct.cueSheetPath || $0.cueStartSeconds == ct.cueStartSeconds)
+                            }) {
+                                Self.preserveDBMetadata(from: existing, into: &ct)
+                            }
+                            pendingBatch.append(ct)
+                            if pendingBatch.count >= chunkSize { try await flushBatch() }
+                        }
+                    }
+                }
+
+                // Pass 2: Standalone audio files (using manifest for O(1) unchanged skips + 500-track chunked upserts)
+                for (idx, url) in audioURLs.enumerated() {
+                    if idx % 25 == 0 {
+                        let progressText = "Scanning \(source.name) (\(idx)/\(audioURLs.count))..."
+                        await MainActor.run { [weak self] in
+                            self?.scanStatusText = progressText
+                        }
+                    }
+                    let stdURL = url.standardizedFileURL
+                    let pathKey = CanonicalPath.key(stdURL.path)
+                    if cueBackingAudioKeys.contains(pathKey) {
+                        continue
+                    }
+
+                    let existingFPs = manifestByKey[pathKey] ?? []
+                    if existingFPs.contains(where: { $0.cueSheetPath != nil }) {
+                        foundCanonicalPaths.insert(pathKey)
+                        continue
+                    }
+
+                    if let fp = existingFPs.first(where: { $0.cueSheetPath == nil }),
+                       let attrs = Self.fileAttributes(at: stdURL),
+                       fp.fileSize == attrs.fileSize,
+                       abs(fp.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0 {
+                        foundCanonicalPaths.insert(pathKey)
+                        if fp.isOffline || fp.sourceID != source.id,
+                           var existing = try? await db.fetchTrack(id: fp.id) {
+                            existing.isOffline = false
+                            if existing.sourceID == nil { existing.sourceID = source.id }
+                            pendingBatch.append(existing)
+                            if pendingBatch.count >= chunkSize { try await flushBatch() }
+                        }
+                        skippedUnchangedCount += 1
+                        continue
+                    }
+
+                    if let (track, artworks) = try? MetadataIO.readTrack(at: stdURL, sourceID: source.id) {
+                        var t = track
+                        if let minBitrate = source.filter.minBitrateKbps, minBitrate > 0, !t.isLossless, t.bitrateKbps > 0, t.bitrateKbps < minBitrate {
+                            continue
+                        }
+                        if source.managementMode == .managed &&
+                           !source.managedPattern.isEmpty &&
+                           policy != .neverModifyFiles {
+                            let moves = FileOrganizer.previewOrganize(
+                                tracks: [t],
+                                rootDirectory: URL(fileURLWithPath: source.rootPath),
+                                pattern: source.managedPattern
+                            )
+                            if let move = moves.first {
+                                watcher.suppressPath(move.sourcePath, duration: 5.0)
+                                watcher.suppressPath(move.destinationPath, duration: 5.0)
+                                if let executed = try? FileOrganizer.executeMoves(
+                                    [move],
+                                    createDirectories: true,
+                                    removeEmptySourceDirs: false,
+                                    policy: policy
+                                ),
+                                   let done = executed.first {
+                                    t.filePath = done.destinationPath
+                                }
+                            }
+                        }
+                        let existingAtPath = (try? await db.fetchTracks(filePath: t.filePath)) ?? []
+                        if let existing = existingAtPath.first(where: { $0.cueSheetPath == nil }) {
+                            Self.preserveDBMetadata(from: existing, into: &t)
+                        }
+                        if let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
+                           let info = ArtworkManager.inspectImage(front.data) {
+                            t.artworkHash = info.sha256
+                            t.artworkWidth = info.width
+                            t.artworkHeight = info.height
+                            t.hasFrontCover = true
+                            try? await db.saveArtwork(
+                                hash: info.sha256,
+                                mimeType: info.mimeType,
+                                width: info.width,
+                                height: info.height,
+                                data: front.data
+                            )
+                        }
+                        foundCanonicalPaths.insert(CanonicalPath.key(t.filePath))
+                        pendingBatch.append(t)
+                        if pendingBatch.count >= chunkSize { try await flushBatch() }
+                    }
+                }
+
+                try await flushBatch()
+
+                // Mark previously indexed tracks in this source whose files were removed on disk as offline
+                var missingIDs: [UUID] = []
+                for (manifestPath, fps) in manifest {
+                    let key = CanonicalPath.key(manifestPath)
+                    if foundCanonicalPaths.contains(key) { continue }
+                    if fm.fileExists(atPath: manifestPath) { continue }
+                    for fp in fps where !fp.isOffline {
+                        missingIDs.append(fp.id)
+                    }
+                }
+                if !missingIDs.isEmpty {
+                    var offset = 0
+                    while offset < missingIDs.count {
+                        let end = min(offset + chunkSize, missingIDs.count)
+                        let slice = Array(missingIDs[offset..<end])
+                        if let fetched = try? await db.fetchTracks(ids: slice), !fetched.isEmpty {
+                            let markedOffline = fetched.map { tr -> Track in
+                                var copy = tr
+                                copy.isOffline = true
+                                return copy
+                            }
+                            try? await db.upsertTracks(markedOffline)
+                        }
+                        offset = end
+                    }
+                }
+
+                return (importedCount, skippedUnchangedCount)
+            }.value
+
+            var updatedSource = source
+            updatedSource.lastScanDate = Date()
+            updatedSource.isOnline = true
+            try await database.upsertSource(updatedSource)
+            self.sources = try await database.fetchSources()
+            await reloadTracksFromDatabase()
+            reviewPromptManager.updateLibraryTrackCount(allTracks.count)
+            let totalScanned = scanSummary.importedCount + scanSummary.skippedUnchangedCount
+            showToast("Scan Complete", detail: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)")
+        } catch {
+            showToast("Scan Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private nonisolated static func fileAttributes(at url: URL) -> (fileSize: Int64, dateModified: Date)? {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let size = values.fileSize,
+              let mod = values.contentModificationDate else {
+            return nil
+        }
+        return (Int64(size), mod)
+    }
+
+    private nonisolated static func preserveDBMetadata(from existing: Track, into target: inout Track) {
+        target.id = existing.id
+        target.dateAdded = existing.dateAdded
+        target.playCount = max(existing.playCount, target.playCount)
+        target.skipCount = existing.skipCount
+        target.rating = existing.rating > 0 ? existing.rating : target.rating
+        target.lastPlayed = existing.lastPlayed
+        target.isLoved = existing.isLoved
+        if target.waveformPeaks.isEmpty && !existing.waveformPeaks.isEmpty {
+            target.waveformPeaks = existing.waveformPeaks
+        }
+        if target.dynamicRangeDR == nil {
+            target.dynamicRangeDR = existing.dynamicRangeDR
+        }
+        if target.peakToLoudnessRatio == nil {
+            target.peakToLoudnessRatio = existing.peakToLoudnessRatio
+        }
+    }
+
+    private nonisolated static func isBackingAudioForCueSheetInSameFolder(_ audioURL: URL) -> Bool {
+        let dir = audioURL.deletingLastPathComponent()
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else {
+            return false
+        }
+        let targetKey = CanonicalPath.key(audioURL.path)
+        for entry in entries where entry.pathExtension.lowercased() == "cue" {
+            if let sheet = try? CueSheetEngine.parse(url: entry) {
+                for fileName in CueSheetEngine.referencedAudioFiles(in: sheet) {
+                    let normalized = fileName.replacingOccurrences(of: "\\", with: "/")
+                    let direct = dir.appendingPathComponent(normalized).standardizedFileURL
+                    let fallback = dir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
+                    if CanonicalPath.key(direct.path) == targetKey || CanonicalPath.key(fallback.path) == targetKey {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private nonisolated static func path(_ rootPath: String, isWithinMount mountPath: String) -> Bool {
+        let normalizedMount = mountPath.hasSuffix("/") && mountPath.count > 1
+            ? String(mountPath.dropLast())
+            : mountPath
+        return rootPath == normalizedMount || rootPath.hasPrefix(normalizedMount + "/")
+    }
+
+    private func startFolderWatchers() {
+        folderWatcher.stopAll()
+        for source in sources where source.watchEnabled {
+            let online = FolderWatcher.isSourceOnline(source)
+            if online != source.isOnline {
+                Task { try? await database.markSourceOffline(sourceID: source.id, isOffline: !online) }
+            }
+            if online {
+                try? folderWatcher.startWatching(source: source)
+            }
+        }
+        watcherTask?.cancel()
+        let stream = folderWatcher.eventStream()
+        watcherTask = Task { [weak self] in
+            for await event in stream {
+                guard !Task.isCancelled, let self else { break }
+                await self.handleFileWatchEvent(event)
+            }
+        }
+    }
+
+    private func handleFileWatchEvent(_ event: FileWatchEvent) async {
+        let db = self.database
+        let spotlightEnabled = self.preferences.spotlightIndexingEnabled
+        let spotlight = self.spotlightIndexer
+
+        switch event {
+        case .added(let url, let sourceID), .modified(let url, let sourceID):
+            let stdURL = url.standardizedFileURL
+            let sourceFilter = sources.first(where: { $0.id == sourceID })?.filter
+
+            let upserted: [Track] = await Task.detached(priority: .utility) { () -> [Track] in
+                let fm = FileManager.default
+                if stdURL.pathExtension.lowercased() == "cue" {
+                    guard let sheet = try? CueSheetEngine.parse(url: stdURL) else { return [] }
+                    let cueDir = stdURL.deletingLastPathComponent()
+                    let referencedNames = CueSheetEngine.referencedAudioFiles(in: sheet)
+                    let resolvedAudioURLs: [URL] = referencedNames.compactMap { name in
+                        let normalized = name.replacingOccurrences(of: "\\", with: "/")
+                        let direct = cueDir.appendingPathComponent(normalized).standardizedFileURL
+                        if fm.fileExists(atPath: direct.path) { return direct }
+                        let fallback = cueDir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
+                        return fm.fileExists(atPath: fallback.path) ? fallback : nil
+                    }
+                    guard !resolvedAudioURLs.isEmpty else { return [] }
+
+                    var latestDiskMod = Self.fileAttributes(at: stdURL)?.dateModified ?? .distantPast
+                    var sizeByKey: [String: Int64] = [:]
+                    var existingByKey: [String: [Track]] = [:]
+                    var allExistingCue: [Track] = []
+                    for audioURL in resolvedAudioURLs {
+                        let key = CanonicalPath.key(audioURL.path)
+                        if let attrs = Self.fileAttributes(at: audioURL) {
+                            sizeByKey[key] = attrs.fileSize
+                            if attrs.dateModified > latestDiskMod { latestDiskMod = attrs.dateModified }
+                        }
+                        let existingAtPath = ((try? await db.fetchTracks(filePath: audioURL.path)) ?? []).filter { $0.cueSheetPath != nil }
+                        existingByKey[key] = existingAtPath
+                        allExistingCue.append(contentsOf: existingAtPath)
+                    }
+
+                    if !allExistingCue.isEmpty,
+                       allExistingCue.count >= sheet.tracks.count,
+                       allExistingCue.allSatisfy({ tr in
+                           guard let expectedSize = sizeByKey[CanonicalPath.key(tr.filePath)] else { return false }
+                           return tr.fileSize == expectedSize
+                               && abs(tr.dateModified.timeIntervalSince(latestDiskMod)) < 1.0
+                               && !tr.isOffline
+                       }) {
+                        return []
+                    }
+
+                    let expandTarget = resolvedAudioURLs.count > 1 ? cueDir : resolvedAudioURLs[0]
+                    guard let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: expandTarget, sourceID: sourceID) else {
+                        return []
+                    }
+                    var toSave: [Track] = []
+                    for var ct in cueTracks {
+                        ct.dateModified = latestDiskMod
+                        let existingCueTracks = existingByKey[CanonicalPath.key(ct.filePath)] ?? []
+                        if let existing = existingCueTracks.first(where: {
+                            $0.cueTrackNumber == ct.cueTrackNumber &&
+                            ($0.cueSheetPath == ct.cueSheetPath || $0.cueStartSeconds == ct.cueStartSeconds)
+                        }) {
+                            Self.preserveDBMetadata(from: existing, into: &ct)
+                        }
+                        toSave.append(ct)
+                    }
+                    if !toSave.isEmpty {
+                        try? await db.upsertTracks(toSave)
+                        if spotlightEnabled {
+                            try? await spotlight.indexTracks(toSave)
+                        }
+                    }
+                    return toSave
+                }
+
+                if Self.isBackingAudioForCueSheetInSameFolder(stdURL) {
+                    return []
+                }
+
+                let existingAtPath = (try? await db.fetchTracks(filePath: stdURL.path)) ?? []
+                if existingAtPath.contains(where: { $0.cueSheetPath != nil }) {
+                    return []
+                }
+
+                if let existing = existingAtPath.first(where: { $0.cueSheetPath == nil }),
+                   let attrs = Self.fileAttributes(at: stdURL),
+                   existing.fileSize == attrs.fileSize,
+                   abs(existing.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0 {
+                    if existing.isOffline {
+                        var restored = existing
+                        restored.isOffline = false
+                        try? await db.upsertTrack(restored)
+                        return [restored]
+                    }
+                    return []
+                }
+
+                guard let (track, artworks) = try? MetadataIO.readTrack(at: stdURL, sourceID: sourceID) else {
+                    return []
+                }
+                var t = track
+                if let minBitrate = sourceFilter?.minBitrateKbps, minBitrate > 0, !t.isLossless, t.bitrateKbps > 0, t.bitrateKbps < minBitrate {
+                    return []
+                }
+                if let existing = existingAtPath.first(where: { $0.cueSheetPath == nil }) {
+                    Self.preserveDBMetadata(from: existing, into: &t)
+                }
+                if let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
+                   let info = ArtworkManager.inspectImage(front.data) {
+                    t.artworkHash = info.sha256
+                    t.artworkWidth = info.width
+                    t.artworkHeight = info.height
+                    t.hasFrontCover = true
+                    try? await db.saveArtwork(hash: info.sha256, mimeType: info.mimeType, width: info.width, height: info.height, data: front.data)
+                }
+                try? await db.upsertTrack(t)
+                if spotlightEnabled {
+                    try? await spotlight.indexTracks([t])
+                }
+                return [t]
+            }.value
+
+            if !upserted.isEmpty {
+                let stats = try? await database.fetchLibraryStats()
+                applyUpsertedTracks(upserted, refreshedStats: stats)
+            }
+
+        case .removed(let url, let sourceID):
+            if let source = sources.first(where: { $0.id == sourceID }), FolderWatcher.isSourceOnline(source) {
+                let existingTracks = (try? await database.fetchTracks(filePath: url.path)) ?? []
+                if !existingTracks.isEmpty {
+                    let marked = existingTracks.map { tr -> Track in
+                        var copy = tr
+                        copy.isOffline = true
+                        return copy
+                    }
+                    try? await database.upsertTracks(marked)
+                    let stats = try? await database.fetchLibraryStats()
+                    applyUpsertedTracks(marked, refreshedStats: stats)
+                }
+            }
+
+        case .renamed(let oldURL, let newURL, _):
+            let existingTracks = (try? await database.fetchTracks(filePath: oldURL.path)) ?? []
+            if !existingTracks.isEmpty {
+                let updated = existingTracks.map { tr -> Track in
+                    var copy = tr
+                    copy.filePath = newURL.path
+                    copy.isOffline = false
+                    return copy
+                }
+                try? await database.upsertTracks(updated)
+                let stats = try? await database.fetchLibraryStats()
+                applyUpsertedTracks(updated, refreshedStats: stats)
+            }
+
+        case .directoryRenamed(let oldURL, let newURL, let sourceID):
+            let updatedCount = (try? await database.updateTrackPathsForDirectoryRename(
+                sourceID: sourceID,
+                oldPrefix: oldURL.path,
+                newPrefix: newURL.path
+            )) ?? 0
+            if updatedCount > 0 {
+                let oldDir = oldURL.standardizedFileURL.path
+                let newDir = newURL.standardizedFileURL.path
+                let prefix = oldDir.hasSuffix("/") ? oldDir : oldDir + "/"
+                var patched: [Track] = []
+                for tr in allTracks where tr.sourceID == sourceID {
+                    if tr.filePath == oldDir || tr.filePath.hasPrefix(prefix) {
+                        var copy = tr
+                        if copy.filePath == oldDir {
+                            copy.filePath = newDir
+                        } else {
+                            copy.filePath = newDir + String(copy.filePath.dropFirst(oldDir.count))
+                        }
+                        if let cue = copy.cueSheetPath, cue.hasPrefix(prefix) {
+                            copy.cueSheetPath = newDir + String(cue.dropFirst(oldDir.count))
+                        }
+                        patched.append(copy)
+                    }
+                }
+                if !patched.isEmpty {
+                    let stats = try? await database.fetchLibraryStats()
+                    applyUpsertedTracks(patched, refreshedStats: stats)
+                } else {
+                    await reloadTracksFromDatabase()
+                }
+            }
+
+        case .directoryRemoved(let url, let sourceID):
+            if let source = sources.first(where: { $0.id == sourceID }), FolderWatcher.isSourceOnline(source) {
+                let markedCount = (try? await database.markDirectoryOffline(
+                    sourceID: sourceID,
+                    dirPrefix: url.path
+                )) ?? 0
+                if markedCount > 0 {
+                    let dir = url.standardizedFileURL.path
+                    let prefix = dir.hasSuffix("/") ? dir : dir + "/"
+                    let patched: [Track] = allTracks.compactMap { tr in
+                        guard tr.sourceID == sourceID, !tr.isOffline,
+                              tr.filePath == dir || tr.filePath.hasPrefix(prefix) else {
+                            return nil
+                        }
+                        var copy = tr
+                        copy.isOffline = true
+                        return copy
+                    }
+                    if !patched.isEmpty {
+                        let stats = try? await database.fetchLibraryStats()
+                        applyUpsertedTracks(patched, refreshedStats: stats)
+                    } else {
+                        await reloadTracksFromDatabase()
+                    }
+                }
+            }
+
+        case .rescanRequired(_, let sourceID):
+            if !isScanning, let source = sources.first(where: { $0.id == sourceID }) {
+                await scanSource(source)
+            }
+
+        case .volumeUnmounted(let volumeUUID, let mountPath):
+            for s in sources where s.volumeUUID == volumeUUID || Self.path(s.rootPath, isWithinMount: mountPath) {
+                try? await database.markSourceOffline(sourceID: s.id, isOffline: true)
+            }
+            self.sources = (try? await database.fetchSources()) ?? self.sources
+            await reloadTracksFromDatabase()
+            showToast("Drive Disconnected", detail: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks marked offline (not deleted)")
+
+        case .volumeMounted(let volumeUUID, let mountPath):
+            for s in sources where s.volumeUUID == volumeUUID || Self.path(s.rootPath, isWithinMount: mountPath) {
+                try? await database.markSourceOffline(sourceID: s.id, isOffline: false)
+                try? folderWatcher.startWatching(source: s)
+            }
+            self.sources = (try? await database.fetchSources()) ?? self.sources
+            await reloadTracksFromDatabase()
+            showToast("Drive Reconnected", detail: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks restored online")
+        }
+    }
+
+    // MARK: - Tag Writing, Snapshots & Undo
+    public func commitTagEdits(
+        updatedTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
+        fileMoves: [FileMoveRecord] = []
+    ) async -> Bool {
+        let initiatingUndo = self.undoManager
+        if let primary = primaryState {
+            let result = await primary.commitTagEditsInternal(
+                updatedTracks: updatedTracks,
+                operationName: operationName,
+                artworksByTrackID: artworksByTrackID,
+                fileMoves: fileMoves,
+                suppressToast: true,
+                undoManager: initiatingUndo
+            )
+            if result.success {
+                showToast(operationName, detail: result.detail)
+            } else if let err = result.errorMessage {
+                showToast("Tag Write Failed", detail: err, isError: true)
+            }
+            return result.success
+        }
+        let result = await commitTagEditsInternal(
+            updatedTracks: updatedTracks,
+            operationName: operationName,
+            artworksByTrackID: artworksByTrackID,
+            fileMoves: fileMoves,
+            suppressToast: false,
+            undoManager: initiatingUndo
+        )
+        return result.success
+    }
+
+    private func commitTagEditsInternal(
+        updatedTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        fileMoves: [FileMoveRecord],
+        suppressToast: Bool,
+        undoManager: UndoManager?
+    ) async -> (success: Bool, detail: String, errorMessage: String?) {
+        guard !updatedTracks.isEmpty else { return (false, "", nil) }
+        let txID = UUID()
+        var snapshots: [TagSnapshot] = []
+        let policy = preferences.tagWritePolicy
+
+        // CUE sub-tracks share one backing audio file on disk; always keep their edits library-only.
+        let diskEligibleTracks = updatedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
+        let cueLibraryOnlyTracks = updatedTracks.filter { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
+        let modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
+
+        if policy == .canWriteTags && !diskEligibleTracks.isEmpty {
+            let writer = safeTagWriter
+            let id3Version = Self.resolvedID3Version(from: preferences.id3WriteVersion)
+            for track in diskEligibleTracks {
+                folderWatcher.suppressPath(track.filePath, duration: 5.0)
+            }
+            for move in fileMoves {
+                folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
+                folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+            }
+            do {
+                let tx = try await Task.detached(priority: .userInitiated) {
+                    try writer.writeTracks(
+                        diskEligibleTracks,
+                        artworksByTrackID: artworksByTrackID,
+                        policy: policy,
+                        operationName: operationName,
+                        id3Version: id3Version
+                    )
+                }.value
+                snapshots = tx.snapshots.map { snap in
+                    guard let existing = tracksByID[snap.trackID] else { return snap }
+                    var enrichedSnap = snap
+                    var prev = snap.previousTrack
+                    prev.dateAdded = existing.dateAdded
+                    prev.waveformPeaks = existing.waveformPeaks
+                    prev.playCount = existing.playCount
+                    prev.skipCount = existing.skipCount
+                    prev.lastPlayed = existing.lastPlayed
+                    prev.isLoved = existing.isLoved
+                    prev.rating = existing.rating
+                    prev.dynamicRangeDR = existing.dynamicRangeDR
+                    prev.peakToLoudnessRatio = existing.peakToLoudnessRatio
+                    enrichedSnap.previousTrack = prev
+                    return enrichedSnap
+                }
+            } catch {
+                if !suppressToast {
+                    showToast("Tag Write Failed", detail: error.localizedDescription, isError: true)
+                }
+                return (false, "", error.localizedDescription)
+            }
+            for updated in cueLibraryOnlyTracks {
+                if let prev = tracksByID[updated.id] {
+                    snapshots.append(TagSnapshot(
+                        transactionID: txID,
+                        trackID: updated.id,
+                        filePath: updated.filePath,
+                        operationName: "\(operationName) (CUE Library Only)",
+                        previousTrack: prev
+                    ))
+                }
+            }
+        } else {
+            // Library-only metadata update with snapshot (non-destructive mode or CUE sub-tracks)
+            for updated in updatedTracks {
+                if let prev = tracksByID[updated.id] {
+                    let suffix = (updated.cueSheetPath != nil || updated.cueTrackNumber != nil)
+                        ? "CUE Library Only"
+                        : "Library Only"
+                    snapshots.append(TagSnapshot(
+                        transactionID: txID,
+                        trackID: updated.id,
+                        filePath: updated.filePath,
+                        operationName: "\(operationName) (\(suffix))",
+                        previousTrack: prev
+                    ))
+                }
+            }
+        }
+
+        let transaction = TagEditTransaction(
+            id: txID,
+            operationName: operationName,
+            snapshots: snapshots,
+            fileMoves: fileMoves,
+            writePolicyAtCommit: policy,
+            modifiedFilesOnDisk: modifiedDisk
+        )
+        do {
+            try await database.upsertTracks(updatedTracks)
+            try await database.saveTagTransaction(transaction)
+            if preferences.spotlightIndexingEnabled {
+                try? await spotlightIndexer.indexTracks(updatedTracks)
+            }
+            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            if updatedTracks.count <= 500 {
+                let stats = try? await database.fetchLibraryStats()
+                applyUpsertedTracks(updatedTracks, refreshedStats: stats)
+            } else {
+                await reloadTracksFromDatabase()
+            }
+            if let undoManager {
+                registerTagCommitUndo(
+                    transaction: transaction,
+                    redoTracks: updatedTracks,
+                    operationName: operationName,
+                    artworksByTrackID: artworksByTrackID,
+                    on: undoManager
+                )
+            }
+            let detail: String
+            if !cueLibraryOnlyTracks.isEmpty && diskEligibleTracks.isEmpty {
+                detail = "Updated \(updatedTracks.count) CUE track(s) in library only"
+            } else {
+                detail = "Updated \(updatedTracks.count) track(s) (undo snapshot saved)"
+            }
+            if !suppressToast {
+                showToast(operationName, detail: detail)
+            }
+            return (true, detail, nil)
+        } catch {
+            if !suppressToast {
+                showToast("Save Failed", detail: error.localizedDescription, isError: true)
+            }
+            return (false, "", error.localizedDescription)
+        }
+    }
+
+    private func registerTagCommitUndo(
+        transaction: TagEditTransaction,
+        redoTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        on undoManager: UndoManager
+    ) {
+        undoManager.registerUndo(withTarget: self) { target in
+            target.registerTagCommitRedo(
+                transaction: transaction,
+                redoTracks: redoTracks,
+                operationName: operationName,
+                artworksByTrackID: artworksByTrackID,
+                on: undoManager
+            )
+            Task { @MainActor in
+                await target.restoreTagTransaction(transaction)
+            }
+        }
+        undoManager.setActionName(operationName)
+    }
+
+    private func registerTagCommitRedo(
+        transaction: TagEditTransaction,
+        redoTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        on undoManager: UndoManager
+    ) {
+        undoManager.registerUndo(withTarget: self) { target in
+            target.registerTagCommitUndo(
+                transaction: transaction,
+                redoTracks: redoTracks,
+                operationName: operationName,
+                artworksByTrackID: artworksByTrackID,
+                on: undoManager
+            )
+            Task { @MainActor in
+                _ = await target.commitTagEditsInternal(
+                    updatedTracks: redoTracks,
+                    operationName: operationName,
+                    artworksByTrackID: artworksByTrackID,
+                    fileMoves: [],
+                    suppressToast: false,
+                    undoManager: nil
+                )
+            }
+        }
+        undoManager.setActionName(operationName)
+    }
+
+    public func restoreTagTransaction(_ transaction: TagEditTransaction) async {
+        if let primary = primaryState {
+            await primary.restoreTagTransaction(transaction)
+            return
+        }
+        do {
+            let previousByID = Dictionary(transaction.snapshots.map { ($0.trackID, $0.previousTrack) }, uniquingKeysWith: { first, _ in first })
+            let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
+            let restored: [Track]
+
+            if !requiresDiskRestore {
+                // Transaction never touched audio files on disk -> safe DB-only restore under any policy
+                restored = transaction.snapshots.map(\.previousTrack)
+            } else if preferences.tagWritePolicy == .neverModifyFiles {
+                showToast(
+                    "Library Only Mode",
+                    detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                    isError: true
+                )
+                return
+            } else {
+                for snap in transaction.snapshots {
+                    folderWatcher.suppressPath(snap.filePath, duration: 5.0)
+                }
+                for move in transaction.fileMoves {
+                    folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
+                    folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+                }
+                let writer = safeTagWriter
+                let policy = preferences.tagWritePolicy
+                let diskRestored = try await Task.detached(priority: .userInitiated) {
+                    try writer.restoreTransaction(transaction, policy: policy)
+                }.value
+                // Preserve DB-only metadata (dateAdded, waveformPeaks, playCount, skipCount, isLoved, rating, DR14/PLR) from snapshot
+                restored = diskRestored.map { diskTrack in
+                    guard let snap = previousByID[diskTrack.id] else { return diskTrack }
+                    var merged = diskTrack
+                    merged.dateAdded = snap.dateAdded
+                    merged.waveformPeaks = snap.waveformPeaks
+                    merged.playCount = snap.playCount
+                    merged.skipCount = snap.skipCount
+                    merged.lastPlayed = snap.lastPlayed
+                    merged.isLoved = snap.isLoved
+                    merged.rating = snap.rating
+                    merged.dynamicRangeDR = snap.dynamicRangeDR
+                    merged.peakToLoudnessRatio = snap.peakToLoudnessRatio
+                    return merged
+                }
+            }
+            try await database.upsertTracks(restored)
+            try await database.markTagTransactionRestored(id: transaction.id)
+            if preferences.spotlightIndexingEnabled {
+                try? await spotlightIndexer.indexTracks(restored)
+            }
+            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            if restored.count <= 500 {
+                let stats = try? await database.fetchLibraryStats()
+                applyUpsertedTracks(restored, refreshedStats: stats)
+            } else {
+                await reloadTracksFromDatabase()
+            }
+            showToast("Snapshot Restored", detail: "Reverted \"\(transaction.operationName)\" (\(restored.count) tracks)")
+        } catch {
+            showToast("Restore Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    // MARK: - Playlists & Virtual Tags & Layouts
+    public func saveSearchAsSmartPlaylist(name: String) async {
+        let parsed = SearchQueryParser.parse(searchQuery)
+        let sp = parsed.toSmartPlaylist(name: name)
+        try? await database.upsertSmartPlaylist(sp)
+        let refreshed = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
+        if let primary = primaryState {
+            primary.smartPlaylists = refreshed
+        }
+        self.smartPlaylists = refreshed
+        destination = .smartPlaylist(sp.id)
+        showToast("Smart Playlist Created", detail: name)
+    }
+
+    public func upsertSmartPlaylist(_ playlist: SmartPlaylist) async {
+        if let primary = primaryState {
+            await primary.upsertSmartPlaylist(playlist)
+            return
+        }
+        try? await database.upsertSmartPlaylist(playlist)
+        self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
+        recomputeDisplayedTracks()
+    }
+
+    public func deleteSmartPlaylist(id: UUID) async {
+        if let primary = primaryState {
+            await primary.deleteSmartPlaylist(id: id)
+            if case .smartPlaylist(let cur) = destination, cur == id { destination = .allTracks }
+            return
+        }
+        try? await database.deleteSmartPlaylist(id: id)
+        self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
+        if case .smartPlaylist(let cur) = destination, cur == id { destination = .allTracks }
+    }
+
+    public func createManualPlaylist(name: String, folderID: UUID? = nil, trackIDs: [UUID] = []) async {
+        if let primary = primaryState {
+            await primary.createManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
+            return
+        }
+        let p = ManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
+        try? await database.upsertManualPlaylist(p)
+        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        showToast("Playlist Created", detail: name)
+    }
+
+    public func reorderManualPlaylistTracks(playlistID: UUID, orderedTrackIDs: [UUID]) async {
+        let initiatingUndo = self.undoManager
+        if let primary = primaryState {
+            await primary.setManualPlaylistTrackIDs(
+                playlistID: playlistID,
+                trackIDs: orderedTrackIDs,
+                actionName: "Reorder Playlist",
+                toastTitle: nil,
+                toastDetail: nil,
+                undoManager: initiatingUndo
+            )
+            return
+        }
+        await setManualPlaylistTrackIDs(
+            playlistID: playlistID,
+            trackIDs: orderedTrackIDs,
+            actionName: "Reorder Playlist",
+            toastTitle: nil,
+            toastDetail: nil,
+            undoManager: initiatingUndo
+        )
+    }
+
+    private func setManualPlaylistTrackIDs(
+        playlistID: UUID,
+        trackIDs: [UUID],
+        actionName: String,
+        toastTitle: String?,
+        toastDetail: String?,
+        undoManager: UndoManager?
+    ) async {
+        guard var p = manualPlaylists.first(where: { $0.id == playlistID }) else { return }
+        let previousIDs = p.trackIDs
+        guard previousIDs != trackIDs else { return }
+        p.trackIDs = trackIDs
+        p.dateModified = Date()
+        do {
+            try await database.upsertManualPlaylist(p)
+        } catch {
+            showToast("Playlist Update Failed", detail: error.localizedDescription, isError: true)
+            return
+        }
+        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        recomputeDisplayedTracks()
+        if let undoManager {
+            registerManualPlaylistUndo(
+                playlistID: playlistID,
+                previousIDs: previousIDs,
+                nextIDs: trackIDs,
+                actionName: actionName,
+                on: undoManager
+            )
+        }
+        if let toastTitle, let toastDetail {
+            showToast(toastTitle, detail: toastDetail)
+        }
+    }
+
+    private func registerManualPlaylistUndo(
+        playlistID: UUID,
+        previousIDs: [UUID],
+        nextIDs: [UUID],
+        actionName: String,
+        on undoManager: UndoManager
+    ) {
+        undoManager.registerUndo(withTarget: self) { target in
+            target.registerManualPlaylistUndo(
+                playlistID: playlistID,
+                previousIDs: nextIDs,
+                nextIDs: previousIDs,
+                actionName: actionName,
+                on: undoManager
+            )
+            Task { @MainActor in
+                await target.setManualPlaylistTrackIDs(
+                    playlistID: playlistID,
+                    trackIDs: previousIDs,
+                    actionName: actionName,
+                    toastTitle: nil,
+                    toastDetail: nil,
+                    undoManager: nil
+                )
+            }
+        }
+        undoManager.setActionName(actionName)
+    }
+
+    public func importDroppedURLs(_ urls: [URL], targetPlaylistID: UUID? = nil) async {
+        if let primary = primaryState {
+            await primary.importDroppedURLs(urls, targetPlaylistID: targetPlaylistID)
+            return
+        }
+        guard !urls.isEmpty else { return }
+        let fm = FileManager.default
+        var directories: [URL] = []
+        var audioFiles: [URL] = []
+        var cueFiles: [URL] = []
+        var playlistFiles: [URL] = []
+
+        for rawURL in urls {
+            guard rawURL.isFileURL else { continue }
+            let url = rawURL.standardizedFileURL
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
+            if isDir.boolValue {
+                directories.append(url)
+            } else {
+                let ext = url.pathExtension.lowercased()
+                if ext == "cue" {
+                    cueFiles.append(url)
+                } else if ["m3u", "m3u8", "pls", "xspf"].contains(ext) {
+                    playlistFiles.append(url)
+                } else if AudioFormat.supportedExtensions.contains(ext) {
+                    audioFiles.append(url)
+                }
+            }
+        }
+
+        for dirURL in directories {
+            if let existing = sources.first(where: {
+                URL(fileURLWithPath: $0.rootPath, isDirectory: true).standardizedFileURL.path == dirURL.path
+            }) {
+                await scanSource(existing)
+            } else {
+                await addSource(url: dirURL, mode: .nonDestructive)
+            }
+        }
+
+        var newlyImported: [Track] = []
+        var resolvedTrackIDs: [UUID] = []
+        var cueBackingPaths = Set<String>()
+
+        for cueURL in cueFiles {
+            if let sheet = try? CueSheetEngine.parse(url: cueURL) {
+                let audioURL = cueURL.deletingLastPathComponent()
+                    .appendingPathComponent(sheet.audioFileName)
+                    .standardizedFileURL
+                guard fm.fileExists(atPath: audioURL.path) else { continue }
+                cueBackingPaths.insert(audioURL.path.lowercased())
+                let existing = ((try? await database.fetchTracks(filePath: audioURL.path)) ?? [])
+                    .filter { $0.cueSheetPath != nil }
+                if !existing.isEmpty {
+                    resolvedTrackIDs.append(contentsOf: existing.map(\.id))
+                } else if let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: audioURL, sourceID: nil) {
+                    newlyImported.append(contentsOf: cueTracks)
+                    resolvedTrackIDs.append(contentsOf: cueTracks.map(\.id))
+                }
+            }
+        }
+
+        for fileURL in audioFiles {
+            if cueBackingPaths.contains(fileURL.path.lowercased()) { continue }
+            let existing = (try? await database.fetchTracks(filePath: fileURL.path)) ?? []
+            if let match = existing.first {
+                resolvedTrackIDs.append(match.id)
+                continue
+            }
+            if let (track, artworks) = try? MetadataIO.readTrack(at: fileURL, sourceID: nil) {
+                var t = track
+                if let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
+                   let info = ArtworkManager.inspectImage(front.data) {
+                    t.artworkHash = info.sha256
+                    t.artworkWidth = info.width
+                    t.artworkHeight = info.height
+                    t.hasFrontCover = true
+                    try? await database.saveArtwork(
+                        hash: info.sha256,
+                        mimeType: info.mimeType,
+                        width: info.width,
+                        height: info.height,
+                        data: front.data
+                    )
+                }
+                newlyImported.append(t)
+                resolvedTrackIDs.append(t.id)
+            }
+        }
+
+        if !newlyImported.isEmpty {
+            try? await database.upsertTracks(newlyImported)
+            if preferences.spotlightIndexingEnabled {
+                try? await spotlightIndexer.indexTracks(newlyImported)
+            }
+            await reloadTracksFromDatabase()
+        }
+
+        if let targetPlaylistID, !resolvedTrackIDs.isEmpty {
+            await addTracks(resolvedTrackIDs, toManualPlaylist: targetPlaylistID)
+        } else if !newlyImported.isEmpty {
+            showToast("Imported Tracks", detail: "Added \(newlyImported.count) track\(newlyImported.count == 1 ? "" : "s")")
+        }
+
+        for plURL in playlistFiles {
+            if let imported = try? PlaylistFileIO.importPlaylist(from: plURL) {
+                let byPath = Dictionary(allTracks.map { ($0.filePath.lowercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
+                let matchedIDs = imported.entries.compactMap { byPath[$0.filePath.lowercased()] }
+                await createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
+            }
+        }
+    }
+
+    public func addTracks(_ ids: [UUID], toManualPlaylist playlistID: UUID) async {
+        let initiatingUndo = self.undoManager
+        if let primary = primaryState {
+            await primary.addTracksInternal(ids, toManualPlaylist: playlistID, undoManager: initiatingUndo)
+            return
+        }
+        await addTracksInternal(ids, toManualPlaylist: playlistID, undoManager: initiatingUndo)
+    }
+
+    private func addTracksInternal(_ ids: [UUID], toManualPlaylist playlistID: UUID, undoManager: UndoManager?) async {
+        guard !ids.isEmpty, let p = manualPlaylists.first(where: { $0.id == playlistID }) else { return }
+        var nextIDs = p.trackIDs
+        nextIDs.append(contentsOf: ids)
+        await setManualPlaylistTrackIDs(
+            playlistID: playlistID,
+            trackIDs: nextIDs,
+            actionName: "Add to \(p.name)",
+            toastTitle: "Added to \(p.name)",
+            toastDetail: "\(ids.count) track(s)",
+            undoManager: undoManager
+        )
+    }
+
+    public func removeTracks(_ ids: Set<UUID>, fromManualPlaylist playlistID: UUID) async {
+        let initiatingUndo = self.undoManager
+        if let primary = primaryState {
+            await primary.removeTracksInternal(ids, fromManualPlaylist: playlistID, undoManager: initiatingUndo)
+            selectedTrackIDs.subtract(ids)
+            return
+        }
+        await removeTracksInternal(ids, fromManualPlaylist: playlistID, undoManager: initiatingUndo)
+    }
+
+    private func removeTracksInternal(_ ids: Set<UUID>, fromManualPlaylist playlistID: UUID, undoManager: UndoManager?) async {
+        guard !ids.isEmpty, let p = manualPlaylists.first(where: { $0.id == playlistID }) else { return }
+        let nextIDs = p.trackIDs.filter { !ids.contains($0) }
+        let removedCount = p.trackIDs.count - nextIDs.count
+        guard removedCount > 0 else { return }
+        await setManualPlaylistTrackIDs(
+            playlistID: playlistID,
+            trackIDs: nextIDs,
+            actionName: "Remove from \(p.name)",
+            toastTitle: "Removed from \(p.name)",
+            toastDetail: "\(removedCount) track\(removedCount == 1 ? "" : "s")",
+            undoManager: undoManager
+        )
+        selectedTrackIDs.subtract(ids)
+    }
+
+    /// Removes tracks from SonoKeep's local database and playlists without deleting or modifying files on disk.
+    public func removeTracksFromLibrary(_ ids: Set<UUID>) async {
+        if let primary = primaryState {
+            await primary.removeTracksFromLibrary(ids)
+            return
+        }
+        guard !ids.isEmpty else { return }
+        do {
+            try await database.deleteTracks(ids: Array(ids))
+        } catch {
+            showToast("Remove Failed", detail: error.localizedDescription, isError: true)
+            return
+        }
+        if let currentID = currentTrack?.id, ids.contains(currentID) {
+            playbackEngine.stop()
+            currentTrack = nil
+        }
+
+        // Keep manual playlists clean of removed track IDs
+        var playlistsChanged = false
+        for playlist in manualPlaylists where playlist.trackIDs.contains(where: { ids.contains($0) }) {
+            var updated = playlist
+            updated.trackIDs.removeAll { ids.contains($0) }
+            updated.dateModified = Date()
+            try? await database.upsertManualPlaylist(updated)
+            playlistsChanged = true
+        }
+        if playlistsChanged {
+            self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        }
+
+        try? await spotlightIndexer.deleteTracks(ids: Array(ids))
+        let stats = try? await database.fetchLibraryStats()
+        applyDeletedTrackIDs(ids, refreshedStats: stats)
+        reviewPromptManager.updateLibraryTrackCount(allTracks.count)
+        showToast(
+            "Tracks Removed",
+            detail: "Removed \(ids.count) track\(ids.count == 1 ? "" : "s") from Library (files kept on disk)"
+        )
+    }
+
+    public func deleteManualPlaylist(id: UUID) async {
+        if let primary = primaryState {
+            await primary.deleteManualPlaylist(id: id)
+            if case .manualPlaylist(let cur) = destination, cur == id { destination = .allTracks }
+            return
+        }
+        try? await database.deleteManualPlaylist(id: id)
+        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        if case .manualPlaylist(let cur) = destination, cur == id { destination = .allTracks }
+    }
+
+    public func createPlaylistFolder(name: String, parentID: UUID? = nil) async {
+        if let primary = primaryState {
+            await primary.createPlaylistFolder(name: name, parentID: parentID)
+            return
+        }
+        let f = PlaylistFolder(name: name, parentFolderID: parentID, sortOrder: playlistFolders.count)
+        try? await database.upsertPlaylistFolder(f)
+        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
+    }
+
+    public func upsertVirtualTag(_ def: VirtualTagDefinition) async {
+        if let primary = primaryState {
+            await primary.upsertVirtualTag(def)
+            return
+        }
+        try? await database.upsertVirtualTag(def)
+        self.virtualTags = (try? await database.fetchVirtualTags()) ?? self.virtualTags
+        recomputeDisplayedTracks()
+    }
+
+    public func deleteVirtualTag(id: UUID) async {
+        if let primary = primaryState {
+            await primary.deleteVirtualTag(id: id)
+            return
+        }
+        try? await database.deleteVirtualTag(id: id)
+        self.virtualTags = (try? await database.fetchVirtualTags()) ?? self.virtualTags
+        recomputeDisplayedTracks()
+    }
+
+    public func applyLayout(_ layout: SavedLayout, persist: Bool = true) {
+        self.activeLayout = layout
+        self.showColumnBrowser = layout.showColumnBrowser
+        self.showInspector = layout.showInspector
+        self.sortSpec = TrackSortSpec(field: layout.sortColumnID, ascending: layout.sortAscending)
+        switch layout.defaultViewMode {
+        case "albums": destination = .albums
+        case "artists": destination = .artists
+        case "classical": destination = .classical
+        case "workbench": destination = .tagWorkbench
+        default: if case .tagWorkbench = destination { destination = .allTracks }
+        }
+        if persist && !isSecondaryWindow {
+            preferences.activeLayoutID = layout.id
+            savePreferences()
+        }
+    }
+
+    public func persistActiveLayoutEdits() {
+        var layout = activeLayout
+        layout.showColumnBrowser = showColumnBrowser
+        layout.showInspector = showInspector
+        layout.sortColumnID = sortSpec.field
+        layout.sortAscending = sortSpec.ascending
+        self.activeLayout = layout
+        guard !isSecondaryWindow else { return }
+        Task {
+            try? await database.upsertSavedLayout(layout)
+            self.savedLayouts = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        }
+    }
+
+    public func saveCurrentAsLayout(name: String) async {
+        var layout = activeLayout
+        layout.id = UUID()
+        layout.name = name
+        layout.isBuiltIn = false
+        layout.showColumnBrowser = showColumnBrowser
+        layout.showInspector = showInspector
+        layout.sortColumnID = sortSpec.field
+        layout.sortAscending = sortSpec.ascending
+        switch destination {
+        case .albums: layout.defaultViewMode = "albums"
+        case .artists: layout.defaultViewMode = "artists"
+        case .classical: layout.defaultViewMode = "classical"
+        case .tagWorkbench: layout.defaultViewMode = "workbench"
+        default: layout.defaultViewMode = "tracks"
+        }
+        try? await database.upsertSavedLayout(layout)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        self.activeLayout = layout
+        preferences.activeLayoutID = layout.id
+        savePreferences()
+        showToast("Layout Saved", detail: name)
+    }
+
+    // MARK: - Custom EQ & Headphone Profile Persistence
+    private var customEQPresetsURL: URL { appDataDirectory.appendingPathComponent("custom-eq-presets.json") }
+    private var customHeadphoneProfilesURL: URL { appDataDirectory.appendingPathComponent("custom-headphone-profiles.json") }
+
+    private func loadPersistedCustomAudioProfiles() {
+        if let data = try? Data(contentsOf: customEQPresetsURL),
+           let custom = try? JSONDecoder().decode([EQPreset].self, from: data) {
+            let builtInIDs = Set(EQPreset.builtIns.map(\.id))
+            let overrides = Dictionary(custom.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+            var merged = EQPreset.builtIns.map { overrides[$0.id] ?? $0 }
+            merged.append(contentsOf: custom.filter { !builtInIDs.contains($0.id) })
+            self.eqPresets = merged
+        }
+        if let data = try? Data(contentsOf: customHeadphoneProfilesURL),
+           let custom = try? JSONDecoder().decode([HeadphoneProfile].self, from: data) {
+            let builtInIDs = Set(HeadphoneProfile.builtIns.map(\.id))
+            self.headphoneProfiles = HeadphoneProfile.builtIns + custom.filter { !builtInIDs.contains($0.id) }
+        }
+    }
+
+    public func saveEQPreset(_ preset: EQPreset) {
+        if let primary = primaryState {
+            primary.saveEQPreset(preset)
+            return
+        }
+        if let idx = eqPresets.firstIndex(where: { $0.id == preset.id }) {
+            eqPresets[idx] = preset
+        } else {
+            eqPresets.append(preset)
+        }
+        activeEQPreset = preset
+        preferences.selectedEQPresetID = preset.id
+        playbackEngine.equalizer.apply(preset: preset)
+        persistCustomAudioProfiles()
+        savePreferences()
+    }
+
+    public func deleteEQPreset(id: String) {
+        if let primary = primaryState {
+            primary.deleteEQPreset(id: id)
+            return
+        }
+        guard let target = eqPresets.first(where: { $0.id == id }), !target.isBuiltIn else { return }
+        eqPresets.removeAll { $0.id == id }
+        if activeEQPreset.id == id, let flat = eqPresets.first {
+            activeEQPreset = flat
+            preferences.selectedEQPresetID = flat.id
+            playbackEngine.equalizer.apply(preset: flat)
+        }
+        persistCustomAudioProfiles()
+        savePreferences()
+    }
+
+    public func saveCustomHeadphoneProfile(_ profile: HeadphoneProfile) {
+        if let primary = primaryState {
+            primary.saveCustomHeadphoneProfile(profile)
+            return
+        }
+        if let idx = headphoneProfiles.firstIndex(where: { $0.id == profile.id }) {
+            headphoneProfiles[idx] = profile
+        } else {
+            headphoneProfiles.append(profile)
+        }
+        preferences.activeHeadphoneProfileID = profile.id
+        playbackEngine.equalizer.headphoneProfile = profile
+        persistCustomAudioProfiles()
+        savePreferences()
+    }
+
+    private func persistCustomAudioProfiles() {
+        let customPresets = eqPresets.filter { preset in
+            if !preset.isBuiltIn { return true }
+            if let orig = EQPreset.builtIn(id: preset.id), orig != preset { return true }
+            return false
+        }
+        if let data = try? JSONEncoder().encode(customPresets) {
+            try? data.write(to: customEQPresetsURL, options: .atomic)
+        }
+        let builtInHPIDs = Set(HeadphoneProfile.builtIns.map(\.id))
+        let customHP = headphoneProfiles.filter { !builtInHPIDs.contains($0.id) }
+        if let data = try? JSONEncoder().encode(customHP) {
+            try? data.write(to: customHeadphoneProfilesURL, options: .atomic)
+        }
+    }
+
+    // MARK: - Audio Devices & Preferences
+    public func refreshAudioDevices() {
+        if let primary = primaryState {
+            primary.refreshAudioDevices()
+            return
+        }
+        self.outputDevices = playbackEngine.deviceManager.enumerateOutputDevices()
+        if let active = playbackEngine.activeOutputDevice {
+            self.activeOutputDevice = active
+        } else {
+            self.activeOutputDevice = outputDevices.first(where: \.isDefault) ?? outputDevices.first
+        }
+    }
+
+    public func selectOutputDevice(_ device: AudioDeviceInfo) {
+        if let primary = primaryState {
+            primary.selectOutputDevice(device)
+            return
+        }
+        let settings = preferences.perDeviceAudioSettings[device.uid] ?? PerDeviceAudioSettings(deviceUID: device.uid)
+        do {
+            try playbackEngine.selectOutputDevice(uid: device.uid, settings: settings)
+            self.activeOutputDevice = device
+            showToast("Audio Output", detail: device.name)
+        } catch {
+            showToast("Audio Device Error", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    public func updatePerDeviceSettings(_ settings: PerDeviceAudioSettings) {
+        if let primary = primaryState {
+            primary.updatePerDeviceSettings(settings)
+            return
+        }
+        preferences.perDeviceAudioSettings[settings.deviceUID] = settings
+        playbackEngine.updateDeviceSettings(settings)
+        savePreferences()
+    }
+
+    public func savePreferences() {
+        if let primary = primaryState {
+            primary.preferences = self.preferences
+            primary.savePreferences()
+            return
+        }
+        var diskPrefs = preferences
+        if !isUsingInMemoryDatabase {
+            let pairs: [(String, String)] = [
+                (CredentialKey.lastFMAPISecret, preferences.lastFMAPISecret),
+                (CredentialKey.lastFMSessionKey, preferences.lastFMSessionKey),
+                (CredentialKey.listenBrainzToken, preferences.listenBrainzToken)
+            ]
+            for (key, value) in pairs {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty {
+                    KeychainCredentialStore.delete(key: key)
+                } else {
+                    try? KeychainCredentialStore.save(key: key, value: trimmed)
+                }
+            }
+            diskPrefs.lastFMAPISecret = ""
+            diskPrefs.lastFMSessionKey = ""
+            diskPrefs.listenBrainzToken = ""
+        }
+        let prefsToPersist = diskPrefs
+        Task {
+            try? await database.savePreferences(prefsToPersist)
+            await applyPreferencesToEngines()
+        }
+    }
+
+    public func applyPreferencesToEngines() async {
+        playbackEngine.applyPreferences(preferences)
+        if let preset = eqPresets.first(where: { $0.id == preferences.selectedEQPresetID }) {
+            self.activeEQPreset = preset
+            playbackEngine.equalizer.apply(preset: preset)
+        }
+        playbackEngine.equalizer.isEnabled = preferences.eqEnabled
+        if let hpID = preferences.activeHeadphoneProfileID,
+           let hp = headphoneProfiles.first(where: { $0.id == hpID }) {
+            playbackEngine.equalizer.headphoneProfile = hp
+        } else {
+            playbackEngine.equalizer.headphoneProfile = nil
+        }
+
+        await discogsClient.setPersonalToken(preferences.discogsPersonalToken.isEmpty ? nil : preferences.discogsPersonalToken)
+        await scrobbleManager.updateConfiguration(ScrobbleConfiguration(from: preferences))
+        if preferences.lastFMEnabled || preferences.listenBrainzEnabled {
+            await scrobbleManager.startAutoRetryLoop()
+        } else {
+            await scrobbleManager.stopAutoRetryLoop()
+        }
+        await discordPresence.setApplicationID(preferences.discordApplicationID)
+        await discordPresence.setEnabled(preferences.discordPresenceEnabled)
+
+        if !preferences.spotlightIndexingEnabled && lastSpotlightIndexingEnabled {
+            try? await spotlightIndexer.deleteAllIndexedTracks()
+        }
+        lastSpotlightIndexingEnabled = preferences.spotlightIndexingEnabled
+
+        if preferences.globalHotkeysEnabled {
+            GlobalHotkeyManager.shared.isEnabled = true
+            _ = GlobalHotkeyManager.shared.loadBindingsFromDefaults()
+        } else {
+            GlobalHotkeyManager.shared.isEnabled = false
+            GlobalHotkeyManager.shared.unregisterAll()
+        }
+    }
+
+    // MARK: - Backups & Health
+    public func startAutoBackupLoop() {
+        backupTask?.cancel()
+        guard !isUsingInMemoryDatabase else { return }
+        backupTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let hours: Int
+                if let self {
+                    hours = max(1, self.preferences.autoBackupIntervalHours)
+                } else {
+                    return
+                }
+                try? await Task.sleep(nanoseconds: UInt64(hours) * 3_600_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                await self.createDatabaseBackup(silent: true)
+            }
+        }
+    }
+
+    public func createDatabaseBackup(silent: Bool = false) async {
+        guard !isUsingInMemoryDatabase else {
+            if !silent {
+                showToast("Backup Unavailable", detail: "Running in temporary in-memory database mode.", isError: true)
+            }
+            return
+        }
+        let backupsDir = appDataDirectory.appendingPathComponent("Backups", isDirectory: true)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
+        let stamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let dest = backupsDir.appendingPathComponent("library-backup-\(stamp).sqlite")
+        do {
+            try await database.createBackup(to: dest)
+            // Keep the 10 most recent backups to prevent unbounded disk growth
+            if let files = try? fm.contentsOfDirectory(at: backupsDir, includingPropertiesForKeys: [.creationDateKey]),
+               files.count > 10 {
+                let sorted = files.sorted { a, b in
+                    let da = (try? a.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+                    let db = (try? b.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+                    return da > db
+                }
+                for stale in sorted.dropFirst(10) {
+                    try? fm.removeItem(at: stale)
+                }
+            }
+            if !silent {
+                showToast("Backup Created", detail: dest.lastPathComponent)
+            }
+        } catch {
+            if !silent {
+                showToast("Backup Failed", detail: error.localizedDescription, isError: true)
+            }
+        }
+    }
+
+    public func runHealthScan() {
+        guard !isHealthScanning else { return }
+        isHealthScanning = true
+        let tracksSnapshot = allTracks
+        let options = HealthScanOptions(
+            lowResThresholdPx: preferences.lowResArtworkThresholdPx
+        )
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let report = LibraryHealthScanner.scan(tracks: tracksSnapshot, options: options)
+            let fm = FileManager.default
+            let missing = tracksSnapshot.filter { $0.isOffline || !fm.fileExists(atPath: $0.filePath) }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.latestHealthReport = report
+                self.missingTracksCache = missing
+                self.isHealthScanning = false
+            }
+        }
+    }
+
+    public func showToast(_ title: String, detail: String? = nil, isError: Bool = false) {
+        let item = ToastNotification(title: title, detail: detail, isError: isError)
+        self.toast = item
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            if self?.toast?.id == item.id {
+                self?.toast = nil
+            }
+        }
+    }
+
+    // MARK: - SonoKeepAppCommandDelegate (Shortcuts, AppleScript, URL Scheme, Hotkeys)
+    public func handlePlayPause() async { togglePlayPause() }
+    public func handlePlay() async {
+        if playbackStatus == .paused {
+            playbackEngine.resume()
+        } else if playbackStatus == .stopped {
+            if let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) ?? allTracks.first(where: { !$0.isOffline }) {
+                await playTrack(first)
+            }
+        }
+    }
+    public func handlePause() async { playbackEngine.pause() }
+    public func handleStop() async {
+        playbackEngine.stop()
+        if preferences.discordPresenceEnabled {
+            await discordPresence.clearPresence()
+        }
+    }
+    public func handleNextTrack() async { await nextTrack() }
+    public func handlePreviousTrack() async { await previousTrack() }
+
+    public func handlePlayTrack(id: UUID) async -> Bool {
+        guard let track = tracksByID[id] else { return false }
+        await playTrack(track)
+        return true
+    }
+
+    public func handleOpenPlaylist(id: UUID) async -> Bool {
+        if manualPlaylists.contains(where: { $0.id == id }) {
+            destination = .manualPlaylist(id)
+            return true
+        }
+        if smartPlaylists.contains(where: { $0.id == id }) {
+            destination = .smartPlaylist(id)
+            return true
+        }
+        return false
+    }
+
+    public func handlePlayPlaylist(named name: String) async -> Bool {
+        let lower = name.lowercased()
+        if let mp = manualPlaylists.first(where: { $0.name.lowercased() == lower }) {
+            let tracks = mp.trackIDs.compactMap { tracksByID[$0] }
+            await playTracks(tracks)
+            return true
+        }
+        if let sp = smartPlaylists.first(where: { $0.name.lowercased() == lower }) {
+            let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+            let tracks = smartPlaylistEvaluator.evaluate(sp, tracks: allTracks, virtualTagDefinitions: virtualTags, sourceNames: sourceNames)
+            await playTracks(tracks)
+            return true
+        }
+        return false
+    }
+
+    public func handleOpenAlbum(artist: String?, album: String) async {
+        destination = .allTracks
+        if let artist, !artist.isEmpty {
+            searchQuery = "artist:\"\(artist)\" album:\"\(album)\""
+        } else {
+            searchQuery = "album:\"\(album)\""
+        }
+    }
+
+    public func handleSearch(query: String) async -> [SearchResultSummary] {
+        destination = .allTracks
+        searchQuery = query
+        searchDebounceTask?.cancel()
+        recomputeDisplayedTracks()
+        if let pending = filterTask {
+            await pending.value
+        }
+        return displayedTracks.prefix(50).map {
+            SearchResultSummary(id: $0.id, title: $0.displayTitle, artist: $0.artistDisplay, album: $0.album)
+        }
+    }
+
+    public func handleRateTrack(id: UUID?, rating: Int) async -> Bool {
+        guard let targetID = id ?? currentTrack?.id else { return false }
+        await setTrackRating(trackID: targetID, rating: rating)
+        return true
+    }
+
+    public func handleToggleLoveCurrentTrack() async -> Bool {
+        guard let track = currentTrack else { return false }
+        await setTrackLoved(trackID: track.id, isLoved: !track.isLoved)
+        return true
+    }
+
+    public func handleToggleMiniPlayer() async {
+        if let primary = primaryState {
+            await primary.handleToggleMiniPlayer()
+            return
+        }
+        onToggleMiniPlayerRequested?()
+    }
+
+    public func handleOpenCommandPalette() async {
+        isCommandPalettePresented = true
+    }
+
+    public func currentNowPlayingSnapshot() async -> NowPlayingSnapshot {
+        makeCurrentNowPlayingSnapshot()
+    }
+}

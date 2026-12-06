@@ -1,0 +1,1166 @@
+import Foundation
+import SonoKeepCore
+
+public enum MP4TagCodec {
+
+    // MARK: - ISO BMFF Atom Header & Scanning
+
+    internal struct AtomSpan {
+        let type: String // ISO-8859-1 4-char code (preserves 0xA9 = ©)
+        let offset: Int
+        let headerSize: Int
+        let totalSize: Int
+
+        var payloadStart: Int { offset + headerSize }
+        var end: Int { offset + totalSize }
+        var payloadSize: Int { max(0, totalSize - headerSize) }
+    }
+
+    private static func readFourCC(_ data: Data, at offset: Int) -> String {
+        let slice = data[(data.startIndex + offset)..<(data.startIndex + offset + 4)]
+        return String(bytes: slice, encoding: .isoLatin1) ?? ""
+    }
+
+    private static func fourCCBytes(_ code: String) -> Data {
+        if let d = code.data(using: .isoLatin1), d.count == 4 {
+            return d
+        }
+        return Data(code.utf8.prefix(4))
+    }
+
+    private static func readUInt32BE(_ data: Data, at offset: Int) -> UInt32 {
+        let i = data.startIndex + offset
+        return (UInt32(data[i]) << 24)
+            | (UInt32(data[i + 1]) << 16)
+            | (UInt32(data[i + 2]) << 8)
+            | UInt32(data[i + 3])
+    }
+
+    private static func readUInt64BE(_ data: Data, at offset: Int) -> UInt64 {
+        let hi = UInt64(readUInt32BE(data, at: offset))
+        let lo = UInt64(readUInt32BE(data, at: offset + 4))
+        return (hi << 32) | lo
+    }
+
+    private static func readUInt16BE(_ data: Data, at offset: Int) -> UInt16 {
+        let i = data.startIndex + offset
+        return (UInt16(data[i]) << 8) | UInt16(data[i + 1])
+    }
+
+    internal static func parseChildAtoms(in data: Data, range: Range<Int>) -> [AtomSpan] {
+        var atoms: [AtomSpan] = []
+        var pos = range.lowerBound
+        let end = min(range.upperBound, data.count)
+
+        while pos + 8 <= end {
+            let size32 = readUInt32BE(data, at: pos)
+            let type = readFourCC(data, at: pos + 4)
+            var headerSize = 8
+            var totalSize: Int
+
+            if size32 == 1 {
+                guard pos + 16 <= end else { break }
+                let size64 = readUInt64BE(data, at: pos + 8)
+                guard size64 >= 16 && size64 <= UInt64(end - pos) else { break }
+                headerSize = 16
+                totalSize = Int(size64)
+            } else if size32 == 0 {
+                totalSize = end - pos
+            } else {
+                guard size32 >= 8 && pos + Int(size32) <= end else { break }
+                totalSize = Int(size32)
+            }
+
+            atoms.append(AtomSpan(type: type, offset: pos, headerSize: headerSize, totalSize: totalSize))
+            pos += totalSize
+        }
+        return atoms
+    }
+
+    private static func buildBox(type: String, payload: Data) -> Data {
+        let total = 8 + payload.count
+        var out = Data(capacity: total)
+        out.append(BinaryEncode.uint32BE(UInt32(total)))
+        out.append(fourCCBytes(type))
+        out.append(payload)
+        return out
+    }
+
+    // MARK: - Read MP4 / M4A (ALAC & AAC)
+
+    public static func readMP4(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
+        let topAtoms = parseChildAtoms(in: data, range: 0..<data.count)
+        guard topAtoms.contains(where: { $0.type == "ftyp" || $0.type == "moov" }) else {
+            throw SonoKeepError.corruptFile("Invalid MP4/M4A container: missing ftyp/moov atom")
+        }
+
+        var track = Track(
+            sourceID: sourceID,
+            filePath: url.path,
+            fileSize: Int64(data.count),
+            format: .aac,
+            tagTypes: [.mp4],
+            codecName: "AAC",
+            sampleRate: 44100,
+            bitDepth: 16,
+            channels: 2,
+            isLossless: false,
+            isHiRes: false
+        )
+        var artworks: [EmbeddedArtwork] = []
+
+        guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
+            track.isCorrupt = true
+            track.corruptionReason = "MP4 missing moov atom"
+            return (track, artworks)
+        }
+
+        if !topAtoms.contains(where: { $0.type == "mdat" }) {
+            track.isCorrupt = true
+            track.corruptionReason = "MP4 missing mdat audio data atom"
+        }
+
+        let moovChildren = parseChildAtoms(in: data, range: moov.payloadStart..<moov.end)
+
+        // 1. mvhd -> duration
+        if let mvhd = moovChildren.first(where: { $0.type == "mvhd" }), mvhd.payloadSize >= 20 {
+            let p = mvhd.payloadStart
+            let version = data[p]
+            if version == 1 && mvhd.payloadSize >= 32 {
+                let timescale = readUInt32BE(data, at: p + 20)
+                let duration = readUInt64BE(data, at: p + 24)
+                if timescale > 0 {
+                    track.durationSeconds = Double(duration) / Double(timescale)
+                }
+            } else if version == 0 {
+                let timescale = readUInt32BE(data, at: p + 12)
+                let duration = readUInt32BE(data, at: p + 16)
+                if timescale > 0 {
+                    track.durationSeconds = Double(duration) / Double(timescale)
+                }
+            }
+        }
+
+        // 2. trak -> mdia -> minf -> stbl -> stsd (detect ALAC vs AAC, sampleRate, bitDepth, channels, bitrate)
+        for trak in moovChildren where trak.type == "trak" {
+            let trakChildren = parseChildAtoms(in: data, range: trak.payloadStart..<trak.end)
+            guard let mdia = trakChildren.first(where: { $0.type == "mdia" }) else { continue }
+            let mdiaChildren = parseChildAtoms(in: data, range: mdia.payloadStart..<mdia.end)
+
+            // Also check mdhd duration if mvhd was 0
+            if track.durationSeconds <= 0, let mdhd = mdiaChildren.first(where: { $0.type == "mdhd" }), mdhd.payloadSize >= 20 {
+                let p = mdhd.payloadStart
+                let version = data[p]
+                if version == 1 && mdhd.payloadSize >= 32 {
+                    let ts = readUInt32BE(data, at: p + 20)
+                    let dur = readUInt64BE(data, at: p + 24)
+                    if ts > 0 { track.durationSeconds = Double(dur) / Double(ts) }
+                } else if version == 0 {
+                    let ts = readUInt32BE(data, at: p + 12)
+                    let dur = readUInt32BE(data, at: p + 16)
+                    if ts > 0 { track.durationSeconds = Double(dur) / Double(ts) }
+                }
+            }
+
+            guard let minf = mdiaChildren.first(where: { $0.type == "minf" }) else { continue }
+            let minfChildren = parseChildAtoms(in: data, range: minf.payloadStart..<minf.end)
+            guard let stbl = minfChildren.first(where: { $0.type == "stbl" }) else { continue }
+            let stblChildren = parseChildAtoms(in: data, range: stbl.payloadStart..<stbl.end)
+            guard let stsd = stblChildren.first(where: { $0.type == "stsd" }), stsd.payloadSize >= 16 else { continue }
+
+            // stsd payload: 4-byte version/flags + 4-byte entryCount + sample entry boxes
+            let entries = parseChildAtoms(in: data, range: (stsd.payloadStart + 8)..<stsd.end)
+            for entry in entries {
+                if entry.type == "alac" {
+                    track.format = .alac
+                    track.codecName = "ALAC"
+                    track.isLossless = true
+                    parseAudioSampleEntry(data: data, entry: entry, track: &track)
+                    parseALACMagicCookie(data: data, entry: entry, track: &track)
+                    track.isHiRes = track.sampleRate > 48000 || track.bitDepth > 16
+                    break
+                } else if entry.type == "mp4a" {
+                    track.format = .aac
+                    track.codecName = "AAC"
+                    track.isLossless = false
+                    track.isHiRes = false
+                    parseAudioSampleEntry(data: data, entry: entry, track: &track)
+                    parseESDSBitrate(data: data, entry: entry, track: &track)
+                    break
+                } else if entry.type == "fLaC" {
+                    track.format = .flac
+                    track.codecName = "FLAC (MP4)"
+                    track.isLossless = true
+                    parseAudioSampleEntry(data: data, entry: entry, track: &track)
+                    track.isHiRes = track.sampleRate > 48000 || track.bitDepth > 16
+                    break
+                } else if entry.type == "Opus" {
+                    track.format = .opus
+                    track.codecName = "Opus (MP4)"
+                    track.isLossless = false
+                    parseAudioSampleEntry(data: data, entry: entry, track: &track)
+                    break
+                }
+            }
+        }
+
+        // Compute bitrate from mdat if not set from codec header
+        if track.bitrateKbps == 0 && track.durationSeconds > 0 {
+            let mdatBytes = topAtoms.filter { $0.type == "mdat" }.reduce(0) { $0 + $1.payloadSize }
+            if mdatBytes > 0 {
+                track.bitrateKbps = Int((Double(mdatBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
+            }
+        }
+
+        // 3. udta -> meta -> ilst metadata
+        if let udta = moovChildren.first(where: { $0.type == "udta" }) {
+            let udtaChildren = parseChildAtoms(in: data, range: udta.payloadStart..<udta.end)
+            if let meta = udtaChildren.first(where: { $0.type == "meta" }), meta.payloadSize >= 4 {
+                // meta is a FullBox (4 bytes version/flags), though rare broken files omit it
+                let metaContentStart: Int
+                if meta.payloadSize >= 12 {
+                    let probeType = readFourCC(data, at: meta.payloadStart + 8)
+                    metaContentStart = (probeType == "hdlr" || probeType == "ilst") ? (meta.payloadStart + 4) : meta.payloadStart
+                } else {
+                    metaContentStart = meta.payloadStart + 4
+                }
+                let metaChildren = parseChildAtoms(in: data, range: metaContentStart..<meta.end)
+                if let ilst = metaChildren.first(where: { $0.type == "ilst" }) {
+                    parseILST(data: data, range: ilst.payloadStart..<ilst.end, into: &track, artworks: &artworks)
+                }
+            }
+        }
+
+        ImageInspectHelper.applyArtworkSummary(artworks: artworks, to: &track)
+        return (track, artworks)
+    }
+
+    private static func parseAudioSampleEntry(data: Data, entry: AtomSpan, track: inout Track) {
+        // AudioSampleEntry payload layout (28 bytes):
+        // 0..5: reserved, 6..7: data_ref_idx, 8..15: reserved, 16..17: channelcount, 18..19: samplesize,
+        // 20..23: pre_defined/reserved, 24..27: samplerate (16.16 fixed point)
+        guard entry.payloadSize >= 28 else { return }
+        let p = entry.payloadStart
+        let ch = Int(readUInt16BE(data, at: p + 16))
+        let bits = Int(readUInt16BE(data, at: p + 18))
+        let sr = Int(readUInt16BE(data, at: p + 24))
+        if ch > 0 { track.channels = ch }
+        if bits > 0 { track.bitDepth = bits }
+        if sr > 0 { track.sampleRate = sr }
+    }
+
+    private static func parseALACMagicCookie(data: Data, entry: AtomSpan, track: inout Track) {
+        guard entry.payloadSize > 28 else { return }
+        let children = parseChildAtoms(in: data, range: (entry.payloadStart + 28)..<entry.end)
+        guard let alacBox = children.first(where: { $0.type == "alac" }), alacBox.payloadSize >= 28 else { return }
+        // ALAC box payload: 4 bytes version/flags + 24-byte ALACSpecificConfig
+        let c = alacBox.payloadStart + 4
+        let bitDepth = Int(data[c + 5])
+        let channels = Int(data[c + 9])
+        let avgBitRate = Int(readUInt32BE(data, at: c + 16))
+        let sampleRate = Int(readUInt32BE(data, at: c + 20))
+        if bitDepth > 0 { track.bitDepth = bitDepth }
+        if channels > 0 { track.channels = channels }
+        if sampleRate > 0 { track.sampleRate = sampleRate }
+        if avgBitRate > 0 { track.bitrateKbps = avgBitRate / 1000 }
+    }
+
+    private static func parseESDSBitrate(data: Data, entry: AtomSpan, track: inout Track) {
+        guard entry.payloadSize > 28 else { return }
+        let children = parseChildAtoms(in: data, range: (entry.payloadStart + 28)..<entry.end)
+        guard let esds = children.first(where: { $0.type == "esds" }), esds.payloadSize >= 20 else { return }
+        // Scan for DecoderConfigDescriptor (tag 0x04) inside esds payload
+        let start = esds.payloadStart + 4
+        let end = esds.end
+        var i = start
+        while i + 15 < end {
+            if data[i] == 0x04 {
+                // Skip variable-length size bytes (up to 4 bytes with high bit 0x80)
+                var j = i + 1
+                var lenBytes = 0
+                while j < end && lenBytes < 4 {
+                    let b = data[j]
+                    j += 1
+                    lenBytes += 1
+                    if (b & 0x80) == 0 { break }
+                }
+                // DecoderConfigDescriptor body: objectTypeIndication(1), streamType(1), bufferSizeDB(3), maxBitrate(4), avgBitrate(4)
+                if j + 13 <= end {
+                    let avgBitrate = readUInt32BE(data, at: j + 9)
+                    let maxBitrate = readUInt32BE(data, at: j + 5)
+                    let chosen = avgBitrate > 0 ? avgBitrate : maxBitrate
+                    if chosen > 0 && chosen < 10_000_000 {
+                        track.bitrateKbps = Int((Double(chosen) / 1000.0).rounded())
+                    }
+                }
+                break
+            }
+            i += 1
+        }
+    }
+
+    // MARK: - ilst Metadata Parsing
+
+    private static func parseILST(
+        data: Data,
+        range: Range<Int>,
+        into track: inout Track,
+        artworks: inout [EmbeddedArtwork]
+    ) {
+        let items = parseChildAtoms(in: data, range: range)
+        var multiArtists: [String]?
+        var multiAlbumArtists: [String]?
+        var multiGenres: [String]?
+        var multiComposers: [String]?
+        var artworkKindsHint: [ArtworkKind] = []
+
+        for item in items {
+            let subAtoms = parseChildAtoms(in: data, range: item.payloadStart..<item.end)
+
+            if item.type == "----" {
+                var mean = ""
+                var name = ""
+                var values: [String] = []
+                var hasNonUTF8Data = false
+                for sub in subAtoms {
+                    if sub.type == "mean", sub.payloadSize > 4 {
+                        mean = String(decoding: data[(sub.payloadStart + 4)..<sub.end], as: UTF8.self)
+                    } else if sub.type == "name", sub.payloadSize > 4 {
+                        name = String(decoding: data[(sub.payloadStart + 4)..<sub.end], as: UTF8.self)
+                    } else if sub.type == "data", sub.payloadSize >= 8 {
+                        let typeInd = readUInt32BE(data, at: sub.payloadStart)
+                        if typeInd != 1 {
+                            hasNonUTF8Data = true
+                        } else {
+                            let s = String(decoding: data[(sub.payloadStart + 8)..<sub.end], as: UTF8.self)
+                            if !s.isEmpty { values.append(s) }
+                        }
+                    }
+                }
+                // Foreign mean namespaces or non-UTF8 data types are preserved verbatim on write rather than flattened into customFields.
+                let isStandardMean = mean.isEmpty || mean == "com.apple.iTunes"
+                guard isStandardMean, !hasNonUTF8Data, !name.isEmpty, !values.isEmpty else { continue }
+                let first = values[0]
+                switch name.uppercased() {
+                case "ARTISTS":
+                    multiArtists = values
+                case "ALBUMARTISTS":
+                    multiAlbumArtists = values
+                case "GENRES":
+                    multiGenres = values
+                case "COMPOSERS":
+                    multiComposers = values
+                case "CONDUCTOR":
+                    TagParseHelpers.appendUnique(values, to: &track.conductors)
+                case "PERFORMER":
+                    TagParseHelpers.appendUnique(values, to: &track.performers)
+                case "ORCHESTRA":
+                    track.orchestra = first
+                case "MOOD":
+                    TagParseHelpers.appendUnique(values, to: &track.moods)
+                case "STYLE":
+                    TagParseHelpers.appendUnique(values, to: &track.styles)
+                case "ISRC":
+                    track.isrc = first
+                case "BARCODE":
+                    track.barcode = first
+                case "CATALOGNUMBER":
+                    track.catalogNumber = first
+                case "LABEL", "PUBLISHER":
+                    track.recordLabel = first
+                case "INITIALKEY", "KEY":
+                    track.musicalKey = first
+                case "ORIGINALYEAR":
+                    if let y = TagParseHelpers.parseYear(from: first) { track.originalYear = y }
+                case "SYNCEDLYRICS":
+                    track.lyricsSyncedLRC = first
+                case "REPLAYGAIN_TRACK_GAIN":
+                    track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(first)
+                case "REPLAYGAIN_TRACK_PEAK":
+                    track.replayGainTrackPeak = Double(first)
+                case "REPLAYGAIN_ALBUM_GAIN":
+                    track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(first)
+                case "REPLAYGAIN_ALBUM_PEAK":
+                    track.replayGainAlbumPeak = Double(first)
+                case "MUSICBRAINZ RELEASE TRACK ID":
+                    track.musicBrainzTrackID = first
+                case "MUSICBRAINZ TRACK ID":
+                    track.musicBrainzRecordingID = first
+                case "MUSICBRAINZ ALBUM ID":
+                    track.musicBrainzReleaseID = first
+                case "MUSICBRAINZ ARTIST ID":
+                    track.musicBrainzArtistID = first
+                case "DISCOGS_RELEASE_ID":
+                    track.discogsReleaseID = first
+                case "RATING":
+                    if let r = TagParseHelpers.parseRatingString(first) { track.rating = r }
+                case "PLAYCOUNT":
+                    if let p = Int(first) { track.playCount = p }
+                case "SKIPCOUNT":
+                    if let s = Int(first) { track.skipCount = s }
+                case "LOVED":
+                    track.isLoved = TagParseHelpers.parseBoolFlag(first)
+                case "ARTWORK_KINDS":
+                    artworkKindsHint = values.compactMap { ArtworkKind(rawValue: $0) }
+                default:
+                    var existing = track.customFields[name] ?? []
+                    TagParseHelpers.appendUnique(values, to: &existing)
+                    track.customFields[name] = existing
+                }
+                continue
+            }
+
+            let dataAtoms = subAtoms.filter { $0.type == "data" && $0.payloadSize >= 8 }
+            guard !dataAtoms.isEmpty else { continue }
+
+            func utf8Strings() -> [String] {
+                dataAtoms.compactMap { dAtom in
+                    let bytes = data[(dAtom.payloadStart + 8)..<dAtom.end]
+                    let s = String(decoding: bytes, as: UTF8.self)
+                    return s.isEmpty ? nil : s
+                }
+            }
+
+            func firstInt() -> Int? {
+                guard let dAtom = dataAtoms.first else { return nil }
+                let start = dAtom.payloadStart + 8
+                let len = dAtom.end - start
+                if len == 1 { return Int(data[start]) }
+                if len == 2 { return Int(readUInt16BE(data, at: start)) }
+                if len == 4 { return Int(readUInt32BE(data, at: start)) }
+                return nil
+            }
+
+            switch item.type {
+            case "©nam":
+                if let s = utf8Strings().first { track.title = s }
+            case "©ART":
+                let strs = utf8Strings().flatMap { TagParseHelpers.splitMultiValues($0) }
+                if !strs.isEmpty { track.artists = strs }
+            case "aART":
+                let strs = utf8Strings().flatMap { TagParseHelpers.splitMultiValues($0) }
+                if !strs.isEmpty { track.albumArtists = strs }
+            case "©alb":
+                if let s = utf8Strings().first { track.album = s }
+            case "©gen":
+                let strs = utf8Strings().flatMap { TagParseHelpers.splitMultiValues($0) }
+                if !strs.isEmpty { track.genres = strs }
+            case "gnre":
+                if track.genres.isEmpty, let code = firstInt(), code >= 1 && code <= ID3TagCodec.id3v1Genres.count {
+                    track.genres = [ID3TagCodec.id3v1Genres[code - 1]]
+                }
+            case "©wrt":
+                let strs = utf8Strings().flatMap { TagParseHelpers.splitMultiValues($0) }
+                if !strs.isEmpty { track.composers = strs }
+            case "©day":
+                if let s = utf8Strings().first {
+                    track.releaseDate = s
+                    track.year = TagParseHelpers.parseYear(from: s)
+                }
+            case "©cmt":
+                if let s = utf8Strings().first { track.comment = s }
+            case "©grp":
+                if let s = utf8Strings().first { track.grouping = s }
+            case "cprt":
+                if let s = utf8Strings().first { track.copyright = s }
+            case "tmpo":
+                if let bpm = firstInt(), bpm > 0 { track.bpm = bpm }
+            case "cpil":
+                if let v = firstInt() { track.isCompilation = (v != 0) }
+            case "pgap":
+                if let v = firstInt() { track.isGapless = (v != 0) }
+            case "trkn":
+                if let dAtom = dataAtoms.first {
+                    let s = dAtom.payloadStart + 8
+                    let len = dAtom.end - s
+                    if len >= 4 {
+                        let n = Int(readUInt16BE(data, at: s + 2))
+                        if n > 0 { track.trackNumber = n }
+                    }
+                    if len >= 6 {
+                        let t = Int(readUInt16BE(data, at: s + 4))
+                        if t > 0 { track.trackTotal = t }
+                    }
+                }
+            case "disk":
+                if let dAtom = dataAtoms.first {
+                    let s = dAtom.payloadStart + 8
+                    let len = dAtom.end - s
+                    if len >= 4 {
+                        let n = Int(readUInt16BE(data, at: s + 2))
+                        if n > 0 { track.discNumber = n }
+                    }
+                    if len >= 6 {
+                        let t = Int(readUInt16BE(data, at: s + 4))
+                        if t > 0 { track.discTotal = t }
+                    }
+                }
+            case "©lyr":
+                if let s = utf8Strings().first { track.lyricsPlain = s }
+            case "©wrk":
+                if let s = utf8Strings().first { track.work = s }
+            case "©mvn":
+                if let s = utf8Strings().first { track.movement = s }
+            case "©mvi":
+                if let v = firstInt(), v > 0 { track.movementNumber = v }
+            case "©mvc":
+                if let v = firstInt(), v > 0 { track.movementTotal = v }
+            case "sonm":
+                if let s = utf8Strings().first { track.sortTitle = s }
+            case "soar":
+                if let s = utf8Strings().first { track.sortArtist = s }
+            case "soal":
+                if let s = utf8Strings().first { track.sortAlbum = s }
+            case "soaa":
+                if let s = utf8Strings().first { track.sortAlbumArtist = s }
+            case "soco":
+                if let s = utf8Strings().first { track.sortComposer = s }
+            case "covr":
+                for (idx, dAtom) in dataAtoms.enumerated() {
+                    let typeInd = readUInt32BE(data, at: dAtom.payloadStart)
+                    let imgData = Data(data[(dAtom.payloadStart + 8)..<dAtom.end])
+                    guard !imgData.isEmpty else { continue }
+                    let fallbackMime = (typeInd == 14) ? "image/png" : "image/jpeg"
+                    let info = ImageInspectHelper.dimensionsAndMime(for: imgData, fallbackMime: fallbackMime)
+                    let kind: ArtworkKind = idx == 0 ? .frontCover : .other
+                    artworks.append(EmbeddedArtwork(
+                        kind: kind,
+                        mimeType: info.mime,
+                        width: info.width,
+                        height: info.height,
+                        data: imgData
+                    ))
+                }
+            default:
+                break
+            }
+        }
+
+        // Apply multi-value freeform overrides if present
+        if let multiArtists, !multiArtists.isEmpty { track.artists = multiArtists }
+        if let multiAlbumArtists, !multiAlbumArtists.isEmpty { track.albumArtists = multiAlbumArtists }
+        if let multiGenres, !multiGenres.isEmpty { track.genres = multiGenres }
+        if let multiComposers, !multiComposers.isEmpty { track.composers = multiComposers }
+        if !artworkKindsHint.isEmpty {
+            for i in 0..<min(artworks.count, artworkKindsHint.count) {
+                artworks[i].kind = artworkKindsHint[i]
+            }
+        }
+    }
+
+    // MARK: - Preserved ilst Atoms & Tag-Region Backup Helpers
+
+    private static let modeledILSTAtomTypes: Set<String> = [
+        "©nam", "©ART", "aART", "©alb", "©gen", "gnre", "©wrt", "©day",
+        "©cmt", "©grp", "cprt", "tmpo", "cpil", "pgap", "trkn", "disk",
+        "©lyr", "©wrk", "©mvn", "©mvi", "©mvc",
+        "sonm", "soar", "soal", "soaa", "soco", "covr"
+    ]
+
+    private static func extractPreservedILSTAtoms(from data: Data, moov: AtomSpan) -> [Data] {
+        let moovChildren = parseChildAtoms(in: data, range: moov.payloadStart..<moov.end)
+        guard let udta = moovChildren.first(where: { $0.type == "udta" }) else { return [] }
+        let udtaChildren = parseChildAtoms(in: data, range: udta.payloadStart..<udta.end)
+        guard let meta = udtaChildren.first(where: { $0.type == "meta" }), meta.payloadSize >= 4 else { return [] }
+
+        let metaContentStart: Int
+        if meta.payloadSize >= 12 {
+            let probeType = readFourCC(data, at: meta.payloadStart + 8)
+            metaContentStart = (probeType == "hdlr" || probeType == "ilst") ? (meta.payloadStart + 4) : meta.payloadStart
+        } else {
+            metaContentStart = meta.payloadStart + 4
+        }
+
+        let metaChildren = parseChildAtoms(in: data, range: metaContentStart..<meta.end)
+        guard let ilst = metaChildren.first(where: { $0.type == "ilst" }) else { return [] }
+        let items = parseChildAtoms(in: data, range: ilst.payloadStart..<ilst.end)
+
+        var preserved: [Data] = []
+        for item in items {
+            if item.type == "----" {
+                let subAtoms = parseChildAtoms(in: data, range: item.payloadStart..<item.end)
+                var mean = ""
+                var hasNonUTF8Data = false
+                for sub in subAtoms {
+                    if sub.type == "mean", sub.payloadSize > 4 {
+                        mean = String(decoding: data[(sub.payloadStart + 4)..<sub.end], as: UTF8.self)
+                    } else if sub.type == "data", sub.payloadSize >= 8 {
+                        if readUInt32BE(data, at: sub.payloadStart) != 1 {
+                            hasNonUTF8Data = true
+                        }
+                    }
+                }
+                let isForeignMean = !mean.isEmpty && mean != "com.apple.iTunes"
+                if isForeignMean || hasNonUTF8Data {
+                    preserved.append(Data(data[item.offset..<item.end]))
+                }
+            } else if !modeledILSTAtomTypes.contains(item.type) {
+                preserved.append(Data(data[item.offset..<item.end]))
+            }
+        }
+        return preserved
+    }
+
+    /// Extracts raw `moov -> udta` bytes for compact tag-region rollback snapshots.
+    internal static func extractUdtaAtom(from data: Data) throws -> (hadUdta: Bool, udtaBytes: Data) {
+        let topAtoms = parseChildAtoms(in: data, range: 0..<data.count)
+        guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
+            throw SonoKeepError.corruptFile("Cannot extract MP4 udta: missing moov atom")
+        }
+        let moovChildren = parseChildAtoms(in: data, range: moov.payloadStart..<moov.end)
+        if let udta = moovChildren.first(where: { $0.type == "udta" }) {
+            return (true, Data(data[udta.offset..<udta.end]))
+        }
+        return (false, Data())
+    }
+
+    /// Restores raw `moov -> udta` bytes (or removes `udta` when `hadUdta == false`), reusing `free` padding if possible.
+    internal static func spliceUdtaAtom(into originalData: Data, hadUdta: Bool, udtaBytes: Data) throws -> Data {
+        try replaceUdtaInMP4(
+            originalData: originalData,
+            newUdtaBox: (hadUdta && !udtaBytes.isEmpty) ? udtaBytes : nil
+        )
+    }
+
+    // MARK: - Write MP4 / M4A (Rebuilding moov + Reusing free Padding + Adjusting stco/co64 Offsets)
+
+    public static func writeMP4(
+        originalData: Data,
+        track: Track,
+        artworks: [EmbeddedArtwork]
+    ) throws -> Data {
+        let topAtoms = parseChildAtoms(in: originalData, range: 0..<originalData.count)
+        guard let oldMoov = topAtoms.first(where: { $0.type == "moov" }) else {
+            throw SonoKeepError.corruptFile("Cannot write MP4 tags: missing moov atom")
+        }
+        let preservedILSTAtoms = extractPreservedILSTAtoms(from: originalData, moov: oldMoov)
+        let newMetaBox = buildMetaAtom(from: track, artworks: artworks, preservedILSTAtoms: preservedILSTAtoms)
+
+        // Rebuild udta inside moov (preserving any non-meta, non-free children of udta)
+        let moovChildren = parseChildAtoms(in: originalData, range: oldMoov.payloadStart..<oldMoov.end)
+        var newUdtaPayload = Data()
+        if let oldUdta = moovChildren.first(where: { $0.type == "udta" }) {
+            let udtaChildren = parseChildAtoms(in: originalData, range: oldUdta.payloadStart..<oldUdta.end)
+            for child in udtaChildren where child.type != "meta" && child.type != "free" {
+                newUdtaPayload.append(originalData[child.offset..<child.end])
+            }
+        }
+        newUdtaPayload.append(newMetaBox)
+        let newUdtaBox = buildBox(type: "udta", payload: newUdtaPayload)
+
+        return try replaceUdtaInMP4(originalData: originalData, newUdtaBox: newUdtaBox)
+    }
+
+    private static func replaceUdtaInMP4(originalData: Data, newUdtaBox: Data?) throws -> Data {
+        let topAtoms = parseChildAtoms(in: originalData, range: 0..<originalData.count)
+        guard let moovIndex = topAtoms.firstIndex(where: { $0.type == "moov" }) else {
+            throw SonoKeepError.corruptFile("Cannot write MP4 tags: missing moov atom")
+        }
+        let oldMoov = topAtoms[moovIndex]
+        let moovChildren = parseChildAtoms(in: originalData, range: oldMoov.payloadStart..<oldMoov.end)
+
+        var provisionalMoovChildren: [Data] = []
+        for child in moovChildren where child.type != "udta" && child.type != "free" {
+            provisionalMoovChildren.append(Data(originalData[child.offset..<child.end]))
+        }
+        if let newUdtaBox {
+            provisionalMoovChildren.append(newUdtaBox)
+        }
+
+        let baseMoovPayloadSize = provisionalMoovChildren.reduce(0) { $0 + $1.count }
+        let baseMoovSize = 8 + baseMoovPayloadSize
+
+        // Case 1: Fits inside oldMoov (reusing internal free / freed udta space) -> ZERO stco shift!
+        if baseMoovSize == oldMoov.totalSize || baseMoovSize + 8 <= oldMoov.totalSize {
+            if baseMoovSize < oldMoov.totalSize {
+                let padPayloadSize = oldMoov.totalSize - baseMoovSize - 8
+                provisionalMoovChildren.append(buildBox(type: "free", payload: Data(repeating: 0x00, count: padPayloadSize)))
+            }
+            var finalMoovPayload = Data()
+            for childBox in provisionalMoovChildren {
+                finalMoovPayload.append(childBox)
+            }
+            let finalMoovBox = buildBox(type: "moov", payload: finalMoovPayload)
+
+            var out = Data(capacity: originalData.count)
+            for (idx, atom) in topAtoms.enumerated() {
+                if idx == moovIndex {
+                    out.append(finalMoovBox)
+                } else {
+                    out.append(originalData[atom.offset..<atom.end])
+                }
+            }
+            return out
+        }
+
+        // Case 2: Immediately followed by a top-level `free` atom -> consume/shrink it for ZERO stco shift!
+        if moovIndex + 1 < topAtoms.count, topAtoms[moovIndex + 1].type == "free" {
+            let adjFree = topAtoms[moovIndex + 1]
+            let combinedSize = oldMoov.totalSize + adjFree.totalSize
+            if baseMoovSize == combinedSize || baseMoovSize + 8 <= combinedSize {
+                var finalMoovPayload = Data()
+                for childBox in provisionalMoovChildren {
+                    finalMoovPayload.append(childBox)
+                }
+                let finalMoovBox = buildBox(type: "moov", payload: finalMoovPayload)
+                let remainingFreeSize = combinedSize - baseMoovSize
+                let replacementFreeBox: Data? = remainingFreeSize >= 8
+                    ? buildBox(type: "free", payload: Data(repeating: 0x00, count: remainingFreeSize - 8))
+                    : nil
+
+                var out = Data(capacity: originalData.count)
+                for (idx, atom) in topAtoms.enumerated() {
+                    if idx == moovIndex {
+                        out.append(finalMoovBox)
+                        if let replacementFreeBox {
+                            out.append(replacementFreeBox)
+                        }
+                    } else if idx == moovIndex + 1 {
+                        continue // consumed or replaced above
+                    } else {
+                        out.append(originalData[atom.offset..<atom.end])
+                    }
+                }
+                return out
+            }
+        }
+
+        // Case 3: Must grow/shrink moov -> shift stco/co64 offsets for any chunk located at or after oldMoov.end
+        let delta = Int64(baseMoovSize) - Int64(oldMoov.totalSize)
+        var finalMoovPayload = Data()
+        for childBox in provisionalMoovChildren {
+            let childType = readFourCC(childBox, at: 4)
+            if childType == "trak" && delta != 0 {
+                finalMoovPayload.append(try shiftChunkOffsetsInBox(childBox, threshold: UInt64(oldMoov.end), delta: delta))
+            } else {
+                finalMoovPayload.append(childBox)
+            }
+        }
+        let finalMoovBox = buildBox(type: "moov", payload: finalMoovPayload)
+
+        var out = Data(capacity: max(0, originalData.count + Int(delta)))
+        for (idx, atom) in topAtoms.enumerated() {
+            if idx == moovIndex {
+                out.append(finalMoovBox)
+            } else {
+                out.append(originalData[atom.offset..<atom.end])
+            }
+        }
+        return out
+    }
+
+    /// Recursively traverses a container box (`trak` -> `mdia` -> `minf` -> `stbl`) and shifts
+    /// chunk offsets in `stco` / `co64` boxes whenever an offset >= `threshold`.
+    private static func shiftChunkOffsetsInBox(_ boxData: Data, threshold: UInt64, delta: Int64) throws -> Data {
+        guard boxData.count >= 8 else { return boxData }
+        let type = readFourCC(boxData, at: 4)
+
+        let containerTypes: Set<String> = ["trak", "mdia", "minf", "stbl"]
+        if containerTypes.contains(type) {
+            let size32 = readUInt32BE(boxData, at: 0)
+            let headerSize = (size32 == 1) ? 16 : 8
+            guard headerSize <= boxData.count else { return boxData }
+            let children = parseChildAtoms(in: boxData, range: headerSize..<boxData.count)
+            var newPayload = Data()
+            for child in children {
+                let childSlice = Data(boxData[child.offset..<child.end])
+                newPayload.append(try shiftChunkOffsetsInBox(childSlice, threshold: threshold, delta: delta))
+            }
+            return buildBox(type: type, payload: newPayload)
+        }
+
+        if type == "stco" && boxData.count >= 16 {
+            var mutable = boxData
+            let entryCount = Int(readUInt32BE(mutable, at: 12))
+            for i in 0..<entryCount {
+                let offPos = 16 + i * 4
+                guard offPos + 4 <= mutable.count else { break }
+                let oldVal = UInt64(readUInt32BE(mutable, at: offPos))
+                if oldVal >= threshold {
+                    let shifted = Int64(oldVal) + delta
+                    guard shifted >= 0 && shifted <= Int64(UInt32.max) else {
+                        throw SonoKeepError.tagWriteFailure("MP4 stco 32-bit chunk offset overflow (\(shifted)); co64 atom required")
+                    }
+                    let newVal = UInt32(shifted)
+                    let encoded = BinaryEncode.uint32BE(newVal)
+                    mutable.replaceSubrange(offPos..<(offPos + 4), with: encoded)
+                }
+            }
+            return mutable
+        }
+
+        if type == "co64" && boxData.count >= 16 {
+            var mutable = boxData
+            let entryCount = Int(readUInt32BE(mutable, at: 12))
+            for i in 0..<entryCount {
+                let offPos = 16 + i * 8
+                guard offPos + 8 <= mutable.count else { break }
+                let oldVal = readUInt64BE(mutable, at: offPos)
+                if oldVal >= threshold {
+                    let shifted = Int64(oldVal) + delta
+                    guard shifted >= 0 else {
+                        throw SonoKeepError.tagWriteFailure("MP4 co64 chunk offset underflow (\(shifted))")
+                    }
+                    let newVal = UInt64(shifted)
+                    let encoded = BinaryEncode.uint64BE(newVal)
+                    mutable.replaceSubrange(offPos..<(offPos + 8), with: encoded)
+                }
+            }
+            return mutable
+        }
+
+        return boxData
+    }
+
+    // MARK: - Building meta / hdlr / ilst Atoms
+
+    private static func buildMetaAtom(
+        from track: Track,
+        artworks: [EmbeddedArtwork],
+        preservedILSTAtoms: [Data] = []
+    ) -> Data {
+        // hdlr box: FullBox(4 zeros) + pre_defined(4 zeros) + "mdir" + "appl" + 8 zeros + 1 null byte
+        var hdlrPayload = Data(repeating: 0x00, count: 8)
+        hdlrPayload.append(Data("mdirappl".utf8))
+        hdlrPayload.append(Data(repeating: 0x00, count: 9))
+        let hdlrBox = buildBox(type: "hdlr", payload: hdlrPayload)
+
+        let ilstBox = buildILSTAtom(from: track, artworks: artworks, preservedILSTAtoms: preservedILSTAtoms)
+
+        var metaPayload = Data([0, 0, 0, 0]) // FullBox version=0 flags=0
+        metaPayload.append(hdlrBox)
+        metaPayload.append(ilstBox)
+        return buildBox(type: "meta", payload: metaPayload)
+    }
+
+    private static func buildDataSubAtom(typeIndicator: UInt32, value: Data) -> Data {
+        var payload = Data(capacity: 8 + value.count)
+        payload.append(BinaryEncode.uint32BE(typeIndicator))
+        payload.append(BinaryEncode.uint32BE(0)) // locale
+        payload.append(value)
+        return buildBox(type: "data", payload: payload)
+    }
+
+    private static func buildTextAtom(type: String, text: String?) -> Data? {
+        guard let text, !text.isEmpty else { return nil }
+        return buildBox(type: type, payload: buildDataSubAtom(typeIndicator: 1, value: Data(text.utf8)))
+    }
+
+    private static func buildIntAtom(type: String, value: Int, byteWidth: Int) -> Data {
+        let bytes: Data
+        switch byteWidth {
+        case 1: bytes = Data([UInt8(value & 0xFF)])
+        case 2: bytes = BinaryEncode.uint16BE(UInt16(max(0, min(65535, value))))
+        default: bytes = BinaryEncode.uint32BE(UInt32(max(0, value)))
+        }
+        return buildBox(type: type, payload: buildDataSubAtom(typeIndicator: 21, value: bytes))
+    }
+
+    private static func buildPairAtom(type: String, number: Int?, total: Int?, padTrailingZeros: Bool) -> Data? {
+        guard number != nil || total != nil else { return nil }
+        var bytes = Data([0, 0])
+        bytes.append(BinaryEncode.uint16BE(UInt16(max(0, number ?? 0))))
+        bytes.append(BinaryEncode.uint16BE(UInt16(max(0, total ?? 0))))
+        if padTrailingZeros {
+            bytes.append(Data([0, 0]))
+        }
+        return buildBox(type: type, payload: buildDataSubAtom(typeIndicator: 0, value: bytes))
+    }
+
+    private static func buildFreeformAtom(name: String, values: [String], mean: String = "com.apple.iTunes") -> Data? {
+        let cleaned = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !cleaned.isEmpty else { return nil }
+        var meanPayload = Data([0, 0, 0, 0])
+        meanPayload.append(Data(mean.utf8))
+        var namePayload = Data([0, 0, 0, 0])
+        namePayload.append(Data(name.utf8))
+
+        var payload = buildBox(type: "mean", payload: meanPayload)
+        payload.append(buildBox(type: "name", payload: namePayload))
+        for v in cleaned {
+            payload.append(buildDataSubAtom(typeIndicator: 1, value: Data(v.utf8)))
+        }
+        return buildBox(type: "----", payload: payload)
+    }
+
+    private static func buildILSTAtom(
+        from track: Track,
+        artworks: [EmbeddedArtwork],
+        preservedILSTAtoms: [Data] = []
+    ) -> Data {
+        var ilst = Data()
+
+        func appendIfPresent(_ d: Data?) {
+            if let d { ilst.append(d) }
+        }
+
+        // Standard atoms
+        appendIfPresent(buildTextAtom(type: "©nam", text: track.title))
+        if !track.artists.isEmpty {
+            appendIfPresent(buildTextAtom(type: "©ART", text: track.artists.joined(separator: "; ")))
+            if track.artists.count > 1 {
+                appendIfPresent(buildFreeformAtom(name: "ARTISTS", values: track.artists))
+            }
+        }
+        if !track.albumArtists.isEmpty {
+            appendIfPresent(buildTextAtom(type: "aART", text: track.albumArtists.joined(separator: "; ")))
+            if track.albumArtists.count > 1 {
+                appendIfPresent(buildFreeformAtom(name: "ALBUMARTISTS", values: track.albumArtists))
+            }
+        }
+        appendIfPresent(buildTextAtom(type: "©alb", text: track.album))
+        if !track.genres.isEmpty {
+            appendIfPresent(buildTextAtom(type: "©gen", text: track.genres.joined(separator: "; ")))
+            if track.genres.count > 1 {
+                appendIfPresent(buildFreeformAtom(name: "GENRES", values: track.genres))
+            }
+        }
+        if !track.composers.isEmpty {
+            appendIfPresent(buildTextAtom(type: "©wrt", text: track.composers.joined(separator: "; ")))
+            if track.composers.count > 1 {
+                appendIfPresent(buildFreeformAtom(name: "COMPOSERS", values: track.composers))
+            }
+        }
+        if let rd = track.releaseDate, !rd.isEmpty {
+            appendIfPresent(buildTextAtom(type: "©day", text: rd))
+        } else if let y = track.year {
+            appendIfPresent(buildTextAtom(type: "©day", text: "\(y)"))
+        }
+
+        appendIfPresent(buildPairAtom(type: "trkn", number: track.trackNumber, total: track.trackTotal, padTrailingZeros: true))
+        appendIfPresent(buildPairAtom(type: "disk", number: track.discNumber, total: track.discTotal, padTrailingZeros: false))
+
+        if track.isCompilation { ilst.append(buildIntAtom(type: "cpil", value: 1, byteWidth: 1)) }
+        if track.isGapless { ilst.append(buildIntAtom(type: "pgap", value: 1, byteWidth: 1)) }
+        if let bpm = track.bpm, bpm > 0 { ilst.append(buildIntAtom(type: "tmpo", value: bpm, byteWidth: 2)) }
+
+        appendIfPresent(buildTextAtom(type: "©cmt", text: track.comment))
+        appendIfPresent(buildTextAtom(type: "©grp", text: track.grouping))
+        appendIfPresent(buildTextAtom(type: "cprt", text: track.copyright))
+        appendIfPresent(buildTextAtom(type: "©lyr", text: track.lyricsPlain))
+
+        // Classical atoms
+        appendIfPresent(buildTextAtom(type: "©wrk", text: track.work))
+        appendIfPresent(buildTextAtom(type: "©mvn", text: track.movement))
+        if let mn = track.movementNumber { ilst.append(buildIntAtom(type: "©mvi", value: mn, byteWidth: 2)) }
+        if let mt = track.movementTotal { ilst.append(buildIntAtom(type: "©mvc", value: mt, byteWidth: 2)) }
+
+        // Sort atoms
+        appendIfPresent(buildTextAtom(type: "sonm", text: track.sortTitle))
+        appendIfPresent(buildTextAtom(type: "soar", text: track.sortArtist))
+        appendIfPresent(buildTextAtom(type: "soal", text: track.sortAlbum))
+        appendIfPresent(buildTextAtom(type: "soaa", text: track.sortAlbumArtist))
+        appendIfPresent(buildTextAtom(type: "soco", text: track.sortComposer))
+
+        // Freeform atoms
+        if !track.conductors.isEmpty { appendIfPresent(buildFreeformAtom(name: "CONDUCTOR", values: track.conductors)) }
+        if !track.performers.isEmpty { appendIfPresent(buildFreeformAtom(name: "PERFORMER", values: track.performers)) }
+        if let orch = track.orchestra { appendIfPresent(buildFreeformAtom(name: "ORCHESTRA", values: [orch])) }
+        if !track.moods.isEmpty { appendIfPresent(buildFreeformAtom(name: "MOOD", values: track.moods)) }
+        if !track.styles.isEmpty { appendIfPresent(buildFreeformAtom(name: "STYLE", values: track.styles)) }
+
+        if let v = track.isrc { appendIfPresent(buildFreeformAtom(name: "ISRC", values: [v])) }
+        if let v = track.barcode { appendIfPresent(buildFreeformAtom(name: "BARCODE", values: [v])) }
+        if let v = track.catalogNumber { appendIfPresent(buildFreeformAtom(name: "CATALOGNUMBER", values: [v])) }
+        if let v = track.recordLabel { appendIfPresent(buildFreeformAtom(name: "LABEL", values: [v])) }
+        if let v = track.musicalKey { appendIfPresent(buildFreeformAtom(name: "INITIALKEY", values: [v])) }
+        if let v = track.originalYear { appendIfPresent(buildFreeformAtom(name: "ORIGINALYEAR", values: ["\(v)"])) }
+        if let v = track.lyricsSyncedLRC { appendIfPresent(buildFreeformAtom(name: "SYNCEDLYRICS", values: [v])) }
+
+        if let v = track.replayGainTrackDb { appendIfPresent(buildFreeformAtom(name: "REPLAYGAIN_TRACK_GAIN", values: [TagParseHelpers.formatReplayGainDb(v)])) }
+        if let v = track.replayGainTrackPeak { appendIfPresent(buildFreeformAtom(name: "REPLAYGAIN_TRACK_PEAK", values: [TagParseHelpers.formatReplayGainPeak(v)])) }
+        if let v = track.replayGainAlbumDb { appendIfPresent(buildFreeformAtom(name: "REPLAYGAIN_ALBUM_GAIN", values: [TagParseHelpers.formatReplayGainDb(v)])) }
+        if let v = track.replayGainAlbumPeak { appendIfPresent(buildFreeformAtom(name: "REPLAYGAIN_ALBUM_PEAK", values: [TagParseHelpers.formatReplayGainPeak(v)])) }
+
+        if let v = track.musicBrainzTrackID { appendIfPresent(buildFreeformAtom(name: "MusicBrainz Release Track Id", values: [v])) }
+        if let v = track.musicBrainzRecordingID { appendIfPresent(buildFreeformAtom(name: "MusicBrainz Track Id", values: [v])) }
+        if let v = track.musicBrainzReleaseID { appendIfPresent(buildFreeformAtom(name: "MusicBrainz Album Id", values: [v])) }
+        if let v = track.musicBrainzArtistID { appendIfPresent(buildFreeformAtom(name: "MusicBrainz Artist Id", values: [v])) }
+        if let v = track.discogsReleaseID { appendIfPresent(buildFreeformAtom(name: "DISCOGS_RELEASE_ID", values: [v])) }
+
+        if track.rating > 0 { appendIfPresent(buildFreeformAtom(name: "RATING", values: ["\(track.rating)"])) }
+        if track.playCount > 0 { appendIfPresent(buildFreeformAtom(name: "PLAYCOUNT", values: ["\(track.playCount)"])) }
+        if track.skipCount > 0 { appendIfPresent(buildFreeformAtom(name: "SKIPCOUNT", values: ["\(track.skipCount)"])) }
+        if track.isLoved { appendIfPresent(buildFreeformAtom(name: "LOVED", values: ["1"])) }
+
+        for key in track.customFields.keys.sorted() {
+            if let vals = track.customFields[key] {
+                appendIfPresent(buildFreeformAtom(name: key, values: vals))
+            }
+        }
+
+        // Artwork (covr + ARTWORK_KINDS hint for multi-cover preservation)
+        let validArts = artworks.filter { !$0.data.isEmpty }
+        if !validArts.isEmpty {
+            var covrPayload = Data()
+            for art in validArts {
+                let mime = art.mimeType.isEmpty ? (ImageInspectHelper.detectMimeType(art.data) ?? "image/jpeg") : art.mimeType
+                let typeInd: UInt32 = mime.lowercased().contains("png") ? 14 : 13
+                covrPayload.append(buildDataSubAtom(typeIndicator: typeInd, value: art.data))
+            }
+            ilst.append(buildBox(type: "covr", payload: covrPayload))
+            appendIfPresent(buildFreeformAtom(name: "ARTWORK_KINDS", values: validArts.map { $0.kind.rawValue }))
+        }
+
+        // Unmodeled ilst atoms, foreign ---- namespaces, and non-UTF8 freeform atoms preserved verbatim
+        for rawAtom in preservedILSTAtoms {
+            ilst.append(rawAtom)
+        }
+
+        return buildBox(type: "ilst", payload: ilst)
+    }
+
+    // MARK: - Raw Extended Frame Inspection
+
+    public static func inspectMP4RawFrames(data: Data) -> [RawTagFrame] {
+        let topAtoms = parseChildAtoms(in: data, range: 0..<data.count)
+        guard let moov = topAtoms.first(where: { $0.type == "moov" }) else { return [] }
+        let moovChildren = parseChildAtoms(in: data, range: moov.payloadStart..<moov.end)
+        guard let udta = moovChildren.first(where: { $0.type == "udta" }) else { return [] }
+        let udtaChildren = parseChildAtoms(in: data, range: udta.payloadStart..<udta.end)
+        guard let meta = udtaChildren.first(where: { $0.type == "meta" }), meta.payloadSize >= 4 else { return [] }
+
+        let metaContentStart: Int
+        if meta.payloadSize >= 12 {
+            let probeType = readFourCC(data, at: meta.payloadStart + 8)
+            metaContentStart = (probeType == "hdlr" || probeType == "ilst") ? (meta.payloadStart + 4) : meta.payloadStart
+        } else {
+            metaContentStart = meta.payloadStart + 4
+        }
+
+        let metaChildren = parseChildAtoms(in: data, range: metaContentStart..<meta.end)
+        guard let ilst = metaChildren.first(where: { $0.type == "ilst" }) else { return [] }
+
+        let items = parseChildAtoms(in: data, range: ilst.payloadStart..<ilst.end)
+        var frames: [RawTagFrame] = []
+
+        for item in items {
+            let subAtoms = parseChildAtoms(in: data, range: item.payloadStart..<item.end)
+
+            if item.type == "----" {
+                var mean = ""
+                var name = ""
+                var values: [String] = []
+                for sub in subAtoms {
+                    if sub.type == "mean", sub.payloadSize > 4 {
+                        mean = String(decoding: data[(sub.payloadStart + 4)..<sub.end], as: UTF8.self)
+                    } else if sub.type == "name", sub.payloadSize > 4 {
+                        name = String(decoding: data[(sub.payloadStart + 4)..<sub.end], as: UTF8.self)
+                    } else if sub.type == "data", sub.payloadSize >= 8 {
+                        let s = String(decoding: data[(sub.payloadStart + 8)..<sub.end], as: UTF8.self)
+                        if !s.isEmpty { values.append(s) }
+                    }
+                }
+                let fullID = mean.isEmpty ? "----:\(name)" : "----:\(mean):\(name)"
+                frames.append(RawTagFrame(
+                    container: .mp4,
+                    frameID: fullID,
+                    description: name,
+                    value: values.joined(separator: "; "),
+                    byteSize: item.totalSize
+                ))
+                continue
+            }
+
+            let dataAtoms = subAtoms.filter { $0.type == "data" && $0.payloadSize >= 8 }
+            guard !dataAtoms.isEmpty else {
+                frames.append(RawTagFrame(
+                    container: .mp4,
+                    frameID: item.type,
+                    value: "<binary \(item.payloadSize) bytes>",
+                    byteSize: item.totalSize
+                ))
+                continue
+            }
+
+            if item.type == "covr" {
+                for (idx, dAtom) in dataAtoms.enumerated() {
+                    let typeInd = readUInt32BE(data, at: dAtom.payloadStart)
+                    let imgData = Data(data[(dAtom.payloadStart + 8)..<dAtom.end])
+                    let fallbackMime = (typeInd == 14) ? "image/png" : "image/jpeg"
+                    let info = ImageInspectHelper.dimensionsAndMime(for: imgData, fallbackMime: fallbackMime)
+                    let desc = dataAtoms.count == 1 ? "frontCover" : "cover #\(idx + 1)"
+                    let summary = "\(info.mime) (\(info.width)x\(info.height), \(imgData.count) bytes)"
+                    frames.append(RawTagFrame(
+                        container: .mp4,
+                        frameID: "covr",
+                        description: desc,
+                        value: summary,
+                        byteSize: dataAtoms.count == 1 ? item.totalSize : dAtom.totalSize
+                    ))
+                }
+                continue
+            }
+
+            if item.type == "trkn" || item.type == "disk" {
+                if let dAtom = dataAtoms.first {
+                    let s = dAtom.payloadStart + 8
+                    let len = dAtom.end - s
+                    let num = len >= 4 ? Int(readUInt16BE(data, at: s + 2)) : 0
+                    let total = len >= 6 ? Int(readUInt16BE(data, at: s + 4)) : 0
+                    let formatted = total > 0 ? "\(num)/\(total)" : "\(num)"
+                    frames.append(RawTagFrame(
+                        container: .mp4,
+                        frameID: item.type,
+                        value: formatted,
+                        byteSize: item.totalSize
+                    ))
+                }
+                continue
+            }
+
+            var renderedValues: [String] = []
+            for dAtom in dataAtoms {
+                let typeInd = readUInt32BE(data, at: dAtom.payloadStart)
+                let start = dAtom.payloadStart + 8
+                let len = dAtom.end - start
+                let valSlice = Data(data[start..<dAtom.end])
+
+                switch typeInd {
+                case 1: // UTF-8
+                    renderedValues.append(String(decoding: valSlice, as: UTF8.self))
+                case 2: // UTF-16BE
+                    renderedValues.append(String(data: valSlice, encoding: .utf16BigEndian) ?? "")
+                case 21, 22: // Signed / unsigned big-endian integer
+                    if len == 1 {
+                        renderedValues.append("\(valSlice[0])")
+                    } else if len == 2 {
+                        renderedValues.append("\(readUInt16BE(data, at: start))")
+                    } else if len == 4 {
+                        renderedValues.append("\(readUInt32BE(data, at: start))")
+                    } else if len == 8 {
+                        renderedValues.append("\(readUInt64BE(data, at: start))")
+                    } else {
+                        renderedValues.append("<int \(len) bytes>")
+                    }
+                case 0:
+                    if item.type == "gnre", len >= 2 {
+                        let code = Int(readUInt16BE(data, at: start))
+                        if code >= 1 && code <= ID3TagCodec.id3v1Genres.count {
+                            renderedValues.append(ID3TagCodec.id3v1Genres[code - 1])
+                        } else {
+                            renderedValues.append("\(code)")
+                        }
+                    } else if len == 1 {
+                        renderedValues.append("\(valSlice[0])")
+                    } else if len == 2 {
+                        renderedValues.append("\(readUInt16BE(data, at: start))")
+                    } else {
+                        renderedValues.append("<binary \(len) bytes>")
+                    }
+                default:
+                    renderedValues.append("<type \(typeInd), \(len) bytes>")
+                }
+            }
+
+            frames.append(RawTagFrame(
+                container: .mp4,
+                frameID: item.type,
+                value: renderedValues.filter { !$0.isEmpty }.joined(separator: "; "),
+                byteSize: item.totalSize
+            ))
+        }
+
+        return frames
+    }
+}

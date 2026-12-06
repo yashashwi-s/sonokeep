@@ -1,0 +1,350 @@
+import AppKit
+import SwiftUI
+import SonoKeepCore
+
+public enum HelpTopic: String, CaseIterable, Identifiable, Codable, Hashable, Sendable {
+    case gettingStarted
+    case sourcesAndInbox
+    case playlists
+    case searchSyntax
+    case shortcuts
+    case tagWritePolicy
+    case cueSheets
+    case audioAndDAC
+    case troubleshooting
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .gettingStarted: return "Getting Started"
+        case .sourcesAndInbox: return "Sources & Inbox"
+        case .playlists: return "Playlists & Smart Rules"
+        case .searchSyntax: return "Search Syntax"
+        case .shortcuts: return "Keyboard Shortcuts"
+        case .tagWritePolicy: return "Library Only vs Safe Tag Writing"
+        case .cueSheets: return "CUE Sheets & Splits"
+        case .audioAndDAC: return "Audio Output & Exclusive Mode"
+        case .troubleshooting: return "Troubleshooting"
+        }
+    }
+
+    public var icon: String {
+        switch self {
+        case .gettingStarted: return "play.circle"
+        case .sourcesAndInbox: return "folder"
+        case .playlists: return "music.note.list"
+        case .searchSyntax: return "magnifyingglass"
+        case .shortcuts: return "keyboard"
+        case .tagWritePolicy: return "lock.shield"
+        case .cueSheets: return "opticaldisc"
+        case .audioAndDAC: return "hifispeaker"
+        case .troubleshooting: return "wrench.and.screwdriver"
+        }
+    }
+
+    public var summary: String {
+        switch self {
+        case .gettingStarted:
+            return "Add your local music folders, browse by columns or albums, and play lossless audio without modifying files."
+        case .sourcesAndInbox:
+            return "Index internal, external, and network drives with security-scoped bookmarks and an optional Inbox staging folder."
+        case .playlists:
+            return "Build manual playlists, nested folders, and live rule-based Smart Playlists."
+        case .searchSyntax:
+            return "Filter 200,000+ tracks instantaneously with scoped fields, numeric ranges, regexes, and boolean logic."
+        case .shortcuts:
+            return "Complete keyboard shortcut reference synchronized with SonoKeep's menu bar."
+        case .tagWritePolicy:
+            return "How SonoKeep keeps files read-only by default and protects every opt-in tag edit with rollback snapshots."
+        case .cueSheets:
+            return "Single-file and multi-file CUE sheet playback, safe library-only editing, and lossless splitting."
+        case .audioAndDAC:
+            return "CoreAudio HAL integer playback, Exclusive Hog Mode, hardware sample-rate switching, and DSD DoP v1.1."
+        case .troubleshooting:
+            return "Reconnect offline folders, recover snapshots, verify database integrity, and contact support."
+        }
+    }
+}
+
+public struct ShortcutEntry: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let category: String
+    public let action: String
+    public let keys: String
+    public let note: String
+
+    public init(category: String, action: String, keys: String, note: String = "") {
+        self.id = "\(category)::\(action)"
+        self.category = category
+        self.action = action
+        self.keys = keys
+        self.note = note
+    }
+}
+
+public enum ShortcutCatalog {
+    public static let all: [ShortcutEntry] = [
+        // File
+        ShortcutEntry(category: "File", action: "New Playlist", keys: "⌘N"),
+        ShortcutEntry(category: "File", action: "New Smart Playlist", keys: "⌥⌘N"),
+        ShortcutEntry(category: "File", action: "New Browser Window", keys: "⇧⌘N"),
+        ShortcutEntry(category: "File", action: "New Tab", keys: "⌘T"),
+        ShortcutEntry(category: "File", action: "Close Tab or Window", keys: "⌘W"),
+        ShortcutEntry(category: "File", action: "Add Music Folder", keys: "⇧⌘O"),
+
+        // Edit
+        ShortcutEntry(category: "Edit", action: "Undo / Redo", keys: "⌘Z / ⇧⌘Z", note: "Text fields, tags, ratings, and playlist edits"),
+        ShortcutEntry(category: "Edit", action: "Cut / Copy / Paste", keys: "⌘X / ⌘C / ⌘V", note: "Works on tracks, manual playlists, and text"),
+        ShortcutEntry(category: "Edit", action: "Select All", keys: "⌘A"),
+        ShortcutEntry(category: "Edit", action: "Delete Selected Tracks or Playlist", keys: "⌫ / ⌘⌫"),
+        ShortcutEntry(category: "Edit", action: "Find in Library", keys: "⌘F"),
+
+        // View & Navigation
+        ShortcutEntry(category: "View", action: "Command Palette", keys: "⌘K"),
+        ShortcutEntry(category: "View", action: "Show or Hide Sidebar", keys: "⌥⌘S"),
+        ShortcutEntry(category: "View", action: "Show or Hide Filter Bar", keys: "⇧⌘F"),
+        ShortcutEntry(category: "View", action: "Show or Hide Column Browser", keys: "⇧⌘B"),
+        ShortcutEntry(category: "View", action: "Get Info (Tags Inspector)", keys: "⌘I"),
+        ShortcutEntry(category: "View", action: "Show or Hide Inspector", keys: "⌥⌘I"),
+        ShortcutEntry(category: "View", action: "Go to Current Track", keys: "⌘L"),
+        ShortcutEntry(category: "View", action: "Go To Library Views", keys: "⌥⌘1 .. ⌥⌘6", note: "All Tracks, Recent, Albums, Artists, Genres, Classical"),
+        ShortcutEntry(category: "View", action: "Queue & History", keys: "⌥⌘U"),
+
+        // Playback
+        ShortcutEntry(category: "Playback", action: "Play or Pause", keys: "Space / ⌥⌘P"),
+        ShortcutEntry(category: "Playback", action: "Next / Previous Track", keys: "⌘→ / ⌘←"),
+        ShortcutEntry(category: "Playback", action: "Volume Up / Down", keys: "⌘↑ / ⌘↓"),
+        ShortcutEntry(category: "Playback", action: "Rate 0 to 5 Stars", keys: "⌘0 .. ⌘5"),
+        ShortcutEntry(category: "Playback", action: "Love or Unlove Track", keys: "⇧⌘L"),
+        ShortcutEntry(category: "Playback", action: "A-B Loop Set A / Set B / Clear", keys: "[  ]  \\"),
+        ShortcutEntry(category: "Playback", action: "Equalizer & Effects", keys: "⇧⌘E"),
+        ShortcutEntry(category: "Playback", action: "Mini Player", keys: "⌥⌘M"),
+
+        // Table & Workbench
+        ShortcutEntry(category: "Table & Tools", action: "Play Selected Track", keys: "Return"),
+        ShortcutEntry(category: "Table & Tools", action: "Inline Edit Selected Track", keys: "⌥Return"),
+        ShortcutEntry(category: "Table & Tools", action: "Quick Look Preview", keys: "⌘Y"),
+        ShortcutEntry(category: "Table & Tools", action: "Tag Workbench", keys: "⇧⌘T"),
+        ShortcutEntry(category: "Table & Tools", action: "Library Health Report", keys: "⇧⌘H"),
+
+        // Help & Settings
+        ShortcutEntry(category: "Help", action: "SonoKeep Help", keys: "⌘?"),
+        ShortcutEntry(category: "Help", action: "Keyboard Shortcuts", keys: "⌘/"),
+        ShortcutEntry(category: "Help", action: "Settings", keys: "⌘,")
+    ]
+
+    public static var categories: [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for entry in all where seen.insert(entry.category).inserted {
+            result.append(entry.category)
+        }
+        return result
+    }
+}
+
+public final class HelpWindowNavigationState: ObservableObject {
+    @Published public var selectedTopic: HelpTopic = .gettingStarted
+    public init() {}
+}
+
+public struct SonoKeepHelpView: View {
+    @ObservedObject private var navState: HelpWindowNavigationState
+    @State private var searchQuery: String = ""
+
+    public init(navState: HelpWindowNavigationState) {
+        self.navState = navState
+    }
+
+    private var filteredTopics: [HelpTopic] {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return HelpTopic.allCases }
+        return HelpTopic.allCases.filter { topic in
+            topic.title.lowercased().contains(q)
+                || topic.summary.lowercased().contains(q)
+                || (topic == .shortcuts && ShortcutCatalog.all.contains {
+                    $0.action.lowercased().contains(q) || $0.keys.lowercased().contains(q)
+                })
+                || (topic == .searchSyntax && SearchScopeToken.builtIns.contains {
+                    $0.token.lowercased().contains(q) || $0.description.lowercased().contains(q)
+                })
+        }
+    }
+
+    public var body: some View {
+        NavigationSplitView {
+            List(filteredTopics, selection: Binding(
+                get: { Optional(navState.selectedTopic) },
+                set: { if let val = $0 { navState.selectedTopic = val } }
+            )) { topic in
+                HStack(spacing: 8) {
+                    Image(systemName: topic.icon)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16)
+                    Text(topic.title)
+                        .lineLimit(1)
+                }
+                .tag(topic)
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    Divider()
+                    HStack(spacing: 12) {
+                        Link("FAQ", destination: URL(string: "https://sonokeep.com/faq")!)
+                        Link("Support", destination: URL(string: "https://sonokeep.com/support")!)
+                        Link("Privacy", destination: URL(string: "https://sonokeep.com/privacy")!)
+                        Spacer()
+                    }
+                    .font(.caption)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                }
+            }
+        } detail: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 10) {
+                        Image(systemName: navState.selectedTopic.icon)
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(navState.selectedTopic.title)
+                                .font(.title2.weight(.semibold))
+                            Text(navState.selectedTopic.summary)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Divider()
+
+                    topicBody(navState.selectedTopic)
+                }
+                .padding(24)
+                .frame(maxWidth: 740, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .searchable(text: $searchQuery, prompt: "Search SonoKeep Help")
+        .frame(minWidth: 760, minHeight: 520)
+    }
+
+    @ViewBuilder
+    private func topicBody(_ topic: HelpTopic) -> some View {
+        switch topic {
+        case .gettingStarted:
+            helpSection("1. Add your music folders", body: "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep indexes metadata into a local SQLite WAL library and never moves or modifies your files by default.")
+            helpSection("2. Browse fast", body: "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Album Grid in the toolbar, or jump anywhere with Command Palette (⌘K).")
+            helpSection("3. Play and inspect", body: "Press Return or double-click any track to start playback. Press Space to play or pause, and press ⌘I to open the Tags, Artwork, Lyrics, and Details Inspector.")
+
+        case .sourcesAndInbox:
+            helpSection("Multiple Sources & External Drives", body: "Each folder you add is tracked as a Source with a security-scoped bookmark. When an external or network drive disconnects, its tracks stay browsable and dimmed as Offline until the drive returns.")
+            helpSection("Reconnect Folder", body: "If macOS revokes folder access after a drive rename or move, right-click the source in the sidebar or open Settings ▸ Sources and click Reconnect Folder.")
+            helpSection("Inbox Staging Workflow", body: "Mark a download or ripping folder as an Inbox source to tag and audit new albums before promoting them into your main library folder.")
+
+        case .playlists:
+            helpSection("Manual Playlists & Folders", body: "Create playlists and folders from the + button at the bottom of the sidebar, the File menu (⌘N), or right-clicking the Playlists heading. Drag tracks from the table or audio files directly from Finder onto any playlist.")
+            helpSection("Smart Playlists", body: "Smart Playlists evaluate live nested boolean rules (Match All / Match Any) across standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one.")
+            helpSection("Keyboard Actions", body: "Select a playlist or folder in the sidebar and press Return to rename it, or press Delete to remove it with confirmation.")
+
+        case .searchSyntax:
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Combine scoped fields, quotes, numeric ranges, regexes, and negation in the toolbar search box (⌘F).")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+
+                ForEach(SearchScopeToken.builtIns) { item in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(item.token)
+                            .font(.system(.callout, design: .monospaced).weight(.medium))
+                            .frame(width: 140, alignment: .leading)
+                        Text(item.description)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+
+        case .shortcuts:
+            let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            ForEach(ShortcutCatalog.categories, id: \.self) { category in
+                let rows = ShortcutCatalog.all.filter { entry in
+                    entry.category == category && (q.isEmpty
+                        || entry.action.lowercased().contains(q)
+                        || entry.keys.lowercased().contains(q)
+                        || entry.note.lowercased().contains(q))
+                }
+                if !rows.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(category)
+                            .font(.headline)
+                            .padding(.top, 6)
+                        ForEach(rows) { entry in
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(entry.action)
+                                        .font(.callout)
+                                    if !entry.note.isEmpty {
+                                        Text(entry.note)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                Text(entry.keys)
+                                    .font(.system(.callout, design: .monospaced))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+            }
+
+        case .tagWritePolicy:
+            helpSection("Library Only (Default)", body: "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are stored exclusively in SonoKeep's local SQLite catalog.")
+            helpSection("Safe Tag Writing (Opt-In)", body: "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. Every write is atomic and captures a compact .sktagbak rollback snapshot before touching the file.")
+            helpSection("Undo & Snapshots", body: "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag transactions at any time in Tag Workbench ▸ Snapshots.")
+
+        case .cueSheets:
+            helpSection("Single-File & Multi-File CUE Playback", body: "SonoKeep indexes both single-file album images and multi-file CUE sheets as individual virtual tracks with accurate index bounds.")
+            helpSection("Library-Only Edits for CUE Sub-Tracks", body: "Because CUE sub-tracks share one backing audio file on disk, editing a CUE sub-track's tags always stays library-only so the shared audio file is never overwritten.")
+            helpSection("Lossless Splitting", body: "Use Tools ▸ CUE & Convert to split a single-file album image into individual FLAC, ALAC, WAV, or AIFF tracks while preserving metadata.")
+
+        case .audioAndDAC:
+            helpSection("Direct CoreAudio HAL & Exclusive Hog Mode", body: "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Hog Mode, and turn on automatic hardware sample-rate switching so macOS never resamples your stream.")
+            helpSection("Bit-Perfect Signal Path", body: "Click the format badge or Output button to inspect every active processing stage. Bit-Perfect Direct lights up only when Exclusive Hog Mode and matching physical format are verified with EQ and ReplayGain bypassed.")
+            helpSection("DSD over PCM (DoP v1.1)", body: "DSF and DFF files play natively via DoP v1.1 on stereo 24-bit+ exclusive DAC outputs matching the DSD/16 carrier rate, or fall back cleanly to high-precision PCM conversion.")
+
+        case .troubleshooting:
+            helpSection("Database Integrity & Backups", body: "Open Settings ▸ Library & Backups to run a SQLite integrity check, checkpoint WAL, compact the database, or create an immediate online backup.")
+            helpSection("Missing or Offline Files", body: "Use Tools ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint.")
+            helpSection("Web Resources & Support", body: "Visit sonokeep.com/faq for detailed answers or sonokeep.com/support to report an issue or view troubleshooting guides.")
+            HStack(spacing: 10) {
+                Link("Open SonoKeep FAQ", destination: URL(string: "https://sonokeep.com/faq")!)
+                    .buttonStyle(.bordered)
+                Link("Contact Support", destination: URL(string: "https://sonokeep.com/support")!)
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func helpSection(_ heading: String, body: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(heading)
+                .font(.headline)
+            Text(body)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

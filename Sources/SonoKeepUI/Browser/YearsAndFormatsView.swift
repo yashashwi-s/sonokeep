@@ -1,0 +1,820 @@
+import SwiftUI
+import SonoKeepCore
+
+// MARK: - YearsAndDecadesView
+
+public struct YearsAndDecadesView: View {
+    @EnvironmentObject private var appState: AppState
+
+    private struct DecadeBucket: Identifiable, Hashable, Sendable {
+        let decade: Int? // nil = Unknown
+        let label: String
+        let trackCount: Int
+        var id: String { label }
+    }
+
+    private struct YearBucket: Identifiable, Hashable, Sendable {
+        let year: Int
+        let trackCount: Int
+        var id: Int { year }
+    }
+
+    private struct FilterKey: Equatable {
+        let token: TrackCollectionToken
+        let selectedDecade: Int?
+        let showUnknownOnly: Bool
+        let selectedYear: Int?
+    }
+
+    @State private var selectedDecade: Int? = nil
+    @State private var showUnknownOnly: Bool = false
+    @State private var selectedYear: Int? = nil
+    @State private var hoveredYear: Int? = nil
+
+    @State private var decadeBuckets: [DecadeBucket] = []
+    @State private var allYearCounts: [Int: Int] = [:]
+    @State private var yearBuckets: [YearBucket] = []
+    @State private var maxYearCount: Int = 1
+    @State private var filteredTracks: [Track] = []
+    @State private var histogramTask: Task<Void, Never>?
+    @State private var filterTask: Task<Void, Never>?
+
+    public init() {}
+
+    private var tracksToken: TrackCollectionToken {
+        TrackCollectionToken(tracks: appState.displayedTracks, revisionHint: appState.tagTransactions.count)
+    }
+
+    private var filterKey: FilterKey {
+        FilterKey(
+            token: tracksToken,
+            selectedDecade: selectedDecade,
+            showUnknownOnly: showUnknownOnly,
+            selectedYear: selectedYear
+        )
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                // Decade Selector Row + Play Action
+                HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            filterButton(
+                                label: "All Years",
+                                count: appState.displayedTracks.count,
+                                isSelected: selectedDecade == nil && !showUnknownOnly && selectedYear == nil
+                            ) {
+                                selectedDecade = nil
+                                showUnknownOnly = false
+                                selectedYear = nil
+                            }
+
+                            ForEach(decadeBuckets) { bucket in
+                                let isSelected: Bool = {
+                                    if bucket.decade == nil { return showUnknownOnly }
+                                    return selectedDecade == bucket.decade && !showUnknownOnly
+                                }()
+                                filterButton(label: bucket.label, count: bucket.trackCount, isSelected: isSelected) {
+                                    selectedYear = nil
+                                    if let d = bucket.decade {
+                                        showUnknownOnly = false
+                                        selectedDecade = (selectedDecade == d) ? nil : d
+                                    } else {
+                                        selectedDecade = nil
+                                        showUnknownOnly.toggle()
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Button {
+                        Task { await appState.playTracks(filteredTracks) }
+                    } label: {
+                        Label("Play (\(filteredTracks.count))", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(filteredTracks.isEmpty)
+                }
+
+                // Interactive Year Distribution Histogram
+                if !showUnknownOnly && !yearBuckets.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(chartHeading)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if let hovered = hoveredYear, let count = allYearCounts[hovered] {
+                                Text("\(hovered): \(count) track\(count == 1 ? "" : "s")")
+                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(.primary)
+                            } else if let selY = selectedYear {
+                                Button("Clear \(selY)") {
+                                    selectedYear = nil
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.accentColor)
+                            }
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: true) {
+                            HStack(alignment: .bottom, spacing: 4) {
+                                ForEach(yearBuckets) { bucket in
+                                    let ratio = CGFloat(bucket.trackCount) / CGFloat(maxYearCount)
+                                    let barHeight = max(6, ratio * 72)
+                                    let isSelected = selectedYear == bucket.year
+                                    let isHovered = hoveredYear == bucket.year
+
+                                    VStack(spacing: 3) {
+                                        Text("\(bucket.trackCount)")
+                                            .font(.system(size: 9).monospacedDigit())
+                                            .foregroundStyle(isSelected || isHovered ? .primary : .tertiary)
+
+                                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                            .fill(
+                                                isSelected
+                                                    ? Color.accentColor
+                                                    : (isHovered ? Color.primary.opacity(0.45) : Color.primary.opacity(0.22))
+                                            )
+                                            .frame(width: 22, height: barHeight)
+
+                                        Text(String(bucket.year))
+                                            .font(Font.caption2.weight(isSelected ? .semibold : .regular).monospacedDigit())
+                                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                                    }
+                                    .frame(width: 30)
+                                    .contentShape(Rectangle())
+                                    .onHover { hovering in
+                                        hoveredYear = hovering ? bucket.year : (hoveredYear == bucket.year ? nil : hoveredYear)
+                                    }
+                                    .onTapGesture {
+                                        selectedYear = (selectedYear == bucket.year) ? nil : bucket.year
+                                    }
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityLabel("\(bucket.year): \(bucket.trackCount) tracks")
+                                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                                }
+                            }
+                            .padding(.vertical, 3)
+                        }
+                        .frame(height: 106)
+                    }
+                    .padding(10)
+                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
+                    )
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Color(nsColor: .windowBackgroundColor))
+
+            Divider()
+            TrackTableView(tracks: filteredTracks)
+        }
+        .onAppear {
+            rebuildHistograms()
+            rebuildFilteredTracks()
+        }
+        .onChange(of: tracksToken) { _, _ in
+            rebuildHistograms()
+        }
+        .onChange(of: selectedDecade) { _, _ in
+            rebuildVisibleYears()
+        }
+        .onChange(of: filterKey) { _, _ in
+            rebuildFilteredTracks()
+        }
+        .onDisappear {
+            histogramTask?.cancel()
+            filterTask?.cancel()
+        }
+    }
+
+    private var chartHeading: String {
+        if let dec = selectedDecade {
+            return "Tracks by Year · \(dec)s"
+        }
+        return "Tracks by Year"
+    }
+
+    private func filterButton(label: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(label)
+                    .font(Font.subheadline.weight(isSelected ? .medium : .regular))
+                Text("\(count)")
+                    .font(Font.caption.monospacedDigit())
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.8) : Color.secondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                isSelected ? Color.accentColor : Color(nsColor: .controlBackgroundColor),
+                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+            )
+            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(isSelected ? Color.clear : Color.primary.opacity(0.12), lineWidth: 0.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(label), \(count) tracks")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    // MARK: - Cached Single-Pass Computations
+
+    private func rebuildHistograms() {
+        histogramTask?.cancel()
+        histogramTask = nil
+
+        let tracks = appState.displayedTracks
+        if tracks.count <= 4_000 {
+            let (decades, yearCounts) = Self.computeYearHistograms(tracks)
+            self.decadeBuckets = decades
+            self.allYearCounts = yearCounts
+            rebuildVisibleYears()
+            return
+        }
+
+        histogramTask = Task.detached(priority: .userInitiated) {
+            let (decades, yearCounts) = Self.computeYearHistograms(tracks)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                self.decadeBuckets = decades
+                self.allYearCounts = yearCounts
+                self.rebuildVisibleYears()
+            }
+        }
+    }
+
+    private nonisolated static func computeYearHistograms(_ tracks: [Track]) -> ([DecadeBucket], [Int: Int]) {
+        var decadeCounts: [Int: Int] = [:]
+        var yearCounts: [Int: Int] = [:]
+        var unknownCount = 0
+
+        for track in tracks {
+            if let y = track.year, y > 0 {
+                let d = (y / 10) * 10
+                decadeCounts[d, default: 0] += 1
+                yearCounts[y, default: 0] += 1
+            } else {
+                unknownCount += 1
+            }
+        }
+
+        var decades = decadeCounts.keys.sorted().map { d in
+            DecadeBucket(decade: d, label: "\(d)s", trackCount: decadeCounts[d] ?? 0)
+        }
+        if unknownCount > 0 {
+            decades.append(DecadeBucket(decade: nil, label: "Unknown", trackCount: unknownCount))
+        }
+        return (decades, yearCounts)
+    }
+
+    private func rebuildVisibleYears() {
+        let dec = selectedDecade
+        var buckets: [YearBucket] = []
+        var peak = 1
+        for y in allYearCounts.keys.sorted() {
+            if let dec, (y / 10) * 10 != dec { continue }
+            let c = allYearCounts[y] ?? 0
+            if c > peak { peak = c }
+            buckets.append(YearBucket(year: y, trackCount: c))
+        }
+        self.yearBuckets = buckets
+        self.maxYearCount = peak
+    }
+
+    private func rebuildFilteredTracks() {
+        filterTask?.cancel()
+        filterTask = nil
+
+        let tracks = appState.displayedTracks
+        let unknownOnly = showUnknownOnly
+        let selYear = selectedYear
+        let selDecade = selectedDecade
+
+        if !unknownOnly && selYear == nil && selDecade == nil {
+            filteredTracks = tracks
+            return
+        }
+
+        if tracks.count <= 4_000 {
+            filteredTracks = Self.applyYearFilter(tracks, showUnknownOnly: unknownOnly, selectedYear: selYear, selectedDecade: selDecade)
+            return
+        }
+
+        filterTask = Task.detached(priority: .userInitiated) {
+            let result = Self.applyYearFilter(tracks, showUnknownOnly: unknownOnly, selectedYear: selYear, selectedDecade: selDecade)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                filteredTracks = result
+            }
+        }
+    }
+
+    private nonisolated static func applyYearFilter(
+        _ tracks: [Track],
+        showUnknownOnly: Bool,
+        selectedYear: Int?,
+        selectedDecade: Int?
+    ) -> [Track] {
+        tracks.filter { track in
+            if showUnknownOnly {
+                return track.year == nil || (track.year ?? 0) <= 0
+            }
+            if let year = selectedYear {
+                return track.year == year
+            }
+            if let dec = selectedDecade {
+                guard let y = track.year, y > 0 else { return false }
+                return (y / 10) * 10 == dec
+            }
+            return true
+        }
+    }
+}
+
+// MARK: - FormatsAndHiResView
+
+public struct FormatsAndHiResView: View {
+    @EnvironmentObject private var appState: AppState
+
+    private enum QualityTier: String, CaseIterable, Identifiable, Sendable {
+        case all = "All"
+        case hiRes = "Hi-Res"
+        case lossless = "CD Lossless"
+        case lossy = "Lossy"
+        case dsd = "DSD"
+        var id: String { rawValue }
+    }
+
+    private enum SampleRateBucket: String, CaseIterable, Identifiable, Sendable {
+        case sr44 = "44.1 kHz"
+        case sr48 = "48 kHz"
+        case sr88 = "88.2 kHz"
+        case sr96 = "96 kHz"
+        case sr176 = "176.4 kHz"
+        case sr192 = "192 kHz+"
+        case dsd = "DSD"
+        var id: String { rawValue }
+
+        nonisolated static func bucket(for track: Track) -> SampleRateBucket? {
+            if track.format.isDSD { return .dsd }
+            switch track.sampleRate {
+            case 44100: return .sr44
+            case 48000: return .sr48
+            case 88200: return .sr88
+            case 96000: return .sr96
+            case 176400: return .sr176
+            case let sr where sr >= 192000: return .sr192
+            default: return nil
+            }
+        }
+    }
+
+    private enum BitDepthBucket: String, CaseIterable, Identifiable, Sendable {
+        case bit1 = "1-bit (DSD)"
+        case bit16 = "16-bit"
+        case bit24 = "24-bit"
+        case bit32 = "32-bit"
+        var id: String { rawValue }
+
+        nonisolated static func bucket(for track: Track) -> BitDepthBucket? {
+            if track.format.isDSD || track.bitDepth == 1 { return .bit1 }
+            if track.bitDepth == 16 { return .bit16 }
+            if track.bitDepth == 24 { return .bit24 }
+            if track.bitDepth >= 32 { return .bit32 }
+            return nil
+        }
+    }
+
+    private enum BitrateTier: String, CaseIterable, Identifiable, Sendable {
+        case low = "< 192 kbps"
+        case medium = "192 to 255 kbps"
+        case high = "256 to 320 kbps"
+        case lossless = "Lossless (> 320)"
+        var id: String { rawValue }
+
+        nonisolated static func bucket(for track: Track) -> BitrateTier? {
+            if track.isLossless || track.format.isLossless || track.bitrateKbps > 340 {
+                return .lossless
+            }
+            if track.bitrateKbps > 0 && track.bitrateKbps < 192 { return .low }
+            if track.bitrateKbps >= 192 && track.bitrateKbps < 256 { return .medium }
+            if track.bitrateKbps >= 256 && track.bitrateKbps <= 340 { return .high }
+            return nil
+        }
+    }
+
+    private struct FormatHistograms: Sendable {
+        var total: Int = 0
+        var hiRes: Int = 0
+        var cdLossless: Int = 0
+        var lossy: Int = 0
+        var dsd: Int = 0
+        var formats: [AudioFormat: Int] = [:]
+        var sampleRates: [SampleRateBucket: Int] = [:]
+        var bitDepths: [BitDepthBucket: Int] = [:]
+        var bitrates: [BitrateTier: Int] = [:]
+
+        func count(for tier: QualityTier) -> Int {
+            switch tier {
+            case .all: return total
+            case .hiRes: return hiRes
+            case .lossless: return cdLossless
+            case .lossy: return lossy
+            case .dsd: return dsd
+            }
+        }
+    }
+
+    private struct FilterKey: Equatable {
+        let token: TrackCollectionToken
+        let qualityTier: QualityTier
+        let formats: Set<AudioFormat>
+        let sampleRates: Set<SampleRateBucket>
+        let bitDepths: Set<BitDepthBucket>
+        let bitrateTiers: Set<BitrateTier>
+    }
+
+    private static let formatsToShow: [AudioFormat] = [
+        .flac, .alac, .wav, .aiff, .mp3, .aac, .ogg, .opus, .wavpack, .ape, .wma, .dsf, .dff
+    ]
+
+    @State private var qualityTier: QualityTier = .all
+    @State private var selectedFormats: Set<AudioFormat> = []
+    @State private var selectedSampleRates: Set<SampleRateBucket> = []
+    @State private var selectedBitDepths: Set<BitDepthBucket> = []
+    @State private var selectedBitrateTiers: Set<BitrateTier> = []
+
+    @State private var histograms = FormatHistograms()
+    @State private var filteredTracks: [Track] = []
+    @State private var histogramTask: Task<Void, Never>?
+    @State private var filterTask: Task<Void, Never>?
+
+    public init() {}
+
+    private var tracksToken: TrackCollectionToken {
+        TrackCollectionToken(tracks: appState.displayedTracks, revisionHint: appState.tagTransactions.count)
+    }
+
+    private var filterKey: FilterKey {
+        FilterKey(
+            token: tracksToken,
+            qualityTier: qualityTier,
+            formats: selectedFormats,
+            sampleRates: selectedSampleRates,
+            bitDepths: selectedBitDepths,
+            bitrateTiers: selectedBitrateTiers
+        )
+    }
+
+    private var hasActiveFilters: Bool {
+        qualityTier != .all ||
+        !selectedFormats.isEmpty ||
+        !selectedSampleRates.isEmpty ||
+        !selectedBitDepths.isEmpty ||
+        !selectedBitrateTiers.isEmpty
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                // Row 1: Quality Tiers + Actions
+                HStack(spacing: 8) {
+                    HStack(spacing: 4) {
+                        ForEach(QualityTier.allCases) { tier in
+                            filterToggle(
+                                title: tier.rawValue,
+                                count: histograms.count(for: tier),
+                                isSelected: qualityTier == tier
+                            ) {
+                                qualityTier = tier
+                            }
+                        }
+                    }
+
+                    Spacer()
+
+                    if hasActiveFilters {
+                        Button("Reset") {
+                            resetFilters()
+                        }
+                        .buttonStyle(.borderless)
+                        .font(Font.subheadline.weight(.medium))
+                        .foregroundStyle(Color.accentColor)
+                    }
+
+                    Button {
+                        Task { await appState.startAutoDJ(seed: .hiResDiscovery) }
+                    } label: {
+                        Label("Hi-Res Auto-DJ", systemImage: "waveform.path")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button {
+                        Task { await appState.playTracks(filteredTracks) }
+                    } label: {
+                        Label("Play (\(filteredTracks.count))", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(filteredTracks.isEmpty)
+                }
+
+                // Row 2: Audio Formats
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        rowLabel("Format")
+                        ForEach(Self.formatsToShow, id: \.self) { fmt in
+                            let count = histograms.formats[fmt, default: 0]
+                            let isSelected = selectedFormats.contains(fmt)
+                            filterToggle(
+                                title: fmt.displayName,
+                                count: count,
+                                isSelected: isSelected,
+                                dimmed: count == 0 && !isSelected
+                            ) {
+                                toggleSet(&selectedFormats, fmt)
+                            }
+                        }
+                    }
+                }
+
+                // Row 3: Sample Rates
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        rowLabel("Sample Rate")
+                        ForEach(SampleRateBucket.allCases) { bucket in
+                            let count = histograms.sampleRates[bucket, default: 0]
+                            let isSelected = selectedSampleRates.contains(bucket)
+                            filterToggle(
+                                title: bucket.rawValue,
+                                count: count,
+                                isSelected: isSelected,
+                                dimmed: count == 0 && !isSelected
+                            ) {
+                                toggleSet(&selectedSampleRates, bucket)
+                            }
+                        }
+                    }
+                }
+
+                // Row 4: Bit Depth & Bitrate
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        HStack(spacing: 4) {
+                            rowLabel("Bit Depth")
+                            ForEach(BitDepthBucket.allCases) { bd in
+                                let count = histograms.bitDepths[bd, default: 0]
+                                let isSelected = selectedBitDepths.contains(bd)
+                                filterToggle(
+                                    title: bd.rawValue,
+                                    count: count,
+                                    isSelected: isSelected,
+                                    dimmed: count == 0 && !isSelected
+                                ) {
+                                    toggleSet(&selectedBitDepths, bd)
+                                }
+                            }
+                        }
+
+                        Divider().frame(height: 14)
+
+                        HStack(spacing: 4) {
+                            Text("Bitrate")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            ForEach(BitrateTier.allCases) { tier in
+                                let count = histograms.bitrates[tier, default: 0]
+                                let isSelected = selectedBitrateTiers.contains(tier)
+                                filterToggle(
+                                    title: tier.rawValue,
+                                    count: count,
+                                    isSelected: isSelected,
+                                    dimmed: count == 0 && !isSelected
+                                ) {
+                                    toggleSet(&selectedBitrateTiers, tier)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Color(nsColor: .windowBackgroundColor))
+
+            Divider()
+            TrackTableView(tracks: filteredTracks)
+        }
+        .onAppear {
+            rebuildHistograms()
+            rebuildFilteredTracks()
+        }
+        .onChange(of: tracksToken) { _, _ in
+            rebuildHistograms()
+        }
+        .onChange(of: filterKey) { _, _ in
+            rebuildFilteredTracks()
+        }
+        .onDisappear {
+            histogramTask?.cancel()
+            filterTask?.cancel()
+        }
+    }
+
+    private func rowLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 72, alignment: .leading)
+    }
+
+    private func filterToggle(
+        title: String,
+        count: Int,
+        isSelected: Bool,
+        dimmed: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 11, weight: isSelected ? .medium : .regular))
+                Text("\(count)")
+                    .font(Font.caption.monospacedDigit())
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.8) : Color.secondary)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3.5)
+            .background(
+                isSelected ? Color.accentColor : Color(nsColor: .controlBackgroundColor),
+                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+            )
+            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(isSelected ? Color.clear : Color.primary.opacity(0.12), lineWidth: 0.5)
+            )
+            .opacity(dimmed ? 0.45 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(count) tracks")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    // MARK: - Single-Pass Histogram & Filter Computations
+
+    private func rebuildHistograms() {
+        histogramTask?.cancel()
+        histogramTask = nil
+
+        let tracks = appState.displayedTracks
+        if tracks.count <= 4_000 {
+            histograms = Self.computeHistograms(tracks)
+            return
+        }
+
+        histogramTask = Task.detached(priority: .userInitiated) {
+            let computed = Self.computeHistograms(tracks)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                histograms = computed
+            }
+        }
+    }
+
+    private nonisolated static func computeHistograms(_ tracks: [Track]) -> FormatHistograms {
+        var h = FormatHistograms()
+        h.total = tracks.count
+
+        for track in tracks {
+            let isLossless = track.isLossless || track.format.isLossless
+            let isHiRes = track.computedIsHiRes
+            if isHiRes { h.hiRes += 1 }
+            if isLossless && !isHiRes { h.cdLossless += 1 }
+            if !isLossless { h.lossy += 1 }
+            if track.format.isDSD { h.dsd += 1 }
+
+            h.formats[track.format, default: 0] += 1
+            if let sr = SampleRateBucket.bucket(for: track) {
+                h.sampleRates[sr, default: 0] += 1
+            }
+            if let bd = BitDepthBucket.bucket(for: track) {
+                h.bitDepths[bd, default: 0] += 1
+            }
+            if let br = BitrateTier.bucket(for: track) {
+                h.bitrates[br, default: 0] += 1
+            }
+        }
+        return h
+    }
+
+    private func rebuildFilteredTracks() {
+        filterTask?.cancel()
+        filterTask = nil
+
+        let tracks = appState.displayedTracks
+        if !hasActiveFilters {
+            filteredTracks = tracks
+            return
+        }
+
+        let tier = qualityTier
+        let formats = selectedFormats
+        let sampleRates = selectedSampleRates
+        let bitDepths = selectedBitDepths
+        let bitrates = selectedBitrateTiers
+
+        if tracks.count <= 4_000 {
+            filteredTracks = Self.applyFilters(
+                tracks,
+                qualityTier: tier,
+                formats: formats,
+                sampleRates: sampleRates,
+                bitDepths: bitDepths,
+                bitrates: bitrates
+            )
+            return
+        }
+
+        filterTask = Task.detached(priority: .userInitiated) {
+            let result = Self.applyFilters(
+                tracks,
+                qualityTier: tier,
+                formats: formats,
+                sampleRates: sampleRates,
+                bitDepths: bitDepths,
+                bitrates: bitrates
+            )
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                filteredTracks = result
+            }
+        }
+    }
+
+    private nonisolated static func applyFilters(
+        _ tracks: [Track],
+        qualityTier: QualityTier,
+        formats: Set<AudioFormat>,
+        sampleRates: Set<SampleRateBucket>,
+        bitDepths: Set<BitDepthBucket>,
+        bitrates: Set<BitrateTier>
+    ) -> [Track] {
+        tracks.filter { track in
+            switch qualityTier {
+            case .all: break
+            case .hiRes: if !track.computedIsHiRes { return false }
+            case .lossless: if !(track.isLossless || track.format.isLossless) || track.computedIsHiRes { return false }
+            case .lossy: if track.isLossless || track.format.isLossless { return false }
+            case .dsd: if !track.format.isDSD { return false }
+            }
+
+            if !formats.isEmpty && !formats.contains(track.format) {
+                return false
+            }
+            if !sampleRates.isEmpty {
+                guard let b = SampleRateBucket.bucket(for: track), sampleRates.contains(b) else { return false }
+            }
+            if !bitDepths.isEmpty {
+                guard let b = BitDepthBucket.bucket(for: track), bitDepths.contains(b) else { return false }
+            }
+            if !bitrates.isEmpty {
+                guard let b = BitrateTier.bucket(for: track), bitrates.contains(b) else { return false }
+            }
+            return true
+        }
+    }
+
+    private func toggleSet<T: Hashable>(_ set: inout Set<T>, _ element: T) {
+        if set.contains(element) {
+            set.remove(element)
+        } else {
+            set.insert(element)
+        }
+    }
+
+    private func resetFilters() {
+        qualityTier = .all
+        selectedFormats.removeAll()
+        selectedSampleRates.removeAll()
+        selectedBitDepths.removeAll()
+        selectedBitrateTiers.removeAll()
+    }
+}

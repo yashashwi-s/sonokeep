@@ -1,0 +1,819 @@
+import Foundation
+import ImageIO
+import SonoKeepCore
+import UniformTypeIdentifiers
+import XCTest
+@testable import SonoKeepIntegrations
+
+final class LookupServicesTests: XCTestCase {
+
+    // MARK: - MusicBrainzClient Tests
+
+    func testMusicBrainzEnforcesRateLimitAndUserAgent() async throws {
+        let recordingJSON = """
+        {
+          "recordings": [
+            {
+              "id": "rec-001",
+              "score": 96,
+              "title": "Paranoid Android",
+              "length": 383000,
+              "isrcs": ["GBAYE9701377"],
+              "artist-credit": [
+                { "name": "Radiohead", "artist": { "id": "art-001", "name": "Radiohead" } }
+              ],
+              "genres": [
+                { "name": "alternative rock", "count": 12 },
+                { "name": "art rock", "count": 8 }
+              ],
+              "releases": [
+                {
+                  "id": "rel-001",
+                  "title": "OK Computer",
+                  "date": "1997-06-16",
+                  "barcode": "724385522925",
+                  "track-count": 12,
+                  "artist-credit": [
+                    { "name": "Radiohead", "artist": { "id": "art-001", "name": "Radiohead" } }
+                  ],
+                  "label-info": [
+                    { "catalog-number": "CDNODATA 02", "label": { "name": "Parlophone" } }
+                  ],
+                  "media": [
+                    {
+                      "position": 1,
+                      "track-count": 12,
+                      "track": [
+                        { "number": "2", "position": 2, "title": "Paranoid Android", "length": 383000 }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+        """
+
+        let mockHTTP = MockHTTPClient { req in
+            MockHTTPClient.jsonResponse(recordingJSON, url: req.url)
+        }
+
+        // Virtual clock and recorded sleep durations so we verify >= 1.1s spacing deterministically
+        let clockState = LockedBox<(now: Date, sleeps: [TimeInterval])>(
+            (Date(timeIntervalSince1970: 1_700_000_000), [])
+        )
+
+        let client = MusicBrainzClient(
+            httpClient: mockHTTP,
+            minRequestInterval: 1.1,
+            nowProvider: {
+                clockState.withValue { $0.now }
+            },
+            sleepHandler: { delay in
+                clockState.withValue { state in
+                    state.sleeps.append(delay)
+                    state.now = state.now.addingTimeInterval(delay)
+                }
+            }
+        )
+
+        let firstResults = try await client.searchRecordings(title: "Paranoid Android", artist: "Radiohead", album: "OK Computer")
+        XCTAssertEqual(firstResults.count, 1)
+        let candidate = try XCTUnwrap(firstResults.first)
+        XCTAssertEqual(candidate.sourceName, "MusicBrainz")
+        XCTAssertEqual(candidate.title, "Paranoid Android")
+        XCTAssertEqual(candidate.artists, ["Radiohead"])
+        XCTAssertEqual(candidate.album, "OK Computer")
+        XCTAssertEqual(candidate.year, 1997)
+        XCTAssertEqual(candidate.releaseDate, "1997-06-16")
+        XCTAssertEqual(candidate.trackNumber, 2)
+        XCTAssertEqual(candidate.trackTotal, 12)
+        XCTAssertEqual(candidate.recordLabel, "Parlophone")
+        XCTAssertEqual(candidate.catalogNumber, "CDNODATA 02")
+        XCTAssertEqual(candidate.barcode, "724385522925")
+        XCTAssertEqual(candidate.isrc, "GBAYE9701377")
+        XCTAssertEqual(candidate.musicBrainzRecordingID, "rec-001")
+        XCTAssertEqual(candidate.musicBrainzReleaseID, "rel-001")
+        XCTAssertEqual(candidate.musicBrainzArtistID, "art-001")
+        XCTAssertEqual(candidate.durationSeconds ?? 0, 383.0, accuracy: 0.01)
+        XCTAssertEqual(candidate.coverArtURL, "https://coverartarchive.org/release/rel-001/front-500")
+        XCTAssertTrue(candidate.genres.contains("Alternative Rock"))
+
+        // Second consecutive call at same virtual timestamp must sleep >= 1.1s
+        _ = try await client.searchRecordings(title: "Airbag", artist: "Radiohead")
+
+        let sleeps = clockState.withValue { $0.sleeps }
+
+        XCTAssertEqual(sleeps.count, 1)
+        XCTAssertGreaterThanOrEqual(sleeps[0], 1.1 - 0.0001)
+
+        // Verify compliant User-Agent header on every request
+        let requests = mockHTTP.recordedRequests
+        XCTAssertEqual(requests.count, 2)
+        for req in requests {
+            XCTAssertTrue(req.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("SonoKeep/1.0") == true)
+            XCTAssertTrue(req.url?.absoluteString.contains("fmt=json") == true)
+        }
+    }
+
+    func testMusicBrainzReleaseLookupAndAcoustID() async throws {
+        let releaseJSON = """
+        {
+          "id": "rel-abc",
+          "title": "Kind of Blue",
+          "date": "1959-08-17",
+          "country": "US",
+          "barcode": "074646493526",
+          "artist-credit": [
+            { "name": "Miles Davis", "artist": { "id": "art-md", "name": "Miles Davis" } }
+          ],
+          "label-info": [
+            { "catalog-number": "CL 1355", "label": { "name": "Columbia" } }
+          ],
+          "release-group": {
+            "id": "rg-1",
+            "first-release-date": "1959-08-17",
+            "genres": [{ "name": "modal jazz", "count": 20 }]
+          },
+          "media": [
+            {
+              "position": 1,
+              "track-count": 2,
+              "tracks": [
+                {
+                  "id": "tr-1",
+                  "position": 1,
+                  "title": "So What",
+                  "length": 562000,
+                  "recording": { "id": "mb-rec-1", "title": "So What", "length": 562000, "isrcs": ["USSM15900113"] }
+                },
+                {
+                  "id": "tr-2",
+                  "position": 2,
+                  "title": "Freddie Freeloader",
+                  "length": 586000,
+                  "recording": { "id": "mb-rec-2", "title": "Freddie Freeloader", "length": 586000 }
+                }
+              ]
+            }
+          ]
+        }
+        """
+
+        let acoustIDJSON = """
+        {
+          "status": "ok",
+          "results": [
+            {
+              "id": "aid-1",
+              "score": 0.985,
+              "recordings": [
+                {
+                  "id": "mb-rec-1",
+                  "title": "So What",
+                  "duration": 562.0,
+                  "artists": [{ "id": "art-md", "name": "Miles Davis" }],
+                  "releasegroups": [
+                    {
+                      "id": "rg-1",
+                      "title": "Kind of Blue",
+                      "artists": [{ "id": "art-md", "name": "Miles Davis" }],
+                      "releases": [
+                        {
+                          "id": "rel-abc",
+                          "title": "Kind of Blue",
+                          "date": { "year": 1959, "month": 8, "day": 17 },
+                          "medium_count": 1,
+                          "mediums": [
+                            {
+                              "position": 1,
+                              "track_count": 5,
+                              "tracks": [{ "position": 1, "title": "So What" }]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+        """
+
+        let mockHTTP = MockHTTPClient { req in
+            let urlStr = req.url?.absoluteString ?? ""
+            if urlStr.contains("musicbrainz.org/ws/2/release/rel-abc") {
+                XCTAssertTrue(urlStr.contains("inc=recordings+artists+labels+release-groups+genres") ||
+                              urlStr.contains("inc=recordings%2Bartists%2Blabels%2Brelease-groups%2Bgenres"))
+                return MockHTTPClient.jsonResponse(releaseJSON, url: req.url)
+            } else if urlStr.contains("api.acoustid.org/v2/lookup") {
+                XCTAssertEqual(req.httpMethod, "POST")
+                let bodyParams = HTTPUtilities.decodeFormBody(req.httpBody ?? Data())
+                XCTAssertEqual(bodyParams["client"], "test-acoust-key")
+                XCTAssertEqual(bodyParams["duration"], "562")
+                XCTAssertEqual(bodyParams["fingerprint"], "AQADtMmy")
+                return MockHTTPClient.jsonResponse(acoustIDJSON, url: req.url)
+            }
+            return HTTPResponse(statusCode: 404)
+        }
+
+        let client = MusicBrainzClient(httpClient: mockHTTP, minRequestInterval: 0)
+        let detail = try await client.lookupRelease(mbid: "rel-abc")
+        XCTAssertEqual(detail.title, "Kind of Blue")
+        XCTAssertEqual(detail.albumArtists, ["Miles Davis"])
+        XCTAssertEqual(detail.recordLabel, "Columbia")
+        XCTAssertEqual(detail.catalogNumber, "CL 1355")
+        XCTAssertEqual(detail.tracks.count, 2)
+        XCTAssertEqual(detail.tracks[0].isrc, "USSM15900113")
+        XCTAssertTrue(detail.genres.contains("Modal Jazz"))
+
+        let releaseCandidates = detail.toAutoTagCandidates()
+        XCTAssertEqual(releaseCandidates.count, 2)
+        XCTAssertEqual(releaseCandidates[1].trackNumber, 2)
+        XCTAssertEqual(releaseCandidates[1].trackTotal, 2)
+
+        let acoustResults = try await client.lookupAcoustID(
+            fingerprint: "AQADtMmy",
+            durationSeconds: 562,
+            clientAPIKey: "test-acoust-key"
+        )
+        XCTAssertEqual(acoustResults.count, 1)
+        XCTAssertEqual(acoustResults[0].sourceName, "AcoustID")
+        XCTAssertEqual(acoustResults[0].confidence, 0.985, accuracy: 0.0001)
+        XCTAssertEqual(acoustResults[0].musicBrainzRecordingID, "mb-rec-1")
+        XCTAssertEqual(acoustResults[0].musicBrainzReleaseID, "rel-abc")
+        XCTAssertEqual(acoustResults[0].year, 1959)
+    }
+
+    // MARK: - DiscogsClient Tests
+
+    func testDiscogsSearchAndReleaseDetailWithToken() async throws {
+        let searchJSON = """
+        {
+          "results": [
+            {
+              "id": 123456,
+              "title": "Pink Floyd (2) - The Dark Side Of The Moon",
+              "year": "1973",
+              "country": "UK",
+              "genre": ["Rock"],
+              "style": ["Psychedelic Rock", "Prog Rock"],
+              "label": ["Harvest"],
+              "catno": "SHVL 804",
+              "barcode": ["077774600125"],
+              "cover_image": "https://img.discogs.com/cover.jpg",
+              "thumb": "https://img.discogs.com/thumb.jpg"
+            }
+          ]
+        }
+        """
+
+        let releaseJSON = """
+        {
+          "id": 123456,
+          "title": "The Dark Side Of The Moon",
+          "artists": [{ "name": "Pink Floyd (2)" }],
+          "year": 1973,
+          "released": "1973-03-01",
+          "country": "UK",
+          "genres": ["Rock"],
+          "styles": ["Psychedelic Rock", "Prog Rock"],
+          "labels": [{ "name": "Harvest (3)", "catno": "SHVL 804" }],
+          "identifiers": [{ "type": "Barcode", "value": "077774600125" }],
+          "images": [
+            { "type": "secondary", "uri": "https://img.discogs.com/back.jpg" },
+            { "type": "primary", "uri": "https://img.discogs.com/front.jpg" }
+          ],
+          "tracklist": [
+            { "position": "", "type_": "heading", "title": "Side A", "duration": "" },
+            { "position": "A1", "type_": "track", "title": "Speak To Me", "duration": "1:30" },
+            { "position": "A2", "type_": "track", "title": "Breathe", "duration": "2:43" },
+            { "position": "CD2-1", "type_": "track", "title": "Time (Live)", "duration": "6:53" }
+          ]
+        }
+        """
+
+        let mockHTTP = MockHTTPClient { req in
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Discogs token=my-secret-token")
+            let urlStr = req.url?.absoluteString ?? ""
+            if urlStr.contains("/database/search") {
+                return MockHTTPClient.jsonResponse(searchJSON, url: req.url)
+            } else if urlStr.contains("/releases/123456") {
+                return MockHTTPClient.jsonResponse(releaseJSON, url: req.url)
+            }
+            return HTTPResponse(statusCode: 404)
+        }
+
+        let client = DiscogsClient(httpClient: mockHTTP, personalToken: "my-secret-token", minRequestInterval: 0)
+        let searchHits = try await client.searchReleases(artist: "Pink Floyd", releaseTitle: "Dark Side")
+        XCTAssertEqual(searchHits.count, 1)
+        XCTAssertEqual(searchHits[0].artist, "Pink Floyd")
+        XCTAssertEqual(searchHits[0].albumTitle, "The Dark Side Of The Moon")
+        XCTAssertEqual(searchHits[0].year, 1973)
+
+        let detail = try await client.fetchRelease(id: 123456)
+        XCTAssertEqual(detail.artists, ["Pink Floyd"])
+        XCTAssertEqual(detail.recordLabel, "Harvest")
+        XCTAssertEqual(detail.catalogNumber, "SHVL 804")
+        XCTAssertEqual(detail.barcode, "077774600125")
+        XCTAssertEqual(detail.coverImageURL, "https://img.discogs.com/front.jpg")
+        XCTAssertEqual(detail.genres, ["Rock"])
+        XCTAssertEqual(detail.styles, ["Psychedelic Rock", "Prog Rock"])
+        XCTAssertEqual(detail.tracks.count, 3) // Heading skipped
+        XCTAssertEqual(detail.tracks[0].discNumber, 1)
+        XCTAssertEqual(detail.tracks[0].trackNumber, 1)
+        XCTAssertEqual(detail.tracks[0].durationSeconds, 90.0)
+        XCTAssertEqual(detail.tracks[1].durationSeconds, 163.0)
+        XCTAssertEqual(detail.tracks[2].discNumber, 2)
+        XCTAssertEqual(detail.tracks[2].trackNumber, 1)
+
+        let candidates = detail.toAutoTagCandidates()
+        XCTAssertEqual(candidates.count, 3)
+        XCTAssertEqual(candidates[0].discogsReleaseID, "123456")
+        XCTAssertEqual(candidates[0].genres, ["Rock", "Psychedelic Rock", "Prog Rock"])
+    }
+
+    // MARK: - CoverArtArchiveClient Tests
+
+    func testCoverArtArchiveManifestCategorizationAndImageDownload() async throws {
+        let manifestJSON = """
+        {
+          "release": "https://musicbrainz.org/release/rel-caa-1",
+          "images": [
+            {
+              "id": "101",
+              "types": ["Front"],
+              "front": true,
+              "back": false,
+              "comment": "Original front sleeve",
+              "image": "http://coverartarchive.org/release/rel-caa-1/101.png",
+              "thumbnails": {
+                "250": "http://coverartarchive.org/release/rel-caa-1/101-250.jpg",
+                "500": "http://coverartarchive.org/release/rel-caa-1/101-500.jpg",
+                "1200": "http://coverartarchive.org/release/rel-caa-1/101-1200.jpg"
+              }
+            },
+            {
+              "id": "102",
+              "types": ["Back"],
+              "front": false,
+              "back": true,
+              "comment": "Back tray",
+              "image": "https://coverartarchive.org/release/rel-caa-1/102.jpg"
+            },
+            {
+              "id": "103",
+              "types": ["Booklet"],
+              "front": false,
+              "back": false,
+              "comment": "Page 1",
+              "image": "https://coverartarchive.org/release/rel-caa-1/103.jpg"
+            },
+            {
+              "id": "104",
+              "types": ["Medium"],
+              "front": false,
+              "back": false,
+              "comment": "Disc surface",
+              "image": "https://coverartarchive.org/release/rel-caa-1/104.jpg"
+            }
+          ]
+        }
+        """
+
+        let pngBytes = try Self.makeSyntheticPNGData(width: 4, height: 3)
+
+        let mockHTTP = MockHTTPClient { req in
+            let urlStr = req.url?.absoluteString ?? ""
+            if urlStr == "https://coverartarchive.org/release/rel-caa-1" {
+                return MockHTTPClient.jsonResponse(manifestJSON, url: req.url)
+            } else if urlStr == "https://coverartarchive.org/release/rel-caa-1/101.png" {
+                return HTTPResponse(statusCode: 200, headers: ["Content-Type": "image/png"], data: pngBytes, url: req.url)
+            } else if urlStr.contains("missing-release") {
+                return HTTPResponse(statusCode: 404, url: req.url)
+            }
+            return HTTPResponse(statusCode: 404, url: req.url)
+        }
+
+        let client = CoverArtArchiveClient(httpClient: mockHTTP)
+        let manifest = try await client.fetchManifest(releaseMBID: "rel-caa-1")
+        XCTAssertEqual(manifest.images.count, 4)
+        XCTAssertEqual(manifest.frontCover?.kind, .frontCover)
+        XCTAssertEqual(manifest.frontCover?.fullImageURL.scheme, "https")
+        XCTAssertEqual(manifest.frontCover?.thumbnail500URL?.absoluteString, "https://coverartarchive.org/release/rel-caa-1/101-500.jpg")
+        XCTAssertEqual(manifest.backCover?.kind, .backCover)
+        XCTAssertEqual(manifest.bookletPages.count, 1)
+        XCTAssertEqual(manifest.mediaImages.count, 1)
+
+        let front = try XCTUnwrap(manifest.frontCover)
+        let embedded = try await client.downloadImage(from: front, preferredSize: .full)
+        XCTAssertEqual(embedded.kind, .frontCover)
+        XCTAssertEqual(embedded.mimeType, "image/png")
+        XCTAssertEqual(embedded.width, 4)
+        XCTAssertEqual(embedded.height, 3)
+        XCTAssertEqual(embedded.description, "Original front sleeve")
+
+        let emptyManifest = try await client.fetchManifest(releaseMBID: "missing-release")
+        XCTAssertTrue(emptyManifest.images.isEmpty)
+    }
+
+    // MARK: - LyricsLookupClient Tests
+
+    func testLRCLibExactAndFallbackSearch() async throws {
+        let exactJSON = """
+        {
+          "id": 9001,
+          "trackName": "Time",
+          "artistName": "Pink Floyd",
+          "albumName": "The Dark Side of the Moon",
+          "duration": 413.0,
+          "instrumental": false,
+          "plainLyrics": "Ticking away the moments that make up a dull day",
+          "syncedLyrics": "[00:45.10] Ticking away the moments that make up a dull day\\n[00:50.25] Fritter and waste the hours in an offhand way"
+        }
+        """
+
+        let searchJSON = """
+        [
+          {
+            "id": 9002,
+            "trackName": "Echoes",
+            "artistName": "Pink Floyd",
+            "albumName": "Meddle",
+            "duration": 1412.0,
+            "instrumental": false,
+            "plainLyrics": "Overhead the albatross",
+            "syncedLyrics": null
+          },
+          {
+            "id": 9003,
+            "trackName": "Echoes",
+            "artistName": "Pink Floyd",
+            "albumName": "Meddle",
+            "duration": 1411.0,
+            "instrumental": false,
+            "plainLyrics": "Overhead the albatross hangs motionless upon the air",
+            "syncedLyrics": "[02:58.00] Overhead the albatross hangs motionless upon the air"
+          }
+        ]
+        """
+
+        let mockHTTP = MockHTTPClient { req in
+            let urlStr = req.url?.absoluteString ?? ""
+            if urlStr.contains("/api/get") && urlStr.contains("Time") {
+                return MockHTTPClient.jsonResponse(exactJSON, url: req.url)
+            } else if urlStr.contains("/api/get") && urlStr.contains("Echoes") {
+                return HTTPResponse(statusCode: 404, url: req.url)
+            } else if urlStr.contains("/api/search") {
+                return MockHTTPClient.jsonResponse(searchJSON, url: req.url)
+            }
+            return HTTPResponse(statusCode: 404, url: req.url)
+        }
+
+        let client = LyricsLookupClient(httpClient: mockHTTP)
+        let timeTrack = Track(
+            filePath: "/Music/Time.flac",
+            durationSeconds: 413.0,
+            title: "Time",
+            artists: ["Pink Floyd"],
+            album: "The Dark Side of the Moon"
+        )
+        let fetchedTimeLyrics = try await client.fetchLyrics(for: timeTrack)
+        let lyrics = try XCTUnwrap(fetchedTimeLyrics)
+        XCTAssertEqual(lyrics.source, "LRCLIB")
+        XCTAssertEqual(lyrics.plainText, "Ticking away the moments that make up a dull day")
+        XCTAssertEqual(lyrics.parsedSyncedLines.count, 2)
+        XCTAssertEqual(lyrics.parsedSyncedLines[0].timestampSeconds, 45.10, accuracy: 0.01)
+
+        // Fallback to /api/search chooses the synced match
+        let echoesTrack = Track(
+            filePath: "/Music/Echoes.flac",
+            durationSeconds: 1411.0,
+            title: "Echoes",
+            artists: ["Pink Floyd"],
+            album: "Meddle"
+        )
+        let fetchedEchoesLyrics = try await client.fetchLyrics(for: echoesTrack)
+        let fallbackLyrics = try XCTUnwrap(fetchedEchoesLyrics)
+        XCTAssertNotNil(fallbackLyrics.syncedLRC)
+        XCTAssertEqual(fallbackLyrics.parsedSyncedLines.first?.text, "Overhead the albatross hangs motionless upon the air")
+    }
+
+    // MARK: - AutoTagMatcher Confidence Scoring & Selectable Diff Tests
+
+    func testAutoTagMatcherScoringAndSelectableFieldDiff() {
+        let matcher = AutoTagMatcher()
+        let localTrack = Track(
+            filePath: "/Music/Radiohead/02 Paranoid Android.flac",
+            durationSeconds: 383.0,
+            title: "Paranoid Android",
+            artists: ["Radiohead"],
+            album: "OK Computer",
+            trackNumber: 2,
+            year: 1998 // Intentionally off by 1 year to trigger diff
+        )
+
+        let exactMatch = AutoTagCandidate(
+            sourceName: "MusicBrainz",
+            confidence: 0.90,
+            title: "Paranoid Android",
+            artists: ["Radiohead"],
+            album: "OK Computer",
+            albumArtists: ["Radiohead"],
+            genres: ["Alternative Rock", "Art Rock"],
+            year: 1997,
+            releaseDate: "1997-06-16",
+            trackNumber: 2,
+            trackTotal: 12,
+            discNumber: 1,
+            discTotal: 1,
+            recordLabel: "Parlophone",
+            catalogNumber: "CDNODATA 02",
+            barcode: "724385522925",
+            isrc: "GBAYE9701377",
+            musicBrainzRecordingID: "rec-001",
+            musicBrainzReleaseID: "rel-001",
+            durationSeconds: 383.5
+        )
+
+        let badDurationMatch = AutoTagCandidate(
+            sourceName: "Discogs",
+            confidence: 0.90,
+            title: "Paranoid Android",
+            artists: ["Radiohead"],
+            album: "OK Computer",
+            trackNumber: 9,
+            discogsReleaseID: "dg-99",
+            durationSeconds: 440.0 // 57s duration mismatch + wrong track number
+        )
+
+        let unrelatedMatch = AutoTagCandidate(
+            sourceName: "MusicBrainz",
+            confidence: 0.80,
+            title: "Creep",
+            artists: ["Radiohead"],
+            album: "Pablo Honey",
+            trackNumber: 2,
+            durationSeconds: 238.0
+        )
+
+        let ranked = matcher.combineAndRank(candidates: [unrelatedMatch, badDurationMatch, exactMatch], for: localTrack)
+        XCTAssertEqual(ranked.count, 3)
+        XCTAssertEqual(ranked[0].candidate.musicBrainzRecordingID, "rec-001")
+        XCTAssertEqual(ranked[0].breakdown.titleSimilarity, 1.0, accuracy: 0.001)
+        XCTAssertEqual(ranked[0].breakdown.artistSimilarity, 1.0, accuracy: 0.001)
+        XCTAssertEqual(ranked[0].breakdown.durationPenalty, 0.0, accuracy: 0.001)
+        XCTAssertEqual(ranked[0].breakdown.trackNumberBonus, 0.08, accuracy: 0.001)
+        XCTAssertGreaterThan(ranked[0].breakdown.finalScore, 0.95)
+
+        // Bad duration + track mismatch should be penalized significantly
+        XCTAssertGreaterThan(ranked[1].breakdown.durationPenalty, 0.20)
+        XCTAssertLessThan(ranked[1].breakdown.trackNumberBonus, 0.0)
+        XCTAssertGreaterThan(ranked[0].breakdown.finalScore, ranked[1].breakdown.finalScore)
+        XCTAssertGreaterThan(ranked[1].breakdown.finalScore, ranked[2].breakdown.finalScore)
+
+        // Build interactive diff plan and deselect `.recordLabel`
+        var plan = matcher.buildDiffPlan(for: localTrack, candidate: ranked[0].candidate)
+        XCTAssertTrue(plan.items.contains { $0.entry.field == .year && $0.entry.oldValue == "1998" && $0.entry.newValue == "1997" })
+        XCTAssertTrue(plan.items.contains { $0.entry.field == .recordLabel && $0.entry.newValue == "Parlophone" })
+        // Unchanged fields like title / album should NOT appear in the diff
+        XCTAssertFalse(plan.items.contains { $0.entry.field == .title })
+        XCTAssertFalse(plan.items.contains { $0.entry.field == .album })
+
+        plan.setSelected(false, forField: .recordLabel)
+        let preview = plan.toTagDiffPreview(onlySelected: true)
+        XCTAssertEqual(preview.affectedTrackCount, 1)
+        XCTAssertFalse(preview.entries.contains { $0.field == .recordLabel })
+        XCTAssertTrue(preview.entries.contains { $0.field == .year })
+
+        let applied = plan.applySelected(to: localTrack)
+        XCTAssertEqual(applied.year, 1997)
+        XCTAssertEqual(applied.genres, ["Alternative Rock", "Art Rock"])
+        XCTAssertEqual(applied.musicBrainzRecordingID, "rec-001")
+        XCTAssertNil(applied.recordLabel, "Deselected recordLabel field must remain unchanged")
+    }
+
+    func testAutoTagMatcherLookupAndRankAcrossProviders() async {
+        let mbJSON = """
+        {
+          "recordings": [{
+            "id": "mb-r1",
+            "score": 90,
+            "title": "So What",
+            "length": 562000,
+            "artist-credit": [{ "name": "Miles Davis", "artist": { "id": "a1", "name": "Miles Davis" } }],
+            "releases": [{
+              "id": "mb-rel1",
+              "title": "Kind of Blue",
+              "date": "1959-08-17",
+              "media": [{ "position": 1, "track-count": 5, "track": [{ "position": 1, "title": "So What" }] }]
+            }]
+          }]
+        }
+        """
+        let acoustJSON = """
+        {
+          "status": "ok",
+          "results": [{
+            "id": "aid-1",
+            "score": 0.99,
+            "recordings": [{
+              "id": "mb-r1",
+              "title": "So What",
+              "duration": 562.0,
+              "artists": [{ "id": "a1", "name": "Miles Davis" }],
+              "releasegroups": [{
+                "id": "rg-1",
+                "title": "Kind of Blue",
+                "releases": [{
+                  "id": "mb-rel1",
+                  "title": "Kind of Blue",
+                  "date": { "year": 1959 },
+                  "mediums": [{ "position": 1, "track_count": 5, "tracks": [{ "position": 1, "title": "So What" }] }]
+                }]
+              }]
+            }]
+          }]
+        }
+        """
+        let dgSearchJSON = """
+        {
+          "results": [{ "id": 77, "title": "Miles Davis - Kind of Blue", "year": "1959" }]
+        }
+        """
+        let dgReleaseJSON = """
+        {
+          "id": 77,
+          "title": "Kind of Blue",
+          "artists": [{ "name": "Miles Davis" }],
+          "year": 1959,
+          "genres": ["Jazz"],
+          "styles": ["Modal"],
+          "labels": [{ "name": "Columbia", "catno": "CL 1355" }],
+          "tracklist": [{ "position": "A1", "type_": "track", "title": "So What", "duration": "9:22" }]
+        }
+        """
+
+        let mockHTTP = MockHTTPClient { req in
+            let url = req.url?.absoluteString ?? ""
+            if url.contains("musicbrainz.org") { return MockHTTPClient.jsonResponse(mbJSON, url: req.url) }
+            if url.contains("acoustid.org") { return MockHTTPClient.jsonResponse(acoustJSON, url: req.url) }
+            if url.contains("discogs.com/database/search") { return MockHTTPClient.jsonResponse(dgSearchJSON, url: req.url) }
+            if url.contains("discogs.com/releases/77") { return MockHTTPClient.jsonResponse(dgReleaseJSON, url: req.url) }
+            return HTTPResponse(statusCode: 404)
+        }
+
+        let matcher = AutoTagMatcher(
+            musicBrainzClient: MusicBrainzClient(httpClient: mockHTTP, minRequestInterval: 0, acoustIDMinRequestInterval: 0),
+            discogsClient: DiscogsClient(httpClient: mockHTTP, minRequestInterval: 0)
+        )
+        let track = Track(
+            filePath: "/Music/01 So What.flac",
+            audioFingerprint: "AQAA123",
+            durationSeconds: 562,
+            title: "So What",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue",
+            trackNumber: 1
+        )
+
+        let ranked = await matcher.lookupAndRank(for: track, acoustIDAPIKey: "ak", discogsToken: "dt")
+        XCTAssertEqual(ranked.count, 2, "MusicBrainz and AcoustID with identical MB recording+release IDs should deduplicate, leaving MB/AcoustID + Discogs")
+        XCTAssertGreaterThan(ranked[0].breakdown.finalScore, 0.95)
+    }
+
+    // MARK: - Rate-Limit Reentrancy, User-Agent, Retry-After & Artwork Size Cap Tests
+
+    func testMusicBrainzConcurrentSlotReservationAcoustIDThrottleAndDiscogsRateLimit() async throws {
+        // 1. Concurrent MusicBrainz requests must reserve distinct sequential slots BEFORE suspending
+        let mbJSON = #"{"recordings":[]}"#
+        let mockHTTP = MockHTTPClient { req in
+            MockHTTPClient.jsonResponse(mbJSON, url: req.url)
+        }
+        let clockBox = LockedBox<(now: Date, sleeps: [TimeInterval])>(
+            (Date(timeIntervalSince1970: 1_700_000_000), [])
+        )
+        let mbClient = MusicBrainzClient(
+            httpClient: mockHTTP,
+            minRequestInterval: 1.1,
+            acoustIDMinRequestInterval: 0.35,
+            nowProvider: { clockBox.withValue { $0.now } },
+            sleepHandler: { delay in
+                clockBox.withValue { $0.sleeps.append(delay) }
+                await Task.yield()
+            }
+        )
+
+        async let r1 = mbClient.searchRecordings(title: "One")
+        async let r2 = mbClient.searchRecordings(title: "Two")
+        async let r3 = mbClient.searchRecordings(title: "Three")
+        _ = try await (r1, r2, r3)
+
+        let mbSleeps = clockBox.withValue { $0.sleeps }.sorted()
+        XCTAssertEqual(mbSleeps.count, 2)
+        XCTAssertEqual(mbSleeps[0], 1.1, accuracy: 0.01)
+        XCTAssertEqual(mbSleeps[1], 2.2, accuracy: 0.01)
+
+        // 2. AcoustID 350 ms throttle
+        let acoustOK = #"{"status":"ok","results":[]}"#
+        let acoustHTTP = MockHTTPClient { req in
+            MockHTTPClient.jsonResponse(acoustOK, url: req.url)
+        }
+        let acoustClock = LockedBox<(now: Date, sleeps: [TimeInterval])>(
+            (Date(timeIntervalSince1970: 1_700_000_000), [])
+        )
+        let acoustClient = MusicBrainzClient(
+            httpClient: acoustHTTP,
+            minRequestInterval: 0,
+            acoustIDMinRequestInterval: 0.35,
+            nowProvider: { acoustClock.withValue { $0.now } },
+            sleepHandler: { delay in
+                acoustClock.withValue { $0.sleeps.append(delay) }
+            }
+        )
+        _ = try await acoustClient.lookupAcoustID(fingerprint: "FP1", durationSeconds: 180, clientAPIKey: "k")
+        _ = try await acoustClient.lookupAcoustID(fingerprint: "FP2", durationSeconds: 180, clientAPIKey: "k")
+        let acoustSleeps = acoustClock.withValue { $0.sleeps }
+        XCTAssertEqual(acoustSleeps.count, 1)
+        XCTAssertEqual(acoustSleeps[0], 0.35, accuracy: 0.01)
+
+        // 3. Discogs rate limiter
+        let dgHTTP = MockHTTPClient { req in
+            MockHTTPClient.jsonResponse(#"{"results":[]}"#, url: req.url)
+        }
+        let dgClock = LockedBox<(now: Date, sleeps: [TimeInterval])>(
+            (Date(timeIntervalSince1970: 1_700_000_000), [])
+        )
+        let dgClient = DiscogsClient(
+            httpClient: dgHTTP,
+            personalToken: "tok",
+            nowProvider: { dgClock.withValue { $0.now } },
+            sleepHandler: { delay in
+                dgClock.withValue { $0.sleeps.append(delay) }
+            }
+        )
+        _ = try await dgClient.searchReleases(query: "Miles")
+        _ = try await dgClient.searchReleases(query: "Coltrane")
+        let dgSleeps = dgClock.withValue { $0.sleeps }
+        XCTAssertEqual(dgSleeps.count, 1)
+        XCTAssertGreaterThanOrEqual(dgSleeps[0], DiscogsClient.authenticatedSpacingSeconds - 0.01)
+    }
+
+    func testCoverArtArchiveRejectsOversizedImageOver25MiBAndRetryAfterParsing() async throws {
+        // Retry-After parsing (delta-seconds + HTTP-date)
+        let refNow = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(HTTPUtilities.parseRetryAfter("42", now: refNow) ?? -1, 42.0, accuracy: 0.01)
+        XCTAssertEqual(HTTPUtilities.parseRetryAfter("1.5", now: refNow) ?? -1, 1.5, accuracy: 0.01)
+        XCTAssertNil(HTTPUtilities.parseRetryAfter("invalid-value", now: refNow))
+
+        // Unified SonoKeepUserAgent
+        XCTAssertTrue(SonoKeepUserAgent.value.hasPrefix("SonoKeep/"))
+        XCTAssertTrue(SonoKeepUserAgent.value.contains("https://sonokeep.com"))
+
+        // 25 MiB artwork download cap via Content-Length
+        let oversizeHTTP = MockHTTPClient { req in
+            HTTPResponse(
+                statusCode: 200,
+                headers: ["Content-Length": "\(26 * 1024 * 1024)", "Content-Type": "image/jpeg"],
+                data: Data([0xFF, 0xD8, 0xFF]),
+                url: req.url
+            )
+        }
+        let client = CoverArtArchiveClient(httpClient: oversizeHTTP)
+        do {
+            _ = try await client.downloadImage(url: URL(string: "https://coverartarchive.org/release/r1/huge.jpg")!)
+            XCTFail("Expected CoverArtArchiveClient to reject >25 MiB artwork")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("25 MiB"))
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static func makeSyntheticPNGData(width: Int, height: Int) throws -> Data {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let cgImage = ctx.makeImage() else {
+            throw NSError(domain: "TestPNG", code: 1)
+        }
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+            throw NSError(domain: "TestPNG", code: 2)
+        }
+        CGImageDestinationAddImage(dest, cgImage, nil)
+        guard CGImageDestinationFinalize(dest) else {
+            throw NSError(domain: "TestPNG", code: 3)
+        }
+        return data as Data
+    }
+}

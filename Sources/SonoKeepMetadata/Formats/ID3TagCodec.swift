@@ -1,0 +1,2094 @@
+import Foundation
+import SonoKeepCore
+
+public enum ID3Version: UInt8, Sendable {
+    case v23 = 3
+    case v24 = 4
+}
+
+public enum ID3TagCodec {
+
+    // MARK: - ID3v1 Genre Table (0...191)
+
+    public static let id3v1Genres: [String] = [
+        "Blues", "Classic Rock", "Country", "Dance", "Disco", "Funk", "Grunge", "Hip-Hop",
+        "Jazz", "Metal", "New Age", "Oldies", "Other", "Pop", "R&B", "Rap",
+        "Reggae", "Rock", "Techno", "Industrial", "Alternative", "Ska", "Death Metal", "Pranks",
+        "Soundtrack", "Euro-Techno", "Ambient", "Trip-Hop", "Vocal", "Jazz+Funk", "Fusion", "Trance",
+        "Classical", "Instrumental", "Acid", "House", "Game", "Sound Clip", "Gospel", "Noise",
+        "Alternative Rock", "Bass", "Soul", "Punk", "Space", "Meditative", "Instrumental Pop", "Instrumental Rock",
+        "Ethnic", "Gothic", "Darkwave", "Techno-Industrial", "Electronic", "Pop-Folk", "Eurodance", "Dream",
+        "Southern Rock", "Comedy", "Cult", "Gangsta", "Top 40", "Christian Rap", "Pop/Funk", "Jungle",
+        "Native US", "Cabaret", "New Wave", "Psychedelic", "Rave", "Showtunes", "Trailer", "Lo-Fi",
+        "Tribal", "Acid Punk", "Acid Jazz", "Polka", "Retro", "Musical", "Rock & Roll", "Hard Rock",
+        "Folk", "Folk-Rock", "National Folk", "Swing", "Fast Fusion", "Bebop", "Latin", "Revival",
+        "Celtic", "Bluegrass", "Avantgarde", "Gothic Rock", "Progressive Rock", "Psychedelic Rock", "Symphonic Rock", "Slow Rock",
+        "Big Band", "Chorus", "Easy Listening", "Acoustic", "Humour", "Speech", "Chanson", "Opera",
+        "Chamber Music", "Sonata", "Symphony", "Booty Bass", "Primus", "Porn Groove", "Satire", "Slow Jam",
+        "Club", "Tango", "Samba", "Folklore", "Ballad", "Power Ballad", "Rhythmic Soul", "Freestyle",
+        "Duet", "Punk Rock", "Drum Solo", "A Cappella", "Euro-House", "Dance Hall", "Goa", "Drum & Bass",
+        "Club-House", "Hardcore Techno", "Terror", "Indie", "BritPop", "Negerpunk", "Polsk Punk", "Beat",
+        "Christian Gangsta Rap", "Heavy Metal", "Black Metal", "Crossover", "Contemporary Christian", "Christian Rock", "Merengue", "Salsa",
+        "Thrash Metal", "Anime", "Jpop", "Synthpop", "Abstract", "Art Rock", "Baroque", "Bhangra",
+        "Big Beat", "Breakbeat", "Chillout", "Downtempo", "Dub", "EBM", "Eclectic", "Electro",
+        "Electroclash", "Emo", "Experimental", "Garage", "Global", "IDM", "Illbient", "Industro-Goth",
+        "Jam Band", "Krautrock", "Leftfield", "Lounge", "Math Rock", "New Romantic", "Nu-Breakz", "Post-Punk",
+        "Post-Rock", "Psytrance", "Shoegaze", "Space Rock", "Trop Rock", "World Music", "Neoclassical", "Audiobook",
+        "Audio Theatre", "Neue Deutsche Welle", "Podcast", "Indie-Rock", "G-Funk", "Dubstep", "Garage Rock", "Psybient"
+    ]
+
+    // MARK: - Public MP3 Read / Write Entry Points
+
+    public static func readMP3(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
+        var track = Track(
+            sourceID: sourceID,
+            filePath: url.path,
+            fileSize: Int64(data.count),
+            format: .mp3,
+            codecName: "MP3",
+            sampleRate: 44100,
+            bitDepth: 16,
+            channels: 2,
+            isLossless: false,
+            isHiRes: false
+        )
+        var apeArtworks: [EmbeddedArtwork] = []
+        var id3Artworks: [EmbeddedArtwork] = []
+        var audioStart = 0
+        var audioEnd = data.count
+
+        // 1. Check trailing ID3v1 (last 128 bytes)
+        if data.count >= 128 {
+            let tailStart = data.count - 128
+            if data[tailStart] == 0x54 && data[tailStart + 1] == 0x41 && data[tailStart + 2] == 0x47 { // "TAG"
+                parseID3v1(data: Data(data[tailStart..<data.count]), into: &track)
+                track.tagTypes.append(.id3v1)
+                audioEnd = tailStart
+            }
+        }
+
+        // 2. Check trailing APEv2 (either before ID3v1 or at EOF)
+        if let apeSpan = APEv2Codec.findTagRange(in: data, searchEnd: audioEnd) {
+            if let apeData = try? APEv2Codec.readTagBytes(in: data, range: apeSpan) {
+                APEv2Codec.applyTagItems(apeData.items, artworks: &apeArtworks, to: &track)
+                track.tagTypes.append(.apev2)
+            }
+            audioEnd = apeSpan.lowerBound
+        }
+
+        // 3. Loop over stacked leading ID3v2 headers (outermost header takes precedence over inner/APEv2/ID3v1)
+        var leadingTagSpans: [(range: Range<Int>, majorVersion: UInt8)] = []
+        while audioStart + 10 <= audioEnd,
+              data[audioStart] == 0x49,
+              data[audioStart + 1] == 0x44,
+              data[audioStart + 2] == 0x33 { // "ID3"
+            let majorVersion = data[audioStart + 3]
+            let flags = data[audioStart + 5]
+            let syncSize = ((UInt32(data[audioStart + 6]) & 0x7F) << 21)
+                | ((UInt32(data[audioStart + 7]) & 0x7F) << 14)
+                | ((UInt32(data[audioStart + 8]) & 0x7F) << 7)
+                | (UInt32(data[audioStart + 9]) & 0x7F)
+            let hasFooter = (flags & 0x10) != 0
+            let totalTagSize = 10 + Int(syncSize) + (hasFooter ? 10 : 0)
+            let tagEnd = audioStart + totalTagSize
+            if tagEnd <= data.count {
+                leadingTagSpans.append((audioStart..<tagEnd, majorVersion))
+                audioStart = tagEnd
+            } else {
+                track.isCorrupt = true
+                track.corruptionReason = "ID3v2 tag declares \(totalTagSize) bytes but file is only \(data.count) bytes"
+                break
+            }
+        }
+
+        for span in leadingTagSpans.reversed() {
+            let tagData = Data(data[span.range])
+            var spanArtworks: [EmbeddedArtwork] = []
+            try parseID3v2(data: tagData, into: &track, artworks: &spanArtworks)
+            if !spanArtworks.isEmpty {
+                id3Artworks = spanArtworks
+            }
+            let tagType: TagContainerType = span.majorVersion == 4 ? .id3v24 : .id3v23
+            if !track.tagTypes.contains(tagType) {
+                track.tagTypes.append(tagType)
+            }
+        }
+
+        // Prefer ID3v2 artworks when present so dual-tagged (ID3v2 + APEv2) MP3s never double artwork.
+        let artworks = !id3Artworks.isEmpty ? id3Artworks : apeArtworks
+
+        // 4. Inspect MPEG audio frames for sampleRate, bitrate, channels, duration, corruption
+        if audioStart < audioEnd {
+            let mpegInfo = inspectMPEGStream(data: data, audioStart: audioStart, audioEnd: audioEnd)
+            if mpegInfo.foundValidFrame {
+                track.sampleRate = mpegInfo.sampleRate
+                track.channels = mpegInfo.channels
+                track.bitrateKbps = mpegInfo.bitrateKbps
+                track.durationSeconds = mpegInfo.durationSeconds
+                track.codecName = mpegInfo.codecName
+                if mpegInfo.isTruncated && !track.isCorrupt {
+                    track.isCorrupt = true
+                    track.corruptionReason = mpegInfo.truncationReason
+                }
+            } else if !track.isCorrupt {
+                track.isCorrupt = true
+                track.corruptionReason = "No valid MPEG audio frame sync found"
+            }
+        } else if !track.isCorrupt {
+            track.isCorrupt = true
+            track.corruptionReason = "MP3 contains no audio frame data"
+        }
+
+        ImageInspectHelper.applyArtworkSummary(artworks: artworks, to: &track)
+        return (track, artworks)
+    }
+
+    /// Locates exact leading (stacked ID3v2) and trailing (APEv2 + ID3v1) tag boundaries in an MP3 buffer.
+    internal static func locateMP3TagRegions(in data: Data) -> (leadingEnd: Int, trailingStart: Int) {
+        var leadingEnd = 0
+        while leadingEnd + 10 <= data.count,
+              data[leadingEnd] == 0x49,
+              data[leadingEnd + 1] == 0x44,
+              data[leadingEnd + 2] == 0x33 {
+            let flags = data[leadingEnd + 5]
+            let syncSize = ((UInt32(data[leadingEnd + 6]) & 0x7F) << 21)
+                | ((UInt32(data[leadingEnd + 7]) & 0x7F) << 14)
+                | ((UInt32(data[leadingEnd + 8]) & 0x7F) << 7)
+                | (UInt32(data[leadingEnd + 9]) & 0x7F)
+            let hasFooter = (flags & 0x10) != 0
+            let next = leadingEnd + 10 + Int(syncSize) + (hasFooter ? 10 : 0)
+            guard next <= data.count else { break }
+            leadingEnd = next
+        }
+
+        var trailingStart = data.count
+        if trailingStart >= leadingEnd + 128 {
+            let v1Start = trailingStart - 128
+            if data[v1Start] == 0x54 && data[v1Start + 1] == 0x41 && data[v1Start + 2] == 0x47 {
+                trailingStart = v1Start
+            }
+        }
+        if let apeSpan = APEv2Codec.findTagRange(in: data, searchEnd: trailingStart),
+           apeSpan.lowerBound >= leadingEnd {
+            trailingStart = apeSpan.lowerBound
+        }
+
+        return (leadingEnd, trailingStart)
+    }
+
+    public static func writeMP3(
+        originalData: Data,
+        track: Track,
+        artworks: [EmbeddedArtwork],
+        version: ID3Version? = nil
+    ) throws -> Data {
+        // Determine target ID3v2 version: honor explicit override, else preserve existing tag version (default v2.4).
+        let detectedExistingVersion: ID3Version?
+        if originalData.count >= 10,
+           originalData[0] == 0x49,
+           originalData[1] == 0x44,
+           originalData[2] == 0x33 {
+            detectedExistingVersion = (originalData[3] == 3) ? .v23 : .v24
+        } else {
+            detectedExistingVersion = nil
+        }
+        let targetVersion = version ?? detectedExistingVersion ?? .v24
+
+        // Locate start of MPEG audio stream (skipping any existing ID3v2 headers, including stacked ones)
+        // while collecting unmodeled raw ID3 frames and preserving any existing POPM owner.
+        var audioStart = 0
+        var preservedFrames: [(id: String, flags: UInt16, payload: Data)] = []
+        var existingPOPMOwner: String? = nil
+        while audioStart + 10 <= originalData.count,
+              originalData[audioStart] == 0x49,
+              originalData[audioStart + 1] == 0x44,
+              originalData[audioStart + 2] == 0x33 {
+            let flags = originalData[audioStart + 5]
+            let syncSize = ((UInt32(originalData[audioStart + 6]) & 0x7F) << 21)
+                | ((UInt32(originalData[audioStart + 7]) & 0x7F) << 14)
+                | ((UInt32(originalData[audioStart + 8]) & 0x7F) << 7)
+                | (UInt32(originalData[audioStart + 9]) & 0x7F)
+            let hasFooter = (flags & 0x10) != 0
+            let next = audioStart + 10 + Int(syncSize) + (hasFooter ? 10 : 0)
+            guard next <= originalData.count else { break }
+            let tagSlice = Data(originalData[audioStart..<next])
+            preservedFrames.append(contentsOf: extractPreservedRawFrames(from: tagSlice, targetVersion: targetVersion))
+            if existingPOPMOwner == nil {
+                existingPOPMOwner = extractExistingPOPMOwner(from: tagSlice)
+            }
+            audioStart = next
+        }
+
+        // Strip stale trailing ID3v1 AND stale trailing APEv2 so cleared/edited fields cannot resurrect on reread.
+        var audioEnd = originalData.count
+        if audioEnd >= audioStart + 128 {
+            let v1Start = audioEnd - 128
+            if originalData[v1Start] == 0x54 && originalData[v1Start + 1] == 0x41 && originalData[v1Start + 2] == 0x47 {
+                audioEnd = v1Start
+            }
+        }
+        if let apeSpan = APEv2Codec.findTagRange(in: originalData, searchEnd: audioEnd),
+           apeSpan.lowerBound >= audioStart {
+            audioEnd = apeSpan.lowerBound
+        }
+
+        let id3v2Bytes = buildID3v2(
+            from: track,
+            artworks: artworks,
+            version: targetVersion,
+            paddingBytes: 512,
+            preservedRawFrames: preservedFrames,
+            popmOwner: existingPOPMOwner ?? "SonoKeep"
+        )
+        var out = Data(capacity: id3v2Bytes.count + max(0, audioEnd - audioStart))
+        out.append(id3v2Bytes)
+        if audioStart < audioEnd {
+            out.append(originalData[audioStart..<audioEnd])
+        }
+        return out
+    }
+
+    // MARK: - ID3v1 Reader
+
+    public static func parseID3v1(data: Data, into track: inout Track) {
+        guard data.count >= 128 else { return }
+        guard data[0] == 0x54 && data[1] == 0x41 && data[2] == 0x47 else { return }
+
+        func readTrimmed(_ start: Int, _ len: Int) -> String {
+            let slice = data[start..<(start + len)]
+            let trimmedBytes = slice.prefix { $0 != 0 }
+            let str = String(bytes: trimmedBytes, encoding: .isoLatin1) ?? ""
+            return str.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        let title = readTrimmed(3, 30)
+        let artist = readTrimmed(33, 30)
+        let album = readTrimmed(63, 30)
+        let yearStr = readTrimmed(93, 4)
+        let isV11 = data[125] == 0 && data[126] != 0
+        let comment = isV11 ? readTrimmed(97, 28) : readTrimmed(97, 30)
+        let trackNum = isV11 ? Int(data[126]) : nil
+        let genreIdx = Int(data[127])
+
+        if !title.isEmpty { track.title = title }
+        if !artist.isEmpty { track.artists = [artist] }
+        if !album.isEmpty { track.album = album }
+        if let y = Int(yearStr), (1000...2999).contains(y) { track.year = y }
+        if !comment.isEmpty { track.comment = comment }
+        if let t = trackNum, t > 0 { track.trackNumber = t }
+        if genreIdx < id3v1Genres.count {
+            track.genres = [id3v1Genres[genreIdx]]
+        }
+    }
+
+    /// Builds a 128-byte ID3v1.1 trailing tag block for legacy compatibility.
+    public static func buildID3v1(from track: Track) -> Data {
+        func fixedField(_ s: String, length: Int) -> Data {
+            var bytes = Data((s.data(using: .isoLatin1) ?? Data(s.utf8)).prefix(length))
+            if bytes.count < length {
+                bytes.append(Data(repeating: 0x00, count: length - bytes.count))
+            }
+            return bytes
+        }
+
+        var d = Data(capacity: 128)
+        d.append(Data("TAG".utf8))
+        d.append(fixedField(track.title, length: 30))
+        d.append(fixedField(track.artistDisplay, length: 30))
+        d.append(fixedField(track.album, length: 30))
+        d.append(fixedField(track.year.map { "\($0)" } ?? "", length: 4))
+        if let tn = track.trackNumber, (1...255).contains(tn) {
+            d.append(fixedField(track.comment ?? "", length: 28))
+            d.append(0x00)
+            d.append(UInt8(tn))
+        } else {
+            d.append(fixedField(track.comment ?? "", length: 30))
+        }
+        let genreCode: UInt8
+        if let firstGenre = track.genres.first,
+           let idx = id3v1Genres.firstIndex(where: { $0.caseInsensitiveCompare(firstGenre) == .orderedSame }) {
+            genreCode = UInt8(idx)
+        } else {
+            genreCode = 255
+        }
+        d.append(genreCode)
+        return d
+    }
+
+    // MARK: - ID3v2 Parser (Reusable for MP3, WAV, AIFF, DSF, DFF)
+
+    public static func parseID3v2(
+        data: Data,
+        into track: inout Track,
+        artworks: inout [EmbeddedArtwork]
+    ) throws {
+        guard data.count >= 10 else {
+            throw SonoKeepError.tagParseFailure("ID3v2 data too short")
+        }
+        guard data[0] == 0x49 && data[1] == 0x44 && data[2] == 0x33 else {
+            throw SonoKeepError.tagParseFailure("Missing ID3 header signature")
+        }
+
+        let majorVersion = data[3]
+        let flags = data[5]
+        let tagUnsync = (flags & 0x80) != 0
+        let hasExtHeader = (flags & 0x40) != 0
+
+        let declaredBodySize = Int(
+            ((UInt32(data[6]) & 0x7F) << 21)
+            | ((UInt32(data[7]) & 0x7F) << 14)
+            | ((UInt32(data[8]) & 0x7F) << 7)
+            | (UInt32(data[9]) & 0x7F)
+        )
+        let bodyEnd = min(data.count, 10 + declaredBodySize)
+        var body = Data(data[10..<bodyEnd])
+
+        // For ID3v2.3, tag-level unsync applies to the whole body before frame header parsing.
+        if tagUnsync && majorVersion == 3 {
+            body = removeUnsynchronization(body)
+        }
+
+        var offset = 0
+        // Skip extended header if present
+        if hasExtHeader && offset + 4 <= body.count {
+            if majorVersion == 4 {
+                let extSize = Int(readSyncsafe32(body, at: offset))
+                offset += max(6, extSize)
+            } else if majorVersion == 3 {
+                let extSize = Int(readUInt32BE(body, at: offset))
+                offset += 4 + extSize
+            }
+        }
+
+        // Clear v1 fields if we're parsing v2 so v2 cleanly overrides v1
+        var v2Artists: [String] = []
+        var v2AlbumArtists: [String] = []
+        var v2Genres: [String] = []
+        var v2Composers: [String] = []
+        var v2Conductors: [String] = []
+        var v2Performers: [String] = []
+        var v2Moods: [String] = []
+        var v2Styles: [String] = []
+        var sawTitle = false
+        var sawAlbum = false
+        var sawComment = false
+
+        let isV22 = (majorVersion == 2)
+        let headerSize = isV22 ? 6 : 10
+
+        while offset + headerSize <= body.count {
+            // Padding starts with 0x00
+            if body[offset] == 0x00 { break }
+
+            let frameID: String
+            var frameSize: Int
+            var frameFlags: UInt16 = 0
+
+            if isV22 {
+                let rawID = String(decoding: body[offset..<(offset + 3)], as: UTF8.self)
+                frameID = mapV22FrameID(rawID)
+                frameSize = Int((UInt32(body[offset + 3]) << 16) | (UInt32(body[offset + 4]) << 8) | UInt32(body[offset + 5]))
+                offset += 6
+            } else {
+                frameID = String(decoding: body[offset..<(offset + 4)], as: UTF8.self)
+                // Validate frame ID ASCII A-Z / 0-9
+                guard frameID.unicodeScalars.allSatisfy({
+                    ($0.value >= 0x41 && $0.value <= 0x5A) || ($0.value >= 0x30 && $0.value <= 0x39)
+                }) else {
+                    break
+                }
+                if majorVersion == 4 {
+                    let syncSz = Int(readSyncsafe32(body, at: offset + 4))
+                    let rawSz = Int(readUInt32BE(body, at: offset + 4))
+                    // Detect buggy taggers writing non-syncsafe sizes in v2.4
+                    if rawSz != syncSz && offset + 10 + syncSz <= body.count {
+                        let probeIdx = offset + 10 + syncSz
+                        let looksValidAfterSync = probeIdx == body.count
+                            || body[probeIdx] == 0x00
+                            || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
+                        frameSize = looksValidAfterSync ? syncSz : rawSz
+                    } else {
+                        frameSize = syncSz
+                    }
+                } else {
+                    frameSize = Int(readUInt32BE(body, at: offset + 4))
+                }
+                frameFlags = (UInt16(body[offset + 8]) << 8) | UInt16(body[offset + 9])
+                offset += 10
+            }
+
+            guard frameSize >= 0 else { break }
+            if frameSize == 0 { continue }
+            let (frameEnd, frameOverflow) = offset.addingReportingOverflow(frameSize)
+            guard !frameOverflow && frameEnd <= body.count else { break }
+            var payload = Data(body[offset..<frameEnd])
+            offset = frameEnd
+
+            // Handle frame-level flags (compression/encryption/grouping/unsync/data-length-indicator)
+            if majorVersion == 4 {
+                let hasGroupID = (frameFlags & 0x0040) != 0
+                let frameCompressed = (frameFlags & 0x0008) != 0
+                let frameEncrypted = (frameFlags & 0x0004) != 0
+                let frameUnsync = (frameFlags & 0x0002) != 0
+                let hasDataLengthIndicator = (frameFlags & 0x0001) != 0
+                if frameCompressed || frameEncrypted { continue }
+                if tagUnsync || frameUnsync {
+                    payload = removeUnsynchronization(payload)
+                }
+                if hasGroupID && payload.count >= 1 {
+                    payload = Data(payload.dropFirst(1))
+                }
+                if hasDataLengthIndicator && payload.count >= 4 {
+                    payload = Data(payload.dropFirst(4))
+                }
+            } else if majorVersion == 3 {
+                let frameCompressed = (frameFlags & 0x0080) != 0
+                let frameEncrypted = (frameFlags & 0x0040) != 0
+                let hasGroupID = (frameFlags & 0x0020) != 0
+                if frameCompressed || frameEncrypted { continue }
+                if hasGroupID && payload.count >= 1 {
+                    payload = Data(payload.dropFirst(1))
+                }
+            }
+
+            // Dispatch frame
+            switch frameID {
+            case "TIT2":
+                let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: false)
+                if let first = vals.first, !first.isEmpty {
+                    track.title = first
+                    sawTitle = true
+                }
+            case "TPE1":
+                let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: true)
+                TagParseHelpers.appendUnique(vals, to: &v2Artists)
+            case "TALB":
+                let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: false)
+                if let first = vals.first, !first.isEmpty {
+                    track.album = first
+                    sawAlbum = true
+                }
+            case "TPE2":
+                let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: true)
+                TagParseHelpers.appendUnique(vals, to: &v2AlbumArtists)
+            case "TCON":
+                let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: true)
+                for raw in vals {
+                    for g in parseID3GenreValue(raw) {
+                        TagParseHelpers.appendUnique(g, to: &v2Genres)
+                    }
+                }
+            case "TCOM":
+                let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: true)
+                TagParseHelpers.appendUnique(vals, to: &v2Composers)
+            case "TPE3":
+                let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: true)
+                TagParseHelpers.appendUnique(vals, to: &v2Conductors)
+            case "TRCK":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
+                    let (n, total) = TagParseHelpers.parsePair(raw)
+                    if let n { track.trackNumber = n }
+                    if let total { track.trackTotal = total }
+                }
+            case "TPOS":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
+                    let (n, total) = TagParseHelpers.parsePair(raw)
+                    if let n { track.discNumber = n }
+                    if let total { track.discTotal = total }
+                }
+            case "TDRC", "TYER":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    if track.releaseDate == nil || frameID == "TDRC" {
+                        track.releaseDate = raw
+                    }
+                    if let y = TagParseHelpers.parseYear(from: raw) {
+                        track.year = y
+                    }
+                }
+            case "TDOR", "TORY":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first,
+                   let y = TagParseHelpers.parseYear(from: raw) {
+                    track.originalYear = y
+                }
+            case "TIT1":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    if track.grouping == nil { track.grouping = raw }
+                    if track.work == nil { track.work = raw }
+                }
+            case "GRP1":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.grouping = raw
+                }
+            case "MVNM":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.movement = raw
+                }
+            case "MVIN":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
+                    let (n, total) = TagParseHelpers.parsePair(raw)
+                    if let n { track.movementNumber = n }
+                    if let total { track.movementTotal = total }
+                }
+            case "TCOP":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.copyright = raw
+                }
+            case "TSRC":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.isrc = raw
+                }
+            case "TPUB":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.recordLabel = raw
+                }
+            case "TBPM":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first,
+                   let d = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                    track.bpm = Int(d.rounded())
+                }
+            case "TKEY":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.musicalKey = raw
+                }
+            case "TCMP":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
+                    track.isCompilation = TagParseHelpers.parseBoolFlag(raw)
+                }
+            case "TSOT":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.sortTitle = raw
+                }
+            case "TSOP":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.sortArtist = raw
+                }
+            case "TSOA":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.sortAlbum = raw
+                }
+            case "TSO2":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.sortAlbumArtist = raw
+                }
+            case "TSOC":
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                    track.sortComposer = raw
+                }
+            case "TMOO":
+                let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: true)
+                TagParseHelpers.appendUnique(vals, to: &v2Moods)
+            case "TIPL", "TMCL", "IPLS":
+                let pairs = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: false)
+                var idx = 0
+                while idx + 1 < pairs.count {
+                    let role = pairs[idx].trimmingCharacters(in: .whitespacesAndNewlines)
+                    let name = pairs[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                    idx += 2
+                    guard !name.isEmpty else { continue }
+                    let lowerRole = role.lowercased()
+                    if lowerRole == "conductor" {
+                        TagParseHelpers.appendUnique(name, to: &v2Conductors)
+                    } else if lowerRole == "orchestra" || lowerRole == "ensemble" {
+                        track.orchestra = name
+                    } else {
+                        let entry = role.isEmpty ? name : "\(name) (\(role))"
+                        TagParseHelpers.appendUnique(entry, to: &v2Performers)
+                    }
+                }
+            case "TXXX":
+                if let (desc, values) = decodeTXXXFrame(payload, majorVersion: majorVersion) {
+                    applyTXXX(description: desc, values: values, to: &track, moods: &v2Moods, styles: &v2Styles, performers: &v2Performers)
+                }
+            case "COMM":
+                if let (desc, text) = decodeCOMMOrUSLT(payload) {
+                    let lowerDesc = desc.lowercased()
+                    if lowerDesc == "itunpgap" {
+                        track.isGapless = TagParseHelpers.parseBoolFlag(text)
+                    } else if !lowerDesc.hasPrefix("itun") && !text.isEmpty {
+                        if !sawComment || desc.isEmpty {
+                            track.comment = text
+                            sawComment = true
+                        }
+                    }
+                }
+            case "USLT":
+                if let (_, text) = decodeCOMMOrUSLT(payload), !text.isEmpty {
+                    track.lyricsPlain = text
+                }
+            case "SYLT":
+                if let lrc = decodeSYLTFrame(payload), !lrc.isEmpty {
+                    track.lyricsSyncedLRC = lrc
+                }
+            case "POPM":
+                if let (rating, count) = decodePOPMFrame(payload) {
+                    if rating > 0 {
+                        track.rating = TagParseHelpers.popmToRating(rating)
+                    }
+                    if let count, count > track.playCount {
+                        track.playCount = count
+                    }
+                }
+            case "PCNT":
+                if let count = decodeBigEndianVariableInt(payload), count > track.playCount {
+                    track.playCount = count
+                }
+            case "APIC":
+                if let art = decodeAPICFrame(payload, isV22: isV22) {
+                    artworks.append(art)
+                }
+            default:
+                break
+            }
+        }
+
+        _ = sawTitle
+        _ = sawAlbum
+        if !v2Artists.isEmpty { track.artists = v2Artists }
+        if !v2AlbumArtists.isEmpty { track.albumArtists = v2AlbumArtists }
+        if !v2Genres.isEmpty { track.genres = v2Genres }
+        if !v2Composers.isEmpty { track.composers = v2Composers }
+        if !v2Conductors.isEmpty { track.conductors = v2Conductors }
+        if !v2Performers.isEmpty { track.performers = v2Performers }
+        if !v2Moods.isEmpty { track.moods = v2Moods }
+        if !v2Styles.isEmpty { track.styles = v2Styles }
+    }
+
+    // MARK: - Unmodeled Raw Frame Preservation
+
+    private static let modeledFrameIDs: Set<String> = [
+        "TIT2", "TPE1", "TALB", "TPE2", "TCON", "TCOM", "TPE3",
+        "TRCK", "TPOS", "TDRC", "TYER", "TDOR", "TORY",
+        "TIT1", "GRP1", "MVNM", "MVIN",
+        "TMCL", "TIPL", "IPLS",
+        "TCOP", "TSRC", "TPUB", "TBPM", "TKEY", "TCMP",
+        "TSOT", "TSOP", "TSOA", "TSO2", "TSOC",
+        "TMOO", "TXXX", "USLT", "SYLT", "POPM", "PCNT", "APIC"
+    ]
+
+    /// Extracts unmodeled raw ID3v2 frames (such as `GEOB`, `PRIV`, `UFID`, `WXXX`, `WOAR`, `CHAP`, `CTOC`, `RVA2`,
+    /// `MCDI`, `TENC`, `TSSE`, and named `COMM` frames like `iTunSMPB`/`iTunNORM`) so tag rewrites preserve them losslessly.
+    internal static func extractPreservedRawFrames(
+        from data: Data,
+        targetVersion: ID3Version = .v24
+    ) -> [(id: String, flags: UInt16, payload: Data)] {
+        guard data.count >= 10,
+              data[0] == 0x49, data[1] == 0x44, data[2] == 0x33 else {
+            return []
+        }
+
+        let majorVersion = data[3]
+        let flags = data[5]
+        let tagUnsync = (flags & 0x80) != 0
+        let hasExtHeader = (flags & 0x40) != 0
+
+        let declaredBodySize = Int(
+            ((UInt32(data[6]) & 0x7F) << 21)
+            | ((UInt32(data[7]) & 0x7F) << 14)
+            | ((UInt32(data[8]) & 0x7F) << 7)
+            | (UInt32(data[9]) & 0x7F)
+        )
+        let bodyEnd = min(data.count, 10 + declaredBodySize)
+        var body = Data(data[10..<bodyEnd])
+
+        if tagUnsync && majorVersion == 3 {
+            body = removeUnsynchronization(body)
+        }
+
+        var offset = 0
+        if hasExtHeader && offset + 4 <= body.count {
+            if majorVersion == 4 {
+                let extSize = Int(readSyncsafe32(body, at: offset))
+                offset += max(6, extSize)
+            } else if majorVersion == 3 {
+                let extSize = Int(readUInt32BE(body, at: offset))
+                offset += 4 + extSize
+            }
+        }
+
+        let isV22 = (majorVersion == 2)
+        let headerSize = isV22 ? 6 : 10
+        var preserved: [(id: String, flags: UInt16, payload: Data)] = []
+
+        while offset + headerSize <= body.count {
+            if body[offset] == 0x00 { break }
+
+            let frameID: String
+            let frameSize: Int
+            var frameFlags: UInt16 = 0
+
+            if isV22 {
+                let rawID = String(decoding: body[offset..<(offset + 3)], as: UTF8.self)
+                frameID = mapV22FrameID(rawID)
+                frameSize = Int((UInt32(body[offset + 3]) << 16) | (UInt32(body[offset + 4]) << 8) | UInt32(body[offset + 5]))
+                offset += 6
+            } else {
+                frameID = String(decoding: body[offset..<(offset + 4)], as: UTF8.self)
+                guard frameID.unicodeScalars.allSatisfy({
+                    ($0.value >= 0x41 && $0.value <= 0x5A) || ($0.value >= 0x30 && $0.value <= 0x39)
+                }) else {
+                    break
+                }
+                if majorVersion == 4 {
+                    let syncSz = Int(readSyncsafe32(body, at: offset + 4))
+                    let rawSz = Int(readUInt32BE(body, at: offset + 4))
+                    if rawSz != syncSz && offset + 10 + syncSz <= body.count {
+                        let probeIdx = offset + 10 + syncSz
+                        let looksValidAfterSync = probeIdx == body.count
+                            || body[probeIdx] == 0x00
+                            || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
+                        frameSize = looksValidAfterSync ? syncSz : rawSz
+                    } else {
+                        frameSize = syncSz
+                    }
+                } else {
+                    frameSize = Int(readUInt32BE(body, at: offset + 4))
+                }
+                frameFlags = (UInt16(body[offset + 8]) << 8) | UInt16(body[offset + 9])
+                offset += 10
+            }
+
+            guard frameSize >= 0 else { break }
+            if frameSize == 0 { continue }
+            let (frameEnd, frameOverflow) = offset.addingReportingOverflow(frameSize)
+            guard !frameOverflow && frameEnd <= body.count else { break }
+            var payload = Data(body[offset..<frameEnd])
+            offset = frameEnd
+
+            guard frameID.count == 4 else { continue }
+
+            var outFlags: UInt16 = 0
+            if majorVersion == 4 {
+                let hasGroupID = (frameFlags & 0x0040) != 0
+                let frameCompressed = (frameFlags & 0x0008) != 0
+                let frameEncrypted = (frameFlags & 0x0004) != 0
+                let frameUnsync = (frameFlags & 0x0002) != 0
+                let hasDataLengthIndicator = (frameFlags & 0x0001) != 0
+                if frameCompressed || frameEncrypted {
+                    if targetVersion == .v24 {
+                        outFlags = frameFlags & 0x004D // preserve grouping/compression/encryption/DLI flags as-is
+                    } else {
+                        continue
+                    }
+                } else {
+                    if tagUnsync || frameUnsync {
+                        payload = removeUnsynchronization(payload)
+                    }
+                    if hasGroupID && payload.count >= 1 {
+                        payload = Data(payload.dropFirst(1))
+                    }
+                    if hasDataLengthIndicator && payload.count >= 4 {
+                        payload = Data(payload.dropFirst(4))
+                    }
+                }
+            } else if majorVersion == 3 {
+                let frameCompressed = (frameFlags & 0x0080) != 0
+                let frameEncrypted = (frameFlags & 0x0040) != 0
+                let hasGroupID = (frameFlags & 0x0020) != 0
+                if frameCompressed || frameEncrypted {
+                    if targetVersion == .v23 {
+                        outFlags = frameFlags & 0x00E0
+                    } else {
+                        continue
+                    }
+                } else if hasGroupID && payload.count >= 1 {
+                    payload = Data(payload.dropFirst(1))
+                }
+            }
+
+            if frameID == "COMM" {
+                // Preserve named COMM frames (e.g. iTunSMPB, iTunNORM, iTunes_CDDB_1, custom comments);
+                // unnamed COMM ("") is modeled by track.comment and COMM:iTunPGAP is modeled by track.isGapless.
+                if let (desc, _) = decodeCOMMOrUSLT(payload),
+                   !desc.isEmpty,
+                   desc.lowercased() != "itunpgap" {
+                    preserved.append((id: frameID, flags: outFlags, payload: payload))
+                }
+                continue
+            }
+
+            if !modeledFrameIDs.contains(frameID) {
+                preserved.append((id: frameID, flags: outFlags, payload: payload))
+            }
+        }
+
+        return preserved
+    }
+
+    /// Extracts the owner email/identifier from the first POPM frame in an ID3v2 tag, if present and non-empty.
+    internal static func extractExistingPOPMOwner(from data: Data) -> String? {
+        let rawFrames = inspectID3v2RawFrames(data: data)
+        for frame in rawFrames where frame.frameID == "POPM" {
+            let owner = frame.description.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !owner.isEmpty {
+                return owner
+            }
+        }
+        return nil
+    }
+
+    // MARK: - ID3v2 Builder (Reusable for MP3, WAV, AIFF, DSF)
+
+    public static func buildID3v2(
+        from track: Track,
+        artworks: [EmbeddedArtwork],
+        version: ID3Version = .v24,
+        paddingBytes: Int = 256,
+        preservedRawFrames: [(id: String, flags: UInt16, payload: Data)] = [],
+        popmOwner: String = "SonoKeep"
+    ) -> Data {
+        var frames = Data()
+
+        func appendFrame(_ id: String, payload: Data, flags: UInt16 = 0) {
+            guard id.count == 4, !payload.isEmpty else { return }
+            frames.append(Data(id.utf8))
+            if version == .v24 {
+                frames.append(BinaryEncode.syncsafe32(UInt32(payload.count)))
+            } else {
+                frames.append(BinaryEncode.uint32BE(UInt32(payload.count)))
+            }
+            frames.append(Data([UInt8((flags >> 8) & 0xFF), UInt8(flags & 0xFF)]))
+            frames.append(payload)
+        }
+
+        func encodeText(_ values: [String]) -> Data {
+            let cleaned = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            guard !cleaned.isEmpty else { return Data() }
+            if version == .v24 {
+                var d = Data([0x03]) // UTF-8
+                d.append(Data(cleaned.joined(separator: "\0").utf8))
+                return d
+            } else {
+                // UTF-16 with BOM for universal v2.3 compatibility
+                var d = Data([0x01])
+                let joined = cleaned.joined(separator: "; ")
+                d.append(encodeUTF16WithBOM(joined))
+                return d
+            }
+        }
+
+        func appendText(_ id: String, _ value: String?) {
+            guard let value, !value.isEmpty else { return }
+            appendFrame(id, payload: encodeText([value]))
+        }
+
+        func appendMultiText(_ id: String, _ values: [String]) {
+            guard !values.isEmpty else { return }
+            appendFrame(id, payload: encodeText(values))
+        }
+
+        func appendTXXX(_ description: String, _ values: [String]) {
+            let cleaned = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            guard !cleaned.isEmpty else { return }
+            if version == .v24 {
+                var d = Data([0x03])
+                d.append(Data(description.utf8))
+                d.append(0x00)
+                d.append(Data(cleaned.joined(separator: "\0").utf8))
+                appendFrame("TXXX", payload: d)
+            } else {
+                var d = Data([0x01])
+                d.append(encodeUTF16WithBOM(description))
+                d.append(Data([0x00, 0x00]))
+                d.append(encodeUTF16WithBOM(cleaned.joined(separator: "; ")))
+                appendFrame("TXXX", payload: d)
+            }
+        }
+
+        // Core text frames
+        appendText("TIT2", track.title)
+        appendMultiText("TPE1", track.artists)
+        appendText("TALB", track.album)
+        appendMultiText("TPE2", track.albumArtists)
+        appendMultiText("TCON", track.genres)
+        appendMultiText("TCOM", track.composers)
+        appendMultiText("TPE3", track.conductors)
+
+        if let tn = track.trackNumber {
+            let val = track.trackTotal.map { "\(tn)/\($0)" } ?? "\(tn)"
+            appendText("TRCK", val)
+        }
+        if let dn = track.discNumber {
+            let val = track.discTotal.map { "\(dn)/\($0)" } ?? "\(dn)"
+            appendText("TPOS", val)
+        }
+        if let releaseDate = track.releaseDate, !releaseDate.isEmpty {
+            appendText(version == .v24 ? "TDRC" : "TYER", version == .v24 ? releaseDate : String(releaseDate.prefix(4)))
+        } else if let year = track.year {
+            appendText(version == .v24 ? "TDRC" : "TYER", "\(year)")
+        }
+        if let originalYear = track.originalYear {
+            appendText(version == .v24 ? "TDOR" : "TORY", "\(originalYear)")
+        }
+
+        // Classical work / movement / grouping
+        if let work = track.work, !work.isEmpty {
+            appendText("TIT1", work)
+            appendTXXX("WORK", [work])
+        }
+        if let grouping = track.grouping, !grouping.isEmpty {
+            appendText("GRP1", grouping)
+        }
+        if let movement = track.movement, !movement.isEmpty {
+            appendText("MVNM", movement)
+        }
+        if let mn = track.movementNumber {
+            let val = track.movementTotal.map { "\(mn)/\($0)" } ?? "\(mn)"
+            appendText("MVIN", val)
+        }
+        if let orchestra = track.orchestra, !orchestra.isEmpty {
+            appendTXXX("ORCHESTRA", [orchestra])
+        }
+
+        // Performers & orchestra in TMCL (v2.4) / TIPL
+        if !track.performers.isEmpty || (track.orchestra != nil && !(track.orchestra!.isEmpty)) {
+            var pairs: [String] = []
+            if let orch = track.orchestra, !orch.isEmpty {
+                pairs.append("orchestra")
+                pairs.append(orch)
+            }
+            for perf in track.performers {
+                if let open = perf.lastIndex(of: "("), perf.hasSuffix(")") {
+                    let name = String(perf[..<open]).trimmingCharacters(in: .whitespaces)
+                    let role = String(perf[perf.index(after: open)..<perf.index(before: perf.endIndex)]).trimmingCharacters(in: .whitespaces)
+                    pairs.append(role.isEmpty ? "performer" : role)
+                    pairs.append(name)
+                } else {
+                    pairs.append("performer")
+                    pairs.append(perf)
+                }
+            }
+            if !pairs.isEmpty {
+                appendFrame(version == .v24 ? "TMCL" : "IPLS", payload: encodeText(pairs))
+            }
+        }
+
+        // Standard metadata
+        appendText("TCOP", track.copyright)
+        appendText("TSRC", track.isrc)
+        appendText("TPUB", track.recordLabel)
+        if let bpm = track.bpm { appendText("TBPM", "\(bpm)") }
+        appendText("TKEY", track.musicalKey)
+        if track.isCompilation { appendText("TCMP", "1") }
+
+        // Sort tags
+        appendText("TSOT", track.sortTitle)
+        appendText("TSOP", track.sortArtist)
+        appendText("TSOA", track.sortAlbum)
+        appendText("TSO2", track.sortAlbumArtist)
+        appendText("TSOC", track.sortComposer)
+
+        // Mood & Style
+        if !track.moods.isEmpty {
+            if version == .v24 {
+                appendMultiText("TMOO", track.moods)
+            }
+            appendTXXX("MOOD", track.moods)
+        }
+        if !track.styles.isEmpty {
+            appendTXXX("STYLE", track.styles)
+        }
+
+        // Comment
+        if let comment = track.comment, !comment.isEmpty {
+            var comm = Data()
+            if version == .v23 {
+                comm.append(0x01) // UTF-16 with BOM (ID3v2.3 compliant)
+                comm.append(Data("eng".utf8))
+                comm.append(contentsOf: [0xFF, 0xFE, 0x00, 0x00]) // empty UTF-16 description + null terminator
+                comm.append(contentsOf: [0xFF, 0xFE])
+                comm.append(comment.data(using: .utf16LittleEndian) ?? Data())
+            } else {
+                comm.append(0x03) // UTF-8
+                comm.append(Data("eng".utf8))
+                comm.append(0x00) // empty description
+                comm.append(Data(comment.utf8))
+            }
+            appendFrame("COMM", payload: comm)
+        }
+
+        // Lyrics: USLT + SYLT
+        if let plain = track.lyricsPlain, !plain.isEmpty {
+            var uslt = Data()
+            if version == .v23 {
+                uslt.append(0x01) // UTF-16 with BOM (ID3v2.3 compliant)
+                uslt.append(Data("eng".utf8))
+                uslt.append(contentsOf: [0xFF, 0xFE, 0x00, 0x00])
+                uslt.append(contentsOf: [0xFF, 0xFE])
+                uslt.append(plain.data(using: .utf16LittleEndian) ?? Data())
+            } else {
+                uslt.append(0x03) // UTF-8
+                uslt.append(Data("eng".utf8))
+                uslt.append(0x00) // empty descriptor
+                uslt.append(Data(plain.utf8))
+            }
+            appendFrame("USLT", payload: uslt)
+        }
+        if let lrc = track.lyricsSyncedLRC, !lrc.isEmpty {
+            let sylt = encodeSYLTFrame(fromLRC: lrc, version: version)
+            if !sylt.isEmpty {
+                appendFrame("SYLT", payload: sylt)
+            }
+        }
+
+        // Rating & PlayCount (POPM + PCNT)
+        if track.rating > 0 || track.playCount > 0 {
+            let resolvedOwner = popmOwner.isEmpty ? "SonoKeep" : popmOwner
+            var popm = Data(resolvedOwner.utf8)
+            popm.append(0x00)
+            popm.append(TagParseHelpers.ratingToPopm(track.rating))
+            popm.append(BinaryEncode.uint32BE(UInt32(max(0, track.playCount))))
+            appendFrame("POPM", payload: popm)
+        }
+        if track.playCount > 0 {
+            appendFrame("PCNT", payload: BinaryEncode.uint32BE(UInt32(track.playCount)))
+        }
+
+        // ReplayGain TXXX
+        if let v = track.replayGainTrackDb { appendTXXX("REPLAYGAIN_TRACK_GAIN", [TagParseHelpers.formatReplayGainDb(v)]) }
+        if let v = track.replayGainTrackPeak { appendTXXX("REPLAYGAIN_TRACK_PEAK", [TagParseHelpers.formatReplayGainPeak(v)]) }
+        if let v = track.replayGainAlbumDb { appendTXXX("REPLAYGAIN_ALBUM_GAIN", [TagParseHelpers.formatReplayGainDb(v)]) }
+        if let v = track.replayGainAlbumPeak { appendTXXX("REPLAYGAIN_ALBUM_PEAK", [TagParseHelpers.formatReplayGainPeak(v)]) }
+
+        // Release / External IDs / Extended fields
+        if let v = track.barcode, !v.isEmpty { appendTXXX("BARCODE", [v]) }
+        if let v = track.catalogNumber, !v.isEmpty { appendTXXX("CATALOGNUMBER", [v]) }
+        if track.isGapless { appendTXXX("GAPLESS", ["1"]) }
+        if track.skipCount > 0 { appendTXXX("SKIPCOUNT", ["\(track.skipCount)"]) }
+        if track.isLoved { appendTXXX("LOVED", ["1"]) }
+        if let v = track.musicBrainzTrackID, !v.isEmpty { appendTXXX("MusicBrainz Release Track Id", [v]) }
+        if let v = track.musicBrainzRecordingID, !v.isEmpty { appendTXXX("MusicBrainz Track Id", [v]) }
+        if let v = track.musicBrainzReleaseID, !v.isEmpty { appendTXXX("MusicBrainz Album Id", [v]) }
+        if let v = track.musicBrainzArtistID, !v.isEmpty { appendTXXX("MusicBrainz Artist Id", [v]) }
+        if let v = track.discogsReleaseID, !v.isEmpty { appendTXXX("DISCOGS_RELEASE_ID", [v]) }
+
+        // Arbitrary Custom Fields (sorted for deterministic output)
+        for key in track.customFields.keys.sorted() {
+            if let values = track.customFields[key], !values.isEmpty {
+                appendTXXX(key, values)
+            }
+        }
+
+        // Embedded Artwork (APIC frames)
+        for art in artworks where !art.data.isEmpty {
+            var apic = Data()
+            let mime = art.mimeType.isEmpty ? (ImageInspectHelper.detectMimeType(art.data) ?? "image/jpeg") : art.mimeType
+            if version == .v23 {
+                apic.append(0x01) // UTF-16 with BOM
+                apic.append(Data(mime.utf8))
+                apic.append(0x00)
+                apic.append(art.kind.id3PictureType)
+                apic.append(contentsOf: [0xFF, 0xFE])
+                apic.append(art.description.data(using: .utf16LittleEndian) ?? Data())
+                apic.append(contentsOf: [0x00, 0x00])
+            } else {
+                apic.append(0x03) // UTF-8
+                apic.append(Data(mime.utf8))
+                apic.append(0x00)
+                apic.append(art.kind.id3PictureType)
+                apic.append(Data(art.description.utf8))
+                apic.append(0x00)
+            }
+            apic.append(art.data)
+            appendFrame("APIC", payload: apic)
+        }
+
+        // Unmodeled raw frames preserved verbatim from the original tag
+        for rawFrame in preservedRawFrames {
+            appendFrame(rawFrame.id, payload: rawFrame.payload, flags: rawFrame.flags)
+        }
+
+        // Append padding
+        if paddingBytes > 0 {
+            frames.append(Data(repeating: 0x00, count: paddingBytes))
+        }
+
+        var header = Data("ID3".utf8)
+        header.append(version.rawValue)
+        header.append(0x00) // minor revision
+        header.append(0x00) // flags
+        header.append(BinaryEncode.syncsafe32(UInt32(frames.count)))
+        header.append(frames)
+        return header
+    }
+
+    // MARK: - Frame Decoding Helpers
+
+    private static func decodeTextFrame(_ payload: Data, majorVersion: UInt8, splitSemicolon: Bool = false) -> [String] {
+        guard payload.count >= 2 else { return [] }
+        let encoding = payload[0]
+        let raw = Data(payload.dropFirst())
+        let parts = decodeNullSeparatedStrings(raw, encoding: encoding)
+        if majorVersion == 4 {
+            return parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
+        var result: [String] = []
+        for p in parts {
+            if splitSemicolon && p.contains(";") {
+                result.append(contentsOf: TagParseHelpers.splitMultiValues(p, allowSemicolon: true))
+            } else {
+                let t = p.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { result.append(t) }
+            }
+        }
+        return result
+    }
+
+    private static func decodeTXXXFrame(_ payload: Data, majorVersion: UInt8) -> (String, [String])? {
+        guard payload.count >= 2 else { return nil }
+        let encoding = payload[0]
+        let body = Data(payload.dropFirst())
+        let parts = decodeNullSeparatedStrings(body, encoding: encoding)
+        guard !parts.isEmpty else { return nil }
+        let desc = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
+        var values = Array(parts.dropFirst()).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if majorVersion != 4 && values.count == 1 && values[0].contains(";") {
+            values = TagParseHelpers.splitMultiValues(values[0], allowSemicolon: true)
+        }
+        return (desc, values)
+    }
+
+    private static func applyTXXX(
+        description: String,
+        values: [String],
+        to track: inout Track,
+        moods: inout [String],
+        styles: inout [String],
+        performers: inout [String]
+    ) {
+        guard !description.isEmpty, !values.isEmpty else { return }
+        let first = values[0]
+        switch description.uppercased() {
+        case "REPLAYGAIN_TRACK_GAIN":
+            track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(first)
+        case "REPLAYGAIN_TRACK_PEAK":
+            track.replayGainTrackPeak = Double(first)
+        case "REPLAYGAIN_ALBUM_GAIN":
+            track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(first)
+        case "REPLAYGAIN_ALBUM_PEAK":
+            track.replayGainAlbumPeak = Double(first)
+        case "MUSICBRAINZ RELEASE TRACK ID", "MUSICBRAINZ_RELEASETRACKID":
+            track.musicBrainzTrackID = first
+        case "MUSICBRAINZ TRACK ID", "MUSICBRAINZ_TRACKID", "MUSICBRAINZ RECORDING ID":
+            track.musicBrainzRecordingID = first
+        case "MUSICBRAINZ ALBUM ID", "MUSICBRAINZ_ALBUMID":
+            track.musicBrainzReleaseID = first
+        case "MUSICBRAINZ ARTIST ID", "MUSICBRAINZ_ARTISTID":
+            track.musicBrainzArtistID = first
+        case "DISCOGS_RELEASE_ID", "DISCOGS RELEASE ID":
+            track.discogsReleaseID = first
+        case "BARCODE", "UPC":
+            track.barcode = first
+        case "CATALOGNUMBER", "CATALOG NUMBER":
+            track.catalogNumber = first
+        case "WORK":
+            track.work = first
+        case "MOVEMENT", "MOVEMENTNAME":
+            if track.movement == nil { track.movement = first }
+        case "ORCHESTRA":
+            track.orchestra = first
+        case "PERFORMER":
+            TagParseHelpers.appendUnique(values, to: &performers)
+        case "MOOD":
+            TagParseHelpers.appendUnique(values, to: &moods)
+        case "STYLE":
+            TagParseHelpers.appendUnique(values, to: &styles)
+        case "GAPLESS":
+            track.isGapless = TagParseHelpers.parseBoolFlag(first)
+        case "SKIPCOUNT":
+            if let s = Int(first) { track.skipCount = s }
+        case "LOVED":
+            track.isLoved = TagParseHelpers.parseBoolFlag(first)
+        case "RATING":
+            if let r = TagParseHelpers.parseRatingString(first) { track.rating = r }
+        case "PLAYCOUNT", "PLAY_COUNT":
+            if let p = Int(first) { track.playCount = max(track.playCount, p) }
+        default:
+            var existing = track.customFields[description] ?? []
+            TagParseHelpers.appendUnique(values, to: &existing)
+            track.customFields[description] = existing
+        }
+    }
+
+    private static func decodeCOMMOrUSLT(_ payload: Data) -> (description: String, text: String)? {
+        guard payload.count >= 5 else { return nil }
+        let encoding = payload[0]
+        // bytes 1...3 are 3-char ISO-639-2 language code
+        let body = Data(payload.dropFirst(4))
+        let (desc, rest) = splitFirstNullTerminated(body, encoding: encoding)
+        let text = decodeSingleString(rest, encoding: encoding)
+        return (desc, text)
+    }
+
+    private static func decodeSYLTFrame(_ payload: Data) -> String? {
+        guard payload.count >= 7 else { return nil }
+        let encoding = payload[0]
+        // bytes 1...3: language
+        let timestampFormat = payload[4] // 0x02 = ms, 0x01 = MPEG frames
+        // byte 5: content type
+        let afterHeader = Data(payload.dropFirst(6))
+        let (_, entriesData) = splitFirstNullTerminated(afterHeader, encoding: encoding)
+
+        var lines: [String] = []
+        var cursor = entriesData
+        while !cursor.isEmpty {
+            let (text, remainder) = splitFirstNullTerminated(cursor, encoding: encoding)
+            guard remainder.count >= 4 else { break }
+            let ts = readUInt32BE(remainder, at: 0)
+            cursor = Data(remainder.dropFirst(4))
+
+            let seconds: Double = (timestampFormat == 2) ? (Double(ts) / 1000.0) : (Double(ts) * 0.026122)
+            let mins = Int(seconds) / 60
+            let secs = seconds - Double(mins * 60)
+            let cleanedText = text.trimmingCharacters(in: CharacterSet(charactersIn: "\r\n"))
+            lines.append(String(format: "[%02d:%05.2f]%@", mins, secs, cleanedText))
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    private static func encodeSYLTFrame(fromLRC lrc: String, version: ID3Version = .v24) -> Data {
+        let parsed = LyricsData(syncedLRC: lrc).parsedSyncedLines
+        guard !parsed.isEmpty else { return Data() }
+        var d = Data()
+        if version == .v23 {
+            d.append(0x01) // UTF-16 with BOM (ID3v2.3 compliant)
+            d.append(Data("eng".utf8))
+            d.append(0x02) // milliseconds
+            d.append(0x01) // lyrics
+            d.append(contentsOf: [0xFF, 0xFE, 0x00, 0x00]) // empty UTF-16 descriptor
+            for line in parsed {
+                d.append(encodeUTF16WithBOM(line.text))
+                d.append(contentsOf: [0x00, 0x00])
+                let ms = UInt32(max(0, (line.timestampSeconds * 1000.0).rounded()))
+                d.append(BinaryEncode.uint32BE(ms))
+            }
+        } else {
+            d.append(0x03) // UTF-8
+            d.append(Data("eng".utf8))
+            d.append(0x02) // milliseconds
+            d.append(0x01) // lyrics
+            d.append(0x00) // empty descriptor
+            for line in parsed {
+                d.append(Data(line.text.utf8))
+                d.append(0x00)
+                let ms = UInt32(max(0, (line.timestampSeconds * 1000.0).rounded()))
+                d.append(BinaryEncode.uint32BE(ms))
+            }
+        }
+        return d
+    }
+
+    private static func decodePOPMFrame(_ payload: Data) -> (rating: UInt8, playCount: Int?)? {
+        guard let nulIdx = payload.firstIndex(of: 0x00) else { return nil }
+        let ratingIdx = payload.index(after: nulIdx)
+        guard ratingIdx < payload.endIndex else { return nil }
+        let rating = payload[ratingIdx]
+        let countStart = payload.index(after: ratingIdx)
+        let count: Int?
+        if countStart < payload.endIndex {
+            count = decodeBigEndianVariableInt(Data(payload[countStart..<payload.endIndex]))
+        } else {
+            count = nil
+        }
+        return (rating, count)
+    }
+
+    private static func decodeBigEndianVariableInt(_ data: Data) -> Int? {
+        guard !data.isEmpty && data.count <= 8 else { return nil }
+        var val: UInt64 = 0
+        for b in data {
+            val = (val << 8) | UInt64(b)
+        }
+        return Int(min(val, UInt64(Int.max)))
+    }
+
+    private static func decodeAPICFrame(_ payload: Data, isV22: Bool) -> EmbeddedArtwork? {
+        guard payload.count >= 5 else { return nil }
+        let encoding = payload[0]
+        let mime: String
+        let picTypeByte: UInt8
+        let afterType: Data
+
+        if isV22 {
+            let fmt = String(decoding: payload[1..<4], as: UTF8.self).uppercased()
+            mime = (fmt == "PNG") ? "image/png" : "image/jpeg"
+            picTypeByte = payload[4]
+            afterType = Data(payload.dropFirst(5))
+        } else {
+            let mimeBody = Data(payload.dropFirst(1))
+            guard let nulIdx = mimeBody.firstIndex(of: 0x00) else { return nil }
+            let rawMime = String(decoding: mimeBody[mimeBody.startIndex..<nulIdx], as: UTF8.self)
+            let typeIdx = mimeBody.index(after: nulIdx)
+            guard typeIdx < mimeBody.endIndex else { return nil }
+            mime = rawMime.isEmpty ? "image/jpeg" : rawMime
+            picTypeByte = mimeBody[typeIdx]
+            afterType = Data(mimeBody[mimeBody.index(after: typeIdx)..<mimeBody.endIndex])
+        }
+
+        let (desc, imageData) = splitFirstNullTerminated(afterType, encoding: encoding)
+        guard !imageData.isEmpty else { return nil }
+        let info = ImageInspectHelper.dimensionsAndMime(for: imageData, fallbackMime: mime)
+        return EmbeddedArtwork(
+            kind: ArtworkKind.from(id3PictureType: picTypeByte),
+            mimeType: info.mime,
+            description: desc,
+            width: info.width,
+            height: info.height,
+            data: imageData
+        )
+    }
+
+    private static func parseID3GenreValue(_ raw: String) -> [String] {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+
+        // Pure numeric genre code (ID3v2.4 style: "17")
+        if let idx = Int(trimmed), idx >= 0 && idx < id3v1Genres.count {
+            return [id3v1Genres[idx]]
+        }
+
+        // Parenthesized ID3v2.3 codes e.g. "(17)" or "(17)Rock" or "(17)(32)"
+        if trimmed.hasPrefix("(") {
+            var results: [String] = []
+            var cursor = trimmed.startIndex
+            while cursor < trimmed.endIndex {
+                if trimmed[cursor] == "(" {
+                    if let close = trimmed[cursor...].firstIndex(of: ")") {
+                        let inner = String(trimmed[trimmed.index(after: cursor)..<close])
+                        if let idx = Int(inner), idx >= 0 && idx < id3v1Genres.count {
+                            TagParseHelpers.appendUnique(id3v1Genres[idx], to: &results)
+                        } else if inner == "RX" {
+                            TagParseHelpers.appendUnique("Remix", to: &results)
+                        } else if inner == "CR" {
+                            TagParseHelpers.appendUnique("Cover", to: &results)
+                        }
+                        cursor = trimmed.index(after: close)
+                        continue
+                    }
+                }
+                let remainder = String(trimmed[cursor...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !remainder.isEmpty {
+                    TagParseHelpers.appendUnique(remainder, to: &results)
+                }
+                break
+            }
+            if !results.isEmpty { return results }
+        }
+
+        return [trimmed]
+    }
+
+    // MARK: - String Encoding Utilities
+
+    private static func isUTF16Encoding(_ encoding: UInt8) -> Bool {
+        encoding == 1 || encoding == 2
+    }
+
+    private static func splitFirstNullTerminated(_ data: Data, encoding: UInt8) -> (String, Data) {
+        if isUTF16Encoding(encoding) {
+            var i = 0
+            while i + 1 < data.count {
+                if data[data.startIndex + i] == 0x00 && data[data.startIndex + i + 1] == 0x00 {
+                    let head = Data(data[data.startIndex..<(data.startIndex + i)])
+                    let tail = Data(data[(data.startIndex + i + 2)..<data.endIndex])
+                    return (decodeSingleString(head, encoding: encoding), tail)
+                }
+                i += 2
+            }
+            return (decodeSingleString(data, encoding: encoding), Data())
+        } else {
+            if let idx = data.firstIndex(of: 0x00) {
+                let head = Data(data[data.startIndex..<idx])
+                let tail = Data(data[data.index(after: idx)..<data.endIndex])
+                return (decodeSingleString(head, encoding: encoding), tail)
+            }
+            return (decodeSingleString(data, encoding: encoding), Data())
+        }
+    }
+
+    private static func decodeNullSeparatedStrings(_ data: Data, encoding: UInt8) -> [String] {
+        var result: [String] = []
+        var remaining = data
+        while !remaining.isEmpty {
+            let (s, rest) = splitFirstNullTerminated(remaining, encoding: encoding)
+            result.append(s)
+            if rest.count == remaining.count { break }
+            remaining = rest
+        }
+        // Strip trailing empty element caused by a single trailing NUL terminator
+        while result.last == "" && result.count > 1 {
+            result.removeLast()
+        }
+        return result
+    }
+
+    private static func decodeSingleString(_ data: Data, encoding: UInt8) -> String {
+        guard !data.isEmpty else { return "" }
+        switch encoding {
+        case 0: // ISO-8859-1
+            return String(data: data, encoding: .isoLatin1) ?? String(decoding: data, as: UTF8.self)
+        case 1: // UTF-16 with BOM
+            if data.count >= 2 && data[0] == 0xFF && data[1] == 0xFE {
+                return String(data: Data(data.dropFirst(2)), encoding: .utf16LittleEndian) ?? ""
+            } else if data.count >= 2 && data[0] == 0xFE && data[1] == 0xFF {
+                return String(data: Data(data.dropFirst(2)), encoding: .utf16BigEndian) ?? ""
+            }
+            return String(data: data, encoding: .utf16) ?? ""
+        case 2: // UTF-16BE
+            return String(data: data, encoding: .utf16BigEndian) ?? ""
+        default: // 3 = UTF-8
+            return String(decoding: data, as: UTF8.self)
+        }
+    }
+
+    private static func encodeUTF16WithBOM(_ text: String) -> Data {
+        var d = Data([0xFF, 0xFE]) // UTF-16LE BOM
+        if let bytes = text.data(using: .utf16LittleEndian) {
+            d.append(bytes)
+        }
+        return d
+    }
+
+    private static func removeUnsynchronization(_ data: Data) -> Data {
+        var out = Data()
+        out.reserveCapacity(data.count)
+        var i = 0
+        while i < data.count {
+            let b = data[i]
+            out.append(b)
+            if b == 0xFF && i + 1 < data.count && data[i + 1] == 0x00 {
+                i += 2
+            } else {
+                i += 1
+            }
+        }
+        return out
+    }
+
+    private static func readSyncsafe32(_ data: Data, at offset: Int) -> UInt32 {
+        let i = data.startIndex + offset
+        return ((UInt32(data[i]) & 0x7F) << 21)
+            | ((UInt32(data[i + 1]) & 0x7F) << 14)
+            | ((UInt32(data[i + 2]) & 0x7F) << 7)
+            | (UInt32(data[i + 3]) & 0x7F)
+    }
+
+    private static func readUInt32BE(_ data: Data, at offset: Int) -> UInt32 {
+        let i = data.startIndex + offset
+        return (UInt32(data[i]) << 24)
+            | (UInt32(data[i + 1]) << 16)
+            | (UInt32(data[i + 2]) << 8)
+            | UInt32(data[i + 3])
+    }
+
+    private static func isLikelyFrameID(_ data: Data, at offset: Int) -> Bool {
+        guard offset + 4 <= data.count else { return false }
+        for k in 0..<4 {
+            let b = data[data.startIndex + offset + k]
+            if !((b >= 0x41 && b <= 0x5A) || (b >= 0x30 && b <= 0x39)) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func mapV22FrameID(_ id3: String) -> String {
+        switch id3 {
+        case "TT2": return "TIT2"
+        case "TP1": return "TPE1"
+        case "TAL": return "TALB"
+        case "TP2": return "TPE2"
+        case "TCO": return "TCON"
+        case "TCM": return "TCOM"
+        case "TP3": return "TPE3"
+        case "TRK": return "TRCK"
+        case "TPA": return "TPOS"
+        case "TYE": return "TYER"
+        case "TT1": return "TIT1"
+        case "TCR": return "TCOP"
+        case "TPB": return "TPUB"
+        case "TBP": return "TBPM"
+        case "TKE": return "TKEY"
+        case "TCP": return "TCMP"
+        case "TXX": return "TXXX"
+        case "COM": return "COMM"
+        case "ULT": return "USLT"
+        case "SLT": return "SYLT"
+        case "POP": return "POPM"
+        case "CNT": return "PCNT"
+        case "PIC": return "APIC"
+        case "IPL": return "TIPL"
+        case "UFI": return "UFID"
+        case "WXX": return "WXXX"
+        case "WAR": return "WOAR"
+        case "GEO": return "GEOB"
+        default: return id3
+        }
+    }
+
+    // MARK: - MPEG Frame Inspector (Sample Rate, Bitrate, Channels, Xing/VBRI, Integrity)
+
+    public struct MPEGStreamInfo: Sendable {
+        public var foundValidFrame: Bool = false
+        public var sampleRate: Int = 44100
+        public var channels: Int = 2
+        public var bitrateKbps: Int = 0
+        public var durationSeconds: Double = 0
+        public var codecName: String = "MP3"
+        public var isTruncated: Bool = false
+        public var truncationReason: String? = nil
+    }
+
+    private static let bitrateV1L1 = [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0]
+    private static let bitrateV1L2 = [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0]
+    private static let bitrateV1L3 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0]
+    private static let bitrateV2L1 = [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256, 0]
+    private static let bitrateV2L23 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0]
+
+    private static let sampleRateTable: [[Int]] = [
+        [11025, 12000, 8000, 0],  // MPEG 2.5 (verBits = 0)
+        [0, 0, 0, 0],             // reserved (verBits = 1)
+        [22050, 24000, 16000, 0], // MPEG 2   (verBits = 2)
+        [44100, 48000, 32000, 0]  // MPEG 1   (verBits = 3)
+    ]
+
+    public static func inspectMPEGStream(data: Data, audioStart: Int, audioEnd: Int) -> MPEGStreamInfo {
+        var info = MPEGStreamInfo()
+        let searchLimit = min(audioEnd, audioStart + 65536)
+        var pos = audioStart
+
+        struct FrameHeader {
+            let offset: Int
+            let verBits: Int
+            let layerBits: Int
+            let bitrateKbps: Int
+            let sampleRate: Int
+            let channels: Int
+            let padding: Int
+            let samplesPerFrame: Int
+            let frameLength: Int
+        }
+
+        func parseFrameHeader(at idx: Int) -> FrameHeader? {
+            guard idx + 4 <= audioEnd else { return nil }
+            let b0 = data[idx]
+            let b1 = data[idx + 1]
+            let b2 = data[idx + 2]
+            let b3 = data[idx + 3]
+
+            // Sync word: 11 set bits (0xFF followed by 0xE0)
+            guard b0 == 0xFF && (b1 & 0xE0) == 0xE0 else { return nil }
+
+            let verBits = Int((b1 >> 3) & 0x03)
+            let layerBits = Int((b1 >> 1) & 0x03)
+            let bitrateIdx = Int((b2 >> 4) & 0x0F)
+            let sampleRateIdx = Int((b2 >> 2) & 0x03)
+            let padding = Int((b2 >> 1) & 0x01)
+            let channelMode = Int((b3 >> 6) & 0x03)
+
+            guard verBits != 1, layerBits != 0, bitrateIdx != 0, bitrateIdx != 15, sampleRateIdx != 3 else {
+                return nil
+            }
+
+            let sampleRate = sampleRateTable[verBits][sampleRateIdx]
+            guard sampleRate > 0 else { return nil }
+
+            let bitrate: Int
+            if verBits == 3 { // MPEG 1
+                switch layerBits {
+                case 3: bitrate = bitrateV1L1[bitrateIdx]
+                case 2: bitrate = bitrateV1L2[bitrateIdx]
+                default: bitrate = bitrateV1L3[bitrateIdx]
+                }
+            } else { // MPEG 2 / 2.5
+                bitrate = (layerBits == 3) ? bitrateV2L1[bitrateIdx] : bitrateV2L23[bitrateIdx]
+            }
+            guard bitrate > 0 else { return nil }
+
+            let samplesPerFrame: Int
+            let frameLength: Int
+            if layerBits == 3 { // Layer I
+                samplesPerFrame = 384
+                frameLength = (12 * bitrate * 1000 / sampleRate + padding) * 4
+            } else if layerBits == 2 { // Layer II
+                samplesPerFrame = 1152
+                frameLength = 144 * bitrate * 1000 / sampleRate + padding
+            } else { // Layer III
+                samplesPerFrame = (verBits == 3) ? 1152 : 576
+                let coeff = (verBits == 3) ? 144 : 72
+                frameLength = coeff * bitrate * 1000 / sampleRate + padding
+            }
+            guard frameLength >= 4 else { return nil }
+
+            let channels = (channelMode == 3) ? 1 : 2
+            return FrameHeader(
+                offset: idx,
+                verBits: verBits,
+                layerBits: layerBits,
+                bitrateKbps: bitrate,
+                sampleRate: sampleRate,
+                channels: channels,
+                padding: padding,
+                samplesPerFrame: samplesPerFrame,
+                frameLength: frameLength
+            )
+        }
+
+        var firstFrame: FrameHeader?
+        while pos + 4 <= searchLimit {
+            if let hdr = parseFrameHeader(at: pos) {
+                let nextIdx = pos + hdr.frameLength
+                // Prefer confirmed consecutive frames, but allow single-frame minimal test streams
+                if nextIdx == audioEnd || parseFrameHeader(at: nextIdx) != nil {
+                    firstFrame = hdr
+                    break
+                } else if firstFrame == nil {
+                    firstFrame = hdr
+                }
+            }
+            pos += 1
+        }
+
+        guard let frame = firstFrame else { return info }
+        info.foundValidFrame = true
+        info.sampleRate = frame.sampleRate
+        info.channels = frame.channels
+        info.bitrateKbps = frame.bitrateKbps
+        info.codecName = frame.layerBits == 1 ? "MP3" : (frame.layerBits == 2 ? "MP2" : "MP1")
+
+        let audioBytes = audioEnd - frame.offset
+
+        // Check Xing / Info header inside first frame
+        let sideInfoLen: Int
+        if frame.verBits == 3 {
+            sideInfoLen = (frame.channels == 1) ? 17 : 32
+        } else {
+            sideInfoLen = (frame.channels == 1) ? 9 : 17
+        }
+        let xingOffset = frame.offset + 4 + sideInfoLen
+        if xingOffset + 16 <= audioEnd {
+            let tag = String(decoding: data[xingOffset..<(xingOffset + 4)], as: UTF8.self)
+            if tag == "Xing" || tag == "Info" {
+                let xingFlags = readUInt32BE(data, at: xingOffset + 4)
+                var cursor = xingOffset + 8
+                var totalFrames: UInt32?
+                var totalBytes: UInt32?
+                if (xingFlags & 0x01) != 0 && cursor + 4 <= audioEnd {
+                    totalFrames = readUInt32BE(data, at: cursor)
+                    cursor += 4
+                }
+                if (xingFlags & 0x02) != 0 && cursor + 4 <= audioEnd {
+                    totalBytes = readUInt32BE(data, at: cursor)
+                    cursor += 4
+                }
+                if let totalFrames, totalFrames > 0 {
+                    info.durationSeconds = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
+                    if info.durationSeconds > 0 {
+                        info.bitrateKbps = Int((Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())
+                    }
+                    if let totalBytes, totalBytes > 0, audioBytes < Int(Double(totalBytes) * 0.85) {
+                        info.isTruncated = true
+                        info.truncationReason = "MP3 Xing header declares \(totalBytes) audio bytes but only \(audioBytes) bytes present"
+                    }
+                    return info
+                }
+            }
+        }
+
+        // Check VBRI header at offset + 36
+        let vbriOffset = frame.offset + 36
+        if vbriOffset + 26 <= audioEnd {
+            let tag = String(decoding: data[vbriOffset..<(vbriOffset + 4)], as: UTF8.self)
+            if tag == "VBRI" {
+                let totalBytes = readUInt32BE(data, at: vbriOffset + 10)
+                let totalFrames = readUInt32BE(data, at: vbriOffset + 14)
+                if totalFrames > 0 {
+                    info.durationSeconds = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
+                    if info.durationSeconds > 0 {
+                        info.bitrateKbps = Int((Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())
+                    }
+                    if totalBytes > 0 && audioBytes < Int(Double(totalBytes) * 0.85) {
+                        info.isTruncated = true
+                        info.truncationReason = "MP3 VBRI header declares \(totalBytes) bytes but only \(audioBytes) present"
+                    }
+                    return info
+                }
+            }
+        }
+
+        // CBR fallback
+        if frame.bitrateKbps > 0 {
+            info.durationSeconds = Double(audioBytes) * 8.0 / Double(frame.bitrateKbps * 1000)
+        }
+        if frame.offset + frame.frameLength > audioEnd {
+            info.isTruncated = true
+            info.truncationReason = "First MPEG frame extends past end of file"
+        }
+        return info
+    }
+
+    // MARK: - Raw Extended Frame Inspection (Mp3tag / foobar2000 Inspector)
+
+    public static func inspectMP3RawFrames(data: Data) -> [RawTagFrame] {
+        var frames: [RawTagFrame] = []
+        var audioEnd = data.count
+
+        // 1. Stacked leading ID3v2 headers
+        var leadPos = 0
+        while leadPos + 10 <= data.count,
+              data[leadPos] == 0x49,
+              data[leadPos + 1] == 0x44,
+              data[leadPos + 2] == 0x33 {
+            let flags = data[leadPos + 5]
+            let syncSize = ((UInt32(data[leadPos + 6]) & 0x7F) << 21)
+                | ((UInt32(data[leadPos + 7]) & 0x7F) << 14)
+                | ((UInt32(data[leadPos + 8]) & 0x7F) << 7)
+                | (UInt32(data[leadPos + 9]) & 0x7F)
+            let hasFooter = (flags & 0x10) != 0
+            let totalTagSize = 10 + Int(syncSize) + (hasFooter ? 10 : 0)
+            let next = min(data.count, leadPos + totalTagSize)
+            frames.append(contentsOf: inspectID3v2RawFrames(data: Data(data[leadPos..<next])))
+            if next <= leadPos { break }
+            leadPos = next
+        }
+
+        // 2. Trailing ID3v1
+        var v1Frames: [RawTagFrame] = []
+        if data.count >= 128 {
+            let tailStart = data.count - 128
+            if data[tailStart] == 0x54 && data[tailStart + 1] == 0x41 && data[tailStart + 2] == 0x47 {
+                v1Frames = inspectID3v1RawFrames(data: Data(data[tailStart..<data.count]))
+                audioEnd = tailStart
+            }
+        }
+
+        // 3. Trailing APEv2 before ID3v1 or at EOF
+        if let apeSpan = APEv2Codec.findTagRange(in: data, searchEnd: audioEnd) {
+            frames.append(contentsOf: APEv2Codec.inspectTagRange(in: data, range: apeSpan))
+        }
+
+        frames.append(contentsOf: v1Frames)
+        return frames
+    }
+
+    public static func inspectID3v1RawFrames(data: Data) -> [RawTagFrame] {
+        guard data.count >= 128, data[0] == 0x54, data[1] == 0x41, data[2] == 0x47 else {
+            return []
+        }
+
+        func readTrimmed(_ start: Int, _ len: Int) -> String {
+            let slice = data[start..<(start + len)]
+            let trimmedBytes = slice.prefix { $0 != 0 }
+            let str = String(bytes: trimmedBytes, encoding: .isoLatin1) ?? ""
+            return str.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        var result: [RawTagFrame] = []
+        let title = readTrimmed(3, 30)
+        if !title.isEmpty {
+            result.append(RawTagFrame(container: .id3v1, frameID: "TITLE", value: title, byteSize: 30))
+        }
+        let artist = readTrimmed(33, 30)
+        if !artist.isEmpty {
+            result.append(RawTagFrame(container: .id3v1, frameID: "ARTIST", value: artist, byteSize: 30))
+        }
+        let album = readTrimmed(63, 30)
+        if !album.isEmpty {
+            result.append(RawTagFrame(container: .id3v1, frameID: "ALBUM", value: album, byteSize: 30))
+        }
+        let yearStr = readTrimmed(93, 4)
+        if !yearStr.isEmpty {
+            result.append(RawTagFrame(container: .id3v1, frameID: "YEAR", value: yearStr, byteSize: 4))
+        }
+        let isV11 = data[125] == 0 && data[126] != 0
+        let comment = isV11 ? readTrimmed(97, 28) : readTrimmed(97, 30)
+        if !comment.isEmpty {
+            result.append(RawTagFrame(container: .id3v1, frameID: "COMMENT", value: comment, byteSize: isV11 ? 28 : 30))
+        }
+        if isV11 && data[126] > 0 {
+            result.append(RawTagFrame(container: .id3v1, frameID: "TRACK", value: "\(data[126])", byteSize: 1))
+        }
+        let genreIdx = Int(data[127])
+        if genreIdx < id3v1Genres.count {
+            result.append(RawTagFrame(container: .id3v1, frameID: "GENRE", value: id3v1Genres[genreIdx], byteSize: 1))
+        }
+        return result
+    }
+
+    public static func inspectID3v2RawFrames(
+        data: Data,
+        containerOverride: TagContainerType? = nil
+    ) -> [RawTagFrame] {
+        guard data.count >= 10,
+              data[0] == 0x49, data[1] == 0x44, data[2] == 0x33 else {
+            return []
+        }
+
+        let majorVersion = data[3]
+        let flags = data[5]
+        let tagUnsync = (flags & 0x80) != 0
+        let hasExtHeader = (flags & 0x40) != 0
+        let container: TagContainerType = containerOverride ?? (majorVersion == 4 ? .id3v24 : .id3v23)
+
+        let declaredBodySize = Int(
+            ((UInt32(data[6]) & 0x7F) << 21)
+            | ((UInt32(data[7]) & 0x7F) << 14)
+            | ((UInt32(data[8]) & 0x7F) << 7)
+            | (UInt32(data[9]) & 0x7F)
+        )
+        let bodyEnd = min(data.count, 10 + declaredBodySize)
+        var body = Data(data[10..<bodyEnd])
+
+        if tagUnsync && majorVersion == 3 {
+            body = removeUnsynchronization(body)
+        }
+
+        var offset = 0
+        if hasExtHeader && offset + 4 <= body.count {
+            if majorVersion == 4 {
+                let extSize = Int(readSyncsafe32(body, at: offset))
+                offset += max(6, extSize)
+            } else if majorVersion == 3 {
+                let extSize = Int(readUInt32BE(body, at: offset))
+                offset += 4 + extSize
+            }
+        }
+
+        let isV22 = (majorVersion == 2)
+        let headerSize = isV22 ? 6 : 10
+        var frames: [RawTagFrame] = []
+
+        while offset + headerSize <= body.count {
+            if body[offset] == 0x00 { break }
+
+            let rawFrameID: String
+            let mappedFrameID: String
+            let frameSize: Int
+            var frameFlags: UInt16 = 0
+
+            if isV22 {
+                rawFrameID = String(decoding: body[offset..<(offset + 3)], as: UTF8.self)
+                mappedFrameID = mapV22FrameID(rawFrameID)
+                frameSize = Int((UInt32(body[offset + 3]) << 16) | (UInt32(body[offset + 4]) << 8) | UInt32(body[offset + 5]))
+                offset += 6
+            } else {
+                rawFrameID = String(decoding: body[offset..<(offset + 4)], as: UTF8.self)
+                mappedFrameID = rawFrameID
+                guard rawFrameID.unicodeScalars.allSatisfy({
+                    ($0.value >= 0x41 && $0.value <= 0x5A) || ($0.value >= 0x30 && $0.value <= 0x39)
+                }) else {
+                    break
+                }
+                if majorVersion == 4 {
+                    let syncSz = Int(readSyncsafe32(body, at: offset + 4))
+                    let rawSz = Int(readUInt32BE(body, at: offset + 4))
+                    if rawSz != syncSz && offset + 10 + syncSz <= body.count {
+                        let probeIdx = offset + 10 + syncSz
+                        let looksValidAfterSync = probeIdx == body.count
+                            || body[probeIdx] == 0x00
+                            || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
+                        frameSize = looksValidAfterSync ? syncSz : rawSz
+                    } else {
+                        frameSize = syncSz
+                    }
+                } else {
+                    frameSize = Int(readUInt32BE(body, at: offset + 4))
+                }
+                frameFlags = (UInt16(body[offset + 8]) << 8) | UInt16(body[offset + 9])
+                offset += 10
+            }
+
+            guard frameSize >= 0 else { break }
+            if frameSize == 0 { continue }
+            let (frameEnd, frameOverflow) = offset.addingReportingOverflow(frameSize)
+            guard !frameOverflow && frameEnd <= body.count else { break }
+            let storedByteSize = headerSize + frameSize
+            var payload = Data(body[offset..<frameEnd])
+            offset = frameEnd
+
+            if majorVersion == 4 {
+                let hasGroupID = (frameFlags & 0x0040) != 0
+                let frameCompressed = (frameFlags & 0x0008) != 0
+                let frameEncrypted = (frameFlags & 0x0004) != 0
+                let frameUnsync = (frameFlags & 0x0002) != 0
+                let hasDataLengthIndicator = (frameFlags & 0x0001) != 0
+                if frameCompressed || frameEncrypted {
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: rawFrameID,
+                        description: frameEncrypted ? "encrypted" : "compressed",
+                        value: "<binary \(payload.count) bytes>",
+                        byteSize: storedByteSize
+                    ))
+                    continue
+                }
+                if tagUnsync || frameUnsync {
+                    payload = removeUnsynchronization(payload)
+                }
+                if hasGroupID && payload.count >= 1 {
+                    payload = Data(payload.dropFirst(1))
+                }
+                if hasDataLengthIndicator && payload.count >= 4 {
+                    payload = Data(payload.dropFirst(4))
+                }
+            } else if majorVersion == 3 {
+                let frameCompressed = (frameFlags & 0x0080) != 0
+                let frameEncrypted = (frameFlags & 0x0040) != 0
+                let hasGroupID = (frameFlags & 0x0020) != 0
+                if frameCompressed || frameEncrypted {
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: rawFrameID,
+                        description: frameEncrypted ? "encrypted" : "compressed",
+                        value: "<binary \(payload.count) bytes>",
+                        byteSize: storedByteSize
+                    ))
+                    continue
+                }
+                if hasGroupID && payload.count >= 1 {
+                    payload = Data(payload.dropFirst(1))
+                }
+            }
+
+            switch mappedFrameID {
+            case "TXXX":
+                if let (desc, values) = decodeTXXXFrame(payload, majorVersion: majorVersion) {
+                    let displayID = desc.isEmpty ? "TXXX" : "TXXX:\(desc)"
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: displayID,
+                        description: desc,
+                        value: values.joined(separator: "; "),
+                        byteSize: storedByteSize
+                    ))
+                }
+            case "WXXX":
+                if payload.count >= 2 {
+                    let enc = payload[0]
+                    let (desc, rest) = splitFirstNullTerminated(Data(payload.dropFirst()), encoding: enc)
+                    let urlStr = String(data: rest, encoding: .isoLatin1) ?? String(decoding: rest, as: UTF8.self)
+                    let displayID = desc.isEmpty ? "WXXX" : "WXXX:\(desc)"
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: displayID,
+                        description: desc,
+                        value: urlStr.trimmingCharacters(in: CharacterSet(charactersIn: "\0 \r\n")),
+                        byteSize: storedByteSize
+                    ))
+                }
+            case "COMM", "USLT":
+                if let (desc, text) = decodeCOMMOrUSLT(payload) {
+                    let lang = payload.count >= 4 ? String(decoding: payload[1..<4], as: UTF8.self) : ""
+                    let fullDesc = desc.isEmpty ? lang : (lang.isEmpty ? desc : "\(lang):\(desc)")
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: mappedFrameID,
+                        description: fullDesc,
+                        value: text,
+                        byteSize: storedByteSize
+                    ))
+                }
+            case "SYLT":
+                let lang = payload.count >= 4 ? String(decoding: payload[1..<4], as: UTF8.self) : ""
+                let lrc = decodeSYLTFrame(payload) ?? "<binary \(payload.count) bytes>"
+                frames.append(RawTagFrame(
+                    container: container,
+                    frameID: "SYLT",
+                    description: lang,
+                    value: lrc,
+                    byteSize: storedByteSize
+                ))
+            case "APIC":
+                if let art = decodeAPICFrame(payload, isV22: isV22) {
+                    let desc = art.description.isEmpty ? art.kind.rawValue : art.description
+                    let summary = "\(art.mimeType) (\(art.width)x\(art.height), \(art.data.count) bytes)"
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: "APIC",
+                        description: desc,
+                        value: summary,
+                        byteSize: storedByteSize
+                    ))
+                } else {
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: "APIC",
+                        value: "<picture \(payload.count) bytes>",
+                        byteSize: storedByteSize
+                    ))
+                }
+            case "POPM":
+                let email: String
+                if let nulIdx = payload.firstIndex(of: 0x00) {
+                    email = String(data: payload[payload.startIndex..<nulIdx], encoding: .isoLatin1) ?? ""
+                } else {
+                    email = ""
+                }
+                if let (rating, count) = decodePOPMFrame(payload) {
+                    let val = count.map { "rating=\(rating), count=\($0)" } ?? "rating=\(rating)"
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: "POPM",
+                        description: email,
+                        value: val,
+                        byteSize: storedByteSize
+                    ))
+                }
+            case "PCNT":
+                let countStr = decodeBigEndianVariableInt(payload).map(String.init) ?? "<binary \(payload.count) bytes>"
+                frames.append(RawTagFrame(
+                    container: container,
+                    frameID: "PCNT",
+                    value: countStr,
+                    byteSize: storedByteSize
+                ))
+            case "PRIV":
+                if let nulIdx = payload.firstIndex(of: 0x00) {
+                    let owner = String(data: payload[payload.startIndex..<nulIdx], encoding: .isoLatin1) ?? ""
+                    let binCount = payload.distance(from: payload.index(after: nulIdx), to: payload.endIndex)
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: "PRIV",
+                        description: owner,
+                        value: "<binary \(binCount) bytes>",
+                        byteSize: storedByteSize
+                    ))
+                } else {
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: "PRIV",
+                        value: "<binary \(payload.count) bytes>",
+                        byteSize: storedByteSize
+                    ))
+                }
+            default:
+                if mappedFrameID.hasPrefix("T") {
+                    let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: false)
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: rawFrameID,
+                        value: vals.joined(separator: "; "),
+                        byteSize: storedByteSize
+                    ))
+                } else if mappedFrameID.hasPrefix("W") {
+                    let urlStr = (String(data: payload, encoding: .isoLatin1) ?? String(decoding: payload, as: UTF8.self))
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "\0 \r\n"))
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: rawFrameID,
+                        value: urlStr,
+                        byteSize: storedByteSize
+                    ))
+                } else {
+                    frames.append(RawTagFrame(
+                        container: container,
+                        frameID: rawFrameID,
+                        value: "<binary \(payload.count) bytes>",
+                        byteSize: storedByteSize
+                    ))
+                }
+            }
+        }
+
+        return frames
+    }
+}

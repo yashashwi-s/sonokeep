@@ -1,0 +1,453 @@
+import AppIntents
+import Foundation
+import SonoKeepCore
+
+// MARK: - Live App Command Bridge
+
+/// Snapshot of the currently playing or paused track exposed to Shortcuts, AppleScript, and external integrations.
+public struct NowPlayingSnapshot: Codable, Sendable, Equatable, Hashable {
+    public let trackID: UUID?
+    public let title: String
+    public let artist: String
+    public let album: String
+    public let durationSeconds: Double
+    public let elapsedSeconds: Double
+    public let rating: Int
+    public let isLoved: Bool
+    public let status: PlaybackStatus
+
+    public init(
+        trackID: UUID? = nil,
+        title: String = "",
+        artist: String = "",
+        album: String = "",
+        durationSeconds: Double = 0,
+        elapsedSeconds: Double = 0,
+        rating: Int = 0,
+        isLoved: Bool = false,
+        status: PlaybackStatus = .stopped
+    ) {
+        self.trackID = trackID
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.durationSeconds = durationSeconds
+        self.elapsedSeconds = elapsedSeconds
+        self.rating = rating
+        self.isLoved = isLoved
+        self.status = status
+    }
+
+    public var formattedSummary: String {
+        guard status != .stopped, !title.isEmpty else {
+            return "Nothing is playing in SonoKeep right now."
+        }
+        let prefix = (status == .paused) ? "Paused on" : "Now playing"
+        if !artist.isEmpty && !album.isEmpty {
+            return "\(prefix) \(title) by \(artist) from \(album)."
+        } else if !artist.isEmpty {
+            return "\(prefix) \(title) by \(artist)."
+        }
+        return "\(prefix) \(title)."
+    }
+}
+
+/// Lightweight search hit summary returned across Shortcuts, AppleScript, and URL routing.
+public struct SearchResultSummary: Codable, Sendable, Equatable, Hashable, Identifiable {
+    public let id: UUID
+    public let title: String
+    public let artist: String
+    public let album: String
+
+    public init(id: UUID, title: String, artist: String, album: String) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.album = album
+    }
+
+    public var displayLine: String {
+        if !artist.isEmpty && !album.isEmpty {
+            return "\(title) - \(artist) (\(album))"
+        } else if !artist.isEmpty {
+            return "\(title) - \(artist)"
+        }
+        return title
+    }
+}
+
+/// Delegate implemented by `SonoKeepApp` at launch so Shortcuts, AppleScript, Global Hotkeys,
+/// and the `sonokeep://` URL router control the live playback engine and library seamlessly.
+@MainActor
+public protocol SonoKeepAppCommandDelegate: AnyObject {
+    func handlePlayPause() async
+    func handlePlay() async
+    func handlePause() async
+    func handleStop() async
+    func handleNextTrack() async
+    func handlePreviousTrack() async
+    func handlePlayTrack(id: UUID) async -> Bool
+    func handleOpenPlaylist(id: UUID) async -> Bool
+    func handlePlayPlaylist(named name: String) async -> Bool
+    func handleOpenAlbum(artist: String?, album: String) async
+    func handleSearch(query: String) async -> [SearchResultSummary]
+    func handleRateTrack(id: UUID?, rating: Int) async -> Bool
+    func handleToggleLoveCurrentTrack() async -> Bool
+    func handleSetTrackLoved(id: UUID?, isLoved: Bool) async -> Bool
+    func handleSeek(toSeconds seconds: Double) async
+    func handleToggleMiniPlayer() async
+    func handleOpenCommandPalette() async
+    func currentNowPlayingSnapshot() async -> NowPlayingSnapshot
+}
+
+public extension SonoKeepAppCommandDelegate {
+    func handleSetTrackLoved(id: UUID?, isLoved: Bool) async -> Bool {
+        let snap = await currentNowPlayingSnapshot()
+        if let targetID = id, let currentID = snap.trackID, targetID != currentID {
+            return false
+        }
+        if snap.isLoved != isLoved {
+            return await handleToggleLoveCurrentTrack()
+        }
+        return snap.trackID != nil
+    }
+
+    func handleSeek(toSeconds seconds: Double) async {}
+}
+
+/// Errors surfaced when invoking app commands via Shortcuts or automation.
+public enum AppCommandBridgeError: Error, LocalizedError, Sendable {
+    case appDelegateUnavailable
+    case playlistNotFound(String)
+    case noCurrentTrack
+    case invalidRating(Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .appDelegateUnavailable:
+            return "SonoKeep is not ready to accept automation commands yet."
+        case .playlistNotFound(let name):
+            return "Could not find a playlist named \"\(name)\"."
+        case .noCurrentTrack:
+            return "No track is currently playing."
+        case .invalidRating(let value):
+            return "Rating must be between 0 and 5 stars (0 to 100 scale, received \(value))."
+        }
+    }
+}
+
+/// Central `@MainActor` singleton command router connecting AppIntents, AppleScript,
+/// Carbon global hotkeys, and `sonokeep://` URL scheme commands to the live application.
+@MainActor
+public final class AppCommandBridge {
+    public static let shared = AppCommandBridge()
+
+    public weak var delegate: (any SonoKeepAppCommandDelegate)?
+
+    public init(delegate: (any SonoKeepAppCommandDelegate)? = nil) {
+        self.delegate = delegate
+    }
+
+    private func requireDelegate() throws -> any SonoKeepAppCommandDelegate {
+        guard let delegate else {
+            throw AppCommandBridgeError.appDelegateUnavailable
+        }
+        return delegate
+    }
+
+    public func playPause() async throws {
+        try await requireDelegate().handlePlayPause()
+    }
+
+    public func play() async throws {
+        try await requireDelegate().handlePlay()
+    }
+
+    public func pause() async throws {
+        try await requireDelegate().handlePause()
+    }
+
+    public func stop() async throws {
+        try await requireDelegate().handleStop()
+    }
+
+    public func nextTrack() async throws {
+        try await requireDelegate().handleNextTrack()
+    }
+
+    public func previousTrack() async throws {
+        try await requireDelegate().handlePreviousTrack()
+    }
+
+    @discardableResult
+    public func playTrack(id: UUID) async throws -> Bool {
+        try await requireDelegate().handlePlayTrack(id: id)
+    }
+
+    @discardableResult
+    public func openPlaylist(id: UUID) async throws -> Bool {
+        try await requireDelegate().handleOpenPlaylist(id: id)
+    }
+
+    public func playPlaylist(named name: String) async throws {
+        let found = try await requireDelegate().handlePlayPlaylist(named: name)
+        if !found {
+            throw AppCommandBridgeError.playlistNotFound(name)
+        }
+    }
+
+    public func openAlbum(artist: String?, album: String) async throws {
+        try await requireDelegate().handleOpenAlbum(artist: artist, album: album)
+    }
+
+    public func search(query: String) async throws -> [SearchResultSummary] {
+        try await requireDelegate().handleSearch(query: query)
+    }
+
+    @discardableResult
+    public func rateTrack(id: UUID? = nil, rating: Int) async throws -> Bool {
+        guard (0...100).contains(rating) else {
+            throw AppCommandBridgeError.invalidRating(rating)
+        }
+        let ok = try await requireDelegate().handleRateTrack(id: id, rating: rating)
+        if !ok && id == nil {
+            throw AppCommandBridgeError.noCurrentTrack
+        }
+        return ok
+    }
+
+    @discardableResult
+    public func toggleLoveCurrentTrack() async throws -> Bool {
+        try await requireDelegate().handleToggleLoveCurrentTrack()
+    }
+
+    @discardableResult
+    public func setTrackLoved(id: UUID? = nil, isLoved: Bool) async throws -> Bool {
+        let ok = try await requireDelegate().handleSetTrackLoved(id: id, isLoved: isLoved)
+        if !ok && id == nil {
+            throw AppCommandBridgeError.noCurrentTrack
+        }
+        return ok
+    }
+
+    public func seek(toSeconds seconds: Double) async throws {
+        try await requireDelegate().handleSeek(toSeconds: max(0.0, seconds))
+    }
+
+    public func toggleMiniPlayer() async throws {
+        try await requireDelegate().handleToggleMiniPlayer()
+    }
+
+    public func openCommandPalette() async throws {
+        try await requireDelegate().handleOpenCommandPalette()
+    }
+
+    public func nowPlayingSnapshot() async throws -> NowPlayingSnapshot {
+        try await requireDelegate().currentNowPlayingSnapshot()
+    }
+}
+
+// MARK: - Native macOS AppIntents (Shortcuts)
+
+public struct PlayPauseSonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Play or Pause SonoKeep"
+    public static var description = IntentDescription("Toggles playback between playing and paused in SonoKeep.")
+    public static var openAppWhenRun: Bool = false
+
+    public init() {}
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await AppCommandBridge.shared.playPause()
+        let snapshot = try await AppCommandBridge.shared.nowPlayingSnapshot()
+        return .result(dialog: IntentDialog(stringLiteral: snapshot.formattedSummary))
+    }
+}
+
+public struct NextTrackSonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Next Track in SonoKeep"
+    public static var description = IntentDescription("Skips to the next track in the playback queue.")
+    public static var openAppWhenRun: Bool = false
+
+    public init() {}
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await AppCommandBridge.shared.nextTrack()
+        let snapshot = try await AppCommandBridge.shared.nowPlayingSnapshot()
+        return .result(dialog: IntentDialog(stringLiteral: snapshot.formattedSummary))
+    }
+}
+
+public struct PreviousTrackSonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Previous Track in SonoKeep"
+    public static var description = IntentDescription("Returns to the previous track or restarts the current track.")
+    public static var openAppWhenRun: Bool = false
+
+    public init() {}
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await AppCommandBridge.shared.previousTrack()
+        let snapshot = try await AppCommandBridge.shared.nowPlayingSnapshot()
+        return .result(dialog: IntentDialog(stringLiteral: snapshot.formattedSummary))
+    }
+}
+
+public struct GetNowPlayingSonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Get Now Playing in SonoKeep"
+    public static var description = IntentDescription("Returns the title, artist, album, and state of the currently playing track.")
+    public static var openAppWhenRun: Bool = false
+
+    public init() {}
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let snapshot = try await AppCommandBridge.shared.nowPlayingSnapshot()
+        let summary = snapshot.formattedSummary
+        return .result(value: summary, dialog: IntentDialog(stringLiteral: summary))
+    }
+}
+
+public struct SearchLibrarySonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Search SonoKeep Library"
+    public static var description = IntentDescription("Searches the local SonoKeep library and returns matching tracks.")
+    public static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Query")
+    public var query: String
+
+    public init() {}
+
+    public init(query: String) {
+        self.query = query
+    }
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ReturnsValue<[String]> & ProvidesDialog {
+        let results = try await AppCommandBridge.shared.search(query: query)
+        let lines = results.map(\.displayLine)
+        let dialogText: String
+        if lines.isEmpty {
+            dialogText = "I couldn't find any tracks matching \(query)."
+        } else {
+            dialogText = "Found \(lines.count) track\(lines.count == 1 ? "" : "s") matching \(query)."
+        }
+        return .result(value: lines, dialog: IntentDialog(stringLiteral: dialogText))
+    }
+}
+
+public struct PlayPlaylistSonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Play Playlist in SonoKeep"
+    public static var description = IntentDescription("Starts playing a manual or smart playlist by name.")
+    public static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Playlist Name")
+    public var playlistName: String
+
+    public init() {}
+
+    public init(playlistName: String) {
+        self.playlistName = playlistName
+    }
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await AppCommandBridge.shared.playPlaylist(named: playlistName)
+        return .result(dialog: IntentDialog(stringLiteral: "Playing your \(playlistName) playlist."))
+    }
+}
+
+public struct RateCurrentTrackSonoKeepIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Rate Current Track in SonoKeep"
+    public static var description = IntentDescription("Sets a 0 to 5 star rating on the currently playing track.")
+    public static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Stars", default: 5, inclusiveRange: (0, 5))
+    public var stars: Int
+
+    public init() {}
+
+    public init(stars: Int) {
+        self.stars = stars
+    }
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard (0...5).contains(stars) else {
+            throw AppCommandBridgeError.invalidRating(stars)
+        }
+        let rating100 = stars * 20
+        try await AppCommandBridge.shared.rateTrack(id: nil, rating: rating100)
+        return .result(dialog: IntentDialog(stringLiteral: "Rated the current track \(stars) star\(stars == 1 ? "" : "s")."))
+    }
+}
+
+/// Registers built-in Shortcuts phrases for Siri and the macOS Shortcuts app.
+public struct SonoKeepShortcutsProvider: AppShortcutsProvider {
+    public static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: PlayPauseSonoKeepIntent(),
+            phrases: [
+                "Play or pause \(.applicationName)",
+                "Pause \(.applicationName)",
+                "Resume \(.applicationName)"
+            ],
+            shortTitle: "Play or Pause",
+            systemImageName: "playpause.fill"
+        )
+        AppShortcut(
+            intent: NextTrackSonoKeepIntent(),
+            phrases: [
+                "Skip to the next track in \(.applicationName)",
+                "Next song in \(.applicationName)"
+            ],
+            shortTitle: "Next Track",
+            systemImageName: "forward.fill"
+        )
+        AppShortcut(
+            intent: PreviousTrackSonoKeepIntent(),
+            phrases: [
+                "Play the previous track in \(.applicationName)",
+                "Previous song in \(.applicationName)"
+            ],
+            shortTitle: "Previous Track",
+            systemImageName: "backward.fill"
+        )
+        AppShortcut(
+            intent: GetNowPlayingSonoKeepIntent(),
+            phrases: [
+                "What's playing in \(.applicationName)",
+                "What song is playing in \(.applicationName)"
+            ],
+            shortTitle: "Now Playing",
+            systemImageName: "music.note"
+        )
+        AppShortcut(
+            intent: SearchLibrarySonoKeepIntent(),
+            phrases: [
+                "Search \(.applicationName)",
+                "Search my library in \(.applicationName)"
+            ],
+            shortTitle: "Search Library",
+            systemImageName: "magnifyingglass"
+        )
+        AppShortcut(
+            intent: PlayPlaylistSonoKeepIntent(),
+            phrases: [
+                "Play a playlist in \(.applicationName)"
+            ],
+            shortTitle: "Play Playlist",
+            systemImageName: "music.note.list"
+        )
+        AppShortcut(
+            intent: RateCurrentTrackSonoKeepIntent(),
+            phrases: [
+                "Rate this track in \(.applicationName)",
+                "Rate the current song in \(.applicationName)"
+            ],
+            shortTitle: "Rate Track",
+            systemImageName: "star.fill"
+        )
+    }
+}

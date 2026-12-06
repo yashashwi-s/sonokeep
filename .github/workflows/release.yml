@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    name: Build & Publish macOS Release
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit and integration tests
+        run: swift test --skip Scale200kBenchmarkTests
+
+      - name: Build release SonoKeep.app
+        run: ./scripts/package-app.sh release
+
+      - name: Validate bundle signature and metadata
+        run: |
+          codesign --verify --deep --strict dist/SonoKeep.app
+          plutil -lint dist/SonoKeep.app/Contents/Info.plist
+          plutil -lint dist/SonoKeep.app/Contents/Resources/PrivacyInfo.xcprivacy
+          xmllint --noout dist/SonoKeep.app/Contents/Resources/SonoKeep.sdef
+
+      - name: Create zip archive and SHA-256 checksum
+        run: |
+          ARCHIVE="dist/SonoKeep-${{ steps.meta.outputs.tag }}-macOS-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent dist/SonoKeep.app "$ARCHIVE"
+          shasum -a 256 "$ARCHIVE" > "${ARCHIVE}.sha256"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          ARCHIVE="dist/SonoKeep-${TAG}-macOS-arm64.zip"
+          gh release create "$TAG" "$ARCHIVE" "${ARCHIVE}.sha256" \
+            --title "SonoKeep ${TAG}" \
+            --generate-notes

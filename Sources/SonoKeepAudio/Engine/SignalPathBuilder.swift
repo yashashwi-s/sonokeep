@@ -1,0 +1,371 @@
+import Foundation
+import SonoKeepCore
+
+/// Input snapshot describing the active playback chain for `SignalPathBuilder`.
+public struct SignalPathContext: Sendable {
+    public var track: Track
+    public var decoderFormat: DecodedAudioFormat?
+    public var outputDevice: AudioDeviceInfo?
+    public var deviceSettings: PerDeviceAudioSettings?
+    public var outputSampleRate: Double
+    public var replayGain: ReplayGainComputation
+    public var eqActive: Bool
+    public var eqDescription: String?
+    public var headphoneProfileName: String?
+    public var crossfeedPreset: CrossfeedPreset
+    public var volumeLinear: Float
+    public var isExclusiveModeActive: Bool
+    public var isDoPActive: Bool
+    public var isCrossfading: Bool
+    public var isDirectHALOutput: Bool
+    public var directHALFormat: AudioHALIntegerFormat?
+    public var verifiedHardwareState: AudioHALVerifiedHardwareState?
+    public var verifiedHardwareSampleRate: Double?
+
+    public init(
+        track: Track,
+        decoderFormat: DecodedAudioFormat? = nil,
+        outputDevice: AudioDeviceInfo? = nil,
+        deviceSettings: PerDeviceAudioSettings? = nil,
+        outputSampleRate: Double = 44_100,
+        replayGain: ReplayGainComputation = .unity,
+        eqActive: Bool = false,
+        eqDescription: String? = nil,
+        headphoneProfileName: String? = nil,
+        crossfeedPreset: CrossfeedPreset = .off,
+        volumeLinear: Float = 1.0,
+        isExclusiveModeActive: Bool = false,
+        isDoPActive: Bool = false,
+        isCrossfading: Bool = false,
+        isDirectHALOutput: Bool = false,
+        directHALFormat: AudioHALIntegerFormat? = nil,
+        verifiedHardwareState: AudioHALVerifiedHardwareState? = nil,
+        verifiedHardwareSampleRate: Double? = nil
+    ) {
+        self.track = track
+        self.decoderFormat = decoderFormat
+        self.outputDevice = outputDevice
+        self.deviceSettings = deviceSettings
+        self.outputSampleRate = outputSampleRate
+        self.replayGain = replayGain
+        self.eqActive = eqActive
+        self.eqDescription = eqDescription
+        self.headphoneProfileName = headphoneProfileName
+        self.crossfeedPreset = crossfeedPreset
+        self.volumeLinear = volumeLinear
+        self.isExclusiveModeActive = isExclusiveModeActive
+        self.isDoPActive = isDoPActive
+        self.isCrossfading = isCrossfading
+        self.isDirectHALOutput = isDirectHALOutput
+        self.directHALFormat = directHALFormat
+        self.verifiedHardwareState = verifiedHardwareState
+        self.verifiedHardwareSampleRate = verifiedHardwareSampleRate
+    }
+}
+
+/// Builds a live audiophile `SignalPathInfo` describing every stage from source codec to DAC output.
+public enum SignalPathBuilder {
+    public static func build(context: SignalPathContext) -> SignalPathInfo {
+        let track = context.track
+        let isSourceDSD = track.format.isDSD || context.decoderFormat?.sourceDSDRate != nil
+        let isSourceLossless = track.format.isLossless || track.isLossless
+
+        let decodedRate = context.decoderFormat?.sampleRate ?? Double(max(1, track.sampleRate))
+        let effectiveBitDepth = context.decoderFormat?.bitDepth ?? max(16, track.bitDepth)
+        let channels = context.decoderFormat?.channels ?? max(1, track.channels)
+        let channelLabel = channels == 1 ? "Mono" : (channels == 2 ? "Stereo" : "\(channels)ch")
+
+        // 1. Source stage
+        let sourceSummary: String
+        if isSourceDSD {
+            let dsdRate = context.decoderFormat?.sourceDSDRate ?? max(2_822_400, track.sampleRate)
+            let dsdMult = max(64, dsdRate / 44_100)
+            let mhz = String(format: "%.4f MHz", Double(dsdRate) / 1_000_000.0)
+            sourceSummary = "DSD\(dsdMult) (\(mhz) / 1-bit \(channelLabel))"
+        } else {
+            let khz = formatSampleRate(decodedRate)
+            if isSourceLossless {
+                let codec = track.codecName.isEmpty ? track.format.displayName : track.codecName
+                sourceSummary = "\(codec) \(khz) / \(effectiveBitDepth)-bit \(channelLabel)"
+            } else {
+                let codec = track.codecName.isEmpty ? track.format.displayName : track.codecName
+                let br = track.bitrateKbps > 0 ? " \(track.bitrateKbps) kbps" : ""
+                sourceSummary = "\(codec)\(br) • \(khz) \(channelLabel)"
+            }
+        }
+
+        var nodes: [SignalPathNode] = [
+            SignalPathNode(
+                stage: "Source",
+                title: track.format.displayName,
+                detail: sourceSummary,
+                isLosslessStep: isSourceLossless
+            )
+        ]
+
+        // 2. Decoder stage
+        let decoderTitle = context.decoderFormat?.decoderName ?? defaultDecoderName(for: track.format, isDoP: context.isDoPActive)
+        let decoderDetail: String
+        let decoderLossless: Bool
+        if isSourceDSD {
+            if context.isDoPActive {
+                decoderDetail = "DoP v1.1 encapsulated in \(formatSampleRate(decodedRate)) / 24-bit PCM"
+                decoderLossless = true
+            } else {
+                decoderDetail = "DSD-to-PCM FIR decimated to \(formatSampleRate(decodedRate)) / 32-bit Float"
+                decoderLossless = false
+            }
+        } else {
+            decoderDetail = "Decoded to \(formatSampleRate(decodedRate)) / 32-bit Float PCM"
+            decoderLossless = isSourceLossless
+        }
+        nodes.append(
+            SignalPathNode(
+                stage: "Decoder",
+                title: decoderTitle,
+                detail: decoderDetail,
+                isLosslessStep: decoderLossless
+            )
+        )
+
+        // 3. ReplayGain stage
+        let rgActive = !context.isDoPActive && context.replayGain.isActive
+        if rgActive {
+            let sign = context.replayGain.appliedGainDb >= 0 ? "+" : ""
+            let clipText = context.replayGain.wasClippingPrevented ? " (Clipping Guard Active)" : ""
+            let modeLabel = context.replayGain.sourceModeUsed.rawValue.capitalized
+            nodes.append(
+                SignalPathNode(
+                    stage: "ReplayGain",
+                    title: "ReplayGain (\(modeLabel))",
+                    detail: String(format: "%@%.2f dB%@", sign, context.replayGain.appliedGainDb, clipText),
+                    isLosslessStep: false
+                )
+            )
+        } else {
+            nodes.append(
+                SignalPathNode(
+                    stage: "ReplayGain",
+                    title: "ReplayGain Bypassed",
+                    detail: context.isDoPActive ? "Bypassed for bit-transparent DoP" : "Off",
+                    isLosslessStep: true
+                )
+            )
+        }
+
+        // 4. DSP stages (EQ, Headphone Profile, Crossfeed, Crossfade)
+        var anyDSPActive = false
+        if !context.isDoPActive {
+            if context.eqActive {
+                anyDSPActive = true
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Equalizer",
+                        detail: context.eqDescription ?? "64-bit Double-Precision Biquad EQ",
+                        isLosslessStep: false
+                    )
+                )
+            }
+            if let hpName = context.headphoneProfileName, !hpName.isEmpty {
+                anyDSPActive = true
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Headphone Correction",
+                        detail: hpName,
+                        isLosslessStep: false
+                    )
+                )
+            }
+            if context.crossfeedPreset != .off {
+                anyDSPActive = true
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "BS2B Crossfeed",
+                        detail: context.crossfeedPreset.displayName,
+                        isLosslessStep: false
+                    )
+                )
+            }
+            if context.isCrossfading {
+                anyDSPActive = true
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Crossfade",
+                        detail: "Dual-stream equal-power overlap active",
+                        isLosslessStep: false
+                    )
+                )
+            }
+        }
+        if !anyDSPActive {
+            nodes.append(
+                SignalPathNode(
+                    stage: "DSP",
+                    title: "DSP Bypassed",
+                    detail: "No EQ, headphone profile, or crossfeed applied",
+                    isLosslessStep: true
+                )
+            )
+        }
+
+        // 5. Volume stage
+        let isUnityVolume = context.volumeLinear >= 0.9999
+        if !isUnityVolume && !context.isDoPActive {
+            let db = 20.0 * log10(max(Double(context.volumeLinear), 1e-6))
+            nodes.append(
+                SignalPathNode(
+                    stage: "Volume",
+                    title: "Software Volume",
+                    detail: String(format: "%.1f dB (32-bit Float)", db),
+                    isLosslessStep: false
+                )
+            )
+        } else {
+            nodes.append(
+                SignalPathNode(
+                    stage: "Volume",
+                    title: "Unity Gain (0.0 dB)",
+                    detail: "Bit-transparent volume pass-through",
+                    isLosslessStep: true
+                )
+            )
+        }
+
+        // 6. Sample-rate matching stage
+        let liveHardwareRate = context.verifiedHardwareSampleRate ?? context.verifiedHardwareState?.verifiedNominalSampleRate
+        let outRate = liveHardwareRate ?? (context.outputSampleRate > 0 ? context.outputSampleRate : decodedRate)
+        let isResampling = abs(decodedRate - outRate) >= 1.0
+        nodes.append(
+            SignalPathNode(
+                stage: "Sample Rate",
+                title: isResampling ? "Sample Rate Conversion" : "Native Sample Rate",
+                detail: isResampling
+                    ? "\(formatSampleRate(decodedRate)) → \(formatSampleRate(outRate))"
+                    : "\(formatSampleRate(outRate)) (1:1 Native Match)",
+                isLosslessStep: !isResampling
+            )
+        )
+
+        // 7. Output device stage
+        let deviceName = context.outputDevice?.name ?? "Default System Output"
+        let transportLabel = context.outputDevice.map { transportDisplayName($0.transportType) } ?? "CoreAudio"
+        var outputTags: [String] = [transportLabel, formatSampleRate(outRate)]
+        let hwState = context.verifiedHardwareState
+        if context.isDirectHALOutput {
+            if let hw = hwState, hw.isPhysicalFormatVerified {
+                let kind = hw.isPhysicalSignedInteger ? "Int" : "Float"
+                outputTags.append("Direct HAL \(hw.physicalBitsPerChannel)-bit \(kind)")
+            } else {
+                let fmtTag = context.directHALFormat == .int32Packed ? "Direct HAL 32-bit Int" : "Direct HAL 24-bit Int"
+                outputTags.append(fmtTag)
+            }
+        }
+        if context.isExclusiveModeActive { outputTags.append("Exclusive / Hog Mode") }
+        if context.isDoPActive { outputTags.append("DoP") }
+        let outputSummary = "\(deviceName) • \(outputTags.joined(separator: " • "))"
+
+        nodes.append(
+            SignalPathNode(
+                stage: "Output",
+                title: deviceName,
+                detail: outputTags.joined(separator: " • "),
+                isLosslessStep: !isResampling
+            )
+        )
+
+        // Determine final SignalQualityBadge with honest hardware verification:
+        // .bitPerfect requires Direct HAL + Hog Mode + verified signed-integer physical format
+        // + verified hardware rate match + <= 24-bit source + stereo + clean DSP.
+        let bitPerfectEnabled = context.deviceSettings?.bitPerfectEnabled ?? false
+        let isProcessingClean = !rgActive && !anyDSPActive && isUnityVolume && (!isSourceDSD || context.isDoPActive)
+        let isStereo = (channels == 2)
+        let isSourceBitDepthEligible = isSourceDSD ? context.isDoPActive : (effectiveBitDepth <= 24)
+        let isVerifiedRateMatch: Bool = {
+            guard let hwRate = liveHardwareRate else { return false }
+            let nominalOut = context.outputSampleRate > 0 ? context.outputSampleRate : decodedRate
+            return abs(hwRate - decodedRate) < 1.0 && abs(hwRate - nominalOut) < 1.0
+        }()
+        let isPhysicalSignedIntVerified: Bool = {
+            guard let hw = hwState, hw.isPhysicalFormatVerified, hw.isPhysicalSignedInteger else {
+                return false
+            }
+            if context.isDoPActive {
+                return hw.physicalBitsPerChannel >= 24
+            }
+            return hw.physicalBitsPerChannel >= UInt32(max(16, effectiveBitDepth))
+        }()
+        let isVerifiedBitPerfect = (
+            (bitPerfectEnabled || context.isDoPActive) &&
+            context.isDirectHALOutput &&
+            context.isExclusiveModeActive &&
+            isPhysicalSignedIntVerified &&
+            isVerifiedRateMatch &&
+            isSourceBitDepthEligible &&
+            isStereo &&
+            isProcessingClean
+        )
+
+        let badge: SignalQualityBadge
+        if !isSourceLossless {
+            badge = .lossy
+        } else if isResampling {
+            badge = .resampled
+        } else if !isProcessingClean {
+            badge = .enhanced
+        } else if isVerifiedBitPerfect {
+            badge = .bitPerfect
+        } else {
+            badge = .lossless
+        }
+
+        return SignalPathInfo(
+            badge: badge,
+            sourceSummary: sourceSummary,
+            outputSummary: outputSummary,
+            isResampling: isResampling,
+            isExclusiveMode: context.isExclusiveModeActive,
+            isDoPActive: context.isDoPActive,
+            nodes: nodes
+        )
+    }
+
+    private static func formatSampleRate(_ rate: Double) -> String {
+        if rate >= 1_000_000 {
+            return String(format: "%.4f MHz", rate / 1_000_000.0)
+        }
+        let rounded = Int(rate.rounded())
+        if rounded % 1000 == 0 {
+            return "\(rounded / 1000) kHz"
+        }
+        return String(format: "%.1f kHz", rate / 1000.0)
+    }
+
+    private static func defaultDecoderName(for format: AudioFormat, isDoP: Bool) -> String {
+        if format.isDSD {
+            return isDoP ? "DSD DoP v1.1 Packer" : "DSD-to-PCM FIR Decimator"
+        }
+        switch format {
+        case .flac, .alac, .mp3, .aac, .wav, .aiff:
+            return "Apple CoreAudio (ExtAudioFile)"
+        default:
+            return "FFmpeg PCM Pipe"
+        }
+    }
+
+    private static func transportDisplayName(_ transport: AudioTransportType) -> String {
+        switch transport {
+        case .builtIn: return "Built-in"
+        case .usb: return "USB DAC"
+        case .bluetooth: return "Bluetooth"
+        case .airPlay: return "AirPlay"
+        case .hdmiDisplayPort: return "HDMI / DisplayPort"
+        case .networkRenderer: return "Network"
+        case .virtual: return "Virtual"
+        case .other: return "CoreAudio"
+        }
+    }
+}

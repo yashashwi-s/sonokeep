@@ -1,0 +1,522 @@
+import Foundation
+import SonoKeepCore
+
+/// Configuration for `ScrobbleManager`.
+public struct ScrobbleConfiguration: Codable, Sendable, Hashable {
+    public var lastFMEnabled: Bool
+    public var lastFMAPIKey: String
+    public var lastFMAPISecret: String
+    public var lastFMSessionKey: String
+    public var listenBrainzEnabled: Bool
+    public var listenBrainzToken: String
+    public var maxRetryCount: Int
+    public var baseBackoffSeconds: TimeInterval
+    public var maxBackoffSeconds: TimeInterval
+
+    public init(
+        lastFMEnabled: Bool = false,
+        lastFMAPIKey: String = "",
+        lastFMAPISecret: String = "",
+        lastFMSessionKey: String = "",
+        listenBrainzEnabled: Bool = false,
+        listenBrainzToken: String = "",
+        maxRetryCount: Int = 10,
+        baseBackoffSeconds: TimeInterval = 15.0,
+        maxBackoffSeconds: TimeInterval = 3600.0
+    ) {
+        self.lastFMEnabled = lastFMEnabled
+        self.lastFMAPIKey = lastFMAPIKey
+        self.lastFMAPISecret = lastFMAPISecret
+        self.lastFMSessionKey = lastFMSessionKey
+        self.listenBrainzEnabled = listenBrainzEnabled
+        self.listenBrainzToken = listenBrainzToken
+        self.maxRetryCount = max(1, maxRetryCount)
+        self.baseBackoffSeconds = max(1.0, baseBackoffSeconds)
+        self.maxBackoffSeconds = max(baseBackoffSeconds, maxBackoffSeconds)
+    }
+
+    public init(from preferences: AppPreferences) {
+        self.init(
+            lastFMEnabled: preferences.lastFMEnabled,
+            lastFMAPIKey: preferences.lastFMAPIKey,
+            lastFMAPISecret: preferences.lastFMAPISecret,
+            lastFMSessionKey: preferences.lastFMSessionKey,
+            listenBrainzEnabled: preferences.listenBrainzEnabled,
+            listenBrainzToken: preferences.listenBrainzToken
+        )
+    }
+
+    public var isLastFMReady: Bool {
+        lastFMEnabled &&
+        !lastFMAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !lastFMAPISecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !lastFMSessionKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public var isListenBrainzReady: Bool {
+        listenBrainzEnabled &&
+        !listenBrainzToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+/// Persistence callbacks bridging `ScrobbleManager` to `LibraryDatabase` (or any custom store).
+public struct ScrobbleQueuePersistence: Sendable {
+    public var loadAll: @Sendable () async throws -> [ScrobbleQueueItem]
+    public var save: @Sendable (ScrobbleQueueItem) async throws -> Void
+    public var delete: @Sendable ([UUID]) async throws -> Void
+
+    public init(
+        loadAll: @escaping @Sendable () async throws -> [ScrobbleQueueItem],
+        save: @escaping @Sendable (ScrobbleQueueItem) async throws -> Void,
+        delete: @escaping @Sendable ([UUID]) async throws -> Void
+    ) {
+        self.loadAll = loadAll
+        self.save = save
+        self.delete = delete
+    }
+
+    public static let inMemoryOnly = ScrobbleQueuePersistence(
+        loadAll: { [] },
+        save: { _ in },
+        delete: { _ in }
+    )
+}
+
+/// Outcome summary returned after flushing queued scrobbles.
+public struct ScrobbleFlushSummary: Sendable, Equatable {
+    public let submittedCount: Int
+    public let failedCount: Int
+    public let skippedDueToBackoffCount: Int
+    public let remainingQueueCount: Int
+    public let errors: [String]
+
+    public init(
+        submittedCount: Int,
+        failedCount: Int,
+        skippedDueToBackoffCount: Int,
+        remainingQueueCount: Int,
+        errors: [String] = []
+    ) {
+        self.submittedCount = submittedCount
+        self.failedCount = failedCount
+        self.skippedDueToBackoffCount = skippedDueToBackoffCount
+        self.remainingQueueCount = remainingQueueCount
+        self.errors = errors
+    }
+}
+
+/// Orchestrates Last.fm and ListenBrainz scrobbling with standard scrobble thresholds,
+/// persistent offline queueing, and exponential backoff retry.
+public actor ScrobbleManager {
+    public static let minimumScrobbleTrackDurationSeconds: Double = 30.0
+    public static let maximumThresholdSeconds: Double = 240.0
+    public static let requiredFractionOfTrack: Double = 0.5
+
+    private let lastFMClient: LastFMClient
+    private let listenBrainzClient: ListenBrainzClient
+    private let persistence: ScrobbleQueuePersistence
+    private let nowProvider: @Sendable () -> Date
+
+    private var configuration: ScrobbleConfiguration
+    private var queue: [ScrobbleQueueItem] = []
+    private var nextRetryAt: [UUID: Date] = [:]
+    private var autoRetryTask: Task<Void, Never>?
+    private var autoRetryEnabled: Bool = false
+    private var autoRetryPollIntervalSeconds: TimeInterval = 30.0
+
+    public var isAutoRetryRunning: Bool {
+        autoRetryTask != nil
+    }
+
+    public init(
+        lastFMClient: LastFMClient = LastFMClient(),
+        listenBrainzClient: ListenBrainzClient = ListenBrainzClient(),
+        configuration: ScrobbleConfiguration = ScrobbleConfiguration(),
+        persistence: ScrobbleQueuePersistence = .inMemoryOnly,
+        nowProvider: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.lastFMClient = lastFMClient
+        self.listenBrainzClient = listenBrainzClient
+        self.configuration = configuration
+        self.persistence = persistence
+        self.nowProvider = nowProvider
+    }
+
+    deinit {
+        autoRetryTask?.cancel()
+    }
+
+    // MARK: - Standard Scrobble Eligibility Rule
+
+    /// Returns `true` when the playback satisfies standard scrobble rules:
+    /// track duration >= 30s AND listened duration >= 50% of track OR >= 240s.
+    public static func shouldScrobble(durationSeconds: Double, listenedSeconds: Double) -> Bool {
+        guard durationSeconds >= minimumScrobbleTrackDurationSeconds else {
+            return false
+        }
+        guard listenedSeconds > 0 else {
+            return false
+        }
+        let threshold = min(durationSeconds * requiredFractionOfTrack, maximumThresholdSeconds)
+        return listenedSeconds >= threshold
+    }
+
+    /// Computes exponential backoff delay: `min(base * 2^(retryCount - 1), maxBackoff)`.
+    public func backoffDelay(forRetryCount retryCount: Int) -> TimeInterval {
+        guard retryCount > 0 else { return 0 }
+        let exponent = min(20, retryCount - 1)
+        let raw = configuration.baseBackoffSeconds * pow(2.0, Double(exponent))
+        return min(raw, configuration.maxBackoffSeconds)
+    }
+
+    // MARK: - Lifecycle & Configuration
+
+    public func updateConfiguration(_ newConfig: ScrobbleConfiguration) {
+        self.configuration = newConfig
+        updateAutoRetryLoopState()
+    }
+
+    public func currentConfiguration() -> ScrobbleConfiguration {
+        configuration
+    }
+
+    /// Loads persisted offline scrobble queue items (typically called at app launch).
+    public func loadPersistedQueue() async throws {
+        let loaded = try await persistence.loadAll()
+        var existingIDs = Set(queue.map(\.id))
+        for item in loaded where !existingIDs.contains(item.id) {
+            queue.append(item)
+            existingIDs.insert(item.id)
+        }
+        queue.sort { $0.playedAt < $1.playedAt }
+        updateAutoRetryLoopState()
+    }
+
+    public func pendingItems() -> [ScrobbleQueueItem] {
+        queue
+    }
+
+    public func nextRetryDate(for itemID: UUID) -> Date? {
+        nextRetryAt[itemID]
+    }
+
+    // MARK: - Playback Events
+
+    /// Sends Now Playing updates to all enabled & configured services (non-blocking error handling).
+    public func notifyNowPlaying(track: Track) async {
+        if configuration.isLastFMReady {
+            _ = try? await lastFMClient.updateNowPlaying(
+                track: track,
+                apiKey: configuration.lastFMAPIKey,
+                apiSecret: configuration.lastFMAPISecret,
+                sessionKey: configuration.lastFMSessionKey
+            )
+        }
+        if configuration.isListenBrainzReady {
+            _ = try? await listenBrainzClient.submitPlayingNow(
+                track: track,
+                token: configuration.listenBrainzToken
+            )
+        }
+    }
+
+    /// Evaluates scrobble eligibility for a track listen. If eligible, enqueues items for enabled
+    /// services, persists them to offline storage, and attempts immediate submission.
+    @discardableResult
+    public func handleTrackPlayback(
+        track: Track,
+        listenedSeconds: Double,
+        playedAt: Date? = nil,
+        attemptImmediateFlush: Bool = true
+    ) async -> [ScrobbleQueueItem] {
+        let duration = track.effectiveDurationSeconds
+        guard Self.shouldScrobble(durationSeconds: duration, listenedSeconds: listenedSeconds) else {
+            return []
+        }
+
+        let artist = track.primaryArtist.isEmpty ? track.artistDisplay : track.primaryArtist
+        let title = track.displayTitle
+        guard !artist.isEmpty, !title.isEmpty else {
+            return []
+        }
+
+        let timestamp = playedAt ?? nowProvider()
+        var created: [ScrobbleQueueItem] = []
+
+        if configuration.isLastFMReady {
+            created.append(ScrobbleQueueItem(
+                service: .lastFM,
+                trackID: track.id,
+                artist: artist,
+                title: title,
+                album: track.album.isEmpty ? nil : track.album,
+                albumArtist: track.albumArtistDisplay.isEmpty ? nil : track.albumArtistDisplay,
+                durationSeconds: duration,
+                playedAt: timestamp,
+                musicBrainzRecordingID: track.musicBrainzRecordingID
+            ))
+        }
+
+        if configuration.isListenBrainzReady {
+            created.append(ScrobbleQueueItem(
+                service: .listenBrainz,
+                trackID: track.id,
+                artist: artist,
+                title: title,
+                album: track.album.isEmpty ? nil : track.album,
+                albumArtist: track.albumArtistDisplay.isEmpty ? nil : track.albumArtistDisplay,
+                durationSeconds: duration,
+                playedAt: timestamp,
+                musicBrainzRecordingID: track.musicBrainzRecordingID
+            ))
+        }
+
+        guard !created.isEmpty else { return [] }
+
+        for item in created {
+            await enqueue(item)
+        }
+
+        if attemptImmediateFlush {
+            _ = await flushQueue(forceRetry: false)
+        }
+        return created
+    }
+
+    /// Adds a scrobble item directly to the offline queue and persists it.
+    public func enqueue(_ item: ScrobbleQueueItem) async {
+        queue.append(item)
+        queue.sort { $0.playedAt < $1.playedAt }
+        try? await persistence.save(item)
+        updateAutoRetryLoopState()
+    }
+
+    /// Removes a specific queued item (e.g. user manually discards a stuck scrobble).
+    public func removeItem(id: UUID) async {
+        queue.removeAll { $0.id == id }
+        nextRetryAt.removeValue(forKey: id)
+        try? await persistence.delete([id])
+        updateAutoRetryLoopState()
+    }
+
+    // MARK: - Queue Flushing & Exponential Backoff Retry
+
+    /// Attempts to submit all due queued scrobbles grouped by service.
+    /// Marks each chunk submitted immediately on success (preventing partial-batch double scrobbling),
+    /// halts retrying non-retryable auth errors, and keeps transient failures queued with exponential backoff.
+    @discardableResult
+    public func flushQueue(forceRetry: Bool = false) async -> ScrobbleFlushSummary {
+        guard !queue.isEmpty else {
+            updateAutoRetryLoopState()
+            return ScrobbleFlushSummary(
+                submittedCount: 0,
+                failedCount: 0,
+                skippedDueToBackoffCount: 0,
+                remainingQueueCount: 0
+            )
+        }
+
+        let now = nowProvider()
+        var dueLastFM: [ScrobbleQueueItem] = []
+        var dueListenBrainz: [ScrobbleQueueItem] = []
+        var skippedBackoff = 0
+
+        for item in queue {
+            if !forceRetry {
+                if item.retryCount >= configuration.maxRetryCount {
+                    skippedBackoff += 1
+                    continue
+                }
+                if let scheduled = nextRetryAt[item.id], scheduled > now {
+                    skippedBackoff += 1
+                    continue
+                }
+            }
+
+            switch item.service {
+            case .lastFM:
+                if configuration.isLastFMReady {
+                    dueLastFM.append(item)
+                }
+            case .listenBrainz:
+                if configuration.isListenBrainzReady {
+                    dueListenBrainz.append(item)
+                }
+            }
+        }
+
+        var submittedCount = 0
+        var failedCount = 0
+        var errors: [String] = []
+
+        if !dueLastFM.isEmpty {
+            let chunkSize = LastFMClient.maxBatchSize
+            var startIndex = 0
+            while startIndex < dueLastFM.count {
+                let endIndex = min(startIndex + chunkSize, dueLastFM.count)
+                let slice = Array(dueLastFM[startIndex..<endIndex])
+                do {
+                    _ = try await lastFMClient.scrobbleBatch(
+                        slice,
+                        apiKey: configuration.lastFMAPIKey,
+                        apiSecret: configuration.lastFMAPISecret,
+                        sessionKey: configuration.lastFMSessionKey
+                    )
+                    let succeededIDs = slice.map(\.id)
+                    await markSubmitted(ids: succeededIDs)
+                    submittedCount += succeededIDs.count
+                    startIndex = endIndex
+                } catch {
+                    let remaining = Array(dueLastFM[startIndex..<dueLastFM.count])
+                    await markFailed(items: remaining, error: error, at: now)
+                    failedCount += remaining.count
+                    errors.append(error.localizedDescription)
+                    break
+                }
+            }
+        }
+
+        if !dueListenBrainz.isEmpty {
+            if dueListenBrainz.count == 1, let single = dueListenBrainz.first {
+                do {
+                    try await listenBrainzClient.submitSingle(single, token: configuration.listenBrainzToken)
+                    await markSubmitted(ids: [single.id])
+                    submittedCount += 1
+                } catch {
+                    await markFailed(items: [single], error: error, at: now)
+                    failedCount += 1
+                    errors.append(error.localizedDescription)
+                }
+            } else {
+                let chunkSize = ListenBrainzClient.maxImportBatchSize
+                var startIndex = 0
+                while startIndex < dueListenBrainz.count {
+                    let endIndex = min(startIndex + chunkSize, dueListenBrainz.count)
+                    let slice = Array(dueListenBrainz[startIndex..<endIndex])
+                    do {
+                        try await listenBrainzClient.submitImport(slice, token: configuration.listenBrainzToken)
+                        let succeededIDs = slice.map(\.id)
+                        await markSubmitted(ids: succeededIDs)
+                        submittedCount += succeededIDs.count
+                        startIndex = endIndex
+                    } catch {
+                        let remaining = Array(dueListenBrainz[startIndex..<dueListenBrainz.count])
+                        await markFailed(items: remaining, error: error, at: now)
+                        failedCount += remaining.count
+                        errors.append(error.localizedDescription)
+                        break
+                    }
+                }
+            }
+        }
+
+        updateAutoRetryLoopState()
+
+        return ScrobbleFlushSummary(
+            submittedCount: submittedCount,
+            failedCount: failedCount,
+            skippedDueToBackoffCount: skippedBackoff,
+            remainingQueueCount: queue.count,
+            errors: errors
+        )
+    }
+
+    private func markSubmitted(ids: [UUID]) async {
+        let idSet = Set(ids)
+        queue.removeAll { idSet.contains($0.id) }
+        for id in ids {
+            nextRetryAt.removeValue(forKey: id)
+        }
+        try? await persistence.delete(ids)
+    }
+
+    private static func isRetryableError(_ error: Error) -> Bool {
+        if let lfm = error as? LastFMError {
+            return lfm.isRetryable
+        }
+        if let lb = error as? ListenBrainzError {
+            return lb.isRetryable
+        }
+        return true
+    }
+
+    private func markFailed(items: [ScrobbleQueueItem], error: Error, at now: Date) async {
+        let idSet = Set(items.map(\.id))
+        let errorText = error.localizedDescription
+        let retryable = Self.isRetryableError(error)
+
+        for idx in queue.indices where idSet.contains(queue[idx].id) {
+            queue[idx].lastError = errorText
+            if retryable {
+                queue[idx].retryCount += 1
+                let delay = backoffDelay(forRetryCount: queue[idx].retryCount)
+                nextRetryAt[queue[idx].id] = now.addingTimeInterval(delay)
+            } else {
+                // Non-retryable auth/credential/payload error: halt automatic retries immediately
+                queue[idx].retryCount = max(queue[idx].retryCount + 1, configuration.maxRetryCount)
+                nextRetryAt.removeValue(forKey: queue[idx].id)
+            }
+            try? await persistence.save(queue[idx])
+        }
+    }
+
+    // MARK: - Demand-Driven Background Retry Loop
+
+    private var hasRetryableWorkForReadyService: Bool {
+        guard !queue.isEmpty else { return false }
+        return queue.contains { item in
+            guard item.retryCount < configuration.maxRetryCount else { return false }
+            switch item.service {
+            case .lastFM: return configuration.isLastFMReady
+            case .listenBrainz: return configuration.isListenBrainzReady
+            }
+        }
+    }
+
+    private func updateAutoRetryLoopState() {
+        guard autoRetryEnabled && hasRetryableWorkForReadyService else {
+            autoRetryTask?.cancel()
+            autoRetryTask = nil
+            return
+        }
+        guard autoRetryTask == nil else { return }
+
+        let interval = autoRetryPollIntervalSeconds
+        autoRetryTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                if Task.isCancelled { break }
+                guard let self else { break }
+                _ = await self.flushQueue(forceRetry: false)
+                let stillNeeded = await self.shouldKeepAutoRetryRunning()
+                if !stillNeeded {
+                    break
+                }
+            }
+        }
+    }
+
+    private func shouldKeepAutoRetryRunning() -> Bool {
+        if autoRetryEnabled && hasRetryableWorkForReadyService {
+            return true
+        }
+        autoRetryTask = nil
+        return false
+    }
+
+    /// Enables demand-driven automatic retrying of queued scrobbles.
+    /// The background task runs ONLY while the queue has retryable items for an enabled service.
+    public func startAutoRetryLoop(pollIntervalSeconds: TimeInterval = 30.0) {
+        autoRetryEnabled = true
+        autoRetryPollIntervalSeconds = max(1.0, pollIntervalSeconds)
+        autoRetryTask?.cancel()
+        autoRetryTask = nil
+        updateAutoRetryLoopState()
+    }
+
+    public func stopAutoRetryLoop() {
+        autoRetryEnabled = false
+        autoRetryTask?.cancel()
+        autoRetryTask = nil
+    }
+}

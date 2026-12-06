@@ -1,0 +1,470 @@
+import Foundation
+import SonoKeepCore
+
+public enum PlaylistFileFormat: String, Codable, CaseIterable, Sendable, Hashable {
+    case m3u
+    case m3u8
+    case pls
+    case xspf
+    case cue
+
+    public var fileExtension: String { rawValue }
+
+    public static func from(fileExtension ext: String) -> PlaylistFileFormat? {
+        PlaylistFileFormat(rawValue: ext.lowercased())
+    }
+}
+
+public struct PlaylistEntry: Codable, Sendable, Hashable {
+    public var filePath: String
+    public var title: String?
+    public var artist: String?
+    public var album: String?
+    public var durationSeconds: Double?
+
+    public init(
+        filePath: String,
+        title: String? = nil,
+        artist: String? = nil,
+        album: String? = nil,
+        durationSeconds: Double? = nil
+    ) {
+        self.filePath = filePath
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.durationSeconds = durationSeconds
+    }
+}
+
+public struct ImportedPlaylist: Codable, Sendable, Hashable {
+    public var name: String
+    public var format: PlaylistFileFormat
+    public var entries: [PlaylistEntry]
+
+    public init(name: String, format: PlaylistFileFormat, entries: [PlaylistEntry]) {
+        self.name = name
+        self.format = format
+        self.entries = entries
+    }
+}
+
+public enum PlaylistFileIO {
+
+    // MARK: - Import (M3U, M3U8, PLS, XSPF, CUE)
+
+    public static func importPlaylist(from url: URL) throws -> ImportedPlaylist {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw SonoKeepError.fileNotFound(url.path)
+        }
+        guard let format = PlaylistFileFormat.from(fileExtension: url.pathExtension) else {
+            throw SonoKeepError.unsupportedFormat("Unsupported playlist format: .\(url.pathExtension)")
+        }
+
+        let baseDir = url.deletingLastPathComponent()
+        let defaultName = url.deletingPathExtension().lastPathComponent
+
+        switch format {
+        case .m3u, .m3u8:
+            let data = try Data(contentsOf: url)
+            let text = TextEncodingDetector.decode(data)
+            return parseM3U(text: text, format: format, defaultName: defaultName, baseDirectory: baseDir)
+
+        case .pls:
+            let data = try Data(contentsOf: url)
+            let text = TextEncodingDetector.decode(data)
+            return parsePLS(text: text, defaultName: defaultName, baseDirectory: baseDir)
+
+        case .xspf:
+            let data = try Data(contentsOf: url)
+            return try parseXSPF(data: data, defaultName: defaultName, baseDirectory: baseDir)
+
+        case .cue:
+            let sheet = try CueSheetEngine.parse(url: url)
+            let entries = sheet.tracks.map { ct in
+                let trackAudioFile = CueSheetEngine.audioFileName(for: ct, in: sheet)
+                let resolvedAudio = resolvePath(trackAudioFile, relativeTo: baseDir)
+                return PlaylistEntry(
+                    filePath: resolvedAudio,
+                    title: ct.title,
+                    artist: ct.performer ?? sheet.albumPerformer,
+                    album: sheet.albumTitle,
+                    durationSeconds: ct.durationSeconds
+                )
+            }
+            let name = sheet.albumTitle.isEmpty ? defaultName : sheet.albumTitle
+            return ImportedPlaylist(name: name, format: .cue, entries: entries)
+        }
+    }
+
+    // MARK: - Export (M3U, M3U8, PLS, XSPF, CUE)
+
+    public static func exportPlaylist(
+        name: String,
+        tracks: [Track],
+        to url: URL,
+        format: PlaylistFileFormat,
+        useRelativePaths: Bool = true
+    ) throws {
+        let baseDir = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+
+        let content: String
+        switch format {
+        case .m3u, .m3u8:
+            content = serializeM3U(name: name, tracks: tracks, baseDirectory: baseDir, useRelativePaths: useRelativePaths)
+        case .pls:
+            content = serializePLS(tracks: tracks, baseDirectory: baseDir, useRelativePaths: useRelativePaths)
+        case .xspf:
+            content = serializeXSPF(name: name, tracks: tracks, baseDirectory: baseDir, useRelativePaths: useRelativePaths)
+        case .cue:
+            content = serializeCUEPlaylist(name: name, tracks: tracks, baseDirectory: baseDir, useRelativePaths: useRelativePaths)
+        }
+
+        let encoding: String.Encoding = (format == .m3u) ? .utf8 : .utf8
+        try content.write(to: url, atomically: true, encoding: encoding)
+    }
+
+    // MARK: - M3U / M3U8
+
+    private static func parseM3U(
+        text: String,
+        format: PlaylistFileFormat,
+        defaultName: String,
+        baseDirectory: URL
+    ) -> ImportedPlaylist {
+        let normalized = text
+            .replacingOccurrences(of: "\u{FEFF}", with: "")
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+
+        var name = defaultName
+        var entries: [PlaylistEntry] = []
+        var pendingTitle: String?
+        var pendingArtist: String?
+        var pendingDuration: Double?
+
+        for rawLine in normalized.components(separatedBy: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { continue }
+
+            if line.hasPrefix("#PLAYLIST:") {
+                let n = String(line.dropFirst("#PLAYLIST:".count)).trimmingCharacters(in: .whitespaces)
+                if !n.isEmpty { name = n }
+                continue
+            }
+
+            if line.hasPrefix("#EXTINF:") {
+                let rest = String(line.dropFirst("#EXTINF:".count))
+                if let comma = rest.firstIndex(of: ",") {
+                    let durStr = String(rest[..<comma]).trimmingCharacters(in: .whitespaces)
+                    if let d = Double(durStr), d >= 0 { pendingDuration = d }
+                    let label = String(rest[rest.index(after: comma)...]).trimmingCharacters(in: .whitespaces)
+                    if let sepRange = label.range(of: " - ") {
+                        pendingArtist = String(label[..<sepRange.lowerBound]).trimmingCharacters(in: .whitespaces)
+                        pendingTitle = String(label[sepRange.upperBound...]).trimmingCharacters(in: .whitespaces)
+                    } else if !label.isEmpty {
+                        pendingTitle = label
+                    }
+                }
+                continue
+            }
+
+            if line.hasPrefix("#") { continue }
+
+            let resolved = resolvePath(line, relativeTo: baseDirectory)
+            entries.append(PlaylistEntry(
+                filePath: resolved,
+                title: pendingTitle,
+                artist: pendingArtist,
+                durationSeconds: pendingDuration
+            ))
+            pendingTitle = nil
+            pendingArtist = nil
+            pendingDuration = nil
+        }
+
+        return ImportedPlaylist(name: name, format: format, entries: entries)
+    }
+
+    private static func serializeM3U(
+        name: String,
+        tracks: [Track],
+        baseDirectory: URL,
+        useRelativePaths: Bool
+    ) -> String {
+        var lines: [String] = ["#EXTM3U"]
+        if !name.isEmpty {
+            lines.append("#PLAYLIST:\(name)")
+        }
+        for track in tracks {
+            let dur = Int(track.effectiveDurationSeconds.rounded())
+            let label = track.artistDisplay.isEmpty ? track.displayTitle : "\(track.artistDisplay) - \(track.displayTitle)"
+            lines.append("#EXTINF:\(dur),\(label)")
+            let path = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
+            lines.append(path)
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: - PLS
+
+    private static func parsePLS(
+        text: String,
+        defaultName: String,
+        baseDirectory: URL
+    ) -> ImportedPlaylist {
+        let normalized = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+
+        var files: [Int: String] = [:]
+        var titles: [Int: String] = [:]
+        var lengths: [Int: Double] = [:]
+
+        for rawLine in normalized.components(separatedBy: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty, !line.hasPrefix("["), !line.hasPrefix(";") else { continue }
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let key = String(line[..<eq]).trimmingCharacters(in: .whitespaces)
+            let val = String(line[line.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+            let lowerKey = key.lowercased()
+
+            if lowerKey.hasPrefix("file"), let idx = Int(lowerKey.dropFirst(4)) {
+                files[idx] = resolvePath(val, relativeTo: baseDirectory)
+            } else if lowerKey.hasPrefix("title"), let idx = Int(lowerKey.dropFirst(5)) {
+                titles[idx] = val
+            } else if lowerKey.hasPrefix("length"), let idx = Int(lowerKey.dropFirst(6)), let d = Double(val), d >= 0 {
+                lengths[idx] = d
+            }
+        }
+
+        let entries = files.keys.sorted().map { idx -> PlaylistEntry in
+            let rawTitle = titles[idx]
+            var artist: String?
+            var title = rawTitle
+            if let rt = rawTitle, let sep = rt.range(of: " - ") {
+                artist = String(rt[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
+                title = String(rt[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
+            }
+            return PlaylistEntry(
+                filePath: files[idx]!,
+                title: title,
+                artist: artist,
+                durationSeconds: lengths[idx]
+            )
+        }
+
+        return ImportedPlaylist(name: defaultName, format: .pls, entries: entries)
+    }
+
+    private static func serializePLS(
+        tracks: [Track],
+        baseDirectory: URL,
+        useRelativePaths: Bool
+    ) -> String {
+        var lines: [String] = ["[playlist]"]
+        for (idx, track) in tracks.enumerated() {
+            let n = idx + 1
+            let path = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
+            let label = track.artistDisplay.isEmpty ? track.displayTitle : "\(track.artistDisplay) - \(track.displayTitle)"
+            let dur = Int(track.effectiveDurationSeconds.rounded())
+            lines.append("File\(n)=\(path)")
+            lines.append("Title\(n)=\(label)")
+            lines.append("Length\(n)=\(dur)")
+        }
+        lines.append("NumberOfEntries=\(tracks.count)")
+        lines.append("Version=2")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: - XSPF (XML Shareable Playlist Format)
+
+    private final class XSPFParserDelegate: NSObject, XMLParserDelegate {
+        let baseDirectory: URL
+        var playlistTitle: String?
+        var entries: [PlaylistEntry] = []
+
+        private var inTrack = false
+        private var currentElement = ""
+        private var buffer = ""
+        private var curLocation = ""
+        private var curTitle: String?
+        private var curCreator: String?
+        private var curAlbum: String?
+        private var curDurationMs: Double?
+
+        init(baseDirectory: URL) {
+            self.baseDirectory = baseDirectory
+        }
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+            currentElement = elementName.lowercased()
+            buffer = ""
+            if currentElement == "track" {
+                inTrack = true
+                curLocation = ""
+                curTitle = nil
+                curCreator = nil
+                curAlbum = nil
+                curDurationMs = nil
+            }
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            buffer.append(string)
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+            let tag = elementName.lowercased()
+            let text = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if inTrack {
+                switch tag {
+                case "location": curLocation = text
+                case "title": if !text.isEmpty { curTitle = text }
+                case "creator": if !text.isEmpty { curCreator = text }
+                case "album": if !text.isEmpty { curAlbum = text }
+                case "duration": if let ms = Double(text), ms >= 0 { curDurationMs = ms / 1000.0 }
+                case "track":
+                    if !curLocation.isEmpty {
+                        let resolved = PlaylistFileIO.resolvePath(curLocation, relativeTo: baseDirectory)
+                        entries.append(PlaylistEntry(
+                            filePath: resolved,
+                            title: curTitle,
+                            artist: curCreator,
+                            album: curAlbum,
+                            durationSeconds: curDurationMs
+                        ))
+                    }
+                    inTrack = false
+                default:
+                    break
+                }
+            } else if tag == "title" && !text.isEmpty && playlistTitle == nil {
+                playlistTitle = text
+            }
+            buffer = ""
+        }
+    }
+
+    private static func parseXSPF(data: Data, defaultName: String, baseDirectory: URL) throws -> ImportedPlaylist {
+        let delegate = XSPFParserDelegate(baseDirectory: baseDirectory)
+        let parser = XMLParser(data: data)
+        parser.delegate = delegate
+        guard parser.parse() else {
+            throw SonoKeepError.tagParseFailure("Failed to parse XSPF XML: \(parser.parserError?.localizedDescription ?? "Unknown error")")
+        }
+        return ImportedPlaylist(
+            name: delegate.playlistTitle ?? defaultName,
+            format: .xspf,
+            entries: delegate.entries
+        )
+    }
+
+    private static func serializeXSPF(
+        name: String,
+        tracks: [Track],
+        baseDirectory: URL,
+        useRelativePaths: Bool
+    ) -> String {
+        var xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <playlist version="1" xmlns="http://xspf.org/ns/0/">
+          <title>\(xmlEscape(name))</title>
+          <trackList>
+
+        """
+        for track in tracks {
+            let loc: String
+            if useRelativePaths {
+                let rel = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: true)
+                loc = rel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? rel
+            } else {
+                loc = URL(fileURLWithPath: track.filePath).absoluteString
+            }
+            let durMs = Int((track.effectiveDurationSeconds * 1000.0).rounded())
+            xml += "    <track>\n"
+            xml += "      <location>\(xmlEscape(loc))</location>\n"
+            xml += "      <title>\(xmlEscape(track.displayTitle))</title>\n"
+            if !track.artistDisplay.isEmpty {
+                xml += "      <creator>\(xmlEscape(track.artistDisplay))</creator>\n"
+            }
+            if !track.album.isEmpty {
+                xml += "      <album>\(xmlEscape(track.album))</album>\n"
+            }
+            if durMs > 0 {
+                xml += "      <duration>\(durMs)</duration>\n"
+            }
+            xml += "    </track>\n"
+        }
+        xml += "  </trackList>\n</playlist>\n"
+        return xml
+    }
+
+    private static func serializeCUEPlaylist(
+        name: String,
+        tracks: [Track],
+        baseDirectory: URL,
+        useRelativePaths: Bool
+    ) -> String {
+        var lines: [String] = []
+        lines.append("TITLE \"\(name.replacingOccurrences(of: "\"", with: "'"))\"")
+        for (idx, track) in tracks.enumerated() {
+            let path = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
+            let fileType = track.format == .mp3 ? "MP3" : "WAVE"
+            lines.append("FILE \"\(path)\" \(fileType)")
+            lines.append(String(format: "  TRACK %02d AUDIO", idx + 1))
+            lines.append("    TITLE \"\(track.displayTitle.replacingOccurrences(of: "\"", with: "'"))\"")
+            if !track.artistDisplay.isEmpty {
+                lines.append("    PERFORMER \"\(track.artistDisplay.replacingOccurrences(of: "\"", with: "'"))\"")
+            }
+            lines.append("    INDEX 01 00:00:00")
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: - Path Resolution & XML Escaping Helpers
+
+    internal static func resolvePath(_ raw: String, relativeTo baseDirectory: URL) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("file://"), let url = URL(string: trimmed) {
+            return url.path
+        }
+        // Convert Windows backslashes if playlist came from Windows MusicBee!
+        let normalizedSlash = trimmed.replacingOccurrences(of: "\\", with: "/")
+        let decoded = normalizedSlash.removingPercentEncoding ?? normalizedSlash
+        if decoded.hasPrefix("/") {
+            return URL(fileURLWithPath: decoded).standardizedFileURL.path
+        }
+        return baseDirectory.appendingPathComponent(decoded).standardizedFileURL.path
+    }
+
+    internal static func formatExportPath(_ filePath: String, relativeTo baseDirectory: URL, useRelative: Bool) -> String {
+        let target = URL(fileURLWithPath: filePath).standardizedFileURL
+        guard useRelative else { return target.path }
+
+        let baseComps = baseDirectory.standardizedFileURL.pathComponents
+        let targetComps = target.pathComponents
+
+        var common = 0
+        while common < baseComps.count && common < targetComps.count && baseComps[common] == targetComps[common] {
+            common += 1
+        }
+        // If no shared component beyond "/", fall back to absolute path
+        guard common > 1 else { return target.path }
+
+        let upLevels = baseComps.count - common
+        var relParts = Array(repeating: "..", count: upLevels)
+        relParts.append(contentsOf: targetComps.dropFirst(common))
+        return relParts.joined(separator: "/")
+    }
+
+    private static func xmlEscape(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&apos;")
+    }
+}

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="SonoKeep Terminology">
+    <suite name="Standard Suite" code="????" description="Common classes and commands for all applications.">
+        <class name="application" code="capp" description="The SonoKeep application.">
+            <cocoa class="NSApplication"/>
+            <property name="name" code="pnam" type="text" access="r" description="The name of the application."/>
+            <property name="frontmost" code="pisf" type="boolean" access="r" description="Is this the active application?">
+                <cocoa key="isActive"/>
+            </property>
+            <property name="version" code="vers" type="text" access="r" description="The version number of the application."/>
+        </class>
+    </suite>
+
+    <suite name="SonoKeep Suite" code="MBEE" description="Playback control, library search, and track inspection for SonoKeep.">
+        <enumeration name="player state enum" code="ePlS" description="Current state of the SonoKeep playback engine.">
+            <enumerator name="stopped" code="kPSS" description="Playback is stopped."/>
+            <enumerator name="playing" code="kPSP" description="A track is currently playing."/>
+            <enumerator name="paused" code="kPSp" description="Playback is paused."/>
+        </enumeration>
+
+        <class-extension extends="application" description="SonoKeep application properties.">
+            <property name="current track" code="cTrk" type="track" access="r" description="The currently loaded or playing track.">
+                <cocoa key="sonoKeepCurrentTrack"/>
+            </property>
+            <property name="player state" code="pPlS" type="player state enum" access="r" description="Current playback state (stopped, playing, or paused).">
+                <cocoa key="sonoKeepPlayerState"/>
+            </property>
+        </class-extension>
+
+        <class name="track" code="MBTr" description="An audio track in the SonoKeep library.">
+            <cocoa class="SonoKeepScriptTrack"/>
+            <property name="id" code="ID  " type="text" access="r" description="Unique UUID identifier of the track.">
+                <cocoa key="uniqueID"/>
+            </property>
+            <property name="name" code="pnam" type="text" access="r" description="The title of the track.">
+                <cocoa key="title"/>
+            </property>
+            <property name="artist" code="pArt" type="text" access="r" description="The artist of the track.">
+                <cocoa key="artist"/>
+            </property>
+            <property name="album" code="pAlb" type="text" access="r" description="The album title of the track.">
+                <cocoa key="album"/>
+            </property>
+            <property name="duration" code="pDur" type="real" access="r" description="The length of the track in seconds.">
+                <cocoa key="duration"/>
+            </property>
+            <property name="elapsed" code="pElp" type="real" access="r" description="The current playback position in seconds.">
+                <cocoa key="elapsed"/>
+            </property>
+            <property name="rating" code="pRat" type="integer" access="r" description="The rating of the track from 0 to 100.">
+                <cocoa key="rating"/>
+            </property>
+            <property name="loved" code="pLov" type="boolean" access="r" description="Whether the track is marked as loved.">
+                <cocoa key="loved"/>
+            </property>
+        </class>
+
+        <command name="play" code="MBEEplay" description="Start or resume playback.">
+            <cocoa class="SonoKeepPlayCommand"/>
+        </command>
+
+        <command name="pause" code="MBEEpaus" description="Pause playback.">
+            <cocoa class="SonoKeepPauseCommand"/>
+        </command>
+
+        <command name="playpause" code="MBEEplps" description="Toggle between playing and paused.">
+            <cocoa class="SonoKeepPlayPauseCommand"/>
+        </command>
+
+        <command name="stop" code="MBEEstop" description="Stop playback.">
+            <cocoa class="SonoKeepStopCommand"/>
+        </command>
+
+        <command name="next track" code="MBEEnext" description="Advance to the next track in the playback queue.">
+            <cocoa class="SonoKeepNextTrackCommand"/>
+        </command>
+
+        <command name="previous track" code="MBEEprev" description="Return to the previous track in the playback queue.">
+            <cocoa class="SonoKeepPreviousTrackCommand"/>
+        </command>
+
+        <command name="search" code="MBEEsrch" description="Search the SonoKeep library and return matching track summaries.">
+            <cocoa class="SonoKeepSearchCommand"/>
+            <direct-parameter type="text" description="The search query string."/>
+            <result description="List of matching track titles and artists.">
+                <type type="text" list="yes"/>
+            </result>
+        </command>
+    </suite>
+</dictionary>

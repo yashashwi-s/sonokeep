@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-build-and-test:
+    name: macOS Build, Test & Bundle
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Print toolchain info
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Run Swift unit and integration tests
+        run: swift test --skip Scale200kBenchmarkTests
+
+      - name: Build and sign release app bundle
+        run: ./scripts/package-app.sh release
+
+      - name: Validate app bundle signature and manifests
+        run: |
+          codesign --verify --deep --strict dist/SonoKeep.app
+          plutil -lint dist/SonoKeep.app/Contents/Info.plist
+          plutil -lint dist/SonoKeep.app/Contents/Resources/PrivacyInfo.xcprivacy
+          xmllint --noout dist/SonoKeep.app/Contents/Resources/SonoKeep.sdef
+
+      - name: Archive release bundle artifact
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent dist/SonoKeep.app dist/SonoKeep-macOS-arm64.zip
+          shasum -a 256 dist/SonoKeep-macOS-arm64.zip > dist/SonoKeep-macOS-arm64.zip.sha256
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SonoKeep-macOS-arm64
+          path: |
+            dist/SonoKeep-macOS-arm64.zip
+            dist/SonoKeep-macOS-arm64.zip.sha256
+          retention-days: 14
+
+  website-verify:
+    name: Website SEO, Contrast & Hygiene Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run website verification gate
+        run: node website/verify.mjs

@@ -1,0 +1,280 @@
+import Foundation
+import SonoKeepCore
+
+public enum SidebarDestination: Hashable, Sendable {
+    // Library browsing
+    case allTracks
+    case inbox
+    case albums
+    case artists
+    case genres
+    case classical
+    case folders
+    case yearsAndDecades
+    case hiResAndFormats
+    case recentlyAdded
+
+    // Workbench & Tools
+    case tagWorkbench
+    case libraryHealth
+    case duplicateFinder
+    case genreCleanup
+    case virtualTags
+    case cueAndConverter
+    case importExport
+    case eqAndDSP
+
+    // Queue & Mixes
+    case playQueue
+    case autoDJ
+
+    // Playlists & Sources
+    case manualPlaylist(UUID)
+    case smartPlaylist(UUID)
+    case source(UUID)
+
+    public var title: String {
+        switch self {
+        case .allTracks: return "All Tracks"
+        case .inbox: return "Inbox"
+        case .albums: return "Albums"
+        case .artists: return "Artists"
+        case .genres: return "Genres"
+        case .classical: return "Classical"
+        case .folders: return "Folders"
+        case .yearsAndDecades: return "Years & Decades"
+        case .hiResAndFormats: return "Formats & Hi-Res"
+        case .recentlyAdded: return "Recently Added"
+        case .tagWorkbench: return "Tag Workbench"
+        case .libraryHealth: return "Library Health"
+        case .duplicateFinder: return "Duplicate Finder"
+        case .genreCleanup: return "Genre Cleanup"
+        case .virtualTags: return "Virtual Tags"
+        case .cueAndConverter: return "CUE & Converter"
+        case .importExport: return "Import & Export"
+        case .eqAndDSP: return "EQ & Audio DSP"
+        case .playQueue: return "Queue & History"
+        case .autoDJ: return "Auto-DJ & Mixes"
+        case .manualPlaylist: return "Playlist"
+        case .smartPlaylist: return "Smart Playlist"
+        case .source: return "Source"
+        }
+    }
+
+    public var supportsColumnBrowser: Bool {
+        switch self {
+        case .allTracks, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
+            return true
+        default:
+            return false
+        }
+    }
+
+    public var isLibraryOrBrowseDestination: Bool {
+        switch self {
+        case .allTracks, .recentlyAdded, .albums, .artists, .genres, .classical,
+             .folders, .yearsAndDecades, .hiResAndFormats:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+public enum InspectorTab: String, CaseIterable, Hashable, Sendable, Identifiable {
+    case tags = "Tags"
+    case artwork = "Artwork"
+    case lyrics = "Lyrics"
+    case queue = "Queue"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .tags: return "Tags"
+        case .artwork: return "Artwork"
+        case .lyrics: return "Lyrics"
+        case .queue: return "Details"
+        }
+    }
+}
+
+public enum WorkbenchToolTab: String, CaseIterable, Hashable, Sendable, Identifiable {
+    case actionGroups = "Action Groups"
+    case findReplace = "Find & Replace"
+    case caseAndTrim = "Case & Trim"
+    case splitAndNumber = "Split & Number"
+    case copyAndSort = "Copy & Sort Tags"
+    case filenameAndMove = "Filename & Move"
+    case autoTag = "Auto-Tag"
+    case replayGain = "Loudness & DR"
+    case snapshots = "Snapshots & Undo"
+
+    public var id: String { rawValue }
+}
+
+/// foobar2000 / MusicBee-style tabbed workspace tab.
+public struct WorkspaceTab: Identifiable, Hashable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var destination: SidebarDestination
+    public var searchQuery: String
+    public var focusFilter: FocusFilterState
+    public var columnBrowserSelections: [BrowserPaneField: Set<String>]
+
+    public init(
+        id: UUID = UUID(),
+        title: String = "All Tracks",
+        destination: SidebarDestination = .allTracks,
+        searchQuery: String = "",
+        focusFilter: FocusFilterState = FocusFilterState(),
+        columnBrowserSelections: [BrowserPaneField: Set<String>] = [:]
+    ) {
+        self.id = id
+        self.title = title
+        self.destination = destination
+        self.searchQuery = searchQuery
+        self.focusFilter = focusFilter
+        self.columnBrowserSelections = columnBrowserSelections
+    }
+}
+
+/// Roon-style composable visual Focus facet filter (zero query syntax memorization).
+public struct FocusFilterState: Hashable, Sendable, Codable {
+    public var formats: Set<AudioFormat> = []
+    public var onlyHiRes: Bool = false
+    public var onlyLossless: Bool = false
+    public var onlyUnplayed: Bool = false
+    public var onlyLoved: Bool = false
+    public var minRatingStars: Int = 0 // 0 = any, 1..5
+    public var minDR: Int = 0 // 0 = any, e.g. 10 = DR10+
+    public var missingArtworkOnly: Bool = false
+    public var decades: Set<Int> = [] // e.g. 1970, 1980
+    public var genres: Set<String> = []
+    public var excludedGenres: Set<String> = []
+
+    public init() {}
+
+    public var isActive: Bool {
+        !formats.isEmpty || onlyHiRes || onlyLossless || onlyUnplayed || onlyLoved ||
+        minRatingStars > 0 || minDR > 0 || missingArtworkOnly || !decades.isEmpty ||
+        !genres.isEmpty || !excludedGenres.isEmpty
+    }
+
+    public mutating func clear() {
+        self = FocusFilterState()
+    }
+
+    public func matches(_ track: Track) -> Bool {
+        if !formats.isEmpty && !formats.contains(track.format) { return false }
+        if onlyHiRes && !track.computedIsHiRes { return false }
+        if onlyLossless && !(track.isLossless || track.format.isLossless) { return false }
+        if onlyUnplayed && track.playCount > 0 { return false }
+        if onlyLoved && !track.isLoved { return false }
+        if minRatingStars > 0 && track.rating < minRatingStars * 20 { return false }
+        if minDR > 0 && (track.dynamicRangeDR ?? 0) < minDR { return false }
+        if missingArtworkOnly && (track.hasFrontCover || track.artworkHash != nil) { return false }
+        if !decades.isEmpty {
+            guard let y = track.year, decades.contains((y / 10) * 10) else { return false }
+        }
+        if !genres.isEmpty {
+            let lowerSet = Set(track.genres.map { $0.lowercased() })
+            if !genres.contains(where: { lowerSet.contains($0.lowercased()) }) { return false }
+        }
+        if !excludedGenres.isEmpty {
+            let lowerSet = Set(track.genres.map { $0.lowercased() })
+            if excludedGenres.contains(where: { lowerSet.contains($0.lowercased()) }) { return false }
+        }
+        return true
+    }
+
+    public func toSmartPlaylist(name: String) -> SmartPlaylist {
+        var nodes: [SmartRuleNode] = []
+        if !formats.isEmpty {
+            let fmtNodes = formats.map { SmartRuleNode.predicate(SmartRulePredicate(field: .format, op: .equals, value: $0.rawValue)) }
+            nodes.append(fmtNodes.count == 1 ? fmtNodes[0] : .group(SmartRuleGroup(matchMode: .any, children: fmtNodes)))
+        }
+        if onlyHiRes { nodes.append(.predicate(SmartRulePredicate(field: .isHiRes, op: .isTrue))) }
+        if onlyLossless { nodes.append(.predicate(SmartRulePredicate(field: .isLossless, op: .isTrue))) }
+        if onlyUnplayed { nodes.append(.predicate(SmartRulePredicate(field: .playCount, op: .equals, value: "0"))) }
+        if onlyLoved { nodes.append(.predicate(SmartRulePredicate(field: .isLoved, op: .isTrue))) }
+        if minRatingStars > 0 { nodes.append(.predicate(SmartRulePredicate(field: .rating, op: .greaterThanOrEqual, value: "\(minRatingStars * 20)"))) }
+        if minDR > 0 { nodes.append(.predicate(SmartRulePredicate(field: .dynamicRange, op: .greaterThanOrEqual, value: "\(minDR)"))) }
+        if missingArtworkOnly { nodes.append(.predicate(SmartRulePredicate(field: .hasArtwork, op: .isFalse))) }
+        if !decades.isEmpty {
+            let decNodes = decades.sorted().map { d in
+                SmartRuleNode.predicate(SmartRulePredicate(field: .year, op: .between, value: "\(d)", secondaryValue: "\(d + 9)"))
+            }
+            nodes.append(decNodes.count == 1 ? decNodes[0] : .group(SmartRuleGroup(matchMode: .any, children: decNodes)))
+        }
+        if !genres.isEmpty {
+            let gNodes = genres.sorted().map { SmartRuleNode.predicate(SmartRulePredicate(field: .genre, op: .equals, value: $0)) }
+            nodes.append(gNodes.count == 1 ? gNodes[0] : .group(SmartRuleGroup(matchMode: .any, children: gNodes)))
+        }
+        for ex in excludedGenres.sorted() {
+            nodes.append(.predicate(SmartRulePredicate(field: .genre, op: .notEquals, value: ex)))
+        }
+        return SmartPlaylist(name: name, rootGroup: SmartRuleGroup(matchMode: .all, children: nodes))
+    }
+}
+
+public struct ToastNotification: Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var detail: String?
+    public var isError: Bool
+
+    public init(id: UUID = UUID(), title: String, detail: String? = nil, isError: Bool = false) {
+        self.id = id
+        self.title = title
+        self.detail = detail
+        self.isError = isError
+    }
+}
+
+public struct CommandPaletteItem: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var title: String
+    public var subtitle: String
+    public var category: String
+    public var systemImage: String
+    public var shortcutHint: String?
+
+    public init(
+        id: String,
+        title: String,
+        subtitle: String = "",
+        category: String,
+        systemImage: String,
+        shortcutHint: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.category = category
+        self.systemImage = systemImage
+        self.shortcutHint = shortcutHint
+    }
+}
+
+public enum ActiveSheet: Identifiable, Equatable {
+    case onboarding
+    case smartPlaylistEditor(SmartPlaylist?)
+    case newManualPlaylist
+    case newPlaylistFolder
+    case addSource
+    case autoTagTracks([UUID])
+    case saveLayout
+
+    public var id: String {
+        switch self {
+        case .onboarding: return "onboarding"
+        case .smartPlaylistEditor(let sp): return "smart-\(sp?.id.uuidString ?? "new")"
+        case .newManualPlaylist: return "new-playlist"
+        case .newPlaylistFolder: return "new-folder"
+        case .addSource: return "add-source"
+        case .autoTagTracks(let ids): return "autotag-\(ids.count)"
+        case .saveLayout: return "save-layout"
+        }
+    }
+}

@@ -1,0 +1,1936 @@
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepAudio
+import SonoKeepIntegrations
+
+/// Native macOS 5-tab System Settings-style Preferences window for SonoKeep.
+public struct PreferencesView: View {
+    @EnvironmentObject private var appState: AppState
+
+    public init() {}
+
+    public var body: some View {
+        TabView {
+            GeneralSettingsTab()
+                .environmentObject(appState)
+                .frame(minHeight: 380, idealHeight: 440)
+                .tabItem {
+                    Label("General", systemImage: "gearshape")
+                }
+
+            SourcesSettingsTab()
+                .environmentObject(appState)
+                .frame(minHeight: 440, idealHeight: 500)
+                .tabItem {
+                    Label("Sources", systemImage: "folder")
+                }
+
+            AudioSettingsTab()
+                .environmentObject(appState)
+                .frame(minHeight: 420, idealHeight: 500)
+                .tabItem {
+                    Label("Audio", systemImage: "speaker.wave.2")
+                }
+
+            IntegrationsSettingsTab()
+                .environmentObject(appState)
+                .frame(minHeight: 440, idealHeight: 540)
+                .tabItem {
+                    Label("Integrations", systemImage: "network")
+                }
+
+            LibraryAndBackupsSettingsTab()
+                .environmentObject(appState)
+                .frame(minHeight: 380, idealHeight: 440)
+                .tabItem {
+                    Label("Library & Backups", systemImage: "externaldrive")
+                }
+        }
+        .frame(width: 660)
+    }
+}
+
+// MARK: - Tab 1: General
+
+private struct GeneralSettingsTab: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var isReindexingSpotlight: Bool = false
+
+    var body: some View {
+        Form {
+            Section("File Safety & Tag Writing") {
+                Picker("Tag Write Policy", selection: Binding(
+                    get: { appState.preferences.tagWritePolicy },
+                    set: { policy in
+                        appState.preferences.tagWritePolicy = policy
+                        appState.savePreferences()
+                    }
+                )) {
+                    Text("Library Only").tag(TagWritePolicy.neverModifyFiles)
+                    Text("Safe Tag Writing").tag(TagWritePolicy.canWriteTags)
+                }
+
+                Text(
+                    appState.preferences.tagWritePolicy == .neverModifyFiles
+                        ? "Audio files on disk remain untouched. Edits are stored only in SonoKeep's SQLite library."
+                        : "Tag edits write atomically to files and store pre-edit rollback snapshots."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                Picker("ID3 Write Version", selection: Binding(
+                    get: { appState.preferences.id3WriteVersion },
+                    set: { version in
+                        appState.preferences.id3WriteVersion = version
+                        appState.savePreferences()
+                    }
+                )) {
+                    Text("Preserve Existing").tag(ID3WriteVersionPreference.preserveExisting)
+                    Text("ID3v2.3").tag(ID3WriteVersionPreference.v23)
+                    Text("ID3v2.4").tag(ID3WriteVersionPreference.v24)
+                }
+                .disabled(appState.preferences.tagWritePolicy == .neverModifyFiles)
+
+                Toggle("Write Ratings & Play Counts to Audio File Tags", isOn: Binding(
+                    get: { appState.preferences.writeRatingsAndPlayCountsToTags },
+                    set: { val in
+                        appState.preferences.writeRatingsAndPlayCountsToTags = val
+                        appState.savePreferences()
+                    }
+                ))
+                .disabled(appState.preferences.tagWritePolicy == .neverModifyFiles)
+            }
+
+            Section("macOS Integration") {
+                Toggle("Show Menu-Bar Mini Player", isOn: Binding(
+                    get: { appState.preferences.menuBarMiniPlayerEnabled },
+                    set: { val in
+                        appState.preferences.menuBarMiniPlayerEnabled = val
+                        appState.savePreferences()
+                    }
+                ))
+
+                LabeledContent("Spotlight Index") {
+                    HStack(spacing: 10) {
+                        Toggle("", isOn: Binding(
+                            get: { appState.preferences.spotlightIndexingEnabled },
+                            set: { val in
+                                appState.preferences.spotlightIndexingEnabled = val
+                                appState.savePreferences()
+                                if !val {
+                                    Task { try? await appState.spotlightIndexer.deleteAllIndexedTracks() }
+                                }
+                            }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+
+                        Button(isReindexingSpotlight ? "Indexing…" : "Reindex Now") {
+                            Task {
+                                isReindexingSpotlight = true
+                                defer { isReindexingSpotlight = false }
+                                do {
+                                    try await appState.spotlightIndexer.indexTracks(appState.allTracks)
+                                    appState.showToast("Spotlight Updated", detail: "Indexed \(appState.allTracks.count) tracks")
+                                } catch {
+                                    appState.showToast("Spotlight Error", detail: error.localizedDescription, isError: true)
+                                }
+                            }
+                        }
+                        .controlSize(.small)
+                        .disabled(!appState.preferences.spotlightIndexingEnabled || isReindexingSpotlight)
+                    }
+                }
+            }
+
+            Section("Artwork & Library Health") {
+                LabeledContent("Low-Res Artwork Threshold") {
+                    Stepper(
+                        value: Binding(
+                            get: { appState.preferences.lowResArtworkThresholdPx },
+                            set: { val in
+                                appState.preferences.lowResArtworkThresholdPx = max(200, min(3000, val))
+                                appState.savePreferences()
+                            }
+                        ),
+                        in: 200...3000,
+                        step: 100
+                    ) {
+                        Text("\(appState.preferences.lowResArtworkThresholdPx) × \(appState.preferences.lowResArtworkThresholdPx) px")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Section("Setup") {
+                HStack(spacing: 10) {
+                    Button("Open Setup Assistant…") {
+                        appState.activeSheet = .onboarding
+                    }
+
+                    Button {
+                        Task { await appState.loadDemoLibrary() }
+                    } label: {
+                        if appState.isScanning {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text("Loading Sample Library…")
+                            }
+                        } else {
+                            Text("Load Sample Library")
+                        }
+                    }
+                    .disabled(appState.isScanning)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Tab 2: Sources
+
+private struct SourcesSettingsTab: View {
+    @EnvironmentObject private var appState: AppState
+
+    @State private var selectedSourceID: UUID? = nil
+    @State private var draftSource: LibrarySource? = nil
+    @State private var trackCountBySourceID: [UUID: Int] = [:]
+    @State private var includePatternsText: String = ""
+    @State private var excludePatternsText: String = ""
+    @State private var restrictFormats: Bool = false
+    @State private var selectedFormats: Set<AudioFormat> = []
+    @State private var minBitrateEnabled: Bool = false
+    @State private var minBitrateKbps: Int = 192
+    @State private var sourcePendingRemoval: LibrarySource? = nil
+    @State private var isLoadingDraft: Bool = false
+    @State private var hasPendingDraftChanges: Bool = false
+    @State private var sourceSaveTask: Task<Void, Never>? = nil
+
+    private let selectableFormats: [AudioFormat] = AudioFormat.allCases.filter { $0 != .unknown }
+
+    var body: some View {
+        HSplitView {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Music Folders")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button {
+                        chooseAndAddFolder()
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Add Folder…")
+                    .accessibilityLabel("Add music folder")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+
+                Divider()
+
+                if appState.sources.isEmpty {
+                    VStack(spacing: 6) {
+                        Text("No Folders Added")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Text("Add local folders, external drives, or network volumes.")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.center)
+                        Button("Add Folder…") {
+                            chooseAndAddFolder()
+                        }
+                        .controlSize(.small)
+                        .padding(.top, 4)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(appState.sources, selection: $selectedSourceID) { source in
+                        sourceListRow(source)
+                            .tag(source.id)
+                    }
+                    .listStyle(.inset)
+                }
+            }
+            .frame(minWidth: 215, idealWidth: 235, maxWidth: 265)
+
+            Group {
+                if let draft = draftSource {
+                    sourceEditorForm(draft)
+                } else {
+                    Text("Select a source folder to configure scan and watch settings.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .onAppear {
+            recomputeTrackCounts()
+            if selectedSourceID == nil {
+                selectedSourceID = appState.sources.first?.id
+            }
+            loadDraftForSelection()
+        }
+        .onChange(of: selectedSourceID) { oldID, newID in
+            if oldID != newID {
+                flushPendingSourceDraft()
+                loadDraftForSelection()
+            }
+        }
+        .onChange(of: appState.sources) { _, newSources in
+            recomputeTrackCounts()
+            if let sel = selectedSourceID, !newSources.contains(where: { $0.id == sel }) {
+                selectedSourceID = newSources.first?.id
+                loadDraftForSelection()
+            } else if selectedSourceID == nil {
+                selectedSourceID = newSources.first?.id
+                loadDraftForSelection()
+            } else if !hasPendingDraftChanges || draftSource?.id != selectedSourceID {
+                loadDraftForSelection()
+            }
+        }
+        .onDisappear {
+            flushPendingSourceDraft()
+        }
+        .onChange(of: appState.allTracks.count) { _, _ in
+            recomputeTrackCounts()
+        }
+        .confirmationDialog(
+            "Remove Source \"\(sourcePendingRemoval?.name ?? "")\"?",
+            isPresented: Binding(
+                get: { sourcePendingRemoval != nil },
+                set: { if !$0 { sourcePendingRemoval = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let source = sourcePendingRemoval {
+                Button("Remove Source & Keep Indexed Tracks") {
+                    Task { await appState.removeSource(source, deleteTracks: false) }
+                    sourcePendingRemoval = nil
+                }
+                Button("Remove Source & Delete From Library", role: .destructive) {
+                    Task { await appState.removeSource(source, deleteTracks: true) }
+                    sourcePendingRemoval = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                sourcePendingRemoval = nil
+            }
+        } message: {
+            Text("Audio files on disk are never deleted.")
+        }
+    }
+
+    private func sourceListRow(_ source: LibrarySource) -> some View {
+        let trackCount = trackCountBySourceID[source.id] ?? 0
+        return HStack(spacing: 8) {
+            Circle()
+                .fill(source.isOnline ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange))
+                .frame(width: 6, height: 6)
+                .help(source.isOnline ? "Online" : "Offline")
+
+            VStack(alignment: .leading, spacing: 1.5) {
+                HStack(spacing: 4) {
+                    Text(source.name)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                    if source.isInbox {
+                        Text("Inbox")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            )
+                    }
+                    if source.isExternal {
+                        Image(systemName: "externaldrive")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else if source.isNetwork {
+                        Image(systemName: "server.rack")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text("\(source.isOnline ? "Online" : "Offline") · \(trackCount) tracks")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func sourceEditorForm(_ source: LibrarySource) -> some View {
+        Form {
+            Section("Source") {
+                LabeledContent("Status") {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(source.isOnline ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange))
+                            .frame(width: 6, height: 6)
+                        Text(source.isOnline ? "Online" : "Offline")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                LabeledContent("Location") {
+                    Text(source.rootPath)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                }
+
+                if let lastScan = source.lastScanDate {
+                    LabeledContent("Last Scan") {
+                        Text(lastScan.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                HStack {
+                    Button("Scan Now") {
+                        Task { await appState.scanSource(source) }
+                    }
+                    .controlSize(.small)
+                    .disabled(appState.isScanning)
+
+                    Button("Reconnect Folder…") {
+                        chooseAndReconnectFolder(for: source)
+                    }
+                    .controlSize(.small)
+
+                    Spacer()
+
+                    Button("Remove Source…", role: .destructive) {
+                        sourcePendingRemoval = source
+                    }
+                    .controlSize(.small)
+                }
+            }
+
+            Section("Organization & Watching") {
+                Picker("Organization Mode", selection: Binding(
+                    get: { draftSource?.managementMode ?? .nonDestructive },
+                    set: {
+                        draftSource?.managementMode = $0
+                        scheduleSourceSave(immediate: true)
+                    }
+                )) {
+                    Text("Non-Destructive (Keep Paths)").tag(SourceManagementMode.nonDestructive)
+                    Text("Managed (Organize by Pattern)").tag(SourceManagementMode.managed)
+                }
+
+                if draftSource?.managementMode == .managed {
+                    TextField(
+                        "Folder Pattern",
+                        text: Binding(
+                            get: { draftSource?.managedPattern ?? "" },
+                            set: {
+                                draftSource?.managedPattern = $0
+                                scheduleSourceSave(immediate: false)
+                            }
+                        ),
+                        prompt: Text("%albumartist%/%year% - %album%/%disc%-%track:02d% %title%")
+                    )
+                    .font(.caption.monospaced())
+                    .onSubmit { scheduleSourceSave(immediate: true) }
+                }
+
+                Toggle("Watch Folder Live (FSEvents)", isOn: Binding(
+                    get: { draftSource?.watchEnabled ?? true },
+                    set: {
+                        draftSource?.watchEnabled = $0
+                        scheduleSourceSave(immediate: true)
+                    }
+                ))
+
+                Toggle("Inbox / Staging Folder", isOn: Binding(
+                    get: { draftSource?.isInbox ?? false },
+                    set: {
+                        draftSource?.isInbox = $0
+                        scheduleSourceSave(immediate: true)
+                    }
+                ))
+            }
+
+            Section("Scan Filters") {
+                TextField("Include Globs", text: $includePatternsText, prompt: Text("Blank = all files"))
+                    .font(.caption.monospaced())
+                    .onChange(of: includePatternsText) { _, _ in scheduleSourceSave(immediate: false) }
+                    .onSubmit { scheduleSourceSave(immediate: true) }
+
+                TextField("Exclude Globs", text: $excludePatternsText, prompt: Text("e.g. */.Trashes/*, */._*"))
+                    .font(.caption.monospaced())
+                    .onChange(of: excludePatternsText) { _, _ in scheduleSourceSave(immediate: false) }
+                    .onSubmit { scheduleSourceSave(immediate: true) }
+
+                Toggle("Ignore Hidden Files", isOn: Binding(
+                    get: { draftSource?.filter.ignoreHiddenFiles ?? true },
+                    set: {
+                        draftSource?.filter.ignoreHiddenFiles = $0
+                        scheduleSourceSave(immediate: true)
+                    }
+                ))
+
+                Toggle("Follow Symbolic Links", isOn: Binding(
+                    get: { draftSource?.filter.followSymlinks ?? false },
+                    set: {
+                        draftSource?.filter.followSymlinks = $0
+                        scheduleSourceSave(immediate: true)
+                    }
+                ))
+
+                Toggle("Minimum Bitrate Filter", isOn: $minBitrateEnabled)
+                    .onChange(of: minBitrateEnabled) { _, _ in scheduleSourceSave(immediate: true) }
+
+                if minBitrateEnabled {
+                    LabeledContent("Minimum Bitrate") {
+                        Stepper(value: $minBitrateKbps, in: 64...1411, step: 32) {
+                            Text("\(minBitrateKbps) kbps")
+                                .font(.caption.monospacedDigit())
+                        }
+                        .onChange(of: minBitrateKbps) { _, _ in scheduleSourceSave(immediate: true) }
+                    }
+                }
+
+                Toggle("Restrict Audio Formats", isOn: $restrictFormats)
+                    .onChange(of: restrictFormats) { _, _ in scheduleSourceSave(immediate: true) }
+
+                if restrictFormats {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 6)], alignment: .leading, spacing: 5) {
+                        ForEach(selectableFormats, id: \.self) { fmt in
+                            Toggle(fmt.displayName, isOn: Binding(
+                                get: { selectedFormats.contains(fmt) },
+                                set: { included in
+                                    if included { selectedFormats.insert(fmt) } else { selectedFormats.remove(fmt) }
+                                    scheduleSourceSave(immediate: true)
+                                }
+                            ))
+                            .toggleStyle(.checkbox)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func recomputeTrackCounts() {
+        var counts: [UUID: Int] = [:]
+        for track in appState.allTracks {
+            if let sid = track.sourceID {
+                counts[sid, default: 0] += 1
+            }
+        }
+        trackCountBySourceID = counts
+    }
+
+    private func loadDraftForSelection() {
+        isLoadingDraft = true
+        hasPendingDraftChanges = false
+        defer { isLoadingDraft = false }
+        guard let sel = selectedSourceID,
+              let src = appState.sources.first(where: { $0.id == sel }) else {
+            draftSource = nil
+            return
+        }
+        draftSource = src
+        includePatternsText = src.filter.includePatterns.joined(separator: ", ")
+        excludePatternsText = src.filter.excludePatterns.joined(separator: ", ")
+        if let allowed = src.filter.allowedFormats, !allowed.isEmpty {
+            restrictFormats = true
+            selectedFormats = allowed
+        } else {
+            restrictFormats = false
+            selectedFormats = Set(selectableFormats)
+        }
+        if let minBR = src.filter.minBitrateKbps {
+            minBitrateEnabled = true
+            minBitrateKbps = minBR
+        } else {
+            minBitrateEnabled = false
+            minBitrateKbps = 192
+        }
+    }
+
+    private func snapshotCurrentDraft() -> LibrarySource? {
+        guard var updated = draftSource else { return nil }
+        updated.filter.includePatterns = includePatternsText
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        updated.filter.excludePatterns = excludePatternsText
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        updated.filter.allowedFormats = restrictFormats && !selectedFormats.isEmpty ? selectedFormats : nil
+        updated.filter.minBitrateKbps = minBitrateEnabled ? minBitrateKbps : nil
+        return updated
+    }
+
+    private func scheduleSourceSave(immediate: Bool) {
+        guard !isLoadingDraft else { return }
+        sourceSaveTask?.cancel()
+        guard let snapshot = snapshotCurrentDraft() else { return }
+        hasPendingDraftChanges = true
+        if immediate {
+            hasPendingDraftChanges = false
+            sourceSaveTask = Task { await persistSource(snapshot) }
+        } else {
+            sourceSaveTask = Task {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !Task.isCancelled else { return }
+                hasPendingDraftChanges = false
+                await persistSource(snapshot)
+            }
+        }
+    }
+
+    private func flushPendingSourceDraft() {
+        sourceSaveTask?.cancel()
+        sourceSaveTask = nil
+        guard hasPendingDraftChanges, let snapshot = snapshotCurrentDraft() else { return }
+        hasPendingDraftChanges = false
+        Task { await persistSource(snapshot) }
+    }
+
+    private func persistSource(_ updated: LibrarySource) async {
+        do {
+            try await appState.database.upsertSource(updated)
+            appState.sources = try await appState.database.fetchSources()
+            appState.recomputeDisplayedTracks()
+            if updated.watchEnabled && updated.isOnline {
+                try? appState.folderWatcher.startWatching(source: updated)
+            } else {
+                appState.folderWatcher.stopWatching(sourceID: updated.id)
+            }
+        } catch {
+            appState.showToast("Source Save Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func chooseAndReconnectFolder(for source: LibrarySource) {
+        let panel = NSOpenPanel()
+        panel.title = "Reconnect \"\(source.name)\""
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Reconnect"
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            await appState.reconnectSource(source, to: url)
+        }
+    }
+
+    private func chooseAndAddFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Add Music Library Folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Add Source"
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            await appState.addSource(url: url)
+            selectedSourceID = appState.sources.last?.id
+        }
+    }
+}
+
+// MARK: - Tab 3: Audio
+
+private struct AudioSettingsTab: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        Form {
+            Section("Output Devices & Hardware") {
+                AudioDevicePickerView(embedded: true)
+                    .environmentObject(appState)
+            }
+
+            Section("Playback Transitions") {
+                LabeledContent("Crossfade") {
+                    HStack(spacing: 8) {
+                        Slider(
+                            value: Binding(
+                                get: { appState.preferences.crossfadeSeconds },
+                                set: { val in
+                                    let snapped = (val * 2.0).rounded() / 2.0
+                                    appState.preferences.crossfadeSeconds = snapped
+                                    appState.playbackEngine.crossfadeSeconds = snapped
+                                }
+                            ),
+                            in: 0.0...12.0,
+                            step: 0.5,
+                            onEditingChanged: { editing in
+                                if !editing { appState.savePreferences() }
+                            }
+                        )
+                        .frame(width: 190)
+
+                        Text(appState.preferences.crossfadeSeconds <= 0.05 ? "Off" : String(format: "%.1f s", appState.preferences.crossfadeSeconds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                }
+
+                LabeledContent("Smooth Pause Fade") {
+                    HStack(spacing: 8) {
+                        Slider(
+                            value: Binding(
+                                get: { appState.preferences.pauseFadeMilliseconds },
+                                set: { val in
+                                    let snapped = (val / 5.0).rounded() * 5.0
+                                    appState.preferences.pauseFadeMilliseconds = snapped
+                                    appState.playbackEngine.pauseFadeMilliseconds = snapped
+                                }
+                            ),
+                            in: 0.0...250.0,
+                            step: 5.0,
+                            onEditingChanged: { editing in
+                                if !editing { appState.savePreferences() }
+                            }
+                        )
+                        .frame(width: 190)
+
+                        Text(String(format: "%.0f ms", appState.preferences.pauseFadeMilliseconds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                }
+            }
+
+            Section("ReplayGain") {
+                Picker("Mode", selection: Binding(
+                    get: { appState.preferences.replayGain.mode },
+                    set: { mode in
+                        appState.preferences.replayGain.mode = mode
+                        appState.playbackEngine.replayGainSettings = appState.preferences.replayGain
+                        appState.savePreferences()
+                    }
+                )) {
+                    Text("Off").tag(ReplayGainMode.off)
+                    Text("Track").tag(ReplayGainMode.track)
+                    Text("Album").tag(ReplayGainMode.album)
+                    Text("Auto").tag(ReplayGainMode.auto)
+                }
+                .pickerStyle(.segmented)
+
+                LabeledContent("RG Preamp") {
+                    HStack(spacing: 8) {
+                        Slider(
+                            value: Binding(
+                                get: { appState.preferences.replayGain.preampDb },
+                                set: { val in
+                                    let snapped = (val * 2.0).rounded() / 2.0
+                                    appState.preferences.replayGain.preampDb = snapped
+                                    appState.playbackEngine.replayGainSettings = appState.preferences.replayGain
+                                }
+                            ),
+                            in: -12.0...12.0,
+                            step: 0.5,
+                            onEditingChanged: { editing in
+                                if !editing { appState.savePreferences() }
+                            }
+                        )
+                        .frame(width: 190)
+
+                        Text(String(format: "%+.1f dB", appState.preferences.replayGain.preampDb))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 52, alignment: .trailing)
+                    }
+                }
+
+                LabeledContent("Non-RG Preamp") {
+                    HStack(spacing: 8) {
+                        Slider(
+                            value: Binding(
+                                get: { appState.preferences.replayGain.nonReplayGainPreampDb },
+                                set: { val in
+                                    let snapped = (val * 2.0).rounded() / 2.0
+                                    appState.preferences.replayGain.nonReplayGainPreampDb = snapped
+                                    appState.playbackEngine.replayGainSettings = appState.preferences.replayGain
+                                }
+                            ),
+                            in: -12.0...12.0,
+                            step: 0.5,
+                            onEditingChanged: { editing in
+                                if !editing { appState.savePreferences() }
+                            }
+                        )
+                        .frame(width: 190)
+
+                        Text(String(format: "%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 52, alignment: .trailing)
+                    }
+                }
+
+                Toggle("Prevent Clipping (Peak Limiter)", isOn: Binding(
+                    get: { appState.preferences.replayGain.preventClipping },
+                    set: { prevent in
+                        appState.preferences.replayGain.preventClipping = prevent
+                        appState.playbackEngine.replayGainSettings = appState.preferences.replayGain
+                        appState.savePreferences()
+                    }
+                ))
+
+                LabeledContent("Equalizer & DSP") {
+                    Button("Open EQ & DSP Console…") {
+                        appState.destination = .eqAndDSP
+                        appState.openOrFrontBrowserWindow()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Tab 4: Integrations
+
+private enum CDRipFormat: String, CaseIterable, Identifiable {
+    case flac = "FLAC"
+    case alac = "ALAC"
+    case wav = "WAV"
+
+    var id: String { rawValue }
+
+    var conversionPreset: ConversionPreset {
+        switch self {
+        case .flac:
+            return ConversionPreset(id: "cd-flac", name: "FLAC Lossless", targetFormat: .flac, flacCompressionLevel: 5)
+        case .alac:
+            return ConversionPreset(id: "cd-alac", name: "ALAC Lossless", targetFormat: .alac)
+        case .wav:
+            return ConversionPreset(id: "cd-wav", name: "WAV Uncompressed", targetFormat: .wav)
+        }
+    }
+}
+
+private struct IntegrationsSettingsTab: View {
+    @EnvironmentObject private var appState: AppState
+
+    // Last.fm
+    private enum LastFMField: Hashable {
+        case username
+        case apiKey
+        case apiSecret
+        case sessionKey
+    }
+
+    @State private var lastFMUsernameDraft: String = ""
+    @State private var lastFMAPIKeyDraft: String = ""
+    @State private var lastFMAPISecretDraft: String = ""
+    @State private var lastFMSessionKeyDraft: String = ""
+    @FocusState private var focusedLastFMField: LastFMField?
+    @State private var lastFMAuthToken: String = ""
+    @State private var isExchangingToken: Bool = false
+    @State private var isFlushingScrobbles: Bool = false
+
+    private var hasUnsavedLastFMChanges: Bool {
+        lastFMUsernameDraft != appState.preferences.lastFMUsername
+            || lastFMAPIKeyDraft != appState.preferences.lastFMAPIKey
+            || lastFMAPISecretDraft != appState.preferences.lastFMAPISecret
+            || lastFMSessionKeyDraft != appState.preferences.lastFMSessionKey
+    }
+
+    // Discord
+    @State private var discordConnected: Bool = false
+
+    // Global Hotkeys
+    @State private var hotkeyBindings: [GlobalHotkeyAction: KeyCombo] = GlobalHotkeyManager.shared.configuredBindings
+    @State private var recordingAction: GlobalHotkeyAction? = nil
+    @State private var hotkeyMonitor: Any? = nil
+    @State private var hotkeyValidationMessage: String? = nil
+
+    // CD Ripping & AccurateRip
+    @State private var isDetectingCDs: Bool = false
+    @State private var detectedCDs: [MountedAudioCD] = []
+    @State private var cdDetectionMessage: String? = nil
+    @State private var accurateRipChunksByDiscID: [String: [AccurateRipDatabaseChunk]] = [:]
+    @State private var accurateRipStatusByDiscID: [String: String] = [:]
+    @State private var verifyingDiscID: String? = nil
+    @State private var selectedRipFormat: CDRipFormat = .flac
+    @State private var ripOutputDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Music", isDirectory: true)
+        .appendingPathComponent("SonoKeep Rips", isDirectory: true)
+    @State private var rippingDiscID: String? = nil
+    @State private var ripTask: Task<Void, Never>? = nil
+    @State private var ripProgressFraction: Double = 0
+    @State private var ripProgressStatus: String = ""
+    @State private var ripResultsByDiscID: [String: [Int: CDRipTrackResult]] = [:]
+
+    private var isSandboxed: Bool {
+        ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+    }
+
+    private static let urlSchemeExamples: [(String, String)] = [
+        ("sonokeep://controls/playpause", "Toggle Play / Pause"),
+        ("sonokeep://controls/next", "Skip to Next Track"),
+        ("sonokeep://search?q=flac", "Search Library"),
+        ("sonokeep://play?track=<UUID>", "Play Track"),
+        ("sonokeep://playlist/<UUID>", "Open Playlist"),
+        ("sonokeep://album?artist=Miles%20Davis&album=Kind%20of%20Blue", "Open Album")
+    ]
+
+    var body: some View {
+        Form {
+            // MARK: Last.fm
+            Section("Last.fm") {
+                Toggle("Enable Scrobbling & Now Playing", isOn: Binding(
+                    get: { appState.preferences.lastFMEnabled },
+                    set: { val in
+                        appState.preferences.lastFMEnabled = val
+                        appState.savePreferences()
+                    }
+                ))
+
+                TextField("Username", text: $lastFMUsernameDraft)
+                    .focused($focusedLastFMField, equals: .username)
+                    .onSubmit { commitLastFMSettings() }
+
+                TextField("API Key", text: $lastFMAPIKeyDraft)
+                    .focused($focusedLastFMField, equals: .apiKey)
+                    .onSubmit { commitLastFMSettings() }
+
+                SecureField("API Secret", text: $lastFMAPISecretDraft)
+                    .focused($focusedLastFMField, equals: .apiSecret)
+                    .onSubmit { commitLastFMSettings() }
+
+                SecureField("Session Key", text: $lastFMSessionKeyDraft)
+                    .focused($focusedLastFMField, equals: .sessionKey)
+                    .onSubmit { commitLastFMSettings() }
+
+                if hasUnsavedLastFMChanges {
+                    HStack {
+                        Text("Unsaved Last.fm credential changes")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Save") {
+                            commitLastFMSettings()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
+                LabeledContent("Token Exchange") {
+                    HStack(spacing: 6) {
+                        TextField("Auth Token", text: $lastFMAuthToken)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(minWidth: 120)
+
+                        Button("Authorize…") {
+                            commitLastFMSettings()
+                            openLastFMAuthPage()
+                        }
+                        .controlSize(.small)
+                        .disabled(lastFMAPIKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        Button(isExchangingToken ? "Exchanging…" : "Exchange Token") {
+                            commitLastFMSettings()
+                            Task { await exchangeLastFMToken() }
+                        }
+                        .controlSize(.small)
+                        .disabled(
+                            isExchangingToken
+                                || lastFMAuthToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || lastFMAPIKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || lastFMAPISecretDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        )
+                    }
+                }
+
+                LabeledContent("Offline Queue") {
+                    HStack(spacing: 10) {
+                        Text("\(appState.scrobbleQueue.count) pending")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Button(isFlushingScrobbles ? "Flushing…" : "Flush Offline Queue") {
+                            Task { await flushScrobbles() }
+                        }
+                        .controlSize(.small)
+                        .disabled(isFlushingScrobbles)
+                    }
+                }
+            }
+
+            // MARK: ListenBrainz
+            Section("ListenBrainz") {
+                Toggle("Enable ListenBrainz Submissions", isOn: Binding(
+                    get: { appState.preferences.listenBrainzEnabled },
+                    set: { val in
+                        appState.preferences.listenBrainzEnabled = val
+                        appState.savePreferences()
+                    }
+                ))
+
+                SecureField("User Token", text: Binding(
+                    get: { appState.preferences.listenBrainzToken },
+                    set: { value in
+                        appState.preferences.listenBrainzToken = value
+                        persistCredential(key: AppState.CredentialKey.listenBrainzToken, value: value)
+                        appState.savePreferences()
+                    }
+                ))
+            }
+
+            // MARK: Discord Rich Presence (hidden in App Sandbox)
+            if !isSandboxed {
+                Section("Discord Rich Presence") {
+                    LabeledContent("Local IPC") {
+                        HStack(spacing: 10) {
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(discordDotColor)
+                                    .frame(width: 6, height: 6)
+                                Text(discordStatusText)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Toggle("", isOn: Binding(
+                                get: { appState.preferences.discordPresenceEnabled },
+                                set: { enabled in
+                                    appState.preferences.discordPresenceEnabled = enabled
+                                    Task {
+                                        await applyDiscordToggle(enabled)
+                                    }
+                                }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                        }
+                    }
+
+                    TextField(
+                        "Discord Application ID",
+                        text: Binding(
+                            get: { appState.preferences.discordApplicationID },
+                            set: { val in
+                                appState.preferences.discordApplicationID = val
+                                appState.savePreferences()
+                            }
+                        ),
+                        prompt: Text(DiscordPresenceClient.defaultClientID)
+                    )
+                    .font(.caption.monospaced())
+                }
+            }
+
+            // MARK: Discogs Lookup
+            Section("Discogs") {
+                SecureField("Personal Access Token", text: Binding(
+                    get: { appState.preferences.discogsPersonalToken },
+                    set: {
+                        appState.preferences.discogsPersonalToken = $0
+                        appState.savePreferences()
+                    }
+                ))
+            }
+
+            // MARK: Global Hotkeys
+            Section("Global Hotkeys") {
+                Toggle("Enable Global Hotkeys", isOn: Binding(
+                    get: { appState.preferences.globalHotkeysEnabled },
+                    set: { val in
+                        if !val {
+                            stopRecordingHotkey()
+                        }
+                        appState.preferences.globalHotkeysEnabled = val
+                        appState.savePreferences()
+                    }
+                ))
+
+                ForEach(GlobalHotkeyAction.allCases) { action in
+                    let isRecordingThis = recordingAction == action
+                    let comboText = (hotkeyBindings[action] ?? KeyCombo.defaults[action])?.displayString ?? "Not set"
+                    LabeledContent(action.displayName) {
+                        HStack(spacing: 8) {
+                            Text(isRecordingThis ? "Press shortcut…" : comboText)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(isRecordingThis ? Color.accentColor : .secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(Color(nsColor: .controlBackgroundColor))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .strokeBorder(
+                                            isRecordingThis ? Color.accentColor : Color(nsColor: .separatorColor),
+                                            lineWidth: 0.5
+                                        )
+                                )
+
+                            Button(isRecordingThis ? "Cancel" : "Record…") {
+                                if isRecordingThis {
+                                    stopRecordingHotkey()
+                                } else {
+                                    startRecordingHotkey(for: action)
+                                }
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                    .disabled(!appState.preferences.globalHotkeysEnabled)
+                    .opacity(appState.preferences.globalHotkeysEnabled || isRecordingThis ? 1.0 : 0.65)
+                }
+
+                if let hotkeyValidationMessage {
+                    Text(hotkeyValidationMessage)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+
+                HStack {
+                    Text("Esc cancels recording. Press any modifier + key or F1 to F20.")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    Button("Reset to Defaults") {
+                        resetHotkeysToDefaults()
+                    }
+                    .controlSize(.small)
+                }
+            }
+
+            // MARK: CD Ripping & AccurateRip (hidden in App Sandbox)
+            if !isSandboxed {
+                Section("CD Ripping & AccurateRip") {
+                    LabeledContent("Optical Drive") {
+                        HStack(spacing: 8) {
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(CDRipperService.isAvailableInCurrentEnvironment ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange))
+                                    .frame(width: 6, height: 6)
+                                Text(CDRipperService.isAvailableInCurrentEnvironment ? "Available" : "Sandbox Restricted")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Button(isDetectingCDs ? "Scanning…" : "Detect Audio CDs") {
+                                Task { await detectAudioCDs() }
+                            }
+                            .controlSize(.small)
+                            .disabled(!CDRipperService.isAvailableInCurrentEnvironment || isDetectingCDs || rippingDiscID != nil)
+                        }
+                    }
+
+                    if !CDRipperService.isAvailableInCurrentEnvironment {
+                        Text(CDRipperService.availabilityNotice)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let msg = cdDetectionMessage {
+                        Text(msg)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if !detectedCDs.isEmpty {
+                        Picker("Output Format", selection: $selectedRipFormat) {
+                            ForEach(CDRipFormat.allCases) { fmt in
+                                Text(fmt.rawValue).tag(fmt)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .disabled(rippingDiscID != nil)
+
+                        LabeledContent("Destination Folder") {
+                            HStack(spacing: 8) {
+                                Text(ripOutputDirectory.path)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Button("Choose…") {
+                                    chooseRipOutputFolder()
+                                }
+                                .controlSize(.small)
+                                .disabled(rippingDiscID != nil)
+                            }
+                        }
+
+                        ForEach(detectedCDs) { disc in
+                            detectedCDView(disc)
+                        }
+                    }
+                }
+            }
+
+            // MARK: Automation Reference
+            Section("URL Scheme, Shortcuts & AppleScript") {
+                Toggle("Allow external URL scheme mutations", isOn: Binding(
+                    get: { appState.preferences.allowExternalURLMutations },
+                    set: { val in
+                        appState.preferences.allowExternalURLMutations = val
+                        appState.savePreferences()
+                    }
+                ))
+
+                ForEach(Self.urlSchemeExamples, id: \.0) { route, label in
+                    LabeledContent(label) {
+                        HStack(spacing: 6) {
+                            Text(route)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Button {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(route, forType: .string)
+                                appState.showToast("Copied URL", detail: route)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.caption2)
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Copy \(route)")
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            refreshHotkeyBindings()
+            loadKeychainCredentialsIfNeeded()
+            syncLastFMDraftsFromPreferences()
+        }
+        .onChange(of: focusedLastFMField) { oldField, newField in
+            if oldField != nil && oldField != newField {
+                commitLastFMSettings()
+            }
+        }
+        .task {
+            if !isSandboxed {
+                await refreshDiscordStatus()
+            }
+        }
+        .onDisappear {
+            commitLastFMSettings()
+            stopRecordingHotkey()
+            ripTask?.cancel()
+            ripTask = nil
+            rippingDiscID = nil
+        }
+    }
+
+    // MARK: - CD Subview
+
+    private func detectedCDView(_ disc: MountedAudioCD) -> some View {
+        let isRippingThis = rippingDiscID == disc.id
+        let isVerifyingThis = verifyingDiscID == disc.id
+        let trackResults = ripResultsByDiscID[disc.id] ?? [:]
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(disc.volumeName) · \(disc.toc.trackCount) tracks")
+                        .font(.subheadline.weight(.medium))
+                    Text("DiscID: \(disc.musicBrainzDiscID)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+
+                Spacer()
+
+                HStack(spacing: 6) {
+                    Button(isVerifyingThis ? "Checking…" : "Verify AccurateRip") {
+                        Task { await verifyAccurateRip(for: disc) }
+                    }
+                    .controlSize(.small)
+                    .disabled(isVerifyingThis || rippingDiscID != nil)
+
+                    if isRippingThis {
+                        Button("Cancel Rip", role: .destructive) {
+                            ripTask?.cancel()
+                            ripTask = nil
+                            rippingDiscID = nil
+                            ripProgressStatus = "Rip cancelled."
+                        }
+                        .controlSize(.small)
+                    } else {
+                        Button("Rip CD…") {
+                            startRippingCD(disc)
+                        }
+                        .controlSize(.small)
+                        .disabled(rippingDiscID != nil)
+                    }
+                }
+            }
+
+            if let arStatus = accurateRipStatusByDiscID[disc.id] {
+                Text(arStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if isRippingThis || (!ripProgressStatus.isEmpty && !trackResults.isEmpty) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if isRippingThis {
+                        ProgressView(value: ripProgressFraction)
+                            .progressViewStyle(.linear)
+                    }
+                    Text(ripProgressStatus)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Divider()
+
+            VStack(spacing: 3) {
+                ForEach(disc.toc.entries) { entry in
+                    HStack(spacing: 8) {
+                        Text(String(format: "%02d", entry.trackNumber))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 22, alignment: .trailing)
+
+                        Text("Track \(entry.trackNumber)")
+                            .font(.caption)
+
+                        Spacer()
+
+                        if let result = trackResults[entry.trackNumber] {
+                            Text(trackRipSummary(result))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Text(WaveformSeekbarView.formatTimestamp(entry.durationSeconds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func trackRipSummary(_ result: CDRipTrackResult) -> String {
+        if let ar = result.accurateRipResult {
+            if ar.isVerified, let version = ar.matchedVersion {
+                return "AccurateRip v\(version) (conf \(ar.confidence))"
+            }
+            return "CRC \(result.checksums.v2Hex)"
+        }
+        return "Ripped (\(result.checksums.v2Hex))"
+    }
+
+    // MARK: - Discord Helpers
+
+    private var discordDotColor: Color {
+        if !appState.preferences.discordPresenceEnabled {
+            return Color.secondary.opacity(0.45)
+        }
+        return discordConnected ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange)
+    }
+
+    private var discordStatusText: String {
+        if !appState.preferences.discordPresenceEnabled {
+            return "Disabled"
+        }
+        return discordConnected ? "Connected" : "Waiting for Discord"
+    }
+
+    private func applyDiscordToggle(_ enabled: Bool) async {
+        await appState.discordPresence.setEnabled(enabled)
+        if enabled {
+            if let track = appState.currentTrack {
+                await appState.discordPresence.updatePresence(
+                    track: track,
+                    elapsedSeconds: appState.currentTimeSeconds,
+                    isPlaying: appState.playbackStatus == .playing
+                )
+            } else {
+                _ = await appState.discordPresence.connect()
+            }
+        }
+        try? await appState.database.savePreferences(appState.preferences)
+        await refreshDiscordStatus()
+    }
+
+    private func refreshDiscordStatus() async {
+        discordConnected = await appState.discordPresence.isConnectedToDiscord()
+    }
+
+    // MARK: - Global Hotkey Recorder Helpers
+
+    private func refreshHotkeyBindings() {
+        let configured = GlobalHotkeyManager.shared.configuredBindings
+        if !configured.isEmpty {
+            hotkeyBindings = configured
+            return
+        }
+        if let data = UserDefaults.standard.data(forKey: GlobalHotkeyManager.userDefaultsKey),
+           let decoded = try? JSONDecoder().decode([String: KeyCombo].self, from: data) {
+            var resolved = KeyCombo.defaults
+            for (rawKey, combo) in decoded {
+                if let action = GlobalHotkeyAction(rawValue: rawKey) {
+                    resolved[action] = combo
+                }
+            }
+            hotkeyBindings = resolved
+        } else {
+            hotkeyBindings = KeyCombo.defaults
+        }
+    }
+
+    private func startRecordingHotkey(for action: GlobalHotkeyAction) {
+        stopRecordingHotkey()
+        hotkeyValidationMessage = nil
+        recordingAction = action
+        NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.hotkeyRecordingChanged"), object: true)
+
+        hotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            let isBareEscape = (event.keyCode == UInt16(kVK_Escape) && mods.isEmpty)
+            let parsedCombo = KeyCombo.from(event: event)
+            let shouldConsume = MainActor.assumeIsolated { () -> Bool in
+                guard let activeAction = recordingAction else {
+                    return false
+                }
+                if isBareEscape {
+                    stopRecordingHotkey()
+                    return true
+                }
+                guard let combo = parsedCombo else {
+                    hotkeyValidationMessage = "Include a modifier (⌘, ⌥, ⌃, ⇧) or press F1 to F20."
+                    return true
+                }
+                if let duplicate = GlobalHotkeyAction.allCases.first(where: {
+                    $0 != activeAction && (hotkeyBindings[$0] ?? KeyCombo.defaults[$0]) == combo
+                }) {
+                    hotkeyValidationMessage = "\(combo.displayString) is already assigned to \"\(duplicate.displayName)\"."
+                    return true
+                }
+
+                if GlobalHotkeyManager.shared.configuredBindings.isEmpty {
+                    for (otherAction, otherCombo) in hotkeyBindings where otherAction != activeAction {
+                        _ = GlobalHotkeyManager.shared.register(action: otherAction, combo: otherCombo)
+                    }
+                }
+                let ok = GlobalHotkeyManager.shared.register(action: activeAction, combo: combo)
+                GlobalHotkeyManager.shared.saveBindingsToDefaults()
+                refreshHotkeyBindings()
+
+                if appState.preferences.globalHotkeysEnabled && !ok {
+                    hotkeyValidationMessage = "Could not register \(combo.displayString) with macOS (already in use)."
+                } else {
+                    hotkeyValidationMessage = nil
+                }
+                stopRecordingHotkey()
+                return true
+            }
+            return shouldConsume ? nil : event
+        }
+    }
+
+    private func stopRecordingHotkey() {
+        let wasRecording = (recordingAction != nil || hotkeyMonitor != nil)
+        if let monitor = hotkeyMonitor {
+            NSEvent.removeMonitor(monitor)
+            hotkeyMonitor = nil
+        }
+        recordingAction = nil
+        if wasRecording {
+            NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.hotkeyRecordingChanged"), object: false)
+        }
+    }
+
+    private func resetHotkeysToDefaults() {
+        stopRecordingHotkey()
+        hotkeyValidationMessage = nil
+        hotkeyBindings = GlobalHotkeyManager.shared.resetToDefaults()
+    }
+
+    // MARK: - Last.fm Actions
+
+    private func syncLastFMDraftsFromPreferences() {
+        lastFMUsernameDraft = appState.preferences.lastFMUsername
+        lastFMAPIKeyDraft = appState.preferences.lastFMAPIKey
+        lastFMAPISecretDraft = appState.preferences.lastFMAPISecret
+        lastFMSessionKeyDraft = appState.preferences.lastFMSessionKey
+    }
+
+    private func commitLastFMSettings() {
+        guard hasUnsavedLastFMChanges else { return }
+        appState.preferences.lastFMUsername = lastFMUsernameDraft
+        appState.preferences.lastFMAPIKey = lastFMAPIKeyDraft
+        appState.preferences.lastFMAPISecret = lastFMAPISecretDraft
+        appState.preferences.lastFMSessionKey = lastFMSessionKeyDraft
+        persistCredential(key: AppState.CredentialKey.lastFMAPISecret, value: lastFMAPISecretDraft)
+        persistCredential(key: AppState.CredentialKey.lastFMSessionKey, value: lastFMSessionKeyDraft)
+        appState.savePreferences()
+    }
+
+    private func openLastFMAuthPage() {
+        let key = lastFMAPIKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty,
+              let encoded = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "https://www.last.fm/api/auth/?api_key=\(encoded)") else {
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func exchangeLastFMToken() async {
+        let token = lastFMAuthToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let apiKey = lastFMAPIKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let apiSecret = lastFMAPISecretDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty, !apiKey.isEmpty, !apiSecret.isEmpty else { return }
+
+        isExchangingToken = true
+        defer { isExchangingToken = false }
+        do {
+            let session = try await appState.lastFMClient.exchangeAuthToken(
+                token: token,
+                apiKey: apiKey,
+                apiSecret: apiSecret
+            )
+            appState.preferences.lastFMSessionKey = session.sessionKey
+            lastFMSessionKeyDraft = session.sessionKey
+            persistCredential(key: AppState.CredentialKey.lastFMSessionKey, value: session.sessionKey)
+            if !session.username.isEmpty {
+                appState.preferences.lastFMUsername = session.username
+                lastFMUsernameDraft = session.username
+            }
+            lastFMAuthToken = ""
+            appState.savePreferences()
+            appState.showToast("Last.fm Authorized", detail: "Session key saved for \(session.username).")
+        } catch {
+            appState.showToast("Last.fm Token Exchange Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func flushScrobbles() async {
+        isFlushingScrobbles = true
+        defer { isFlushingScrobbles = false }
+        let summary = await appState.scrobbleManager.flushQueue(forceRetry: true)
+        appState.scrobbleQueue = (try? await appState.database.fetchScrobbleQueue()) ?? []
+        if summary.failedCount > 0 {
+            appState.showToast(
+                "Scrobble Queue Flushed",
+                detail: "Submitted \(summary.submittedCount), failed \(summary.failedCount), \(summary.remainingQueueCount) remaining.",
+                isError: true
+            )
+        } else {
+            appState.showToast(
+                "Scrobble Queue Flushed",
+                detail: "Submitted \(summary.submittedCount); \(summary.remainingQueueCount) remaining."
+            )
+        }
+    }
+
+    // MARK: - Keychain Credential Helpers
+
+    private func loadKeychainCredentialsIfNeeded() {
+        guard !appState.isUsingInMemoryDatabase else { return }
+        if appState.preferences.lastFMAPISecret.isEmpty,
+           let secret = KeychainCredentialStore.load(key: AppState.CredentialKey.lastFMAPISecret) {
+            appState.preferences.lastFMAPISecret = secret
+        }
+        if appState.preferences.lastFMSessionKey.isEmpty,
+           let sessionKey = KeychainCredentialStore.load(key: AppState.CredentialKey.lastFMSessionKey) {
+            appState.preferences.lastFMSessionKey = sessionKey
+        }
+        if appState.preferences.listenBrainzToken.isEmpty,
+           let token = KeychainCredentialStore.load(key: AppState.CredentialKey.listenBrainzToken) {
+            appState.preferences.listenBrainzToken = token
+        }
+    }
+
+    private func persistCredential(key: String, value: String) {
+        guard !appState.isUsingInMemoryDatabase else { return }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            KeychainCredentialStore.delete(key: key)
+        } else {
+            try? KeychainCredentialStore.save(key: key, value: trimmed)
+        }
+    }
+
+    // MARK: - CD Ripping & AccurateRip Actions
+
+    private func detectAudioCDs() async {
+        isDetectingCDs = true
+        defer { isDetectingCDs = false }
+        do {
+            let discs = try await appState.cdRipperService.detectMountedAudioCDs()
+            detectedCDs = discs
+            cdDetectionMessage = discs.isEmpty
+                ? "No Audio CDs currently mounted in /Volumes."
+                : "Detected \(discs.count) mounted Audio CD(s)."
+        } catch {
+            cdDetectionMessage = error.localizedDescription
+            appState.showToast("CD Detection Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func verifyAccurateRip(for disc: MountedAudioCD) async {
+        verifyingDiscID = disc.id
+        defer { verifyingDiscID = nil }
+        do {
+            let chunks = try await appState.cdRipperService.queryAccurateRipDatabase(for: disc.toc)
+            accurateRipChunksByDiscID[disc.id] = chunks
+            if chunks.isEmpty {
+                accurateRipStatusByDiscID[disc.id] = "Disc not found in AccurateRip database."
+            } else {
+                let maxConfidence = chunks.flatMap(\.tracks).map(\.confidence).max() ?? 0
+                accurateRipStatusByDiscID[disc.id] = "AccurateRip matched \(chunks.count) pressing(s) (max confidence \(maxConfidence))."
+            }
+        } catch {
+            accurateRipStatusByDiscID[disc.id] = "AccurateRip lookup failed: \(error.localizedDescription)"
+            appState.showToast("AccurateRip Lookup Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func chooseRipOutputFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose CD Rip Output Folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Select Folder"
+
+        if panel.runModal() == .OK, let url = panel.url {
+            ripOutputDirectory = url
+        }
+    }
+
+    private func startRippingCD(_ disc: MountedAudioCD) {
+        let entries = disc.toc.entries
+        guard !entries.isEmpty else { return }
+
+        let preset = selectedRipFormat.conversionPreset
+        let sanitizedAlbum = disc.volumeName
+            .components(separatedBy: CharacterSet(charactersIn: "/:\\?%*|\"<>"))
+            .joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let folderName = sanitizedAlbum.isEmpty ? "Audio CD" : sanitizedAlbum
+        let discOutputDir = ripOutputDirectory.appendingPathComponent(folderName, isDirectory: true)
+
+        rippingDiscID = disc.id
+        ripProgressFraction = 0
+        ripProgressStatus = "Preparing rip to \(discOutputDir.lastPathComponent)…"
+        ripResultsByDiscID[disc.id] = [:]
+
+        ripTask?.cancel()
+        ripTask = Task {
+            defer {
+                rippingDiscID = nil
+                ripTask = nil
+            }
+
+            var chunks = accurateRipChunksByDiscID[disc.id]
+            if chunks == nil {
+                ripProgressStatus = "Querying AccurateRip database…"
+                if let fetched = try? await appState.cdRipperService.queryAccurateRipDatabase(for: disc.toc) {
+                    chunks = fetched
+                    accurateRipChunksByDiscID[disc.id] = fetched
+                    accurateRipStatusByDiscID[disc.id] = fetched.isEmpty
+                        ? "Disc not found in AccurateRip database."
+                        : "AccurateRip matched \(fetched.count) pressing(s)."
+                }
+            }
+
+            let total = entries.count
+            var rippedCount = 0
+            var verifiedCount = 0
+
+            do {
+                for (index, entry) in entries.enumerated() {
+                    try Task.checkCancellation()
+                    let metadata = CDRipTrackMetadata(
+                        title: "Track \(entry.trackNumber)",
+                        artist: "",
+                        album: disc.volumeName,
+                        trackNumber: entry.trackNumber,
+                        trackTotal: total
+                    )
+                    let result = try await appState.cdRipperService.ripTrack(
+                        entry: entry,
+                        totalTracks: total,
+                        outputDirectory: discOutputDir,
+                        preset: preset,
+                        metadata: metadata,
+                        accurateRipChunks: chunks
+                    ) { progress in
+                        Task { @MainActor in
+                            let overall = (Double(index) + progress.fractionCompleted) / Double(max(1, total))
+                            ripProgressFraction = overall
+                            ripProgressStatus = "Track \(progress.trackNumber)/\(progress.totalTracks): \(progress.status)"
+                        }
+                    }
+
+                    rippedCount += 1
+                    if result.accurateRipResult?.isVerified == true {
+                        verifiedCount += 1
+                    }
+                    ripResultsByDiscID[disc.id, default: [:]][entry.trackNumber] = result
+                }
+
+                ripProgressFraction = 1.0
+                let verifyNote = verifiedCount > 0 ? " (\(verifiedCount)/\(rippedCount) AccurateRip verified)" : ""
+                ripProgressStatus = "Completed \(rippedCount) track(s)\(verifyNote)."
+                appState.showToast("CD Rip Complete", detail: "\(rippedCount) track(s) saved to \(discOutputDir.path)")
+            } catch is CancellationError {
+                ripProgressStatus = "Rip cancelled after \(rippedCount) track(s)."
+            } catch {
+                ripProgressStatus = "Rip failed: \(error.localizedDescription)"
+                appState.showToast("CD Rip Failed", detail: error.localizedDescription, isError: true)
+            }
+        }
+    }
+}
+
+// MARK: - Tab 5: Library & Backups
+
+private struct LibraryAndBackupsSettingsTab: View {
+    @EnvironmentObject private var appState: AppState
+
+    @State private var isCheckingIntegrity: Bool = false
+    @State private var isOptimizing: Bool = false
+    @State private var maintenanceStatus: (ok: Bool, message: String)? = nil
+    @State private var isBackingUp: Bool = false
+    @State private var backupStatus: (ok: Bool, message: String)? = nil
+    @State private var isExporting: Bool = false
+    @State private var exportStatus: (ok: Bool, message: String)? = nil
+
+    private var dbFileURL: URL? {
+        appState.database.databaseURL
+    }
+
+    private var dbFileSizeFormatted: String {
+        guard let url = dbFileURL,
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let bytes = attrs[.size] as? Int64 else {
+            return "Not set"
+        }
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    var body: some View {
+        Form {
+            Section("SQLite Library Database") {
+                LabeledContent("Database Path") {
+                    HStack(spacing: 8) {
+                        Text(dbFileURL?.path ?? "In-Memory Database")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                        if let url = dbFileURL {
+                            Button("Reveal in Finder") {
+                                FinderIntegration.revealInFinder(urls: [url])
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+
+                LabeledContent("Library Size") {
+                    Text("\(appState.libraryStats.totalTracks) tracks · \(appState.libraryStats.totalAlbums) albums · \(dbFileSizeFormatted)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Automatic Backups") {
+                Picker("Auto-Backup Interval", selection: Binding(
+                    get: { appState.preferences.autoBackupIntervalHours },
+                    set: { hours in
+                        appState.preferences.autoBackupIntervalHours = hours
+                        appState.savePreferences()
+                        appState.startAutoBackupLoop()
+                    }
+                )) {
+                    Text("Every 1 hour").tag(1)
+                    Text("Every 6 hours").tag(6)
+                    Text("Every 12 hours").tag(12)
+                    Text("Every 24 hours").tag(24)
+                    Text("Every 48 hours").tag(48)
+                    Text("Weekly (168 hours)").tag(168)
+                }
+
+                HStack(spacing: 10) {
+                    Button(isBackingUp ? "Creating Backup…" : "Create Backup Now") {
+                        Task { await runManualBackup() }
+                    }
+                    .disabled(isBackingUp)
+
+                    Button("Open Backups Folder") {
+                        let backupsDir = appState.appDataDirectory.appendingPathComponent("Backups", isDirectory: true)
+                        try? FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(backupsDir)
+                    }
+                }
+
+                if let status = backupStatus {
+                    inlineStatusRow(status)
+                }
+            }
+
+            Section("Maintenance") {
+                HStack(spacing: 10) {
+                    Button(isCheckingIntegrity ? "Checking…" : "Check Integrity") {
+                        Task { await runIntegrityCheck() }
+                    }
+                    .disabled(isCheckingIntegrity || isOptimizing)
+
+                    Button(isOptimizing ? "Optimizing…" : "Checkpoint WAL & Compact") {
+                        Task { await runOptimizeDatabase() }
+                    }
+                    .disabled(isOptimizing || isCheckingIntegrity)
+                }
+
+                if let result = maintenanceStatus {
+                    inlineStatusRow(result)
+                }
+            }
+
+            Section("Library Export") {
+                HStack(spacing: 10) {
+                    Button(isExporting ? "Exporting…" : "Export CSV…") {
+                        exportLibrary(asJSON: false)
+                    }
+                    .disabled(isExporting)
+
+                    Button(isExporting ? "Exporting…" : "Export JSON…") {
+                        exportLibrary(asJSON: true)
+                    }
+                    .disabled(isExporting)
+                }
+                Text("Exports track metadata, multi-value tags, ReplayGain values, ratings, and play counts.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                if let status = exportStatus {
+                    inlineStatusRow(status)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func inlineStatusRow(_ status: (ok: Bool, message: String)) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(status.ok ? Color(nsColor: .systemGreen) : Color(nsColor: .systemRed))
+                .frame(width: 6, height: 6)
+            Text(status.message)
+                .font(.caption)
+                .foregroundStyle(status.ok ? .secondary : Color(nsColor: .systemRed))
+                .textSelection(.enabled)
+        }
+    }
+
+    private func runManualBackup() async {
+        isBackingUp = true
+        defer { isBackingUp = false }
+        await appState.createDatabaseBackup()
+        let time = Date().formatted(date: .omitted, time: .shortened)
+        if let toast = appState.toast {
+            let detail = toast.detail.map { ": \($0)" } ?? ""
+            backupStatus = (!toast.isError, "\(toast.title)\(detail) (\(time))")
+        } else if appState.isUsingInMemoryDatabase {
+            backupStatus = (false, "Backup unavailable in temporary in-memory database mode.")
+        } else {
+            backupStatus = (true, "Backup created at \(time).")
+        }
+    }
+
+    private func runIntegrityCheck() async {
+        isCheckingIntegrity = true
+        defer { isCheckingIntegrity = false }
+        do {
+            let ok = try await appState.database.checkIntegrity(full: true)
+            let time = Date().formatted(date: .omitted, time: .shortened)
+            if ok {
+                maintenanceStatus = (true, "PRAGMA integrity_check passed at \(time).")
+                appState.showToast("Database Integrity OK", detail: "All tables and indexes verified.")
+            } else {
+                maintenanceStatus = (false, "Integrity check reported inconsistencies at \(time).")
+                appState.showToast("Database Integrity Warning", detail: "Inconsistencies found.", isError: true)
+            }
+        } catch {
+            maintenanceStatus = (false, "Integrity check failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func runOptimizeDatabase() async {
+        isOptimizing = true
+        defer { isOptimizing = false }
+        let time = Date().formatted(date: .omitted, time: .shortened)
+        do {
+            try await appState.database.checkpointWAL()
+            try await appState.database.vacuum()
+            maintenanceStatus = (true, "WAL checkpointed and database compacted at \(time).")
+            appState.showToast("Database Optimized", detail: "WAL checkpointed and database compacted.")
+        } catch {
+            maintenanceStatus = (false, "Optimization failed: \(error.localizedDescription)")
+            appState.showToast("Optimization Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func exportLibrary(asJSON: Bool) {
+        let panel = NSSavePanel()
+        panel.title = asJSON ? "Export SonoKeep Library as JSON" : "Export SonoKeep Library as CSV"
+        panel.allowedContentTypes = [asJSON ? .json : .commaSeparatedText]
+        panel.nameFieldStringValue = asJSON ? "SonoKeep-Library.json" : "SonoKeep-Library.csv"
+
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        isExporting = true
+        Task {
+            defer { isExporting = false }
+            let time = Date().formatted(date: .omitted, time: .shortened)
+            do {
+                if asJSON {
+                    try await appState.database.exportTracksToJSON(url: dest)
+                } else {
+                    try await appState.database.exportTracksToCSV(url: dest)
+                }
+                exportStatus = (true, "Exported \(dest.lastPathComponent) at \(time).")
+                appState.showToast("Library Exported", detail: dest.lastPathComponent)
+            } catch {
+                exportStatus = (false, "Export failed: \(error.localizedDescription)")
+                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            }
+        }
+    }
+}

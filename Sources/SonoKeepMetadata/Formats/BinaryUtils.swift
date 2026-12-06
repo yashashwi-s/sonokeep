@@ -1,0 +1,451 @@
+import Foundation
+import CryptoKit
+import ImageIO
+import CoreGraphics
+import SonoKeepCore
+
+// MARK: - Binary Reader & Writer
+
+internal struct BinaryReader {
+    let data: Data
+    private(set) var offset: Int
+
+    init(data: Data, offset: Int = 0) {
+        self.data = data
+        self.offset = offset
+    }
+
+    var count: Int { data.count }
+    var remaining: Int { max(0, data.count - offset) }
+    var isAtEnd: Bool { offset >= data.count }
+
+    mutating func seek(to newOffset: Int) throws {
+        guard newOffset >= 0 && newOffset <= data.count else {
+            throw SonoKeepError.tagParseFailure("Seek out of bounds: \(newOffset) (size \(data.count))")
+        }
+        offset = newOffset
+    }
+
+    mutating func skip(_ count: Int) throws {
+        guard count >= 0 && offset + count <= data.count else {
+            throw SonoKeepError.tagParseFailure("Skip out of bounds: \(count) at offset \(offset)")
+        }
+        offset += count
+    }
+
+    mutating func readBytes(_ count: Int) throws -> Data {
+        guard count >= 0 && offset + count <= data.count else {
+            throw SonoKeepError.tagParseFailure("Unexpected EOF reading \(count) bytes at offset \(offset)")
+        }
+        let start = data.startIndex + offset
+        let slice = data[start ..< (start + count)]
+        offset += count
+        return Data(slice)
+    }
+
+    mutating func readUInt8() throws -> UInt8 {
+        guard offset + 1 <= data.count else {
+            throw SonoKeepError.tagParseFailure("Unexpected EOF reading UInt8 at \(offset)")
+        }
+        let val = data[data.startIndex + offset]
+        offset += 1
+        return val
+    }
+
+    mutating func readUInt16BE() throws -> UInt16 {
+        guard offset + 2 <= data.count else {
+            throw SonoKeepError.tagParseFailure("Unexpected EOF reading UInt16BE at \(offset)")
+        }
+        let i = data.startIndex + offset
+        let val = (UInt16(data[i]) << 8) | UInt16(data[i + 1])
+        offset += 2
+        return val
+    }
+
+    mutating func readUInt16LE() throws -> UInt16 {
+        guard offset + 2 <= data.count else {
+            throw SonoKeepError.tagParseFailure("Unexpected EOF reading UInt16LE at \(offset)")
+        }
+        let i = data.startIndex + offset
+        let val = UInt16(data[i]) | (UInt16(data[i + 1]) << 8)
+        offset += 2
+        return val
+    }
+
+    mutating func readUInt24BE() throws -> UInt32 {
+        guard offset + 3 <= data.count else {
+            throw SonoKeepError.tagParseFailure("Unexpected EOF reading UInt24BE at \(offset)")
+        }
+        let i = data.startIndex + offset
+        let val = (UInt32(data[i]) << 16) | (UInt32(data[i + 1]) << 8) | UInt32(data[i + 2])
+        offset += 3
+        return val
+    }
+
+    mutating func readUInt32BE() throws -> UInt32 {
+        guard offset + 4 <= data.count else {
+            throw SonoKeepError.tagParseFailure("Unexpected EOF reading UInt32BE at \(offset)")
+        }
+        let i = data.startIndex + offset
+        let val = (UInt32(data[i]) << 24)
+            | (UInt32(data[i + 1]) << 16)
+            | (UInt32(data[i + 2]) << 8)
+            | UInt32(data[i + 3])
+        offset += 4
+        return val
+    }
+
+    mutating func readUInt32LE() throws -> UInt32 {
+        guard offset + 4 <= data.count else {
+            throw SonoKeepError.tagParseFailure("Unexpected EOF reading UInt32LE at \(offset)")
+        }
+        let i = data.startIndex + offset
+        let val = UInt32(data[i])
+            | (UInt32(data[i + 1]) << 8)
+            | (UInt32(data[i + 2]) << 16)
+            | (UInt32(data[i + 3]) << 24)
+        offset += 4
+        return val
+    }
+
+    mutating func readUInt64BE() throws -> UInt64 {
+        let hi = UInt64(try readUInt32BE())
+        let lo = UInt64(try readUInt32BE())
+        return (hi << 32) | lo
+    }
+
+    mutating func readUInt64LE() throws -> UInt64 {
+        let lo = UInt64(try readUInt32LE())
+        let hi = UInt64(try readUInt32LE())
+        return (hi << 32) | lo
+    }
+
+    mutating func readSyncsafe32() throws -> UInt32 {
+        let raw = try readUInt32BE()
+        return ((raw & 0x7F000000) >> 3)
+            | ((raw & 0x007F0000) >> 2)
+            | ((raw & 0x00007F00) >> 1)
+            | (raw & 0x0000007F)
+    }
+
+    mutating func readASCII(_ count: Int) throws -> String {
+        let bytes = try readBytes(count)
+        return String(decoding: bytes, as: UTF8.self)
+    }
+}
+
+internal enum BinaryEncode {
+    static func uint16BE(_ v: UInt16) -> Data {
+        Data([UInt8((v >> 8) & 0xFF), UInt8(v & 0xFF)])
+    }
+
+    static func uint16LE(_ v: UInt16) -> Data {
+        Data([UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)])
+    }
+
+    static func uint24BE(_ v: UInt32) -> Data {
+        Data([UInt8((v >> 16) & 0xFF), UInt8((v >> 8) & 0xFF), UInt8(v & 0xFF)])
+    }
+
+    static func uint32BE(_ v: UInt32) -> Data {
+        Data([
+            UInt8((v >> 24) & 0xFF),
+            UInt8((v >> 16) & 0xFF),
+            UInt8((v >> 8) & 0xFF),
+            UInt8(v & 0xFF)
+        ])
+    }
+
+    static func uint32LE(_ v: UInt32) -> Data {
+        Data([
+            UInt8(v & 0xFF),
+            UInt8((v >> 8) & 0xFF),
+            UInt8((v >> 16) & 0xFF),
+            UInt8((v >> 24) & 0xFF)
+        ])
+    }
+
+    static func uint64BE(_ v: UInt64) -> Data {
+        var d = Data(capacity: 8)
+        for shift in stride(from: 56, through: 0, by: -8) {
+            d.append(UInt8((v >> shift) & 0xFF))
+        }
+        return d
+    }
+
+    static func uint64LE(_ v: UInt64) -> Data {
+        var d = Data(capacity: 8)
+        for shift in stride(from: 0, through: 56, by: 8) {
+            d.append(UInt8((v >> shift) & 0xFF))
+        }
+        return d
+    }
+
+    static func syncsafe32(_ v: UInt32) -> Data {
+        Data([
+            UInt8((v >> 21) & 0x7F),
+            UInt8((v >> 14) & 0x7F),
+            UInt8((v >> 7) & 0x7F),
+            UInt8(v & 0x7F)
+        ])
+    }
+}
+
+// MARK: - Image Inspection & SHA-256
+
+internal enum ImageInspectHelper {
+    static func dimensionsAndMime(for data: Data, fallbackMime: String = "image/jpeg") -> (width: Int, height: Int, mime: String) {
+        let detectedMime = detectMimeType(data) ?? fallbackMime
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else {
+            return (0, 0, detectedMime)
+        }
+        let width = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+        let height = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+        return (width, height, detectedMime)
+    }
+
+    static func detectMimeType(_ data: Data) -> String? {
+        guard data.count >= 4 else { return nil }
+        let b0 = data[data.startIndex]
+        let b1 = data[data.startIndex + 1]
+        let b2 = data[data.startIndex + 2]
+        let b3 = data[data.startIndex + 3]
+        if b0 == 0xFF && b1 == 0xD8 && b2 == 0xFF { return "image/jpeg" }
+        if b0 == 0x89 && b1 == 0x50 && b2 == 0x4E && b3 == 0x47 { return "image/png" }
+        if b0 == 0x47 && b1 == 0x49 && b2 == 0x46 && b3 == 0x38 { return "image/gif" }
+        if data.count >= 12 && b0 == 0x52 && b1 == 0x49 && b2 == 0x46 && b3 == 0x46 {
+            let webp = String(decoding: data[(data.startIndex + 8)..<(data.startIndex + 12)], as: UTF8.self)
+            if webp == "WEBP" { return "image/webp" }
+        }
+        if b0 == 0x42 && b1 == 0x4D { return "image/bmp" }
+        return nil
+    }
+
+    static func sha256Hex(_ data: Data) -> String {
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func applyArtworkSummary(artworks: [EmbeddedArtwork], to track: inout Track) {
+        track.hasFrontCover = artworks.contains { $0.kind == .frontCover }
+        track.hasBackCover = artworks.contains { $0.kind == .backCover }
+        track.hasBooklet = artworks.contains { $0.kind == .booklet }
+
+        if let primary = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first {
+            let info = dimensionsAndMime(for: primary.data, fallbackMime: primary.mimeType)
+            track.artworkWidth = primary.width > 0 ? primary.width : info.width
+            track.artworkHeight = primary.height > 0 ? primary.height : info.height
+            track.artworkHash = sha256Hex(primary.data)
+            if !track.hasFrontCover && artworks.count == 1 && primary.kind == .other {
+                track.hasFrontCover = true
+            }
+        } else {
+            track.artworkWidth = 0
+            track.artworkHeight = 0
+            track.artworkHash = nil
+        }
+    }
+}
+
+// MARK: - String & Number Parsing Helpers
+
+internal enum TagParseHelpers {
+    static func parsePair(_ raw: String) -> (Int?, Int?) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return (nil, nil) }
+        let parts = trimmed.split(separator: "/", maxSplits: 1).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let first = parts.first.flatMap { Int($0) }
+        let second = parts.count > 1 ? Int(parts[1]) : nil
+        return (first, second)
+    }
+
+    static func parseYear(from raw: String) -> Int? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 4 else { return nil }
+        let prefix = String(trimmed.prefix(4))
+        if let y = Int(prefix), (1000...2999).contains(y) {
+            return y
+        }
+        return nil
+    }
+
+    static func parseReplayGainDb(_ raw: String) -> Double? {
+        let cleaned = raw
+            .lowercased()
+            .replacingOccurrences(of: "db", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return Double(cleaned)
+    }
+
+    static func formatReplayGainDb(_ value: Double) -> String {
+        String(format: "%+.2f dB", value)
+    }
+
+    static func formatReplayGainPeak(_ value: Double) -> String {
+        String(format: "%.6f", value)
+    }
+
+    static func parseBoolFlag(_ raw: String) -> Bool {
+        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower == "1" || lower == "true" || lower == "yes"
+    }
+
+    static func splitMultiValues(_ raw: String, allowSemicolon: Bool = true) -> [String] {
+        if raw.contains("\0") {
+            return raw.split(separator: "\0").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
+        if allowSemicolon && raw.contains(";") {
+            return raw.split(separator: ";").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? [] : [trimmed]
+    }
+
+    static func appendUnique(_ value: String, to array: inout [String]) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if !array.contains(trimmed) {
+            array.append(trimmed)
+        }
+    }
+
+    static func appendUnique(_ values: [String], to array: inout [String]) {
+        for v in values {
+            appendUnique(v, to: &array)
+        }
+    }
+
+    /// Parse rating string supporting 0..100, 0..5 stars, or 0..1 FMPS floats.
+    static func parseRatingString(_ raw: String) -> Int? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let d = Double(trimmed) else { return nil }
+        if d <= 0 { return 0 }
+        if d <= 1.0 && trimmed.contains(".") {
+            return min(100, max(0, Int((d * 100.0).rounded())))
+        }
+        if d <= 5.0 {
+            return min(100, max(0, Int((d * 20.0).rounded())))
+        }
+        if d <= 100.0 {
+            return Int(d.rounded())
+        }
+        // 0..255 POPM scale
+        return popmToRating(UInt8(min(255, max(0, Int(d.rounded())))))
+    }
+
+    /// Parse FMPS_RATING strictly on the 0.0...1.0 scale (so `"1"` -> 100, `"0.8"` -> 80, `"0"` -> 0).
+    static func parseFMPSRatingString(_ raw: String) -> Int? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let d = Double(trimmed) else { return nil }
+        if d <= 0 { return 0 }
+        if d <= 1.0 {
+            return min(100, max(0, Int((d * 100.0).rounded())))
+        }
+        return parseRatingString(trimmed)
+    }
+
+    /// Standard ID3v2 POPM (0..255) <-> 0..100 mapping (WMP/MusicBee convention).
+    static func popmToRating(_ popm: UInt8) -> Int {
+        switch popm {
+        case 0: return 0
+        case 1...31: return 20
+        case 32...95: return 40
+        case 96...159: return 60
+        case 160...223: return 80
+        default: return 100
+        }
+    }
+
+    static func ratingToPopm(_ rating: Int) -> UInt8 {
+        let clamped = max(0, min(100, rating))
+        switch clamped {
+        case 0: return 0
+        case 1...20: return 1
+        case 21...40: return 64
+        case 41...60: return 128
+        case 61...80: return 196
+        default: return 255
+        }
+    }
+}
+
+// MARK: - External Tool Discovery (ffmpeg / ffprobe / fpcalc)
+
+public enum ExternalToolLocator {
+    private static let searchDirs = [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/usr/bin",
+        "/bin"
+    ]
+
+    public static func locate(_ executableName: String) -> URL? {
+        let fm = FileManager.default
+        if let pathEnv = ProcessInfo.processInfo.environment["PATH"] {
+            for dir in pathEnv.split(separator: ":") {
+                let candidate = URL(fileURLWithPath: String(dir)).appendingPathComponent(executableName)
+                if fm.isExecutableFile(atPath: candidate.path) {
+                    return candidate
+                }
+            }
+        }
+        for dir in searchDirs {
+            let candidate = URL(fileURLWithPath: dir).appendingPathComponent(executableName)
+            if fm.isExecutableFile(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    public static var ffmpegURL: URL? { locate("ffmpeg") }
+    public static var ffprobeURL: URL? { locate("ffprobe") }
+    public static var fpcalcURL: URL? { locate("fpcalc") }
+
+    @discardableResult
+    internal static func runProcess(
+        executable: URL,
+        arguments: [String]
+    ) throws -> (exitCode: Int32, stdout: Data, stderr: Data) {
+        let process = Process()
+        process.executableURL = executable
+        if executable.lastPathComponent == "ffmpeg" && !arguments.contains("-nostdin") {
+            process.arguments = ["-nostdin"] + arguments
+        } else {
+            process.arguments = arguments
+        }
+
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+
+        try process.run()
+
+        // Drain stdout & stderr concurrently to avoid pipe deadlocks on large output.
+        var stdoutData = Data()
+        var stderrData = Data()
+        let group = DispatchGroup()
+
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+
+        process.waitUntilExit()
+        group.wait()
+
+        return (process.terminationStatus, stdoutData, stderrData)
+    }
+}

@@ -1,0 +1,213 @@
+import Foundation
+import SonoKeepCore
+
+public enum LyricsManager {
+
+    /// Parses an LRC string into sorted `SyncedLyricLine` items and header metadata tags (`[ar:]`, `[ti:]`, `[al:]`, `[offset:]`).
+    /// Honors the standard LRC `[offset:ms]` tag when computing timestamps.
+    public static func parseLRC(_ text: String) -> (lines: [SyncedLyricLine], metadata: [String: String]) {
+        var metadata: [String: String] = [:]
+        var lines: [SyncedLyricLine] = []
+
+        let metaRegex = try? NSRegularExpression(pattern: #"^\[([a-zA-Z]+):(.*)\]$"#)
+        let timeRegex = try? NSRegularExpression(pattern: #"\[(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?\]"#)
+
+        var offsetSec: Double = 0.0
+
+        // First pass: collect metadata tags including [offset:ms]
+        let rawLines = text.components(separatedBy: .newlines)
+        for rawLine in rawLines {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let ns = trimmed as NSString
+            let fullRange = NSRange(location: 0, length: ns.length)
+
+            if let tMatches = timeRegex?.matches(in: trimmed, range: fullRange), !tMatches.isEmpty {
+                continue
+            }
+            if let m = metaRegex?.firstMatch(in: trimmed, range: fullRange) {
+                let key = ns.substring(with: m.range(at: 1)).lowercased()
+                let val = ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces)
+                metadata[key] = val
+                if key == "offset", let ms = Double(val) {
+                    // Per the LRC specification, a positive offset shifts lyrics earlier (subtracted from timestamps).
+                    offsetSec = -ms / 1000.0
+                }
+            }
+        }
+
+        // Second pass: collect timestamped lyric lines
+        for rawLine in rawLines {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let ns = trimmed as NSString
+            let fullRange = NSRange(location: 0, length: ns.length)
+            guard let tMatches = timeRegex?.matches(in: trimmed, range: fullRange), !tMatches.isEmpty else {
+                continue
+            }
+            let lastMatch = tMatches.last!
+            let lyricStart = lastMatch.range.location + lastMatch.range.length
+            let lyricText = ns.substring(from: lyricStart).trimmingCharacters(in: .whitespaces)
+
+            for match in tMatches {
+                let mins = Double(ns.substring(with: match.range(at: 1))) ?? 0
+                let secs = Double(ns.substring(with: match.range(at: 2))) ?? 0
+                var frac: Double = 0
+                if match.range(at: 3).location != NSNotFound {
+                    let fStr = ns.substring(with: match.range(at: 3))
+                    let divisor = pow(10.0, Double(fStr.count))
+                    frac = (Double(fStr) ?? 0) / divisor
+                }
+                let ts = max(0.0, mins * 60.0 + secs + frac + offsetSec)
+                lines.append(SyncedLyricLine(timestampSeconds: ts, text: lyricText))
+            }
+        }
+
+        return (lines.sorted { $0.timestampSeconds < $1.timestampSeconds }, metadata)
+    }
+
+    /// Formats `SyncedLyricLine` items and optional header metadata into standard LRC text (`[mm:ss.xx]text`).
+    public static func formatLRC(_ lines: [SyncedLyricLine], metadata: [String: String] = [:]) -> String {
+        var out: [String] = []
+        let orderedKeys = ["ti", "ar", "al", "au", "by", "re", "ve"]
+        for key in orderedKeys {
+            if let v = metadata[key], !v.isEmpty {
+                out.append("[\(key):\(v)]")
+            }
+        }
+        for key in metadata.keys.sorted() where !orderedKeys.contains(key) && key != "offset" {
+            if let v = metadata[key], !v.isEmpty {
+                out.append("[\(key):\(v)]")
+            }
+        }
+        for line in lines.sorted(by: { $0.timestampSeconds < $1.timestampSeconds }) {
+            let clamped = max(0.0, line.timestampSeconds)
+            let totalCentis = Int((clamped * 100.0).rounded())
+            let mins = totalCentis / 6000
+            let secs = (totalCentis % 6000) / 100
+            let centis = totalCentis % 100
+            out.append(String(format: "[%02d:%02d.%02d]%@", mins, secs, centis, line.text))
+        }
+        return out.joined(separator: "\n")
+    }
+
+    /// Shifts every timestamp in an LRC string by `offsetSeconds` (positive delays lyrics, negative advances them; clamped >= 0).
+    public static func shiftLRC(_ lrcText: String, offsetSeconds: Double) -> String {
+        let (lines, metadata) = parseLRC(lrcText)
+        let shifted = lines.map { line in
+            SyncedLyricLine(
+                timestampSeconds: max(0.0, line.timestampSeconds + offsetSeconds),
+                text: line.text
+            )
+        }
+        return formatLRC(shifted, metadata: metadata)
+    }
+
+    /// Converts synced LRC text to clean plain-text lyrics without timestamps or LRC header tags.
+    public static func stripTimestamps(from lrcText: String) -> String {
+        let (lines, _) = parseLRC(lrcText)
+        return lines.map(\.text).joined(separator: "\n")
+    }
+
+    /// Looks for `.lrc` and/or `.txt` sidecar files next to `audioURL`.
+    public static func readSidecarLyrics(for audioURL: URL) -> LyricsData? {
+        let baseURL = audioURL.deletingPathExtension()
+        let lrcURL = baseURL.appendingPathExtension("lrc")
+        let txtURL = baseURL.appendingPathExtension("txt")
+        let fm = FileManager.default
+
+        var synced: String?
+        var plain: String?
+
+        if fm.fileExists(atPath: lrcURL.path),
+           let content = try? String(contentsOf: lrcURL, encoding: .utf8),
+           !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            synced = content
+        }
+        if fm.fileExists(atPath: txtURL.path),
+           let content = try? String(contentsOf: txtURL, encoding: .utf8),
+           !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            plain = content
+        }
+
+        if synced == nil && plain == nil { return nil }
+        return LyricsData(
+            plainText: plain ?? synced.map { stripTimestamps(from: $0) },
+            syncedLRC: synced,
+            language: "eng",
+            source: synced != nil ? lrcURL.lastPathComponent : txtURL.lastPathComponent
+        )
+    }
+
+    /// Writes lyrics to a sidecar `.lrc` (if synced lyrics are present) or `.txt` file beside `audioURL`.
+    @discardableResult
+    public static func writeSidecarLyrics(
+        _ lyrics: LyricsData,
+        for audioURL: URL,
+        policy: TagWritePolicy = .canWriteTags
+    ) throws -> URL {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation("Refused writing lyrics sidecar for '\(audioURL.lastPathComponent)' while in read-only mode")
+        }
+        let baseURL = audioURL.deletingPathExtension()
+        if let synced = lyrics.syncedLRC, !synced.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let lrcURL = baseURL.appendingPathExtension("lrc")
+            try synced.write(to: lrcURL, atomically: true, encoding: .utf8)
+            return lrcURL
+        }
+        guard let plain = lyrics.plainText, !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw SonoKeepError.tagWriteFailure("Cannot write empty lyrics sidecar")
+        }
+        let txtURL = baseURL.appendingPathExtension("txt")
+        try plain.write(to: txtURL, atomically: true, encoding: .utf8)
+        return txtURL
+    }
+
+    /// Loads lyrics combining embedded audio file tags with sidecar `.lrc`/`.txt` fallback.
+    public static func loadLyrics(for audioURL: URL, track: Track? = nil) -> LyricsData {
+        var plain = track?.lyricsPlain
+        var synced = track?.lyricsSyncedLRC
+        var source: String? = (plain != nil || synced != nil) ? "embedded" : nil
+
+        if plain == nil && synced == nil, let loaded = try? MetadataIO.readTrack(at: audioURL).track {
+            plain = loaded.lyricsPlain
+            synced = loaded.lyricsSyncedLRC
+            if plain != nil || synced != nil { source = "embedded" }
+        }
+
+        if let sidecar = readSidecarLyrics(for: audioURL) {
+            if synced == nil, let scSynced = sidecar.syncedLRC {
+                synced = scSynced
+                source = sidecar.source
+            }
+            if plain == nil, let scPlain = sidecar.plainText {
+                plain = scPlain
+                if source == nil { source = sidecar.source }
+            }
+        }
+
+        return LyricsData(plainText: plain, syncedLRC: synced, language: "eng", source: source)
+    }
+
+    /// Embeds plain and/or synced lyrics directly into the audio file's tags via `SafeTagWriter`.
+    public static func embedLyrics(
+        _ lyrics: LyricsData,
+        into url: URL,
+        track: Track,
+        policy: TagWritePolicy,
+        writer: SafeTagWriter = SafeTagWriter()
+    ) throws -> (track: Track, snapshot: TagSnapshot) {
+        var updated = track
+        updated.filePath = url.path
+        updated.lyricsPlain = lyrics.plainText
+        updated.lyricsSyncedLRC = lyrics.syncedLRC
+
+        let snap = try writer.writeTrack(
+            updated,
+            artworks: nil, // preserve existing embedded artwork
+            policy: policy,
+            operationName: "Embed Lyrics"
+        )
+        return (updated, snap)
+    }
+}

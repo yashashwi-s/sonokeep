@@ -1,0 +1,462 @@
+import Foundation
+import SwiftUI
+import SonoKeepCore
+import SonoKeepMetadata
+
+public struct GenreCleanupView: View {
+    @EnvironmentObject var appState: AppState
+
+    // Cached analysis state
+    @State private var genreStats: [GenreStat] = []
+    @State private var suggestions: [GenreSuggestion] = []
+
+    // Selection & filter state
+    @State private var genreSearchText: String = ""
+    @State private var selectedGenreNames: Set<String> = []
+    @State private var mergeTargetGenre: String = ""
+    @State private var mergeCaseInsensitive: Bool = true
+    @State private var ignoredSuggestionIDs: Set<String> = []
+
+    // Custom delimiter splitter state
+    @State private var splitSlash: Bool = true
+    @State private var splitSemicolon: Bool = true
+    @State private var splitComma: Bool = true
+    @State private var splitPipe: Bool = false
+    @State private var customDelimiter: String = ""
+
+    // Live diff preview state
+    @State private var activePreview: TagDiffPreview?
+    @State private var pendingUpdatedTracks: [Track] = []
+    @State private var isApplying: Bool = false
+
+    public init() {}
+
+    private var filteredGenreStats: [GenreStat] {
+        let q = genreSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return genreStats }
+        return genreStats.filter { $0.name.lowercased().contains(q) }
+    }
+
+    private var enabledSuggestions: [GenreSuggestion] {
+        suggestions.filter { !ignoredSuggestionIDs.contains($0.id) }
+    }
+
+    private var maxGenreCount: Int {
+        max(1, genreStats.map(\.count).max() ?? 1)
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+            Divider()
+
+            HSplitView {
+                // Left Pane: Suggestions + Delimiter Splitter
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        suggestionsSection
+                        delimiterSplitterSection
+                    }
+                    .padding(12)
+                }
+                .frame(minWidth: 320, idealWidth: 400)
+
+                // Right Pane: All Library Genres Table + Merge Controls
+                allGenresPane
+                    .frame(minWidth: 360, idealWidth: 460)
+            }
+
+            if let preview = activePreview {
+                Divider()
+                TagDiffPreviewPanel(
+                    preview: preview,
+                    isApplying: isApplying,
+                    onApply: { Task { await commitPreview() } },
+                    onClear: {
+                        activePreview = nil
+                        pendingUpdatedTracks = []
+                    }
+                )
+                .padding(12)
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear { recomputeAnalysis() }
+        .onChange(of: appState.allTracks.count) { _, _ in recomputeAnalysis() }
+    }
+
+    private func recomputeAnalysis() {
+        let tracks = appState.allTracks
+        genreStats = GenreCleanupEngine.analyzeGenres(tracks: tracks)
+        suggestions = GenreCleanupEngine.suggestCleanups(tracks: tracks)
+    }
+
+    // MARK: - Header
+
+    private var headerBar: some View {
+        HStack(spacing: 12) {
+            Text("Genre Cleanup")
+                .font(.subheadline.weight(.semibold))
+            Text("\(genreStats.count) \(genreStats.count == 1 ? "genre" : "genres") · \(suggestions.count) \(suggestions.count == 1 ? "suggestion" : "suggestions")")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Spacer()
+            TagWritePolicyBadge()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: - Left Pane
+
+    private var suggestionsSection: some View {
+        WorkbenchCard(title: "Cleanup Suggestions (\(enabledSuggestions.count))") {
+            if suggestions.isEmpty {
+                Text("No automatic cleanup suggestions.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Button("Preview All (\(enabledSuggestions.count))") {
+                            previewSuggestions(enabledSuggestions, name: "Apply Genre Cleanup Suggestions")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(enabledSuggestions.isEmpty)
+
+                        Spacer()
+
+                        if !ignoredSuggestionIDs.isEmpty {
+                            Button("Reset Skipped") {
+                                ignoredSuggestionIDs.removeAll()
+                            }
+                            .buttonStyle(.link)
+                            .font(.caption2)
+                        }
+                    }
+
+                    VStack(spacing: 0) {
+                        ForEach(suggestions) { sug in
+                            let isEnabled = !ignoredSuggestionIDs.contains(sug.id)
+                            HStack(alignment: .top, spacing: 8) {
+                                Toggle("", isOn: Binding(
+                                    get: { isEnabled },
+                                    set: { on in
+                                        if on { ignoredSuggestionIDs.remove(sug.id) }
+                                        else { ignoredSuggestionIDs.insert(sug.id) }
+                                    }
+                                ))
+                                .toggleStyle(.checkbox)
+                                .labelsHidden()
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 5) {
+                                        Text(sug.sourceGenre)
+                                            .font(.system(.caption, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                            .strikethrough(isEnabled)
+                                        Text("→")
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
+                                        Text(sug.suggestedTargets.joined(separator: "; "))
+                                            .font(.system(.caption, design: .monospaced).weight(.medium))
+                                            .foregroundStyle(.primary)
+                                    }
+                                    Text("\(sug.reason) · \(sug.affectedCount) \(sug.affectedCount == 1 ? "track" : "tracks")")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                }
+
+                                Spacer()
+
+                                Button("Preview") {
+                                    previewSuggestions([sug], name: "Clean Genre '\(sug.sourceGenre)'")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                            }
+                            .padding(.vertical, 5)
+                            .padding(.horizontal, 6)
+                            .opacity(isEnabled ? 1.0 : 0.45)
+                            Divider()
+                        }
+                    }
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    )
+                }
+            }
+        }
+    }
+
+    private var delimiterSplitterSection: some View {
+        WorkbenchCard(title: "Split Compound Genres") {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Toggle("Slash (/)", isOn: $splitSlash)
+                    Toggle("Semicolon (;)", isOn: $splitSemicolon)
+                    Toggle("Comma (,)", isOn: $splitComma)
+                    Toggle("Pipe (|)", isOn: $splitPipe)
+                }
+                .toggleStyle(.checkbox)
+                .font(.caption)
+
+                HStack(spacing: 8) {
+                    Text("Custom:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("e.g. ' + '", text: $customDelimiter)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .frame(width: 120)
+                    Spacer()
+                    Button("Preview Split") {
+                        runDelimiterSplitPreview()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(activeDelimiters.isEmpty || appState.allTracks.isEmpty)
+                }
+            }
+        }
+    }
+
+    private var activeDelimiters: [String] {
+        var list: [String] = []
+        if splitSlash { list.append("/") }
+        if splitSemicolon { list.append(";") }
+        if splitComma { list.append(",") }
+        if splitPipe { list.append("|") }
+        if !customDelimiter.isEmpty { list.append(customDelimiter) }
+        return list
+    }
+
+    // MARK: - Right Pane
+
+    private var allGenresPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                TextField("Filter genres…", text: $genreSearchText)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+
+                if !selectedGenreNames.isEmpty {
+                    Text("\(selectedGenreNames.count) selected")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Button("Clear") {
+                        selectedGenreNames.removeAll()
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                }
+            }
+            .padding(10)
+
+            Divider()
+
+            if filteredGenreStats.isEmpty {
+                Text("No matching genres.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(filteredGenreStats) { stat in
+                            let isSelected = selectedGenreNames.contains(stat.name)
+                            HStack(spacing: 8) {
+                                Toggle("", isOn: Binding(
+                                    get: { isSelected },
+                                    set: { on in
+                                        if on {
+                                            selectedGenreNames.insert(stat.name)
+                                            if mergeTargetGenre.isEmpty { mergeTargetGenre = stat.name }
+                                        } else {
+                                            selectedGenreNames.remove(stat.name)
+                                        }
+                                    }
+                                ))
+                                .toggleStyle(.checkbox)
+                                .labelsHidden()
+
+                                Text(stat.name)
+                                    .font(.caption.weight(isSelected ? .semibold : .regular))
+                                    .lineLimit(1)
+
+                                Spacer()
+
+                                GeometryReader { geo in
+                                    let ratio = Double(stat.count) / Double(maxGenreCount)
+                                    ZStack(alignment: .leading) {
+                                        Rectangle().fill(Color.primary.opacity(0.06))
+                                        Rectangle().fill(Color.secondary.opacity(0.45))
+                                            .frame(width: max(2, geo.size.width * CGFloat(ratio)))
+                                    }
+                                }
+                                .frame(width: 64, height: 4)
+
+                                Text("\(stat.count)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 42, alignment: .trailing)
+
+                                Button {
+                                    mergeTargetGenre = stat.name
+                                } label: {
+                                    Image(systemName: "arrow.right")
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Use '\(stat.name)' as merge target")
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(isSelected ? Color.accentColor.opacity(0.08) : Color.clear)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                if isSelected {
+                                    selectedGenreNames.remove(stat.name)
+                                } else {
+                                    selectedGenreNames.insert(stat.name)
+                                    if mergeTargetGenre.isEmpty { mergeTargetGenre = stat.name }
+                                }
+                            }
+                            Divider()
+                        }
+                    }
+                    .background(Color(nsColor: .textBackgroundColor))
+                }
+            }
+
+            Divider()
+
+            // Merge Selected Into...
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text("Merge (\(selectedGenreNames.count)) into:")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+
+                    TextField("Canonical genre", text: $mergeTargetGenre)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+
+                    Menu {
+                        ForEach(genreStats.prefix(25)) { stat in
+                            Button("\(stat.name) (\(stat.count))") {
+                                mergeTargetGenre = stat.name
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.caption2)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .frame(width: 18)
+
+                    Button("Preview Merge") {
+                        runMergePreview()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(selectedGenreNames.isEmpty || mergeTargetGenre.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+
+                Toggle("Case-insensitive match", isOn: $mergeCaseInsensitive)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+            }
+            .padding(10)
+            .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        }
+    }
+
+    // MARK: - Preview & Commit Helpers
+
+    private func previewSuggestions(_ list: [GenreSuggestion], name: String) {
+        guard !list.isEmpty else { return }
+        // Safe against case-colliding genre strings
+        let lookup = Dictionary(
+            list.map { ($0.sourceGenre.lowercased(), $0.suggestedTargets) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let original = appState.allTracks
+        var updated = original
+
+        for i in updated.indices {
+            var rebuilt: [String] = []
+            for genre in updated[i].genres {
+                let key = genre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if let targets = lookup[key] {
+                    for target in targets {
+                        let clean = target.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !clean.isEmpty && !rebuilt.contains(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) {
+                            rebuilt.append(clean)
+                        }
+                    }
+                } else {
+                    if !rebuilt.contains(where: { $0.caseInsensitiveCompare(genre) == .orderedSame }) {
+                        rebuilt.append(genre)
+                    }
+                }
+            }
+            updated[i].genres = rebuilt
+        }
+
+        let preview = TagWorkbench.buildDiffPreview(before: original, after: updated, operationName: name)
+        pendingUpdatedTracks = updated
+        activePreview = preview
+    }
+
+    private func runMergePreview() {
+        let target = mergeTargetGenre.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !selectedGenreNames.isEmpty, !target.isEmpty else { return }
+        var mapping: [String: String] = [:]
+        for src in selectedGenreNames {
+            mapping[src] = target
+        }
+        let res = GenreCleanupEngine.previewMerge(
+            tracks: appState.allTracks,
+            mapping: mapping,
+            caseInsensitive: mergeCaseInsensitive
+        )
+        pendingUpdatedTracks = res.updatedTracks
+        activePreview = res.preview
+    }
+
+    private func runDelimiterSplitPreview() {
+        let res = GenreCleanupEngine.previewSplitDelimiters(
+            tracks: appState.allTracks,
+            delimiters: activeDelimiters
+        )
+        pendingUpdatedTracks = res.updatedTracks
+        activePreview = res.preview
+    }
+
+    private func commitPreview() async {
+        guard let preview = activePreview else { return }
+        let changedIDs = Set(preview.entries.map(\.trackID))
+        let toSave = pendingUpdatedTracks.filter { changedIDs.contains($0.id) }
+        guard !toSave.isEmpty else { return }
+
+        isApplying = true
+        defer { isApplying = false }
+
+        let ok = await appState.commitTagEdits(
+            updatedTracks: toSave,
+            operationName: preview.operationName
+        )
+        if ok {
+            activePreview = nil
+            pendingUpdatedTracks = []
+            selectedGenreNames.removeAll()
+            recomputeAnalysis()
+        }
+    }
+}

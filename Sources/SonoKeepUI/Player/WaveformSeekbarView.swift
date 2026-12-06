@@ -1,0 +1,402 @@
+import SwiftUI
+import SonoKeepCore
+
+/// High-DPI interactive monochrome/accent waveform seekbar with drag scrubbing,
+/// subtle hover crosshair + monospaced timestamp tooltip, CUE boundary hairlines,
+/// A-B loop region & bracket markers, flat-bar fallback, and VoiceOver adjustable scrubbing.
+public struct WaveformSeekbarView: View {
+    public let peaks: [Float]
+    public let currentTime: Double
+    public let duration: Double
+    public let cueMarkerProgresses: [Double]
+    public let abLoop: ABLoopState
+    public let onSeek: (Double) -> Void
+
+    @State private var isDragging: Bool = false
+    @State private var dragProgress: Double = 0
+    @State private var hoverProgress: Double? = nil
+
+    public init(
+        peaks: [Float],
+        currentTime: Double,
+        duration: Double,
+        cueMarkerProgresses: [Double] = [],
+        abLoop: ABLoopState = ABLoopState(),
+        onSeek: @escaping (Double) -> Void
+    ) {
+        self.peaks = peaks
+        self.currentTime = currentTime
+        self.duration = duration
+        self.cueMarkerProgresses = cueMarkerProgresses
+        self.abLoop = abLoop
+        self.onSeek = onSeek
+    }
+
+    private var activeProgress: Double {
+        if isDragging {
+            return clampedUnit(dragProgress)
+        }
+        guard duration > 0 else { return 0 }
+        return clampedUnit(currentTime / duration)
+    }
+
+    private var displayedTimeSeconds: Double {
+        guard duration > 0 else { return 0 }
+        return isDragging ? activeProgress * duration : max(0, min(currentTime, duration))
+    }
+
+    private var tooltipProgress: Double? {
+        if isDragging { return activeProgress }
+        return hoverProgress
+    }
+
+    public var body: some View {
+        GeometryReader { geometry in
+            let width = max(1, geometry.size.width)
+
+            ZStack(alignment: .topLeading) {
+                Canvas(rendersAsynchronously: false) { context, size in
+                    drawWaveformOrFallback(in: &context, size: size)
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            guard duration > 0 else { return }
+                            isDragging = true
+                            dragProgress = clampedUnit(Double(value.location.x / width))
+                        }
+                        .onEnded { value in
+                            guard duration > 0 else {
+                                isDragging = false
+                                return
+                            }
+                            let finalProgress = clampedUnit(Double(value.location.x / width))
+                            dragProgress = finalProgress
+                            isDragging = false
+                            onSeek(finalProgress * duration)
+                        }
+                )
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let location):
+                        guard duration > 0 else {
+                            hoverProgress = nil
+                            return
+                        }
+                        hoverProgress = clampedUnit(Double(location.x / width))
+                    case .ended:
+                        hoverProgress = nil
+                    }
+                }
+
+                if let tipProg = tooltipProgress, duration > 0 {
+                    let tipTime = tipProg * duration
+                    let rawX = CGFloat(tipProg) * width
+                    let clampedX = min(max(rawX, 22), max(22, width - 22))
+
+                    Text(Self.formatTimestamp(tipTime))
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5)
+                        )
+                        .position(x: clampedX, y: -9)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .frame(minHeight: 16, idealHeight: 20, maxHeight: 26)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Playback position")
+        .accessibilityValue(accessibilitySummary)
+        .accessibilityHint("Swipe up or down to seek forward or backward by 5 seconds")
+        .accessibilityAdjustableAction { direction in
+            guard duration > 0 else { return }
+            switch direction {
+            case .increment:
+                onSeek(min(duration, currentTime + 5.0))
+            case .decrement:
+                onSeek(max(0.0, currentTime - 5.0))
+            @unknown default:
+                break
+            }
+        }
+    }
+
+    // MARK: - Canvas Rendering
+
+    private func drawWaveformOrFallback(in context: inout GraphicsContext, size: CGSize) {
+        let width = size.width
+        let height = size.height
+        guard width > 2, height > 2 else { return }
+
+        let playheadX = CGFloat(activeProgress) * width
+
+        drawABLoopOverlay(in: &context, size: size)
+
+        if peaks.isEmpty {
+            drawFallbackProgressBar(in: &context, size: size, playheadX: playheadX)
+        } else {
+            drawWaveformBars(in: &context, size: size, playheadX: playheadX)
+        }
+
+        drawCueMarkers(in: &context, size: size)
+        drawABLoopBrackets(in: &context, size: size)
+
+        if let indicatorProgress = isDragging ? activeProgress : hoverProgress, duration > 0 {
+            let x = CGFloat(indicatorProgress) * width
+            var line = Path()
+            line.move(to: CGPoint(x: x, y: 1))
+            line.addLine(to: CGPoint(x: x, y: height - 1))
+            context.stroke(
+                line,
+                with: .color(isDragging ? Color.accentColor : Color.primary.opacity(0.45)),
+                lineWidth: 1.0
+            )
+        }
+    }
+
+    private func drawWaveformBars(in context: inout GraphicsContext, size: CGSize, playheadX: CGFloat) {
+        let width = size.width
+        let height = size.height
+        let barWidth: CGFloat = 2.0
+        let barGap: CGFloat = 1.5
+        let pitch = barWidth + barGap
+        let barCount = max(12, Int((width + barGap) / pitch))
+        let resampled = resamplePeaks(peaks, to: barCount)
+
+        let baselineY = height * 0.64
+        let upperMax = max(3, baselineY - 1.5)
+        let lowerMax = max(1.5, height - baselineY - 1.5)
+
+        let playedUpper = GraphicsContext.Shading.color(Color.accentColor)
+        let playedLower = GraphicsContext.Shading.color(Color.accentColor.opacity(0.38))
+        let hoverUpper = GraphicsContext.Shading.color(Color.accentColor.opacity(0.35))
+        let hoverLower = GraphicsContext.Shading.color(Color.accentColor.opacity(0.16))
+        let unplayedUpper = GraphicsContext.Shading.color(Color.primary.opacity(0.20))
+        let unplayedLower = GraphicsContext.Shading.color(Color.primary.opacity(0.09))
+
+        let hoverX: CGFloat? = hoverProgress.map { CGFloat($0) * width }
+
+        for idx in 0..<barCount {
+            let x = CGFloat(idx) * pitch
+            let centerX = x + barWidth * 0.5
+            let rawPeak = CGFloat(max(0.0, min(1.0, resampled[idx])))
+            let shaped = max(0.08, pow(rawPeak, 0.78))
+
+            let upperH = max(1.5, shaped * upperMax)
+            let lowerH = max(1.0, shaped * lowerMax)
+
+            let upperPath = Path(CGRect(x: x, y: baselineY - upperH, width: barWidth, height: upperH))
+            let lowerPath = Path(CGRect(x: x, y: baselineY + 0.5, width: barWidth, height: lowerH))
+
+            if centerX <= playheadX {
+                context.fill(upperPath, with: playedUpper)
+                context.fill(lowerPath, with: playedLower)
+            } else if let hx = hoverX, !isDragging, hx > playheadX, centerX <= hx {
+                context.fill(upperPath, with: hoverUpper)
+                context.fill(lowerPath, with: hoverLower)
+            } else {
+                context.fill(upperPath, with: unplayedUpper)
+                context.fill(lowerPath, with: unplayedLower)
+            }
+        }
+
+        if duration > 0 && playheadX > 0.5 && playheadX < width - 0.5 {
+            var playhead = Path()
+            playhead.move(to: CGPoint(x: playheadX, y: 1.5))
+            playhead.addLine(to: CGPoint(x: playheadX, y: height - 1.5))
+            context.stroke(
+                playhead,
+                with: .color(Color.accentColor),
+                lineWidth: 1.0
+            )
+        }
+    }
+
+    private func drawFallbackProgressBar(in context: inout GraphicsContext, size: CGSize, playheadX: CGFloat) {
+        let width = size.width
+        let midY = size.height * 0.5
+        let trackHeight: CGFloat = (hoverProgress != nil || isDragging) ? 4.0 : 3.0
+        let trackRect = CGRect(x: 0, y: midY - trackHeight * 0.5, width: width, height: trackHeight)
+        let corner = CGSize(width: trackHeight * 0.5, height: trackHeight * 0.5)
+
+        context.fill(
+            Path(roundedRect: trackRect, cornerSize: corner),
+            with: .color(Color.primary.opacity(0.14))
+        )
+
+        if let hp = hoverProgress, !isDragging, duration > 0 {
+            let hx = CGFloat(hp) * width
+            if hx > playheadX {
+                let hoverRect = CGRect(
+                    x: playheadX,
+                    y: midY - trackHeight * 0.5,
+                    width: hx - playheadX,
+                    height: trackHeight
+                )
+                context.fill(
+                    Path(roundedRect: hoverRect, cornerSize: corner),
+                    with: .color(Color.accentColor.opacity(0.28))
+                )
+            }
+        }
+
+        if playheadX > 0 {
+            let playedRect = CGRect(
+                x: 0,
+                y: midY - trackHeight * 0.5,
+                width: min(width, playheadX),
+                height: trackHeight
+            )
+            context.fill(
+                Path(roundedRect: playedRect, cornerSize: corner),
+                with: .color(Color.accentColor)
+            )
+        }
+
+        if (hoverProgress != nil || isDragging) && duration > 0 {
+            let knobSize: CGFloat = isDragging ? 9 : 8
+            let knobX = min(max(playheadX, knobSize * 0.5), width - knobSize * 0.5)
+            let knobRect = CGRect(
+                x: knobX - knobSize * 0.5,
+                y: midY - knobSize * 0.5,
+                width: knobSize,
+                height: knobSize
+            )
+            context.fill(Path(ellipseIn: knobRect), with: .color(Color.accentColor))
+        }
+    }
+
+    private func drawCueMarkers(in context: inout GraphicsContext, size: CGSize) {
+        guard !cueMarkerProgresses.isEmpty else { return }
+        for marker in cueMarkerProgresses where marker > 0.002 && marker < 0.998 {
+            let x = CGFloat(marker) * size.width
+            var tick = Path()
+            tick.move(to: CGPoint(x: x, y: 1.5))
+            tick.addLine(to: CGPoint(x: x, y: size.height - 1.5))
+            context.stroke(
+                tick,
+                with: .color(Color.primary.opacity(0.35)),
+                style: StrokeStyle(lineWidth: 0.75, dash: [2, 2])
+            )
+        }
+    }
+
+    private func drawABLoopOverlay(in context: inout GraphicsContext, size: CGSize) {
+        guard duration > 0, abLoop.isActive,
+              let a = abLoop.pointASeconds,
+              let b = abLoop.pointBSeconds else { return }
+
+        let startX = CGFloat(clampedUnit(a / duration)) * size.width
+        let endX = CGFloat(clampedUnit(b / duration)) * size.width
+        guard endX > startX else { return }
+
+        let loopRect = CGRect(x: startX, y: 1, width: endX - startX, height: max(1, size.height - 2))
+        context.fill(
+            Path(roundedRect: loopRect, cornerRadius: 1.5),
+            with: .color(Color.primary.opacity(0.09))
+        )
+    }
+
+    private func drawABLoopBrackets(in context: inout GraphicsContext, size: CGSize) {
+        guard duration > 0,
+              abLoop.pointASeconds != nil || abLoop.pointBSeconds != nil else { return }
+
+        let topY: CGFloat = 1.0
+        let bottomY: CGFloat = max(topY + 1, size.height - 1.0)
+        let arm: CGFloat = 3.5
+
+        if let a = abLoop.pointASeconds {
+            let rawX = CGFloat(clampedUnit(a / duration)) * size.width
+            let x = min(max(rawX, 0.75), size.width - arm - 0.75)
+            var leftBracket = Path()
+            leftBracket.move(to: CGPoint(x: x + arm, y: topY))
+            leftBracket.addLine(to: CGPoint(x: x, y: topY))
+            leftBracket.addLine(to: CGPoint(x: x, y: bottomY))
+            leftBracket.addLine(to: CGPoint(x: x + arm, y: bottomY))
+            context.stroke(
+                leftBracket,
+                with: .color(Color.primary.opacity(0.75)),
+                lineWidth: 1.0
+            )
+        }
+
+        if let b = abLoop.pointBSeconds {
+            let rawX = CGFloat(clampedUnit(b / duration)) * size.width
+            let x = min(max(rawX, arm + 0.75), size.width - 0.75)
+            var rightBracket = Path()
+            rightBracket.move(to: CGPoint(x: x - arm, y: topY))
+            rightBracket.addLine(to: CGPoint(x: x, y: topY))
+            rightBracket.addLine(to: CGPoint(x: x, y: bottomY))
+            rightBracket.addLine(to: CGPoint(x: x - arm, y: bottomY))
+            context.stroke(
+                rightBracket,
+                with: .color(Color.primary.opacity(0.75)),
+                lineWidth: 1.0
+            )
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func resamplePeaks(_ source: [Float], to count: Int) -> [Float] {
+        guard !source.isEmpty, count > 0 else { return [] }
+        if source.count == count { return source }
+        var output = [Float](repeating: 0, count: count)
+        let ratio = Double(source.count) / Double(count)
+        for i in 0..<count {
+            let start = Int(Double(i) * ratio)
+            let end = max(start + 1, min(source.count, Int(Double(i + 1) * ratio)))
+            var peak: Float = 0
+            for j in start..<end {
+                let v = abs(source[j])
+                if v > peak { peak = v }
+            }
+            output[i] = peak
+        }
+        return output
+    }
+
+    private func clampedUnit(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return max(0.0, min(1.0, value))
+    }
+
+    private var accessibilitySummary: String {
+        guard duration > 0 else { return "No track loaded" }
+        return "\(Self.accessibleTimeString(displayedTimeSeconds)) of \(Self.accessibleTimeString(duration))"
+    }
+
+    internal static func formatTimestamp(_ seconds: Double) -> String {
+        guard seconds.isFinite && seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded(.down))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%d:%02d", m, s)
+    }
+
+    private static func accessibleTimeString(_ seconds: Double) -> String {
+        guard seconds.isFinite && seconds >= 0 else { return "0 seconds" }
+        let total = Int(seconds.rounded(.down))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            return "\(h) hours \(m) minutes \(s) seconds"
+        }
+        if m > 0 {
+            return "\(m) minutes \(s) seconds"
+        }
+        return "\(s) seconds"
+    }
+}

@@ -1,0 +1,659 @@
+import Foundation
+import AudioToolbox
+import SonoKeepCore
+
+public struct ConversionResult: Codable, Sendable, Hashable {
+    public var sourcePath: String
+    public var outputPath: String
+    public var presetID: String
+    public var outputTrack: Track
+
+    public init(sourcePath: String, outputPath: String, presetID: String, outputTrack: Track) {
+        self.sourcePath = sourcePath
+        self.outputPath = outputPath
+        self.presetID = presetID
+        self.outputTrack = outputTrack
+    }
+}
+
+public enum FormatConverter {
+
+    /// Target formats encoded natively on macOS via Apple CoreAudio (`ExtAudioFile`) with zero `ffmpeg` dependency.
+    public static let nativeTargetFormats: Set<AudioFormat> = [.wav, .aiff, .alac, .aac]
+
+    /// Returns `true` when `targetFormat` can be encoded natively via Apple CoreAudio `ExtAudioFile`.
+    public static func supportsNativeCoreAudio(targetFormat: AudioFormat) -> Bool {
+        nativeTargetFormats.contains(targetFormat)
+    }
+
+    /// Converts an audio track to `preset.targetFormat`, using native Apple CoreAudio (`ExtAudioFile`)
+    /// for WAV, AIFF, ALAC, and AAC (zero `ffmpeg` dependency!) and falling back cleanly to `ffmpeg`
+    /// for FLAC/MP3/Ogg/Opus or exotic inputs (WavPack/APE/WMA/DSD).
+    /// Always preserves full metadata (multi-value, classical, custom, ReplayGain, lyrics) and embedded artwork via `MetadataIO`.
+    public static func convert(
+        track: Track,
+        outputURL: URL,
+        preset: ConversionPreset,
+        artworksOverride: [EmbeddedArtwork]? = nil,
+        trimStartSeconds: Double? = nil,
+        trimEndSeconds: Double? = nil
+    ) async throws -> ConversionResult {
+        let sourceURL = URL(fileURLWithPath: track.filePath).standardizedFileURL
+        let resolvedOutputURL = outputURL.standardizedFileURL
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: sourceURL.path) else {
+            throw SonoKeepError.fileNotFound(sourceURL.path)
+        }
+        if Self.refersToSamePathOrFile(sourceURL, resolvedOutputURL) {
+            throw SonoKeepError.tagWriteFailure(
+                "Refused to overwrite source file during format conversion: \(sourceURL.path)"
+            )
+        }
+
+        try fm.createDirectory(at: resolvedOutputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        // Automatically apply virtual CUE sub-track trim bounds when converting a CUE track directly
+        let isCueTrack = track.cueSheetPath != nil || track.cueTrackNumber != nil
+        let effectiveTrimStart = trimStartSeconds ?? (isCueTrack ? track.cueStartSeconds : nil)
+        let effectiveTrimEnd = trimEndSeconds ?? (isCueTrack ? track.cueEndSeconds : nil)
+
+        // Extract source artwork if preserveArtwork is enabled and no override was passed
+        let artworksToWrite: [EmbeddedArtwork]
+        if preset.preserveArtwork {
+            if let artworksOverride {
+                artworksToWrite = artworksOverride
+            } else {
+                artworksToWrite = (try? MetadataIO.extractArtworks(from: sourceURL)) ?? []
+            }
+        } else {
+            artworksToWrite = []
+        }
+
+        let ext = outputURL.pathExtension.isEmpty ? preset.targetFormat.defaultFileExtension : outputURL.pathExtension
+        let tempOut = outputURL.deletingLastPathComponent()
+            .appendingPathComponent(".mb-conv-\(UUID().uuidString).\(ext)")
+        defer { try? fm.removeItem(at: tempOut) }
+
+        var encodedNatively = false
+        var nativeError: Error?
+
+        if supportsNativeCoreAudio(targetFormat: preset.targetFormat) {
+            do {
+                try convertWithCoreAudio(
+                    sourceURL: sourceURL,
+                    outputURL: tempOut,
+                    preset: preset,
+                    sourceBitDepth: track.bitDepth,
+                    trimStartSeconds: effectiveTrimStart,
+                    trimEndSeconds: effectiveTrimEnd
+                )
+                encodedNatively = true
+            } catch {
+                nativeError = error
+                try? fm.removeItem(at: tempOut)
+            }
+        }
+
+        if !encodedNatively {
+            guard let ffmpeg = ExternalToolLocator.ffmpegURL else {
+                if let nativeError {
+                    throw SonoKeepError.audioEngineError(
+                        "Native CoreAudio conversion failed (\(nativeError.localizedDescription)) and ffmpeg is not installed"
+                    )
+                }
+                throw SonoKeepError.audioEngineError("ffmpeg is required to encode \(preset.targetFormat.displayName)")
+            }
+
+            try convertWithFFmpeg(
+                ffmpeg: ffmpeg,
+                sourceURL: sourceURL,
+                outputURL: tempOut,
+                preset: preset,
+                sourceBitDepth: track.bitDepth,
+                trimStartSeconds: effectiveTrimStart,
+                trimEndSeconds: effectiveTrimEnd
+            )
+        }
+
+        // Write full preserved metadata & artwork using pure-Swift binary codecs
+        if preset.preserveTags || !artworksToWrite.isEmpty {
+            let encodedBytes = try Data(contentsOf: tempOut)
+            var tagTrack = preset.preserveTags ? track : Track(filePath: tempOut.path)
+            tagTrack.filePath = tempOut.path
+            tagTrack.format = preset.targetFormat
+            // Standalone output files are never virtual CUE sub-tracks
+            tagTrack.cueSheetPath = nil
+            tagTrack.cueTrackNumber = nil
+            tagTrack.cueStartSeconds = nil
+            tagTrack.cueEndSeconds = nil
+            tagTrack.tagTypes.removeAll { $0 == .cue }
+
+            let taggedBytes = try MetadataIO.serializeUpdatedFile(
+                originalData: encodedBytes,
+                fileExtension: ext,
+                track: tagTrack,
+                artworks: artworksToWrite
+            )
+            try taggedBytes.write(to: tempOut, options: [.atomic])
+        }
+
+        if fm.fileExists(atPath: outputURL.path) {
+            _ = try fm.replaceItemAt(outputURL, withItemAt: tempOut)
+        } else {
+            try fm.moveItem(at: tempOut, to: outputURL)
+        }
+
+        var (readBack, _) = try MetadataIO.readTrack(at: outputURL, sourceID: track.sourceID)
+        readBack.cueSheetPath = nil
+        readBack.cueTrackNumber = nil
+        readBack.cueStartSeconds = nil
+        readBack.cueEndSeconds = nil
+        readBack.tagTypes.removeAll { $0 == .cue }
+        return ConversionResult(
+            sourcePath: sourceURL.path,
+            outputPath: outputURL.path,
+            presetID: preset.id,
+            outputTrack: readBack
+        )
+    }
+
+    // MARK: - Native Apple CoreAudio (ExtAudioFile) Transcoder
+
+    /// Converts any CoreAudio-readable audio file (FLAC, ALAC, WAV, AIFF, MP3, AAC) natively
+    /// to WAV, AIFF, ALAC, or AAC using `AudioToolbox` `ExtAudioFile` with zero external tools.
+    public static func convertWithCoreAudio(
+        sourceURL: URL,
+        outputURL: URL,
+        preset: ConversionPreset,
+        sourceBitDepth: Int = 16,
+        trimStartSeconds: Double? = nil,
+        trimEndSeconds: Double? = nil
+    ) throws {
+        guard supportsNativeCoreAudio(targetFormat: preset.targetFormat) else {
+            throw SonoKeepError.unsupportedFormat(
+                "Native CoreAudio encoder supports WAV, AIFF, ALAC, and AAC (requested \(preset.targetFormat.displayName))"
+            )
+        }
+        if Self.refersToSamePathOrFile(sourceURL, outputURL) {
+            throw SonoKeepError.tagWriteFailure(
+                "Refused to overwrite source file during CoreAudio conversion: \(sourceURL.path)"
+            )
+        }
+
+        var inFileRef: ExtAudioFileRef?
+        let openStatus = ExtAudioFileOpenURL(sourceURL as CFURL, &inFileRef)
+        guard openStatus == noErr, let inFile = inFileRef else {
+            throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileOpenURL failed (\(openStatus))")
+        }
+        defer { ExtAudioFileDispose(inFile) }
+
+        var inASBD = AudioStreamBasicDescription()
+        var propSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        let fmtStatus = ExtAudioFileGetProperty(inFile, kExtAudioFileProperty_FileDataFormat, &propSize, &inASBD)
+        guard fmtStatus == noErr else {
+            throw SonoKeepError.audioEngineError("CoreAudio failed to read input format (\(fmtStatus))")
+        }
+
+        let srcRate = inASBD.mSampleRate > 0 ? inASBD.mSampleRate : 44100.0
+        let channels = max(1, min(8, Int(inASBD.mChannelsPerFrame)))
+
+        // Determine source bit depth accurately (including ALAC format flags)
+        let detectedBitDepth: Int
+        if inASBD.mFormatID == kAudioFormatAppleLossless {
+            switch inASBD.mFormatFlags {
+            case kAppleLosslessFormatFlag_32BitSourceData: detectedBitDepth = 32
+            case kAppleLosslessFormatFlag_24BitSourceData: detectedBitDepth = 24
+            case kAppleLosslessFormatFlag_20BitSourceData: detectedBitDepth = 20
+            default: detectedBitDepth = 16
+            }
+        } else if inASBD.mBitsPerChannel > 0 {
+            detectedBitDepth = Int(inASBD.mBitsPerChannel)
+        } else if sourceBitDepth > 0 {
+            detectedBitDepth = sourceBitDepth
+        } else {
+            detectedBitDepth = 16
+        }
+
+        var outRate = (preset.targetSampleRate ?? 0) > 0 ? Double(preset.targetSampleRate!) : srcRate
+        if preset.targetFormat == .aac && outRate > 48000.0 {
+            // Standard AAC-LC max sample rate is 48 kHz (preserve 44.1 kHz family cleanly)
+            let is441Family = Int(outRate.rounded()) % 44100 == 0
+            outRate = is441Family ? 44100.0 : 48000.0
+        }
+
+        let outBits: Int
+        if detectedBitDepth >= 32 {
+            outBits = 32
+        } else if detectedBitDepth >= 24 {
+            outBits = 24
+        } else {
+            outBits = 16
+        }
+        let fileType: AudioFileTypeID
+        var destASBD: AudioStreamBasicDescription
+        var clientASBD: AudioStreamBasicDescription
+
+        switch preset.targetFormat {
+        case .wav:
+            fileType = kAudioFileWAVEType
+            let destBytesPerFrame = UInt32(channels * (outBits / 8))
+            destASBD = AudioStreamBasicDescription(
+                mSampleRate: outRate,
+                mFormatID: kAudioFormatLinearPCM,
+                mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+                mBytesPerPacket: destBytesPerFrame,
+                mFramesPerPacket: 1,
+                mBytesPerFrame: destBytesPerFrame,
+                mChannelsPerFrame: UInt32(channels),
+                mBitsPerChannel: UInt32(outBits),
+                mReserved: 0
+            )
+            clientASBD = makeClientIntegerPCM(sampleRate: outRate, channels: channels, use32Bit: outBits >= 24)
+
+        case .aiff:
+            fileType = kAudioFileAIFFType
+            let destBytesPerFrame = UInt32(channels * (outBits / 8))
+            destASBD = AudioStreamBasicDescription(
+                mSampleRate: outRate,
+                mFormatID: kAudioFormatLinearPCM,
+                mFormatFlags: kAudioFormatFlagIsBigEndian | kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+                mBytesPerPacket: destBytesPerFrame,
+                mFramesPerPacket: 1,
+                mBytesPerFrame: destBytesPerFrame,
+                mChannelsPerFrame: UInt32(channels),
+                mBitsPerChannel: UInt32(outBits),
+                mReserved: 0
+            )
+            clientASBD = makeClientIntegerPCM(sampleRate: outRate, channels: channels, use32Bit: outBits >= 24)
+
+        case .alac:
+            fileType = kAudioFileM4AType
+            let alacFlag: UInt32
+            if outBits >= 32 {
+                alacFlag = kAppleLosslessFormatFlag_32BitSourceData
+            } else if outBits >= 24 {
+                alacFlag = kAppleLosslessFormatFlag_24BitSourceData
+            } else {
+                alacFlag = kAppleLosslessFormatFlag_16BitSourceData
+            }
+            destASBD = AudioStreamBasicDescription(
+                mSampleRate: outRate,
+                mFormatID: kAudioFormatAppleLossless,
+                mFormatFlags: alacFlag,
+                mBytesPerPacket: 0,
+                mFramesPerPacket: 4096,
+                mBytesPerFrame: 0,
+                mChannelsPerFrame: UInt32(channels),
+                mBitsPerChannel: 0,
+                mReserved: 0
+            )
+            clientASBD = makeClientIntegerPCM(sampleRate: outRate, channels: channels, use32Bit: outBits >= 24)
+
+        case .aac:
+            fileType = kAudioFileM4AType
+            destASBD = AudioStreamBasicDescription(
+                mSampleRate: outRate,
+                mFormatID: kAudioFormatMPEG4AAC,
+                mFormatFlags: 0,
+                mBytesPerPacket: 0,
+                mFramesPerPacket: 1024,
+                mBytesPerFrame: 0,
+                mChannelsPerFrame: UInt32(channels),
+                mBitsPerChannel: 0,
+                mReserved: 0
+            )
+            let bytesPerFrame = UInt32(channels * 4)
+            clientASBD = AudioStreamBasicDescription(
+                mSampleRate: outRate,
+                mFormatID: kAudioFormatLinearPCM,
+                mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                mBytesPerPacket: bytesPerFrame,
+                mFramesPerPacket: 1,
+                mBytesPerFrame: bytesPerFrame,
+                mChannelsPerFrame: UInt32(channels),
+                mBitsPerChannel: 32,
+                mReserved: 0
+            )
+
+        default:
+            throw SonoKeepError.unsupportedFormat("Unsupported native CoreAudio format")
+        }
+
+        // Create output file
+        var outFileRef: ExtAudioFileRef?
+        let createStatus = ExtAudioFileCreateWithURL(
+            outputURL as CFURL,
+            fileType,
+            &destASBD,
+            nil,
+            AudioFileFlags.eraseFile.rawValue,
+            &outFileRef
+        )
+        guard createStatus == noErr, let outFile = outFileRef else {
+            throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileCreateWithURL failed (\(createStatus))")
+        }
+
+        // Dispose explicitly inside a do/catch-style scope so the container header is finalized before returning!
+        var disposed = false
+        defer {
+            if !disposed {
+                ExtAudioFileDispose(outFile)
+            }
+        }
+
+        let asbdSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        let inClientStatus = ExtAudioFileSetProperty(inFile, kExtAudioFileProperty_ClientDataFormat, asbdSize, &clientASBD)
+        guard inClientStatus == noErr else {
+            throw SonoKeepError.audioEngineError("CoreAudio failed to set input client PCM format (\(inClientStatus))")
+        }
+
+        let outClientStatus = ExtAudioFileSetProperty(outFile, kExtAudioFileProperty_ClientDataFormat, asbdSize, &clientASBD)
+        guard outClientStatus == noErr else {
+            throw SonoKeepError.audioEngineError("CoreAudio failed to set output client PCM format (\(outClientStatus))")
+        }
+
+        // Configure AAC encoder quality & target bitrate on underlying AudioConverter
+        if preset.targetFormat == .aac {
+            configureAACEncoder(outFile: outFile, bitrateKbps: preset.bitrateKbps ?? 256)
+        }
+
+        // Optional start seek (in source file frames)
+        if let start = trimStartSeconds, start > 0 {
+            let startFrame = Int64((start * srcRate).rounded())
+            let seekStatus = ExtAudioFileSeek(inFile, startFrame)
+            guard seekStatus == noErr else {
+                throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileSeek failed (\(seekStatus))")
+            }
+        }
+
+        // Optional output frame limit for trimEndSeconds
+        let maxOutputFrames: Int64?
+        if let end = trimEndSeconds {
+            let start = max(0.0, trimStartSeconds ?? 0.0)
+            let dur = max(0.0, end - start)
+            maxOutputFrames = Int64((dur * outRate).rounded())
+        } else {
+            maxOutputFrames = nil
+        }
+
+        // Chunked PCM copy
+        let chunkFrames = 8192
+        let bytesPerFrame = Int(clientASBD.mBytesPerFrame)
+        var rawBuffer = [UInt8](repeating: 0, count: chunkFrames * bytesPerFrame)
+        var totalWrittenFrames: Int64 = 0
+
+        while true {
+            var framesToRead: UInt32
+            if let limit = maxOutputFrames {
+                let remaining = limit - totalWrittenFrames
+                if remaining <= 0 { break }
+                framesToRead = UInt32(min(Int64(chunkFrames), remaining))
+            } else {
+                framesToRead = UInt32(chunkFrames)
+            }
+
+            let readStatus: OSStatus = rawBuffer.withUnsafeMutableBytes { rawBuf in
+                var bufferList = AudioBufferList(
+                    mNumberBuffers: 1,
+                    mBuffers: AudioBuffer(
+                        mNumberChannels: UInt32(channels),
+                        mDataByteSize: framesToRead * UInt32(bytesPerFrame),
+                        mData: rawBuf.baseAddress
+                    )
+                )
+                return ExtAudioFileRead(inFile, &framesToRead, &bufferList)
+            }
+            guard readStatus == noErr else {
+                throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileRead failed (\(readStatus))")
+            }
+            if framesToRead == 0 { break }
+
+            let writeStatus: OSStatus = rawBuffer.withUnsafeMutableBytes { rawBuf in
+                var bufferList = AudioBufferList(
+                    mNumberBuffers: 1,
+                    mBuffers: AudioBuffer(
+                        mNumberChannels: UInt32(channels),
+                        mDataByteSize: framesToRead * UInt32(bytesPerFrame),
+                        mData: rawBuf.baseAddress
+                    )
+                )
+                return ExtAudioFileWrite(outFile, framesToRead, &bufferList)
+            }
+            guard writeStatus == noErr else {
+                throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileWrite failed (\(writeStatus))")
+            }
+
+            totalWrittenFrames += Int64(framesToRead)
+        }
+
+        // Flush & finalize container atoms / RIFF chunks to disk before MetadataIO reads the file
+        let disposeStatus = ExtAudioFileDispose(outFile)
+        disposed = true
+        guard disposeStatus == noErr else {
+            throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileDispose failed (\(disposeStatus))")
+        }
+    }
+
+    private static func makeClientIntegerPCM(sampleRate: Double, channels: Int, use32Bit: Bool) -> AudioStreamBasicDescription {
+        let bits: UInt32 = use32Bit ? 32 : 16
+        let bytesPerFrame = UInt32(channels) * (bits / 8)
+        return AudioStreamBasicDescription(
+            mSampleRate: sampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: bytesPerFrame,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: bytesPerFrame,
+            mChannelsPerFrame: UInt32(channels),
+            mBitsPerChannel: bits,
+            mReserved: 0
+        )
+    }
+
+    private static func configureAACEncoder(outFile: ExtAudioFileRef, bitrateKbps: Int) {
+        var converterRef: AudioConverterRef?
+        var size = UInt32(MemoryLayout<AudioConverterRef?>.size)
+        guard ExtAudioFileGetProperty(outFile, kExtAudioFileProperty_AudioConverter, &size, &converterRef) == noErr,
+              let converter = converterRef else {
+            return
+        }
+
+        var quality = kAudioConverterQuality_Max
+        _ = AudioConverterSetProperty(
+            converter,
+            kAudioConverterCodecQuality,
+            UInt32(MemoryLayout<UInt32>.size),
+            &quality
+        )
+
+        let desiredBps = UInt32(max(64, min(512, bitrateKbps)) * 1000)
+        var chosenBps = desiredBps
+
+        // Clamp desired bitrate into the converter's supported bitrate ranges so encoding never fails
+        var rangeSize: UInt32 = 0
+        var writable: DarwinBoolean = false
+        if AudioConverterGetPropertyInfo(converter, kAudioConverterApplicableEncodeBitRates, &rangeSize, &writable) == noErr,
+           rangeSize >= UInt32(MemoryLayout<AudioValueRange>.size) {
+            let count = Int(rangeSize) / MemoryLayout<AudioValueRange>.size
+            var ranges = [AudioValueRange](repeating: AudioValueRange(), count: count)
+            if AudioConverterGetProperty(converter, kAudioConverterApplicableEncodeBitRates, &rangeSize, &ranges) == noErr {
+                var bestDist = Double.greatestFiniteMagnitude
+                for r in ranges {
+                    let clamped = min(r.mMaximum, max(r.mMinimum, Double(desiredBps)))
+                    let dist = abs(clamped - Double(desiredBps))
+                    if dist < bestDist {
+                        bestDist = dist
+                        chosenBps = UInt32(clamped.rounded())
+                    }
+                }
+            }
+        }
+
+        _ = AudioConverterSetProperty(
+            converter,
+            kAudioConverterEncodeBitRate,
+            UInt32(MemoryLayout<UInt32>.size),
+            &chosenBps
+        )
+
+        // Resync ExtAudioFile converter configuration (Apple QA1479)
+        var nullConfigPtr: UnsafeRawPointer? = nil
+        _ = ExtAudioFileSetProperty(
+            outFile,
+            kExtAudioFileProperty_ConverterConfig,
+            UInt32(MemoryLayout<UnsafeRawPointer?>.size),
+            &nullConfigPtr
+        )
+    }
+
+    // MARK: - FFmpeg Fallback Transcoder
+
+    private static func convertWithFFmpeg(
+        ffmpeg: URL,
+        sourceURL: URL,
+        outputURL: URL,
+        preset: ConversionPreset,
+        sourceBitDepth: Int,
+        trimStartSeconds: Double?,
+        trimEndSeconds: Double?
+    ) throws {
+        var args: [String] = ["-y", "-v", "error", "-i", sourceURL.path]
+        // Place -ss AFTER -i for sample-accurate seeking on VBR MP3/AAC/Ogg/Opus CUE splits
+        if let start = trimStartSeconds, start > 0 {
+            args.append(contentsOf: ["-ss", String(format: "%.6f", start)])
+        }
+        if let end = trimEndSeconds {
+            let start = max(0, trimStartSeconds ?? 0)
+            let dur = end - start
+            if dur > 0 {
+                args.append(contentsOf: ["-t", String(format: "%.6f", dur)])
+            }
+        }
+
+        // Audio only (strip embedded MJPEG video streams; crisp tags + artwork are written via MetadataIO right after!)
+        args.append(contentsOf: ["-vn", "-map_metadata", "-1"])
+
+        if let sr = preset.targetSampleRate, sr > 0 {
+            args.append(contentsOf: ["-ar", "\(sr)"])
+        }
+
+        let codecArgs = buildCodecArgs(preset: preset, sourceBitDepth: sourceBitDepth, ffmpeg: ffmpeg)
+        args.append(contentsOf: codecArgs)
+        args.append(outputURL.path)
+
+        let res = try ExternalToolLocator.runProcess(executable: ffmpeg, arguments: args)
+        guard res.exitCode == 0 else {
+            let err = String(decoding: res.stderr, as: UTF8.self)
+            throw SonoKeepError.audioEngineError("Format conversion to \(preset.targetFormat.displayName) failed: \(err)")
+        }
+    }
+
+    /// Batch-converts tracks into `outputDirectory` naming files via `filenamePattern`.
+    public static func convertBatch(
+        tracks: [Track],
+        outputDirectory: URL,
+        preset: ConversionPreset,
+        filenamePattern: String = "%track:02d% %title%"
+    ) async throws -> [ConversionResult] {
+        let fm = FileManager.default
+        let standardizedDir = outputDirectory.standardizedFileURL
+        try fm.createDirectory(at: standardizedDir, withIntermediateDirectories: true)
+        var results: [ConversionResult] = []
+        results.reserveCapacity(tracks.count)
+
+        var usedPaths: Set<String> = []
+        let ext = preset.targetFormat.defaultFileExtension
+
+        for track in tracks {
+            let sourceURL = URL(fileURLWithPath: track.filePath).standardizedFileURL
+            let formatted = TagWorkbench.formatTemplate(filenamePattern, for: track)
+            let stem = FileOrganizer.sanitizePathComponent(formatted.isEmpty ? track.displayTitle : formatted)
+            var dest = standardizedDir.appendingPathComponent("\(stem).\(ext)")
+            var idx = 2
+            while usedPaths.contains(dest.path.lowercased())
+                || fm.fileExists(atPath: dest.path)
+                || Self.refersToSamePathOrFile(sourceURL, dest) {
+                dest = standardizedDir.appendingPathComponent("\(stem) (\(idx)).\(ext)")
+                idx += 1
+            }
+            usedPaths.insert(dest.path.lowercased())
+
+            let conv = try await convert(track: track, outputURL: dest, preset: preset)
+            results.append(conv)
+        }
+        return results
+    }
+
+    private static func refersToSamePathOrFile(_ lhs: URL, _ rhs: URL) -> Bool {
+        let lhsCanon = lhs.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
+        let rhsCanon = rhs.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
+        if lhsCanon == rhsCanon {
+            return true
+        }
+        if let lhsID = (try? lhs.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier,
+           let rhsID = (try? rhs.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier {
+            return lhsID.isEqual(rhsID)
+        }
+        return false
+    }
+
+    private static func buildCodecArgs(preset: ConversionPreset, sourceBitDepth: Int, ffmpeg: URL) -> [String] {
+        switch preset.targetFormat {
+        case .flac:
+            let level = max(0, min(12, preset.flacCompressionLevel ?? 5))
+            return ["-c:a", "flac", "-compression_level", "\(level)"]
+        case .alac:
+            return ["-c:a", "alac"]
+        case .wav:
+            let pcmCodec: String
+            if sourceBitDepth >= 32 {
+                pcmCodec = "pcm_s32le"
+            } else if sourceBitDepth >= 24 {
+                pcmCodec = "pcm_s24le"
+            } else {
+                pcmCodec = "pcm_s16le"
+            }
+            return ["-c:a", pcmCodec]
+        case .aiff:
+            let pcmCodec: String
+            if sourceBitDepth >= 32 {
+                pcmCodec = "pcm_s32be"
+            } else if sourceBitDepth >= 24 {
+                pcmCodec = "pcm_s24be"
+            } else {
+                pcmCodec = "pcm_s16be"
+            }
+            return ["-c:a", pcmCodec]
+        case .mp3:
+            let br = max(64, min(320, preset.bitrateKbps ?? 320))
+            return ["-c:a", "libmp3lame", "-b:a", "\(br)k"]
+        case .aac:
+            let br = max(64, min(512, preset.bitrateKbps ?? 256))
+            return ["-c:a", "aac", "-b:a", "\(br)k"]
+        case .opus:
+            let br = max(32, min(510, preset.bitrateKbps ?? 192))
+            return ["-c:a", "libopus", "-b:a", "\(br)k"]
+        case .ogg:
+            let br = max(64, min(500, preset.bitrateKbps ?? 256))
+            if hasFFmpegEncoder("libvorbis", ffmpeg: ffmpeg) {
+                return ["-c:a", "libvorbis", "-b:a", "\(br)k"]
+            } else {
+                // Built-in ffmpeg Vorbis encoder
+                return ["-c:a", "vorbis", "-strict", "-2", "-b:a", "\(br)k"]
+            }
+        case .wavpack:
+            return ["-c:a", "wavpack"]
+        default:
+            return ["-c:a", "flac"]
+        }
+    }
+
+    private static func hasFFmpegEncoder(_ name: String, ffmpeg: URL) -> Bool {
+        guard let res = try? ExternalToolLocator.runProcess(executable: ffmpeg, arguments: ["-hide_banner", "-encoders"]),
+              res.exitCode == 0 else {
+            return false
+        }
+        let text = String(decoding: res.stdout, as: UTF8.self)
+        return text.contains(" \(name) ")
+    }
+}

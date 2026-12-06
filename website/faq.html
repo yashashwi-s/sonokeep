@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SonoKeep FAQ: USB DAC, Formats, Tag Safety &amp; Pricing</title>
+  <meta name="description" content="Direct answers about SonoKeep for macOS: bit-perfect USB DAC Hog Mode, DoP v1.1 DSD64/128, native vs FFmpeg formats, Safe Tag Writing rollback, privacy, and pricing.">
+  <link rel="canonical" href="https://sonokeep.com/faq">
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111214">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SonoKeep">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://sonokeep.com/faq">
+  <meta property="og:title" content="SonoKeep FAQ: USB DAC, Formats, Tag Safety &amp; Pricing">
+  <meta property="og:description" content="Answers on CoreAudio HAL, DoP v1.1 DSD64/128, supported formats, Safe Tag Writing, privacy, and Mac App Store availability.">
+  <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="SonoKeep for Mac app icon and overview">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SonoKeep FAQ: USB DAC, Formats, Tag Safety &amp; Pricing">
+  <meta name="twitter:description" content="Answers on CoreAudio HAL, DoP v1.1 DSD64/128, FLAC/FFmpeg formats, Safe Tag Writing, and offline privacy.">
+  <meta name="twitter:image" content="https://sonokeep.com/assets/og-card.png">
+  <meta name="twitter:image:alt" content="SonoKeep for Mac app icon and overview">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+  <script>(function(){try{var t=localStorage.getItem("sonokeep-theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();</script>
+  <script src="/app.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://sonokeep.com/#website",
+        "name": "SonoKeep",
+        "url": "https://sonokeep.com/",
+        "publisher": { "@id": "https://sonokeep.com/#author" }
+      },
+      {
+        "@type": "Person",
+        "@id": "https://sonokeep.com/#author",
+        "name": "Yashashwi Singhania",
+        "url": "https://yashashwi.me",
+        "sameAs": [
+          "https://yashashwi.me",
+          "https://github.com/yashashwi-s"
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://sonokeep.com/#software",
+        "name": "SonoKeep",
+        "url": "https://sonokeep.com/",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "macOS 15 or later (Apple Silicon)",
+        "author": { "@id": "https://sonokeep.com/#author" },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "availability": "https://schema.org/PreOrder"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://sonokeep.com/faq#breadcrumb",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://sonokeep.com/" },
+          { "@type": "ListItem", "position": 2, "name": "FAQ", "item": "https://sonokeep.com/faq" }
+        ]
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://sonokeep.com/faq#webpage",
+        "url": "https://sonokeep.com/faq",
+        "name": "SonoKeep FAQ: USB DAC, Formats, Tag Safety & Pricing",
+        "isPartOf": { "@id": "https://sonokeep.com/#website" },
+        "breadcrumb": { "@id": "https://sonokeep.com/faq#breadcrumb" },
+        "mainEntity": { "@id": "https://sonokeep.com/faq#faqpage" },
+        "dateModified": "2026-12-06"
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://sonokeep.com/faq#faqpage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does SonoKeep achieve bit-perfect playback on macOS?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "SonoKeep uses CoreAudio HAL Exclusive Hog Mode to acquire exclusive ownership of your selected USB DAC and automatically switches its hardware nominal sample rate to match each track. When EQ and ReplayGain are off, audio frames stream directly without macOS mixer scaling or sample-rate conversion."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does DSD64/128 DoP v1.1 playback work, and what happens if I turn on EQ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "SonoKeep packs 1-bit DSD64 and DSD128 data from .dsf and .dff files into DoP v1.1 frames with intact markers. Because any digital gain or EQ change breaks DoP markers, enabling Parametric EQ or ReplayGain transparently switches the pipeline to 64-bit float PCM processing."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why can I not change software volume during bit-perfect playback?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Digital software attenuation alters sample bit values and breaks bit-exact delivery as well as DoP markers for DSD. Use your USB DAC or amplifier hardware volume control when running in bit-perfect mode."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which audio formats work natively vs with optional local FFmpeg?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Eight formats decode natively out of the box: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF. Five extended formats (Ogg Vorbis, Opus, WavPack, APE, and WMA) work when you configure an optional local FFmpeg binary on your Mac."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How fast is SonoKeep on a 200,000-track library?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "On a 200,000-track on-disk SQLite WAL and FTS5 catalog, warm multi-scope search runs in 0.22 ms and materialized library stats load in 0.04 ms."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does SonoKeep copy or reorganize my music folders?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. SonoKeep indexes your existing folder hierarchy in place and leaves files untouched in Library Only mode by default. External USB drives and NAS mounts stay exactly where you keep them."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Safe Tag Writing protect my files?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Tag writing is opt-in. Once you enable Safe Tag Writing, SonoKeep captures atomic .sktagbak rollback snapshots before modifying tags so you can undo batch tag edits cleanly."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does SonoKeep support Classical Works, CUE sheets, and library import?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. SonoKeep includes a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, native single and multi-file CUE sheet support, and built-in import from Swinsian 3 and Apple Music."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the pricing for macOS and iOS?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "SonoKeep for macOS is coming free to the Mac App Store with no subscriptions or desktop feature paywalls. A separate paid iOS companion app is planned for portable listening."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does SonoKeep support Intel Macs or macOS 14 Sonoma?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. SonoKeep targets Apple Silicon Macs (M1, M2, M3, M4 series) running macOS 15 Sequoia or later."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does SonoKeep integrate with Apple Music, Spotify, Qobuz, or Tidal?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. SonoKeep is strictly a local offline music library and player built for files you own. It does not connect to streaming subscriptions or cloud music lockers."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does SonoKeep collect analytics, telemetry, or crash reports?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. SonoKeep is offline by default with zero third-party SwiftPM packages, zero analytics trackers, zero accounts, and zero idle network sockets. Network calls happen only when you manually trigger metadata, artwork, or lyrics lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="SonoKeep home">
+        <img class="brand-icon" src="/assets/sonokeep-icon-128.png" width="24" height="24" alt="">
+        <span>SonoKeep</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/features">Features</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq" aria-current="page">FAQ</a>
+        <a href="/support">Support</a>
+      </nav>
+
+      <div class="header-controls">
+        <button class="icon-btn" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark appearance">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35L3.6 12.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="icon-btn menu-toggle" type="button" id="mobile-menu-toggle" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle navigation menu">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile navigation">
+    <div class="mobile-drawer-inner">
+      <a href="/features">Features</a>
+      <a href="/compare">Compare</a>
+      <a href="/faq" aria-current="page">FAQ</a>
+      <a href="/support">Support</a>
+      <a href="/privacy">Privacy</a>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-head" aria-labelledby="faq-h1">
+      <div class="wrap">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">/</span>
+          <span>FAQ</span>
+        </nav>
+        <h1 id="faq-h1">Frequently asked questions.</h1>
+        <p class="lead">Straight answers about CoreAudio HAL playback, audio formats, file safety, performance, and pricing on macOS 15+ Apple Silicon.</p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="faq-audio-h2">
+      <div class="wrap">
+        <div class="section-header reveal">
+          <h2 id="faq-audio-h2">Audio engine and USB DACs</h2>
+        </div>
+        <div class="faq-list reveal">
+          <details class="faq-item" open>
+            <summary>How does SonoKeep achieve bit-perfect playback on macOS?</summary>
+            <div class="faq-body">SonoKeep uses CoreAudio HAL Exclusive Hog Mode to acquire exclusive ownership of your selected USB DAC and automatically switches its hardware nominal sample rate to match each track. When EQ and ReplayGain are off, audio frames stream directly without macOS mixer scaling or sample-rate conversion.</div>
+          </details>
+          <details class="faq-item">
+            <summary>How does DSD64/128 DoP v1.1 playback work, and what happens if I turn on EQ?</summary>
+            <div class="faq-body">SonoKeep packs 1-bit DSD64 and DSD128 data from .dsf and .dff files into DoP v1.1 frames with intact markers. Because any digital gain or EQ change breaks DoP markers, enabling Parametric EQ or ReplayGain transparently switches the pipeline to 64-bit float PCM processing.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Why can I not change software volume during bit-perfect playback?</summary>
+            <div class="faq-body">Digital software attenuation alters sample bit values and breaks bit-exact delivery as well as DoP markers for DSD. Use your USB DAC or amplifier hardware volume control when running in bit-perfect mode.</div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-surface" aria-labelledby="faq-lib-h2">
+      <div class="wrap">
+        <div class="section-header reveal">
+          <h2 id="faq-lib-h2">Library, formats, and tag safety</h2>
+        </div>
+        <div class="faq-list reveal">
+          <details class="faq-item">
+            <summary>Which audio formats work natively vs with optional local FFmpeg?</summary>
+            <div class="faq-body">Eight formats decode natively out of the box: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF. Five extended formats (Ogg Vorbis, Opus, WavPack, APE, and WMA) work when you configure an optional local FFmpeg binary on your Mac.</div>
+          </details>
+          <details class="faq-item">
+            <summary>How fast is SonoKeep on a 200,000-track library?</summary>
+            <div class="faq-body">On a 200,000-track on-disk SQLite WAL and FTS5 catalog, warm multi-scope search runs in 0.22 ms and materialized library stats load in 0.04 ms.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Does SonoKeep copy or reorganize my music folders?</summary>
+            <div class="faq-body">No. SonoKeep indexes your existing folder hierarchy in place and leaves files untouched in Library Only mode by default. External USB drives and NAS mounts stay exactly where you keep them.</div>
+          </details>
+          <details class="faq-item">
+            <summary>How does Safe Tag Writing protect my files?</summary>
+            <div class="faq-body">Tag writing is opt-in. Once you enable Safe Tag Writing, SonoKeep captures atomic .sktagbak rollback snapshots before modifying tags so you can undo batch tag edits cleanly.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Does SonoKeep support Classical Works, CUE sheets, and library import?</summary>
+            <div class="faq-body">Yes. SonoKeep includes a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, native single and multi-file CUE sheet support, and built-in import from Swinsian 3 and Apple Music.</div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="faq-sys-h2">
+      <div class="wrap">
+        <div class="section-header reveal">
+          <h2 id="faq-sys-h2">Pricing, hardware, and privacy</h2>
+        </div>
+        <div class="faq-list reveal">
+          <details class="faq-item">
+            <summary>What is the pricing for macOS and iOS?</summary>
+            <div class="faq-body">SonoKeep for macOS is coming free to the Mac App Store with no subscriptions or desktop feature paywalls. A separate paid iOS companion app is planned for portable listening.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Does SonoKeep support Intel Macs or macOS 14 Sonoma?</summary>
+            <div class="faq-body">No. SonoKeep targets Apple Silicon Macs (M1, M2, M3, M4 series) running macOS 15 Sequoia or later.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Does SonoKeep integrate with Apple Music, Spotify, Qobuz, or Tidal?</summary>
+            <div class="faq-body">No. SonoKeep is strictly a local offline music library and player built for files you own. It does not connect to streaming subscriptions or cloud music lockers.</div>
+          </details>
+          <details class="faq-item">
+            <summary>Does SonoKeep collect analytics, telemetry, or crash reports?</summary>
+            <div class="faq-body">No. SonoKeep is offline by default with zero third-party SwiftPM packages, zero analytics trackers, zero accounts, and zero idle network sockets. Network calls happen only when you manually trigger metadata, artwork, or lyrics lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings.</div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>Built by <a class="author-link" href="https://yashashwi.me">Yashashwi Singhania</a></span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="/features">Features</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq">FAQ</a>
+        <a href="/support">Support</a>
+        <a href="/privacy">Privacy</a>
+        <a href="https://tryarras.tech">Arras</a>
+        <a href="https://github.com/yashashwi-s">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

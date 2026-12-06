@@ -1,0 +1,316 @@
+import Foundation
+import SonoKeepCore
+
+public struct OrganizePlanItem: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID { trackID }
+    public var trackID: UUID
+    public var sourcePath: String
+    public var destinationPath: String
+    public var willChange: Bool
+    public var collisionResolved: Bool
+
+    public init(
+        trackID: UUID,
+        sourcePath: String,
+        destinationPath: String,
+        willChange: Bool,
+        collisionResolved: Bool
+    ) {
+        self.trackID = trackID
+        self.sourcePath = sourcePath
+        self.destinationPath = destinationPath
+        self.willChange = willChange
+        self.collisionResolved = collisionResolved
+    }
+
+    public var moveRecord: FileMoveRecord {
+        FileMoveRecord(trackID: trackID, sourcePath: sourcePath, destinationPath: destinationPath)
+    }
+}
+
+public enum FileOrganizer {
+
+    private static let windowsReservedNames: Set<String> = [
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    ]
+
+    /// Sanitizes a single path component (folder or filename stem) to be safe on macOS APFS/HFS+ and optionally FAT32/exFAT/SMB.
+    public static func sanitizePathComponent(_ raw: String, fat32Safe: Bool = true) -> String {
+        var result = ""
+        let macUnsafe: Set<Character> = ["/", ":", "\0"]
+        let fatUnsafe: Set<Character> = ["\\", "*", "?", "\"", "<", ">", "|"]
+
+        for ch in raw {
+            if let scalar = ch.unicodeScalars.first, scalar.value < 0x20 {
+                continue
+            }
+            if macUnsafe.contains(ch) || (fat32Safe && fatUnsafe.contains(ch)) {
+                result.append("_")
+            } else {
+                result.append(ch)
+            }
+        }
+
+        // Collapse whitespace and trim edges
+        result = result.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // FAT32/Windows forbids trailing dots or spaces
+        if fat32Safe {
+            while result.hasSuffix(".") || result.hasSuffix(" ") {
+                result.removeLast()
+            }
+            while result.hasPrefix(".") {
+                result.removeFirst()
+            }
+        }
+
+        if result.isEmpty || result == "." || result == ".." {
+            result = "Unknown"
+        }
+
+        if fat32Safe && windowsReservedNames.contains(result.uppercased()) {
+            result = "_\(result)"
+        }
+
+        // Keep well within 255-byte filesystem component limit
+        if result.utf8.count > 230 {
+            var truncated = ""
+            var byteCount = 0
+            for ch in result {
+                let len = String(ch).utf8.count
+                if byteCount + len > 230 { break }
+                truncated.append(ch)
+                byteCount += len
+            }
+            result = truncated.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        return result.isEmpty ? "Unknown" : result
+    }
+
+    /// Generates a dry-run preview of file moves/renames according to `pattern` under `rootDirectory`.
+    /// Example pattern: `"%albumartist%/%year% - %album%/%disc%-%track:02d% %title%"`
+    public static func previewOrganizePlan(
+        tracks: [Track],
+        rootDirectory: URL,
+        pattern: String,
+        fat32Safe: Bool = true
+    ) -> [OrganizePlanItem] {
+        let fm = FileManager.default
+        let patternComponents = pattern
+            .split(separator: "/", omittingEmptySubsequences: true)
+            .map(String.init)
+        guard !patternComponents.isEmpty else { return [] }
+
+        var reservedDestinations: Set<String> = []
+        var plan: [OrganizePlanItem] = []
+
+        for track in tracks {
+            let srcURL = URL(fileURLWithPath: track.filePath).standardizedFileURL
+            let ext = srcURL.pathExtension
+
+            var destURL = rootDirectory.standardizedFileURL
+            for (idx, compPattern) in patternComponents.enumerated() {
+                var formatted = TagWorkbench.formatTemplate(compPattern, for: track)
+                // Clean dangling separators when optional fields (like year or disc) are missing: e.g. " - Album" -> "Album"
+                formatted = cleanEmptyTemplateSeparators(formatted)
+                let sanitized = sanitizePathComponent(formatted, fat32Safe: fat32Safe)
+                if idx == patternComponents.count - 1 {
+                    let filename = ext.isEmpty ? sanitized : "\(sanitized).\(ext)"
+                    destURL.appendPathComponent(filename, isDirectory: false)
+                } else {
+                    destURL.appendPathComponent(sanitized, isDirectory: true)
+                }
+            }
+
+            var candidateURL = destURL
+            var collisionResolved = false
+            let sourceLower = srcURL.path.lowercased()
+
+            // Resolve collisions against previously claimed destinations or unrelated existing files on disk
+            var suffix = 2
+            while true {
+                let candLower = candidateURL.path.lowercased()
+                let isSameSource = (candLower == sourceLower)
+                let alreadyClaimed = reservedDestinations.contains(candLower)
+                let existsOnDiskElsewhere = !isSameSource && fm.fileExists(atPath: candidateURL.path)
+
+                if !alreadyClaimed && !existsOnDiskElsewhere {
+                    break
+                }
+                collisionResolved = true
+                let stem = destURL.deletingPathExtension().lastPathComponent
+                let dir = destURL.deletingLastPathComponent()
+                let renamed = ext.isEmpty ? "\(stem) (\(suffix))" : "\(stem) (\(suffix)).\(ext)"
+                candidateURL = dir.appendingPathComponent(renamed, isDirectory: false)
+                suffix += 1
+            }
+
+            reservedDestinations.insert(candidateURL.path.lowercased())
+            let willChange = srcURL.path != candidateURL.path
+            plan.append(OrganizePlanItem(
+                trackID: track.id,
+                sourcePath: srcURL.path,
+                destinationPath: candidateURL.path,
+                willChange: willChange,
+                collisionResolved: collisionResolved
+            ))
+        }
+
+        return plan
+    }
+
+    /// Convenience preview returning only changed `FileMoveRecord` entries.
+    public static func previewOrganize(
+        tracks: [Track],
+        rootDirectory: URL,
+        pattern: String,
+        fat32Safe: Bool = true
+    ) -> [FileMoveRecord] {
+        previewOrganizePlan(tracks: tracks, rootDirectory: rootDirectory, pattern: pattern, fat32Safe: fat32Safe)
+            .filter(\.willChange)
+            .map(\.moveRecord)
+    }
+
+    /// Executes planned file moves, returning the actually completed `FileMoveRecord` list.
+    /// Automatically handles case-only renames on case-insensitive macOS APFS volumes!
+    /// Refuses immediately with `SonoKeepError.readOnlyPolicyViolation` when `policy == .neverModifyFiles`.
+    @discardableResult
+    public static func executeMoves(
+        _ moves: [FileMoveRecord],
+        createDirectories: Bool = true,
+        removeEmptySourceDirs: Bool = false,
+        policy: TagWritePolicy = .canWriteTags
+    ) throws -> [FileMoveRecord] {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation("Refused to move or organize \(moves.count) file(s) while in read-only mode")
+        }
+
+        let fm = FileManager.default
+        var completed: [FileMoveRecord] = []
+
+        do {
+            for move in moves {
+                let srcURL = URL(fileURLWithPath: move.sourcePath)
+                let dstURL = URL(fileURLWithPath: move.destinationPath)
+                guard srcURL.path != dstURL.path else { continue }
+                guard fm.fileExists(atPath: srcURL.path) else {
+                    throw SonoKeepError.fileNotFound(srcURL.path)
+                }
+
+                if createDirectories {
+                    try fm.createDirectory(at: dstURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                }
+
+                // Case-only rename on APFS requires a two-step temporary rename
+                if srcURL.path.lowercased() == dstURL.path.lowercased() {
+                    let intermediate = srcURL.deletingLastPathComponent()
+                        .appendingPathComponent(".\(srcURL.lastPathComponent).mb-case-\(UUID().uuidString)")
+                    try fm.moveItem(at: srcURL, to: intermediate)
+                    try fm.moveItem(at: intermediate, to: dstURL)
+                } else {
+                    try fm.moveItem(at: srcURL, to: dstURL)
+                }
+
+                completed.append(move)
+
+                if removeEmptySourceDirs {
+                    pruneEmptyDirectory(srcURL.deletingLastPathComponent())
+                }
+            }
+        } catch {
+            // Rollback already-completed moves on failure so we never leave half-moved state
+            _ = try? undoMoves(completed, policy: policy)
+            throw error
+        }
+
+        return completed
+    }
+
+    /// Overload accepting `policy` before `createDirectories` / `removeEmptySourceDirs`.
+    @discardableResult
+    public static func executeMoves(
+        _ moves: [FileMoveRecord],
+        policy: TagWritePolicy,
+        createDirectories: Bool,
+        removeEmptySourceDirs: Bool = false
+    ) throws -> [FileMoveRecord] {
+        try executeMoves(
+            moves,
+            createDirectories: createDirectories,
+            removeEmptySourceDirs: removeEmptySourceDirs,
+            policy: policy
+        )
+    }
+
+    /// Undoes a list of `FileMoveRecord` entries in reverse order.
+    /// Refuses immediately with `SonoKeepError.readOnlyPolicyViolation` when `policy == .neverModifyFiles`.
+    @discardableResult
+    public static func undoMoves(
+        _ moves: [FileMoveRecord],
+        policy: TagWritePolicy = .canWriteTags
+    ) throws -> [FileMoveRecord] {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation("Refused to undo \(moves.count) file move(s) while in read-only mode")
+        }
+
+        let fm = FileManager.default
+        var undone: [FileMoveRecord] = []
+
+        for move in moves.reversed() {
+            let currentURL = URL(fileURLWithPath: move.destinationPath)
+            let originalURL = URL(fileURLWithPath: move.sourcePath)
+            guard currentURL.path != originalURL.path else { continue }
+            guard fm.fileExists(atPath: currentURL.path) else {
+                throw SonoKeepError.fileNotFound(currentURL.path)
+            }
+            try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+            if currentURL.path.lowercased() == originalURL.path.lowercased() {
+                let intermediate = currentURL.deletingLastPathComponent()
+                    .appendingPathComponent(".\(currentURL.lastPathComponent).mb-undo-\(UUID().uuidString)")
+                try fm.moveItem(at: currentURL, to: intermediate)
+                try fm.moveItem(at: intermediate, to: originalURL)
+            } else {
+                try fm.moveItem(at: currentURL, to: originalURL)
+            }
+
+            undone.append(FileMoveRecord(
+                trackID: move.trackID,
+                sourcePath: move.destinationPath,
+                destinationPath: move.sourcePath
+            ))
+            pruneEmptyDirectory(currentURL.deletingLastPathComponent())
+        }
+
+        return undone
+    }
+
+    private static func cleanEmptyTemplateSeparators(_ raw: String) -> String {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Strip leading dangling separators like "- Title", " - Album", "-01 Title"
+        while s.hasPrefix("- ") || s.hasPrefix("-") {
+            if s.hasPrefix("- ") {
+                s = String(s.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+            } else if s.hasPrefix("-") {
+                s = String(s.dropFirst(1)).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        while s.hasSuffix(" -") {
+            s = String(s.dropLast(2)).trimmingCharacters(in: .whitespaces)
+        }
+        return s.isEmpty ? "Unknown" : s
+    }
+
+    private static func pruneEmptyDirectory(_ dir: URL) {
+        let fm = FileManager.default
+        guard let contents = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
+        let meaningful = contents.filter { $0 != ".DS_Store" }
+        if meaningful.isEmpty {
+            try? fm.removeItem(at: dir)
+        }
+    }
+}

@@ -1,0 +1,874 @@
+import AppKit
+import Foundation
+import SwiftUI
+import SonoKeepCore
+
+// MARK: - AutoDJView
+
+public struct AutoDJView: View {
+    @EnvironmentObject var appState: AppState
+
+    private enum SeedCategory: String, CaseIterable, Identifiable, Hashable {
+        case neverPlayed = "Never Played"
+        case forgottenFavorites = "Forgotten Favorites"
+        case hiResDiscovery = "Hi-Res"
+        case track = "Track Radio"
+        case artist = "Artist Radio"
+        case album = "Album Radio"
+
+        var id: String { rawValue }
+    }
+
+    @State private var selectedCategory: SeedCategory = .neverPlayed
+    @State private var selectedSeedTrackID: UUID?
+    @State private var selectedArtist: String = ""
+    @State private var selectedAlbumID: String = ""
+    @State private var seedFilterQuery: String = ""
+    @State private var mixLength: Int = 30
+    @State private var previewTracks: [Track] = []
+
+    // Cached library aggregates (recomputed only when library count changes, never per render)
+    @State private var neverPlayedCount: Int = 0
+    @State private var forgottenFavoritesCount: Int = 0
+    @State private var hiResDiscoveryCount: Int = 0
+    @State private var cachedArtists: [String] = []
+    @State private var cachedAlbums: [AlbumSummary] = []
+    @State private var cacheTask: Task<Void, Never>?
+
+    public init() {}
+
+    private var activeSeed: AutoDJSeed? {
+        switch selectedCategory {
+        case .neverPlayed:
+            return .neverPlayed
+        case .forgottenFavorites:
+            return .forgottenFavorites
+        case .hiResDiscovery:
+            return .hiResDiscovery
+        case .track:
+            guard let tid = selectedSeedTrackID ?? appState.selectedTracks.first?.id ?? appState.currentTrack?.id else {
+                return nil
+            }
+            return .track(tid)
+        case .artist:
+            guard !selectedArtist.isEmpty else { return nil }
+            return .artist(selectedArtist)
+        case .album:
+            guard let alb = cachedAlbums.first(where: { $0.id == selectedAlbumID }) else { return nil }
+            return .album(album: alb.album, albumArtist: alb.albumArtist)
+        }
+    }
+
+    private var activeSeedSummary: String {
+        switch selectedCategory {
+        case .neverPlayed: return "Never Played"
+        case .forgottenFavorites: return "Forgotten Favorites"
+        case .hiResDiscovery: return "Hi-Res"
+        case .track:
+            if let tid = selectedSeedTrackID ?? appState.selectedTracks.first?.id ?? appState.currentTrack?.id,
+               let t = appState.tracksByID[tid] {
+                return "Track Radio: \(t.displayTitle)"
+            }
+            return "Track Radio"
+        case .artist:
+            return selectedArtist.isEmpty ? "Artist Radio" : "Artist Radio: \(selectedArtist)"
+        case .album:
+            if let alb = cachedAlbums.first(where: { $0.id == selectedAlbumID }) {
+                return "Album Radio: \(alb.album)"
+            }
+            return "Album Radio"
+        }
+    }
+
+    private var filteredArtistSuggestions: [String] {
+        let q = seedFilterQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.isEmpty {
+            return Array(cachedArtists.prefix(50))
+        }
+        var results: [String] = []
+        results.reserveCapacity(50)
+        for artist in cachedArtists {
+            if artist.lowercased().contains(q) {
+                results.append(artist)
+                if results.count >= 50 { break }
+            }
+        }
+        return results
+    }
+
+    private var filteredAlbumSuggestions: [AlbumSummary] {
+        let q = seedFilterQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.isEmpty {
+            return Array(cachedAlbums.prefix(50))
+        }
+        var results: [AlbumSummary] = []
+        results.reserveCapacity(50)
+        for alb in cachedAlbums {
+            if alb.album.lowercased().contains(q) || alb.albumArtist.lowercased().contains(q) {
+                results.append(alb)
+                if results.count >= 50 { break }
+            }
+        }
+        return results
+    }
+
+    private var filteredTrackSuggestions: [Track] {
+        let q = seedFilterQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.isEmpty {
+            return Array(appState.allTracks.prefix(50))
+        }
+        var results: [Track] = []
+        results.reserveCapacity(50)
+        for track in appState.allTracks {
+            if track.displayTitle.lowercased().contains(q)
+                || track.artistDisplay.lowercased().contains(q)
+                || track.album.lowercased().contains(q) {
+                results.append(track)
+                if results.count >= 50 { break }
+            }
+        }
+        return results
+    }
+
+    public var body: some View {
+        HSplitView {
+            leftSidebarPane
+                .frame(minWidth: 230, idealWidth: 245, maxWidth: 290)
+
+            rightPreviewPane
+                .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            refreshCachedAggregates()
+            if selectedSeedTrackID == nil {
+                selectedSeedTrackID = appState.selectedTracks.first?.id ?? appState.currentTrack?.id ?? appState.allTracks.first?.id
+            }
+        }
+        .onChange(of: appState.allTracks.count) { _, _ in
+            refreshCachedAggregates()
+        }
+        .onChange(of: selectedCategory) { _, _ in
+            seedFilterQuery = ""
+        }
+        .onDisappear {
+            cacheTask?.cancel()
+        }
+    }
+
+    // MARK: - Left Sidebar
+
+    private var leftSidebarPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Seed Mode List
+            List(selection: $selectedCategory) {
+                Section("Auto-DJ Seeds") {
+                    seedModeRow(.neverPlayed, count: neverPlayedCount)
+                    seedModeRow(.forgottenFavorites, count: forgottenFavoritesCount)
+                    seedModeRow(.hiResDiscovery, count: hiResDiscoveryCount)
+                    seedModeRow(.track, count: nil)
+                    seedModeRow(.artist, count: cachedArtists.isEmpty ? nil : cachedArtists.count)
+                    seedModeRow(.album, count: cachedAlbums.isEmpty ? nil : cachedAlbums.count)
+                }
+            }
+            .listStyle(.inset)
+            .frame(height: 196)
+
+            Divider()
+
+            // Conditional Seed Selector (capped to top 50 filtered matches)
+            if selectedCategory == .track || selectedCategory == .artist || selectedCategory == .album {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        TextField(seedFilterPlaceholder, text: $seedFilterQuery)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+
+                        if selectedCategory == .track,
+                           let current = appState.selectedTracks.first ?? appState.currentTrack {
+                            Button("Current") {
+                                selectedSeedTrackID = current.id
+                                regeneratePreview()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            switch selectedCategory {
+                            case .track:
+                                ForEach(filteredTrackSuggestions) { track in
+                                    let isSel = (selectedSeedTrackID == track.id)
+                                    Button {
+                                        selectedSeedTrackID = track.id
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(track.displayTitle)
+                                                .font(.caption)
+                                                .lineLimit(1)
+                                            Text(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+                                                .font(.caption2)
+                                                .foregroundStyle(isSel ? Color.white.opacity(0.85) : .secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(isSel ? Color.accentColor : Color.clear)
+                                        .foregroundStyle(isSel ? Color.white : Color.primary)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    Divider()
+                                }
+
+                            case .artist:
+                                ForEach(filteredArtistSuggestions, id: \.self) { artist in
+                                    let isSel = (selectedArtist == artist)
+                                    Button {
+                                        selectedArtist = artist
+                                    } label: {
+                                        Text(artist)
+                                            .font(.caption)
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 5)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .background(isSel ? Color.accentColor : Color.clear)
+                                            .foregroundStyle(isSel ? Color.white : Color.primary)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    Divider()
+                                }
+
+                            case .album:
+                                ForEach(filteredAlbumSuggestions) { alb in
+                                    let isSel = (selectedAlbumID == alb.id)
+                                    Button {
+                                        selectedAlbumID = alb.id
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(alb.album)
+                                                .font(.caption)
+                                                .lineLimit(1)
+                                            Text(alb.albumArtist)
+                                                .font(.caption2)
+                                                .foregroundStyle(isSel ? Color.white.opacity(0.85) : .secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(isSel ? Color.accentColor : Color.clear)
+                                        .foregroundStyle(isSel ? Color.white : Color.primary)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    Divider()
+                                }
+
+                            default:
+                                EmptyView()
+                            }
+                        }
+                    }
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                }
+                .padding(10)
+                .frame(maxHeight: .infinity)
+            } else {
+                Spacer()
+            }
+
+            Divider()
+
+            // Mix Length & Actions
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Length")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Stepper(value: $mixLength, in: 10...100, step: 5) {
+                        Text("\(mixLength) tracks")
+                            .font(.caption.monospacedDigit())
+                    }
+                    .controlSize(.small)
+                }
+
+                Slider(
+                    value: Binding(
+                        get: { Double(mixLength) },
+                        set: { mixLength = Int($0.rounded()) }
+                    ),
+                    in: 10...100,
+                    step: 5
+                )
+                .controlSize(.small)
+
+                HStack(spacing: 6) {
+                    Button("Preview") {
+                        regeneratePreview()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .disabled(activeSeed == nil)
+
+                    Button("Play Mix") {
+                        guard let seed = activeSeed else { return }
+                        Task { await appState.startAutoDJ(seed: seed, count: mixLength) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .disabled(activeSeed == nil)
+                }
+            }
+            .padding(10)
+        }
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.35))
+    }
+
+    private var seedFilterPlaceholder: String {
+        switch selectedCategory {
+        case .track: return "Filter tracks (top 50)…"
+        case .artist: return "Filter artists (top 50)…"
+        case .album: return "Filter albums (top 50)…"
+        default: return "Filter…"
+        }
+    }
+
+    private func seedModeRow(_ category: SeedCategory, count: Int?) -> some View {
+        HStack {
+            Text(category.rawValue)
+                .font(.caption)
+                .lineLimit(1)
+            Spacer()
+            if let count {
+                Text("\(count)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .tag(category)
+    }
+
+    // MARK: - Right Preview Pane
+
+    private var rightPreviewPane: some View {
+        let totalDuration = previewTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
+
+        return VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text(activeSeedSummary)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                if !previewTracks.isEmpty {
+                    Text("\(previewTracks.count) tracks · \(WorkbenchFormatters.duration(totalDuration))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+
+                if !previewTracks.isEmpty {
+                    Button("Refresh") {
+                        regeneratePreview()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button("Queue Preview") {
+                        Task { await appState.playTracks(previewTracks, startAt: 0) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+
+            Divider()
+
+            if previewTracks.isEmpty {
+                VStack(spacing: 6) {
+                    Text("No Mix Preview")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Select a seed on the left and click Preview or Play Mix.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List {
+                    ForEach(Array(previewTracks.enumerated()), id: \.element.id) { idx, track in
+                        HStack(spacing: 8) {
+                            Text("\(idx + 1)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 24, alignment: .trailing)
+
+                            CachedArtworkView(
+                                hash: track.artworkHash,
+                                fallbackPath: track.filePath,
+                                size: 28,
+                                cornerRadius: 3
+                            )
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(track.displayTitle)
+                                    .font(.caption.weight(.medium))
+                                    .lineLimit(1)
+                                Text("\(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)\(track.album.isEmpty ? "" : " · \(track.album)")")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer()
+
+                            if !track.genreDisplay.isEmpty {
+                                Text(track.genreDisplay)
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                            }
+
+                            AudioFormatPill(track: track)
+
+                            Text(WorkbenchFormatters.duration(track.effectiveDurationSeconds))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, alignment: .trailing)
+                        }
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) {
+                            Task { await appState.playTracks(previewTracks, startAt: idx) }
+                        }
+                    }
+                }
+                .listStyle(.inset)
+            }
+        }
+    }
+
+    // MARK: - Cached Aggregates & Mix Generation
+
+    private func refreshCachedAggregates() {
+        cacheTask?.cancel()
+        let snapshot = appState.allTracks
+        let preferredArtist = appState.selectedTracks.first?.primaryArtist ?? ""
+
+        cacheTask = Task.detached(priority: .userInitiated) {
+            var neverPlayed = 0
+            var forgottenFavs = 0
+            var hiRes = 0
+            var artistSet = Set<String>()
+
+            for t in snapshot {
+                if !t.isOffline && !t.isCorrupt {
+                    if t.playCount == 0 { neverPlayed += 1 }
+                    if t.rating >= 60 || t.playCount >= 5 || t.isLoved { forgottenFavs += 1 }
+                    if t.computedIsHiRes || t.isLossless || t.format.isLossless { hiRes += 1 }
+                }
+                for a in t.artists {
+                    let trimmed = a.trimmingCharacters(in: .whitespaces)
+                    if !trimmed.isEmpty { artistSet.insert(trimmed) }
+                }
+                for aa in t.albumArtists {
+                    let trimmed = aa.trimmingCharacters(in: .whitespaces)
+                    if !trimmed.isEmpty { artistSet.insert(trimmed) }
+                }
+            }
+
+            let finalNeverPlayed = neverPlayed
+            let finalForgottenFavs = forgottenFavs
+            let finalHiRes = hiRes
+            let sortedArtists = artistSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            let builtAlbums = LibraryDatabase.buildAlbums(from: snapshot)
+            guard !Task.isCancelled else { return }
+
+            await MainActor.run {
+                neverPlayedCount = finalNeverPlayed
+                forgottenFavoritesCount = finalForgottenFavs
+                hiResDiscoveryCount = finalHiRes
+                cachedArtists = sortedArtists
+                cachedAlbums = builtAlbums
+                if selectedArtist.isEmpty {
+                    selectedArtist = preferredArtist.isEmpty ? (sortedArtists.first ?? "") : preferredArtist
+                }
+                if selectedAlbumID.isEmpty {
+                    selectedAlbumID = builtAlbums.first?.id ?? ""
+                }
+            }
+        }
+    }
+
+    private func regeneratePreview() {
+        guard let seed = activeSeed else {
+            previewTracks = []
+            return
+        }
+        let recent = Set(appState.playHistory.prefix(20).map(\.trackID))
+        let engine = appState.autoDJEngine
+        let librarySnapshot = appState.allTracks
+        let targetCount = mixLength
+        Task.detached(priority: .userInitiated) {
+            let generated = engine.generateMix(
+                seed: seed,
+                library: librarySnapshot,
+                count: targetCount,
+                recentHistoryTrackIDs: recent
+            )
+            await MainActor.run {
+                previewTracks = generated
+            }
+        }
+    }
+}
+
+// MARK: - PlayQueueView
+
+public struct PlayQueueView: View {
+    @EnvironmentObject var appState: AppState
+
+    private enum QueueTab: String, CaseIterable, Identifiable {
+        case upNext = "Up Next"
+        case history = "History"
+
+        var id: String { rawValue }
+    }
+
+    private struct QueueEntry: Identifiable, Equatable {
+        let id: UUID
+        let trackID: UUID
+    }
+
+    @State private var activeTab: QueueTab = .upNext
+    @State private var queueEntries: [QueueEntry] = []
+    @State private var selectedEntryID: UUID?
+    @State private var showSavePlaylistPopover: Bool = false
+    @State private var newPlaylistName: String = ""
+
+    public init() {}
+
+    private var upcomingQueueCount: Int {
+        let total = appState.queueTrackIDs.count
+        guard total > 0 else { return 0 }
+        if let cur = appState.queueCurrentIndex {
+            return max(0, total - cur - 1)
+        }
+        return total
+    }
+
+    private var queueTotalDuration: Double {
+        appState.queueTrackIDs.compactMap { appState.tracksByID[$0]?.effectiveDurationSeconds }.reduce(0, +)
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+            Divider()
+
+            switch activeTab {
+            case .upNext:
+                upNextTab
+            case .history:
+                historyTab
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            syncQueueEntries(from: appState.queueTrackIDs)
+        }
+        .onChange(of: appState.queueTrackIDs) { _, newIDs in
+            syncQueueEntries(from: newIDs)
+        }
+    }
+
+    private func syncQueueEntries(from newTrackIDs: [UUID]) {
+        // If local .onMove already reordered queueEntries in lockstep, preserve exact identities
+        if queueEntries.count == newTrackIDs.count && zip(queueEntries, newTrackIDs).allSatisfy({ $0.trackID == $1 }) {
+            return
+        }
+        // Reconcile while preserving stable wrapper IDs for unchanged occurrences
+        var buckets: [UUID: [UUID]] = [:]
+        for entry in queueEntries {
+            buckets[entry.trackID, default: []].append(entry.id)
+        }
+        var rebuilt: [QueueEntry] = []
+        rebuilt.reserveCapacity(newTrackIDs.count)
+        for tid in newTrackIDs {
+            if var existingIDs = buckets[tid], !existingIDs.isEmpty {
+                let reusedID = existingIDs.removeFirst()
+                buckets[tid] = existingIDs
+                rebuilt.append(QueueEntry(id: reusedID, trackID: tid))
+            } else {
+                rebuilt.append(QueueEntry(id: UUID(), trackID: tid))
+            }
+        }
+        queueEntries = rebuilt
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(activeTab == .upNext ? "Play Queue" : "Listening History")
+                    .font(.subheadline.weight(.semibold))
+                Text(activeTab == .upNext
+                     ? "\(upcomingQueueCount) upcoming · \(appState.queueTrackIDs.count) total \(appState.queueTrackIDs.count == 1 ? "track" : "tracks") · \(WorkbenchFormatters.duration(queueTotalDuration))"
+                     : "\(appState.playHistory.count) \(appState.playHistory.count == 1 ? "event" : "events")")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Picker("View", selection: $activeTab) {
+                ForEach(QueueTab.allCases) { tab in
+                    Text(tab.rawValue).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .frame(width: 180)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: - Up Next Queue Tab
+
+    private var upNextTab: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Toggle("Stop After Current", isOn: $appState.stopAfterCurrent)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+
+                Spacer()
+
+                Button("Save as Playlist…") {
+                    newPlaylistName = "Queue \(WorkbenchFormatters.shortDateTime(Date()))"
+                    showSavePlaylistPopover = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(appState.queueTrackIDs.isEmpty)
+                .popover(isPresented: $showSavePlaylistPopover, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Save Queue as Playlist")
+                            .font(.subheadline.weight(.semibold))
+                        TextField("Playlist Name", text: $newPlaylistName)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 220)
+                        HStack {
+                            Spacer()
+                            Button("Cancel") { showSavePlaylistPopover = false }
+                                .controlSize(.small)
+                            Button("Save") {
+                                let trimmed = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !trimmed.isEmpty else { return }
+                                showSavePlaylistPopover = false
+                                Task { await appState.saveQueueAsPlaylist(name: trimmed) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    .padding(12)
+                }
+
+                Button("Clear", role: .destructive) {
+                    appState.clearQueue()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(appState.queueTrackIDs.isEmpty)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+
+            Divider()
+
+            if queueEntries.isEmpty {
+                VStack(spacing: 6) {
+                    Text("Queue is Empty")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Play any track, album, playlist, or Auto-DJ mix to populate the queue.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(selection: $selectedEntryID) {
+                    ForEach(queueEntries) { entry in
+                        let idx = queueEntries.firstIndex(where: { $0.id == entry.id }) ?? 0
+                        let track = appState.tracksByID[entry.trackID]
+                        let isCurrent = appState.queueCurrentIndex == idx
+
+                        HStack(spacing: 8) {
+                            Group {
+                                if isCurrent {
+                                    Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(Color.accentColor)
+                                } else {
+                                    Text("\(idx + 1)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            .frame(width: 24, alignment: .trailing)
+
+                            CachedArtworkView(
+                                hash: track?.artworkHash,
+                                fallbackPath: track?.filePath,
+                                size: 28,
+                                cornerRadius: 3
+                            )
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(track?.displayTitle ?? "Unknown Track")
+                                    .font(.caption.weight(isCurrent ? .semibold : .regular))
+                                    .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
+                                    .lineLimit(1)
+                                Text("\(track?.artistDisplay ?? "")\(track?.album.isEmpty == false ? " · \(track!.album)" : "")")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer()
+
+                            if let track {
+                                AudioFormatPill(track: track)
+                                Text(WorkbenchFormatters.duration(track.effectiveDurationSeconds))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+
+                            Button {
+                                appState.removeQueueItem(at: idx)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Remove from Queue")
+                        }
+                        .padding(.vertical, 2)
+                        .tag(entry.id)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            selectedEntryID = entry.id
+                            if NSApp.currentEvent?.clickCount == 2 {
+                                Task { await appState.jumpToQueueIndex(idx) }
+                            }
+                        }
+                    }
+                    .onMove { source, destination in
+                        queueEntries.move(fromOffsets: source, toOffset: destination)
+                        appState.moveQueueItems(from: source, to: destination)
+                    }
+                }
+                .listStyle(.inset)
+                .onKeyPress(.return) {
+                    if let selID = selectedEntryID,
+                       let idx = queueEntries.firstIndex(where: { $0.id == selID }) {
+                        Task { await appState.jumpToQueueIndex(idx) }
+                        return .handled
+                    }
+                    return .ignored
+                }
+                .onDeleteCommand {
+                    if let selID = selectedEntryID,
+                       let idx = queueEntries.firstIndex(where: { $0.id == selID }) {
+                        appState.removeQueueItem(at: idx)
+                        selectedEntryID = nil
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Listening History Tab
+
+    private var historyTab: some View {
+        Group {
+            if appState.playHistory.isEmpty {
+                VStack(spacing: 6) {
+                    Text("No Listening History")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Played and skipped tracks appear here.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(appState.playHistory) { entry in
+                    let track = appState.tracksByID[entry.trackID]
+                    HStack(spacing: 8) {
+                        CachedArtworkView(
+                            hash: track?.artworkHash,
+                            fallbackPath: track?.filePath,
+                            size: 28,
+                            cornerRadius: 3
+                        )
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(entry.trackTitle)
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+                            Text("\(entry.artistDisplay)\(entry.album.isEmpty ? "" : " · \(entry.album)")")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Text(entry.completed ? "Played" : "Skipped")
+                            .font(.caption2)
+                            .foregroundStyle(entry.completed ? .secondary : .tertiary)
+                            .frame(width: 50, alignment: .trailing)
+
+                        Text(WorkbenchFormatters.relativeDate(entry.playedAt))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 68, alignment: .trailing)
+                            .help(WorkbenchFormatters.shortDateTime(entry.playedAt))
+
+                        Button("Play") {
+                            if let track {
+                                Task { await appState.playTrack(track) }
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .disabled(track == nil || track?.isOffline == true)
+                    }
+                    .padding(.vertical, 2)
+                }
+                .listStyle(.inset)
+            }
+        }
+    }
+}

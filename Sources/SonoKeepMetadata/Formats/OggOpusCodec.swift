@@ -1,0 +1,620 @@
+import Foundation
+import SonoKeepCore
+
+public enum OggOpusCodec {
+
+    // MARK: - Exact Ogg CRC32 (Polynomial 0x04C11DB7, MSB-first, init 0, no final XOR)
+
+    private static let crcTable: [UInt32] = {
+        var table = [UInt32](repeating: 0, count: 256)
+        for i in 0..<256 {
+            var r = UInt32(i) << 24
+            for _ in 0..<8 {
+                if (r & 0x80000000) != 0 {
+                    r = (r << 1) ^ 0x04C11DB7
+                } else {
+                    r <<= 1
+                }
+            }
+            table[i] = r
+        }
+        return table
+    }()
+
+    public static func oggCRC32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0
+        data.withUnsafeBytes { rawBuf in
+            guard let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress else { return }
+            let count = rawBuf.count
+            for i in 0..<count {
+                let idx = Int(((crc >> 24) ^ UInt32(ptr[i])) & 0xFF)
+                crc = (crc << 8) ^ crcTable[idx]
+            }
+        }
+        return crc
+    }
+
+    // MARK: - Ogg Page Representation
+
+    public struct OggPage: Sendable {
+        public var version: UInt8
+        public var headerType: UInt8
+        public var granulePosition: UInt64
+        public var serialNumber: UInt32
+        public var sequenceNumber: UInt32
+        public var checksum: UInt32
+        public var segmentTable: [UInt8]
+        public var payload: Data
+
+        public var isContinued: Bool { (headerType & 0x01) != 0 }
+        public var isBOS: Bool { (headerType & 0x02) != 0 }
+        public var isEOS: Bool { (headerType & 0x04) != 0 }
+
+        public func serializeWithValidCRC() -> Data {
+            var out = Data(capacity: 27 + segmentTable.count + payload.count)
+            out.append(Data("OggS".utf8))
+            out.append(version)
+            out.append(headerType)
+            out.append(BinaryEncode.uint64LE(granulePosition))
+            out.append(BinaryEncode.uint32LE(serialNumber))
+            out.append(BinaryEncode.uint32LE(sequenceNumber))
+            out.append(Data([0, 0, 0, 0])) // placeholder CRC
+            out.append(UInt8(segmentTable.count))
+            out.append(contentsOf: segmentTable)
+            out.append(payload)
+
+            let crc = OggOpusCodec.oggCRC32(out)
+            out[22] = UInt8(crc & 0xFF)
+            out[23] = UInt8((crc >> 8) & 0xFF)
+            out[24] = UInt8((crc >> 16) & 0xFF)
+            out[25] = UInt8((crc >> 24) & 0xFF)
+            return out
+        }
+    }
+
+    // MARK: - Page Parsing
+
+    public static func parsePages(from data: Data) throws -> [OggPage] {
+        var pages: [OggPage] = []
+        var reader = BinaryReader(data: data)
+
+        while reader.remaining >= 27 {
+            let sig = try reader.readASCII(4)
+            guard sig == "OggS" else {
+                if pages.isEmpty {
+                    throw SonoKeepError.corruptFile("Missing OggS capture pattern")
+                }
+                break
+            }
+            let version = try reader.readUInt8()
+            let headerType = try reader.readUInt8()
+            let granule = try reader.readUInt64LE()
+            let serial = try reader.readUInt32LE()
+            let seq = try reader.readUInt32LE()
+            let crc = try reader.readUInt32LE()
+            let segCount = Int(try reader.readUInt8())
+            guard segCount <= reader.remaining else {
+                throw SonoKeepError.corruptFile("Truncated Ogg segment table")
+            }
+            let segBytes = try reader.readBytes(segCount)
+            let segmentTable = Array(segBytes)
+            let payloadSize = segmentTable.reduce(0) { $0 + Int($1) }
+            guard payloadSize <= reader.remaining else {
+                throw SonoKeepError.corruptFile("Truncated Ogg page payload (expected \(payloadSize), remaining \(reader.remaining))")
+            }
+            let payload = try reader.readBytes(payloadSize)
+
+            pages.append(OggPage(
+                version: version,
+                headerType: headerType,
+                granulePosition: granule,
+                serialNumber: serial,
+                sequenceNumber: seq,
+                checksum: crc,
+                segmentTable: segmentTable,
+                payload: payload
+            ))
+        }
+
+        guard !pages.isEmpty else {
+            throw SonoKeepError.corruptFile("No Ogg pages found")
+        }
+        return pages
+    }
+
+    /// Reconstructs logical packets from a sequence of pages for a given bitstream serial number.
+    /// Returns `(packets, firstPageIndexAfterPackets)` up to `maxPackets` (or all if nil).
+    private static func extractPackets(
+        from pages: [OggPage],
+        serial: UInt32,
+        maxPackets: Int? = nil
+    ) -> (packets: [Data], nextPageIndex: Int) {
+        var packets: [Data] = []
+        var currentPacket = Data()
+        var pageIdx = 0
+
+        while pageIdx < pages.count {
+            let page = pages[pageIdx]
+            pageIdx += 1
+            guard page.serialNumber == serial else { continue }
+
+            var payloadOffset = 0
+            for lace in page.segmentTable {
+                let len = Int(lace)
+                if payloadOffset + len <= page.payload.count {
+                    let start = page.payload.startIndex + payloadOffset
+                    currentPacket.append(page.payload[start..<(start + len)])
+                }
+                payloadOffset += len
+                if lace < 255 {
+                    packets.append(currentPacket)
+                    currentPacket = Data()
+                }
+            }
+
+            if let maxPackets, packets.count >= maxPackets && currentPacket.isEmpty {
+                break
+            }
+        }
+
+        return (packets, pageIdx)
+    }
+
+    // MARK: - Read Ogg Vorbis / Ogg Opus
+
+    public static func readOggOrOpus(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
+        let pages = try parsePages(from: data)
+        guard let bosPage = pages.first(where: { $0.isBOS }) ?? pages.first else {
+            throw SonoKeepError.corruptFile("Ogg file missing BOS page")
+        }
+        let serial = bosPage.serialNumber
+
+        // Verify first page CRC for quick corruption check
+        var isCorrupt = false
+        var corruptionReason: String? = nil
+        let expectedFirstCRC = bosPage.serializeWithValidCRC()
+        let firstStoredCRC = bosPage.checksum
+        let firstCalcCRC = UInt32(expectedFirstCRC[22])
+            | (UInt32(expectedFirstCRC[23]) << 8)
+            | (UInt32(expectedFirstCRC[24]) << 16)
+            | (UInt32(expectedFirstCRC[25]) << 24)
+        if firstStoredCRC != firstCalcCRC {
+            isCorrupt = true
+            corruptionReason = "Ogg BOS page CRC32 mismatch"
+        }
+
+        let (headerPackets, afterTwoPacketsIdx) = extractPackets(from: pages, serial: serial, maxPackets: 2)
+        guard !headerPackets.isEmpty else {
+            throw SonoKeepError.corruptFile("Ogg stream has no header packets")
+        }
+        let idPacket = headerPackets[0]
+
+        var track = Track(
+            sourceID: sourceID,
+            filePath: url.path,
+            fileSize: Int64(data.count),
+            isCorrupt: isCorrupt,
+            corruptionReason: corruptionReason,
+            format: .ogg,
+            tagTypes: [.vorbis],
+            isLossless: false,
+            isHiRes: false
+        )
+        var artworks: [EmbeddedArtwork] = []
+
+        // Find last valid granule position for this stream
+        let lastGranule: UInt64 = pages
+            .filter { $0.serialNumber == serial && $0.granulePosition != UInt64.max }
+            .last?.granulePosition ?? 0
+
+        func serializedByteSize(of pageRange: ArraySlice<OggPage>) -> Int {
+            pageRange.reduce(0) { $0 + 27 + $1.segmentTable.count + $1.payload.count }
+        }
+
+        // Detect Ogg Opus vs Ogg Vorbis
+        if idPacket.count >= 19 && String(decoding: idPacket[0..<8], as: UTF8.self) == "OpusHead" {
+            track.format = .opus
+            track.codecName = "Opus"
+            let channels = Int(idPacket[9])
+            let preSkip = Int(UInt16(idPacket[10]) | (UInt16(idPacket[11]) << 8))
+            let inputRate = Int(
+                UInt32(idPacket[12])
+                | (UInt32(idPacket[13]) << 8)
+                | (UInt32(idPacket[14]) << 16)
+                | (UInt32(idPacket[15]) << 24)
+            )
+            track.channels = max(1, channels)
+            // Opus internally runs at 48 kHz; display 48000 if inputRate == 0
+            track.sampleRate = inputRate > 0 ? inputRate : 48000
+            if lastGranule > UInt64(preSkip) {
+                track.durationSeconds = Double(lastGranule - UInt64(preSkip)) / 48000.0
+            }
+            if track.durationSeconds > 0 {
+                // Exclude OpusHead + OpusTags header/artwork pages from audio bitrate calculation
+                let audioPageBytes = afterTwoPacketsIdx < pages.count
+                    ? serializedByteSize(of: pages[afterTwoPacketsIdx..<pages.count])
+                    : 0
+                let bitrateSourceBytes = audioPageBytes > 0 ? audioPageBytes : data.count
+                track.bitrateKbps = Int((Double(bitrateSourceBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
+            }
+
+            if headerPackets.count >= 2 {
+                let tagPacket = headerPackets[1]
+                if tagPacket.count >= 8 && String(decoding: tagPacket[0..<8], as: UTF8.self) == "OpusTags" {
+                    try VorbisCommentCodec.parse(data: Data(tagPacket.dropFirst(8)), into: &track, artworks: &artworks)
+                }
+            }
+        } else if idPacket.count >= 30 && idPacket[0] == 0x01 && String(decoding: idPacket[1..<7], as: UTF8.self) == "vorbis" {
+            track.format = .ogg
+            track.codecName = "Ogg Vorbis"
+            let channels = Int(idPacket[11])
+            let sampleRate = Int(
+                UInt32(idPacket[12])
+                | (UInt32(idPacket[13]) << 8)
+                | (UInt32(idPacket[14]) << 16)
+                | (UInt32(idPacket[15]) << 24)
+            )
+            let nominalBitrate = Int32(bitPattern:
+                UInt32(idPacket[20])
+                | (UInt32(idPacket[21]) << 8)
+                | (UInt32(idPacket[22]) << 16)
+                | (UInt32(idPacket[23]) << 24)
+            )
+            track.channels = max(1, channels)
+            track.sampleRate = sampleRate > 0 ? sampleRate : 44100
+            if sampleRate > 0 && lastGranule > 0 {
+                track.durationSeconds = Double(lastGranule) / Double(sampleRate)
+            }
+            if nominalBitrate > 0 {
+                track.bitrateKbps = Int(nominalBitrate / 1000)
+            } else if track.durationSeconds > 0 {
+                let (_, afterThreePacketsIdx) = extractPackets(from: pages, serial: serial, maxPackets: 3)
+                let audioPageBytes = afterThreePacketsIdx < pages.count
+                    ? serializedByteSize(of: pages[afterThreePacketsIdx..<pages.count])
+                    : 0
+                let bitrateSourceBytes = audioPageBytes > 0 ? audioPageBytes : data.count
+                track.bitrateKbps = Int((Double(bitrateSourceBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
+            }
+
+            if headerPackets.count >= 2 {
+                let commentPacket = headerPackets[1]
+                if commentPacket.count >= 7 && commentPacket[0] == 0x03 && String(decoding: commentPacket[1..<7], as: UTF8.self) == "vorbis" {
+                    try VorbisCommentCodec.parse(data: Data(commentPacket.dropFirst(7)), into: &track, artworks: &artworks)
+                }
+            }
+        } else {
+            throw SonoKeepError.unsupportedFormat("Unrecognized Ogg stream codec header")
+        }
+
+        ImageInspectHelper.applyArtworkSummary(artworks: artworks, to: &track)
+        return (track, artworks)
+    }
+
+    private static func extractVendorString(from commentPacket: Data, prefixLength: Int) -> String? {
+        guard commentPacket.count >= prefixLength + 4 else { return nil }
+        var reader = BinaryReader(data: Data(commentPacket.dropFirst(prefixLength)))
+        guard let vendorLen = try? Int(reader.readUInt32LE()),
+              vendorLen > 0,
+              vendorLen <= reader.remaining,
+              let bytes = try? reader.readBytes(vendorLen) else {
+            return nil
+        }
+        let s = String(decoding: bytes, as: UTF8.self)
+        return s.isEmpty ? nil : s
+    }
+
+    /// Extracts header pages (before audio pages) for compact tag-region rollback when headers and audio do not share a page.
+    internal static func extractHeaderPagesBackup(from data: Data) throws -> (headerBytes: Data, nextAudioSequence: UInt32)? {
+        let pages = try parsePages(from: data)
+        guard let bosPage = pages.first(where: { $0.isBOS }) else { return nil }
+        let serial = bosPage.serialNumber
+        let (bosPackets, _) = extractPackets(from: pages, serial: serial, maxPackets: 1)
+        guard let idPacket = bosPackets.first else { return nil }
+
+        let isOpus = idPacket.count >= 8 && String(decoding: idPacket[0..<8], as: UTF8.self) == "OpusHead"
+        let isVorbis = idPacket.count >= 7 && idPacket[0] == 0x01 && String(decoding: idPacket[1..<7], as: UTF8.self) == "vorbis"
+        guard isOpus || isVorbis else { return nil }
+
+        let expectedHeaderCount = isOpus ? 2 : 3
+        let (headerPackets, audioStartPageIdx) = extractPackets(from: pages, serial: serial, maxPackets: expectedHeaderCount)
+        guard headerPackets.count == expectedHeaderCount else {
+            return nil // Audio packets share the last header page; caller falls back to full-file snapshot
+        }
+
+        var headerBytes = Data()
+        var nextSeq: UInt32 = 0
+        for idx in 0..<audioStartPageIdx {
+            headerBytes.append(pages[idx].serializeWithValidCRC())
+            if pages[idx].serialNumber == serial {
+                nextSeq = pages[idx].sequenceNumber + 1
+            }
+        }
+        return (headerBytes, nextSeq)
+    }
+
+    /// Restores saved Ogg/Opus header pages and re-sequences remaining audio pages with valid CRCs.
+    internal static func spliceHeaderPagesBackup(
+        into currentData: Data,
+        headerBytes: Data,
+        nextAudioSequence: UInt32
+    ) throws -> Data {
+        let pages = try parsePages(from: currentData)
+        guard let bosPage = pages.first(where: { $0.isBOS }) else {
+            throw SonoKeepError.corruptFile("Ogg file missing BOS page")
+        }
+        let serial = bosPage.serialNumber
+        let (bosPackets, _) = extractPackets(from: pages, serial: serial, maxPackets: 1)
+        guard let idPacket = bosPackets.first else {
+            throw SonoKeepError.corruptFile("Ogg BOS packet missing")
+        }
+        let isOpus = idPacket.count >= 8 && String(decoding: idPacket[0..<8], as: UTF8.self) == "OpusHead"
+        let expectedHeaderCount = isOpus ? 2 : 3
+        let (_, audioStartPageIdx) = extractPackets(from: pages, serial: serial, maxPackets: expectedHeaderCount)
+
+        var out = Data(headerBytes)
+        var seq = nextAudioSequence
+        for idx in audioStartPageIdx..<pages.count {
+            var page = pages[idx]
+            if page.serialNumber == serial {
+                page.sequenceNumber = seq
+                seq += 1
+            }
+            out.append(page.serializeWithValidCRC())
+        }
+        return out
+    }
+
+    // MARK: - Write Ogg Vorbis / Ogg Opus
+
+    public static func writeOggOrOpus(
+        originalData: Data,
+        track: Track,
+        artworks: [EmbeddedArtwork]
+    ) throws -> Data {
+        let pages = try parsePages(from: originalData)
+        guard let bosPage = pages.first(where: { $0.isBOS }) else {
+            throw SonoKeepError.corruptFile("Ogg file missing BOS page")
+        }
+        let serial = bosPage.serialNumber
+
+        // Detect codec from BOS packet
+        let (bosPackets, afterBosIdx) = extractPackets(from: pages, serial: serial, maxPackets: 1)
+        guard let idPacket = bosPackets.first else {
+            throw SonoKeepError.corruptFile("Ogg BOS packet missing")
+        }
+
+        let isOpus = idPacket.count >= 8 && String(decoding: idPacket[0..<8], as: UTF8.self) == "OpusHead"
+        let isVorbis = idPacket.count >= 7 && idPacket[0] == 0x01 && String(decoding: idPacket[1..<7], as: UTF8.self) == "vorbis"
+
+        guard isOpus || isVorbis else {
+            throw SonoKeepError.unsupportedFormat("Ogg tag writing supports Vorbis and Opus streams")
+        }
+
+        var out = Data()
+        // Page 0: Original BOS page untouched (seq 0)
+        out.append(bosPage.serializeWithValidCRC())
+        var nextSeq: UInt32 = 1
+
+        if isOpus {
+            // Opus has 2 header packets: Packet 0 (OpusHead), Packet 1 (OpusTags)
+            let (allHeaderPackets, audioStartPageIdx) = extractPackets(from: pages, serial: serial, maxPackets: 2)
+            let existingVendor = allHeaderPackets.count >= 2
+                ? extractVendorString(from: allHeaderPackets[1], prefixLength: 8)
+                : nil
+            let vcPayload = VorbisCommentCodec.build(
+                from: track,
+                artworks: artworks,
+                embedArtworksAsMetadataBlockPicture: true,
+                vendor: existingVendor ?? VorbisCommentCodec.defaultVendor
+            )
+
+            var opusTagsPacket = Data("OpusTags".utf8)
+            opusTagsPacket.append(vcPayload)
+
+            // Header pages MUST end with granulePosition = 0
+            let commentPages = segmentPacketsIntoPages(
+                packets: [opusTagsPacket],
+                serial: serial,
+                startSequence: nextSeq,
+                finalGranule: 0,
+                markFinalPageEOS: false
+            )
+            for p in commentPages {
+                out.append(p.serializeWithValidCRC())
+            }
+            nextSeq += UInt32(commentPages.count)
+
+            // If audio packets were packed on the same page as OpusTags, emit them on a new page preserving granule/EOS
+            if allHeaderPackets.count > 2 {
+                let trailingAudioPackets = Array(allHeaderPackets.dropFirst(2))
+                let sourcePage = (audioStartPageIdx > 0 && audioStartPageIdx <= pages.count)
+                    ? pages[audioStartPageIdx - 1]
+                    : nil
+                let trailingPages = segmentPacketsIntoPages(
+                    packets: trailingAudioPackets,
+                    serial: serial,
+                    startSequence: nextSeq,
+                    finalGranule: sourcePage?.granulePosition ?? 0,
+                    markFinalPageEOS: sourcePage?.isEOS ?? false
+                )
+                for p in trailingPages {
+                    out.append(p.serializeWithValidCRC())
+                }
+                nextSeq += UInt32(trailingPages.count)
+            }
+
+            // Re-emit all remaining pages with updated sequence numbers & recomputed CRC32
+            let startIdx = max(afterBosIdx, audioStartPageIdx)
+            for idx in startIdx..<pages.count {
+                var page = pages[idx]
+                if page.serialNumber == serial {
+                    page.sequenceNumber = nextSeq
+                    nextSeq += 1
+                }
+                out.append(page.serializeWithValidCRC())
+            }
+        } else {
+            // Vorbis has 3 header packets: Packet 0 (\x01vorbis), Packet 1 (\x03vorbis), Packet 2 (\x05vorbis setup)
+            let (allHeaderPackets, audioStartPageIdx) = extractPackets(from: pages, serial: serial, maxPackets: 3)
+            guard allHeaderPackets.count >= 3 else {
+                throw SonoKeepError.corruptFile("Ogg Vorbis missing required 3 header packets")
+            }
+
+            let existingVendor = extractVendorString(from: allHeaderPackets[1], prefixLength: 7)
+            let vcPayload = VorbisCommentCodec.build(
+                from: track,
+                artworks: artworks,
+                embedArtworksAsMetadataBlockPicture: true,
+                vendor: existingVendor ?? VorbisCommentCodec.defaultVendor
+            )
+
+            var commentPacket = Data([0x03])
+            commentPacket.append(Data("vorbis".utf8))
+            commentPacket.append(vcPayload)
+            commentPacket.append(0x01) // required Vorbis framing bit!
+
+            let setupPacket = allHeaderPackets[2]
+            // Emit header packets strictly with granulePosition = 0
+            let headerPages = segmentPacketsIntoPages(
+                packets: [commentPacket, setupPacket],
+                serial: serial,
+                startSequence: nextSeq,
+                finalGranule: 0,
+                markFinalPageEOS: false
+            )
+            for p in headerPages {
+                out.append(p.serializeWithValidCRC())
+            }
+            nextSeq += UInt32(headerPages.count)
+
+            // Emit any trailing audio packets that had been packed onto the setup header page on a new page preserving granule/EOS
+            if allHeaderPackets.count > 3 {
+                let trailingAudioPackets = Array(allHeaderPackets.dropFirst(3))
+                let sourcePage = (audioStartPageIdx > 0 && audioStartPageIdx <= pages.count)
+                    ? pages[audioStartPageIdx - 1]
+                    : nil
+                let trailingPages = segmentPacketsIntoPages(
+                    packets: trailingAudioPackets,
+                    serial: serial,
+                    startSequence: nextSeq,
+                    finalGranule: sourcePage?.granulePosition ?? 0,
+                    markFinalPageEOS: sourcePage?.isEOS ?? false
+                )
+                for p in trailingPages {
+                    out.append(p.serializeWithValidCRC())
+                }
+                nextSeq += UInt32(trailingPages.count)
+            }
+
+            // Ensure we start after all pages consumed for the 3 header packets
+            let startIdx = max(afterBosIdx, audioStartPageIdx)
+            for idx in startIdx..<pages.count {
+                var page = pages[idx]
+                if page.serialNumber == serial {
+                    page.sequenceNumber = nextSeq
+                    nextSeq += 1
+                }
+                out.append(page.serializeWithValidCRC())
+            }
+        }
+
+        return out
+    }
+
+    /// Segments one or more packets into valid Ogg pages (each page holds up to 255 lacing entries, max 65025 bytes).
+    private static func segmentPacketsIntoPages(
+        packets: [Data],
+        serial: UInt32,
+        startSequence: UInt32,
+        finalGranule: UInt64,
+        markFinalPageEOS: Bool = false
+    ) -> [OggPage] {
+        var result: [OggPage] = []
+        var seq = startSequence
+
+        var currentLacing: [UInt8] = []
+        var currentPayload = Data()
+        var pageContinuesPrevious = false
+        var packetCompletedOnCurrentPage = false
+
+        func flushPage(nextPageContinues: Bool, isLastPage: Bool = false) {
+            guard !currentLacing.isEmpty else { return }
+            var headerType: UInt8 = pageContinuesPrevious ? 0x01 : 0x00
+            if isLastPage && markFinalPageEOS {
+                headerType |= 0x04
+            }
+            let granule: UInt64 = packetCompletedOnCurrentPage ? finalGranule : UInt64.max
+            result.append(OggPage(
+                version: 0,
+                headerType: headerType,
+                granulePosition: granule,
+                serialNumber: serial,
+                sequenceNumber: seq,
+                checksum: 0,
+                segmentTable: currentLacing,
+                payload: currentPayload
+            ))
+            seq += 1
+            currentLacing = []
+            currentPayload = Data()
+            pageContinuesPrevious = nextPageContinues
+            packetCompletedOnCurrentPage = false
+        }
+
+        for packet in packets {
+            var offset = 0
+            while true {
+                let remaining = packet.count - offset
+                let chunkSize = min(255, remaining)
+
+                if currentLacing.count == 255 {
+                    flushPage(nextPageContinues: offset > 0)
+                }
+
+                currentLacing.append(UInt8(chunkSize))
+                if chunkSize > 0 {
+                    let start = packet.startIndex + offset
+                    currentPayload.append(packet[start..<(start + chunkSize)])
+                    offset += chunkSize
+                }
+
+                if chunkSize < 255 {
+                    // Packet finished!
+                    packetCompletedOnCurrentPage = true
+                    break
+                } else if offset == packet.count {
+                    // Exact multiple of 255: must emit a 0-length terminating lace
+                    if currentLacing.count == 255 {
+                        flushPage(nextPageContinues: true)
+                    }
+                    currentLacing.append(0)
+                    packetCompletedOnCurrentPage = true
+                    break
+                }
+            }
+        }
+
+        flushPage(nextPageContinues: false, isLastPage: true)
+        return result
+    }
+
+    // MARK: - Raw Extended Frame Inspection
+
+    public static func inspectRawFrames(data: Data) -> [RawTagFrame] {
+        guard let pages = try? parsePages(from: data),
+              let bosPage = pages.first(where: { $0.isBOS }) ?? pages.first else {
+            return []
+        }
+        let (headerPackets, _) = extractPackets(from: pages, serial: bosPage.serialNumber, maxPackets: 2)
+        guard headerPackets.count >= 2 else { return [] }
+        let tagPacket = headerPackets[1]
+
+        if tagPacket.count >= 8 && String(decoding: tagPacket[0..<8], as: UTF8.self) == "OpusTags" {
+            return VorbisCommentCodec.inspectRawFrames(data: Data(tagPacket.dropFirst(8)))
+        }
+        if tagPacket.count >= 7 && tagPacket[0] == 0x03 && String(decoding: tagPacket[1..<7], as: UTF8.self) == "vorbis" {
+            return VorbisCommentCodec.inspectRawFrames(data: Data(tagPacket.dropFirst(7)))
+        }
+        return []
+    }
+}

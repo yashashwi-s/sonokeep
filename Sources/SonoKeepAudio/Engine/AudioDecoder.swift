@@ -1,0 +1,924 @@
+import Foundation
+import AudioToolbox
+import SonoKeepCore
+
+/// Describes the PCM stream properties produced by a `PCMStreamDecoder`.
+public struct DecodedAudioFormat: Sendable, Equatable {
+    public let sampleRate: Double
+    public let channels: Int
+    public let bitDepth: Int
+    public let totalFrames: Int64
+    public let codecName: String
+    public let decoderName: String
+    public let isDoP: Bool
+    public let sourceDSDRate: Int?
+
+    public var durationSeconds: Double {
+        guard sampleRate > 0, totalFrames > 0 else { return 0 }
+        return Double(totalFrames) / sampleRate
+    }
+
+    public init(
+        sampleRate: Double,
+        channels: Int,
+        bitDepth: Int,
+        totalFrames: Int64,
+        codecName: String,
+        decoderName: String,
+        isDoP: Bool = false,
+        sourceDSDRate: Int? = nil
+    ) {
+        self.sampleRate = sampleRate
+        self.channels = channels
+        self.bitDepth = bitDepth
+        self.totalFrames = totalFrames
+        self.codecName = codecName
+        self.decoderName = decoderName
+        self.isDoP = isDoP
+        self.sourceDSDRate = sourceDSDRate
+    }
+}
+
+/// Unified pull-based interleaved Float32 PCM stream decoder supporting sample-accurate seeking
+/// and CUE sheet sub-track windows.
+public protocol PCMStreamDecoder: AnyObject, Sendable {
+    var format: DecodedAudioFormat { get }
+    var currentFrame: Int64 { get }
+    var isAtEnd: Bool { get }
+
+    /// Reads up to `maxFrames` interleaved Float32 frames into `interleavedBuffer`
+    /// (`maxFrames * format.channels` Float elements). Returns frames read (0 at EOF).
+    func readFrames(into interleavedBuffer: UnsafeMutablePointer<Float>, maxFrames: Int) throws -> Int
+
+    /// Seeks relative to the start of the track (or CUE sub-track window).
+    func seek(toFrame frame: Int64) throws
+
+    /// Seeks relative to the start of the track (or CUE sub-track window) in seconds.
+    func seek(toSeconds seconds: Double) throws
+
+    /// Releases underlying OS file/process resources.
+    func close()
+}
+
+public extension PCMStreamDecoder {
+    func seek(toSeconds seconds: Double) throws {
+        let frame = Int64((max(0.0, seconds) * format.sampleRate).rounded())
+        try seek(toFrame: frame)
+    }
+}
+
+// MARK: - Native Apple ExtAudioFile Decoder (MP3, AAC, ALAC, FLAC, WAV, AIFF)
+
+/// Native macOS `AudioToolbox` `ExtAudioFile` decoder delivering Float32 interleaved PCM
+/// at native sample rate and channel count, with exact CUE sheet sub-track bounds.
+public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
+    public let url: URL
+    public let format: DecodedAudioFormat
+
+    private let lock = NSLock()
+    private var extFile: ExtAudioFileRef?
+    private let cueStartFrame: Int64
+    private let cueEndFrame: Int64?
+    private var absoluteFrame: Int64
+    private var reachedEOF: Bool = false
+
+    public init(
+        url: URL,
+        startSeconds: Double? = nil,
+        endSeconds: Double? = nil
+    ) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw SonoKeepError.fileNotFound(url.path)
+        }
+
+        var fileRef: ExtAudioFileRef?
+        let openStatus = ExtAudioFileOpenURL(url as CFURL, &fileRef)
+        guard openStatus == noErr, let ext = fileRef else {
+            throw SonoKeepError.unsupportedFormat("Unable to open \(url.lastPathComponent) for audio playback.")
+        }
+
+        do {
+            var fileASBD = AudioStreamBasicDescription()
+            var asbdSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+            let fmtStatus = ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileDataFormat, &asbdSize, &fileASBD)
+            guard fmtStatus == noErr, fileASBD.mSampleRate > 0, fileASBD.mChannelsPerFrame > 0 else {
+                throw SonoKeepError.corruptFile("Invalid audio format in \(url.lastPathComponent)")
+            }
+
+            var fileLengthFrames: Int64 = 0
+            var lenSize = UInt32(MemoryLayout<Int64>.size)
+            _ = ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileLengthFrames, &lenSize, &fileLengthFrames)
+
+            let sampleRate = fileASBD.mSampleRate
+            let channels = Int(fileASBD.mChannelsPerFrame)
+            let bitDepth = Self.resolveBitDepth(from: fileASBD)
+            let codecName = Self.codecDisplayName(for: fileASBD.mFormatID, fallbackExtension: url.pathExtension)
+
+            var clientASBD = AudioStreamBasicDescription(
+                mSampleRate: sampleRate,
+                mFormatID: kAudioFormatLinearPCM,
+                mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                mBytesPerPacket: UInt32(channels * MemoryLayout<Float>.size),
+                mFramesPerPacket: 1,
+                mBytesPerFrame: UInt32(channels * MemoryLayout<Float>.size),
+                mChannelsPerFrame: UInt32(channels),
+                mBitsPerChannel: 32,
+                mReserved: 0
+            )
+            let setStatus = ExtAudioFileSetProperty(
+                ext,
+                kExtAudioFileProperty_ClientDataFormat,
+                UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
+                &clientASBD
+            )
+            guard setStatus == noErr else {
+                throw SonoKeepError.audioEngineError("Unable to configure PCM audio format for \(url.lastPathComponent).")
+            }
+
+            let startFrame = max(0, Int64(((startSeconds ?? 0.0) * sampleRate).rounded()))
+            let clampedStart = fileLengthFrames > 0 ? min(startFrame, fileLengthFrames) : startFrame
+            let endFrame: Int64?
+            if let endSec = endSeconds {
+                let rawEnd = Int64((endSec * sampleRate).rounded())
+                let bounded = fileLengthFrames > 0 ? min(rawEnd, fileLengthFrames) : rawEnd
+                endFrame = max(clampedStart, bounded)
+            } else {
+                endFrame = fileLengthFrames > 0 ? fileLengthFrames : nil
+            }
+
+            let effectiveTotalFrames: Int64
+            if let end = endFrame {
+                effectiveTotalFrames = max(0, end - clampedStart)
+            } else {
+                effectiveTotalFrames = max(0, fileLengthFrames - clampedStart)
+            }
+
+            if clampedStart > 0 {
+                let seekStatus = ExtAudioFileSeek(ext, clampedStart)
+                guard seekStatus == noErr else {
+                    throw SonoKeepError.audioEngineError("Unable to seek to the CUE start position in \(url.lastPathComponent).")
+                }
+            }
+
+            self.url = url
+            self.extFile = ext
+            self.cueStartFrame = clampedStart
+            self.cueEndFrame = endFrame
+            self.absoluteFrame = clampedStart
+            self.format = DecodedAudioFormat(
+                sampleRate: sampleRate,
+                channels: channels,
+                bitDepth: bitDepth,
+                totalFrames: effectiveTotalFrames,
+                codecName: codecName,
+                decoderName: "Apple CoreAudio (ExtAudioFile)"
+            )
+        } catch {
+            ExtAudioFileDispose(ext)
+            throw error
+        }
+    }
+
+    deinit {
+        close()
+    }
+
+    public var currentFrame: Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return max(0, absoluteFrame - cueStartFrame)
+    }
+
+    public var isAtEnd: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if reachedEOF { return true }
+        if let end = cueEndFrame, absoluteFrame >= end { return true }
+        return false
+    }
+
+    public func readFrames(
+        into interleavedBuffer: UnsafeMutablePointer<Float>,
+        maxFrames: Int
+    ) throws -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard let ext = extFile, maxFrames > 0, !reachedEOF else { return 0 }
+
+        var framesToRequest = maxFrames
+        if let end = cueEndFrame {
+            let remaining = end - absoluteFrame
+            if remaining <= 0 {
+                reachedEOF = true
+                return 0
+            }
+            framesToRequest = min(framesToRequest, Int(remaining))
+        }
+
+        let channels = format.channels
+        var ioFrames = UInt32(framesToRequest)
+        let byteSize = UInt32(framesToRequest * channels * MemoryLayout<Float>.size)
+
+        var bufferList = AudioBufferList(
+            mNumberBuffers: 1,
+            mBuffers: AudioBuffer(
+                mNumberChannels: UInt32(channels),
+                mDataByteSize: byteSize,
+                mData: UnsafeMutableRawPointer(interleavedBuffer)
+            )
+        )
+
+        let status = ExtAudioFileRead(ext, &ioFrames, &bufferList)
+        guard status == noErr else {
+            throw SonoKeepError.audioEngineError("Unable to read audio frames from \(url.lastPathComponent).")
+        }
+
+        if ioFrames == 0 {
+            reachedEOF = true
+            return 0
+        }
+
+        absoluteFrame += Int64(ioFrames)
+        if let end = cueEndFrame, absoluteFrame >= end {
+            reachedEOF = true
+        }
+        return Int(ioFrames)
+    }
+
+    public func seek(toFrame frame: Int64) throws {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard let ext = extFile else { return }
+        let targetRel = max(0, min(frame, format.totalFrames > 0 ? format.totalFrames : frame))
+        let targetAbs = cueStartFrame + targetRel
+
+        let status = ExtAudioFileSeek(ext, targetAbs)
+        guard status == noErr else {
+            throw SonoKeepError.audioEngineError("Unable to seek within \(url.lastPathComponent).")
+        }
+
+        absoluteFrame = targetAbs
+        reachedEOF = (cueEndFrame != nil && targetAbs >= cueEndFrame!)
+    }
+
+    public func close() {
+        lock.lock()
+        let file = extFile
+        extFile = nil
+        lock.unlock()
+
+        if let file {
+            ExtAudioFileDispose(file)
+        }
+    }
+
+    private static func resolveBitDepth(from asbd: AudioStreamBasicDescription) -> Int {
+        if asbd.mBitsPerChannel > 0 {
+            return Int(asbd.mBitsPerChannel)
+        }
+        // For ALAC / FLAC, CoreAudio encodes bit depth in mFormatFlags
+        switch asbd.mFormatID {
+        case kAudioFormatAppleLossless, kAudioFormatFLAC:
+            switch asbd.mFormatFlags {
+            case 1: return 16
+            case 2: return 20
+            case 3: return 24
+            case 4: return 32
+            default: return 16
+            }
+        default:
+            return 16
+        }
+    }
+
+    private static func codecDisplayName(for formatID: AudioFormatID, fallbackExtension: String) -> String {
+        switch formatID {
+        case kAudioFormatFLAC: return "FLAC"
+        case kAudioFormatAppleLossless: return "ALAC"
+        case kAudioFormatMPEGLayer3: return "MP3"
+        case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2: return "AAC"
+        case kAudioFormatLinearPCM:
+            let ext = fallbackExtension.lowercased()
+            return (ext == "aif" || ext == "aiff" || ext == "aifc") ? "AIFF" : "WAV (PCM)"
+        default:
+            return fallbackExtension.isEmpty ? "PCM" : fallbackExtension.uppercased()
+        }
+    }
+}
+
+// MARK: - DSD Stream Decoder Adapter
+
+/// `PCMStreamDecoder` adapter wrapping `DSDDecoder` with CUE sub-track windowing and DoP / PCM-decimated modes.
+public final class DSDStreamDecoder: PCMStreamDecoder, @unchecked Sendable {
+    public let format: DecodedAudioFormat
+
+    private let lock = NSLock()
+    private let dsdDecoder: DSDDecoder
+    private let cueStartFrame: Int64
+    private let cueEndFrame: Int64
+    private var relativeFrame: Int64 = 0
+    private var closed: Bool = false
+
+    public init(
+        url: URL,
+        preferDoP: Bool = false,
+        decimationFactor: DSDDecimationFactor = .factor16,
+        startSeconds: Double? = nil,
+        endSeconds: Double? = nil
+    ) throws {
+        let mode: DSDOutputMode = preferDoP ? .dop : .pcmDecimated(factor: decimationFactor)
+        let decoder = try DSDDecoder(url: url, outputMode: mode)
+
+        let outRate = Double(decoder.outputSampleRate)
+        let startFrame = max(0, min(decoder.totalOutputFrames, Int64(((startSeconds ?? 0.0) * outRate).rounded())))
+        let endFrame: Int64
+        if let endSec = endSeconds {
+            endFrame = max(startFrame, min(decoder.totalOutputFrames, Int64((endSec * outRate).rounded())))
+        } else {
+            endFrame = decoder.totalOutputFrames
+        }
+
+        if startFrame > 0 {
+            try decoder.seek(toOutputFrame: startFrame)
+        }
+
+        self.dsdDecoder = decoder
+        self.cueStartFrame = startFrame
+        self.cueEndFrame = endFrame
+
+        let dsdBadge = "DSD\(decoder.header.dsdMultiple)"
+        self.format = DecodedAudioFormat(
+            sampleRate: outRate,
+            channels: decoder.header.channelCount,
+            bitDepth: preferDoP ? 24 : 32,
+            totalFrames: max(0, endFrame - startFrame),
+            codecName: "\(dsdBadge) (\(decoder.header.container.rawValue.uppercased()))",
+            decoderName: preferDoP ? "DSD DoP v1.1 Packer" : "DSD-to-PCM \(decimationFactor.rawValue):1 FIR Decimator",
+            isDoP: preferDoP,
+            sourceDSDRate: decoder.header.dsdSampleRate
+        )
+    }
+
+    deinit {
+        close()
+    }
+
+    public var currentFrame: Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return relativeFrame
+    }
+
+    public var isAtEnd: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return closed || (cueStartFrame + relativeFrame) >= cueEndFrame
+    }
+
+    /// Next DoP marker parity (`false` -> `0x05`, `true` -> `0xFA`) for gapless DSD continuity.
+    public var nextDoPMarkerParity: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return dsdDecoder.nextDoPMarkerParity
+    }
+
+    /// Sets the next DoP marker parity (`false` -> `0x05`, `true` -> `0xFA`) for gapless DSD continuity.
+    public func setDoPMarkerParity(_ parity: Bool) {
+        lock.lock()
+        dsdDecoder.setDoPMarkerParity(parity)
+        lock.unlock()
+    }
+
+    public func readFrames(
+        into interleavedBuffer: UnsafeMutablePointer<Float>,
+        maxFrames: Int
+    ) throws -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed, maxFrames > 0 else { return 0 }
+
+        let remaining = cueEndFrame - (cueStartFrame + relativeFrame)
+        guard remaining > 0 else { return 0 }
+        let toRead = min(maxFrames, Int(remaining))
+        let read = try dsdDecoder.readFrames(into: interleavedBuffer, maxFrames: toRead)
+        relativeFrame += Int64(read)
+        return read
+    }
+
+    public func seek(toFrame frame: Int64) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+        let clampedRel = max(0, min(frame, format.totalFrames))
+        try dsdDecoder.seek(toOutputFrame: cueStartFrame + clampedRel)
+        relativeFrame = clampedRel
+    }
+
+    public func close() {
+        lock.lock()
+        closed = true
+        lock.unlock()
+        dsdDecoder.close()
+    }
+}
+
+// MARK: - FFmpeg Pipe Decoder (Ogg Vorbis, Opus, WavPack, APE, WMA & Fallback)
+
+/// Decodes formats not natively supported by Apple's `ExtAudioFile` (Ogg Vorbis, Opus, WavPack,
+/// Monkey's Audio APE, WMA) by piping raw 32-bit float PCM from system `ffmpeg`, with full
+/// seeking (`-ss`) and CUE sub-track duration (`-t`) support.
+public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
+    private final class BoundedStderrTail: @unchecked Sendable {
+        private let lock = NSLock()
+        private let maxBytes: Int
+        private var bytes: [UInt8] = []
+
+        init(maxBytes: Int = 4096) {
+            self.maxBytes = max(256, maxBytes)
+        }
+
+        func append(_ data: Data) {
+            guard !data.isEmpty else { return }
+            lock.lock()
+            defer { lock.unlock() }
+            if data.count >= maxBytes {
+                let start = data.index(data.endIndex, offsetBy: -maxBytes)
+                bytes = Array(data[start..<data.endIndex])
+                return
+            }
+            bytes.append(contentsOf: data)
+            if bytes.count > maxBytes {
+                bytes.removeFirst(bytes.count - maxBytes)
+            }
+        }
+
+        func reset() {
+            lock.lock()
+            bytes.removeAll(keepingCapacity: true)
+            lock.unlock()
+        }
+
+        func text() -> String {
+            lock.lock()
+            let snapshot = bytes
+            lock.unlock()
+            return String(decoding: snapshot, as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    public let url: URL
+    public let format: DecodedAudioFormat
+
+    private let lock = NSLock()
+    private let ffmpegPath: String
+    private let cueStartSeconds: Double
+    private let cueEndSeconds: Double?
+    private var process: Process?
+    private var stdoutHandle: FileHandle?
+    private var stderrHandle: FileHandle?
+    private let stderrTail = BoundedStderrTail(maxBytes: 4096)
+    private var wasIntentionallyTerminated: Bool = false
+    private var leftoverBytes: [UInt8] = []
+    private var _currentFrame: Int64 = 0
+    private var reachedEOF: Bool = false
+    private var closed: Bool = false
+
+    public static func locateBinary(named name: String) -> String? {
+        let candidates = [
+            "/opt/homebrew/bin/\(name)",
+            "/usr/local/bin/\(name)",
+            "/usr/bin/\(name)"
+        ]
+        let fm = FileManager.default
+        for path in candidates where fm.isExecutableFile(atPath: path) {
+            return path
+        }
+        if let pathEnv = ProcessInfo.processInfo.environment["PATH"] {
+            for dir in pathEnv.split(separator: ":") {
+                let candidate = "\(dir)/\(name)"
+                if fm.isExecutableFile(atPath: candidate) {
+                    return candidate
+                }
+            }
+        }
+        return nil
+    }
+
+    public init(
+        url: URL,
+        hintSampleRate: Int? = nil,
+        hintChannels: Int? = nil,
+        hintBitDepth: Int? = nil,
+        hintDurationSeconds: Double? = nil,
+        hintCodecName: String? = nil,
+        startSeconds: Double? = nil,
+        endSeconds: Double? = nil
+    ) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw SonoKeepError.fileNotFound(url.path)
+        }
+        guard let ffmpeg = Self.locateBinary(named: "ffmpeg") else {
+            throw SonoKeepError.unsupportedFormat("ffmpeg binary not found to decode \(url.lastPathComponent)")
+        }
+
+        let probed = Self.probeStreamInfo(url: url)
+        let sampleRate = Double(probed?.sampleRate ?? ((hintSampleRate ?? 0) > 0 ? hintSampleRate! : 44_100))
+        let channels = max(1, probed?.channels ?? ((hintChannels ?? 0) > 0 ? hintChannels! : 2))
+        let bitDepth = probed?.bitDepth ?? ((hintBitDepth ?? 0) > 0 ? hintBitDepth! : 16)
+        let totalDuration = probed?.duration ?? max(0.0, hintDurationSeconds ?? 0.0)
+        let codecName = probed?.codecName ?? (hintCodecName?.isEmpty == false ? hintCodecName! : url.pathExtension.uppercased())
+
+        let startSec = max(0.0, startSeconds ?? 0.0)
+        let effectiveDuration: Double
+        if let endSec = endSeconds, endSec > startSec {
+            effectiveDuration = endSec - startSec
+        } else if totalDuration > startSec {
+            effectiveDuration = totalDuration - startSec
+        } else {
+            effectiveDuration = 0.0
+        }
+
+        self.url = url
+        self.ffmpegPath = ffmpeg
+        self.cueStartSeconds = startSec
+        self.cueEndSeconds = endSeconds
+        self.format = DecodedAudioFormat(
+            sampleRate: sampleRate,
+            channels: channels,
+            bitDepth: bitDepth,
+            totalFrames: Int64((effectiveDuration * sampleRate).rounded()),
+            codecName: codecName,
+            decoderName: "FFmpeg PCM Pipe"
+        )
+
+        try startProcessLocked(offsetWithinTrackSeconds: 0.0)
+    }
+
+    deinit {
+        close()
+    }
+
+    public var currentFrame: Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return _currentFrame
+    }
+
+    public var isAtEnd: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return reachedEOF || closed
+    }
+
+    public func readFrames(
+        into interleavedBuffer: UnsafeMutablePointer<Float>,
+        maxFrames: Int
+    ) throws -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard !closed, !reachedEOF, let handle = stdoutHandle, maxFrames > 0 else { return 0 }
+
+        let bytesPerFrame = format.channels * MemoryLayout<Float>.size
+        let targetBytes = maxFrames * bytesPerFrame
+        var collected = Data()
+        collected.reserveCapacity(targetBytes)
+
+        if !leftoverBytes.isEmpty {
+            let take = min(leftoverBytes.count, targetBytes)
+            collected.append(contentsOf: leftoverBytes[0..<take])
+            leftoverBytes.removeFirst(take)
+        }
+
+        while collected.count < targetBytes {
+            let remaining = targetBytes - collected.count
+            let chunk = try handle.read(upToCount: remaining) ?? Data()
+            if chunk.isEmpty {
+                reachedEOF = true
+                try checkUnexpectedExitStatusLocked()
+                break
+            }
+            collected.append(chunk)
+        }
+
+        let completeFrames = collected.count / bytesPerFrame
+        let completeBytes = completeFrames * bytesPerFrame
+        let remainder = collected.count - completeBytes
+        if remainder > 0 {
+            leftoverBytes.append(contentsOf: collected[completeBytes..<collected.count])
+        }
+
+        guard completeFrames > 0 else {
+            return 0
+        }
+
+        collected.withUnsafeBytes { rawBuf in
+            guard let src = rawBuf.baseAddress else { return }
+            memcpy(UnsafeMutableRawPointer(interleavedBuffer), src, completeBytes)
+        }
+
+        _currentFrame += Int64(completeFrames)
+        return completeFrames
+    }
+
+    public func seek(toFrame frame: Int64) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+
+        let clampedFrame = max(0, format.totalFrames > 0 ? min(frame, format.totalFrames) : frame)
+        let offsetSec = Double(clampedFrame) / format.sampleRate
+        terminateProcessLocked()
+        leftoverBytes.removeAll(keepingCapacity: true)
+        reachedEOF = false
+        _currentFrame = clampedFrame
+        try startProcessLocked(offsetWithinTrackSeconds: offsetSec)
+    }
+
+    public func close() {
+        lock.lock()
+        closed = true
+        terminateProcessLocked()
+        lock.unlock()
+    }
+
+    private func startProcessLocked(offsetWithinTrackSeconds: Double) throws {
+        let absoluteStart = cueStartSeconds + max(0.0, offsetWithinTrackSeconds)
+        var args: [String] = ["-nostdin", "-v", "error"]
+        if absoluteStart > 0.0001 {
+            args += ["-ss", String(format: "%.6f", absoluteStart)]
+        }
+        args += ["-i", url.path]
+
+        if let endSec = cueEndSeconds {
+            let remaining = max(0.0, endSec - absoluteStart)
+            if remaining <= 0.0001 {
+                reachedEOF = true
+                return
+            }
+            args += ["-t", String(format: "%.6f", remaining)]
+        }
+
+        args += [
+            "-vn",
+            "-sn",
+            "-dn",
+            "-f", "f32le",
+            "-acodec", "pcm_f32le",
+            "-ar", "\(Int(format.sampleRate.rounded()))",
+            "-ac", "\(format.channels)",
+            "pipe:1"
+        ]
+
+        stderrTail.reset()
+        wasIntentionallyTerminated = false
+
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: ffmpegPath)
+        proc.arguments = args
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = outPipe
+        proc.standardError = errPipe
+
+        let capturedTail = stderrTail
+        let errReadHandle = errPipe.fileHandleForReading
+        errReadHandle.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+            } else {
+                capturedTail.append(data)
+            }
+        }
+
+        do {
+            try proc.run()
+        } catch {
+            errReadHandle.readabilityHandler = nil
+            try? errReadHandle.close()
+            try? outPipe.fileHandleForReading.close()
+            throw SonoKeepError.audioEngineError("Failed to launch ffmpeg: \(error.localizedDescription)")
+        }
+
+        self.process = proc
+        self.stdoutHandle = outPipe.fileHandleForReading
+        self.stderrHandle = errReadHandle
+    }
+
+    private func checkUnexpectedExitStatusLocked() throws {
+        guard !wasIntentionallyTerminated, !closed, let proc = process else { return }
+        if proc.isRunning {
+            proc.waitUntilExit()
+        }
+        if let errHandle = stderrHandle {
+            errHandle.readabilityHandler = nil
+            if let remaining = try? errHandle.readToEnd(), !remaining.isEmpty {
+                stderrTail.append(remaining)
+            }
+            try? errHandle.close()
+            stderrHandle = nil
+        }
+        let status = proc.terminationStatus
+        if status != 0 {
+            let detail = stderrTail.text()
+            if detail.isEmpty {
+                throw SonoKeepError.audioEngineError(
+                    "FFmpeg decoding failed for \(url.lastPathComponent) with exit code \(status)."
+                )
+            }
+            throw SonoKeepError.audioEngineError(
+                "FFmpeg decoding failed for \(url.lastPathComponent) (exit code \(status)): \(detail)"
+            )
+        }
+    }
+
+    private func terminateProcessLocked() {
+        wasIntentionallyTerminated = true
+        if let handle = stdoutHandle {
+            try? handle.close()
+            stdoutHandle = nil
+        }
+        if let errHandle = stderrHandle {
+            errHandle.readabilityHandler = nil
+            try? errHandle.close()
+            stderrHandle = nil
+        }
+        if let proc = process {
+            if proc.isRunning {
+                proc.terminate()
+                proc.waitUntilExit()
+            }
+            process = nil
+        }
+        stderrTail.reset()
+    }
+
+    private struct ProbedStreamInfo {
+        let sampleRate: Int?
+        let channels: Int?
+        let bitDepth: Int?
+        let duration: Double?
+        let codecName: String?
+    }
+
+    private static func probeStreamInfo(url: URL) -> ProbedStreamInfo? {
+        guard let ffprobe = locateBinary(named: "ffprobe") else { return nil }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: ffprobe)
+        proc.arguments = [
+            "-v", "error",
+            "-select_streams", "a:0",
+            "-show_entries", "stream=sample_rate,channels,bits_per_raw_sample,codec_name,duration:format=duration",
+            "-of", "default=noprint_wrappers=1",
+            url.path
+        ]
+        let pipe = Pipe()
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+        } catch {
+            return nil
+        }
+        let data = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+        proc.waitUntilExit()
+        guard proc.terminationStatus == 0, let text = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+
+        var sr: Int?
+        var ch: Int?
+        var bits: Int?
+        var dur: Double?
+        var codec: String?
+
+        for line in text.components(separatedBy: .newlines) {
+            let parts = line.split(separator: "=", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { continue }
+            let key = parts[0].trimmingCharacters(in: .whitespaces)
+            let val = parts[1].trimmingCharacters(in: .whitespaces)
+            switch key {
+            case "sample_rate": sr = Int(val)
+            case "channels": ch = Int(val)
+            case "bits_per_raw_sample": bits = Int(val)
+            case "duration":
+                if let d = Double(val), d > 0 { dur = dur ?? d }
+            case "codec_name":
+                if !val.isEmpty { codec = val.uppercased() }
+            default: break
+            }
+        }
+        return ProbedStreamInfo(sampleRate: sr, channels: ch, bitDepth: bits, duration: dur, codecName: codec)
+    }
+}
+
+// MARK: - Decoder Factory
+
+/// Automatically selects the best native or FFmpeg decoder for a `Track` or file URL.
+public enum AudioDecoderFactory {
+    public static func open(
+        track: Track,
+        preferDoP: Bool = false,
+        decimationFactor: DSDDecimationFactor = .factor16
+    ) throws -> any PCMStreamDecoder {
+        let url = URL(fileURLWithPath: track.filePath)
+        let format = track.format != .unknown ? track.format : AudioFormat.from(fileExtension: url.pathExtension)
+        return try open(
+            url: url,
+            format: format,
+            startSeconds: track.cueStartSeconds,
+            endSeconds: track.cueEndSeconds,
+            hintSampleRate: track.sampleRate > 0 ? track.sampleRate : nil,
+            hintChannels: track.channels > 0 ? track.channels : nil,
+            hintBitDepth: track.bitDepth > 0 ? track.bitDepth : nil,
+            hintDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : nil,
+            hintCodecName: track.codecName.isEmpty ? nil : track.codecName,
+            preferDoP: preferDoP,
+            decimationFactor: decimationFactor
+        )
+    }
+
+    public static func open(
+        url: URL,
+        format: AudioFormat? = nil,
+        startSeconds: Double? = nil,
+        endSeconds: Double? = nil,
+        hintSampleRate: Int? = nil,
+        hintChannels: Int? = nil,
+        hintBitDepth: Int? = nil,
+        hintDurationSeconds: Double? = nil,
+        hintCodecName: String? = nil,
+        preferDoP: Bool = false,
+        decimationFactor: DSDDecimationFactor = .factor16
+    ) throws -> any PCMStreamDecoder {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw SonoKeepError.fileNotFound(url.path)
+        }
+        let resolved = format ?? AudioFormat.from(fileExtension: url.pathExtension)
+
+        switch resolved {
+        case .dsf, .dff:
+            return try DSDStreamDecoder(
+                url: url,
+                preferDoP: preferDoP,
+                decimationFactor: decimationFactor,
+                startSeconds: startSeconds,
+                endSeconds: endSeconds
+            )
+
+        case .flac, .alac, .mp3, .aac, .wav, .aiff:
+            do {
+                return try ExtAudioFileDecoder(
+                    url: url,
+                    startSeconds: startSeconds,
+                    endSeconds: endSeconds
+                )
+            } catch {
+                // Fallback to FFmpeg if ExtAudioFile rejects an unusual stream variant
+                return try FFmpegPipeDecoder(
+                    url: url,
+                    hintSampleRate: hintSampleRate,
+                    hintChannels: hintChannels,
+                    hintBitDepth: hintBitDepth,
+                    hintDurationSeconds: hintDurationSeconds,
+                    hintCodecName: hintCodecName,
+                    startSeconds: startSeconds,
+                    endSeconds: endSeconds
+                )
+            }
+
+        case .ogg, .opus, .wavpack, .ape, .wma:
+            return try FFmpegPipeDecoder(
+                url: url,
+                hintSampleRate: hintSampleRate,
+                hintChannels: hintChannels,
+                hintBitDepth: hintBitDepth,
+                hintDurationSeconds: hintDurationSeconds,
+                hintCodecName: hintCodecName,
+                startSeconds: startSeconds,
+                endSeconds: endSeconds
+            )
+
+        case .unknown:
+            if let native = try? ExtAudioFileDecoder(url: url, startSeconds: startSeconds, endSeconds: endSeconds) {
+                return native
+            }
+            return try FFmpegPipeDecoder(
+                url: url,
+                hintSampleRate: hintSampleRate,
+                hintChannels: hintChannels,
+                hintBitDepth: hintBitDepth,
+                hintDurationSeconds: hintDurationSeconds,
+                hintCodecName: hintCodecName,
+                startSeconds: startSeconds,
+                endSeconds: endSeconds
+            )
+        }
+    }
+}

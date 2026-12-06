@@ -1,0 +1,2102 @@
+import AppKit
+import Foundation
+import SwiftUI
+import SonoKeepCore
+import SonoKeepMetadata
+
+public struct TagWorkbenchView: View {
+    @EnvironmentObject var appState: AppState
+
+    private enum TargetScope: String, CaseIterable, Identifiable {
+        case selected
+        case currentView
+        case entireLibrary
+
+        var id: String { rawValue }
+    }
+
+    private enum SplitDelimiterPreset: String, CaseIterable, Identifiable {
+        case auto = "Auto (Hyphen / Dash)"
+        case hyphen = "Hyphen ( - )"
+        case enDash = "En Dash"
+        case emDash = "Em Dash"
+        case custom = "Custom"
+
+        var id: String { rawValue }
+    }
+
+    private enum ReplayGainScanMode: String, CaseIterable, Identifiable {
+        case track = "Track Gain"
+        case album = "Album + Track Gain"
+
+        var id: String { rawValue }
+    }
+
+    private struct ReplayGainRow: Identifiable, Hashable {
+        let id: UUID
+        let trackTitle: String
+        let album: String
+        let drScore: Int
+        let peakToLoudnessRatio: Double
+        let integratedLUFS: Double
+        let trackGainDb: Double
+        let trackPeak: Double
+        let albumGainDb: Double?
+        let albumPeak: Double?
+        let albumLUFS: Double?
+    }
+
+    // Scope & shared diff preview
+    @State private var scope: TargetScope = .selected
+    @State private var activePreview: TagDiffPreview?
+    @State private var pendingUpdatedTracks: [Track] = []
+    @State private var isApplying: Bool = false
+    @State private var errorMessage: String?
+
+    // Tab 0: Action Groups
+    @State private var selectedActionGroupID: UUID? = TagActionGroup.builtIns.first?.id
+    @State private var draftActionGroup: TagActionGroup? = TagActionGroup.builtIns.first
+
+    // Tab 1: Find & Replace
+    @State private var findReplaceFields: Set<TagField> = [.title, .album, .artist]
+    @State private var findReplaceCustomKey: String = ""
+    @State private var regexPattern: String = ""
+    @State private var replacementString: String = ""
+    @State private var caseSensitive: Bool = false
+
+    // Tab 2: Case & Trim
+    @State private var caseTrimFields: Set<TagField> = [.title, .artist, .album, .albumArtist]
+    @State private var caseTrimCustomKey: String = ""
+    @State private var selectedCaseStyle: CaseStyle = .titleCase
+
+    // Tab 3: Split & Number
+    @State private var splitPreset: SplitDelimiterPreset = .auto
+    @State private var splitCustomDelimiter: String = " - "
+    @State private var splitUseRegex: Bool = false
+    @State private var splitSwap: Bool = false
+    @State private var autoNumStart: Int = 1
+    @State private var autoNumResetPerDisc: Bool = true
+    @State private var autoNumSetTrackTotals: Bool = true
+    @State private var autoNumSetDiscNumbers: Bool = false
+
+    // Tab 4: Copy & Sort Tags
+    @State private var formatTemplate: String = "%work% - %movement%"
+    @State private var formatTargetField: TagField = .title
+    @State private var formatCustomKey: String = ""
+    @State private var invertPersonNames: Bool = true
+
+    // Tab 5: Filename & Move
+    @State private var filenameParsePattern: String = "%artist% - %album%/%disc%-%track% %title%"
+    @State private var organizeRootPath: String = ""
+    @State private var organizePattern: String = "%albumartist%/%year% - %album%/%disc%-%track:02d% %title%"
+    @State private var organizeFat32Safe: Bool = true
+    @State private var organizeRemoveEmptyDirs: Bool = false
+    @State private var organizeShowUnchanged: Bool = false
+    @State private var organizePlan: [OrganizePlanItem] = []
+    @State private var isExecutingMoves: Bool = false
+
+    // Tab 7: ReplayGain
+    @State private var rgScanMode: ReplayGainScanMode = .album
+    @State private var isScanningRG: Bool = false
+    @State private var rgProgress: Double = 0
+    @State private var rgStatusText: String = ""
+    @State private var rgRows: [ReplayGainRow] = []
+    @State private var rgScannedByTrackID: [UUID: ReplayGainRow] = [:]
+    @State private var rgUseAlbumGainForPermanent: Bool = true
+    @State private var rgCreateBackupForPermanent: Bool = true
+    @State private var showPermanentGainConfirmation: Bool = false
+    @State private var isApplyingPermanentGain: Bool = false
+
+    // Tab 8: Snapshots & Undo
+    @State private var expandedTransactionIDs: Set<UUID> = []
+    @State private var restoringTransactionID: UUID?
+
+    public init() {}
+
+    private var targetTracks: [Track] {
+        switch scope {
+        case .selected:
+            return appState.selectedTracks
+        case .currentView:
+            return appState.displayedTracks
+        case .entireLibrary:
+            return appState.allTracks
+        }
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            topHeaderBar
+            Divider()
+            toolTabStrip
+            Divider()
+
+            if appState.workbenchTab == .autoTag {
+                AutoTagWizardView(trackIDs: targetTracks.isEmpty ? nil : targetTracks.map(\.id))
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let errorMessage {
+                            WorkbenchNoticeBar(message: errorMessage, isError: true) {
+                                self.errorMessage = nil
+                            }
+                        }
+
+                        if targetTracks.isEmpty && appState.workbenchTab != .snapshots {
+                            emptyScopeBanner
+                        }
+
+                        tabContent
+
+                        if let preview = activePreview, showsSharedDiffPanel(for: appState.workbenchTab) {
+                            TagDiffPreviewPanel(
+                                preview: preview,
+                                isApplying: isApplying,
+                                onApply: { Task { await commitActivePreview() } },
+                                onClear: { clearPreview() }
+                            )
+                        }
+                    }
+                    .padding(14)
+                }
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            if appState.selectedTracks.isEmpty {
+                scope = appState.displayedTracks.isEmpty ? .entireLibrary : .currentView
+            }
+            if organizeRootPath.isEmpty {
+                organizeRootPath = appState.sources.first?.rootPath
+                    ?? targetTracks.first.map { URL(fileURLWithPath: $0.filePath).deletingLastPathComponent().path }
+                    ?? NSHomeDirectory()
+            }
+            syncActionGroupSelection()
+        }
+        .onChange(of: appState.tagActionGroups) { _, _ in
+            syncActionGroupSelection()
+        }
+        .onChange(of: appState.workbenchTab) { _, _ in
+            errorMessage = nil
+            clearPreview()
+        }
+        .alert("Permanently Rewrite Audio Gain?", isPresented: $showPermanentGainConfirmation) {
+            Button("Cancel", role: .cancel) {}
+            Button("Apply Permanent Gain", role: .destructive) {
+                Task { await runPermanentGainAdjustment() }
+            }
+        } message: {
+            Text("Re-encodes \(rgRows.count) \(rgRows.count == 1 ? "file" : "files") via ffmpeg volume filter. \(rgCreateBackupForPermanent ? "Creates a .pre-gain.bak backup first." : "Backups are off. Originals will be overwritten.")")
+        }
+    }
+
+    private func showsSharedDiffPanel(for tab: WorkbenchToolTab) -> Bool {
+        switch tab {
+        case .actionGroups, .findReplace, .caseAndTrim, .splitAndNumber, .copyAndSort, .filenameAndMove:
+            return true
+        case .autoTag, .replayGain, .snapshots:
+            return false
+        }
+    }
+
+    // MARK: - Top Header Bar
+
+    private var topHeaderBar: some View {
+        HStack(spacing: 12) {
+            Text("Tag Workbench")
+                .font(.subheadline.weight(.semibold))
+
+            Spacer()
+
+            Picker("Scope", selection: $scope) {
+                Text("Selected (\(appState.selectedTracks.count))").tag(TargetScope.selected)
+                Text("View (\(appState.displayedTracks.count))").tag(TargetScope.currentView)
+                Text("Library (\(appState.allTracks.count))").tag(TargetScope.entireLibrary)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .frame(maxWidth: 340)
+
+            TagWritePolicyBadge()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: - Compact Flat Tab Strip
+
+    private var toolTabStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                ForEach(WorkbenchToolTab.allCases) { tab in
+                    let isActive = appState.workbenchTab == tab
+                    Button {
+                        appState.workbenchTab = tab
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(tab.rawValue)
+                                .font(.caption.weight(isActive ? .semibold : .regular))
+                            if tab == .snapshots && !appState.tagTransactions.isEmpty {
+                                Text("(\(appState.tagTransactions.count))")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                            }
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(isActive ? Color.accentColor.opacity(0.10) : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+        }
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+    }
+
+    private var emptyScopeBanner: some View {
+        HStack(spacing: 8) {
+            Text("No tracks in scope (\(scope == .selected ? "Selected" : "Current View")).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            if !appState.allTracks.isEmpty {
+                Button("Use Library (\(appState.allTracks.count))") {
+                    scope = .entireLibrary
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+        )
+    }
+
+    // MARK: - Tab Content Router
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch appState.workbenchTab {
+        case .actionGroups:
+            actionGroupsTab
+        case .findReplace:
+            findReplaceTab
+        case .caseAndTrim:
+            caseAndTrimTab
+        case .splitAndNumber:
+            splitAndNumberTab
+        case .copyAndSort:
+            copyAndSortTab
+        case .filenameAndMove:
+            filenameAndMoveTab
+        case .autoTag:
+            EmptyView()
+        case .replayGain:
+            replayGainTab
+        case .snapshots:
+            snapshotsTab
+        }
+    }
+
+    // MARK: - Tab 0: Action Groups (Reusable Multi-Step Tag Pipelines)
+
+    private var actionGroupsTab: some View {
+        HStack(alignment: .top, spacing: 12) {
+            WorkbenchCard(title: "Action Groups (\(appState.tagActionGroups.count))") {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Button("+ New Group") {
+                            Task { await createCustomActionGroup() }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        if let draft = draftActionGroup {
+                            Button("Duplicate") {
+                                Task { await duplicateActionGroup(draft) }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+
+                        Spacer()
+                    }
+
+                    Divider()
+
+                    VStack(spacing: 2) {
+                        ForEach(appState.tagActionGroups) { group in
+                            let isSelected = selectedActionGroupID == group.id
+                            Button {
+                                selectedActionGroupID = group.id
+                                draftActionGroup = group
+                                clearPreview()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(group.name)
+                                            .font(.caption.weight(isSelected ? .semibold : .regular))
+                                            .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+                                            .lineLimit(1)
+                                        Text("\(group.steps.count) step\(group.steps.count == 1 ? "" : "s")\(group.isBuiltIn ? " · Built-in" : " · Custom")")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(isSelected ? Color.accentColor.opacity(0.10) : Color.clear)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .frame(minWidth: 220, idealWidth: 245, maxWidth: 270)
+
+            if draftActionGroup != nil {
+                WorkbenchCard(title: draftActionGroup?.isBuiltIn == true ? "Pipeline Steps (Built-In)" : "Pipeline Editor") {
+                    actionGroupEditorContent
+                }
+            } else {
+                WorkbenchCard(title: "Pipeline Editor") {
+                    Text("Select or create an Action Group to configure steps.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var actionGroupEditorContent: some View {
+        if let group = draftActionGroup {
+            let groupBinding = Binding<TagActionGroup>(
+                get: { draftActionGroup ?? group },
+                set: { draftActionGroup = $0 }
+            )
+
+            VStack(alignment: .leading, spacing: 10) {
+                if group.isBuiltIn {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(group.name)
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Button("Customize Copy") {
+                                Task { await duplicateActionGroup(group) }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        if !group.description.isEmpty {
+                            Text(group.description)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                        GridRow {
+                            Text("Name:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            TextField("Action Group Name", text: groupBinding.name)
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                        }
+                        GridRow {
+                            Text("Notes:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            TextField("Optional description", text: groupBinding.description)
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                        }
+                    }
+                }
+
+                Divider()
+
+                HStack(spacing: 8) {
+                    Text("Steps (\(group.steps.count))")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    if !group.isBuiltIn {
+                        Menu("+ Add Step") {
+                            ForEach(TagActionStepKind.allCases, id: \.self) { kind in
+                                Button(actionStepTitle(kind)) {
+                                    var updated = draftActionGroup ?? group
+                                    updated.steps.append(defaultStep(for: kind))
+                                    draftActionGroup = updated
+                                }
+                            }
+                        }
+                        .menuStyle(.borderedButton)
+                        .controlSize(.small)
+                        .fixedSize()
+                    }
+                }
+
+                if group.steps.isEmpty {
+                    Text("No steps configured. Add a step to build your tag pipeline.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .padding(.vertical, 8)
+                } else {
+                    VStack(spacing: 6) {
+                        ForEach(Array(group.steps.enumerated()), id: \.element.id) { idx, step in
+                            actionStepRow(
+                                index: idx,
+                                totalCount: group.steps.count,
+                                isBuiltIn: group.isBuiltIn,
+                                step: Binding(
+                                    get: {
+                                        guard let cur = draftActionGroup, cur.steps.indices.contains(idx) else { return step }
+                                        return cur.steps[idx]
+                                    },
+                                    set: { newStep in
+                                        guard var cur = draftActionGroup, cur.steps.indices.contains(idx) else { return }
+                                        cur.steps[idx] = newStep
+                                        draftActionGroup = cur
+                                    }
+                                ),
+                                onMoveUp: {
+                                    guard var cur = draftActionGroup, idx > 0 else { return }
+                                    cur.steps.swapAt(idx, idx - 1)
+                                    draftActionGroup = cur
+                                },
+                                onMoveDown: {
+                                    guard var cur = draftActionGroup, idx + 1 < cur.steps.count else { return }
+                                    cur.steps.swapAt(idx, idx + 1)
+                                    draftActionGroup = cur
+                                },
+                                onDelete: {
+                                    guard var cur = draftActionGroup else { return }
+                                    cur.steps.removeAll { $0.id == step.id }
+                                    draftActionGroup = cur
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Divider()
+
+                HStack(spacing: 8) {
+                    if !group.isBuiltIn {
+                        Button("Save Group") {
+                            Task {
+                                guard let toSave = draftActionGroup else { return }
+                                await appState.upsertTagActionGroup(toSave)
+                                appState.showToast("Action Group Saved", detail: toSave.name)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(group.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        Button("Delete", role: .destructive) {
+                            Task {
+                                let id = group.id
+                                await appState.deleteTagActionGroup(id: id)
+                                selectedActionGroupID = appState.tagActionGroups.first?.id
+                                draftActionGroup = appState.tagActionGroups.first
+                                clearPreview()
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+
+                    Spacer()
+
+                    Button("Preview Pipeline") {
+                        runActionGroupPreview(group)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(targetTracks.isEmpty || group.steps.filter(\.isEnabled).isEmpty)
+
+                    Button {
+                        Task { await applyActionGroupDirectly(group) }
+                    } label: {
+                        if isApplying {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("Apply Pipeline")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(isApplying || targetTracks.isEmpty || group.steps.filter(\.isEnabled).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func actionStepRow(
+        index: Int,
+        totalCount: Int,
+        isBuiltIn: Bool,
+        step: Binding<TagActionStep>,
+        onMoveUp: @escaping () -> Void,
+        onMoveDown: @escaping () -> Void,
+        onDelete: @escaping () -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Toggle("", isOn: step.isEnabled)
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+
+                Text("\(index + 1). \(actionStepTitle(step.wrappedValue.kind))")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(step.wrappedValue.isEnabled ? .primary : .secondary)
+
+                Spacer()
+
+                if !isBuiltIn {
+                    Button(action: onMoveUp) {
+                        Image(systemName: "chevron.up")
+                            .font(.caption2)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(index == 0)
+
+                    Button(action: onMoveDown) {
+                        Image(systemName: "chevron.down")
+                            .font(.caption2)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(index + 1 >= totalCount)
+
+                    Button(role: .destructive, action: onDelete) {
+                        Image(systemName: "xmark")
+                            .font(.caption2)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+
+            if step.wrappedValue.isEnabled {
+                actionStepConfigView(step: step, isReadOnly: isBuiltIn)
+            }
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(Color(nsColor: .textBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+        )
+    }
+
+    @ViewBuilder
+    private func actionStepConfigView(step: Binding<TagActionStep>, isReadOnly: Bool) -> some View {
+        let s = step.wrappedValue
+        VStack(alignment: .leading, spacing: 5) {
+            switch s.kind {
+            case .trimAndNormalize:
+                actionStepFieldChips(fields: step.fields, available: TagField.textTransformFields.filter { $0 != .custom }, disabled: isReadOnly)
+
+            case .normalizeCase:
+                actionStepFieldChips(fields: step.fields, available: TagField.textTransformFields.filter { $0 != .custom }, disabled: isReadOnly)
+                HStack(spacing: 6) {
+                    Text("Style:")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Picker("Case Style", selection: Binding(
+                        get: { CaseStyle(rawValue: s.parameterA) ?? .titleCase },
+                        set: { step.parameterA.wrappedValue = $0.rawValue }
+                    )) {
+                        ForEach(CaseStyle.allCases, id: \.self) { style in
+                            Text(style.displayLabel).tag(style)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 150)
+                    .disabled(isReadOnly)
+                }
+
+            case .regexReplace:
+                actionStepFieldChips(fields: step.fields, available: TagField.textTransformFields.filter { $0 != .custom }, disabled: isReadOnly)
+                HStack(spacing: 6) {
+                    TextField("Regex pattern", text: step.parameterA)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .font(.system(.caption2, design: .monospaced))
+                        .disabled(isReadOnly)
+                    Text("→")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    TextField("Replacement", text: step.parameterB)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .font(.system(.caption2, design: .monospaced))
+                        .disabled(isReadOnly)
+                    Toggle("Case sensitive", isOn: step.flag)
+                        .toggleStyle(.checkbox)
+                        .font(.caption2)
+                        .disabled(isReadOnly)
+                }
+
+            case .splitArtistTitle:
+                HStack(spacing: 8) {
+                    Text("Delimiter:")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    TextField("Auto (Hyphen / Dash)", text: step.parameterA)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .font(.system(.caption2, design: .monospaced))
+                        .frame(width: 150)
+                        .disabled(isReadOnly)
+                    Toggle("Swap Artist ↔ Title", isOn: step.flag)
+                        .toggleStyle(.checkbox)
+                        .font(.caption2)
+                        .disabled(isReadOnly)
+                }
+
+            case .autoNumber:
+                HStack(spacing: 8) {
+                    Text("Start at:")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    TextField("1", text: step.parameterA)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .frame(width: 54)
+                        .disabled(isReadOnly)
+                    Toggle("Reset per disc", isOn: step.flag)
+                        .toggleStyle(.checkbox)
+                        .font(.caption2)
+                        .disabled(isReadOnly)
+                }
+
+            case .generateSortTags:
+                Toggle("Invert person names (\"Last, First\")", isOn: step.flag)
+                    .toggleStyle(.checkbox)
+                    .font(.caption2)
+                    .disabled(isReadOnly)
+
+            case .formatField:
+                HStack(spacing: 6) {
+                    Picker("Target", selection: Binding(
+                        get: { s.fields.first ?? .title },
+                        set: { step.fields.wrappedValue = [$0] }
+                    )) {
+                        ForEach(TagField.formatTargetFields.filter { $0 != .custom }, id: \.self) { field in
+                            Text(field.displayLabel).tag(field)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 130)
+                    .disabled(isReadOnly)
+
+                    TextField("%artist% - %title%", text: step.parameterA)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .font(.system(.caption2, design: .monospaced))
+                        .disabled(isReadOnly)
+                }
+
+            case .cleanJunkComments:
+                Text("Strips URLs, EAC/ripper watermarks, iTunNORM blocks, and hex padding from Comment.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+            case .tagFromFilename:
+                HStack(spacing: 6) {
+                    Text("Pattern:")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    TextField("%artist% - %album%/%disc%-%track% %title%", text: step.parameterA)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .font(.system(.caption2, design: .monospaced))
+                        .disabled(isReadOnly)
+                }
+            }
+        }
+    }
+
+    private func actionStepFieldChips(fields: Binding<[TagField]>, available: [TagField], disabled: Bool) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(available.prefix(10), id: \.self) { field in
+                    let isOn = fields.wrappedValue.contains(field)
+                    Button {
+                        guard !disabled else { return }
+                        if isOn {
+                            fields.wrappedValue.removeAll { $0 == field }
+                        } else {
+                            fields.wrappedValue.append(field)
+                        }
+                    } label: {
+                        Text(field.displayLabel)
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .foregroundStyle(isOn ? Color.accentColor : .secondary)
+                            .background(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(isOn ? Color.accentColor.opacity(0.10) : Color(nsColor: .controlBackgroundColor))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .strokeBorder(isOn ? Color.accentColor.opacity(0.4) : Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(disabled)
+                }
+            }
+        }
+    }
+
+    private func actionStepTitle(_ kind: TagActionStepKind) -> String {
+        switch kind {
+        case .trimAndNormalize: return "Trim & Normalize Unicode"
+        case .normalizeCase: return "Normalize Case"
+        case .regexReplace: return "Regex Find & Replace"
+        case .splitArtistTitle: return "Split Artist / Title"
+        case .autoNumber: return "Auto-Number Tracks"
+        case .generateSortTags: return "Generate Sort Tags"
+        case .formatField: return "Format / Copy Field"
+        case .cleanJunkComments: return "Clean Junk Comments"
+        case .tagFromFilename: return "Tag from Filename"
+        }
+    }
+
+    private func defaultStep(for kind: TagActionStepKind) -> TagActionStep {
+        switch kind {
+        case .trimAndNormalize:
+            return TagActionStep(kind: .trimAndNormalize, fields: [.title, .artist, .album, .albumArtist])
+        case .normalizeCase:
+            return TagActionStep(kind: .normalizeCase, fields: [.title, .album], parameterA: CaseStyle.titleCase.rawValue)
+        case .regexReplace:
+            return TagActionStep(kind: .regexReplace, fields: [.title, .artist, .album], parameterA: "_", parameterB: " ")
+        case .splitArtistTitle:
+            return TagActionStep(kind: .splitArtistTitle, fields: [.title], parameterA: " - ")
+        case .autoNumber:
+            return TagActionStep(kind: .autoNumber, fields: [], parameterA: "1", flag: true)
+        case .generateSortTags:
+            return TagActionStep(kind: .generateSortTags, fields: [], flag: false)
+        case .formatField:
+            return TagActionStep(kind: .formatField, fields: [.albumArtist], parameterA: "%artist%")
+        case .cleanJunkComments:
+            return TagActionStep(kind: .cleanJunkComments, fields: [.comment])
+        case .tagFromFilename:
+            return TagActionStep(kind: .tagFromFilename, fields: [], parameterA: "%artist% - %album%/%disc%-%track% %title%")
+        }
+    }
+
+    private func syncActionGroupSelection() {
+        let groups = appState.tagActionGroups
+        if let selID = selectedActionGroupID, let existing = groups.first(where: { $0.id == selID }) {
+            if draftActionGroup == nil || draftActionGroup?.id != selID || existing.isBuiltIn {
+                draftActionGroup = existing
+            }
+        } else {
+            selectedActionGroupID = groups.first?.id
+            draftActionGroup = groups.first
+        }
+    }
+
+    private func createCustomActionGroup() async {
+        let existingCount = appState.tagActionGroups.filter { !$0.isBuiltIn }.count + 1
+        let created = TagActionGroup(
+            name: "Custom Action Group \(existingCount)",
+            description: "",
+            steps: [defaultStep(for: .trimAndNormalize)],
+            isBuiltIn: false
+        )
+        await appState.upsertTagActionGroup(created)
+        selectedActionGroupID = created.id
+        draftActionGroup = created
+        clearPreview()
+    }
+
+    private func duplicateActionGroup(_ source: TagActionGroup) async {
+        let copy = TagActionGroup(
+            id: UUID(),
+            name: "\(source.name) Copy",
+            description: source.description,
+            steps: source.steps.map {
+                TagActionStep(
+                    id: UUID(),
+                    kind: $0.kind,
+                    isEnabled: $0.isEnabled,
+                    fields: $0.fields,
+                    parameterA: $0.parameterA,
+                    parameterB: $0.parameterB,
+                    flag: $0.flag
+                )
+            },
+            isBuiltIn: false
+        )
+        await appState.upsertTagActionGroup(copy)
+        selectedActionGroupID = copy.id
+        draftActionGroup = copy
+        clearPreview()
+    }
+
+    private func runActionGroupPreview(_ group: TagActionGroup) {
+        errorMessage = nil
+        do {
+            let res = try appState.previewTagActionGroup(group, on: targetTracks)
+            pendingUpdatedTracks = res.updatedTracks
+            activePreview = res.preview
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func applyActionGroupDirectly(_ group: TagActionGroup) async {
+        errorMessage = nil
+        do {
+            let res = try appState.previewTagActionGroup(group, on: targetTracks)
+            let changedIDs = Set(res.preview.entries.map(\.trackID))
+            let toSave = res.updatedTracks.filter { changedIDs.contains($0.id) }
+            guard !toSave.isEmpty else {
+                pendingUpdatedTracks = res.updatedTracks
+                activePreview = res.preview
+                return
+            }
+            isApplying = true
+            defer { isApplying = false }
+            let ok = await appState.commitTagEdits(
+                updatedTracks: toSave,
+                operationName: res.preview.operationName
+            )
+            if ok {
+                clearPreview()
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Tab 1: Find & Replace
+
+    private var findReplaceTab: some View {
+        WorkbenchCard(title: "Regex Find & Replace") {
+            VStack(alignment: .leading, spacing: 10) {
+                FieldMultiSelector(
+                    selectedFields: $findReplaceFields,
+                    customKey: $findReplaceCustomKey,
+                    fields: TagField.textTransformFields
+                )
+
+                Divider()
+
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                    GridRow {
+                        Text("Pattern:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField(#"e.g. \s*\(Remastered(?: \d{4})?\)"#, text: $regexPattern)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.system(.caption, design: .monospaced))
+                    }
+                    GridRow {
+                        Text("Replace:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField(#"e.g. $1 (blank to delete)"#, text: $replacementString)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.system(.caption, design: .monospaced))
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    Text("Presets:")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    regexPresetButton("Strip (Remastered)", pattern: #"\s*[\(\[]\s*\d{0,4}\s*remaster(?:ed)?[^\)\]]*[\)\]]"#, replacement: "")
+                    regexPresetButton("ft. → feat.", pattern: #"\b(?:ft|feat)\.?\s+"#, replacement: "feat. ")
+                    regexPresetButton("Strip Leading #", pattern: #"^\d{1,3}[\s._\-]+"#, replacement: "")
+                    regexPresetButton("Swap A / B", pattern: #"^(.+?)\s*/\s*(.+)$"#, replacement: "$2 - $1")
+                }
+
+                HStack {
+                    Toggle("Case sensitive", isOn: $caseSensitive)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+
+                    Spacer()
+
+                    Button("Preview Diff") {
+                        runFindReplacePreview()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(targetTracks.isEmpty || findReplaceFields.isEmpty || regexPattern.isEmpty)
+                }
+            }
+        }
+    }
+
+    private func regexPresetButton(_ label: String, pattern: String, replacement: String) -> some View {
+        Button(label) {
+            regexPattern = pattern
+            replacementString = replacement
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.mini)
+    }
+
+    private func runFindReplacePreview() {
+        errorMessage = nil
+        do {
+            let result = try TagWorkbench.regexFindReplace(
+                tracks: targetTracks,
+                fields: Array(findReplaceFields),
+                pattern: regexPattern,
+                replacement: replacementString,
+                caseSensitive: caseSensitive,
+                customKey: findReplaceCustomKey.isEmpty ? nil : findReplaceCustomKey
+            )
+            pendingUpdatedTracks = result.updatedTracks
+            activePreview = result.preview
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Tab 2: Case & Trim
+
+    private var caseAndTrimTab: some View {
+        WorkbenchCard(title: "Case Normalization & Unicode Cleanup") {
+            VStack(alignment: .leading, spacing: 10) {
+                FieldMultiSelector(
+                    selectedFields: $caseTrimFields,
+                    customKey: $caseTrimCustomKey,
+                    fields: TagField.textTransformFields
+                )
+
+                Divider()
+
+                HStack(spacing: 10) {
+                    Picker("Case Style", selection: $selectedCaseStyle) {
+                        ForEach(CaseStyle.allCases, id: \.self) { style in
+                            Text(style.displayLabel).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: 420)
+
+                    Text(selectedCaseStyle.exampleOutput)
+                        .font(.system(.caption2, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                HStack(spacing: 8) {
+                    Button("Preview Case") { runCasePreview() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(targetTracks.isEmpty || caseTrimFields.isEmpty)
+
+                    Button("Preview Trim & NFC") { runTrimPreview() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(targetTracks.isEmpty || caseTrimFields.isEmpty)
+
+                    Button("Preview Combined") { runTrimAndCaseCombinedPreview() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(targetTracks.isEmpty || caseTrimFields.isEmpty)
+
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    private func runCasePreview() {
+        errorMessage = nil
+        let custom = caseTrimCustomKey.isEmpty ? nil : caseTrimCustomKey
+        let res = TagWorkbench.normalizeCase(
+            tracks: targetTracks,
+            fields: Array(caseTrimFields),
+            style: selectedCaseStyle,
+            customKey: custom
+        )
+        pendingUpdatedTracks = res.updatedTracks
+        activePreview = res.preview
+    }
+
+    private func runTrimPreview() {
+        errorMessage = nil
+        let custom = caseTrimCustomKey.isEmpty ? nil : caseTrimCustomKey
+        let res = TagWorkbench.trimAndNormalizeUnicode(
+            tracks: targetTracks,
+            fields: Array(caseTrimFields),
+            customKey: custom
+        )
+        pendingUpdatedTracks = res.updatedTracks
+        activePreview = res.preview
+    }
+
+    private func runTrimAndCaseCombinedPreview() {
+        errorMessage = nil
+        let custom = caseTrimCustomKey.isEmpty ? nil : caseTrimCustomKey
+        let trimmed = TagWorkbench.trimAndNormalizeUnicode(
+            tracks: targetTracks,
+            fields: Array(caseTrimFields),
+            customKey: custom
+        )
+        let cased = TagWorkbench.normalizeCase(
+            tracks: trimmed.updatedTracks,
+            fields: Array(caseTrimFields),
+            style: selectedCaseStyle,
+            customKey: custom
+        )
+        let combinedPreview = TagWorkbench.buildDiffPreview(
+            before: targetTracks,
+            after: cased.updatedTracks,
+            operationName: "Clean Unicode + \(selectedCaseStyle.displayLabel)"
+        )
+        pendingUpdatedTracks = cased.updatedTracks
+        activePreview = combinedPreview
+    }
+
+    // MARK: - Tab 3: Split & Number
+
+    private var splitAndNumberTab: some View {
+        HStack(alignment: .top, spacing: 12) {
+            WorkbenchCard(title: "Split Artist / Title") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker("Delimiter", selection: $splitPreset) {
+                        ForEach(SplitDelimiterPreset.allCases) { p in
+                            Text(p.rawValue).tag(p)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+
+                    if splitPreset == .custom {
+                        TextField("Delimiter or regex", text: $splitCustomDelimiter)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.system(.caption, design: .monospaced))
+                        Toggle("Regular expression", isOn: $splitUseRegex)
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+                    }
+
+                    Toggle("Swap Artist ↔ Title", isOn: $splitSwap)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+
+                    Button("Preview Split") {
+                        runSplitArtistTitlePreview()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(targetTracks.isEmpty)
+                }
+            }
+
+            WorkbenchCard(title: "Auto-Number Tracks & Discs") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Stepper(value: $autoNumStart, in: 1...999) {
+                        Text("Start at: \(autoNumStart)")
+                            .font(.caption.monospacedDigit())
+                    }
+                    .controlSize(.small)
+
+                    Toggle("Reset per disc", isOn: $autoNumResetPerDisc)
+                    Toggle("Set track totals", isOn: $autoNumSetTrackTotals)
+                    Toggle("Set disc numbers & totals", isOn: $autoNumSetDiscNumbers)
+                }
+                .toggleStyle(.checkbox)
+                .font(.caption)
+
+                Button("Preview Numbering") {
+                    runAutoNumberPreview()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(targetTracks.isEmpty)
+            }
+        }
+    }
+
+    private func runSplitArtistTitlePreview() {
+        errorMessage = nil
+        let delimiterArg: String?
+        let regexFlag: Bool
+        switch splitPreset {
+        case .auto: delimiterArg = nil; regexFlag = false
+        case .hyphen: delimiterArg = " - "; regexFlag = false
+        case .enDash: delimiterArg = " \u{2013} "; regexFlag = false
+        case .emDash: delimiterArg = " \u{2014} "; regexFlag = false
+        case .custom: delimiterArg = splitCustomDelimiter; regexFlag = splitUseRegex
+        }
+        do {
+            let res = try TagWorkbench.splitArtistTitle(
+                tracks: targetTracks,
+                delimiter: delimiterArg,
+                useRegex: regexFlag,
+                swap: splitSwap
+            )
+            pendingUpdatedTracks = res.updatedTracks
+            activePreview = res.preview
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func runAutoNumberPreview() {
+        errorMessage = nil
+        let res = TagWorkbench.autoNumber(
+            tracks: targetTracks,
+            startTrack: autoNumStart,
+            resetPerDisc: autoNumResetPerDisc,
+            setTrackTotals: autoNumSetTrackTotals,
+            setDiscNumbers: autoNumSetDiscNumbers
+        )
+        pendingUpdatedTracks = res.updatedTracks
+        activePreview = res.preview
+    }
+
+    // MARK: - Tab 4: Copy & Sort Tags
+
+    private let interactiveTokens: [String] = [
+        "%artist%", "%albumartist%", "%album%", "%title%",
+        "%work% - %movement%", "%year%", "%track:02d%", "%disc%",
+        "%composer%", "%conductor%", "%genre%", "%label%",
+        "%filename%", "%directory%", "%custom:EDITION%"
+    ]
+
+    private var copyAndSortTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            WorkbenchCard(title: "Format / Copy Field") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text("Template:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("%artist% - %title%", text: $formatTemplate)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.system(.caption, design: .monospaced))
+                    }
+
+                    FlowChipsView(items: interactiveTokens) { token in
+                        formatTemplate += token
+                    }
+
+                    HStack(spacing: 8) {
+                        Text("Target:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Picker("Target Field", selection: $formatTargetField) {
+                            ForEach(TagField.formatTargetFields, id: \.self) { field in
+                                Text(field.displayLabel).tag(field)
+                            }
+                        }
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .frame(width: 165)
+
+                        if formatTargetField == .custom {
+                            TextField("Custom key", text: $formatCustomKey)
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                                .frame(width: 150)
+                        }
+
+                        if let sampleTrack = targetTracks.first {
+                            let sampleOutput = TagWorkbench.formatTemplate(formatTemplate, for: sampleTrack)
+                            Text("Preview: \(sampleOutput.isEmpty ? "(empty)" : sampleOutput)")
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Button("Preview Diff") {
+                            runCopyFormatPreview()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(targetTracks.isEmpty || formatTemplate.isEmpty || (formatTargetField == .custom && formatCustomKey.trimmingCharacters(in: .whitespaces).isEmpty))
+                    }
+                }
+            }
+
+            WorkbenchCard(title: "Sort Tag Generator") {
+                HStack(spacing: 12) {
+                    Toggle("Invert person names (e.g. \"Bach, Johann Sebastian\")", isOn: $invertPersonNames)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+
+                    Spacer()
+
+                    Button("Preview Sort Tags") {
+                        runSortTagsPreview()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(targetTracks.isEmpty)
+                }
+            }
+        }
+    }
+
+    private func runCopyFormatPreview() {
+        errorMessage = nil
+        let res = TagWorkbench.copyOrFormatField(
+            tracks: targetTracks,
+            template: formatTemplate,
+            targetField: formatTargetField,
+            customKey: formatTargetField == .custom ? formatCustomKey.trimmingCharacters(in: .whitespaces) : nil
+        )
+        pendingUpdatedTracks = res.updatedTracks
+        activePreview = res.preview
+    }
+
+    private func runSortTagsPreview() {
+        errorMessage = nil
+        let res = TagWorkbench.generateSortTags(
+            tracks: targetTracks,
+            invertPersonNames: invertPersonNames
+        )
+        pendingUpdatedTracks = res.updatedTracks
+        activePreview = res.preview
+    }
+
+    // MARK: - Tab 5: Filename & Move
+
+    private var filenameAndMoveTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            WorkbenchCard(title: "Tag from Filename") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text("Pattern:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("%artist% - %album%/%disc%-%track% %title%", text: $filenameParsePattern)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.system(.caption, design: .monospaced))
+                    }
+
+                    HStack(spacing: 6) {
+                        Button("%artist% - %album%/%disc%-%track% %title%") {
+                            filenameParsePattern = "%artist% - %album%/%disc%-%track% %title%"
+                        }
+                        Button("%albumartist%/%album%/%track% - %title%") {
+                            filenameParsePattern = "%albumartist%/%album%/%track% - %title%"
+                        }
+                        Button("%track% %artist% - %title%") {
+                            filenameParsePattern = "%track% %artist% - %title%"
+                        }
+                        Spacer()
+                        Button("Preview Parse") {
+                            runTagFromFilenamePreview()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(targetTracks.isEmpty || filenameParsePattern.isEmpty)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+
+                    if let sample = targetTracks.first {
+                        Text("Sample: …/\(URL(fileURLWithPath: sample.filePath).deletingLastPathComponent().lastPathComponent)/\(URL(fileURLWithPath: sample.filePath).deletingPathExtension().lastPathComponent)")
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
+            WorkbenchCard(title: "Rename & Move Files by Pattern") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                        GridRow {
+                            Text("Root:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 6) {
+                                TextField("/Volumes/Music", text: $organizeRootPath)
+                                    .textFieldStyle(.roundedBorder)
+                                    .controlSize(.small)
+                                    .font(.system(.caption, design: .monospaced))
+                                Button("Choose…") {
+                                    let initial = organizeRootPath.isEmpty ? nil : URL(fileURLWithPath: organizeRootPath)
+                                    if let url = NativeFilePanels.chooseDirectory(title: "Choose Destination Root Folder", initialURL: initial) {
+                                        organizeRootPath = url.path
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                        GridRow {
+                            Text("Pattern:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            TextField("%albumartist%/%year% - %album%/%disc%-%track:02d% %title%", text: $organizePattern)
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                                .font(.system(.caption, design: .monospaced))
+                        }
+                    }
+
+                    HStack(spacing: 14) {
+                        Toggle("FAT32 / SMB safe", isOn: $organizeFat32Safe)
+                        Toggle("Remove empty dirs", isOn: $organizeRemoveEmptyDirs)
+                        Toggle("Show unchanged", isOn: $organizeShowUnchanged)
+                        Spacer()
+                        Button("Dry-Run Preview") {
+                            previewOrganizeMoves()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(targetTracks.isEmpty || organizeRootPath.isEmpty || organizePattern.isEmpty)
+                    }
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+
+                    if !organizePlan.isEmpty {
+                        let visiblePlan = organizeShowUnchanged ? organizePlan : organizePlan.filter(\.willChange)
+                        let movingCount = organizePlan.filter(\.willChange).count
+
+                        Divider()
+
+                        HStack {
+                            Text("\(movingCount) \(movingCount == 1 ? "move" : "moves") · \(organizePlan.count - movingCount) unchanged")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Clear") { organizePlan = [] }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+
+                            Button {
+                                Task { await executeOrganizePlan() }
+                            } label: {
+                                if isExecutingMoves {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Text("Execute Moves")
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(movingCount == 0 || isExecutingMoves || appState.preferences.tagWritePolicy == .neverModifyFiles)
+                            .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Move and rename files on disk")
+                        }
+
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                ForEach(visiblePlan) { item in
+                                    HStack(spacing: 6) {
+                                        Text(item.sourcePath)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.head)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        Text(item.willChange ? "→" : "=")
+                                            .foregroundStyle(.tertiary)
+
+                                        Text(item.destinationPath)
+                                            .foregroundStyle(item.willChange ? .primary : .secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.head)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        if item.collisionResolved {
+                                            Text("Renamed")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    Divider()
+                                }
+                            }
+                        }
+                        .background(Color(nsColor: .textBackgroundColor))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        )
+                        .frame(minHeight: 110, maxHeight: 220)
+                    }
+                }
+            }
+        }
+    }
+
+    private func runTagFromFilenamePreview() {
+        errorMessage = nil
+        do {
+            let res = try TagWorkbench.tagFromFilename(tracks: targetTracks, pattern: filenameParsePattern)
+            pendingUpdatedTracks = res.updatedTracks
+            activePreview = res.preview
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func previewOrganizeMoves() {
+        errorMessage = nil
+        let rootURL = URL(fileURLWithPath: organizeRootPath)
+        organizePlan = FileOrganizer.previewOrganizePlan(
+            tracks: targetTracks.filter { !$0.isOffline },
+            rootDirectory: rootURL,
+            pattern: organizePattern,
+            fat32Safe: organizeFat32Safe
+        )
+    }
+
+    private func executeOrganizePlan() async {
+        guard appState.preferences.tagWritePolicy != .neverModifyFiles else {
+            errorMessage = "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General."
+            appState.showToast("Library Only Mode", detail: "Turn on Safe Tag Writing in Settings ▸ General.", isError: true)
+            return
+        }
+        let moves = organizePlan.filter(\.willChange).map(\.moveRecord)
+        guard !moves.isEmpty else { return }
+        isExecutingMoves = true
+        errorMessage = nil
+        defer { isExecutingMoves = false }
+
+        do {
+            let txID = UUID()
+            var snapshots: [TagSnapshot] = []
+            for m in moves {
+                if let prev = appState.tracksByID[m.trackID] {
+                    snapshots.append(TagSnapshot(
+                        transactionID: txID,
+                        trackID: prev.id,
+                        filePath: prev.filePath,
+                        operationName: "Rename / Move Files",
+                        previousTrack: prev
+                    ))
+                }
+            }
+
+            let policy = appState.preferences.tagWritePolicy
+            let removeEmptyDirs = organizeRemoveEmptyDirs
+            let completed = try await Task.detached(priority: .userInitiated) {
+                try FileOrganizer.executeMoves(
+                    moves,
+                    createDirectories: true,
+                    removeEmptySourceDirs: removeEmptyDirs,
+                    policy: policy
+                )
+            }.value
+
+            let destByID = Dictionary(
+                completed.map { ($0.trackID, $0.destinationPath) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            var updatedTracks: [Track] = []
+            for (tid, newPath) in destByID {
+                if var track = appState.tracksByID[tid] {
+                    track.filePath = newPath
+                    updatedTracks.append(track)
+                }
+            }
+
+            let tx = TagEditTransaction(
+                id: txID,
+                operationName: "Rename / Move Files (\(completed.count))",
+                snapshots: snapshots,
+                fileMoves: completed,
+                writePolicyAtCommit: policy,
+                modifiedFilesOnDisk: !completed.isEmpty
+            )
+            try await appState.database.upsertTracks(updatedTracks)
+            try await appState.database.saveTagTransaction(tx)
+            appState.tagTransactions = (try? await appState.database.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
+            await appState.reloadTracksFromDatabase()
+            organizePlan = []
+            appState.showToast("Files Organized", detail: "Moved \(completed.count) \(completed.count == 1 ? "file" : "files")")
+        } catch {
+            errorMessage = "File move failed (rolled back): \(error.localizedDescription)"
+            appState.showToast("Organize Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    // MARK: - Tab 7: Loudness & DR (ReplayGain 2.0 + TT DR14)
+
+    private var replayGainTab: some View {
+        WorkbenchCard(title: "Loudness & Dynamic Range Scanner (-18 LUFS / TT DR14)") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Picker("Scan Mode", selection: $rgScanMode) {
+                        ForEach(ReplayGainScanMode.allCases) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: 300)
+
+                    Spacer()
+
+                    Button {
+                        Task { await runReplayGainScan() }
+                    } label: {
+                        if isScanningRG {
+                            HStack(spacing: 5) {
+                                ProgressView().controlSize(.small)
+                                Text("Scanning…")
+                            }
+                        } else {
+                            Text("Scan (\(targetTracks.filter { !$0.isOffline }.count))")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(isScanningRG || targetTracks.filter { !$0.isOffline }.isEmpty)
+                }
+
+                if isScanningRG {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ProgressView(value: rgProgress, total: 1.0)
+                        Text(rgStatusText)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if !rgRows.isEmpty {
+                    HStack(spacing: 8) {
+                        Text("Track").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Album").frame(width: 120, alignment: .leading)
+                        Text("DR").frame(width: 40, alignment: .trailing)
+                        Text("PLR").frame(width: 56, alignment: .trailing)
+                        Text("LUFS").frame(width: 54, alignment: .trailing)
+                        Text("Track Gain").frame(width: 72, alignment: .trailing)
+                        Text("Peak").frame(width: 60, alignment: .trailing)
+                        Text("Album Gain").frame(width: 72, alignment: .trailing)
+                        Text("Alb Peak").frame(width: 60, alignment: .trailing)
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(rgRows) { row in
+                                HStack(spacing: 8) {
+                                    Text(row.trackTitle)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(row.album.isEmpty ? "None" : row.album)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .frame(width: 120, alignment: .leading)
+                                    Text("DR\(row.drScore)")
+                                        .monospacedDigit()
+                                        .frame(width: 40, alignment: .trailing)
+                                    Text(String(format: "%.1f dB", row.peakToLoudnessRatio))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 56, alignment: .trailing)
+                                    Text(String(format: "%.1f", row.integratedLUFS))
+                                        .monospacedDigit()
+                                        .frame(width: 54, alignment: .trailing)
+                                    Text(String(format: "%+.2f dB", row.trackGainDb))
+                                        .monospacedDigit()
+                                        .frame(width: 72, alignment: .trailing)
+                                    Text(String(format: "%.4f", row.trackPeak))
+                                        .monospacedDigit()
+                                        .foregroundStyle(row.trackPeak > 1.0 ? .red : .secondary)
+                                        .frame(width: 60, alignment: .trailing)
+                                    Text(row.albumGainDb.map { String(format: "%+.2f dB", $0) } ?? "")
+                                        .monospacedDigit()
+                                        .frame(width: 72, alignment: .trailing)
+                                    Text(row.albumPeak.map { String(format: "%.4f", $0) } ?? "")
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 60, alignment: .trailing)
+                                }
+                                .font(.caption)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
+                                Divider()
+                            }
+                        }
+                    }
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    )
+                    .frame(minHeight: 140, maxHeight: 260)
+
+                    HStack(spacing: 10) {
+                        Button("Write ReplayGain & DR Tags") {
+                            Task { await writeScannedReplayGainTags() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(isApplying || isApplyingPermanentGain)
+
+                        Spacer()
+
+                        Toggle("Backup (.pre-gain.bak)", isOn: $rgCreateBackupForPermanent)
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+
+                        if rgScanMode == .album {
+                            Toggle("Use Album Gain", isOn: $rgUseAlbumGainForPermanent)
+                                .toggleStyle(.checkbox)
+                                .font(.caption)
+                        }
+
+                        Button(role: .destructive) {
+                            showPermanentGainConfirmation = true
+                        } label: {
+                            if isApplyingPermanentGain {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Permanent Gain…")
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(isApplyingPermanentGain || isScanningRG || appState.preferences.tagWritePolicy == .neverModifyFiles)
+                        .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Permanently rewrite audio gain via ffmpeg")
+                    }
+                }
+            }
+        }
+    }
+
+    private func runReplayGainScan() async {
+        let online = targetTracks.filter { !$0.isOffline }
+        guard !online.isEmpty else { return }
+        isScanningRG = true
+        errorMessage = nil
+        rgRows = []
+        rgScannedByTrackID = [:]
+        rgProgress = 0
+        defer {
+            isScanningRG = false
+            rgStatusText = ""
+        }
+
+        var rows: [ReplayGainRow] = []
+        var byID: [UUID: ReplayGainRow] = [:]
+
+        switch rgScanMode {
+        case .track:
+            for (idx, track) in online.enumerated() {
+                rgStatusText = "Scanning \(track.displayTitle) (\(idx + 1)/\(online.count))…"
+                rgProgress = Double(idx) / Double(max(1, online.count))
+                let url = URL(fileURLWithPath: track.filePath)
+                do {
+                    let dr = try await DynamicRangeScanner.scanTrack(at: url)
+                    let rawGain = dr.integratedLUFS.isFinite ? (ReplayGainScanner.referenceTargetLUFS - dr.integratedLUFS) : 0.0
+                    let trackGainDb = (rawGain * 100.0).rounded() / 100.0
+                    let trackPeak = dr.peakDb > -120.0 ? pow(10.0, dr.peakDb / 20.0) : 0.0
+                    let row = ReplayGainRow(
+                        id: track.id,
+                        trackTitle: track.displayTitle,
+                        album: track.album,
+                        drScore: dr.drScore,
+                        peakToLoudnessRatio: dr.peakToLoudnessRatio,
+                        integratedLUFS: dr.integratedLUFS,
+                        trackGainDb: trackGainDb,
+                        trackPeak: trackPeak,
+                        albumGainDb: nil,
+                        albumPeak: nil,
+                        albumLUFS: nil
+                    )
+                    rows.append(row)
+                    byID[track.id] = row
+                } catch {
+                    errorMessage = "Scan error on \(track.displayTitle): \(error.localizedDescription)"
+                }
+            }
+
+        case .album:
+            let grouped = Dictionary(grouping: online) { track in
+                track.album.trimmingCharacters(in: .whitespaces).isEmpty
+                    ? "single|\(track.id.uuidString)"
+                    : "\(track.albumArtistDisplay.lowercased())|\(track.album.lowercased())"
+            }
+            let albumGroups = Array(grouped.values)
+            var doneTracks = 0
+            for albumTracks in albumGroups {
+                let albumName = albumTracks.first?.album ?? "Single"
+                var scanned: [(track: Track, dr: DynamicRangeResult, trackGainDb: Double, trackPeak: Double)] = []
+                for track in albumTracks {
+                    rgStatusText = "Scanning \"\(albumName)\" · \(track.displayTitle) (\(doneTracks + 1)/\(online.count))…"
+                    let url = URL(fileURLWithPath: track.filePath)
+                    do {
+                        let dr = try await DynamicRangeScanner.scanTrack(at: url)
+                        let rawGain = dr.integratedLUFS.isFinite ? (ReplayGainScanner.referenceTargetLUFS - dr.integratedLUFS) : 0.0
+                        let trackGainDb = (rawGain * 100.0).rounded() / 100.0
+                        let trackPeak = dr.peakDb > -120.0 ? pow(10.0, dr.peakDb / 20.0) : 0.0
+                        scanned.append((track, dr, trackGainDb, trackPeak))
+                    } catch {
+                        errorMessage = "Album scan error on \(track.displayTitle): \(error.localizedDescription)"
+                    }
+                    doneTracks += 1
+                    rgProgress = Double(doneTracks) / Double(max(1, online.count))
+                }
+
+                if !scanned.isEmpty {
+                    let validLUFS = scanned.map(\.dr.integratedLUFS).filter { $0.isFinite && $0 > -70.0 }
+                    let albumLUFS: Double
+                    if validLUFS.isEmpty {
+                        albumLUFS = -70.0
+                    } else {
+                        let meanEnergy = validLUFS.reduce(0.0) { $0 + pow(10.0, $1 / 10.0) } / Double(validLUFS.count)
+                        albumLUFS = 10.0 * log10(max(1e-12, meanEnergy))
+                    }
+                    let rawAlbumGain = albumLUFS.isFinite ? (ReplayGainScanner.referenceTargetLUFS - albumLUFS) : 0.0
+                    let albumGainDb = (rawAlbumGain * 100.0).rounded() / 100.0
+                    let albumPeak = scanned.map(\.trackPeak).max() ?? 0.0
+
+                    for item in scanned {
+                        let row = ReplayGainRow(
+                            id: item.track.id,
+                            trackTitle: item.track.displayTitle,
+                            album: item.track.album,
+                            drScore: item.dr.drScore,
+                            peakToLoudnessRatio: item.dr.peakToLoudnessRatio,
+                            integratedLUFS: item.dr.integratedLUFS,
+                            trackGainDb: item.trackGainDb,
+                            trackPeak: item.trackPeak,
+                            albumGainDb: albumGainDb,
+                            albumPeak: albumPeak,
+                            albumLUFS: albumLUFS
+                        )
+                        rows.append(row)
+                        byID[item.track.id] = row
+                    }
+                }
+            }
+        }
+
+        rgProgress = 1.0
+        rgRows = rows
+        rgScannedByTrackID = byID
+    }
+
+    private func writeScannedReplayGainTags() async {
+        guard !rgScannedByTrackID.isEmpty else { return }
+        isApplying = true
+        defer { isApplying = false }
+
+        var updated: [Track] = []
+        for (tid, row) in rgScannedByTrackID {
+            if var track = appState.tracksByID[tid] {
+                track.replayGainTrackDb = row.trackGainDb
+                track.replayGainTrackPeak = row.trackPeak
+                if let albGain = row.albumGainDb { track.replayGainAlbumDb = albGain }
+                if let albPeak = row.albumPeak { track.replayGainAlbumPeak = albPeak }
+                track.dynamicRangeDR = row.drScore
+                track.peakToLoudnessRatio = row.peakToLoudnessRatio
+                updated.append(track)
+            }
+        }
+
+        _ = await appState.commitTagEdits(
+            updatedTracks: updated,
+            operationName: "Write ReplayGain & DR Tags (\(updated.count))"
+        )
+    }
+
+    private func runPermanentGainAdjustment() async {
+        guard appState.preferences.tagWritePolicy != .neverModifyFiles else {
+            errorMessage = "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General."
+            appState.showToast("Library Only Mode", detail: "Turn on Safe Tag Writing in Settings ▸ General.", isError: true)
+            return
+        }
+        guard !rgRows.isEmpty else { return }
+        isApplyingPermanentGain = true
+        errorMessage = nil
+        defer { isApplyingPermanentGain = false }
+
+        var succeeded = 0
+        var updatedTracks: [Track] = []
+
+        for row in rgRows {
+            guard var track = appState.tracksByID[row.id] else { continue }
+            let url = URL(fileURLWithPath: track.filePath)
+            let gain = (rgScanMode == .album && rgUseAlbumGainForPermanent)
+                ? (row.albumGainDb ?? row.trackGainDb)
+                : row.trackGainDb
+            do {
+                _ = try await ReplayGainScanner.applyPermanentGainAdjustment(
+                    url: url,
+                    gainDb: gain,
+                    outputURL: url,
+                    createBackup: rgCreateBackupForPermanent,
+                    policy: appState.preferences.tagWritePolicy
+                )
+                track.replayGainTrackDb = nil
+                track.replayGainTrackPeak = nil
+                track.replayGainAlbumDb = nil
+                track.replayGainAlbumPeak = nil
+                updatedTracks.append(track)
+                succeeded += 1
+            } catch {
+                errorMessage = "Permanent gain failed on \(track.displayTitle): \(error.localizedDescription)"
+            }
+        }
+
+        if !updatedTracks.isEmpty {
+            try? await appState.database.upsertTracks(updatedTracks)
+            await appState.reloadTracksFromDatabase()
+            appState.showToast("Permanent Gain Applied", detail: "Adjusted \(succeeded) \(succeeded == 1 ? "file" : "files")")
+        }
+    }
+
+    // MARK: - Tab 8: Snapshots & Undo
+
+    private var snapshotsTab: some View {
+        WorkbenchCard(title: "Snapshots & Transactions (\(appState.tagTransactions.count))") {
+            if appState.tagTransactions.isEmpty {
+                Text("No snapshots recorded yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(appState.tagTransactions) { tx in
+                        transactionRow(tx)
+                        Divider()
+                    }
+                }
+                .background(Color(nsColor: .textBackgroundColor))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                )
+            }
+        }
+    }
+
+    private func transactionRow(_ tx: TagEditTransaction) -> some View {
+        let isExpanded = expandedTransactionIDs.contains(tx.id)
+        let isRestoring = restoringTransactionID == tx.id
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button {
+                    if isExpanded { expandedTransactionIDs.remove(tx.id) }
+                    else { expandedTransactionIDs.insert(tx.id) }
+                } label: {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 14)
+                }
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(tx.operationName)
+                            .font(.caption.weight(.medium))
+                        if tx.isRestored {
+                            Text("Restored")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    Text("\(WorkbenchFormatters.shortDateTime(tx.createdAt)) · \(tx.snapshots.count) \(tx.snapshots.count == 1 ? "snapshot" : "snapshots")\(tx.fileMoves.isEmpty ? "" : " · \(tx.fileMoves.count) \(tx.fileMoves.count == 1 ? "move" : "moves")")")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Button {
+                    Task {
+                        restoringTransactionID = tx.id
+                        await appState.restoreTagTransaction(tx)
+                        restoringTransactionID = nil
+                    }
+                } label: {
+                    if isRestoring {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text(tx.isRestored ? "Restored" : "Restore")
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(tx.isRestored || isRestoring || ((!tx.fileMoves.isEmpty || tx.modifiedFilesOnDisk) && appState.preferences.tagWritePolicy == .neverModifyFiles))
+                .help(((!tx.fileMoves.isEmpty || tx.modifiedFilesOnDisk) && appState.preferences.tagWritePolicy == .neverModifyFiles) ? "Turn on Safe Tag Writing in Settings ▸ General." : "Restore snapshot")
+            }
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !tx.fileMoves.isEmpty {
+                        ForEach(Array(tx.fileMoves.prefix(20).enumerated()), id: \.offset) { _, move in
+                            Text("\(move.sourcePath) → \(move.destinationPath)")
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.head)
+                        }
+                    }
+
+                    ForEach(tx.snapshots.prefix(25)) { snap in
+                        let currentTrack = appState.tracksByID[snap.trackID]
+                        let diffEntries = currentTrack.map {
+                            TagWorkbench.buildDiffPreview(
+                                before: [snap.previousTrack],
+                                after: [$0],
+                                operationName: ""
+                            ).entries
+                        } ?? []
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text("\(snap.previousTrack.displayTitle) · \(snap.previousTrack.artistDisplay)")
+                                    .font(.caption2.weight(.medium))
+                                Spacer()
+                                if snap.rawTagBackupPath != nil {
+                                    Text("File backup")
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            if diffEntries.isEmpty {
+                                Text("Matches pre-edit snapshot")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            } else {
+                                ForEach(diffEntries.prefix(6)) { entry in
+                                    HStack(spacing: 6) {
+                                        Text(entry.field.displayLabel)
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 84, alignment: .leading)
+                                        Text(entry.oldValue.isEmpty ? "(empty)" : entry.oldValue)
+                                            .foregroundStyle(.primary)
+                                        Text("→")
+                                            .foregroundStyle(.tertiary)
+                                        Text(entry.newValue.isEmpty ? "(empty)" : entry.newValue)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .lineLimit(1)
+                                }
+                            }
+                        }
+                        .padding(6)
+                        .background(Color(nsColor: .controlBackgroundColor).opacity(0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    }
+                }
+                .padding(.leading, 22)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+    }
+
+    // MARK: - Shared Commit & Clear
+
+    private func commitActivePreview() async {
+        guard let preview = activePreview, !pendingUpdatedTracks.isEmpty else { return }
+        let changedIDs = Set(preview.entries.map(\.trackID))
+        let toSave = pendingUpdatedTracks.filter { changedIDs.contains($0.id) }
+        guard !toSave.isEmpty else { return }
+
+        isApplying = true
+        defer { isApplying = false }
+
+        let ok = await appState.commitTagEdits(
+            updatedTracks: toSave,
+            operationName: preview.operationName
+        )
+        if ok {
+            clearPreview()
+        }
+    }
+
+    private func clearPreview() {
+        activePreview = nil
+        pendingUpdatedTracks = []
+    }
+}
+
+// MARK: - Compact Token Chips
+
+private struct FlowChipsView: View {
+    let items: [String]
+    let onTap: (String) -> Void
+
+    private let columns = [GridItem(.adaptive(minimum: 112), spacing: 4)]
+
+    var body: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
+            ForEach(items, id: \.self) { token in
+                Button {
+                    onTap(token)
+                } label: {
+                    Text(token)
+                        .font(.system(.caption2, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .frame(maxWidth: .infinity)
+                        .background(Color(nsColor: .textBackgroundColor))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}

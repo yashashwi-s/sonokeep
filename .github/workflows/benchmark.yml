@@ -1,0 +1,28 @@
+name: 200k Scale Benchmark
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  scale-200k:
+    name: 200k-Track SQLite WAL Benchmark
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run 200k-track release benchmark
+        run: |
+          swift test -c release --filter Scale200kBenchmarkTests | tee benchmark.log
+          {
+            echo "## 200k-Track SQLite WAL Benchmark"
+            echo '```text'
+            grep -A 10 "Benchmark 200k Tracks" benchmark.log || tail -n 30 benchmark.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

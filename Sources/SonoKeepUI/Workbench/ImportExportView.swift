@@ -1,0 +1,1063 @@
+import AppKit
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepIntegrations
+
+public struct ImportExportView: View {
+    @EnvironmentObject var appState: AppState
+
+    private enum ToolSection: String, CaseIterable, Identifiable, Hashable {
+        case itunes = "Apple Music / iTunes"
+        case swinsian = "Swinsian 3"
+        case lastFM = "Last.fm Stats"
+        case playlists = "Playlists"
+        case backup = "Backup & Export"
+
+        var id: String { rawValue }
+    }
+
+    @State private var activeSection: ToolSection = .itunes
+
+    // 1. iTunes / Music.app XML Import
+    @State private var itunesFilePath: String?
+    @State private var itunesPreview: ITunesImportResult?
+    @State private var isImportingITunes: Bool = false
+    @State private var itunesRemapFrom: String = ""
+    @State private var itunesRemapTo: String = ""
+
+    // 1b. Swinsian 3 SQLite Import
+    @State private var swinsianFilePath: String?
+    @State private var swinsianPreview: SwinsianImportResult?
+    @State private var isImportingSwinsian: Bool = false
+    @State private var swinsianRemapFrom: String = ""
+    @State private var swinsianRemapTo: String = ""
+
+    // 2. Last.fm Play Count Import
+    @State private var lfmUsername: String = ""
+    @State private var lfmAPIKey: String = ""
+    @State private var lfmPageLimit: Int = 5
+    @State private var lfmMergeStrategy: PlayCountMergeStrategy = .keepMaximum
+    @State private var isFetchingLastFM: Bool = false
+    @State private var lfmMatches: [LastFMPlayCountMatch] = []
+    @State private var lfmFetchedCount: Int = 0
+    @State private var isMergingLastFM: Bool = false
+
+    // 3. Playlist File Import / Export
+    @State private var exportPlaylistSelection: String = "currentView"
+    @State private var exportFormat: PlaylistFileFormat = .m3u8
+    @State private var exportRelativePaths: Bool = true
+
+    // 4. Database Backup, Integrity & Export
+    @State private var integrityResult: (ok: Bool, checkedAt: Date)?
+    @State private var isCheckingIntegrity: Bool = false
+    @State private var exportEntireLibrary: Bool = true
+
+    @State private var statusBanner: String?
+    @State private var errorBanner: String?
+
+    public init() {}
+
+    public var body: some View {
+        HSplitView {
+            List(selection: $activeSection) {
+                Section("Import & Export") {
+                    ForEach(ToolSection.allCases) { section in
+                        Text(section.rawValue)
+                            .font(.caption)
+                            .tag(section)
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .frame(minWidth: 180, idealWidth: 200, maxWidth: 230)
+
+            VStack(spacing: 0) {
+                HStack {
+                    Text(activeSection.rawValue)
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+
+                Divider()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let statusBanner {
+                            WorkbenchNoticeBar(message: statusBanner, isError: false) { self.statusBanner = nil }
+                        }
+                        if let errorBanner {
+                            WorkbenchNoticeBar(message: errorBanner, isError: true) { self.errorBanner = nil }
+                        }
+
+                        switch activeSection {
+                        case .itunes:
+                            itunesImportSection
+                        case .swinsian:
+                            swinsianImportSection
+                        case .lastFM:
+                            lastFMImportSection
+                        case .playlists:
+                            playlistIOSection
+                        case .backup:
+                            databaseBackupSection
+                        }
+                    }
+                    .padding(14)
+                }
+            }
+            .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            if lfmUsername.isEmpty { lfmUsername = appState.preferences.lastFMUsername }
+            if lfmAPIKey.isEmpty { lfmAPIKey = appState.preferences.lastFMAPIKey }
+        }
+    }
+
+    // MARK: - 1. Apple Music / iTunes Library.xml
+
+    private var itunesImportSection: some View {
+        WorkbenchCard(title: "Library.xml Import") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Button("Choose Library.xml…") {
+                        pickAndParseITunesXML()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    if let path = itunesFilePath {
+                        Text(path)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } else {
+                        Text("Apple Music: File → Library → Export Library…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                    GridRow {
+                        Text("From prefix:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("Optional old path prefix (e.g. /Volumes/OldDrive)", text: $itunesRemapFrom)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.system(.caption, design: .monospaced))
+                    }
+                    GridRow {
+                        Text("To prefix:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("Optional new path prefix (e.g. /Volumes/Music)", text: $itunesRemapTo)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.system(.caption, design: .monospaced))
+                    }
+                }
+
+                if let parsed = itunesPreview {
+                    Divider()
+
+                    HStack(spacing: 16) {
+                        metricPair("Tracks", value: parsed.tracks.count)
+                        metricPair("Playlists", value: parsed.manualPlaylists.count)
+                        metricPair("Folders", value: parsed.folders.count)
+                        metricPair("Smart Playlists", value: parsed.smartPlaylists.count)
+
+                        Spacer()
+
+                        Button("Cancel") {
+                            itunesPreview = nil
+                            itunesFilePath = nil
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button {
+                            Task { await commitITunesImport(parsed) }
+                        } label: {
+                            if isImportingITunes {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Import")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(isImportingITunes)
+                    }
+
+                    if !parsed.warnings.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(parsed.warnings.prefix(5).enumerated()), id: \.offset) { _, w in
+                                Text("Warning: \(w)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if parsed.warnings.count > 5 {
+                                Text("+ \(parsed.warnings.count - 5) more warning(s)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func metricPair(_ label: String, value: Int) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("\(value)")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - 1b. Swinsian 3 SQLite Library Import
+
+    private var swinsianImportSection: some View {
+        WorkbenchCard(title: "Import from Swinsian 3") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Button("Import from Swinsian 3…") {
+                        pickAndParseSwinsianLibrary()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    if FileManager.default.fileExists(atPath: SwinsianImporter.defaultLibraryURL.path) {
+                        Button("Use Default Library") {
+                            parseSwinsianLibrary(at: SwinsianImporter.defaultLibraryURL)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+
+                    if let path = swinsianFilePath {
+                        Text(path)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } else {
+                        Text("Reads Library.sqlite read-only (ratings, play counts, loved, playlists).")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                    GridRow {
+                        Text("From prefix:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("Optional old path prefix (e.g. /Volumes/OldDrive)", text: $swinsianRemapFrom)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.system(.caption, design: .monospaced))
+                    }
+                    GridRow {
+                        Text("To prefix:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("Optional new path prefix (e.g. /Volumes/Music)", text: $swinsianRemapTo)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.system(.caption, design: .monospaced))
+                    }
+                }
+
+                if let parsed = swinsianPreview {
+                    Divider()
+
+                    HStack(spacing: 16) {
+                        metricPair("Tracks", value: parsed.tracks.count)
+                        metricPair("Playlists", value: parsed.manualPlaylists.count)
+
+                        Spacer()
+
+                        Button("Cancel") {
+                            swinsianPreview = nil
+                            swinsianFilePath = nil
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button {
+                            Task { await commitSwinsianImport(parsed) }
+                        } label: {
+                            if isImportingSwinsian {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Import")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(isImportingSwinsian)
+                    }
+
+                    if !parsed.warnings.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(parsed.warnings.prefix(5).enumerated()), id: \.offset) { _, w in
+                                Text("Warning: \(w)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if parsed.warnings.count > 5 {
+                                Text("+ \(parsed.warnings.count - 5) more warning(s)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - 2. Last.fm Play Counts
+
+    private var lastFMImportSection: some View {
+        WorkbenchCard(title: "Last.fm Play Counts & Loved") {
+            VStack(alignment: .leading, spacing: 10) {
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                    GridRow {
+                        Text("Username:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("Last.fm username", text: $lfmUsername)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .frame(maxWidth: 220)
+                    }
+                    GridRow {
+                        Text("API Key:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        SecureField("Last.fm API key", text: $lfmAPIKey)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .frame(maxWidth: 260)
+                    }
+                    GridRow {
+                        Text("Merge:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            Picker("Merge Strategy", selection: $lfmMergeStrategy) {
+                                Text("Keep Maximum").tag(PlayCountMergeStrategy.keepMaximum)
+                                Text("Replace with Remote").tag(PlayCountMergeStrategy.replaceWithRemote)
+                                Text("Add to Local").tag(PlayCountMergeStrategy.addToLocal)
+                            }
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .frame(width: 170)
+
+                            Stepper("Pages: \(lfmPageLimit)", value: $lfmPageLimit, in: 1...20)
+                                .font(.caption.monospacedDigit())
+                                .controlSize(.small)
+                        }
+                    }
+                }
+
+                HStack {
+                    Button {
+                        Task { await fetchLastFMPlayCounts() }
+                    } label: {
+                        if isFetchingLastFM {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("Fetch & Preview")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(isFetchingLastFM || lfmUsername.isEmpty || lfmAPIKey.isEmpty)
+
+                    Spacer()
+                }
+
+                if !lfmMatches.isEmpty {
+                    Divider()
+                    HStack {
+                        Text("Fetched \(lfmFetchedCount) · Matched \(lfmMatches.count) local track(s)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Clear") { lfmMatches = [] }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+
+                        Button {
+                            Task { await applyLastFMMatches() }
+                        } label: {
+                            if isMergingLastFM {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Merge (\(lfmMatches.count))")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(isMergingLastFM)
+                    }
+
+                    // Header row
+                    HStack(spacing: 8) {
+                        Text("Track").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Local").frame(width: 52, alignment: .trailing)
+                        Text("Last.fm").frame(width: 56, alignment: .trailing)
+                        Text("Merged").frame(width: 56, alignment: .trailing)
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(lfmMatches.prefix(100), id: \.trackID) { match in
+                                let track = appState.tracksByID[match.trackID]
+                                HStack(spacing: 8) {
+                                    HStack(spacing: 4) {
+                                        Text(track?.displayTitle ?? match.matchedStat.title)
+                                            .font(.caption)
+                                            .lineLimit(1)
+                                        Text("· \(track?.artistDisplay ?? match.matchedStat.artist)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                        if match.isLoved {
+                                            Image(systemName: "heart.fill")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    Text("\(match.currentPlayCount)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 52, alignment: .trailing)
+                                    Text("\(match.importedPlayCount)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 56, alignment: .trailing)
+                                    Text("\(match.mergedPlayCount)")
+                                        .font(.caption.weight(.semibold).monospacedDigit())
+                                        .frame(width: 56, alignment: .trailing)
+                                }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 4)
+                                Divider()
+                            }
+                        }
+                    }
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    )
+                    .frame(minHeight: 110, maxHeight: 220)
+                }
+            }
+        }
+    }
+
+    // MARK: - 3. Playlist File I/O
+
+    private var playlistIOSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            WorkbenchCard(title: "Import Playlist") {
+                HStack(spacing: 10) {
+                    Button("Import File…") {
+                        Task { await importPlaylistFile() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Text(".m3u, .m3u8, .pls, .xspf, .cue (supports Windows paths)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+            }
+
+            WorkbenchCard(title: "Export Playlist") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                        GridRow {
+                            Text("Source:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Picker("Playlist", selection: $exportPlaylistSelection) {
+                                Text("Current View (\(appState.displayedTracks.count) tracks)").tag("currentView")
+                                if !appState.manualPlaylists.isEmpty {
+                                    Divider()
+                                    ForEach(appState.manualPlaylists) { mp in
+                                        Text("\(mp.name) (\(mp.trackIDs.count))").tag("manual:\(mp.id.uuidString)")
+                                    }
+                                }
+                                if !appState.smartPlaylists.isEmpty {
+                                    Divider()
+                                    ForEach(appState.smartPlaylists) { sp in
+                                        Text("Smart: \(sp.name)").tag("smart:\(sp.id.uuidString)")
+                                    }
+                                }
+                            }
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .frame(width: 260)
+                        }
+
+                        GridRow {
+                            Text("Format:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 12) {
+                                Picker("Format", selection: $exportFormat) {
+                                    Text("M3U8 (UTF-8)").tag(PlaylistFileFormat.m3u8)
+                                    Text("PLS").tag(PlaylistFileFormat.pls)
+                                    Text("XSPF").tag(PlaylistFileFormat.xspf)
+                                    Text("CUE").tag(PlaylistFileFormat.cue)
+                                }
+                                .labelsHidden()
+                                .controlSize(.small)
+                                .frame(width: 130)
+
+                                Toggle("Relative paths", isOn: $exportRelativePaths)
+                                    .toggleStyle(.checkbox)
+                                    .font(.caption)
+                            }
+                        }
+                    }
+
+                    HStack {
+                        Button("Export Playlist…") {
+                            exportSelectedPlaylist()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        Spacer()
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - 4. Database Backup, Integrity & CSV/JSON
+
+    private var databaseBackupSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            WorkbenchCard(title: "SQLite Backup & Integrity") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button("Quick Backup") {
+                            Task {
+                                await appState.createDatabaseBackup()
+                                statusBanner = "Created SQLite backup in \(appState.appDataDirectory.appendingPathComponent("Backups").path)."
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+
+                        Button("Save Backup As…") {
+                            Task { await createBackupToCustomPath() }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button {
+                            Task { await runFullIntegrityCheck() }
+                        } label: {
+                            if isCheckingIntegrity {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Integrity Check")
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(isCheckingIntegrity)
+
+                        if let res = integrityResult {
+                            Text(res.ok ? "OK (\(WorkbenchFormatters.shortDateTime(res.checkedAt)))" : "Integrity Error")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(res.ok ? Color.secondary : Color.red)
+                        }
+
+                        Spacer()
+                    }
+                }
+            }
+
+            WorkbenchCard(title: "Metadata Export (CSV / JSON)") {
+                HStack(spacing: 10) {
+                    Picker("Export Scope", selection: $exportEntireLibrary) {
+                        Text("Entire Library (\(appState.allTracks.count))").tag(true)
+                        Text("Current View (\(appState.displayedTracks.count))").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 280)
+
+                    Spacer()
+
+                    Button("Export CSV…") {
+                        Task { await exportLibraryCSV() }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button("Export JSON…") {
+                        Task { await exportLibraryJSON() }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private func makePathRemappings(from: String, to: String) -> [(from: String, to: String)] {
+        let trimmedFrom = from.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedFrom.isEmpty else { return [] }
+        let trimmedTo = to.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [(from: trimmedFrom, to: trimmedTo)]
+    }
+
+    private func applyPathPrefixRemap(_ path: String, from: String, to: String) -> String {
+        let trimmedFrom = from.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedFrom.isEmpty else { return path }
+        let normPath = path.precomposedStringWithCanonicalMapping
+        let normFrom = trimmedFrom.precomposedStringWithCanonicalMapping
+        if normPath.hasPrefix(normFrom) {
+            let normTo = to.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+            return normTo + String(normPath.dropFirst(normFrom.count))
+        }
+        return path
+    }
+
+    private func resolveSourceID(for filePath: String) -> UUID? {
+        let trackKey = CanonicalPath.key(filePath)
+        var bestMatch: (id: UUID, length: Int)? = nil
+        for source in appState.sources {
+            var rootKey = CanonicalPath.key(source.rootPath)
+            while rootKey.count > 1 && rootKey.hasSuffix("/") {
+                rootKey.removeLast()
+            }
+            guard !rootKey.isEmpty else { continue }
+            let isMatch = (trackKey == rootKey)
+                || (rootKey == "/" ? trackKey.hasPrefix("/") : trackKey.hasPrefix(rootKey + "/"))
+            if isMatch, rootKey.count > (bestMatch?.length ?? -1) {
+                bestMatch = (source.id, rootKey.count)
+            }
+        }
+        return bestMatch?.id
+    }
+
+    private func mergeImportedTracks(
+        _ importedTracks: [Track],
+        remapFrom: String,
+        remapTo: String
+    ) -> (mergedTracks: [Track], idRemap: [UUID: UUID]) {
+        let existingByKey = Dictionary(
+            appState.allTracks.map { (CanonicalPath.key($0.filePath), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var idRemap: [UUID: UUID] = [:]
+        var mergedTracks: [Track] = []
+        mergedTracks.reserveCapacity(importedTracks.count)
+
+        for imported in importedTracks {
+            let remappedPath = applyPathPrefixRemap(imported.filePath, from: remapFrom, to: remapTo)
+            let lookupKey = CanonicalPath.key(remappedPath)
+            if var merged = existingByKey[lookupKey] {
+                idRemap[imported.id] = merged.id
+                merged.playCount = max(merged.playCount, imported.playCount)
+                merged.skipCount = max(merged.skipCount, imported.skipCount)
+                merged.rating = imported.rating > 0 ? imported.rating : merged.rating
+                merged.isLoved = merged.isLoved || imported.isLoved
+                if let impLast = imported.lastPlayed {
+                    if let curLast = merged.lastPlayed {
+                        merged.lastPlayed = max(curLast, impLast)
+                    } else {
+                        merged.lastPlayed = impLast
+                    }
+                }
+                if merged.sourceID == nil {
+                    merged.sourceID = resolveSourceID(for: merged.filePath)
+                }
+                if merged.title.isEmpty && !imported.title.isEmpty { merged.title = imported.title }
+                if merged.artists.isEmpty && !imported.artists.isEmpty { merged.artists = imported.artists }
+                if merged.album.isEmpty && !imported.album.isEmpty { merged.album = imported.album }
+                if merged.albumArtists.isEmpty && !imported.albumArtists.isEmpty { merged.albumArtists = imported.albumArtists }
+                if merged.genres.isEmpty && !imported.genres.isEmpty { merged.genres = imported.genres }
+                if (merged.comment == nil || merged.comment?.isEmpty == true), let c = imported.comment, !c.isEmpty {
+                    merged.comment = c
+                }
+                if (merged.grouping == nil || merged.grouping?.isEmpty == true), let g = imported.grouping, !g.isEmpty {
+                    merged.grouping = g
+                }
+                mergedTracks.append(merged)
+            } else {
+                var fresh = imported
+                fresh.filePath = remappedPath
+                fresh.sourceID = resolveSourceID(for: remappedPath)
+                idRemap[imported.id] = fresh.id
+                mergedTracks.append(fresh)
+            }
+        }
+        return (mergedTracks, idRemap)
+    }
+
+    private func pickAndParseITunesXML() {
+        errorBanner = nil
+        statusBanner = nil
+        guard let url = NativeFilePanels.chooseFile(
+            title: "Select Music.app / iTunes Library.xml",
+            allowedContentTypes: [.xml],
+            allowedExtensions: ["xml"]
+        ) else { return }
+
+        do {
+            let remappings = makePathRemappings(from: itunesRemapFrom, to: itunesRemapTo)
+            let result = try ITunesLibraryImporter.importLibrary(
+                from: url,
+                sourceID: nil,
+                pathRemappings: remappings
+            )
+            itunesFilePath = url.path
+            itunesPreview = result
+        } catch {
+            errorBanner = "Failed to parse Library.xml: \(error.localizedDescription)"
+        }
+    }
+
+    private func commitITunesImport(_ parsed: ITunesImportResult) async {
+        isImportingITunes = true
+        errorBanner = nil
+        statusBanner = nil
+        defer { isImportingITunes = false }
+
+        do {
+            let (mergedTracks, idRemap) = mergeImportedTracks(
+                parsed.tracks,
+                remapFrom: itunesRemapFrom,
+                remapTo: itunesRemapTo
+            )
+
+            try await appState.database.upsertTracks(mergedTracks)
+            for folder in parsed.folders {
+                try await appState.database.upsertPlaylistFolder(folder)
+            }
+            for mp in parsed.manualPlaylists {
+                var remapped = mp
+                remapped.trackIDs = mp.trackIDs.map { idRemap[$0] ?? $0 }
+                try await appState.database.upsertManualPlaylist(remapped)
+            }
+            for sp in parsed.smartPlaylists {
+                try await appState.database.upsertSmartPlaylist(sp)
+            }
+
+            appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
+            appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+            appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
+            await appState.reloadTracksFromDatabase()
+
+            let summary = "Imported \(mergedTracks.count) tracks, \(parsed.manualPlaylists.count) playlists, \(parsed.folders.count) folders, \(parsed.smartPlaylists.count) smart playlists."
+            statusBanner = summary
+            appState.showToast("iTunes Import Complete", detail: summary)
+            itunesPreview = nil
+        } catch {
+            errorBanner = "Import failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func pickAndParseSwinsianLibrary() {
+        errorBanner = nil
+        statusBanner = nil
+        guard let url = NativeFilePanels.chooseFile(
+            title: "Select Swinsian 3 Library.sqlite",
+            allowedExtensions: ["sqlite", "sqlite3", "db"]
+        ) else { return }
+        parseSwinsianLibrary(at: url)
+    }
+
+    private func parseSwinsianLibrary(at url: URL) {
+        errorBanner = nil
+        statusBanner = nil
+        do {
+            let remappings = makePathRemappings(from: swinsianRemapFrom, to: swinsianRemapTo)
+            let result = try SwinsianImporter.importLibrary(
+                from: url,
+                sourceID: nil,
+                pathRemappings: remappings
+            )
+            swinsianFilePath = url.path
+            swinsianPreview = result
+        } catch {
+            errorBanner = "Failed to read Swinsian Library.sqlite: \(error.localizedDescription)"
+        }
+    }
+
+    private func commitSwinsianImport(_ parsed: SwinsianImportResult) async {
+        isImportingSwinsian = true
+        errorBanner = nil
+        statusBanner = nil
+        defer { isImportingSwinsian = false }
+
+        do {
+            let (mergedTracks, idRemap) = mergeImportedTracks(
+                parsed.tracks,
+                remapFrom: swinsianRemapFrom,
+                remapTo: swinsianRemapTo
+            )
+
+            try await appState.database.upsertTracks(mergedTracks)
+            for mp in parsed.manualPlaylists {
+                var remapped = mp
+                remapped.trackIDs = mp.trackIDs.map { idRemap[$0] ?? $0 }
+                try await appState.database.upsertManualPlaylist(remapped)
+            }
+
+            appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+            await appState.reloadTracksFromDatabase()
+
+            let summary = "Imported \(mergedTracks.count) tracks and \(parsed.manualPlaylists.count) playlists from Swinsian 3."
+            statusBanner = summary
+            appState.showToast("Swinsian Import Complete", detail: summary)
+            swinsianPreview = nil
+        } catch {
+            errorBanner = "Swinsian import failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func fetchLastFMPlayCounts() async {
+        isFetchingLastFM = true
+        errorBanner = nil
+        statusBanner = nil
+        defer { isFetchingLastFM = false }
+
+        do {
+            let stats = try await appState.lastFMClient.importPlayCounts(
+                username: lfmUsername,
+                apiKey: lfmAPIKey,
+                pageLimit: lfmPageLimit
+            )
+            lfmFetchedCount = stats.count
+            let matches = appState.lastFMClient.matchPlayCounts(
+                stats: stats,
+                against: appState.allTracks,
+                strategy: lfmMergeStrategy
+            )
+            lfmMatches = matches
+            if matches.isEmpty {
+                statusBanner = "Fetched \(stats.count) Last.fm track(s); none matched local library."
+            }
+        } catch {
+            errorBanner = "Last.fm fetch failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func applyLastFMMatches() async {
+        guard !lfmMatches.isEmpty else { return }
+        isMergingLastFM = true
+        errorBanner = nil
+        defer { isMergingLastFM = false }
+
+        let matchedIDs = Set(lfmMatches.map(\.trackID))
+        let updatedAll = appState.lastFMClient.applyMatches(lfmMatches, to: appState.allTracks)
+        let changed = updatedAll.filter { matchedIDs.contains($0.id) }
+
+        do {
+            try await appState.database.upsertTracks(changed)
+            await appState.reloadTracksFromDatabase()
+            statusBanner = "Merged Last.fm stats into \(changed.count) track(s)."
+            appState.showToast("Last.fm Stats Merged", detail: "\(changed.count) tracks updated")
+            lfmMatches = []
+        } catch {
+            errorBanner = "Failed to save merged play counts: \(error.localizedDescription)"
+        }
+    }
+
+    private func importPlaylistFile() async {
+        errorBanner = nil
+        statusBanner = nil
+        guard let url = NativeFilePanels.chooseFile(
+            title: "Import Playlist File",
+            allowedExtensions: ["m3u", "m3u8", "pls", "xspf", "cue"]
+        ) else { return }
+
+        do {
+            let imported = try PlaylistFileIO.importPlaylist(from: url)
+            // Safe against CUE tracks sharing the same audio filePath
+            let byPath = Dictionary(
+                appState.allTracks.map { ($0.filePath.lowercased(), $0.id) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let byFilename = Dictionary(grouping: appState.allTracks) {
+                URL(fileURLWithPath: $0.filePath).lastPathComponent.lowercased()
+            }
+
+            var matchedIDs: [UUID] = []
+            for entry in imported.entries {
+                if let exact = byPath[entry.filePath.lowercased()] {
+                    matchedIDs.append(exact)
+                } else {
+                    let filename = URL(fileURLWithPath: entry.filePath).lastPathComponent.lowercased()
+                    if let hit = byFilename[filename]?.first {
+                        matchedIDs.append(hit.id)
+                    }
+                }
+            }
+
+            await appState.createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
+            statusBanner = "Imported \"\(imported.name)\" (\(matchedIDs.count)/\(imported.entries.count) matched)."
+        } catch {
+            errorBanner = "Playlist import failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func exportSelectedPlaylist() {
+        errorBanner = nil
+        statusBanner = nil
+        let (name, tracks): (String, [Track]) = resolveExportPlaylist()
+        guard !tracks.isEmpty else {
+            errorBanner = "Selected playlist has no tracks to export."
+            return
+        }
+
+        let safeName = FileOrganizer.sanitizePathComponent(name)
+        guard let dest = NativeFilePanels.chooseSaveFile(
+            title: "Export Playlist",
+            defaultFilename: "\(safeName).\(exportFormat.fileExtension)",
+            allowedExtensions: [exportFormat.fileExtension]
+        ) else { return }
+
+        do {
+            try PlaylistFileIO.exportPlaylist(
+                name: name,
+                tracks: tracks,
+                to: dest,
+                format: exportFormat,
+                useRelativePaths: exportRelativePaths
+            )
+            statusBanner = "Exported \"\(name)\" (\(tracks.count) tracks) to \(dest.lastPathComponent)."
+            appState.showToast("Playlist Exported", detail: dest.lastPathComponent)
+        } catch {
+            errorBanner = "Playlist export failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func resolveExportPlaylist() -> (String, [Track]) {
+        if exportPlaylistSelection.hasPrefix("manual:"),
+           let id = UUID(uuidString: String(exportPlaylistSelection.dropFirst("manual:".count))),
+           let mp = appState.manualPlaylists.first(where: { $0.id == id }) {
+            return (mp.name, mp.trackIDs.compactMap { appState.tracksByID[$0] })
+        }
+        if exportPlaylistSelection.hasPrefix("smart:"),
+           let id = UUID(uuidString: String(exportPlaylistSelection.dropFirst("smart:".count))),
+           let sp = appState.smartPlaylists.first(where: { $0.id == id }) {
+            let sourceNames = Dictionary(
+                appState.sources.map { ($0.id, $0.name) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let tracks = appState.smartPlaylistEvaluator.evaluate(
+                sp,
+                tracks: appState.allTracks,
+                virtualTagDefinitions: appState.virtualTags,
+                sourceNames: sourceNames
+            )
+            return (sp.name, tracks)
+        }
+        return ("SonoKeep View", appState.displayedTracks)
+    }
+
+    private func createBackupToCustomPath() async {
+        guard let dest = NativeFilePanels.chooseSaveFile(
+            title: "Save SQLite Library Backup",
+            defaultFilename: "SonoKeep-Library-Backup.sqlite",
+            allowedExtensions: ["sqlite"]
+        ) else { return }
+
+        do {
+            try await appState.database.createBackup(to: dest)
+            statusBanner = "Saved backup to \(dest.path)."
+            appState.showToast("Backup Saved", detail: dest.lastPathComponent)
+        } catch {
+            errorBanner = "Backup failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func runFullIntegrityCheck() async {
+        isCheckingIntegrity = true
+        errorBanner = nil
+        defer { isCheckingIntegrity = false }
+        do {
+            let ok = try await appState.database.checkIntegrity(full: true)
+            integrityResult = (ok, Date())
+            if ok {
+                statusBanner = "SQLite PRAGMA integrity_check passed."
+            } else {
+                errorBanner = "SQLite integrity check detected inconsistencies."
+            }
+        } catch {
+            errorBanner = "Integrity check failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func exportLibraryCSV() async {
+        guard let dest = NativeFilePanels.chooseSaveFile(
+            title: "Export Library to CSV",
+            defaultFilename: "SonoKeep-Library.csv",
+            allowedContentTypes: [.commaSeparatedText],
+            allowedExtensions: ["csv"]
+        ) else { return }
+
+        let tracksToExport = exportEntireLibrary ? appState.allTracks : appState.displayedTracks
+        do {
+            try await appState.database.exportTracksToCSV(url: dest, tracks: tracksToExport, includeUTF8BOM: true)
+            statusBanner = "Exported \(tracksToExport.count) tracks to \(dest.lastPathComponent)."
+            appState.showToast("CSV Export Complete", detail: dest.lastPathComponent)
+        } catch {
+            errorBanner = "CSV export failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func exportLibraryJSON() async {
+        guard let dest = NativeFilePanels.chooseSaveFile(
+            title: "Export Library to JSON",
+            defaultFilename: "SonoKeep-Library.json",
+            allowedContentTypes: [.json],
+            allowedExtensions: ["json"]
+        ) else { return }
+
+        let tracksToExport = exportEntireLibrary ? appState.allTracks : appState.displayedTracks
+        do {
+            try await appState.database.exportTracksToJSON(url: dest, tracks: tracksToExport)
+            statusBanner = "Exported \(tracksToExport.count) tracks to \(dest.lastPathComponent)."
+            appState.showToast("JSON Export Complete", detail: dest.lastPathComponent)
+        } catch {
+            errorBanner = "JSON export failed: \(error.localizedDescription)"
+        }
+    }
+}

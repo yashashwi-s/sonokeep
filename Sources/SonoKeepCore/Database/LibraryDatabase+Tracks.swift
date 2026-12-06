@@ -1,0 +1,2190 @@
+import Foundation
+import SQLite3
+
+/// Lightweight track fingerprint returned by `LibraryDatabase.fetchScanManifest(sourceID:)` for fast incremental scans.
+public struct TrackScanFingerprint: Sendable, Hashable {
+    public let id: UUID
+    public let filePath: String
+    public let fileSize: Int64
+    public let dateModified: Date
+    public let cueSheetPath: String?
+    public let cueTrackNumber: Int?
+    public let isOffline: Bool
+    public let sourceID: UUID?
+
+    public init(
+        id: UUID,
+        filePath: String,
+        fileSize: Int64,
+        dateModified: Date,
+        cueSheetPath: String? = nil,
+        cueTrackNumber: Int? = nil,
+        isOffline: Bool = false,
+        sourceID: UUID? = nil
+    ) {
+        self.id = id
+        self.filePath = filePath
+        self.fileSize = fileSize
+        self.dateModified = dateModified
+        self.cueSheetPath = cueSheetPath
+        self.cueTrackNumber = cueTrackNumber
+        self.isOffline = isOffline
+        self.sourceID = sourceID
+    }
+}
+
+extension LibraryDatabase {
+
+    // MARK: - Track Column Definitions
+
+    private static let trackColumnsList: [String] = [
+        "id", "source_id", "file_path", "volume_uuid", "relative_path", "is_offline",
+        "file_size", "file_hash", "audio_fingerprint", "date_added", "date_modified",
+        "is_corrupt", "corruption_reason", "format", "tag_types_json", "codec_name",
+        "sample_rate", "bit_depth", "channels", "bitrate_kbps", "duration_seconds",
+        "is_lossless", "is_hires", "cue_sheet_path", "cue_track_number", "cue_start_seconds",
+        "cue_end_seconds", "replaygain_track_db", "replaygain_track_peak",
+        "replaygain_album_db", "replaygain_album_peak", "waveform_blob", "artwork_hash",
+        "artwork_width", "artwork_height", "has_front_cover", "has_back_cover", "has_booklet",
+        "lyrics_plain", "lyrics_synced_lrc", "title", "artists_json", "album",
+        "album_artists_json", "genres_json", "track_number", "track_total", "disc_number",
+        "disc_total", "year", "original_year", "release_date", "comment", "grouping",
+        "copyright", "isrc", "barcode", "catalog_number", "record_label", "bpm",
+        "musical_key", "is_compilation", "is_gapless", "sort_title", "sort_artist",
+        "sort_album", "sort_album_artist", "sort_composer", "composers_json", "work",
+        "movement", "movement_number", "movement_total", "conductors_json", "performers_json",
+        "orchestra", "moods_json", "styles_json", "custom_fields_json", "mb_track_id",
+        "mb_recording_id", "mb_release_id", "mb_artist_id", "discogs_release_id",
+        "rating", "play_count", "skip_count", "last_played", "is_loved",
+        "artist_display", "album_artist_display", "genre_display", "composer_display",
+        "effective_sort_title", "effective_sort_album", "effective_sort_artist",
+        "effective_sort_album_artist", "effective_sort_composer",
+        "dynamic_range_dr", "peak_to_loudness_ratio"
+    ]
+
+    private static let trackSelectColumnsSQL: String = trackColumnsList.map { "t.\($0)" }.joined(separator: ", ")
+
+    /// Lightweight column projection for bulk list & search queries that omits `waveform_blob`,
+    /// `lyrics_plain`, and `lyrics_synced_lrc`, appending a boolean `has_lyrics` indicator at column 100.
+    private static let trackListSelectColumnsSQL: String = {
+        let cols = trackColumnsList.map { col -> String in
+            switch col {
+            case "waveform_blob", "lyrics_plain", "lyrics_synced_lrc":
+                return "NULL"
+            default:
+                return "t.\(col)"
+            }
+        }
+        let hasLyricsExpr = "CASE WHEN (t.lyrics_plain IS NOT NULL AND TRIM(t.lyrics_plain) != '') OR (t.lyrics_synced_lrc IS NOT NULL AND TRIM(t.lyrics_synced_lrc) != '') THEN 1 ELSE 0 END"
+        return (cols + [hasLyricsExpr]).joined(separator: ", ")
+    }()
+
+    private static let trackUpsertSQL: String = {
+        let cols = trackColumnsList.joined(separator: ", ")
+        let placeholders = Array(repeating: "?", count: trackColumnsList.count).joined(separator: ", ")
+        let updates = trackColumnsList.dropFirst().map { col -> String in
+            switch col {
+            case "waveform_blob", "lyrics_plain", "lyrics_synced_lrc":
+                return "\(col) = COALESCE(excluded.\(col), tracks.\(col))"
+            default:
+                return "\(col) = excluded.\(col)"
+            }
+        }.joined(separator: ", ")
+        return "INSERT INTO tracks (\(cols)) VALUES (\(placeholders)) ON CONFLICT(id) DO UPDATE SET \(updates);"
+    }()
+
+    // MARK: - Batch Upsert & Delete
+
+    public func upsertTrack(_ track: Track) throws {
+        try upsertTracks([track])
+    }
+
+    /// Batch upserts tracks in a single SQLite transaction using prepared statements,
+    /// keeping `track_multi_values`, `track_custom_fields`, `tracks_fts`, and materialized stats synchronized.
+    public func upsertTracks(_ tracks: [Track]) throws {
+        guard !tracks.isEmpty else { return }
+        let handle = try requireHandle()
+
+        try withTransaction {
+            let findRowStmt = try prepare("""
+            SELECT rowid, duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
+                   is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
+                   album, is_compilation, album_artist_display, artists_json, genres_json
+            FROM tracks WHERE id = ?;
+            """)
+            defer { sqlite3_finalize(findRowStmt) }
+
+            let upsertStmt = try prepare(Self.trackUpsertSQL)
+            defer { sqlite3_finalize(upsertStmt) }
+
+            let delFtsStmt = try prepare("DELETE FROM tracks_fts WHERE rowid = ?;")
+            defer { sqlite3_finalize(delFtsStmt) }
+
+            let insFtsStmt = try prepare(Self.tracksFTSInsertSQL)
+            defer { sqlite3_finalize(insFtsStmt) }
+
+            let delTmvStmt = try prepare("DELETE FROM track_multi_values WHERE track_id = ?;")
+            defer { sqlite3_finalize(delTmvStmt) }
+
+            let insTmvStmt = try prepare("INSERT INTO track_multi_values (track_id, field, value) VALUES (?, ?, ?);")
+            defer { sqlite3_finalize(insTmvStmt) }
+
+            let delTcfStmt = try prepare("DELETE FROM track_custom_fields WHERE track_id = ?;")
+            defer { sqlite3_finalize(delTcfStmt) }
+
+            let insTcfStmt = try prepare("INSERT INTO track_custom_fields (track_id, key, value) VALUES (?, ?, ?);")
+            defer { sqlite3_finalize(insTcfStmt) }
+
+            var statsDelta = LibraryStatsDelta()
+
+            for track in tracks {
+                let idStr = track.id.uuidString
+
+                // Check existing rowid so FTS5, multi-value tables, and materialized stats stay cleanly synchronized
+                sqlite3_reset(findRowStmt)
+                sqlite3_clear_bindings(findRowStmt)
+                Self.bindText(findRowStmt, 1, idStr)
+                var existingRowID: Int64?
+                if sqlite3_step(findRowStmt) == SQLITE_ROW {
+                    existingRowID = sqlite3_column_int64(findRowStmt, 0)
+                    statsDelta.recordSQLRow(findRowStmt, startCol: 1, sign: -1)
+                }
+
+                if let existingRowID {
+                    sqlite3_reset(delFtsStmt)
+                    sqlite3_clear_bindings(delFtsStmt)
+                    sqlite3_bind_int64(delFtsStmt, 1, existingRowID)
+                    guard sqlite3_step(delFtsStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+
+                    sqlite3_reset(delTmvStmt)
+                    sqlite3_clear_bindings(delTmvStmt)
+                    Self.bindText(delTmvStmt, 1, idStr)
+                    guard sqlite3_step(delTmvStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+
+                    sqlite3_reset(delTcfStmt)
+                    sqlite3_clear_bindings(delTcfStmt)
+                    Self.bindText(delTcfStmt, 1, idStr)
+                    guard sqlite3_step(delTcfStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+
+                // Upsert main track row
+                sqlite3_reset(upsertStmt)
+                sqlite3_clear_bindings(upsertStmt)
+                Self.bindTrack(track, to: upsertStmt)
+                guard sqlite3_step(upsertStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError("Track upsert failed: \(Self.errorMessage(handle))")
+                }
+
+                let rowID = existingRowID ?? sqlite3_last_insert_rowid(handle)
+                statsDelta.recordTrack(track, sign: 1)
+
+                // Insert synchronized FTS5 row
+                let titleForFTS = track.title.isEmpty ? track.displayTitle : track.title
+                let customValuesJoined: String
+                if track.customFields.isEmpty {
+                    customValuesJoined = ""
+                } else {
+                    var parts: [String] = []
+                    for (_, vals) in track.customFields {
+                        parts.append(contentsOf: vals)
+                    }
+                    customValuesJoined = parts.joined(separator: " ")
+                }
+
+                sqlite3_reset(insFtsStmt)
+                sqlite3_clear_bindings(insFtsStmt)
+                sqlite3_bind_int64(insFtsStmt, 1, rowID)
+                Self.bindText(insFtsStmt, 2, idStr)
+                Self.bindText(insFtsStmt, 3, titleForFTS)
+                Self.bindText(insFtsStmt, 4, track.artistDisplay)
+                Self.bindText(insFtsStmt, 5, track.album)
+                Self.bindText(insFtsStmt, 6, track.albumArtists.joined(separator: "; "))
+                Self.bindText(insFtsStmt, 7, track.genreDisplay)
+                Self.bindText(insFtsStmt, 8, track.composerDisplay)
+                Self.bindText(insFtsStmt, 9, track.work ?? "")
+                Self.bindText(insFtsStmt, 10, track.movement ?? "")
+                Self.bindText(insFtsStmt, 11, track.conductorDisplay)
+                Self.bindText(insFtsStmt, 12, track.performerDisplay)
+                Self.bindText(insFtsStmt, 13, track.comment ?? "")
+                Self.bindText(insFtsStmt, 14, track.recordLabel ?? "")
+                Self.bindText(insFtsStmt, 15, track.moods.joined(separator: "; "))
+                Self.bindText(insFtsStmt, 16, track.styles.joined(separator: "; "))
+                Self.bindText(insFtsStmt, 17, track.filePath)
+                Self.bindText(insFtsStmt, 18, customValuesJoined)
+                Self.bindText(insFtsStmt, 19, track.orchestra ?? "")
+                Self.bindText(insFtsStmt, 20, track.grouping ?? "")
+                guard sqlite3_step(insFtsStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError("FTS5 insert failed: \(Self.errorMessage(handle))")
+                }
+
+                // Populate track_multi_values
+                try Self.insertMultiValues(trackID: idStr, field: "artist", values: track.artists, stmt: insTmvStmt, handle: handle)
+                try Self.insertMultiValues(trackID: idStr, field: "album_artist", values: track.albumArtists, stmt: insTmvStmt, handle: handle)
+                try Self.insertMultiValues(trackID: idStr, field: "genre", values: track.genres, stmt: insTmvStmt, handle: handle)
+                try Self.insertMultiValues(trackID: idStr, field: "composer", values: track.composers, stmt: insTmvStmt, handle: handle)
+                try Self.insertMultiValues(trackID: idStr, field: "conductor", values: track.conductors, stmt: insTmvStmt, handle: handle)
+                try Self.insertMultiValues(trackID: idStr, field: "performer", values: track.performers, stmt: insTmvStmt, handle: handle)
+                try Self.insertMultiValues(trackID: idStr, field: "mood", values: track.moods, stmt: insTmvStmt, handle: handle)
+                try Self.insertMultiValues(trackID: idStr, field: "style", values: track.styles, stmt: insTmvStmt, handle: handle)
+
+                // Populate track_custom_fields
+                if !track.customFields.isEmpty {
+                    for (key, vals) in track.customFields {
+                        for val in vals where !val.isEmpty {
+                            sqlite3_reset(insTcfStmt)
+                            sqlite3_clear_bindings(insTcfStmt)
+                            Self.bindText(insTcfStmt, 1, idStr)
+                            Self.bindText(insTcfStmt, 2, key)
+                            Self.bindText(insTcfStmt, 3, val)
+                            guard sqlite3_step(insTcfStmt) == SQLITE_DONE else {
+                                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                            }
+                        }
+                    }
+                }
+            }
+
+            try Self.applyLibraryStatsDelta(statsDelta, handle: handle)
+        }
+
+        if tracks.count >= 500 {
+            try execute("INSERT INTO tracks_fts(tracks_fts, rank) VALUES('merge', 1000);")
+        }
+    }
+
+    private static func insertMultiValues(
+        trackID: String,
+        field: String,
+        values: [String],
+        stmt: OpaquePointer,
+        handle: OpaquePointer
+    ) throws {
+        guard !values.isEmpty else { return }
+        for val in values where !val.isEmpty {
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+            bindText(stmt, 1, trackID)
+            bindText(stmt, 2, field)
+            bindText(stmt, 3, val)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+        }
+    }
+
+    public func deleteTrack(id: UUID) throws {
+        try deleteTracks(ids: [id])
+    }
+
+    public func deleteTracks(ids: [UUID]) throws {
+        guard !ids.isEmpty else { return }
+        let handle = try requireHandle()
+        try withTransaction {
+            let findStmt = try prepare("""
+            SELECT rowid, duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
+                   is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
+                   album, is_compilation, album_artist_display, artists_json, genres_json
+            FROM tracks WHERE id = ?;
+            """)
+            defer { sqlite3_finalize(findStmt) }
+            let delFtsStmt = try prepare("DELETE FROM tracks_fts WHERE rowid = ?;")
+            defer { sqlite3_finalize(delFtsStmt) }
+            let delPlaylistTrackStmt = try prepare("DELETE FROM manual_playlist_tracks WHERE track_id = ?;")
+            defer { sqlite3_finalize(delPlaylistTrackStmt) }
+            let delTrackStmt = try prepare("DELETE FROM tracks WHERE id = ?;")
+            defer { sqlite3_finalize(delTrackStmt) }
+
+            var statsDelta = LibraryStatsDelta()
+
+            for id in ids {
+                let idStr = id.uuidString
+                sqlite3_reset(findStmt)
+                sqlite3_clear_bindings(findStmt)
+                Self.bindText(findStmt, 1, idStr)
+                if sqlite3_step(findStmt) == SQLITE_ROW {
+                    let rowID = sqlite3_column_int64(findStmt, 0)
+                    statsDelta.recordSQLRow(findStmt, startCol: 1, sign: -1)
+                    sqlite3_reset(delFtsStmt)
+                    sqlite3_clear_bindings(delFtsStmt)
+                    sqlite3_bind_int64(delFtsStmt, 1, rowID)
+                    guard sqlite3_step(delFtsStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+
+                sqlite3_reset(delPlaylistTrackStmt)
+                sqlite3_clear_bindings(delPlaylistTrackStmt)
+                Self.bindText(delPlaylistTrackStmt, 1, idStr)
+                guard sqlite3_step(delPlaylistTrackStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+
+                sqlite3_reset(delTrackStmt)
+                sqlite3_clear_bindings(delTrackStmt)
+                Self.bindText(delTrackStmt, 1, idStr)
+                guard sqlite3_step(delTrackStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
+
+            try Self.applyLibraryStatsDelta(statsDelta, handle: handle)
+        }
+    }
+
+    // MARK: - Track Queries
+
+    public func fetchTrack(id: UUID) throws -> Track? {
+        let stmt = try prepare("SELECT \(Self.trackSelectColumnsSQL) FROM tracks t WHERE t.id = ? LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return Self.readTrack(from: stmt)
+    }
+
+    public func fetchTrack(filePath: String) throws -> Track? {
+        let stmt = try prepare("SELECT \(Self.trackSelectColumnsSQL) FROM tracks t WHERE t.file_path = ? LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, filePath)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return Self.readTrack(from: stmt)
+    }
+
+    /// Returns all track rows matching `filePath` (e.g., all CUE virtual tracks sharing an image file).
+    public func fetchTracks(filePath: String) throws -> [Track] {
+        let stmt = try prepare("""
+        SELECT \(Self.trackSelectColumnsSQL)
+        FROM tracks t
+        WHERE t.file_path = ?
+        ORDER BY COALESCE(t.cue_track_number, 0) ASC, t.id ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, filePath)
+        var results: [Track] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            results.append(Self.readTrack(from: stmt))
+        }
+        return results
+    }
+
+    /// Updates ONLY the `waveform_blob` column for `trackID` so late waveform scans never overwrite user ratings/tags.
+    public func updateWaveform(trackID: UUID, peaks: Data) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("UPDATE tracks SET waveform_blob = ? WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindBlob(stmt, 1, peaks)
+        Self.bindText(stmt, 2, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    /// Updates ONLY the `waveform_blob` column for `trackID` from an array of normalized waveform peak floats.
+    public func updateWaveform(trackID: UUID, peaks: [Float]) throws {
+        try updateWaveform(trackID: trackID, peaks: Self.encodeWaveform(peaks) ?? Data())
+    }
+
+    /// Fetches the waveform peak array for a single track directly from `waveform_blob`.
+    public func fetchWaveform(trackID: UUID) throws -> [Float] {
+        let stmt = try prepare("SELECT waveform_blob FROM tracks WHERE id = ? LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return [] }
+        return Self.decodeWaveform(Self.columnData(stmt, 0))
+    }
+
+    /// Fetches plain and synced LRC lyrics for a single track directly from SQLite.
+    public func fetchLyrics(trackID: UUID) throws -> (plain: String?, syncedLRC: String?) {
+        let stmt = try prepare("SELECT lyrics_plain, lyrics_synced_lrc FROM tracks WHERE id = ? LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return (nil, nil) }
+        return (Self.columnOptionalString(stmt, 0), Self.columnOptionalString(stmt, 1))
+    }
+
+    /// Updates ONLY `lyrics_plain` and `lyrics_synced_lrc` for `trackID` (allowing explicit clearing with `nil`).
+    public func updateLyrics(trackID: UUID, plain: String?, syncedLRC: String?) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("UPDATE tracks SET lyrics_plain = ?, lyrics_synced_lrc = ? WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindOptionalText(stmt, 1, plain)
+        Self.bindOptionalText(stmt, 2, syncedLRC)
+        Self.bindText(stmt, 3, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    /// Single-query scan manifest for a source, keyed by `file_path`, for fast incremental rescans.
+    public func fetchScanManifest(sourceID: UUID) throws -> [String: [TrackScanFingerprint]] {
+        let stmt = try prepare("""
+        SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id
+        FROM tracks
+        WHERE source_id = ?
+        ORDER BY file_path ASC, COALESCE(cue_track_number, 0) ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, sourceID.uuidString)
+
+        var manifest: [String: [TrackScanFingerprint]] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let id = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
+            let filePath = Self.columnString(stmt, 1)
+            let fp = TrackScanFingerprint(
+                id: id,
+                filePath: filePath,
+                fileSize: Self.columnInt64(stmt, 2),
+                dateModified: Self.columnDate(stmt, 3),
+                cueSheetPath: Self.columnOptionalString(stmt, 4),
+                cueTrackNumber: Self.columnOptionalInt(stmt, 5),
+                isOffline: Self.columnBool(stmt, 6),
+                sourceID: Self.columnOptionalString(stmt, 7).flatMap(UUID.init(uuidString:))
+            )
+            manifest[filePath, default: []].append(fp)
+        }
+        return manifest
+    }
+
+    /// Rebuilds the FTS5 index cleanly from `tracks` so `tracks_fts.rowid` stays synchronized with `tracks.rowid`.
+    public func rebuildFTSIndex() throws {
+        let handle = try requireHandle()
+        try withTransaction {
+            try Self.recreateAndRepopulateFTS(handle)
+            try Self.executeRaw(handle, sql: "INSERT INTO tracks_fts(tracks_fts) VALUES('optimize');")
+        }
+        try Self.executeRaw(handle, sql: "ANALYZE;")
+    }
+
+    public func fetchTracks(ids: [UUID]) throws -> [Track] {
+        guard !ids.isEmpty else { return [] }
+        var byID: [UUID: Track] = [:]
+        byID.reserveCapacity(ids.count)
+
+        // Chunk in batches of 500 to stay safely below SQLite's variable limit
+        let chunkSize = 500
+        var idx = 0
+        while idx < ids.count {
+            let end = min(idx + chunkSize, ids.count)
+            let chunk = Array(ids[idx..<end])
+            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
+            let stmt = try prepare("SELECT \(Self.trackListSelectColumnsSQL) FROM tracks t WHERE t.id IN (\(placeholders));")
+            defer { sqlite3_finalize(stmt) }
+            for (i, id) in chunk.enumerated() {
+                Self.bindText(stmt, Int32(i + 1), id.uuidString)
+            }
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
+                byID[track.id] = track
+            }
+            idx = end
+        }
+
+        // Preserve requested order
+        return ids.compactMap { byID[$0] }
+    }
+
+    public func fetchAllTracks(
+        sort: TrackSortSpec = TrackSortSpec(),
+        limit: Int? = nil,
+        offset: Int = 0
+    ) throws -> [Track] {
+        var sql = "SELECT \(Self.trackListSelectColumnsSQL) FROM tracks t ORDER BY \(Self.orderByClause(for: sort))"
+        if let limit {
+            sql += " LIMIT \(max(0, limit)) OFFSET \(max(0, offset))"
+        }
+        sql += ";"
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+
+        var results: [Track] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            results.append(Self.readTrack(from: stmt, hasOmittedBlobs: true))
+        }
+        return results
+    }
+
+    public func fetchTrackCount() throws -> Int {
+        let stmt = try prepare("SELECT COUNT(*) FROM tracks;")
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return 0 }
+        return Self.columnInt(stmt, 0)
+    }
+
+    /// Queries distinct values indexed in `track_multi_values` for a given field (`artist`, `genre`, `composer`, etc.).
+    public func fetchIndexedMultiValues(field: String) throws -> [String] {
+        let stmt = try prepare("""
+        SELECT DISTINCT value FROM track_multi_values
+        WHERE field = ?
+        ORDER BY value COLLATE MAC_LOCALIZED ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, field)
+        var values: [String] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let v = Self.columnString(stmt, 0)
+            if !v.isEmpty { values.append(v) }
+        }
+        return values
+    }
+
+    // MARK: - Instant Search (FTS5 + Indexed SQL Pre-filtering + Exact Post-Verification)
+
+    public func searchTracks(
+        query: String,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
+        sort: TrackSortSpec = TrackSortSpec(),
+        limit: Int? = nil
+    ) throws -> [Track] {
+        let parsed = SearchQueryParser.parse(query)
+        return try searchTracks(parsedQuery: parsed, virtualTags: virtualTags, sort: sort, limit: limit)
+    }
+
+    public func searchTracks(
+        parsedQuery: SearchQuery,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
+        sort: TrackSortSpec = TrackSortSpec(),
+        limit: Int? = nil
+    ) throws -> [Track] {
+        if parsedQuery.isEmpty {
+            return try fetchAllTracks(sort: sort, limit: limit, offset: 0)
+        }
+
+        let ftsQuery = parsedQuery.containsCJKTextTerms ? nil : parsedQuery.ftsMatchQuery()
+        let sqlHints = parsedQuery.sqlPrefilters()
+        let sourceNameMap: [UUID: String] = parsedQuery.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
+        let needsVirtualTags = parsedQuery.referencesVirtualTags
+        let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
+            ? virtualTags.compactMap { try? VirtualTagEngine.shared.compile($0) }
+            : []
+
+        func executeSearch(ftsMatch: String?) throws -> [Track] {
+            let handle = try requireHandle()
+            let stmt = try prepareCandidateStatement(
+                ftsMatch: ftsMatch,
+                hints: sqlHints,
+                sourceID: nil,
+                sort: sort,
+                includeOrderBy: true
+            )
+            defer { sqlite3_finalize(stmt) }
+
+            var matched: [Track] = []
+            if let limit {
+                matched.reserveCapacity(min(limit, 256))
+            }
+
+            while true {
+                let stepRC = sqlite3_step(stmt)
+                if stepRC == SQLITE_ROW {
+                    let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
+                    var vtags: [String: String] = [:]
+                    if needsVirtualTags {
+                        vtags.reserveCapacity(compiledVirtualTags.count)
+                        for compiled in compiledVirtualTags {
+                            vtags[compiled.key] = compiled.evaluate(for: track)
+                        }
+                    }
+                    let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
+                    if parsedQuery.matches(track: track, virtualTags: vtags, sourceName: srcName) {
+                        matched.append(track)
+                        if let limit, matched.count >= limit {
+                            break
+                        }
+                    }
+                } else if stepRC == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("Search query step failed (code \(stepRC)): \(Self.errorMessage(handle))")
+                }
+            }
+            return matched
+        }
+
+        if let ftsQuery {
+            if let ftsResults = try? executeSearch(ftsMatch: ftsQuery) {
+                if !ftsResults.isEmpty || !parsedQuery.mayMissPrefixFTS {
+                    return ftsResults
+                }
+                // Prefix-only FTS5 returned 0 rows; fall back to SQL-prefiltered scan for
+                // mid-word substring matches (e.g. "atles" -> "The Beatles") and source names.
+                return try executeSearch(ftsMatch: nil)
+            }
+            // Graceful fallback if unusual punctuation prevented FTS5 query parsing
+            return try executeSearch(ftsMatch: nil)
+        }
+        return try executeSearch(ftsMatch: nil)
+    }
+
+    /// Returns the set of matching track IDs for `query`, optionally scoped to `sourceID`,
+    /// with full search parity including mid-word substring and source-name fallback.
+    public func searchTrackIDs(
+        query: SearchQuery,
+        sourceID: UUID? = nil,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
+    ) throws -> Set<UUID> {
+        if query.isEmpty {
+            let sql = sourceID != nil ? "SELECT id FROM tracks WHERE source_id = ?;" : "SELECT id FROM tracks;"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            if let sourceID {
+                Self.bindText(stmt, 1, sourceID.uuidString)
+            }
+            var ids = Set<UUID>()
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
+                    ids.insert(uuid)
+                }
+            }
+            return ids
+        }
+
+        let ftsQuery = query.containsCJKTextTerms ? nil : query.ftsMatchQuery()
+        let sqlHints = query.sqlPrefilters()
+        let sourceNameMap: [UUID: String] = query.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
+        let needsVirtualTags = query.referencesVirtualTags
+        let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
+            ? virtualTags.compactMap { try? VirtualTagEngine.shared.compile($0) }
+            : []
+
+        func executeSearchIDs(ftsMatch: String?) throws -> Set<UUID> {
+            let handle = try requireHandle()
+            let stmt = try prepareCandidateStatement(
+                ftsMatch: ftsMatch,
+                hints: sqlHints,
+                sourceID: sourceID,
+                sort: TrackSortSpec(),
+                includeOrderBy: false
+            )
+            defer { sqlite3_finalize(stmt) }
+
+            var matched = Set<UUID>()
+            while true {
+                let stepRC = sqlite3_step(stmt)
+                if stepRC == SQLITE_ROW {
+                    let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
+                    var vtags: [String: String] = [:]
+                    if needsVirtualTags {
+                        vtags.reserveCapacity(compiledVirtualTags.count)
+                        for compiled in compiledVirtualTags {
+                            vtags[compiled.key] = compiled.evaluate(for: track)
+                        }
+                    }
+                    let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
+                    if query.matches(track: track, virtualTags: vtags, sourceName: srcName) {
+                        matched.insert(track.id)
+                    }
+                } else if stepRC == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("Search track IDs step failed (code \(stepRC)): \(Self.errorMessage(handle))")
+                }
+            }
+            return matched
+        }
+
+        if let ftsQuery {
+            if let ftsResults = try? executeSearchIDs(ftsMatch: ftsQuery) {
+                if !ftsResults.isEmpty || !query.mayMissPrefixFTS {
+                    return ftsResults
+                }
+                return try executeSearchIDs(ftsMatch: nil)
+            }
+            return try executeSearchIDs(ftsMatch: nil)
+        }
+        return try executeSearchIDs(ftsMatch: nil)
+    }
+
+    private func prepareCandidateStatement(
+        ftsMatch: String?,
+        hints: [SearchSQLPrefilter],
+        sourceID: UUID? = nil,
+        sort: TrackSortSpec,
+        includeOrderBy: Bool = true
+    ) throws -> OpaquePointer {
+        var sql: String
+        var clauses: [String] = []
+        var bindActions: [(OpaquePointer, Int32) -> Void] = []
+
+        if let ftsMatch {
+            sql = "SELECT \(Self.trackListSelectColumnsSQL) FROM tracks_fts f CROSS JOIN tracks t ON t.rowid = f.rowid"
+            clauses.append("tracks_fts MATCH ?")
+            bindActions.append { stmt, idx in Self.bindText(stmt, idx, ftsMatch) }
+        } else {
+            sql = "SELECT \(Self.trackListSelectColumnsSQL) FROM tracks t"
+        }
+
+        if let sourceID {
+            clauses.append("t.source_id = ?")
+            let sid = sourceID.uuidString
+            bindActions.append { stmt, idx in Self.bindText(stmt, idx, sid) }
+        }
+
+        for hint in hints {
+            switch hint {
+            case .year(let c):
+                Self.appendNumericSQL(column: "t.year", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .originalYear(let c):
+                Self.appendNumericSQL(column: "t.original_year", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .rating(let c):
+                Self.appendNumericSQL(column: "t.rating", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .plays(let c):
+                Self.appendNumericSQL(column: "t.play_count", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .skips(let c):
+                Self.appendNumericSQL(column: "t.skip_count", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .bitrate(let c):
+                Self.appendNumericSQL(column: "t.bitrate_kbps", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .sampleRate(let c):
+                Self.appendNumericSQL(column: "t.sample_rate", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .bitDepth(let c):
+                Self.appendNumericSQL(column: "t.bit_depth", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .bpm(let c):
+                Self.appendNumericSQL(column: "t.bpm", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .duration(let c):
+                let effectiveDurationExpr = "(CASE WHEN t.cue_start_seconds IS NOT NULL AND t.cue_end_seconds IS NOT NULL AND t.cue_end_seconds > t.cue_start_seconds THEN (t.cue_end_seconds - t.cue_start_seconds) ELSE t.duration_seconds END)"
+                Self.appendNumericSQL(column: effectiveDurationExpr, constraint: c, clauses: &clauses, binds: &bindActions)
+            case .dynamicRange(let c):
+                Self.appendNumericSQL(column: "t.dynamic_range_dr", constraint: c, clauses: &clauses, binds: &bindActions)
+            case .isLossless(let flag):
+                let expr = "(t.is_lossless = 1 OR t.format IN ('flac','alac','wav','aiff','wavpack','ape','dsf','dff'))"
+                clauses.append(flag ? expr : "NOT \(expr)")
+            case .isHiRes(let flag):
+                let expr = "(t.is_hires = 1 OR t.format IN ('dsf','dff') OR ((t.is_lossless = 1 OR t.format IN ('flac','alac','wav','aiff','wavpack','ape','dsf','dff')) AND (t.sample_rate > 48000 OR t.bit_depth > 16)))"
+                clauses.append(flag ? expr : "NOT \(expr)")
+            case .isOffline(let flag):
+                clauses.append("t.is_offline = \(flag ? 1 : 0)")
+            case .isCorrupt(let flag):
+                clauses.append("t.is_corrupt = \(flag ? 1 : 0)")
+            case .isLoved(let flag):
+                clauses.append("t.is_loved = \(flag ? 1 : 0)")
+            case .isCompilation(let flag):
+                clauses.append("t.is_compilation = \(flag ? 1 : 0)")
+            case .hasArtwork(let flag):
+                clauses.append(flag ? "(t.has_front_cover = 1 OR t.artwork_hash IS NOT NULL)" : "(t.has_front_cover = 0 AND t.artwork_hash IS NULL)")
+            case .hasLyrics(let flag):
+                let expr = "((t.lyrics_plain IS NOT NULL AND TRIM(t.lyrics_plain) != '') OR (t.lyrics_synced_lrc IS NOT NULL AND TRIM(t.lyrics_synced_lrc) != ''))"
+                clauses.append(flag ? expr : "NOT \(expr)")
+            case .hasReplayGain(let flag):
+                clauses.append(flag ? "(t.replaygain_track_db IS NOT NULL OR t.replaygain_album_db IS NOT NULL)" : "(t.replaygain_track_db IS NULL AND t.replaygain_album_db IS NULL)")
+            case .formats(let list):
+                if list.count == 1 {
+                    clauses.append("t.format = ?")
+                    let fmt = list[0]
+                    bindActions.append { stmt, idx in Self.bindText(stmt, idx, fmt) }
+                } else if !list.isEmpty {
+                    let placeholders = Array(repeating: "?", count: list.count).joined(separator: ", ")
+                    clauses.append("t.format IN (\(placeholders))")
+                    for fmt in list {
+                        bindActions.append { stmt, idx in Self.bindText(stmt, idx, fmt) }
+                    }
+                }
+            }
+        }
+
+        if !clauses.isEmpty {
+            sql += " WHERE " + clauses.joined(separator: " AND ")
+        }
+        if includeOrderBy {
+            sql += " ORDER BY \(Self.orderByClause(for: sort))"
+        }
+        sql += ";"
+
+        let stmt = try prepare(sql)
+        for (idx, bind) in bindActions.enumerated() {
+            bind(stmt, Int32(idx + 1))
+        }
+        return stmt
+    }
+
+    private static func appendNumericSQL(
+        column: String,
+        constraint: SearchNumericConstraint,
+        clauses: inout [String],
+        binds: inout [(OpaquePointer, Int32) -> Void]
+    ) {
+        switch constraint {
+        case .equal(let v):
+            clauses.append("\(column) = ?")
+            binds.append { sqlite3_bind_double($0, $1, v) }
+        case .notEqual(let v):
+            clauses.append("\(column) != ?")
+            binds.append { sqlite3_bind_double($0, $1, v) }
+        case .greaterThan(let v):
+            clauses.append("\(column) > ?")
+            binds.append { sqlite3_bind_double($0, $1, v) }
+        case .greaterThanOrEqual(let v):
+            clauses.append("\(column) >= ?")
+            binds.append { sqlite3_bind_double($0, $1, v) }
+        case .lessThan(let v):
+            clauses.append("\(column) < ?")
+            binds.append { sqlite3_bind_double($0, $1, v) }
+        case .lessThanOrEqual(let v):
+            clauses.append("\(column) <= ?")
+            binds.append { sqlite3_bind_double($0, $1, v) }
+        case .range(let lo, let hi):
+            clauses.append("(\(column) >= ? AND \(column) <= ?)")
+            binds.append { sqlite3_bind_double($0, $1, lo) }
+            binds.append { sqlite3_bind_double($0, $1, hi) }
+        }
+    }
+
+    // MARK: - Play Recording & Ratings (with PlayStatChangeEvent sync hooks)
+
+    public func recordPlay(
+        trackID: UUID,
+        completed: Bool = true,
+        durationPlayed: Double = 0,
+        playedAt: Date = Date()
+    ) throws {
+        guard let track = try fetchTrack(id: trackID) else {
+            throw SonoKeepError.databaseError("Track not found for recordPlay: \(trackID.uuidString)")
+        }
+
+        let handle = try requireHandle()
+        try withTransaction {
+            if completed {
+                let upd = try prepare("UPDATE tracks SET play_count = play_count + 1, last_played = ? WHERE id = ?;")
+                defer { sqlite3_finalize(upd) }
+                sqlite3_bind_double(upd, 1, playedAt.timeIntervalSince1970)
+                Self.bindText(upd, 2, trackID.uuidString)
+                guard sqlite3_step(upd) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            } else {
+                let upd = try prepare("UPDATE tracks SET skip_count = skip_count + 1 WHERE id = ?;")
+                defer { sqlite3_finalize(upd) }
+                Self.bindText(upd, 1, trackID.uuidString)
+                guard sqlite3_step(upd) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
+
+            let hist = try prepare("""
+            INSERT INTO play_history (id, track_id, track_title, artist_display, album, played_at, duration_played_seconds, completed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+            """)
+            defer { sqlite3_finalize(hist) }
+            Self.bindText(hist, 1, UUID().uuidString)
+            Self.bindText(hist, 2, trackID.uuidString)
+            Self.bindText(hist, 3, track.displayTitle)
+            Self.bindText(hist, 4, track.artistDisplay)
+            Self.bindText(hist, 5, track.album)
+            sqlite3_bind_double(hist, 6, playedAt.timeIntervalSince1970)
+            sqlite3_bind_double(hist, 7, durationPlayed)
+            sqlite3_bind_int(hist, 8, completed ? 1 : 0)
+            guard sqlite3_step(hist) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            let change = try prepare("""
+            INSERT INTO play_stat_changes (id, track_id, file_hash, rating, play_count_delta, skip_count_delta, last_played, recorded_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+            """)
+            defer { sqlite3_finalize(change) }
+            Self.bindText(change, 1, UUID().uuidString)
+            Self.bindText(change, 2, trackID.uuidString)
+            Self.bindOptionalText(change, 3, track.fileHash)
+            sqlite3_bind_int(change, 4, Int32(track.rating))
+            sqlite3_bind_int(change, 5, completed ? 1 : 0)
+            sqlite3_bind_int(change, 6, completed ? 0 : 1)
+            Self.bindOptionalDate(change, 7, completed ? playedAt : track.lastPlayed)
+            sqlite3_bind_double(change, 8, Date().timeIntervalSince1970)
+            guard sqlite3_step(change) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+        }
+    }
+
+    public func setRating(trackID: UUID, rating: Int) throws {
+        guard let track = try fetchTrack(id: trackID) else {
+            throw SonoKeepError.databaseError("Track not found for setRating: \(trackID.uuidString)")
+        }
+        let clamped = max(0, min(100, rating))
+        let handle = try requireHandle()
+        try withTransaction {
+            let upd = try prepare("UPDATE tracks SET rating = ? WHERE id = ?;")
+            defer { sqlite3_finalize(upd) }
+            sqlite3_bind_int(upd, 1, Int32(clamped))
+            Self.bindText(upd, 2, trackID.uuidString)
+            guard sqlite3_step(upd) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            let change = try prepare("""
+            INSERT INTO play_stat_changes (id, track_id, file_hash, rating, play_count_delta, skip_count_delta, last_played, recorded_at)
+            VALUES (?, ?, ?, ?, 0, 0, ?, ?);
+            """)
+            defer { sqlite3_finalize(change) }
+            Self.bindText(change, 1, UUID().uuidString)
+            Self.bindText(change, 2, trackID.uuidString)
+            Self.bindOptionalText(change, 3, track.fileHash)
+            sqlite3_bind_int(change, 4, Int32(clamped))
+            Self.bindOptionalDate(change, 5, track.lastPlayed)
+            sqlite3_bind_double(change, 6, Date().timeIntervalSince1970)
+            guard sqlite3_step(change) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+        }
+    }
+
+    public func setLoved(trackID: UUID, isLoved: Bool) throws {
+        let handle = try requireHandle()
+        let upd = try prepare("UPDATE tracks SET is_loved = ? WHERE id = ?;")
+        defer { sqlite3_finalize(upd) }
+        sqlite3_bind_int(upd, 1, isLoved ? 1 : 0)
+        Self.bindText(upd, 2, trackID.uuidString)
+        guard sqlite3_step(upd) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    /// Batch updates ratings for multiple tracks in a single SQLite transaction, recording `play_stat_changes`.
+    public func setTracksRating(trackIDs: [UUID], rating: Int) throws {
+        guard !trackIDs.isEmpty else { return }
+        let clamped = max(0, min(100, rating))
+        let handle = try requireHandle()
+        let recordedAt = Date().timeIntervalSince1970
+
+        try withTransaction {
+            let metaStmt = try prepare("SELECT file_hash, last_played FROM tracks WHERE id = ? LIMIT 1;")
+            defer { sqlite3_finalize(metaStmt) }
+            let updStmt = try prepare("UPDATE tracks SET rating = ? WHERE id = ?;")
+            defer { sqlite3_finalize(updStmt) }
+            let changeStmt = try prepare("""
+            INSERT INTO play_stat_changes (id, track_id, file_hash, rating, play_count_delta, skip_count_delta, last_played, recorded_at)
+            VALUES (?, ?, ?, ?, 0, 0, ?, ?);
+            """)
+            defer { sqlite3_finalize(changeStmt) }
+
+            for trackID in trackIDs {
+                let idStr = trackID.uuidString
+                sqlite3_reset(metaStmt)
+                sqlite3_clear_bindings(metaStmt)
+                Self.bindText(metaStmt, 1, idStr)
+                guard sqlite3_step(metaStmt) == SQLITE_ROW else { continue }
+                let fileHash = Self.columnOptionalString(metaStmt, 0)
+                let lastPlayed = Self.columnOptionalDate(metaStmt, 1)
+
+                sqlite3_reset(updStmt)
+                sqlite3_clear_bindings(updStmt)
+                sqlite3_bind_int(updStmt, 1, Int32(clamped))
+                Self.bindText(updStmt, 2, idStr)
+                guard sqlite3_step(updStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+
+                sqlite3_reset(changeStmt)
+                sqlite3_clear_bindings(changeStmt)
+                Self.bindText(changeStmt, 1, UUID().uuidString)
+                Self.bindText(changeStmt, 2, idStr)
+                Self.bindOptionalText(changeStmt, 3, fileHash)
+                sqlite3_bind_int(changeStmt, 4, Int32(clamped))
+                Self.bindOptionalDate(changeStmt, 5, lastPlayed)
+                sqlite3_bind_double(changeStmt, 6, recordedAt)
+                guard sqlite3_step(changeStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
+        }
+    }
+
+    /// Batch updates `is_loved` for multiple tracks in a single SQLite transaction.
+    public func setTracksLoved(trackIDs: [UUID], isLoved: Bool) throws {
+        guard !trackIDs.isEmpty else { return }
+        let handle = try requireHandle()
+        try withTransaction {
+            let updStmt = try prepare("UPDATE tracks SET is_loved = ? WHERE id = ?;")
+            defer { sqlite3_finalize(updStmt) }
+            let flag: Int32 = isLoved ? 1 : 0
+            for trackID in trackIDs {
+                sqlite3_reset(updStmt)
+                sqlite3_clear_bindings(updStmt)
+                sqlite3_bind_int(updStmt, 1, flag)
+                Self.bindText(updStmt, 2, trackID.uuidString)
+                guard sqlite3_step(updStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
+        }
+    }
+
+    // MARK: - Directory Rename & Offline Helpers
+
+    private static func normalizeDirectoryPrefix(_ path: String) -> String {
+        var trimmed = path
+        while trimmed.count > 1 && trimmed.hasSuffix("/") {
+            trimmed.removeLast()
+        }
+        return trimmed
+    }
+
+    /// Rewrites `file_path`, `relative_path`, `cue_sheet_path`, and `tracks_fts.file_path` for all tracks
+    /// under `oldPrefix` in `sourceID` when a directory is renamed or moved. Returns the updated track count.
+    @discardableResult
+    public func updateTrackPathsForDirectoryRename(
+        sourceID: UUID,
+        oldPrefix: String,
+        newPrefix: String
+    ) throws -> Int {
+        let oldDir = Self.normalizeDirectoryPrefix(oldPrefix)
+        let newDir = Self.normalizeDirectoryPrefix(newPrefix)
+        guard !oldDir.isEmpty, oldDir != newDir else { return 0 }
+
+        let handle = try requireHandle()
+        let sourceRoot: String? = try fetchSource(id: sourceID).map { Self.normalizeDirectoryPrefix($0.rootPath) }
+        let rangeStart = oldDir == "/" ? "/" : oldDir + "/"
+        let rangeEnd = oldDir == "/" ? "0" : oldDir + "0"
+
+        return try withTransaction {
+            let selStmt = try prepare("""
+            SELECT rowid, id, file_path, relative_path, cue_sheet_path
+            FROM tracks
+            WHERE source_id = ? AND (file_path = ? OR (file_path >= ? AND file_path < ?));
+            """)
+            defer { sqlite3_finalize(selStmt) }
+            Self.bindText(selStmt, 1, sourceID.uuidString)
+            Self.bindText(selStmt, 2, oldDir)
+            Self.bindText(selStmt, 3, rangeStart)
+            Self.bindText(selStmt, 4, rangeEnd)
+
+            var rows: [(rowID: Int64, id: String, filePath: String, relativePath: String?, cueSheetPath: String?)] = []
+            while sqlite3_step(selStmt) == SQLITE_ROW {
+                rows.append((
+                    rowID: Self.columnInt64(selStmt, 0),
+                    id: Self.columnString(selStmt, 1),
+                    filePath: Self.columnString(selStmt, 2),
+                    relativePath: Self.columnOptionalString(selStmt, 3),
+                    cueSheetPath: Self.columnOptionalString(selStmt, 4)
+                ))
+            }
+            guard !rows.isEmpty else { return 0 }
+
+            let updTrackStmt = try prepare("""
+            UPDATE tracks
+            SET file_path = ?, relative_path = ?, cue_sheet_path = ?
+            WHERE id = ?;
+            """)
+            defer { sqlite3_finalize(updTrackStmt) }
+
+            let updFtsStmt = try prepare("UPDATE tracks_fts SET file_path = ? WHERE rowid = ?;")
+            defer { sqlite3_finalize(updFtsStmt) }
+
+            func rewritePath(_ original: String) -> String {
+                if original == oldDir {
+                    return newDir
+                }
+                if oldDir == "/" {
+                    return newDir + original
+                }
+                if original.hasPrefix(oldDir + "/") {
+                    let suffix = String(original.dropFirst(oldDir.count))
+                    return newDir == "/" ? suffix : newDir + suffix
+                }
+                return original
+            }
+
+            var updatedCount = 0
+            for row in rows {
+                let newFilePath = rewritePath(row.filePath)
+                let newCuePath = row.cueSheetPath.map(rewritePath)
+                let newRelativePath: String?
+                if let root = sourceRoot, newFilePath.hasPrefix(root + "/") {
+                    newRelativePath = String(newFilePath.dropFirst(root.count + 1))
+                } else {
+                    newRelativePath = row.relativePath
+                }
+
+                sqlite3_reset(updTrackStmt)
+                sqlite3_clear_bindings(updTrackStmt)
+                Self.bindText(updTrackStmt, 1, newFilePath)
+                Self.bindOptionalText(updTrackStmt, 2, newRelativePath)
+                Self.bindOptionalText(updTrackStmt, 3, newCuePath)
+                Self.bindText(updTrackStmt, 4, row.id)
+                guard sqlite3_step(updTrackStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+
+                sqlite3_reset(updFtsStmt)
+                sqlite3_clear_bindings(updFtsStmt)
+                Self.bindText(updFtsStmt, 1, newFilePath)
+                sqlite3_bind_int64(updFtsStmt, 2, row.rowID)
+                guard sqlite3_step(updFtsStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+
+                updatedCount += 1
+            }
+            return updatedCount
+        }
+    }
+
+    /// Marks all currently online tracks inside `dirPrefix` under `sourceID` as offline,
+    /// updating materialized library stats consistently. Returns the number of tracks newly marked offline.
+    @discardableResult
+    public func markDirectoryOffline(sourceID: UUID, dirPrefix: String) throws -> Int {
+        let dir = Self.normalizeDirectoryPrefix(dirPrefix)
+        guard !dir.isEmpty else { return 0 }
+
+        let handle = try requireHandle()
+        let rangeStart = dir == "/" ? "/" : dir + "/"
+        let rangeEnd = dir == "/" ? "0" : dir + "0"
+
+        return try withTransaction {
+            let updStmt = try prepare("""
+            UPDATE tracks
+            SET is_offline = 1
+            WHERE source_id = ?
+              AND (file_path = ? OR (file_path >= ? AND file_path < ?))
+              AND is_offline = 0;
+            """)
+            defer { sqlite3_finalize(updStmt) }
+            Self.bindText(updStmt, 1, sourceID.uuidString)
+            Self.bindText(updStmt, 2, dir)
+            Self.bindText(updStmt, 3, rangeStart)
+            Self.bindText(updStmt, 4, rangeEnd)
+            guard sqlite3_step(updStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            let changed = Int(sqlite3_changes(handle))
+            if changed > 0 {
+                var statsDelta = LibraryStatsDelta()
+                statsDelta.offline = changed
+                try Self.applyLibraryStatsDelta(statsDelta, handle: handle)
+            }
+            return changed
+        }
+    }
+
+    // MARK: - Library Stats (O(1) Transactional Materialized Summary), Albums, Classical Works, Folder Tree, Column Browser
+
+    internal struct LibraryStatsDelta {
+        var tracks: Int = 0
+        var durationSeconds: Double = 0
+        var bytes: Int64 = 0
+        var hiRes: Int = 0
+        var lossless: Int = 0
+        var offline: Int = 0
+        var corrupt: Int = 0
+        var albumRefs: [String: Int] = [:]
+        var artistRefs: [String: Int] = [:]
+        var genreRefs: [String: Int] = [:]
+
+        var isZero: Bool {
+            tracks == 0 && durationSeconds == 0 && bytes == 0 &&
+            hiRes == 0 && lossless == 0 && offline == 0 && corrupt == 0 &&
+            albumRefs.isEmpty && artistRefs.isEmpty && genreRefs.isEmpty
+        }
+
+        mutating func recordTrack(_ track: Track, sign: Int) {
+            let s = sign >= 0 ? 1 : -1
+            tracks += s
+            durationSeconds += Double(s) * track.effectiveDurationSeconds
+            bytes += Int64(s) * track.fileSize
+            let effLossless = track.isLossless || track.format.isLossless
+            let effHiRes = track.computedIsHiRes || (effLossless && (track.sampleRate > 48000 || track.bitDepth > 16))
+            if effHiRes { hiRes += s }
+            if effLossless { lossless += s }
+            if track.isOffline { offline += s }
+            if track.isCorrupt { corrupt += s }
+            if !track.album.isEmpty {
+                let artistPart = track.isCompilation ? "various artists" : track.albumArtistDisplay.lowercased()
+                let albumKey = "\(artistPart)|\(track.album.lowercased())"
+                albumRefs[albumKey, default: 0] += s
+            }
+            if track.artists.count == 1 {
+                let a = track.artists[0]
+                if !a.isEmpty {
+                    artistRefs[a.lowercased(), default: 0] += s
+                }
+            } else if track.artists.count > 1 {
+                var seen = Set<String>()
+                for a in track.artists where !a.isEmpty {
+                    let key = a.lowercased()
+                    if seen.insert(key).inserted {
+                        artistRefs[key, default: 0] += s
+                    }
+                }
+            }
+            if track.genres.count == 1 {
+                let g = track.genres[0]
+                if !g.isEmpty {
+                    genreRefs[g.lowercased(), default: 0] += s
+                }
+            } else if track.genres.count > 1 {
+                var seen = Set<String>()
+                for g in track.genres where !g.isEmpty {
+                    let key = g.lowercased()
+                    if seen.insert(key).inserted {
+                        genreRefs[key, default: 0] += s
+                    }
+                }
+            }
+        }
+
+        mutating func recordSQLRow(_ stmt: OpaquePointer, startCol: Int32, sign: Int) {
+            let s = sign >= 0 ? 1 : -1
+            let duration = LibraryDatabase.columnDouble(stmt, startCol)
+            let cueStart = LibraryDatabase.columnOptionalDouble(stmt, startCol + 1)
+            let cueEnd = LibraryDatabase.columnOptionalDouble(stmt, startCol + 2)
+            let effDuration: Double
+            if let cs = cueStart, let ce = cueEnd, ce > cs {
+                effDuration = ce - cs
+            } else {
+                effDuration = duration
+            }
+            let fileSize = LibraryDatabase.columnInt64(stmt, startCol + 3)
+            let isHiResFlag = LibraryDatabase.columnBool(stmt, startCol + 4)
+            let isLosslessFlag = LibraryDatabase.columnBool(stmt, startCol + 5)
+            let format = AudioFormat(rawValue: LibraryDatabase.columnString(stmt, startCol + 6)) ?? .unknown
+            let sampleRate = LibraryDatabase.columnInt(stmt, startCol + 7)
+            let bitDepth = LibraryDatabase.columnInt(stmt, startCol + 8)
+            let isOffline = LibraryDatabase.columnBool(stmt, startCol + 9)
+            let isCorrupt = LibraryDatabase.columnBool(stmt, startCol + 10)
+            let album = LibraryDatabase.columnString(stmt, startCol + 11)
+            let isCompilation = LibraryDatabase.columnBool(stmt, startCol + 12)
+            let albumArtistDisp = LibraryDatabase.columnString(stmt, startCol + 13)
+            let artists = LibraryDatabase.decodeStringArray(LibraryDatabase.columnString(stmt, startCol + 14))
+            let genres = LibraryDatabase.decodeStringArray(LibraryDatabase.columnString(stmt, startCol + 15))
+
+            let effLossless = isLosslessFlag || format.isLossless
+            let effHiRes = isHiResFlag || format.isDSD || (effLossless && (sampleRate > 48000 || bitDepth > 16))
+
+            tracks += s
+            durationSeconds += Double(s) * effDuration
+            bytes += Int64(s) * fileSize
+            if effHiRes { hiRes += s }
+            if effLossless { lossless += s }
+            if isOffline { offline += s }
+            if isCorrupt { corrupt += s }
+            if !album.isEmpty {
+                let artistPart = isCompilation ? "various artists" : albumArtistDisp.lowercased()
+                let albumKey = "\(artistPart)|\(album.lowercased())"
+                albumRefs[albumKey, default: 0] += s
+            }
+            if artists.count == 1 {
+                let a = artists[0]
+                if !a.isEmpty {
+                    artistRefs[a.lowercased(), default: 0] += s
+                }
+            } else if artists.count > 1 {
+                var seen = Set<String>()
+                for a in artists where !a.isEmpty {
+                    let key = a.lowercased()
+                    if seen.insert(key).inserted {
+                        artistRefs[key, default: 0] += s
+                    }
+                }
+            }
+            if genres.count == 1 {
+                let g = genres[0]
+                if !g.isEmpty {
+                    genreRefs[g.lowercased(), default: 0] += s
+                }
+            } else if genres.count > 1 {
+                var seen = Set<String>()
+                for g in genres where !g.isEmpty {
+                    let key = g.lowercased()
+                    if seen.insert(key).inserted {
+                        genreRefs[key, default: 0] += s
+                    }
+                }
+            }
+        }
+    }
+
+    internal static func ensureLibraryStatsInitialized(_ handle: OpaquePointer) throws {
+        var checkStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT initialized FROM library_stats_totals WHERE singleton = 1;", -1, &checkStmt, nil) == SQLITE_OK,
+              let cs = checkStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(cs) }
+        if sqlite3_step(cs) == SQLITE_ROW && columnInt(cs, 0) == 1 {
+            return
+        }
+
+        var countStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT COUNT(*) FROM tracks;", -1, &countStmt, nil) == SQLITE_OK,
+              let cnt = countStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(cnt) }
+        let trackCount = (sqlite3_step(cnt) == SQLITE_ROW) ? columnInt(cnt, 0) : 0
+
+        if trackCount == 0 {
+            try executeRaw(handle, sql: """
+            BEGIN IMMEDIATE;
+            DELETE FROM library_stats_distinct;
+            INSERT OR REPLACE INTO library_stats_totals (
+                singleton, total_tracks, total_albums, total_artists, total_genres,
+                total_duration_seconds, total_bytes, hires_track_count,
+                lossless_track_count, offline_track_count, corrupt_track_count, initialized
+            ) VALUES (1, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, 0, 1);
+            COMMIT;
+            """)
+        } else {
+            _ = try rebuildLibraryStatsCache(handle)
+        }
+    }
+
+    @discardableResult
+    internal static func rebuildLibraryStatsCache(_ handle: OpaquePointer) throws -> LibraryStats {
+        try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
+        do {
+            try executeRaw(handle, sql: "DELETE FROM library_stats_distinct;")
+
+            var scanStmt: OpaquePointer?
+            let scanSQL = """
+            SELECT duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
+                   is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
+                   album, is_compilation, album_artist_display, artists_json, genres_json
+            FROM tracks;
+            """
+            guard sqlite3_prepare_v2(handle, scanSQL, -1, &scanStmt, nil) == SQLITE_OK,
+                  let stmt = scanStmt else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+            defer { sqlite3_finalize(stmt) }
+
+            var delta = LibraryStatsDelta()
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                delta.recordSQLRow(stmt, startCol: 0, sign: 1)
+            }
+
+            var insDistStmt: OpaquePointer?
+            guard sqlite3_prepare_v2(handle, "INSERT INTO library_stats_distinct (kind, key, ref_count) VALUES (?, ?, ?);", -1, &insDistStmt, nil) == SQLITE_OK,
+                  let insDist = insDistStmt else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+            defer { sqlite3_finalize(insDist) }
+
+            func insertDistinct(_ kind: String, refs: [String: Int]) throws -> Int {
+                var count = 0
+                for (key, refCount) in refs where refCount > 0 {
+                    sqlite3_reset(insDist)
+                    sqlite3_clear_bindings(insDist)
+                    bindText(insDist, 1, kind)
+                    bindText(insDist, 2, key)
+                    sqlite3_bind_int64(insDist, 3, Int64(refCount))
+                    guard sqlite3_step(insDist) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(errorMessage(handle))
+                    }
+                    count += 1
+                }
+                return count
+            }
+
+            let albumCount = try insertDistinct("album", refs: delta.albumRefs)
+            let artistCount = try insertDistinct("artist", refs: delta.artistRefs)
+            let genreCount = try insertDistinct("genre", refs: delta.genreRefs)
+
+            var totalsStmt: OpaquePointer?
+            let totalsSQL = """
+            INSERT OR REPLACE INTO library_stats_totals (
+                singleton, total_tracks, total_albums, total_artists, total_genres,
+                total_duration_seconds, total_bytes, hires_track_count,
+                lossless_track_count, offline_track_count, corrupt_track_count, initialized
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1);
+            """
+            guard sqlite3_prepare_v2(handle, totalsSQL, -1, &totalsStmt, nil) == SQLITE_OK,
+                  let ts = totalsStmt else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+            defer { sqlite3_finalize(ts) }
+
+            sqlite3_bind_int64(ts, 1, Int64(delta.tracks))
+            sqlite3_bind_int64(ts, 2, Int64(albumCount))
+            sqlite3_bind_int64(ts, 3, Int64(artistCount))
+            sqlite3_bind_int64(ts, 4, Int64(genreCount))
+            sqlite3_bind_double(ts, 5, delta.durationSeconds)
+            sqlite3_bind_int64(ts, 6, delta.bytes)
+            sqlite3_bind_int64(ts, 7, Int64(delta.hiRes))
+            sqlite3_bind_int64(ts, 8, Int64(delta.lossless))
+            sqlite3_bind_int64(ts, 9, Int64(delta.offline))
+            sqlite3_bind_int64(ts, 10, Int64(delta.corrupt))
+            guard sqlite3_step(ts) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+
+            try executeRaw(handle, sql: "COMMIT;")
+            return LibraryStats(
+                totalTracks: delta.tracks,
+                totalAlbums: albumCount,
+                totalArtists: artistCount,
+                totalGenres: genreCount,
+                totalDurationSeconds: delta.durationSeconds,
+                totalBytes: delta.bytes,
+                hiResTrackCount: delta.hiRes,
+                losslessTrackCount: delta.lossless,
+                offlineTrackCount: delta.offline,
+                corruptTrackCount: delta.corrupt
+            )
+        } catch {
+            try? executeRaw(handle, sql: "ROLLBACK;")
+            throw error
+        }
+    }
+
+    internal static func applyLibraryStatsDelta(_ delta: LibraryStatsDelta, handle: OpaquePointer) throws {
+        guard !delta.isZero else { return }
+
+        var selectRefStmt: OpaquePointer?
+        var upsertRefStmt: OpaquePointer?
+        var deleteRefStmt: OpaquePointer?
+
+        guard sqlite3_prepare_v2(handle, "SELECT ref_count FROM library_stats_distinct WHERE kind = ? AND key = ?;", -1, &selectRefStmt, nil) == SQLITE_OK,
+              let selRef = selectRefStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(selRef) }
+
+        guard sqlite3_prepare_v2(handle, """
+        INSERT INTO library_stats_distinct (kind, key, ref_count) VALUES (?, ?, ?)
+        ON CONFLICT(kind, key) DO UPDATE SET ref_count = excluded.ref_count;
+        """, -1, &upsertRefStmt, nil) == SQLITE_OK,
+              let upsRef = upsertRefStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(upsRef) }
+
+        guard sqlite3_prepare_v2(handle, "DELETE FROM library_stats_distinct WHERE kind = ? AND key = ?;", -1, &deleteRefStmt, nil) == SQLITE_OK,
+              let delRef = deleteRefStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(delRef) }
+
+        func applyDistinctRefs(kind: String, refs: [String: Int]) throws -> Int {
+            var distinctDelta = 0
+            for (key, change) in refs where change != 0 {
+                sqlite3_reset(selRef)
+                bindText(selRef, 1, kind)
+                bindText(selRef, 2, key)
+                let oldCount = (sqlite3_step(selRef) == SQLITE_ROW) ? columnInt(selRef, 0) : 0
+                let newCount = max(0, oldCount + change)
+
+                if oldCount == 0 && newCount > 0 {
+                    sqlite3_reset(upsRef)
+                    bindText(upsRef, 1, kind)
+                    bindText(upsRef, 2, key)
+                    sqlite3_bind_int64(upsRef, 3, Int64(newCount))
+                    guard sqlite3_step(upsRef) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(errorMessage(handle))
+                    }
+                    distinctDelta += 1
+                } else if oldCount > 0 && newCount == 0 {
+                    sqlite3_reset(delRef)
+                    bindText(delRef, 1, kind)
+                    bindText(delRef, 2, key)
+                    guard sqlite3_step(delRef) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(errorMessage(handle))
+                    }
+                    distinctDelta -= 1
+                } else if oldCount > 0 && newCount > 0 {
+                    sqlite3_reset(upsRef)
+                    bindText(upsRef, 1, kind)
+                    bindText(upsRef, 2, key)
+                    sqlite3_bind_int64(upsRef, 3, Int64(newCount))
+                    guard sqlite3_step(upsRef) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(errorMessage(handle))
+                    }
+                }
+            }
+            return distinctDelta
+        }
+
+        let albumDelta = try applyDistinctRefs(kind: "album", refs: delta.albumRefs)
+        let artistDelta = try applyDistinctRefs(kind: "artist", refs: delta.artistRefs)
+        let genreDelta = try applyDistinctRefs(kind: "genre", refs: delta.genreRefs)
+
+        var updStmt: OpaquePointer?
+        let updSQL = """
+        UPDATE library_stats_totals SET
+            total_tracks = MAX(0, total_tracks + ?),
+            total_albums = MAX(0, total_albums + ?),
+            total_artists = MAX(0, total_artists + ?),
+            total_genres = MAX(0, total_genres + ?),
+            total_duration_seconds = CASE WHEN total_tracks + ? <= 0 THEN 0.0 ELSE MAX(0.0, total_duration_seconds + ?) END,
+            total_bytes = MAX(0, total_bytes + ?),
+            hires_track_count = MAX(0, hires_track_count + ?),
+            lossless_track_count = MAX(0, lossless_track_count + ?),
+            offline_track_count = MAX(0, offline_track_count + ?),
+            corrupt_track_count = MAX(0, corrupt_track_count + ?)
+        WHERE singleton = 1;
+        """
+        guard sqlite3_prepare_v2(handle, updSQL, -1, &updStmt, nil) == SQLITE_OK,
+              let upd = updStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(upd) }
+
+        sqlite3_bind_int64(upd, 1, Int64(delta.tracks))
+        sqlite3_bind_int64(upd, 2, Int64(albumDelta))
+        sqlite3_bind_int64(upd, 3, Int64(artistDelta))
+        sqlite3_bind_int64(upd, 4, Int64(genreDelta))
+        sqlite3_bind_int64(upd, 5, Int64(delta.tracks))
+        sqlite3_bind_double(upd, 6, delta.durationSeconds)
+        sqlite3_bind_int64(upd, 7, delta.bytes)
+        sqlite3_bind_int64(upd, 8, Int64(delta.hiRes))
+        sqlite3_bind_int64(upd, 9, Int64(delta.lossless))
+        sqlite3_bind_int64(upd, 10, Int64(delta.offline))
+        sqlite3_bind_int64(upd, 11, Int64(delta.corrupt))
+
+        guard sqlite3_step(upd) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+    }
+
+    /// Recomputes and persists `LibraryStats` from scratch across all tracks in the database.
+    @discardableResult
+    public func rebuildLibraryStats() throws -> LibraryStats {
+        let handle = try requireHandle()
+        return try Self.rebuildLibraryStatsCache(handle)
+    }
+
+    public func fetchLibraryStats() throws -> LibraryStats {
+        let stmt = try prepare("""
+        SELECT total_tracks, total_albums, total_artists, total_genres,
+               total_duration_seconds, total_bytes, hires_track_count,
+               lossless_track_count, offline_track_count, corrupt_track_count, initialized
+        FROM library_stats_totals
+        WHERE singleton = 1
+        LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+
+        if sqlite3_step(stmt) == SQLITE_ROW && Self.columnInt(stmt, 10) == 1 {
+            return LibraryStats(
+                totalTracks: Self.columnInt(stmt, 0),
+                totalAlbums: Self.columnInt(stmt, 1),
+                totalArtists: Self.columnInt(stmt, 2),
+                totalGenres: Self.columnInt(stmt, 3),
+                totalDurationSeconds: Self.columnDouble(stmt, 4),
+                totalBytes: Self.columnInt64(stmt, 5),
+                hiResTrackCount: Self.columnInt(stmt, 6),
+                losslessTrackCount: Self.columnInt(stmt, 7),
+                offlineTrackCount: Self.columnInt(stmt, 8),
+                corruptTrackCount: Self.columnInt(stmt, 9)
+            )
+        }
+
+        return try rebuildLibraryStats()
+    }
+
+    public func fetchAlbums(tracks: [Track]? = nil) throws -> [AlbumSummary] {
+        let sourceTracks = try tracks ?? fetchAllTracks()
+        return Self.buildAlbums(from: sourceTracks)
+    }
+
+    public nonisolated static func buildAlbums(from tracks: [Track]) -> [AlbumSummary] {
+        var buckets: [String: [Track]] = [:]
+        for track in tracks {
+            let albumName = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !albumName.isEmpty else { continue }
+            let artistName = track.isCompilation
+                ? "Various Artists"
+                : track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = "\(artistName.lowercased())|\(albumName.lowercased())"
+            buckets[key, default: []].append(track)
+        }
+
+        var summaries: [AlbumSummary] = []
+        summaries.reserveCapacity(buckets.count)
+
+        for (_, albumTracks) in buckets {
+            let ordered = albumTracks.sorted { a, b in
+                let d1 = a.discNumber ?? 1
+                let d2 = b.discNumber ?? 1
+                if d1 != d2 { return d1 < d2 }
+                let t1 = a.trackNumber ?? Int.max
+                let t2 = b.trackNumber ?? Int.max
+                if t1 != t2 { return t1 < t2 }
+                return a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
+            }
+            let first = ordered[0]
+            let isCompilation = ordered.contains(where: \.isCompilation)
+            let displayArtist = isCompilation ? "Various Artists" : first.albumArtistDisplay
+            let years = ordered.compactMap(\.year).filter { $0 > 0 }
+            let totalDuration = ordered.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
+            let artHash = ordered.compactMap(\.artworkHash).first
+            let isLossless = ordered.allSatisfy { $0.isLossless || $0.format.isLossless }
+            let isHiRes = ordered.contains { $0.computedIsHiRes || (($0.isLossless || $0.format.isLossless) && ($0.sampleRate > 48000 || $0.bitDepth > 16)) }
+            let discCount = max(1, ordered.compactMap(\.discNumber).max() ?? 1)
+            let genres = Array(Set(ordered.flatMap(\.genres).filter { !$0.isEmpty }))
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+
+            summaries.append(AlbumSummary(
+                album: first.album,
+                albumArtist: displayArtist,
+                year: years.min(),
+                trackCount: ordered.count,
+                totalDurationSeconds: totalDuration,
+                artworkHash: artHash,
+                isHiRes: isHiRes,
+                isLossless: isLossless,
+                isCompilation: isCompilation,
+                discCount: discCount,
+                genres: genres,
+                trackIDs: ordered.map(\.id)
+            ))
+        }
+
+        return summaries.sorted { lhs, rhs in
+            let artistCmp = lhs.albumArtist.localizedStandardCompare(rhs.albumArtist)
+            if artistCmp != .orderedSame { return artistCmp == .orderedAscending }
+            if let y1 = lhs.year, let y2 = rhs.year, y1 != y2 { return y1 < y2 }
+            return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
+        }
+    }
+
+    public func fetchClassicalWorks(tracks: [Track]? = nil) throws -> [ClassicalWorkSummary] {
+        let sourceTracks = try tracks ?? fetchAllTracks()
+        return Self.buildClassicalWorks(from: sourceTracks)
+    }
+
+    public nonisolated static func buildClassicalWorks(from tracks: [Track]) -> [ClassicalWorkSummary] {
+        var buckets: [String: [Track]] = [:]
+        for track in tracks {
+            let work = (track.work ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !work.isEmpty else { continue }
+            let composer = track.composerDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+            let conductor = track.conductorDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+            let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = "\(composer.lowercased())|\(work.lowercased())|\(conductor.lowercased())|\(album.lowercased())"
+            buckets[key, default: []].append(track)
+        }
+
+        var summaries: [ClassicalWorkSummary] = []
+        summaries.reserveCapacity(buckets.count)
+
+        for (_, movements) in buckets {
+            let ordered = movements.sorted { a, b in
+                let m1 = a.movementNumber ?? a.trackNumber ?? Int.max
+                let m2 = b.movementNumber ?? b.trackNumber ?? Int.max
+                if m1 != m2 { return m1 < m2 }
+                let d1 = a.discNumber ?? 1
+                let d2 = b.discNumber ?? 1
+                if d1 != d2 { return d1 < d2 }
+                return (a.movement ?? a.displayTitle).localizedStandardCompare(b.movement ?? b.displayTitle) == .orderedAscending
+            }
+            let first = ordered[0]
+            let composer = first.composerDisplay.isEmpty ? "Unknown Composer" : first.composerDisplay
+            let totalDuration = ordered.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
+            summaries.append(ClassicalWorkSummary(
+                composer: composer,
+                work: first.work ?? "",
+                conductor: first.conductorDisplay,
+                orchestra: first.orchestra ?? "",
+                album: first.album,
+                movementCount: ordered.count,
+                totalDurationSeconds: totalDuration,
+                trackIDs: ordered.map(\.id)
+            ))
+        }
+
+        return summaries.sorted { lhs, rhs in
+            let compCmp = lhs.composer.localizedStandardCompare(rhs.composer)
+            if compCmp != .orderedSame { return compCmp == .orderedAscending }
+            let workCmp = lhs.work.localizedStandardCompare(rhs.work)
+            if workCmp != .orderedSame { return workCmp == .orderedAscending }
+            return lhs.conductor.localizedStandardCompare(rhs.conductor) == .orderedAscending
+        }
+    }
+
+    public func buildFolderTree(
+        tracks: [Track]? = nil,
+        sources: [LibrarySource]? = nil
+    ) throws -> [FolderTreeNode] {
+        let allTracks = try tracks ?? fetchAllTracks()
+        let allSources = try sources ?? fetchSources()
+        return Self.buildFolderTree(from: allTracks, sources: allSources)
+    }
+
+    public nonisolated static func buildFolderTree(
+        from tracks: [Track],
+        sources: [LibrarySource]
+    ) -> [FolderTreeNode] {
+        final class MutableNode {
+            let name: String
+            let path: String
+            var directCount: Int = 0
+            var offlineCount: Int = 0
+            var totalCount: Int = 0
+            var forceOffline: Bool = false
+            var children: [String: MutableNode] = [:]
+
+            init(name: String, path: String, forceOffline: Bool = false) {
+                self.name = name
+                self.path = path
+                self.forceOffline = forceOffline
+            }
+
+            func freeze() -> FolderTreeNode {
+                let sortedChildren = children.values
+                    .map { $0.freeze() }
+                    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                let childTrackTotal = sortedChildren.reduce(0) { $0 + $1.trackCount }
+                let combinedTracks = directCount + childTrackTotal
+                let offline: Bool
+                if forceOffline {
+                    offline = true
+                } else if combinedTracks == 0 {
+                    offline = false
+                } else {
+                    let allDirectOffline = (directCount == 0) || (offlineCount == directCount)
+                    let allChildrenOffline = sortedChildren.allSatisfy(\.isOffline)
+                    offline = allDirectOffline && allChildrenOffline
+                }
+                return FolderTreeNode(
+                    name: name,
+                    path: path,
+                    trackCount: combinedTracks,
+                    isOffline: offline,
+                    children: sortedChildren
+                )
+            }
+        }
+
+        // Standardize source paths
+        let normalizedSources: [(source: LibrarySource, cleanRoot: String)] = sources.map { src in
+            let clean = URL(fileURLWithPath: src.rootPath).standardizedFileURL.path
+            return (src, clean)
+        }.sorted { $0.cleanRoot.count > $1.cleanRoot.count }
+
+        var roots: [String: MutableNode] = [:]
+        for (src, cleanRoot) in normalizedSources {
+            roots[cleanRoot] = MutableNode(
+                name: src.name.isEmpty ? URL(fileURLWithPath: cleanRoot).lastPathComponent : src.name,
+                path: cleanRoot,
+                forceOffline: !src.isOnline
+            )
+        }
+
+        for track in tracks {
+            let dirPath = URL(fileURLWithPath: track.filePath).deletingLastPathComponent().standardizedFileURL.path
+
+            // Match to source by sourceID or path prefix
+            var matchedRoot: (rootPath: String, node: MutableNode)?
+            if let sid = track.sourceID,
+               let srcEntry = normalizedSources.first(where: { $0.source.id == sid }),
+               let rootNode = roots[srcEntry.cleanRoot],
+               dirPath == srcEntry.cleanRoot || dirPath.hasPrefix(srcEntry.cleanRoot + "/") {
+                matchedRoot = (srcEntry.cleanRoot, rootNode)
+            } else if let srcEntry = normalizedSources.first(where: { dirPath == $0.cleanRoot || dirPath.hasPrefix($0.cleanRoot + "/") }),
+                      let rootNode = roots[srcEntry.cleanRoot] {
+                matchedRoot = (srcEntry.cleanRoot, rootNode)
+            }
+
+            if let (rootPath, rootNode) = matchedRoot {
+                let relative: String
+                if dirPath == rootPath {
+                    relative = ""
+                } else {
+                    relative = String(dirPath.dropFirst(rootPath.count + 1))
+                }
+                var current = rootNode
+                var currentPath = rootPath
+                if !relative.isEmpty {
+                    for component in relative.split(separator: "/") {
+                        let compStr = String(component)
+                        currentPath = currentPath == "/" ? "/\(compStr)" : "\(currentPath)/\(compStr)"
+                        if let existing = current.children[compStr] {
+                            current = existing
+                        } else {
+                            let child = MutableNode(name: compStr, path: currentPath)
+                            current.children[compStr] = child
+                            current = child
+                        }
+                    }
+                }
+                current.directCount += 1
+                if track.isOffline { current.offlineCount += 1 }
+            } else {
+                // Fallback: group by top-level directory component
+                let components = dirPath.split(separator: "/").map(String.init)
+                guard let first = components.first else { continue }
+                let topPath = "/\(first)"
+                let topNode: MutableNode
+                if let existing = roots[topPath] {
+                    topNode = existing
+                } else {
+                    let node = MutableNode(name: first, path: topPath)
+                    roots[topPath] = node
+                    topNode = node
+                }
+                var current = topNode
+                var currentPath = topPath
+                for comp in components.dropFirst() {
+                    currentPath += "/\(comp)"
+                    if let existing = current.children[comp] {
+                        current = existing
+                    } else {
+                        let child = MutableNode(name: comp, path: currentPath)
+                        current.children[comp] = child
+                        current = child
+                    }
+                }
+                current.directCount += 1
+                if track.isOffline { current.offlineCount += 1 }
+            }
+        }
+
+        return roots.values
+            .map { $0.freeze() }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    public func fetchColumnBrowserValues(
+        field: BrowserPaneField,
+        tracks: [Track]? = nil,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
+    ) throws -> [String] {
+        let sourceTracks = try tracks ?? fetchAllTracks()
+        let sourceNames = try fetchSourceNameMap()
+        let engine = VirtualTagEngine.shared
+
+        var unique = Set<String>()
+        let decadeDef = virtualTags.first(where: { $0.key == "decade" }) ?? VirtualTagDefinition.builtIns[0]
+        let hiResDef = virtualTags.first(where: { $0.key == "hi_res" }) ?? VirtualTagDefinition.builtIns[1]
+        let compiledDecade = (field == .decade) ? (try? engine.compile(decadeDef)) : nil
+        let compiledHiRes = (field == .hiRes) ? (try? engine.compile(hiResDef)) : nil
+
+        for track in sourceTracks {
+            switch field {
+            case .genre:
+                for g in track.genres where !g.isEmpty { unique.insert(g) }
+            case .albumArtist:
+                let list = track.albumArtists.isEmpty ? track.artists : track.albumArtists
+                for a in list where !a.isEmpty { unique.insert(a) }
+            case .artist:
+                for a in track.artists where !a.isEmpty { unique.insert(a) }
+            case .album:
+                if !track.album.isEmpty { unique.insert(track.album) }
+            case .composer:
+                for c in track.composers where !c.isEmpty { unique.insert(c) }
+            case .work:
+                if let w = track.work, !w.isEmpty { unique.insert(w) }
+            case .conductor:
+                for c in track.conductors where !c.isEmpty { unique.insert(c) }
+            case .year:
+                if let y = track.year, y > 0 { unique.insert(String(y)) }
+            case .decade:
+                let val = compiledDecade?.evaluate(for: track) ?? engine.evaluate(definition: decadeDef, for: track)
+                if !val.isEmpty { unique.insert(val) }
+            case .format:
+                unique.insert(track.format.displayName)
+            case .hiRes:
+                let val = compiledHiRes?.evaluate(for: track) ?? engine.evaluate(definition: hiResDef, for: track)
+                if !val.isEmpty { unique.insert(val) }
+            case .recordLabel:
+                if let label = track.recordLabel, !label.isEmpty { unique.insert(label) }
+            case .source:
+                if let sid = track.sourceID, let name = sourceNames[sid], !name.isEmpty {
+                    unique.insert(name)
+                }
+            }
+        }
+
+        return unique.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    // MARK: - SQL Sort Builder
+
+    internal static func orderByClause(for sort: TrackSortSpec) -> String {
+        let dir = sort.ascending ? "ASC" : "DESC"
+        switch sort.field {
+        case "title":
+            return "t.effective_sort_title COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC"
+        case "artist":
+            return "t.effective_sort_artist COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC"
+        case "album":
+            return "t.effective_sort_album COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album_artist COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC, t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
+        case "albumArtist", "album_artist":
+            return "t.effective_sort_album_artist COLLATE MAC_LOCALIZED \(dir), COALESCE(t.year, 0) ASC, t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC"
+        case "genre":
+            return "t.genre_display COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album_artist COLLATE MAC_LOCALIZED ASC, t.effective_sort_album COLLATE MAC_LOCALIZED ASC"
+        case "composer":
+            return "t.effective_sort_composer COLLATE MAC_LOCALIZED \(dir), COALESCE(t.work, '') COLLATE MAC_LOCALIZED ASC, COALESCE(t.movement_number, 999999) ASC, COALESCE(t.track_number, 999999) ASC"
+        case "work":
+            return "COALESCE(t.work, '') COLLATE MAC_LOCALIZED \(dir), COALESCE(t.movement_number, 999999) ASC"
+        case "movement":
+            return "COALESCE(t.movement, '') COLLATE MAC_LOCALIZED \(dir)"
+        case "conductor":
+            return "t.conductors_json COLLATE MAC_LOCALIZED \(dir)"
+        case "trackNumber", "track_number":
+            return "COALESCE(t.disc_number, 1) \(dir), COALESCE(t.track_number, 999999) \(dir)"
+        case "year":
+            return "COALESCE(t.year, 0) \(dir), t.effective_sort_album COLLATE MAC_LOCALIZED ASC"
+        case "duration":
+            return "t.duration_seconds \(dir)"
+        case "format":
+            return "t.format \(dir), t.sample_rate \(dir), t.bit_depth \(dir)"
+        case "bitrate":
+            return "t.bitrate_kbps \(dir)"
+        case "sampleRate", "sample_rate":
+            return "t.sample_rate \(dir), t.bit_depth \(dir)"
+        case "bitDepth", "bit_depth":
+            return "t.bit_depth \(dir)"
+        case "rating":
+            return "t.rating \(dir), t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
+        case "playCount", "play_count":
+            return "t.play_count \(dir), t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
+        case "skipCount", "skip_count":
+            return "t.skip_count \(dir)"
+        case "dateAdded", "date_added":
+            return "t.date_added \(dir)"
+        case "dateModified", "date_modified":
+            return "t.date_modified \(dir)"
+        case "lastPlayed", "last_played":
+            return "COALESCE(t.last_played, 0) \(dir)"
+        case "replayGain", "replaygain":
+            return "COALESCE(t.replaygain_track_db, -999.0) \(dir)"
+        case "dynamicRange", "dynamic_range", "dr":
+            return "COALESCE(t.dynamic_range_dr, -1) \(dir)"
+        case "peakToLoudnessRatio", "plr":
+            return "COALESCE(t.peak_to_loudness_ratio, -1.0) \(dir)"
+        case "filePath", "path":
+            return "t.file_path COLLATE MAC_LOCALIZED \(dir)"
+        default:
+            return "t.effective_sort_album COLLATE MAC_LOCALIZED \(dir), COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC, t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
+        }
+    }
+
+    // MARK: - Track Row Binding & Hydration
+
+    private static func bindTrack(_ track: Track, to stmt: OpaquePointer) {
+        bindText(stmt, 1, track.id.uuidString)
+        bindOptionalText(stmt, 2, track.sourceID?.uuidString)
+        bindText(stmt, 3, track.filePath)
+        bindOptionalText(stmt, 4, track.volumeUUID)
+        bindOptionalText(stmt, 5, track.relativePath)
+        sqlite3_bind_int(stmt, 6, track.isOffline ? 1 : 0)
+
+        sqlite3_bind_int64(stmt, 7, track.fileSize)
+        bindOptionalText(stmt, 8, track.fileHash)
+        bindOptionalText(stmt, 9, track.audioFingerprint)
+        sqlite3_bind_double(stmt, 10, track.dateAdded.timeIntervalSince1970)
+        sqlite3_bind_double(stmt, 11, track.dateModified.timeIntervalSince1970)
+        sqlite3_bind_int(stmt, 12, track.isCorrupt ? 1 : 0)
+        bindOptionalText(stmt, 13, track.corruptionReason)
+
+        bindText(stmt, 14, track.format.rawValue)
+        bindText(stmt, 15, encodeStringArray(track.tagTypes.map(\.rawValue)))
+        bindText(stmt, 16, track.codecName)
+        sqlite3_bind_int(stmt, 17, Int32(track.sampleRate))
+        sqlite3_bind_int(stmt, 18, Int32(track.bitDepth))
+        sqlite3_bind_int(stmt, 19, Int32(track.channels))
+        sqlite3_bind_int(stmt, 20, Int32(track.bitrateKbps))
+        sqlite3_bind_double(stmt, 21, track.durationSeconds)
+        sqlite3_bind_int(stmt, 22, track.isLossless ? 1 : 0)
+        sqlite3_bind_int(stmt, 23, track.isHiRes ? 1 : 0)
+
+        bindOptionalText(stmt, 24, track.cueSheetPath)
+        bindOptionalInt(stmt, 25, track.cueTrackNumber)
+        bindOptionalDouble(stmt, 26, track.cueStartSeconds)
+        bindOptionalDouble(stmt, 27, track.cueEndSeconds)
+
+        bindOptionalDouble(stmt, 28, track.replayGainTrackDb)
+        bindOptionalDouble(stmt, 29, track.replayGainTrackPeak)
+        bindOptionalDouble(stmt, 30, track.replayGainAlbumDb)
+        bindOptionalDouble(stmt, 31, track.replayGainAlbumPeak)
+        bindBlob(stmt, 32, encodeWaveform(track.waveformPeaks))
+
+        bindOptionalText(stmt, 33, track.artworkHash)
+        sqlite3_bind_int(stmt, 34, Int32(track.artworkWidth))
+        sqlite3_bind_int(stmt, 35, Int32(track.artworkHeight))
+        sqlite3_bind_int(stmt, 36, track.hasFrontCover ? 1 : 0)
+        sqlite3_bind_int(stmt, 37, track.hasBackCover ? 1 : 0)
+        sqlite3_bind_int(stmt, 38, track.hasBooklet ? 1 : 0)
+        bindOptionalText(stmt, 39, track.lyricsPlain)
+        bindOptionalText(stmt, 40, track.lyricsSyncedLRC)
+
+        bindText(stmt, 41, track.title)
+        bindText(stmt, 42, encodeStringArray(track.artists))
+        bindText(stmt, 43, track.album)
+        bindText(stmt, 44, encodeStringArray(track.albumArtists))
+        bindText(stmt, 45, encodeStringArray(track.genres))
+        bindOptionalInt(stmt, 46, track.trackNumber)
+        bindOptionalInt(stmt, 47, track.trackTotal)
+        bindOptionalInt(stmt, 48, track.discNumber)
+        bindOptionalInt(stmt, 49, track.discTotal)
+        bindOptionalInt(stmt, 50, track.year)
+        bindOptionalInt(stmt, 51, track.originalYear)
+        bindOptionalText(stmt, 52, track.releaseDate)
+        bindOptionalText(stmt, 53, track.comment)
+        bindOptionalText(stmt, 54, track.grouping)
+        bindOptionalText(stmt, 55, track.copyright)
+        bindOptionalText(stmt, 56, track.isrc)
+        bindOptionalText(stmt, 57, track.barcode)
+        bindOptionalText(stmt, 58, track.catalogNumber)
+        bindOptionalText(stmt, 59, track.recordLabel)
+        bindOptionalInt(stmt, 60, track.bpm)
+        bindOptionalText(stmt, 61, track.musicalKey)
+        sqlite3_bind_int(stmt, 62, track.isCompilation ? 1 : 0)
+        sqlite3_bind_int(stmt, 63, track.isGapless ? 1 : 0)
+
+        bindOptionalText(stmt, 64, track.sortTitle)
+        bindOptionalText(stmt, 65, track.sortArtist)
+        bindOptionalText(stmt, 66, track.sortAlbum)
+        bindOptionalText(stmt, 67, track.sortAlbumArtist)
+        bindOptionalText(stmt, 68, track.sortComposer)
+
+        bindText(stmt, 69, encodeStringArray(track.composers))
+        bindOptionalText(stmt, 70, track.work)
+        bindOptionalText(stmt, 71, track.movement)
+        bindOptionalInt(stmt, 72, track.movementNumber)
+        bindOptionalInt(stmt, 73, track.movementTotal)
+        bindText(stmt, 74, encodeStringArray(track.conductors))
+        bindText(stmt, 75, encodeStringArray(track.performers))
+        bindOptionalText(stmt, 76, track.orchestra)
+
+        bindText(stmt, 77, encodeStringArray(track.moods))
+        bindText(stmt, 78, encodeStringArray(track.styles))
+        bindText(stmt, 79, encodeCustomFields(track.customFields))
+
+        bindOptionalText(stmt, 80, track.musicBrainzTrackID)
+        bindOptionalText(stmt, 81, track.musicBrainzRecordingID)
+        bindOptionalText(stmt, 82, track.musicBrainzReleaseID)
+        bindOptionalText(stmt, 83, track.musicBrainzArtistID)
+        bindOptionalText(stmt, 84, track.discogsReleaseID)
+
+        sqlite3_bind_int(stmt, 85, Int32(track.rating))
+        sqlite3_bind_int(stmt, 86, Int32(track.playCount))
+        sqlite3_bind_int(stmt, 87, Int32(track.skipCount))
+        bindOptionalDate(stmt, 88, track.lastPlayed)
+        sqlite3_bind_int(stmt, 89, track.isLoved ? 1 : 0)
+
+        let artistDisp = track.artistDisplay
+        let albumArtistDisp = track.albumArtistDisplay
+        let genreDisp = track.genreDisplay
+        let composerDisp = track.composerDisplay
+        bindText(stmt, 90, artistDisp)
+        bindText(stmt, 91, albumArtistDisp)
+        bindText(stmt, 92, genreDisp)
+        bindText(stmt, 93, composerDisp)
+
+        let effTitle = (track.sortTitle?.isEmpty == false ? track.sortTitle! : track.displayTitle)
+        let effAlbum = (track.sortAlbum?.isEmpty == false ? track.sortAlbum! : track.album)
+        let effArtist = (track.sortArtist?.isEmpty == false ? track.sortArtist! : artistDisp)
+        let effAlbumArtist = (track.sortAlbumArtist?.isEmpty == false ? track.sortAlbumArtist! : albumArtistDisp)
+        let effComposer = (track.sortComposer?.isEmpty == false ? track.sortComposer! : composerDisp)
+        bindText(stmt, 94, effTitle)
+        bindText(stmt, 95, effAlbum)
+        bindText(stmt, 96, effArtist)
+        bindText(stmt, 97, effAlbumArtist)
+        bindText(stmt, 98, effComposer)
+        bindOptionalInt(stmt, 99, track.dynamicRangeDR)
+        bindOptionalDouble(stmt, 100, track.peakToLoudnessRatio)
+    }
+
+    private static func readTrack(from stmt: OpaquePointer, hasOmittedBlobs: Bool = false) -> Track {
+        let id = UUID(uuidString: columnString(stmt, 0)) ?? UUID()
+        let sourceID = columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
+        let format = AudioFormat(rawValue: columnString(stmt, 13)) ?? .unknown
+        let tagTypes = decodeStringArray(columnString(stmt, 14)).compactMap(TagContainerType.init(rawValue:))
+
+        let waveformPeaks: [Float] = hasOmittedBlobs ? [] : decodeWaveform(columnData(stmt, 31))
+        let lyricsPlain: String? = hasOmittedBlobs ? nil : columnOptionalString(stmt, 38)
+        let lyricsSyncedLRC: String? = hasOmittedBlobs ? nil : columnOptionalString(stmt, 39)
+        let hasLyricsFlag: Bool? = hasOmittedBlobs ? (columnBool(stmt, 100) ? true : nil) : nil
+
+        return Track(
+            id: id,
+            sourceID: sourceID,
+            filePath: columnString(stmt, 2),
+            volumeUUID: columnOptionalString(stmt, 3),
+            relativePath: columnOptionalString(stmt, 4),
+            isOffline: columnBool(stmt, 5),
+            fileSize: columnInt64(stmt, 6),
+            fileHash: columnOptionalString(stmt, 7),
+            audioFingerprint: columnOptionalString(stmt, 8),
+            dateAdded: columnDate(stmt, 9),
+            dateModified: columnDate(stmt, 10),
+            isCorrupt: columnBool(stmt, 11),
+            corruptionReason: columnOptionalString(stmt, 12),
+            format: format,
+            tagTypes: tagTypes,
+            codecName: columnString(stmt, 15),
+            sampleRate: columnInt(stmt, 16),
+            bitDepth: columnInt(stmt, 17),
+            channels: columnInt(stmt, 18),
+            bitrateKbps: columnInt(stmt, 19),
+            durationSeconds: columnDouble(stmt, 20),
+            isLossless: columnBool(stmt, 21),
+            isHiRes: columnBool(stmt, 22),
+            cueSheetPath: columnOptionalString(stmt, 23),
+            cueTrackNumber: columnOptionalInt(stmt, 24),
+            cueStartSeconds: columnOptionalDouble(stmt, 25),
+            cueEndSeconds: columnOptionalDouble(stmt, 26),
+            replayGainTrackDb: columnOptionalDouble(stmt, 27),
+            replayGainTrackPeak: columnOptionalDouble(stmt, 28),
+            replayGainAlbumDb: columnOptionalDouble(stmt, 29),
+            replayGainAlbumPeak: columnOptionalDouble(stmt, 30),
+            dynamicRangeDR: columnOptionalInt(stmt, 98),
+            peakToLoudnessRatio: columnOptionalDouble(stmt, 99),
+            waveformPeaks: waveformPeaks,
+            artworkHash: columnOptionalString(stmt, 32),
+            artworkWidth: columnInt(stmt, 33),
+            artworkHeight: columnInt(stmt, 34),
+            hasFrontCover: columnBool(stmt, 35),
+            hasBackCover: columnBool(stmt, 36),
+            hasBooklet: columnBool(stmt, 37),
+            lyricsPlain: lyricsPlain,
+            lyricsSyncedLRC: lyricsSyncedLRC,
+            title: columnString(stmt, 40),
+            artists: decodeStringArray(columnString(stmt, 41)),
+            album: columnString(stmt, 42),
+            albumArtists: decodeStringArray(columnString(stmt, 43)),
+            genres: decodeStringArray(columnString(stmt, 44)),
+            trackNumber: columnOptionalInt(stmt, 45),
+            trackTotal: columnOptionalInt(stmt, 46),
+            discNumber: columnOptionalInt(stmt, 47),
+            discTotal: columnOptionalInt(stmt, 48),
+            year: columnOptionalInt(stmt, 49),
+            originalYear: columnOptionalInt(stmt, 50),
+            releaseDate: columnOptionalString(stmt, 51),
+            comment: columnOptionalString(stmt, 52),
+            grouping: columnOptionalString(stmt, 53),
+            copyright: columnOptionalString(stmt, 54),
+            isrc: columnOptionalString(stmt, 55),
+            barcode: columnOptionalString(stmt, 56),
+            catalogNumber: columnOptionalString(stmt, 57),
+            recordLabel: columnOptionalString(stmt, 58),
+            bpm: columnOptionalInt(stmt, 59),
+            musicalKey: columnOptionalString(stmt, 60),
+            isCompilation: columnBool(stmt, 61),
+            isGapless: columnBool(stmt, 62),
+            sortTitle: columnOptionalString(stmt, 63),
+            sortArtist: columnOptionalString(stmt, 64),
+            sortAlbum: columnOptionalString(stmt, 65),
+            sortAlbumArtist: columnOptionalString(stmt, 66),
+            sortComposer: columnOptionalString(stmt, 67),
+            composers: decodeStringArray(columnString(stmt, 68)),
+            work: columnOptionalString(stmt, 69),
+            movement: columnOptionalString(stmt, 70),
+            movementNumber: columnOptionalInt(stmt, 71),
+            movementTotal: columnOptionalInt(stmt, 72),
+            conductors: decodeStringArray(columnString(stmt, 73)),
+            performers: decodeStringArray(columnString(stmt, 74)),
+            orchestra: columnOptionalString(stmt, 75),
+            moods: decodeStringArray(columnString(stmt, 76)),
+            styles: decodeStringArray(columnString(stmt, 77)),
+            customFields: decodeCustomFields(columnString(stmt, 78)),
+            musicBrainzTrackID: columnOptionalString(stmt, 79),
+            musicBrainzRecordingID: columnOptionalString(stmt, 80),
+            musicBrainzReleaseID: columnOptionalString(stmt, 81),
+            musicBrainzArtistID: columnOptionalString(stmt, 82),
+            discogsReleaseID: columnOptionalString(stmt, 83),
+            rating: columnInt(stmt, 84),
+            playCount: columnInt(stmt, 85),
+            skipCount: columnInt(stmt, 86),
+            lastPlayed: columnOptionalDate(stmt, 87),
+            isLoved: columnBool(stmt, 88),
+            hasLyricsFlag: hasLyricsFlag
+        )
+    }
+}
