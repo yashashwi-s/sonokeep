@@ -43,7 +43,10 @@ if [ ! -f "$PROFILE_PATH" ]; then
     exit 1
 fi
 
-echo "==> Step 1: Building release bundle..."
+export SONOKEEP_MAC_APP_STORE=1
+export BUILD_NUMBER="${BUILD_NUMBER:-2}"
+
+echo "==> Step 1: Building Mac App Store release bundle (1.0 (${BUILD_NUMBER}))..."
 "$ROOT_DIR/scripts/package-app.sh" release
 
 if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
@@ -118,5 +121,11 @@ productbuild \
     "$PKG_OUT"
 
 pkgutil --check-signature "$PKG_OUT"
+
+echo "==> Step 5: Bundle & Installer Verification Summary"
+lipo -info "$APP_BUNDLE/Contents/MacOS/SonoKeep"
+du -sh "$APP_BUNDLE"
+ls -lh "$PKG_OUT"
+
 echo "==> Ready for App Store Connect upload via Transporter or:"
 echo "    DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun altool --upload-app -f \"$PKG_OUT\" -t macos --apiKey <KEY_ID> --apiIssuer <ISSUER_ID>"

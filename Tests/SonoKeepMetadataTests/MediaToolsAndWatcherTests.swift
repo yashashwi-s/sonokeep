@@ -63,9 +63,18 @@ final class MediaToolsAndWatcherTests: XCTestCase {
 
         // Test permanent gain adjustment (-6 dB on loudWAV -> should land near -12 LUFS!)
         let adjustedWAV = tempDir.appendingPathComponent("adjusted.wav")
+        #if MAC_APP_STORE
+        do {
+            _ = try await ReplayGainScanner.applyPermanentGainAdjustment(url: loudWAV, gainDb: -6.0, outputURL: adjustedWAV, createBackup: false)
+            XCTFail("Permanent gain baking must be disabled in Mac App Store builds")
+        } catch SonoKeepError.unsupportedFormat {
+            // expected
+        }
+        #else
         _ = try await ReplayGainScanner.applyPermanentGainAdjustment(url: loudWAV, gainDb: -6.0, outputURL: adjustedWAV, createBackup: false)
         let afterAdjust = try await ReplayGainScanner.scanTrack(at: adjustedWAV)
         XCTAssertEqual(afterAdjust.integratedLUFS, -12.0, accuracy: 0.8)
+        #endif
     }
 
     // MARK: - 2. ArtworkManager
@@ -215,15 +224,19 @@ final class MediaToolsAndWatcherTests: XCTestCase {
         XCTAssertEqual(virtualTracks[1].cueStartSeconds, 2.0)
         XCTAssertEqual(virtualTracks[1].cueEndSeconds ?? 0, 4.0, accuracy: 0.05)
 
-        // Split CUE into 2 standalone tagged FLAC files with artwork!
+        // Split CUE into 2 standalone tagged lossless files with artwork!
         let coverData = try TestAudioFixtures.makeTestImage(width: 500, height: 500, format: .jpeg)
         let splitDir = tempDir.appendingPathComponent("SplitOut", isDirectory: true)
-        let flacPreset = ConversionPreset.defaults.first { $0.targetFormat == .flac }!
+        #if MAC_APP_STORE
+        let splitPreset = ConversionPreset.defaults.first { $0.targetFormat == .alac }!
+        #else
+        let splitPreset = ConversionPreset.defaults.first { $0.targetFormat == .flac }!
+        #endif
         let splitURLs = try await CueSheetEngine.splitCueSheet(
             parsed,
             audioURL: albumWAV,
             outputDirectory: splitDir,
-            preset: flacPreset,
+            preset: splitPreset,
             preserveArtwork: coverData
         )
         XCTAssertEqual(splitURLs.count, 2)
@@ -245,6 +258,9 @@ final class MediaToolsAndWatcherTests: XCTestCase {
     // MARK: - 5. FormatConverter (WAV -> FLAC & ALAC with Full Metadata + Art Preservation)
 
     func testFormatConverterWAVToFLACPreservesAllTagsAndArtwork() async throws {
+        #if MAC_APP_STORE
+        throw XCTSkip("FLAC encoding uses optional external FFmpeg, which is disabled in Mac App Store builds")
+        #else
         let wavURL = tempDir.appendingPathComponent("master.wav")
         try TestAudioFixtures.writeSineWAV(to: wavURL, frequenciesHz: [440, 554.37], durationSeconds: 1.0)
 
@@ -269,6 +285,7 @@ final class MediaToolsAndWatcherTests: XCTestCase {
         XCTAssertTrue(result.outputTrack.hasFrontCover)
         XCTAssertEqual(result.outputTrack.artworkWidth, 500)
         try TestAudioFixtures.assertValidWithFFprobe(url: flacOut)
+        #endif
     }
 
     // MARK: - 6. ITunesLibraryImporter (Tracks, Folders, Manual + Binary Smart Criteria)

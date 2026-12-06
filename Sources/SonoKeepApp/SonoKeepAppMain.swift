@@ -152,11 +152,15 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         appState?.playbackEngine.deviceManager.releaseAllHogModes()
         appState?.folderWatcher.stopAll()
         appState?.networkRendererDiscovery.stopDiscovery()
+        #if !MAC_APP_STORE
         if let discord = appState?.discordPresence {
             Task { await discord.disconnect() }
         }
+        #endif
         GlobalHotkeyManager.shared.unregisterAll()
+        #if !MAC_APP_STORE
         ExternalFFmpegBookmarkStore.shared.stopAccessing()
+        #endif
         appState?.database.closeSynchronously()
     }
 

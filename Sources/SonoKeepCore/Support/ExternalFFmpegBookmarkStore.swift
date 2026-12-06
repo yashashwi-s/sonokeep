@@ -36,6 +36,9 @@ public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
 
     /// Returns the currently active, executable user-selected FFmpeg URL if configured.
     public var resolvedFFmpegURL: URL? {
+        #if MAC_APP_STORE
+        return nil
+        #else
         let cached: (url: URL?, restored: Bool) = stateLock.withLock { state in
             (state.activeURL, state.hasAttemptedRestore)
         }
@@ -46,6 +49,7 @@ public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
             return restoreBookmarkIfPresent()
         }
         return nil
+        #endif
     }
 
     /// True when the user has explicitly selected an executable FFmpeg binary
@@ -58,6 +62,9 @@ public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
     /// begins accessing the security-scoped resource immediately.
     @discardableResult
     public func setCustomFFmpeg(url: URL) throws -> URL {
+        #if MAC_APP_STORE
+        throw SonoKeepError.unsupportedFormat("External FFmpeg selection is disabled in Mac App Store builds.")
+        #else
         let standardized = url.standardizedFileURL
         guard FileManager.default.isExecutableFile(atPath: standardized.path) else {
             throw SonoKeepError.unsupportedFormat("Selected file is not an executable binary.")
@@ -100,11 +107,15 @@ public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
             state.hasAttemptedRestore = true
         }
         return standardized
+        #endif
     }
 
     /// Restores and activates any persisted FFmpeg security-scoped bookmark.
     @discardableResult
     public func restoreBookmarkIfPresent() -> URL? {
+        #if MAC_APP_STORE
+        return nil
+        #else
         if let data = defaults.data(forKey: Keys.bookmarkData), !data.isEmpty {
             var isStale = false
             let resolved: URL?
@@ -171,6 +182,7 @@ public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
             state.hasAttemptedRestore = true
         }
         return nil
+        #endif
     }
 
     /// Clears the stored FFmpeg bookmark and releases any active security-scoped resource.

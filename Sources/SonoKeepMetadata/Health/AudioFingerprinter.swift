@@ -34,6 +34,9 @@ public enum AudioFingerprinter {
 
     /// Optional external `fpcalc` (Chromaprint) runner when `fpcalc` is installed in PATH.
     public static func computeChromaprintWithFpcalc(for url: URL) throws -> String? {
+        #if MAC_APP_STORE
+        return nil
+        #else
         guard let fpcalc = ExternalToolLocator.fpcalcURL else { return nil }
         let res = try ExternalToolLocator.runProcess(executable: fpcalc, arguments: ["-raw", url.path])
         guard res.exitCode == 0 else { return nil }
@@ -44,6 +47,7 @@ public enum AudioFingerprinter {
             }
         }
         return nil
+        #endif
     }
 
     /// Computes normalized similarity in `0.0...1.0` between two fingerprints using a sliding-window
@@ -279,11 +283,15 @@ public enum AudioFingerprinter {
         targetSampleRate: Double,
         maxSeconds: Double
     ) throws -> [Float] {
+        #if MAC_APP_STORE
+        return try decodeWithExtAudioFile(url: url, targetSampleRate: targetSampleRate, maxSeconds: maxSeconds)
+        #else
         if let native = try? decodeWithExtAudioFile(url: url, targetSampleRate: targetSampleRate, maxSeconds: maxSeconds),
            !native.isEmpty {
             return native
         }
         return try decodeWithFFmpeg(url: url, targetSampleRate: targetSampleRate, maxSeconds: maxSeconds)
+        #endif
     }
 
     private static func decodeWithExtAudioFile(
@@ -355,6 +363,9 @@ public enum AudioFingerprinter {
         targetSampleRate: Double,
         maxSeconds: Double
     ) throws -> [Float] {
+        #if MAC_APP_STORE
+        throw SonoKeepError.unsupportedFormat("Cannot decode \(url.lastPathComponent) without native CoreAudio support.")
+        #else
         guard let ffmpeg = ExternalToolLocator.ffmpegURL else {
             throw SonoKeepError.unsupportedFormat("Cannot decode \(url.lastPathComponent): ExtAudioFile failed and ffmpeg not found")
         }
@@ -386,5 +397,6 @@ public enum AudioFingerprinter {
             }
         }
         return samples
+        #endif
     }
 }

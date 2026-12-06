@@ -62,7 +62,12 @@ final class DiagnosticsExporterTests: XCTestCase {
         XCTAssertTrue(report.contains("Source Count: 1"))
         XCTAssertTrue(report.contains("CPU Architecture:"))
         XCTAssertTrue(report.contains("Physical Memory:"))
+        #if MAC_APP_STORE
+        XCTAssertTrue(report.contains("Distribution: Mac App Store (8 native formats)"))
+        XCTAssertFalse(report.contains("FFmpeg Configured:"))
+        #else
         XCTAssertTrue(report.contains("FFmpeg Configured:"))
+        #endif
         XCTAssertTrue(report.contains("Nominal Sample Rate: 48000 Hz"))
 
         // Strict privacy guarantee: zero paths, filenames, titles, artists, source names, or usernames
@@ -108,6 +113,11 @@ final class DiagnosticsExporterTests: XCTestCase {
         XCTAssertNil(store.resolvedFFmpegURL)
         XCTAssertFalse(store.hasUserSelectedFFmpeg)
 
+        #if MAC_APP_STORE
+        XCTAssertThrowsError(try store.setCustomFFmpeg(url: tempExec))
+        XCTAssertNil(store.resolvedFFmpegURL)
+        XCTAssertFalse(store.hasUserSelectedFFmpeg)
+        #else
         let saved = try store.setCustomFFmpeg(url: tempExec)
         XCTAssertEqual(saved.standardizedFileURL.path, tempExec.standardizedFileURL.path)
         XCTAssertTrue(store.hasUserSelectedFFmpeg)
@@ -121,5 +131,6 @@ final class DiagnosticsExporterTests: XCTestCase {
         restoredStore.clearCustomFFmpeg()
         XCTAssertNil(restoredStore.resolvedFFmpegURL)
         XCTAssertFalse(restoredStore.hasUserSelectedFFmpeg)
+        #endif
     }
 }

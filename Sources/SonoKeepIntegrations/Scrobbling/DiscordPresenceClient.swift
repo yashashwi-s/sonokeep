@@ -211,16 +211,26 @@ public actor DiscordPresenceClient {
     }
 
     public func setEnabled(_ enabled: Bool) async {
+        #if MAC_APP_STORE
+        self.isEnabled = false
+        self.isHandshaken = false
+        return
+        #else
         let wasEnabled = self.isEnabled
         self.isEnabled = enabled
         if wasEnabled && !enabled {
             await clearPresence()
             await disconnect()
         }
+        #endif
     }
 
     public func isConnectedToDiscord() -> Bool {
-        isHandshaken
+        #if MAC_APP_STORE
+        return false
+        #else
+        return isHandshaken
+        #endif
     }
 
     // MARK: - Payload Builders (Pure & Testable)
@@ -300,6 +310,10 @@ public actor DiscordPresenceClient {
     /// Returns `false` cleanly if Discord is not running or times out after `ioTimeoutSeconds`.
     @discardableResult
     public func connect() async -> Bool {
+        #if MAC_APP_STORE
+        isHandshaken = false
+        return false
+        #else
         if isHandshaken {
             return true
         }
@@ -333,11 +347,15 @@ public actor DiscordPresenceClient {
 
         isHandshaken = true
         return true
+        #endif
     }
 
     /// Updates Discord Rich Presence with the currently playing/paused track without blocking the cooperative pool.
     /// Safely no-ops if disabled or if Discord is not running.
     public func updatePresence(track: Track, elapsedSeconds: Double, isPlaying: Bool) async {
+        #if MAC_APP_STORE
+        return
+        #else
         guard isEnabled else { return }
         if !isConnectedToDiscord() {
             guard await connect() else { return }
@@ -360,10 +378,14 @@ public actor DiscordPresenceClient {
                 transport.closeSocketOnly()
             }
         }
+        #endif
     }
 
     /// Clears the current Rich Presence activity on Discord.
     public func clearPresence() async {
+        #if MAC_APP_STORE
+        return
+        #else
         guard isConnectedToDiscord() else { return }
         guard let frame = try? Self.makeClearActivityFrame() else { return }
         let serialized = frame.serialize()
@@ -377,16 +399,22 @@ public actor DiscordPresenceClient {
                 transport.closeSocketOnly()
             }
         }
+        #endif
     }
 
     /// Sends a graceful Close frame (`op = 2`) and closes the Unix domain socket on the dedicated I/O queue.
     public func disconnect() async {
+        #if MAC_APP_STORE
+        isHandshaken = false
+        return
+        #else
         connectionGeneration &+= 1
         isHandshaken = false
         let closeBytes = Self.makeCloseFrame().serialize()
         try? await runOnIOQueue { transport in
             transport.sendCloseAndDisconnect(closeBytes)
         }
+        #endif
     }
 
     // MARK: - Continuation Bridge to Dedicated Serial I/O Queue

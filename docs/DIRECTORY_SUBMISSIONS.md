@@ -10,8 +10,8 @@ Actionable submission kit for macOS software directories, open-source catalogs, 
 - **License:** Apache-2.0 (free on Mac App Store, no subscriptions, no desktop paywalls)
 - **App Icon (1024px PNG):** `press-kit/icons/sonokeep-icon-1024.png` (and `website/assets/icon-512.png`)
 - **Screenshots:** `press-kit/screenshots/01-dark-library.png`, `02-light-library.png`, `03-inspector-safe-tags.png`, `04-setup-or-palette.png`, `05-classical-view.png`, `06-signal-path-or-eq.png` (and `website/assets/screenshot-dark.png`, `website/assets/screenshot-light.png`)
-- **Minimum OS:** macOS 13.0 Ventura+ Universal (`arm64` Apple Silicon + `x86_64` Intel)
-- **Installed Size:** `28 MB` Universal `.app` bundle (`12 MB` zipped download)
+- **Minimum OS:** macOS 14.0 Sonoma or later (Universal: `arm64` Apple Silicon & `x86_64` Intel)
+- **Installed Size:** `28 MB` Universal `.app` bundle (`28,856 KiB`; `12 MB` / `12.3 MB` `.pkg` / `.zip` download)
 
 ---
 
@@ -37,7 +37,7 @@ Actionable submission kit for macOS software directories, open-source catalogs, 
 ```text
 SonoKeep is a native macOS local music library manager and bit-perfect CoreAudio player written in Swift and AppKit with zero third-party SwiftPM packages. Designed for large local collections on internal SSDs, external drives, or NAS mounts, it uses an on-disk SQLite WAL and FTS5 catalog tested on 200,000-track libraries while opening in read-only Library Only mode by default.
 
-Key features include direct CoreAudio HAL signed-integer output, Exclusive Hog Mode, automatic per-track hardware sample-rate switching, native DSD64 and DSD128 over PCM (DoP v1.1), a live Signal Path inspector, 10-band graphic and parametric EQ in 64-bit double-precision biquads, AutoEQ headphone profile import, Bauer BS2B crossfeed, ReplayGain 2.0, dedicated Classical Works and Movements browsing, CUE sheet playback, and opt-in Safe Tag Writing backed by atomic writes and .sktagbak rollback snapshots. Plays 8 native formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) out of the box plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional local FFmpeg. Offline by default with zero accounts and zero telemetry.
+Key features include direct CoreAudio HAL signed-integer output, Exclusive Hog Mode, automatic per-track hardware sample-rate switching, native DSD64 and DSD128 over PCM (DoP v1.1), a live Signal Path inspector, 10-band graphic and parametric EQ in 64-bit double-precision biquads, AutoEQ headphone profile import, Bauer BS2B crossfeed, ReplayGain 2.0, dedicated Classical Works and Movements browsing, CUE sheet playback, and opt-in Safe Tag Writing backed by atomic writes and .sktagbak rollback snapshots. The Mac App Store edition plays 8 native formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) out of the box with zero external binaries (does not run FFmpeg, fpcalc, or Discord IPC). Offline by default with zero accounts and zero telemetry.
 ```
 
 ---
@@ -48,14 +48,14 @@ Key features include direct CoreAudio HAL signed-integer output, Exclusive Hog M
 - **Submission Rules & Gatekeepers:**
   - **No version numbers, slogans, or jargon in the app title** (use `SonoKeep` only).
   - **Direct downloadable binary required:** Provide either a direct GitHub Release `.zip`/`.dmg` download URL (signed and notarized with Developer ID) or the live Mac App Store URL.
-  - Provide clean macOS requirements (`macOS 13.0 or later`) and factual release notes.
+  - Provide clean macOS requirements (`macOS 14.0 or later`) and factual release notes.
 
 ### Ready-to-Paste Copy
 - **App Title:** `SonoKeep`
 - **Version:** `1.0.0`
 - **Category:** `Music & Audio -> MP3 & Audio` (or `Music Players`)
 - **License / Price:** `Free (Open Source, Apache-2.0)`
-- **System Requirements:** `macOS 13.0 Ventura or later (Universal: Apple Silicon & Intel)`
+- **System Requirements:** `macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel)`
 - **Website URL:** `https://sonokeep.com`
 - **Download URL:** `https://github.com/yashashwi-s/sonokeep/releases/download/v1.0.0/SonoKeep-macOS-universal.zip`
 - **Short Summary (1-2 sentences):**
@@ -64,7 +64,7 @@ Native macOS local music library manager and bit-perfect CoreAudio player with E
 ```
 - **Full Description:**
 ```text
-SonoKeep is a native Swift and AppKit local music library manager and bit-perfect CoreAudio player built for Mac listeners who own their audio files. At 28 MB installed (12 MB Universal zip) with zero third-party SwiftPM packages, SonoKeep scales cleanly to 200,000-track collections using an on-disk SQLite WAL + FTS5 catalog and virtualized AppKit table rendering.
+SonoKeep is a native Swift and AppKit local music library manager and bit-perfect CoreAudio player built for Mac listeners who own their audio files. At 28 MB installed (12 MB download) with zero third-party SwiftPM packages and zero external binaries, SonoKeep scales cleanly to 200,000-track collections using an on-disk SQLite WAL + FTS5 catalog (0.95 s full 200k track load on M2, 1.51 s Intel Rosetta; 50 to 69 ms broad search and 0.14 to 0.42 ms scoped search; 304 MiB steady footprint) and virtualized AppKit table rendering.
 
 Audio Playback & DSP:
 - Direct CoreAudio HAL signed-integer output with Exclusive Hog Mode and automatic per-track hardware sample-rate switching.
@@ -75,7 +75,7 @@ Audio Playback & DSP:
 Library Management & File Safety:
 - Read-only Library Only mode by default so archival drives and NAS mounts remain untouched.
 - Opt-in Safe Tag Writing with atomic writes and compact .sktagbak rollback snapshots.
-- Native playback for FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF, plus Ogg Vorbis, Opus, WavPack, APE, and WMA via optional local FFmpeg.
+- 8 native formats with zero external binaries on the Mac App Store: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF (does not run FFmpeg, fpcalc, or Discord IPC).
 - Multi-pane Column Browser, Classical Works and Movements view, CUE sheet playback, Tag Workbench Action Groups, Acoustic Duplicate Finder, open-source DR14-compatible Dynamic Range scanner, and Swinsian 3 / Apple Music XML import.
 - Offline by default with zero accounts, zero analytics, and zero telemetry.
 ```
@@ -91,13 +91,13 @@ Initial 1.0.0 release featuring CoreAudio HAL integer playback, Exclusive Hog Mo
 - **Submission URL:** `https://win.softpedia.com/contact_submit.shtml` (select macOS category)
 - **Submission Rules & Gatekeepers:**
   - **Direct binary download URL required** (signed/notarized `.zip` or `.dmg` on GitHub Releases, or direct Mac App Store link; Softpedia tests binaries for malware/adware before listing).
-  - **Strict Original-Code & Active-Maintenance Policy:** Softpedia explicitly rejects thin web wrappers, broken download URLs, unmaintained scripts, and low-effort AI-generated code without real engineering maintenance. Emphasize in the developer note that SonoKeep is a 6-module native Swift/AppKit/CoreAudio desktop application with 214 automated unit/integration tests, custom binary tag codecs (FLAC/Vorbis, ID3v2.3/2.4, MP4, Ogg/Opus, APEv2, RIFF/DSD), and ongoing maintenance on GitHub.
+  - **Strict Original-Code & Active-Maintenance Policy:** Softpedia explicitly rejects thin web wrappers, broken download URLs, unmaintained scripts, and low-effort AI-generated code without real engineering maintenance. Emphasize in the developer note that SonoKeep is a 6-module native Swift/AppKit/CoreAudio desktop application with 223 automated unit/integration tests, custom binary tag codecs (FLAC/Vorbis, ID3v2.3/2.4, MP4, WAV/AIFF, DSF/DFF), and ongoing maintenance on GitHub.
   - Standard free queue can take up to 30 days.
 
 ### Ready-to-Paste Copy
 - **Product Name:** `SonoKeep`
 - **Version:** `1.0.0`
-- **OS Support:** `macOS 13.0 or later`
+- **OS Support:** `macOS 14.0 or later`
 - **License:** `Freeware / Open Source (Apache License 2.0)`
 - **Homepage URL:** `https://sonokeep.com`
 - **Direct Download URL:** `https://github.com/yashashwi-s/sonokeep/releases/download/v1.0.0/SonoKeep-macOS-universal.zip`
@@ -108,13 +108,14 @@ Native macOS local music library manager and bit-perfect CoreAudio player suppor
 ```
 - **Detailed Description & Reviewer Note:**
 ```text
-SonoKeep is a native macOS desktop music library manager and bit-perfect CoreAudio player written in Swift and AppKit across six SwiftPM modules (SonoKeepCore, SonoKeepAudio, SonoKeepMetadata, SonoKeepIntegrations, SonoKeepUI, SonoKeepApp) with zero third-party SwiftPM dependencies and 214 automated unit and integration tests.
+SonoKeep is a native macOS desktop music library manager and bit-perfect CoreAudio player written in Swift and AppKit across six SwiftPM modules (SonoKeepCore, SonoKeepAudio, SonoKeepMetadata, SonoKeepIntegrations, SonoKeepUI, SonoKeepApp) with zero third-party SwiftPM dependencies, zero external binaries, and 223 automated unit and integration tests.
 
 Core capabilities:
 - Direct CoreAudio HAL 24-bit/32-bit signed-integer output, Exclusive Hog Mode, automatic per-track hardware sample-rate switching, native DSD64/128 DoP v1.1, and live Signal Path hardware verification.
 - Real-time lock-free DSP with 64-bit double-precision biquad 10-band graphic/parametric EQ, AutoEQ profile import, Bauer BS2B crossfeed, and ReplayGain 2.0.
+- 8 native audio formats on the Mac App Store (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) with zero external binaries (does not bundle or run FFmpeg, fpcalc, or Discord IPC).
 - On-disk SQLite WAL + FTS5 catalog engineered for 200,000-track local and NAS collections, multi-pane Column Browser, Classical Works view, CUE sheet engine, and Swinsian 3 / Apple Music XML import.
-- Read-only Library Only default plus opt-in Safe Tag Writing with native tag codecs (FLAC/Vorbis, ID3v2.3/2.4, MP4, Ogg/Opus, APEv2, WAV/AIFF, DSF/DFF), atomic writes, and .sktagbak rollback snapshots.
+- Read-only Library Only default plus opt-in Safe Tag Writing with native tag codecs (FLAC/Vorbis, ID3v2.3/2.4, MP4, WAV/AIFF, DSF/DFF), atomic writes, and .sktagbak rollback snapshots.
 - Sandboxed macOS app with zero accounts, zero adware, zero telemetry, and active open-source maintenance on GitHub.
 ```
 

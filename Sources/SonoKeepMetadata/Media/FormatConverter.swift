@@ -99,6 +99,16 @@ public enum FormatConverter {
         }
 
         if !encodedNatively {
+            #if MAC_APP_STORE
+            if let nativeError {
+                throw SonoKeepError.audioEngineError(
+                    "Native CoreAudio conversion failed: \(nativeError.localizedDescription)"
+                )
+            }
+            throw SonoKeepError.unsupportedFormat(
+                "Encoding \(preset.targetFormat.displayName) is unavailable in Mac App Store builds. Choose ALAC, WAV, AIFF, or AAC."
+            )
+            #else
             guard let ffmpeg = ExternalToolLocator.ffmpegURL else {
                 if let nativeError {
                     throw SonoKeepError.audioEngineError(
@@ -117,6 +127,7 @@ public enum FormatConverter {
                 trimStartSeconds: effectiveTrimStart,
                 trimEndSeconds: effectiveTrimEnd
             )
+            #endif
         }
 
         // Write full preserved metadata & artwork using pure-Swift binary codecs
@@ -521,6 +532,9 @@ public enum FormatConverter {
         trimStartSeconds: Double?,
         trimEndSeconds: Double?
     ) throws {
+        #if MAC_APP_STORE
+        throw SonoKeepError.unsupportedFormat("External FFmpeg conversion is disabled in Mac App Store builds.")
+        #else
         var args: [String] = ["-y", "-v", "error", "-i", sourceURL.path]
         // Place -ss AFTER -i for sample-accurate seeking on VBR MP3/AAC/Ogg/Opus CUE splits
         if let start = trimStartSeconds, start > 0 {
@@ -550,6 +564,7 @@ public enum FormatConverter {
             let err = String(decoding: res.stderr, as: UTF8.self)
             throw SonoKeepError.audioEngineError("Format conversion to \(preset.targetFormat.displayName) failed: \(err)")
         }
+        #endif
     }
 
     /// Batch-converts tracks into `outputDirectory` naming files via `filenamePattern`.
@@ -653,11 +668,15 @@ public enum FormatConverter {
     }
 
     private static func hasFFmpegEncoder(_ name: String, ffmpeg: URL) -> Bool {
+        #if MAC_APP_STORE
+        return false
+        #else
         guard let res = try? ExternalToolLocator.runProcess(executable: ffmpeg, arguments: ["-hide_banner", "-encoders"]),
               res.exitCode == 0 else {
             return false
         }
         let text = String(decoding: res.stdout, as: UTF8.self)
         return text.contains(" \(name) ")
+        #endif
     }
 }

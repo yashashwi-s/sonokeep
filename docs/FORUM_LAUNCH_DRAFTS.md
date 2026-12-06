@@ -52,7 +52,7 @@ When DSP is enabled:
 
 ### 5. Open-Source DR14-Compatible Scanner & Local Library Benchmarks
 - `Sources/SonoKeepMetadata/Media/DynamicRangeScanner.swift` implements the 3.0-second block Pleasurize Music Foundation / TT DR14 calculation alongside peak dBFS, AES-17 RMS dBFS, ITU-R BS.1770-4 integrated LUFS, and Peak-to-Loudness Ratio (PLR). (Note: open-source implementation, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo.)
-- Library metadata uses on-disk SQLite WAL + FTS5 (`14 MB` installed app, `0.66 s` median cold launch on Apple M2 8 GB, `0.22 ms` to `0.32 ms` warm targeted FTS5 query on a 200,000-track test catalog, `0` idle network sockets). It also opens strictly read-only by default (`Library Only` mode) with opt-in atomic tag writes and `.sktagbak` rollback snapshots.
+- Library metadata uses on-disk SQLite WAL + FTS5 (`28 MB` installed Universal app / `12 MB` download, `0.66 s` median cold launch on Apple M2 8 GB; against a real `429.6 MiB` 200,000-track DB in the Release MAS build: `2.4 ms` cold DB open, `0.95 s` full 200k track load on M2 / `1.51 s` Intel Rosetta, `0.14 to 0.42 ms` targeted FTS5 queries, `50 to 69 ms` broad genre/label search, `65 to 68 ms` warm median across 12 mixed queries, `~719 ms` worst-case 200k-row match, `304 MiB` steady physical footprint / `693 MiB` steady RSS on M2, `359 MiB` footprint under Rosetta, `0` idle network sockets). It also opens strictly read-only by default (`Library Only` mode) with opt-in atomic tag writes and `.sktagbak` rollback snapshots.
 
 ### Invitation for Independent Verification & Loopback Testing
 I do not have an APx555 or hardware digital loopback analyzer on my desk, so I would welcome independent measurements from anyone here willing to test:
@@ -60,7 +60,7 @@ I do not have an APx555 or hardware digital loopback analyzer on my desk, so I w
 2. Hardware loopback verification of the 64-bit biquad EQ frequency/phase response, ReplayGain limiter behavior, and DSD64/128 DoP marker lock on external USB DACs.
 3. Any CoreAudio HAL driver quirks (such as devices that reject `int24Packed` and require `int32Packed`, or DACs needing a longer settle delay after a sample-rate switch).
 
-All source code and unit tests (202 tests plus the 200k-track release benchmark) are inspectable on GitHub. Bug reports, test captures, and critical feedback are very welcome.
+All source code and unit tests (223 tests in the default build; 223 executed, 205 passed, 18 non-MAS skipped, 0 failures in the Mac App Store build, plus the 200k-track release benchmark) are inspectable on GitHub. Bug reports, test captures, and critical feedback are very welcome.
 ```
 
 ---
@@ -85,7 +85,7 @@ Source code (Apache-2.0): https://github.com/yashashwi-s/sonokeep
 I wanted a fast, native Swift/AppKit desktop library manager on macOS that behaves cleanly with large local FLAC, ALAC, and DSD folders on external SSDs or NAS mounts, gives direct USB DAC control with transparent Signal Path reporting, and never touches audio files on disk unless I explicitly ask it to.
 
 ### Key Details for Headphone & Desktop DAC Setups
-- **Large Local FLAC / ALAC / DSD Archives:** Native playback out of the box for 8 formats (`FLAC`, `ALAC`, `MP3`, `AAC`, `WAV`, `AIFF`, `DSF`, `DFF`) plus 5 extended formats (`Ogg Vorbis`, `Opus`, `WavPack`, `APE`, `WMA`) via optional local FFmpeg. Indexes your existing folders in place without copying or reorganizing them. Built on on-disk SQLite WAL + FTS5 and a virtualized AppKit `NSTableView` (`14 MB` installed, `0.66 s` median cold launch on an M2 Mac, tested on 200,000-track libraries).
+- **Large Local FLAC / ALAC / DSD Archives:** The Mac App Store edition decodes 8 native formats out of the box with zero external binaries (`FLAC`, `ALAC`, `MP3`, `AAC`, `WAV`, `AIFF`, `DSF`, `DFF`; does not bundle or run FFmpeg, `fpcalc`, or Discord IPC). Indexes your existing folders in place without copying or reorganizing them. Built on on-disk SQLite WAL + FTS5 and a virtualized AppKit `NSTableView` (`28 MB` Universal installed app / `12 MB` download, `0.66 s` median cold launch, `0.95 s` full 200,000-track load on Apple M2, `1.51 s` Intel Rosetta).
 - **Read-Only by Default + `.sktagbak` Rollback:** SonoKeep opens in `Library Only` mode so archival drives stay untouched. When you want to edit metadata, you can opt into `Safe Tag Writing`, which writes tags atomically and keeps compact `.sktagbak` tag-region rollback snapshots inside the app container so edits can be undone cleanly. CUE sub-track edits always remain library-only so shared album audio files are never overwritten.
 - **Headphone DSP (AutoEQ + Bauer BS2B Crossfeed + 10-Band Parametric EQ):**
   - Import standard AutoEQ / EqualizerAPO `ParametricEQ.txt` or `GraphicEQ.txt` profiles directly (with automatic preamp headroom calculation to avoid digital clipping), alongside built-in Harman target profiles.
@@ -98,7 +98,7 @@ I wanted a fast, native Swift/AppKit desktop library manager on macOS that behav
 
 ### What I Would Love Feedback On
 If you try it with your desktop DAC/amp chain or a large classical/FLAC archive, I would really appreciate hearing:
-1. How Exclusive Hog Mode and automatic sample-rate switching behave with your specific USB DAC on macOS 13+.
+1. How Exclusive Hog Mode and automatic sample-rate switching behave with your specific USB DAC on macOS 14.0 Sonoma or later (Apple Silicon & Intel).
 2. Any edge cases with AutoEQ profile files, multi-disc Classical tagging, or CUE sheets.
 3. Workflow rough edges if you are coming from Swinsian, MusicBee, foobar2000, Audirvana, or Colibri.
 

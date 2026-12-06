@@ -85,11 +85,17 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable, Hashable {
         }
     }
 
+    #if MAC_APP_STORE
+    public static let supportedExtensions: Set<String> = [
+        "flac", "alac", "mp3", "aac", "m4a", "wav", "aiff", "aif", "dsf", "dff"
+    ]
+    #else
     public static let supportedExtensions: Set<String> = [
         "flac", "alac", "m4a", "mp4", "aac", "mp3", "wav", "wave",
         "aif", "aiff", "aifc", "ogg", "oga", "opus", "wv", "ape",
         "wma", "dsf", "dff"
     ]
+    #endif
 }
 
 public enum TagContainerType: String, Codable, CaseIterable, Sendable, Hashable {

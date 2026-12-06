@@ -13,15 +13,16 @@ Verify these values match `Package.swift`, `Packaging/SonoKeep.entitlements`, an
 | Field | Verified Value | Source |
 | --- | --- | --- |
 | Bundle Identifier | `audio.sonokeep.mac` | `scripts/package-app.sh` |
-| Version / Build | `1.0.0` / `1` | `scripts/package-app.sh` |
-| Minimum OS (`LSMinimumSystemVersion`) | `14.0` (macOS 14 Sonoma+) | `Package.swift` (`.macOS(.v14)`), `scripts/package-app.sh` |
+| Version / Build | `1.0` / `2` (`1.0 (2)`) | `scripts/package-app.sh` / `scripts/package-mas.sh` |
+| Minimum OS (`LSMinimumSystemVersion`) | `14.0` (macOS 14.0 Sonoma or later, Universal `arm64` + `x86_64`, `minos 14.0` on both slices) | `Package.swift` (`.macOS(.v14)`), `scripts/package-app.sh` |
+| App Bundle / Package Size | `28 MB` installed (`28,856 KiB` Universal `.app`), `12 MB` (`12.3 MB`) `.pkg` download | `dist/SonoKeep.app`, `dist/SonoKeep-MAS.pkg` |
 | Category (`LSApplicationCategoryType`) | `public.app-category.music` | `scripts/package-app.sh` |
 | Export Compliance (`ITSAppUsesNonExemptEncryption`) | `false` | `scripts/package-app.sh` |
 | Scripting Definition (`OSAScriptingDefinition`) | `SonoKeep.sdef` (`NSAppleScriptEnabled = true`) | `scripts/package-app.sh` |
 | Local Network Description | `SonoKeep looks for AirPlay speakers on your network.` | `scripts/package-app.sh` |
 | App Store ID (set after ASC app creation) | `SonoKeepAppStoreID` (digits only, optional Info.plist key) | `ReviewPromptManager.swift` |
 
-Note: Align any remaining marketing copy on `README.md` or `website/` that references macOS 15+ if distributing with `LSMinimumSystemVersion = 14.0`.
+Note: Build `1.0 (2)` ships as a Universal (`arm64` + `x86_64`) Mac App Store bundle with `LSMinimumSystemVersion = 14.0` and `minos 14.0` verified on both slices.
 
 ### Minimal Sandbox Entitlements (`Packaging/SonoKeep.entitlements`)
 
@@ -194,11 +195,9 @@ You have two compliant ways to fill out **App Store Connect -> App Privacy**:
 
 Verify all three URLs return HTTP 200 before submitting:
 
-- **Marketing URL:** `https://www.sonokeep.com`
-- **Support URL:** `https://www.sonokeep.com/support`
-- **Privacy Policy URL:** `https://www.sonokeep.com/privacy`
-
-Note: Once custom DNS for `sonokeep.com` is live and verified, update all three URLs in App Store Connect to `https://sonokeep.com`, `https://sonokeep.com/support`, and `https://sonokeep.com/privacy`.
+- **Marketing URL:** `https://sonokeep.com`
+- **Support URL:** `https://sonokeep.com/support`
+- **Privacy Policy URL:** `https://sonokeep.com/privacy`
 
 ---
 
@@ -247,7 +246,7 @@ BIT-PERFECT USB DAC PLAYBACK
 BUILT FOR LARGE LOCAL LIBRARIES
 - On-disk SQLite WAL and FTS5 catalog engineered for instant search and multi-pane Column Browser filtering across 200,000+ tracks.
 - Indexes your existing folders in place without copying, moving, or reorganizing files on internal SSDs, external drives, or NAS mounts.
-- Native playback for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Native playback for 8 formats with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF (does not bundle or run FFmpeg, fpcalc, or Discord IPC).
 - Dedicated Classical view (Composer, Work, Conductor, Movement), single-file and multi-file CUE sheet playback, Smart Playlists, Virtual Tags, and standard library XML import.
 
 READ-ONLY BY DEFAULT, SAFE WHEN YOU EDIT
@@ -297,10 +296,9 @@ You do not need your own audio files to test SonoKeep:
 - Playback, the live Signal Path inspector, 10-band graphic and parametric EQ, BS2B crossfeed, ReplayGain 2.0, and Exclusive Hog Mode can be tested directly on the Mac's built-in audio output using the Sample Library.
 - When an external USB DAC is connected, SonoKeep additionally supports automatic per-track hardware sample-rate switching and native DSD64/DSD128 over PCM (DoP v1.1).
 
-6. OPTIONAL USER-SELECTED LOCAL FFMPEG (EXTENDED FORMATS)
-- SonoKeep natively decodes and plays all 8 primary formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) using Apple CoreAudio and built-in Swift parsers with zero external binaries or third-party dependencies.
-- SonoKeep never bundles, downloads, or installs FFmpeg or any executable code.
-- In Settings -> Audio, advanced users who already have FFmpeg installed on their Mac may optionally select their local ffmpeg executable via a standard macOS file picker (stored as a security-scoped bookmark) solely to decode 5 additional legacy formats (Ogg Vorbis, Opus, WavPack, APE, WMA). All core features work without FFmpeg.
+6. 8 NATIVE AUDIO FORMATS, ZERO EXTERNAL BINARIES
+- The Mac App Store edition natively decodes and plays 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) using Apple CoreAudio and built-in Swift parsers with zero external binaries and zero third-party SwiftPM dependencies.
+- Build 1.0 (2) is compiled with SONOKEEP_MAC_APP_STORE=1 and does not bundle, download, invoke, or run FFmpeg, fpcalc, or Discord IPC.
 ```
 
 ### 60-Second App Review Demo Video Shot List

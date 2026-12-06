@@ -383,6 +383,9 @@ public enum ExternalToolLocator {
     ]
 
     public static func locate(_ executableName: String) -> URL? {
+        #if MAC_APP_STORE
+        return nil
+        #else
         let fm = FileManager.default
         if let pathEnv = ProcessInfo.processInfo.environment["PATH"] {
             for dir in pathEnv.split(separator: ":") {
@@ -399,22 +402,42 @@ public enum ExternalToolLocator {
             }
         }
         return nil
+        #endif
     }
 
     public static var ffmpegURL: URL? {
+        #if MAC_APP_STORE
+        return nil
+        #else
         if let bookmarked = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL {
             return bookmarked
         }
         return locate("ffmpeg")
+        #endif
     }
-    public static var ffprobeURL: URL? { locate("ffprobe") }
-    public static var fpcalcURL: URL? { locate("fpcalc") }
+    public static var ffprobeURL: URL? {
+        #if MAC_APP_STORE
+        return nil
+        #else
+        return locate("ffprobe")
+        #endif
+    }
+    public static var fpcalcURL: URL? {
+        #if MAC_APP_STORE
+        return nil
+        #else
+        return locate("fpcalc")
+        #endif
+    }
 
     @discardableResult
     internal static func runProcess(
         executable: URL,
         arguments: [String]
     ) throws -> (exitCode: Int32, stdout: Data, stderr: Data) {
+        #if MAC_APP_STORE
+        throw SonoKeepError.unsupportedFormat("External command-line tools are disabled in Mac App Store builds.")
+        #else
         let process = Process()
         process.executableURL = executable
         if executable.lastPathComponent == "ffmpeg" && !arguments.contains("-nostdin") {
@@ -452,5 +475,6 @@ public enum ExternalToolLocator {
         group.wait()
 
         return (process.terminationStatus, stdoutData, stderrData)
+        #endif
     }
 }

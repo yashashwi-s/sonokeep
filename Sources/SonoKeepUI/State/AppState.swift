@@ -252,6 +252,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     public var hasActiveError: Bool {
         if databaseOpenError != nil { return true }
+        if reviewPromptManager.hasEncounteredErrorThisSession { return true }
         if toast?.isError == true { return true }
         if let recentError = lastErrorTimestamp, Date().timeIntervalSince(recentError) < 300 {
             return true
@@ -526,6 +527,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.reviewPromptManager = ReviewPromptManager(
             suppressedByEnvironment: inMemory || resolvedOverrides.suppressOnboarding || ReviewPromptManager.isAutomatedSession()
         )
+        if self.databaseOpenError != nil {
+            self.reviewPromptManager.recordSessionError()
+        }
 
         self.playbackEngine.volume = self.volume
         wireSubsystems()
@@ -959,7 +963,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             self.sources = try await database.fetchSources()
             await resolveSecurityScopedBookmarksForSources()
+            #if !MAC_APP_STORE
             _ = ExternalFFmpegBookmarkStore.shared.restoreBookmarkIfPresent()
+            #endif
             self.playlistFolders = try await database.fetchPlaylistFolders()
             self.manualPlaylists = try await database.fetchManualPlaylists()
             self.smartPlaylists = try await database.fetchSmartPlaylists()
@@ -1034,9 +1040,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 self.playbackStatus = status
                 self.updateExternalNowPlaying()
+                #if !MAC_APP_STORE
                 if status == .stopped && self.preferences.discordPresenceEnabled {
                     Task { await self.discordPresence.clearPresence() }
                 }
+                #endif
             }
             .store(in: &cancellables)
 
@@ -1956,6 +1964,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         Task {
             try? await playbackEngine.seek(to: seconds)
             updateExternalNowPlaying()
+            #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled, let track = currentTrack {
                 await discordPresence.updatePresence(
                     track: track,
@@ -1963,6 +1972,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     isPlaying: playbackStatus == .playing
                 )
             }
+            #endif
         }
     }
 
@@ -1981,9 +1991,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             preloadNextInEngine()
             updateExternalNowPlaying()
             await scrobbleManager.notifyNowPlaying(track: track)
+            #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
                 await discordPresence.updatePresence(track: track, elapsedSeconds: 0, isPlaying: true)
             }
+            #endif
         } catch {
             playbackEngine.stop()
             playbackStatus = .stopped
@@ -2184,9 +2196,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             preloadNextInEngine()
             updateExternalNowPlaying()
             await scrobbleManager.notifyNowPlaying(track: freshNext)
+            #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
                 await discordPresence.updatePresence(track: freshNext, elapsedSeconds: 0, isPlaying: playbackStatus == .playing)
             }
+            #endif
             scheduleAutoDJTopUpIfNeeded()
             return
         }
@@ -2197,9 +2211,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             scheduleAutoDJTopUpIfNeeded()
         } else {
             playbackEngine.stop()
+            #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
                 await discordPresence.clearPresence()
             }
+            #endif
         }
     }
 
@@ -4356,8 +4372,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else {
             await scrobbleManager.stopAutoRetryLoop()
         }
+        #if !MAC_APP_STORE
         await discordPresence.setApplicationID(preferences.discordApplicationID)
         await discordPresence.setEnabled(preferences.discordPresenceEnabled)
+        #endif
 
         if !preferences.spotlightIndexingEnabled && lastSpotlightIndexingEnabled {
             try? await spotlightIndexer.deleteAllIndexedTracks()
@@ -4453,6 +4471,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func showToast(_ title: String, detail: String? = nil, isError: Bool = false) {
         if isError {
             lastErrorTimestamp = Date()
+            reviewPromptManager.recordSessionError()
         }
         let item = ToastNotification(title: title, detail: detail, isError: isError)
         self.toast = item
@@ -4478,9 +4497,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func handlePause() async { playbackEngine.pause() }
     public func handleStop() async {
         playbackEngine.stop()
+        #if !MAC_APP_STORE
         if preferences.discordPresenceEnabled {
             await discordPresence.clearPresence()
         }
+        #endif
     }
     public func handleNextTrack() async { await nextTrack() }
     public func handlePreviousTrack() async { await previousTrack() }

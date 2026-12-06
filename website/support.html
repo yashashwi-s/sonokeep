@@ -16,7 +16,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/support">
   <meta property="og:title" content="SonoKeep Support: Troubleshooting, Shortcuts &amp; Bug Reports">
-  <meta property="og:description" content="Troubleshoot USB DAC Exclusive Hog Mode, configure optional local FFmpeg, view keyboard shortcuts, or report an issue directly to the developer.">
+  <meta property="og:description" content="Troubleshoot USB DAC Exclusive Hog Mode, DSD DoP playback, and external drives, view keyboard shortcuts, or report an issue directly to the developer.">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -61,7 +61,7 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "macOS 13 or later (Apple Silicon and Intel)",
+        "operatingSystem": "macOS 14.0 or later",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
           "@type": "Offer",
@@ -187,7 +187,7 @@
       <div class="wrap">
         <div class="section-header reveal">
           <h2 id="trouble-h2">Common troubleshooting</h2>
-          <p>Quick fixes for USB DAC ownership, DSD DoP playback, optional FFmpeg codecs, and external drives.</p>
+          <p>Quick fixes for USB DAC ownership, DSD DoP playback, supported native formats, and external drives.</p>
         </div>
 
         <div class="three-grid reveal">
@@ -200,8 +200,8 @@
             <p>Confirm Exclusive Hog Mode and hardware sample-rate switching are enabled, bypass EQ and ReplayGain, and verify your USB DAC supports DoP v1.1.</p>
           </article>
           <article class="three-item">
-            <h3>Extended formats via FFmpeg</h3>
-            <p>The 8 core formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) work natively. For Ogg Vorbis, Opus, WavPack, APE, and WMA, install FFmpeg locally and select its path in Settings.</p>
+            <h3>Supported native formats (8)</h3>
+            <p>The Mac App Store edition decodes 8 native formats with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF. It does not bundle or run FFmpeg, <span class="mono">fpcalc</span>, or Discord IPC.</p>
           </article>
           <article class="three-item">
             <h3>Disconnected external drives</h3>
@@ -226,7 +226,7 @@
             <h2 id="bug-h2">What to include in a bug report</h2>
             <p>Because SonoKeep has zero crash telemetry, a clear report is the fastest way to get hardware-specific fixes shipped. Inside SonoKeep, use <code>Help ▸ Report a Bug…</code> to export a local-only diagnostics bundle to disk (never uploaded automatically) and attach it to your report.</p>
             <ul class="plain-list">
-              <li>macOS version (macOS 13 Ventura or later) and Mac chip (Apple Silicon M1, M2, M3, M4, or Intel Universal)</li>
+              <li>macOS version (macOS 14.0 Sonoma or later) and Mac chip (Apple Silicon M1, M2, M3, M4, or Intel Universal)</li>
               <li>Exact USB DAC model and whether Exclusive Hog Mode was enabled</li>
               <li>Audio format, sample rate, and bit depth (for example FLAC 96kHz/24-bit or DSD64)</li>
               <li>Steps to reproduce and what happened</li>

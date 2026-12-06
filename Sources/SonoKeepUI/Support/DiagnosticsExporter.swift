@@ -209,8 +209,12 @@ public enum DiagnosticsExporter {
         let albumCount = appState.libraryStats.totalAlbums
         let sourceCount = appState.sources.count
 
+        #if MAC_APP_STORE
+        let ffmpegConfigured = false
+        #else
         let ffmpegConfigured = ExternalFFmpegBookmarkStore.shared.hasUserSelectedFFmpeg
             || (ExternalToolLocator.ffmpegURL != nil)
+        #endif
 
         return DiagnosticsSnapshot(
             generatedDate: now,
@@ -289,7 +293,9 @@ public enum DiagnosticsExporter {
             "ReplayGain Mode: \(snapshot.replayGainMode)",
             "Equalizer: \(snapshot.eqEnabled ? "Enabled" : "Disabled")",
             "Crossfeed: \(snapshot.crossfeedPreset)",
-            "FFmpeg Configured: \(snapshot.ffmpegConfigured ? "true" : "false")"
+            AppDistribution.isMacAppStore
+                ? "Distribution: Mac App Store (8 native formats)"
+                : "FFmpeg Configured: \(snapshot.ffmpegConfigured ? "true" : "false")"
         ]
         return lines.joined(separator: "\n") + "\n"
     }

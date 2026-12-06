@@ -658,8 +658,10 @@ private struct SourcesSettingsTab: View {
 
 private struct AudioSettingsTab: View {
     @EnvironmentObject private var appState: AppState
+    #if !MAC_APP_STORE
     @State private var customFFmpegPath: String? = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL?.path
     @State private var ffmpegSelectionError: String? = nil
+    #endif
 
     var body: some View {
         Form {
@@ -808,6 +810,7 @@ private struct AudioSettingsTab: View {
                 }
             }
 
+            #if !MAC_APP_STORE
             Section("Optional External FFmpeg") {
                 LabeledContent("Binary") {
                     HStack(spacing: 8) {
@@ -856,13 +859,17 @@ private struct AudioSettingsTab: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            #endif
         }
         .formStyle(.grouped)
+        #if !MAC_APP_STORE
         .onAppear {
             customFFmpegPath = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL?.path
         }
+        #endif
     }
 
+    #if !MAC_APP_STORE
     private func chooseExternalFFmpegBinary() {
         let panel = NSOpenPanel()
         panel.title = "Select External FFmpeg Binary"
@@ -887,6 +894,7 @@ private struct AudioSettingsTab: View {
             appState.showToast("FFmpeg Selection Failed", detail: error.localizedDescription, isError: true)
         }
     }
+    #endif
 }
 
 // MARK: - Tab 4: Integrations
@@ -1079,7 +1087,8 @@ private struct IntegrationsSettingsTab: View {
                 ))
             }
 
-            // MARK: Discord Rich Presence (hidden in App Sandbox)
+            #if !MAC_APP_STORE
+            // MARK: Discord Rich Presence (hidden in App Sandbox and Mac App Store builds)
             if !isSandboxed {
                 Section("Discord Rich Presence") {
                     LabeledContent("Local IPC") {
@@ -1121,6 +1130,7 @@ private struct IntegrationsSettingsTab: View {
                     .font(.caption.monospaced())
                 }
             }
+            #endif
 
             // MARK: Discogs Lookup
             Section("Discogs") {
@@ -1200,7 +1210,8 @@ private struct IntegrationsSettingsTab: View {
                 }
             }
 
-            // MARK: CD Ripping & AccurateRip (hidden in App Sandbox)
+            #if !MAC_APP_STORE
+            // MARK: CD Ripping & AccurateRip (hidden in App Sandbox and Mac App Store builds)
             if !isSandboxed {
                 Section("CD Ripping & AccurateRip") {
                     LabeledContent("Optical Drive") {
@@ -1264,6 +1275,7 @@ private struct IntegrationsSettingsTab: View {
                     }
                 }
             }
+            #endif
 
             // MARK: Automation Reference
             Section("URL Scheme, Shortcuts & AppleScript") {
@@ -1311,9 +1323,11 @@ private struct IntegrationsSettingsTab: View {
             }
         }
         .task {
+            #if !MAC_APP_STORE
             if !isSandboxed {
                 await refreshDiscordStatus()
             }
+            #endif
         }
         .onDisappear {
             commitLastFMSettings()

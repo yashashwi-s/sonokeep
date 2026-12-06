@@ -32,6 +32,9 @@ case "$ARCHS" in
 esac
 
 APP_NAME="SonoKeep"
+BUILD_NUMBER="${BUILD_NUMBER:-2}"
+SONOKEEP_MAC_APP_STORE="${SONOKEEP_MAC_APP_STORE:-0}"
+export SONOKEEP_MAC_APP_STORE
 APP_BUNDLE="$ROOT_DIR/dist/${APP_NAME}.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -41,11 +44,11 @@ if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
     export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 fi
 
-echo "==> Building ${APP_NAME} ($CONFIG, archs=${ARCHS})..."
+echo "==> Building ${APP_NAME} ($CONFIG, archs=${ARCHS}, build=${BUILD_NUMBER}, mas=${SONOKEEP_MAC_APP_STORE})..."
 cd "$ROOT_DIR"
-swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --product SonoKeepApp
+SONOKEEP_MAC_APP_STORE="$SONOKEEP_MAC_APP_STORE" swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --product SonoKeepApp
 
-BIN_DIR="$(swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)"
+BIN_DIR="$(SONOKEEP_MAC_APP_STORE="$SONOKEEP_MAC_APP_STORE" swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)"
 BIN_PATH="$BIN_DIR/SonoKeepApp"
 if [ ! -f "$BIN_PATH" ]; then
     echo "ERROR: Built executable not found at $BIN_PATH" >&2
@@ -529,7 +532,7 @@ echo "==> Compiling Assets.car with actool..."
 xcrun actool "$XCASSETS_DIR" \
     --compile "$RESOURCES_DIR" \
     --platform macosx \
-    --minimum-deployment-target 13.0 \
+    --minimum-deployment-target 14.0 \
     --app-icon AppIcon \
     --output-partial-info-plist "$PARTIAL_PLIST" >/dev/null
 
@@ -540,7 +543,42 @@ fi
 
 rm -rf "$ICONSET_DIR" "$XCASSETS_DIR" "$PARTIAL_PLIST"
 
-cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
+if [ "$SONOKEEP_MAC_APP_STORE" = "1" ]; then
+    AUDIO_DOC_EXTENSIONS="$(cat <<'EXTS'
+                <string>flac</string>
+                <string>alac</string>
+                <string>mp3</string>
+                <string>aac</string>
+                <string>m4a</string>
+                <string>wav</string>
+                <string>aiff</string>
+                <string>aif</string>
+                <string>dsf</string>
+                <string>dff</string>
+EXTS
+)"
+else
+    AUDIO_DOC_EXTENSIONS="$(cat <<'EXTS'
+                <string>flac</string>
+                <string>alac</string>
+                <string>mp3</string>
+                <string>aac</string>
+                <string>m4a</string>
+                <string>wav</string>
+                <string>aiff</string>
+                <string>aif</string>
+                <string>ogg</string>
+                <string>opus</string>
+                <string>wv</string>
+                <string>ape</string>
+                <string>wma</string>
+                <string>dsf</string>
+                <string>dff</string>
+EXTS
+)"
+fi
+
+cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -566,7 +604,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>CFBundleShortVersionString</key>
     <string>1.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>${BUILD_NUMBER}</string>
     <key>CFBundleSupportedPlatforms</key>
     <array>
         <string>MacOSX</string>
@@ -576,7 +614,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.music</string>
     <key>LSMinimumSystemVersion</key>
-    <string>13.0</string>
+    <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>
@@ -633,21 +671,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
             <string>Alternate</string>
             <key>CFBundleTypeExtensions</key>
             <array>
-                <string>flac</string>
-                <string>alac</string>
-                <string>mp3</string>
-                <string>aac</string>
-                <string>m4a</string>
-                <string>wav</string>
-                <string>aiff</string>
-                <string>aif</string>
-                <string>ogg</string>
-                <string>opus</string>
-                <string>wv</string>
-                <string>ape</string>
-                <string>wma</string>
-                <string>dsf</string>
-                <string>dff</string>
+${AUDIO_DOC_EXTENSIONS}
             </array>
         </dict>
         <dict>

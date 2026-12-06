@@ -475,6 +475,7 @@ final class ScrobblingTests: XCTestCase {
         let isConnectedOffline = await offlineClient.isConnectedToDiscord()
         XCTAssertFalse(isConnectedOffline)
 
+        #if !MAC_APP_STORE
         // 2. Real AF_UNIX loopback server testing handshake (op=0) -> SET_ACTIVITY (op=1) -> close (op=2)
         // Use short path in /tmp so sun_path (104 bytes on macOS) always fits comfortably
         let sockDir = "/tmp/mb-disc-\(UUID().uuidString.prefix(8))"
@@ -544,6 +545,7 @@ final class ScrobblingTests: XCTestCase {
         XCTAssertEqual(frames[0].opcode, .handshake)
         XCTAssertEqual(frames[1].opcode, .frame)
         XCTAssertEqual(frames[2].opcode, .close)
+        #endif
     }
 
     func testDiscordPresenceCustomApplicationIDAndFallback() async throws {
@@ -573,6 +575,7 @@ final class ScrobblingTests: XCTestCase {
 
         // Verify live loopback handshake transmits updated custom Application ID
         let sockDir = "/tmp/mb-disc-id-\(UUID().uuidString.prefix(8))"
+        #if !MAC_APP_STORE
         try FileManager.default.createDirectory(atPath: sockDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: sockDir) }
         let sockPath = "\(sockDir)/discord-ipc-0"
@@ -620,9 +623,15 @@ final class ScrobblingTests: XCTestCase {
         await serverTask.value
         XCTAssertEqual(receivedClientIDBox.value, "custom-app-id-2026")
         await liveClient.disconnect()
+        #else
+        _ = sockDir
+        #endif
     }
 
     func testDiscordPresenceNonBlockingConnectTimeoutDoesNotStallCooperativePool() async throws {
+        #if MAC_APP_STORE
+        throw XCTSkip("Discord IPC Unix sockets are disabled in Mac App Store builds")
+        #else
         // Spin up a stalled AF_UNIX server that accepts the connection but NEVER sends a handshake reply
         let sockDir = "/tmp/mb-disc-to-\(UUID().uuidString.prefix(8))"
         try FileManager.default.createDirectory(atPath: sockDir, withIntermediateDirectories: true)
@@ -696,6 +705,7 @@ final class ScrobblingTests: XCTestCase {
         XCTAssertFalse(stillConnected)
         XCTAssertGreaterThanOrEqual(totalElapsed, 0.25)
         XCTAssertLessThan(totalElapsed, 1.5)
+        #endif
     }
 
     func testScrobbleManagerDemandDrivenLoopPerChunkSubmitAndNonRetryableAuthStop() async throws {
@@ -777,6 +787,9 @@ final class ScrobblingTests: XCTestCase {
     }
 
     func testDiscordIPCHandlesPingWithPong() async throws {
+        #if MAC_APP_STORE
+        throw XCTSkip("Discord IPC Unix sockets are disabled in Mac App Store builds")
+        #else
         let sockDir = "/tmp/sk-ping-\(UUID().uuidString.prefix(8))"
         try FileManager.default.createDirectory(atPath: sockDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: sockDir) }
@@ -831,5 +844,6 @@ final class ScrobblingTests: XCTestCase {
         XCTAssertTrue(connected)
         XCTAssertTrue(sawPongBox.value, "DiscordPresenceClient must reply to PING (op=3) with PONG (op=4)")
         await client.disconnect()
+        #endif
     }
 }

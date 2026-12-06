@@ -1,6 +1,6 @@
 # SonoKeep Mac App Store Multi-Locale ASO Strategy
 
-Complete App Store Connect optimization blueprint for SonoKeep (`audio.sonokeep.mac`, version `1.0.0`, macOS 13.0+). Every field below is verified for exact character counts, UTF-8 byte counts, zero repeated tokens across Name + Subtitle + Keywords, zero spaces after commas, and zero competitor or platform trademarks in keyword strings.
+Complete App Store Connect optimization blueprint for SonoKeep (`audio.sonokeep.mac`, version `1.0` Build `2`, macOS 14.0+ Universal: Apple Silicon & Intel). Every field below is verified for exact character counts, UTF-8 byte counts, zero repeated tokens across Name + Subtitle + Keywords, zero spaces after commas, and zero competitor or platform trademarks in keyword strings.
 
 ---
 
@@ -91,7 +91,7 @@ BIT-PERFECT USB DAC PLAYBACK
 BUILT FOR LARGE LOCAL LIBRARIES
 - On-disk SQLite WAL and FTS5 catalog built for instant search and multi-pane Column Browser filtering across 200,000+ tracks.
 - Indexes folders in place without copying or reorganizing files on internal SSDs, external drives, or NAS mounts.
-- Native playback for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Native playback for 8 formats with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF (does not bundle or run FFmpeg, fpcalc, or Discord IPC).
 - Dedicated Classical view (Composer, Work, Conductor, Movement), single-file and multi-file CUE sheet playback, Smart Playlists, Virtual Tags, and standard library XML import.
 
 READ-ONLY BY DEFAULT, SAFE WHEN YOU EDIT
@@ -149,7 +149,7 @@ BIT-PERFECT USB DAC OUTPUT
 FAST LOCAL CATALOGUE & CLASSICAL BROWSING
 - On-disk SQLite WAL and FTS5 index built for sub-millisecond targeted searches and multi-pane Column Browser filtering across 200,000+ tracks.
 - Indexes existing folders in place on internal SSDs, external USB drives, or NAS shares without moving or copying files.
-- Native support for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Native support for 8 formats with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF (does not bundle or run FFmpeg, fpcalc, or Discord IPC).
 - Dedicated Classical Works and Movements view (Composer, Work, Conductor, Movement), CUE sheet support, Smart Playlists, Virtual Tags, and standard library XML import.
 
 READ-ONLY BY DEFAULT, SAFE TAG EDITING
@@ -205,7 +205,7 @@ DIRECT COREAUDIO HAL & USB DAC PLAYBACK
 
 BUILT FOR ARCHIVAL COLLECTIONS & NAS LIBRARIES
 - On-disk SQLite WAL + FTS5 search with multi-pane Column Browser and virtualised AppKit table rendering.
-- Plays 8 native formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) out of the box, plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Plays 8 native formats out of the box with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF (does not bundle or run FFmpeg, fpcalc, or Discord IPC).
 - Includes Classical Works and Movements browsing, CUE sheet playback, synced LRC lyrics, batch format conversion, Smart Playlists, and standard library XML import.
 
 READ-ONLY DEFAULT & ROLLBACK-SAFE TAGGING
@@ -261,7 +261,7 @@ BIT-PERFECT PLAYBACK & USB DAC CONTROL
 
 LOCAL LIBRARY & METADATA WORKBENCH
 - SQLite WAL + FTS5 catalog with instant search, multi-pane Column Browser, Classical Works and Movements view, Smart Playlists, and Virtual Tags.
-- Native playback for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Native playback for 8 formats with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF (does not bundle or run FFmpeg, fpcalc, or Discord IPC).
 - Full single-file and multi-file CUE sheet support, plus standard library XML import.
 - Opens in read-only Library Only mode; opt into Safe Tag Writing for atomic edits with compact .sktagbak rollback snapshots, Tag Workbench Action Groups, Library Health & Relinker, and Acoustic Duplicate Finder.
 
@@ -318,7 +318,7 @@ BITPERFEKTE USB-DAC-WIEDERGABE
 FÜR GROSSE LOKALE BIBLIOTHEKEN
 - Lokaler SQLite-WAL- und FTS5-Katalog für blitzschnelle Suche und mehrspaltigen Spaltenbrowser über 200.000 Titel.
 - Indiziert vorhandene Ordner direkt auf internen SSDs, externen Laufwerken oder NAS-Freigaben, ohne Dateien zu verschieben.
-- 8 native Formate (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 erweiterte Formate (Ogg Vorbis, Opus, WavPack, APE, WMA) über optionales lokales FFmpeg.
+- 8 native Formate ohne externe Binärdateien: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF und DFF (kein FFmpeg, fpcalc oder Discord IPC).
 - Klassik-Ansicht (Komponist, Werk, Dirigent, Satz), CUE-Sheets, intelligente Wiedergabelisten, virtuelle Tags sowie Import aus Swinsian 3 und Apple Music XML.
 
 STANDARDMÄSSIG SCHREIBGESCHÜTZT, SICHER BEIM EDITIEREN
@@ -371,7 +371,7 @@ SonoKeepは、ローカル音源を所有するリスナーのために設計さ
 大規模ローカルライブラリとクラシック管理
 - SQLite WAL + FTS5カタログとマルチペインのカラムブラウザにより、20万曲超のコレクションを高速検索。
 - 内蔵SSD、外付けドライブ、NAS上のフォルダをファイル移動なしでそのままインデックス化。
-- 標準8形式(FLAC、ALAC、MP3、AAC、WAV、AIFF、DSF、DFF)に加え、ローカルFFmpeg連携で5形式(Ogg Vorbis、Opus、WavPack、APE、WMA)に対応。
+- 外部バイナリ不要で標準8形式(FLAC、ALAC、MP3、AAC、WAV、AIFF、DSF、DFF)をネイティブ再生(FFmpeg、fpcalc、Discord IPC不使用)。
 - クラシック専用ビュー(作曲家、作品、指揮者、楽章)、CUEシート再生、スマートプレイリスト、Swinsian 3およびApple Music XMLインポートに対応。
 
 読み取り専用デフォルトと安全なタグ編集
@@ -425,7 +425,7 @@ LECTURE BIT-PERFECT POUR DAC USB
 CONÇU POUR LES GRANDES BIBLIOTHÈQUES LOCALES
 - Catalogue SQLite WAL + FTS5 avec recherche instantanée et navigateur en colonnes multi-volets.
 - Indexe vos dossiers sur SSD interne, disque externe ou NAS sans déplacer ni copier vos fichiers.
-- 8 formats natifs (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) et 5 formats étendus (Ogg Vorbis, Opus, WavPack, APE, WMA) via FFmpeg local optionnel.
+- 8 formats natifs sans aucun binaire externe : FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF et DFF (sans FFmpeg, fpcalc ni Discord IPC).
 - Vue Classique dédiée (Compositeur, Oeuvre, Chef, Mouvement), feuilles CUE, listes intelligentes, tags virtuels et import Swinsian 3 / Apple Music XML.
 
 LECTURE SEULE PAR DÉFAUT ET ÉDITION SÛRE DES TAGS
@@ -479,7 +479,7 @@ REPRODUCCIÓN BIT-PERFECT PARA DAC USB
 HECHO PARA GRANDES COLECCIONES LOCALES
 - Catálogo SQLite WAL + FTS5 con búsqueda instantánea y navegador de columnas para bibliotecas de más de 200,000 pistas.
 - Indexa tus carpetas en discos internos, externos o NAS sin copiar ni mover tus archivos.
-- 8 formatos nativos (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) y 5 formatos extendidos (Ogg Vorbis, Opus, WavPack, APE, WMA) mediante FFmpeg local opcional.
+- 8 formatos nativos sin binarios externos: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF y DFF (no incluye ni ejecuta FFmpeg, fpcalc ni Discord IPC).
 - Vista de Música Clásica (Compositor, Obra, Director, Movimiento), hojas CUE, listas inteligentes, letras LRC sincronizadas e importación de Swinsian 3 y Apple Music XML.
 
 SOLO LECTURA POR DEFECTO Y EDICIÓN SEGURA
@@ -516,7 +516,7 @@ Estreno de SonoKeep 1.0.0 para macOS (con interfaz completa en español).
 | **2** | **Safe Tag Editor & Inspector** | Dark Mode, Track Inspector + Safe Tag Drawer | Populated `96 kHz / 24-bit FLAC` track selected with embedded album artwork, full metadata fields (Title, Artist, Album Artist, Composer, Year, ReplayGain, DR score), clear `Library Only` vs `Safe Tag Writing (.sktagbak)` badge, and undo/rollback history status. | `Read-Only by Default. Safe When You Edit.` | `Atomic tag writes with compact .sktagbak rollback snapshots keep archives safe.` |
 | **3** | **Classical Browser** | Dark Mode, Classical Works View | Dedicated Classical hierarchy showing Composer, Work, Conductor, and Movement grouping (e.g., multi-movement concerto/symphony with opus/catalog metadata), artwork, and clean movement numbering. | `Built for Classical Works & Movements` | `Browse by Composer, Work, Conductor, and Movement without broken album sorting.` |
 | **4** | **Signal Path & Audio Output / 10-Band Parametric EQ** | Dark Mode, Signal Path Popover + EQ/DSP Console | Side-by-side or cleanly arranged Signal Path popover (showing Source -> Decoder -> DSP -> Output -> Verified Hardware Rate / Direct HAL / Exclusive Hog Mode) alongside the 10-band Parametric EQ curve, AutoEQ headphone profile selector, and Bauer BS2B crossfeed toggle. | `Bit-Perfect USB DAC & 64-Bit DSP` | `Exclusive Hog Mode, per-track sample-rate lock, DSD DoP, and AutoEQ profiles.` |
-| **5** | **Albums Grid / Library (Light Mode)** | Light Mode, Albums Grid | Crisp macOS Light Mode appearance showcasing high-resolution album cover grid with format badges (`FLAC`, `ALAC`, `DSD64`), year/artist labels, clean native sidebar, and bottom transport bar. | `Native macOS Craft in Light & Dark Mode` | `Swift and AppKit UI at 14 MB installed, with zero Electron bloat or tracking.` |
+| **5** | **Albums Grid / Library (Light Mode)** | Light Mode, Albums Grid | Crisp macOS Light Mode appearance showcasing high-resolution album cover grid with format badges (`FLAC`, `ALAC`, `DSD64`), year/artist labels, clean native sidebar, and bottom transport bar. | `Native macOS Craft in Light & Dark Mode` | `Swift and AppKit UI at 28 MB installed, with zero Electron bloat or tracking.` |
 | **6** | **First-Run Library Setup & `Cmd+K` Command Palette** | Dark Mode, Command Palette (`Cmd+K`) or Setup Sheet | Clean keyboard-first Command Palette (`Cmd+K`) showing instant jump-to-track, output switching, and Library Setup / Sample Library entry points (or split showcase of First-Run `1. Folders` read-only setup + `Cmd+K` palette). | `Keyboard-First Speed. Offline Forever.` | `Jump anywhere with Cmd+K, import folders in place, and stay 100% offline.` |
 
 ### Optional 30-Second Mac App Store Preview Video Storyboard

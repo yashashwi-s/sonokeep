@@ -17,7 +17,11 @@ public struct AutoTagWizardView: View {
     // Lookup sources & persisted AcoustID API key
     @State private var useMusicBrainz: Bool = true
     @State private var useDiscogs: Bool = true
+    #if MAC_APP_STORE
+    @State private var useAcoustID: Bool = false
+    #else
     @State private var useAcoustID: Bool = true
+    #endif
     @AppStorage("sonokeep.acoustIDAPIKey") private var acoustIDAPIKey: String = ""
     @State private var useManualQuery: Bool = false
     @State private var queryTitle: String = ""
@@ -47,7 +51,11 @@ public struct AutoTagWizardView: View {
     }
 
     private var fpcalcAvailable: Bool {
-        ExternalToolLocator.fpcalcURL != nil
+        #if MAC_APP_STORE
+        return false
+        #else
+        return ExternalToolLocator.fpcalcURL != nil
+        #endif
     }
 
     private var isLibraryOnly: Bool {
@@ -101,9 +109,15 @@ public struct AutoTagWizardView: View {
                     Text("No Tracks Selected")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    #if MAC_APP_STORE
+                    Text("Select one or more tracks to search MusicBrainz or Discogs.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                    #else
                     Text("Select one or more tracks to search MusicBrainz, Discogs, or AcoustID.")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
+                    #endif
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -209,11 +223,14 @@ public struct AutoTagWizardView: View {
                 HStack(spacing: 12) {
                     Toggle("MusicBrainz", isOn: $useMusicBrainz)
                     Toggle("Discogs", isOn: $useDiscogs)
+                    #if !MAC_APP_STORE
                     Toggle("AcoustID", isOn: $useAcoustID)
+                    #endif
                 }
                 .toggleStyle(.checkbox)
                 .font(.caption)
 
+                #if !MAC_APP_STORE
                 if useAcoustID {
                     if fpcalcAvailable {
                         HStack(spacing: 6) {
@@ -233,6 +250,7 @@ public struct AutoTagWizardView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                #endif
 
                 DisclosureGroup("Manual Query", isExpanded: $useManualQuery) {
                     VStack(spacing: 5) {
@@ -266,7 +284,7 @@ public struct AutoTagWizardView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
-                    .disabled(isLookingUp || (!useMusicBrainz && !useDiscogs && !useAcoustID))
+                    .disabled(isLookingUp || (!useMusicBrainz && !useDiscogs && (AppDistribution.isMacAppStore || !useAcoustID)))
 
                     if !candidates.isEmpty {
                         Text("\(candidates.count) match(es)")
@@ -626,6 +644,7 @@ public struct AutoTagWizardView: View {
         // NEVER POST the proprietary "mbaf1:..." spectral hash to AcoustID's web API!
         // Only invoke lookupAcoustID when genuine Chromaprint (fpcalc CLI) succeeds.
         var chromaprintResult: (duration: Int, fingerprint: String)? = nil
+        #if !MAC_APP_STORE
         if useAcoustID {
             if let fpcalcURL = ExternalToolLocator.fpcalcURL {
                 if key.isEmpty {
@@ -643,6 +662,7 @@ public struct AutoTagWizardView: View {
                 acoustIDNote = "AcoustID skipped: requires fpcalc (Chromaprint) CLI."
             }
         }
+        #endif
 
         let mbClient = appState.musicBrainzClient
         let dcClient = appState.discogsClient
@@ -706,6 +726,9 @@ public struct AutoTagWizardView: View {
         filePath: String,
         fpcalcURL: URL
     ) async -> (duration: Int, fingerprint: String)? {
+        #if MAC_APP_STORE
+        return nil
+        #else
         await Task.detached(priority: .userInitiated) {
             struct FpcalcJSON: Decodable {
                 let duration: Double
@@ -769,6 +792,7 @@ public struct AutoTagWizardView: View {
 
             return nil
         }.value
+        #endif
     }
 
     private func selectCandidate(_ scored: ScoredAutoTagCandidate) {

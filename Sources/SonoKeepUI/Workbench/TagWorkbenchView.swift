@@ -1684,6 +1684,7 @@ public struct TagWorkbenchView: View {
 
                         Spacer()
 
+                        #if !MAC_APP_STORE
                         Toggle("Backup (.pre-gain.bak)", isOn: $rgCreateBackupForPermanent)
                             .toggleStyle(.checkbox)
                             .font(.caption)
@@ -1707,6 +1708,7 @@ public struct TagWorkbenchView: View {
                         .controlSize(.small)
                         .disabled(isApplyingPermanentGain || isScanningRG || appState.preferences.tagWritePolicy == .neverModifyFiles)
                         .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Permanently rewrite audio gain via ffmpeg")
+                        #endif
                     }
                 }
             }
@@ -1851,6 +1853,9 @@ public struct TagWorkbenchView: View {
     }
 
     private func runPermanentGainAdjustment() async {
+        #if MAC_APP_STORE
+        return
+        #else
         guard appState.preferences.tagWritePolicy != .neverModifyFiles else {
             errorMessage = "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General."
             appState.showToast("Library Only Mode", detail: "Turn on Safe Tag Writing in Settings ▸ General.", isError: true)
@@ -1894,6 +1899,7 @@ public struct TagWorkbenchView: View {
             await appState.reloadTracksFromDatabase()
             appState.showToast("Permanent Gain Applied", detail: "Adjusted \(succeeded) \(succeeded == 1 ? "file" : "files")")
         }
+        #endif
     }
 
     // MARK: - Tab 8: Snapshots & Undo

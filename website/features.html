@@ -16,7 +16,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/features">
   <meta property="og:title" content="SonoKeep Features: CoreAudio HAL, Tag Workbench &amp; CUE">
-  <meta property="og:description" content="Bit-perfect USB DAC output, Safe Tag Writing, Classical Works, single and multi-file CUE sheets, and 200,000-track SQLite WAL performance on macOS 13+ Universal (Apple Silicon &amp; Intel).">
+  <meta property="og:description" content="Bit-perfect USB DAC output, 8 native formats, Safe Tag Writing, Classical Works, and 200,000-track SQLite WAL performance on macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel).">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -61,7 +61,7 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "macOS 13 or later (Apple Silicon and Intel)",
+        "operatingSystem": "macOS 14.0 or later",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
           "@type": "Offer",
@@ -147,7 +147,7 @@
           <span>Features</span>
         </nav>
         <h1 id="features-h1">Native Swift architecture for precision playback and archival curation.</h1>
-        <p class="lead">Zero Electron wrappers, zero third-party SwiftPM packages, and zero cloud dependencies. A 14 MB native Universal binary (6.2 MB zipped) built for macOS 13 Ventura or later (Apple Silicon &amp; Intel Universal).</p>
+        <p class="lead">Zero Electron wrappers, zero third-party SwiftPM packages, and zero external binaries. A 28 MB Universal binary (12 MB download) built for macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel).</p>
       </div>
     </section>
 
@@ -176,8 +176,8 @@
             <p>Enable the 10-band parametric EQ and ReplayGain 2.0 album or track gain staging whenever room or headphone correction is needed.</p>
           </article>
           <article class="three-item">
-            <h3>8 native + 5 extended formats</h3>
-            <p>Native FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF out of the box, plus Ogg Vorbis, Opus, WavPack, APE, and WMA via optional local FFmpeg.</p>
+            <h3>8 native formats, zero external binaries</h3>
+            <p>The Mac App Store edition decodes FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF natively with zero external binaries. It does not run FFmpeg, <span class="mono">fpcalc</span>, or Discord IPC.</p>
           </article>
           <article class="three-item">
             <h3>Waveform, A-B Loop, and Sleep</h3>
@@ -256,7 +256,7 @@
           </div>
           <div class="split-col">
             <h3>SQLite backups and M3U8 playlists</h3>
-            <p>Create point-in-time SQLite WAL database backups from the File menu and exchange playlists using standard M3U and M3U8 files. Measured on an Apple M2 (8 GB): 0.66 s median cold launch (1.80 s first launch), 0.08% average idle CPU (0.00% median), 67 MB median RAM, 0 idle network sockets, 0.22 ms to 0.32 ms warm targeted FTS5 search (10.1 ms cold first query; 48.6 ms warm median across 50 mixed broad and scoped queries), and 0.20 ms materialized stats (0.04 ms tight release benchmark) on 200,000 tracks.</p>
+            <p>Create point-in-time SQLite WAL database backups from the File menu and exchange playlists using standard M3U and M3U8 files. Measured on an Apple M2 (8 GB) against a 429.6 MiB on-disk 200,000-track SQLite WAL + FTS5 database in the Release Mac App Store build: cold DB open takes 2.4 ms (0.66 s median cold app launch), full 200k track-list load takes 0.95 s (1.51 s Intel Rosetta), targeted FTS5 queries run in 0.14 to 0.42 ms, broad genre/label searches take 50 to 69 ms (65 to 68 ms warm median across 12 mixed queries; ~719 ms worst-case 200k-row match), and steady physical footprint with all 200k tracks resident is 304 MiB (693 MiB steady RSS, 852 MiB peak RSS; 359 MiB footprint under Intel Rosetta).</p>
           </div>
         </div>
       </div>
@@ -292,7 +292,7 @@
           </article>
           <article class="three-item">
             <h3><a href="/changelog">Version 1.0.0 Changelog</a></h3>
-            <p>Complete release notes covering macOS 13+ Universal support, CoreAudio HAL, Command Palette, grouping-aware track numbering, and local diagnostics.</p>
+            <p>Complete release notes covering macOS 14 Sonoma+ Universal support, 8 native formats, CoreAudio HAL, Command Palette, grouping-aware track numbering, and local diagnostics.</p>
           </article>
         </div>
       </div>

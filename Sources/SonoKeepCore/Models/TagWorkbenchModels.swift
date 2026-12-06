@@ -428,6 +428,14 @@ public struct ConversionPreset: Codable, Sendable, Hashable, Identifiable {
         self.preserveArtwork = preserveArtwork
     }
 
+    #if MAC_APP_STORE
+    public static let defaults: [ConversionPreset] = [
+        ConversionPreset(id: "alac", name: "ALAC Lossless (M4A)", targetFormat: .alac),
+        ConversionPreset(id: "wav", name: "WAV Uncompressed", targetFormat: .wav),
+        ConversionPreset(id: "aiff", name: "AIFF Uncompressed", targetFormat: .aiff),
+        ConversionPreset(id: "aac-256", name: "AAC 256 kbps (M4A)", targetFormat: .aac, bitrateKbps: 256)
+    ]
+    #else
     public static let defaults: [ConversionPreset] = [
         ConversionPreset(id: "flac-5", name: "FLAC Lossless (Level 5)", targetFormat: .flac, flacCompressionLevel: 5),
         ConversionPreset(id: "alac", name: "ALAC Lossless (M4A)", targetFormat: .alac),
@@ -438,6 +446,7 @@ public struct ConversionPreset: Codable, Sendable, Hashable, Identifiable {
         ConversionPreset(id: "opus-192", name: "Opus 192 kbps", targetFormat: .opus, bitrateKbps: 192),
         ConversionPreset(id: "ogg-256", name: "Ogg Vorbis 256 kbps", targetFormat: .ogg, bitrateKbps: 256)
     ]
+    #endif
 }
 
 public struct AutoTagCandidate: Codable, Sendable, Hashable, Identifiable {

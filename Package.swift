@@ -1,10 +1,14 @@
 // swift-tools-version: 6.0
+import Foundation
 import PackageDescription
+
+let isMacAppStoreBuild = ProcessInfo.processInfo.environment["SONOKEEP_MAC_APP_STORE"] == "1"
+let sharedSwiftSettings: [SwiftSetting] = isMacAppStoreBuild ? [.define("MAC_APP_STORE")] : []
 
 let package = Package(
     name: "SonoKeep",
     platforms: [
-        .macOS(.v13)
+        .macOS(.v14)
     ],
     products: [
         .library(name: "SonoKeepCore", targets: ["SonoKeepCore"]),
@@ -17,24 +21,28 @@ let package = Package(
     targets: [
         .target(
             name: "SonoKeepCore",
+            swiftSettings: sharedSwiftSettings,
             linkerSettings: [
                 .linkedLibrary("sqlite3")
             ]
         ),
         .target(
             name: "SonoKeepMetadata",
-            dependencies: ["SonoKeepCore"]
+            dependencies: ["SonoKeepCore"],
+            swiftSettings: sharedSwiftSettings
         ),
         .target(
             name: "CSonoKeepAtomics"
         ),
         .target(
             name: "SonoKeepAudio",
-            dependencies: ["CSonoKeepAtomics", "SonoKeepCore", "SonoKeepMetadata"]
+            dependencies: ["CSonoKeepAtomics", "SonoKeepCore", "SonoKeepMetadata"],
+            swiftSettings: sharedSwiftSettings
         ),
         .target(
             name: "SonoKeepIntegrations",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio"]
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio"],
+            swiftSettings: sharedSwiftSettings
         ),
         .target(
             name: "SonoKeepUI",
@@ -43,7 +51,8 @@ let package = Package(
                 "SonoKeepMetadata",
                 "SonoKeepAudio",
                 "SonoKeepIntegrations"
-            ]
+            ],
+            swiftSettings: sharedSwiftSettings
         ),
         .executableTarget(
             name: "SonoKeepApp",
@@ -56,27 +65,33 @@ let package = Package(
             ],
             resources: [
                 .copy("Resources")
-            ]
+            ],
+            swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepCoreTests",
-            dependencies: ["SonoKeepCore"]
+            dependencies: ["SonoKeepCore"],
+            swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepMetadataTests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata"]
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata"],
+            swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepAudioTests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio"]
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio"],
+            swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepIntegrationsTests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepIntegrations"]
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepIntegrations"],
+            swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepUITests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepIntegrations", "SonoKeepUI"]
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepIntegrations", "SonoKeepUI"],
+            swiftSettings: sharedSwiftSettings
         )
     ],
     swiftLanguageModes: [.v5]

@@ -19,10 +19,10 @@ Press assets, product facts, and contact information for **SonoKeep**, a native 
 ## Links & Press Contact
 
 - **Developer:** Yashashwi Singhania
-- **Contact:** `https://yashashwi.me`
-- **Website:** `https://www.sonokeep.com`
-- **Support:** `https://www.sonokeep.com/support`
-- **Privacy Policy:** `https://www.sonokeep.com/privacy`
+- **Contact:** `support@sonokeep.com` / `https://yashashwi.me`
+- **Website:** `https://sonokeep.com`
+- **Support:** `https://sonokeep.com/support`
+- **Privacy Policy:** `https://sonokeep.com/privacy`
 - **Source Repository:** `https://github.com/yashashwi-s/sonokeep`
 
-For review builds, high-resolution custom captures, or technical questions on CoreAudio HAL playback, DSD DoP v1.1, or 200,000-track SQLite indexing, contact Yashashwi Singhania via `https://yashashwi.me`.
+For review builds, high-resolution custom captures, or technical questions on CoreAudio HAL playback, DSD DoP v1.1, or 200,000-track SQLite indexing, contact Yashashwi Singhania at `support@sonokeep.com` or `https://yashashwi.me`.

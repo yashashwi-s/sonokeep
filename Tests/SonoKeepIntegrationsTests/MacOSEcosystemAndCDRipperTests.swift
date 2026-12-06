@@ -455,7 +455,11 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
 
     func testCDRipperSandboxDetection() {
         XCTAssertTrue(CDRipperService.isSandboxed(environment: ["APP_SANDBOX_CONTAINER_ID": "com.musicbee.mac"]))
+        #if MAC_APP_STORE
+        XCTAssertTrue(CDRipperService.isSandboxed(environment: [:]))
+        #else
         XCTAssertFalse(CDRipperService.isSandboxed(environment: [:]))
+        #endif
         XCTAssertFalse(CDRipperService.availabilityNotice.isEmpty)
     }
 
@@ -657,6 +661,20 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
         let outDir = tempDir.appendingPathComponent("out")
         let service = CDRipperService(environment: [:])
         let wavPreset = ConversionPreset(id: "wav", name: "WAV Uncompressed", targetFormat: .wav)
+        #if MAC_APP_STORE
+        do {
+            _ = try await service.ripTrack(
+                entry: entry,
+                totalTracks: 3,
+                outputDirectory: outDir,
+                preset: wavPreset,
+                metadata: CDRipTrackMetadata(title: "Synthetic Track", artist: "Test", album: "Test CD", trackNumber: 2, trackTotal: 3)
+            )
+            XCTFail("CD ripping must be unavailable in Mac App Store builds")
+        } catch CDRipperError.unavailableInSandbox {
+            // expected
+        }
+        #else
         let result = try await service.ripTrack(
             entry: entry,
             totalTracks: 3, // middle track -> no edge skip
@@ -667,6 +685,7 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.outputURL.path))
         XCTAssertEqual(result.checksums, expectedCRCs)
+        #endif
     }
 
     // MARK: - Test Helpers

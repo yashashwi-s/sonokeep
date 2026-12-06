@@ -22,7 +22,7 @@ Submit this nomination to Apple Editorial as soon as the App Store Connect recor
 | --- | --- | --- |
 | **Submit Featuring Nomination** | **2 to 4 weeks** before Mac App Store launch (or **6 to 8 weeks** if aligning with a seasonal wave or major macOS release) | Submit the nomination form in App Store Connect with final screenshots and a working TestFlight/review build. |
 | **Submit App for Review** | **10 to 14 days** before launch | Upload signed `.pkg`, attach the 60-second USB DAC demo video, and set release mode to **Manually release this version**. |
-| **Approval & Press Embargo Check** | **5 to 7 days** before launch | Confirm App Review approval, verify live press kit links (`press-kit/`), and double-check `https://www.sonokeep.com/support` and `https://www.sonokeep.com/privacy`. |
+| **Approval & Press Embargo Check** | **5 to 7 days** before launch | Confirm App Review approval, verify live press kit links (`press-kit/`), and double-check `https://sonokeep.com/support` and `https://sonokeep.com/privacy`. |
 | **Launch Day** | Day 0 | Release version manually in App Store Connect once approved, verify store link works, and publish launch notes. |
 
 ---
@@ -42,7 +42,7 @@ Submit this nomination to Apple Editorial as soon as the App Store Connect recor
 Paste into the **Story / Description** field (concise, concrete, editorial-ready):
 
 ```text
-SonoKeep is a native macOS music library manager and bit-perfect CoreAudio player built from scratch for listeners who own large local audio collections. Written entirely in Swift, AppKit, SwiftUI, CoreAudio HAL, and SQLite FTS5 with zero third-party packages, SonoKeep runs smoothly on macOS 14 Sonoma through current macOS and stays responsive on libraries exceeding 200,000 tracks (0.22 ms warm search p50 and 0.04 ms materialized library stats).
+SonoKeep is a native macOS music library manager and bit-perfect CoreAudio player built from scratch for listeners who own large local audio collections. Written entirely in Swift, AppKit, SwiftUI, CoreAudio HAL, and SQLite FTS5 with zero third-party packages and zero external binaries, SonoKeep ships as a 28 MB Universal binary (12 MB download) for macOS 14.0 Sonoma or later (Apple Silicon and Intel), plays 8 native formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF), and stays responsive on 200,000-track libraries (0.95 s full track load on M2, 0.14 to 0.42 ms targeted search, 50 to 69 ms broad search, 304 MiB steady physical footprint).
 
 Collectors with archival FLAC, ALAC, WAV, AIFF, and DSD libraries often face a difficult tradeoff on Mac: aging software, subscription cloud players, or tools that silently alter audio files and resample output through the system mixer. SonoKeep solves both audio fidelity and library stewardship in one native Mac app:
 
@@ -68,9 +68,9 @@ SonoKeep is designed specifically for macOS desktop workflows rather than ported
 
 ### Helpful Links to Include
 
-- **Website:** `https://www.sonokeep.com`
-- **Support:** `https://www.sonokeep.com/support`
-- **Privacy Policy:** `https://www.sonokeep.com/privacy`
+- **Website:** `https://sonokeep.com`
+- **Support:** `https://sonokeep.com/support`
+- **Privacy Policy:** `https://sonokeep.com/privacy`
 - **Source Code:** `https://github.com/yashashwi-s/sonokeep`
 - **Developer:** `https://yashashwi.me`
 
@@ -83,6 +83,6 @@ Complete every check before clicking **Submit Nomination** in App Store Connect:
 - [ ] **Zero crashes or hangs:** Clean launch, Sample Library generation, playback, Classical view, Tag Workbench, and Library Health verified with zero crashes on macOS 14 Sonoma and current macOS.
 - [ ] **Store screenshots polished:** High-resolution macOS screenshots uploaded in App Store Connect showing Library/Album browsing, Signal Path & USB DAC playback, Classical Works/Movements, and Tag Workbench (crisp typography, legible in Light and Dark mode, zero placeholder text).
 - [ ] **Public press kit accessible with no login gate:** `press-kit/` assets (1024x1024 app icon, screenshots, fact sheet, press release) are publicly reachable via GitHub or `sonokeep.com` with no authentication required.
-- [ ] **Support and Privacy pages live:** `https://www.sonokeep.com/support` and `https://www.sonokeep.com/privacy` return HTTP 200, render cleanly on desktop and mobile, and list clear developer contact details (`https://yashashwi.me`).
+- [ ] **Support and Privacy pages live:** `https://sonokeep.com/support` and `https://sonokeep.com/privacy` return HTTP 200, render cleanly on desktop and mobile, and list clear developer contact details (`support@sonokeep.com` / `https://yashashwi.me`).
 - [ ] **1-click Sample Library verified:** Fresh install opens onboarding where clicking `Load Sample Library` -> `Play Sample` starts audio playback cleanly in under 5 seconds.
 - [ ] **Privacy Manifest & Entitlements clean:** `PrivacyInfo.xcprivacy` bundled in app; `Packaging/SonoKeep.entitlements` limited to the 4 minimal sandbox keys; `ITSAppUsesNonExemptEncryption = false`.

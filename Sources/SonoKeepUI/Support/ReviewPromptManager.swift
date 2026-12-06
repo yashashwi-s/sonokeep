@@ -57,6 +57,9 @@ public final class ReviewPromptManager: ObservableObject {
     private let nativeReviewAction: @MainActor () -> Bool
     private let openURLAction: @MainActor (URL) -> Bool
 
+    @Published public private(set) var hasSucceededThisSession: Bool = false
+    @Published public private(set) var hasEncounteredErrorThisSession: Bool = false
+
     private var cachedNonSampleTrackCount: Int = 0
     private var requestedThisSession: Bool = false
 
@@ -155,6 +158,11 @@ public final class ReviewPromptManager: ObservableObject {
         }
     }
 
+    /// Permanently suppresses review prompts for the remainder of the current app session.
+    public func recordSessionError() {
+        hasEncounteredErrorThisSession = true
+    }
+
     /// Records completion of a real non-sample library scan/import and, when idle and
     /// error-free with no modal sheet presented, requests a native StoreKit review if eligible.
     @discardableResult
@@ -166,6 +174,7 @@ public final class ReviewPromptManager: ObservableObject {
         guard isAvailableInCurrentBuild else { return false }
         guard cachedNonSampleTrackCount >= configuration.minimumLibraryTracks else { return false }
         defaults.set(true, forKey: Keys.completedRealImport)
+        hasSucceededThisSession = true
         return requestNativeReviewIfEligible(canPresentPrompt: canPresentPrompt)
     }
 
@@ -192,6 +201,7 @@ public final class ReviewPromptManager: ObservableObject {
         if isFullAlbumCompleted {
             defaults.set(true, forKey: Keys.completedFullAlbum)
         }
+        hasSucceededThisSession = true
         return requestNativeReviewIfEligible(canPresentPrompt: canPresentPrompt)
     }
 
@@ -211,6 +221,8 @@ public final class ReviewPromptManager: ObservableObject {
     /// Evaluates whether all eligibility criteria and local cooldown guards are currently satisfied.
     public func isEligibleForNativeReview() -> Bool {
         guard isAvailableInCurrentBuild, !requestedThisSession else { return false }
+        guard !hasEncounteredErrorThisSession else { return false }
+        guard hasSucceededThisSession else { return false }
         guard cachedNonSampleTrackCount >= configuration.minimumLibraryTracks else { return false }
         guard defaults.bool(forKey: Keys.completedRealImport) else { return false }
 

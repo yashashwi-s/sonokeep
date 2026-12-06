@@ -61,7 +61,7 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "macOS 13 or later (Apple Silicon and Intel)",
+        "operatingSystem": "macOS 14.0 or later",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
           "@type": "Offer",
@@ -164,7 +164,7 @@
         <p class="eyebrow">DSD &amp; DoP Reference</p>
         <h1 id="guide-h1">Playing DSD64 and DSD128 over DoP v1.1 on Mac.</h1>
         <p class="lead">How <code>.dsf</code> and <code>.dff</code> files reach a USB DAC as unmodified 1-bit DSD on macOS, and why EQ or ReplayGain switches transparently to 64-bit float PCM.</p>
-        <p class="article-meta">Updated December 6, 2026 &middot; Applies to macOS 13 Ventura or later (Apple Silicon &amp; Intel Universal)</p>
+        <p class="article-meta">Updated December 6, 2026 &middot; Applies to macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel)</p>
       </div>
     </section>
 
@@ -176,7 +176,7 @@
           </div>
 
           <h2>.dsf vs .dff containers</h2>
-          <p>Both <code>.dsf</code> and <code>.dff</code> store identical 1-bit pulse-density modulation (PDM) audio streams, and SonoKeep decodes both natively without FFmpeg. The practical difference is metadata:</p>
+          <p>Both <code>.dsf</code> and <code>.dff</code> store identical 1-bit pulse-density modulation (PDM) audio streams, and SonoKeep decodes both natively with zero external binaries. The practical difference is metadata:</p>
           <ul>
             <li><strong>.dsf (DSD Stream File, Sony):</strong> Stores channel-blocked DSD samples and includes a native ID3v2 metadata chunk at the end of the file. Tags for title, artist, album, composer, track number, and embedded cover art work cleanly across tools.</li>
             <li><strong>.dff (DSDIFF, Philips):</strong> Uses an IFF chunk layout originally built for mastering workflows. Standard DSDIFF files have limited built-in metadata support, though some editors append non-standard ID3 chunks.</li>

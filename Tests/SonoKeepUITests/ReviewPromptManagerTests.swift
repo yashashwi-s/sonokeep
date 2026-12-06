@@ -34,13 +34,15 @@ final class ReviewPromptManagerTests: XCTestCase {
         XCTAssertEqual(nativeRequestCount, 0)
 
         // Even after >= 10 non-sample tracks and >= 3 distinct active days,
-        // app-launch calls (updateLibraryTrackCount + recordAppActiveDay) must NEVER fire StoreKit review.
+        // app-launch calls (updateLibraryTrackCount + recordAppActiveDay) must NEVER fire StoreKit review
+        // AND must not be eligible before a genuine current-session success occurs.
         manager.updateLibraryTrackCount(25)
         for day in 1..<4 {
             now = Date(timeIntervalSince1970: 1_750_000_000 + Double(day) * 86_400)
             manager.recordAppActiveDay()
         }
-        XCTAssertTrue(manager.isEligibleForNativeReview())
+        XCTAssertFalse(manager.hasSucceededThisSession)
+        XCTAssertFalse(manager.isEligibleForNativeReview())
         XCTAssertEqual(nativeRequestCount, 0)
     }
 
@@ -274,5 +276,124 @@ final class ReviewPromptManagerTests: XCTestCase {
 
         XCTAssertTrue(manager.openAppStoreWriteReviewPage())
         XCTAssertEqual(openedURL?.absoluteString, "https://apps.apple.com/app/id6843581481?action=write-review")
+    }
+
+    func testPriorSessionEligibilityWithoutCurrentSessionSuccessDoesNotTrigger() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var now = Date(timeIntervalSince1970: 1_750_000_000)
+        var nativeRequestCount = 0
+
+        // Session 1: Build up persisted eligibility (3 distinct days, 5 plays, real import)
+        // while prompt presentation is temporarily blocked (e.g. sheet open).
+        let session1 = ReviewPromptManager(
+            defaults: defaults,
+            suppressedByEnvironment: false,
+            isAppStoreDistribution: true,
+            nowProvider: { now },
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
+        )
+        for day in 0..<3 {
+            now = Date(timeIntervalSince1970: 1_750_000_000 + Double(day) * 86_400)
+            session1.recordAppActiveDay()
+        }
+        for _ in 0..<5 {
+            XCTAssertFalse(session1.recordCompletedPlay(libraryTrackCount: 30, playedDurationSeconds: 120, canPresentPrompt: false))
+        }
+        XCTAssertEqual(nativeRequestCount, 0)
+
+        // Session 2: Fresh launch with all prior-session milestones persisted in defaults,
+        // but ZERO current-session successes yet. Must NOT be eligible on launch.
+        now = now.addingTimeInterval(86_400)
+        let session2 = ReviewPromptManager(
+            defaults: defaults,
+            suppressedByEnvironment: false,
+            isAppStoreDistribution: true,
+            nowProvider: { now },
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
+        )
+        session2.updateLibraryTrackCount(30)
+        session2.recordAppActiveDay()
+        XCTAssertFalse(session2.hasSucceededThisSession)
+        XCTAssertFalse(session2.isEligibleForNativeReview())
+        XCTAssertEqual(nativeRequestCount, 0)
+
+        // Short play (< 30s) or sample play must NOT count as a current-session success.
+        XCTAssertFalse(session2.recordCompletedPlay(libraryTrackCount: 30, playedDurationSeconds: 12, isSampleLibraryTrack: false, canPresentPrompt: true))
+        XCTAssertFalse(session2.recordCompletedPlay(libraryTrackCount: 30, playedDurationSeconds: 120, isSampleLibraryTrack: true, canPresentPrompt: true))
+        XCTAssertFalse(session2.hasSucceededThisSession)
+        XCTAssertFalse(session2.isEligibleForNativeReview())
+        XCTAssertEqual(nativeRequestCount, 0)
+
+        // Once a genuine >= 30s non-sample play completes in this session, eligibility activates.
+        XCTAssertTrue(session2.recordCompletedPlay(libraryTrackCount: 30, playedDurationSeconds: 90, isSampleLibraryTrack: false, canPresentPrompt: true))
+        XCTAssertTrue(session2.hasSucceededThisSession)
+        XCTAssertEqual(nativeRequestCount, 1)
+    }
+
+    func testSessionErrorPermanentlyBlocksReviewForRemainderOfSessionEvenAfterSuccesses() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var now = Date(timeIntervalSince1970: 1_750_000_000)
+        var nativeRequestCount = 0
+        let manager = ReviewPromptManager(
+            defaults: defaults,
+            suppressedByEnvironment: false,
+            isAppStoreDistribution: true,
+            nowProvider: { now },
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
+        )
+
+        for day in 0..<3 {
+            now = Date(timeIntervalSince1970: 1_750_000_000 + Double(day) * 86_400)
+            manager.recordAppActiveDay()
+        }
+        manager.updateLibraryTrackCount(50)
+
+        // Any error in this session permanently blocks prompts for the entire rest of the session.
+        manager.recordSessionError()
+        XCTAssertTrue(manager.hasEncounteredErrorThisSession)
+        XCTAssertFalse(manager.isEligibleForNativeReview())
+
+        // Advance well past 5 minutes (e.g. 2 hours) and perform multiple valid successes.
+        now = now.addingTimeInterval(7_200)
+        XCTAssertFalse(manager.recordRealLibraryImportCompleted(nonSampleTrackCount: 50, canPresentPrompt: true))
+        for _ in 0..<6 {
+            XCTAssertFalse(
+                manager.recordCompletedPlay(
+                    libraryTrackCount: 50,
+                    playedDurationSeconds: 180,
+                    isSampleLibraryTrack: false,
+                    isFullAlbumCompleted: true,
+                    canPresentPrompt: true
+                )
+            )
+        }
+        XCTAssertTrue(manager.hasSucceededThisSession)
+        XCTAssertTrue(manager.hasEncounteredErrorThisSession)
+        XCTAssertFalse(manager.isEligibleForNativeReview())
+        XCTAssertEqual(nativeRequestCount, 0)
+    }
+
+    func testAppStateErrorToastRecordsSessionErrorInReviewPromptManager() async {
+        let appState = AppState(inMemory: true)
+        await appState.ensureBootstrapped()
+
+        XCTAssertFalse(appState.reviewPromptManager.hasEncounteredErrorThisSession)
+        appState.showToast("Playback Error", detail: "Simulated decode failure", isError: true)
+        XCTAssertTrue(appState.reviewPromptManager.hasEncounteredErrorThisSession)
+        XCTAssertTrue(appState.hasActiveError)
+        XCTAssertFalse(appState.canPresentReviewPrompt)
     }
 }

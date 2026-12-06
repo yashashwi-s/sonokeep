@@ -61,7 +61,7 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "macOS 13 or later (Apple Silicon and Intel)",
+        "operatingSystem": "macOS 14.0 or later",
         "image": "https://sonokeep.com/assets/sonokeep-icon.png",
         "screenshot": [
           "https://sonokeep.com/assets/screenshot-light.png",
@@ -223,7 +223,7 @@
               </tr>
               <tr>
                 <th scope="row">Platform</th>
-                <td>macOS 13 Ventura or later (Apple Silicon &amp; Intel Universal)</td>
+                <td>macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel)</td>
               </tr>
               <tr>
                 <th scope="row">Pricing &amp; Distribution</th>
@@ -235,19 +235,19 @@
               </tr>
               <tr>
                 <th scope="row">Architecture &amp; Size</th>
-                <td>Native Swift, zero third-party SwiftPM packages, 14 MB installed (6.2 MB zip)</td>
+                <td>Native Swift Universal binary (<code>arm64</code> + <code>x86_64</code>), zero third-party SwiftPM packages, 28 MB installed (12 MB download)</td>
               </tr>
               <tr>
                 <th scope="row">Audio Engine</th>
                 <td>CoreAudio HAL, Exclusive Hog Mode, automatic per-track sample-rate switching (up to 384 kHz PCM), native DSD64/128 via DoP v1.1, optional 64-bit float 10-band Parametric EQ &amp; ReplayGain 2.0</td>
               </tr>
               <tr>
-                <th scope="row">Audio Formats</th>
-                <td>8 native (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) + 5 optional local FFmpeg (Ogg Vorbis, Opus, WavPack, APE, WMA)</td>
+                <th scope="row">Audio Formats (Mac App Store)</th>
+                <td>8 native formats with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF (does not run FFmpeg, <code>fpcalc</code>, or Discord IPC)</td>
               </tr>
               <tr>
-                <th scope="row">200k-Track Benchmarks (Apple M2, 8 GB)</th>
-                <td>0.22 ms to 0.32 ms warm targeted FTS5 search (10.1 ms cold first query; 48.6 ms warm median across 50 mixed queries), 0.20 ms materialized stats (0.04 ms tight benchmark), 0.66 s median cold launch, 0.08% avg idle CPU (0.00% median), 67 MB median RAM</td>
+                <th scope="row">200k-Track Benchmarks (Apple M2, 8 GB, Release MAS Build)</th>
+                <td>429.6 MiB on-disk SQLite WAL + FTS5 DB. Apple Silicon: 2.4 ms cold DB open (0.66 s median cold app launch), 0.95 s full 200k track load, 0.14 to 0.42 ms targeted FTS5 search, 50 to 69 ms broad genre/label search (65 to 68 ms warm median across 12 mixed queries; ~719 ms worst-case 200k-row match), 304 MiB steady physical footprint (693 MiB steady RSS, 852 MiB peak RSS). Intel Rosetta (<code>x86_64</code>): 45.8 ms cold DB open, 1.51 s full 200k track load, 0.19 to 1.26 ms targeted, 79 to 110 ms broad (101 to 105 ms warm median; ~1,193 ms worst-case), 359 MiB steady footprint (212 MiB steady RSS, 514 MiB peak RSS).</td>
               </tr>
               <tr>
                 <th scope="row">File Safety &amp; Privacy</th>
@@ -269,12 +269,12 @@
         <div class="split-grid reveal">
           <div class="split-col">
             <h3>Short description (one sentence)</h3>
-            <div class="quote-box">SonoKeep is a free, open-source (Apache-2.0) native macOS 13+ Universal music library manager and bit-perfect CoreAudio USB DAC player built for listeners who own their audio files.</div>
+            <div class="quote-box">SonoKeep is a free, open-source (Apache-2.0) native macOS 14 Sonoma+ Universal music library manager and bit-perfect CoreAudio USB DAC player built for listeners who own their audio files.</div>
           </div>
 
           <div class="split-col">
             <h3>Long description</h3>
-            <div class="quote-box">Built in native Swift with zero third-party SwiftPM packages, SonoKeep brings bit-perfect CoreAudio HAL playback (Exclusive Hog Mode, automatic hardware sample-rate switching up to 384 kHz PCM, and native DSD64/128 via DoP v1.1) together with a fast on-disk SQLite WAL and FTS5 catalog capable of sub-millisecond warm searches across 200,000 tracks. Folders open in read-only Library Only mode by default, with opt-in Safe Tag Writing backed by atomic .sktagbak rollback snapshots, dedicated Classical Works and Movements browsing, CUE sheet support, and zero accounts or telemetry.</div>
+            <div class="quote-box">Built in native Swift with zero third-party SwiftPM packages and zero external binaries, SonoKeep brings bit-perfect CoreAudio HAL playback (Exclusive Hog Mode, automatic hardware sample-rate switching up to 384 kHz PCM, and native DSD64/128 via DoP v1.1) and 8 native audio formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) together with an on-disk SQLite WAL and FTS5 catalog that loads 200,000 tracks in 0.95 s on Apple Silicon (1.51 s Intel Rosetta). Folders open in read-only Library Only mode by default, with opt-in Safe Tag Writing backed by atomic .sktagbak rollback snapshots, dedicated Classical Works and Movements browsing, CUE sheet support, and zero accounts or telemetry.</div>
           </div>
         </div>
       </div>

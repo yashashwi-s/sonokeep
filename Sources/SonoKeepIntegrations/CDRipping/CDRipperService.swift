@@ -298,10 +298,14 @@ public actor CDRipperService {
     // MARK: - Environment & Sandbox Detection
 
     public static func isSandboxed(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        #if MAC_APP_STORE
+        return true
+        #else
         if let containerID = environment["APP_SANDBOX_CONTAINER_ID"], !containerID.isEmpty {
             return true
         }
         return false
+        #endif
     }
 
     public static var isAvailableInCurrentEnvironment: Bool {
@@ -987,6 +991,9 @@ public actor CDRipperService {
         preset: ConversionPreset,
         metadata: CDRipTrackMetadata
     ) throws {
+        #if MAC_APP_STORE
+        throw CDRipperError.unavailableInSandbox(Self.availabilityNotice)
+        #else
         var args: [String] = [
             "-y",
             "-v", "error",
@@ -1051,9 +1058,13 @@ public actor CDRipperService {
             let errMsg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "exit code \(process.terminationStatus)"
             throw CDRipperError.encodingFailed(errMsg)
         }
+        #endif
     }
 
     public static func locateFFmpeg() -> String? {
+        #if MAC_APP_STORE
+        return nil
+        #else
         if let bookmarked = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL {
             return bookmarked.path
         }
@@ -1066,6 +1077,7 @@ public actor CDRipperService {
             return path
         }
         return nil
+        #endif
     }
 
     private func detectDeviceNode(forVolumePath volumePath: String) -> String? {
@@ -1081,6 +1093,9 @@ public actor CDRipperService {
     }
 
     private func runShellTool(path: String, arguments: [String]) -> String? {
+        #if MAC_APP_STORE
+        return nil
+        #else
         guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
@@ -1098,6 +1113,7 @@ public actor CDRipperService {
         } catch {
             return nil
         }
+        #endif
     }
 
     private static func sumOfDecimalDigits(_ number: Int) -> UInt32 {

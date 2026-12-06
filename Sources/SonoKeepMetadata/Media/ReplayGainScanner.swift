@@ -294,6 +294,9 @@ public enum ReplayGainScanner {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation("Refused permanent gain adjustment on '\(url.lastPathComponent)' while in read-only mode")
         }
+        #if MAC_APP_STORE
+        throw SonoKeepError.unsupportedFormat("Permanent audio gain baking is unavailable in Mac App Store builds.")
+        #else
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
@@ -382,15 +385,20 @@ public enum ReplayGainScanner {
             try fm.moveItem(at: tempOut, to: outputURL)
         }
         return outputURL
+        #endif
     }
 
     // MARK: - Multi-Channel Float32 PCM Decoding (Native ExtAudioFile + ffmpeg Fallback)
 
     internal static func decodePlanarFloatPCM(from url: URL) throws -> (channels: [[Float]], sampleRate: Double) {
+        #if MAC_APP_STORE
+        return try decodeWithExtAudioFile(url: url)
+        #else
         if let native = try? decodeWithExtAudioFile(url: url), !native.channels.isEmpty {
             return native
         }
         return try decodeWithFFmpeg(url: url)
+        #endif
     }
 
     private static func decodeWithExtAudioFile(url: URL) throws -> (channels: [[Float]], sampleRate: Double) {
@@ -469,6 +477,9 @@ public enum ReplayGainScanner {
     }
 
     private static func decodeWithFFmpeg(url: URL) throws -> (channels: [[Float]], sampleRate: Double) {
+        #if MAC_APP_STORE
+        throw SonoKeepError.unsupportedFormat("Cannot decode \(url.lastPathComponent) for ReplayGain without native CoreAudio support.")
+        #else
         guard let ffmpeg = ExternalToolLocator.ffmpegURL else {
             throw SonoKeepError.unsupportedFormat("Cannot decode \(url.lastPathComponent) for ReplayGain (ffmpeg not found)")
         }
@@ -509,5 +520,6 @@ public enum ReplayGainScanner {
             }
         }
         return (planar, sr)
+        #endif
     }
 }
