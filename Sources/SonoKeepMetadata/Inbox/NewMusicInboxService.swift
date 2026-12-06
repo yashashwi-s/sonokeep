@@ -1,0 +1,1582 @@
+import Foundation
+import Compression
+import CryptoKit
+import os
+import SonoKeepCore
+
+// MARK: - Pure-Swift Sandbox-Safe ZIP Extractor & Archiver (Zero Process() Calls)
+
+public struct ExtractedZipEntry: Codable, Sendable, Hashable {
+    public var relativePath: String
+    public var destinationURL: URL
+    public var uncompressedBytes: Int
+    public var crc32: UInt32
+
+    public init(relativePath: String, destinationURL: URL, uncompressedBytes: Int, crc32: UInt32) {
+        self.relativePath = relativePath
+        self.destinationURL = destinationURL
+        self.uncompressedBytes = uncompressedBytes
+        self.crc32 = crc32
+    }
+}
+
+public struct ExtractedZipRecord: Codable, Sendable, Hashable {
+    public var archiveURL: URL
+    public var stagingDirectory: URL
+    public var extractedFiles: [ExtractedZipEntry]
+    public var skippedMacOSMetadataCount: Int
+
+    public init(
+        archiveURL: URL,
+        stagingDirectory: URL,
+        extractedFiles: [ExtractedZipEntry] = [],
+        skippedMacOSMetadataCount: Int = 0
+    ) {
+        self.archiveURL = archiveURL
+        self.stagingDirectory = stagingDirectory
+        self.extractedFiles = extractedFiles
+        self.skippedMacOSMetadataCount = skippedMacOSMetadataCount
+    }
+}
+
+/// 100% Mac App Store sandbox-safe pure-Swift ZIP extractor & writer powered by Apple's `Compression`
+/// framework (`COMPRESSION_ZLIB` raw RFC 1951 DEFLATE) with IEEE CRC-32 verification and Zip-Slip defense.
+public enum PureSwiftZipExtractor {
+
+    private static let eocdSignature: UInt32 = 0x06054b50
+    private static let centralHeaderSignature: UInt32 = 0x02014b50
+    private static let localHeaderSignature: UInt32 = 0x04034b50
+
+    // Precomputed IEEE 802.3 CRC-32 lookup table
+    private static let crc32Table: [UInt32] = {
+        (0..<256).map { i -> UInt32 in
+            var c = UInt32(i)
+            for _ in 0..<8 {
+                c = (c & 1) != 0 ? (0xEDB88320 ^ (c >> 1)) : (c >> 1)
+            }
+            return c
+        }
+    }()
+
+    public static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFFFFFF
+        data.withUnsafeBytes { rawBuf in
+            guard let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress else { return }
+            let count = rawBuf.count
+            for i in 0..<count {
+                let idx = Int((crc ^ UInt32(ptr[i])) & 0xFF)
+                crc = crc32Table[idx] ^ (crc >> 8)
+            }
+        }
+        return crc ^ 0xFFFFFFFF
+    }
+
+    /// Extracts a `.zip` archive into `destinationDirectory` using only in-process Swift + Apple `Compression`
+    /// framework (zero `Process()` calls, safe inside the Mac App Store sandbox).
+    @discardableResult
+    public static func extract(
+        archiveURL: URL,
+        to destinationDirectory: URL
+    ) throws -> ExtractedZipRecord {
+        guard FileManager.default.fileExists(atPath: archiveURL.path) else {
+            throw SonoKeepError.fileNotFound(archiveURL.path)
+        }
+        let data = try Data(contentsOf: archiveURL, options: .mappedIfSafe)
+        return try extract(archiveData: data, archiveURL: archiveURL, to: destinationDirectory)
+    }
+
+    @discardableResult
+    public static func extract(
+        archiveData data: Data,
+        archiveURL: URL,
+        to destinationDirectory: URL
+    ) throws -> ExtractedZipRecord {
+        guard data.count >= 22 else {
+            throw SonoKeepError.corruptFile("ZIP archive '\(archiveURL.lastPathComponent)' is too small")
+        }
+
+        let fm = FileManager.default
+        let destRoot = destinationDirectory.standardizedFileURL
+        try fm.createDirectory(at: destRoot, withIntermediateDirectories: true)
+        let destRootPath = destRoot.path.hasSuffix("/") ? destRoot.path : (destRoot.path + "/")
+
+        // 1. Locate End of Central Directory (EOCD) scanning backwards up to 64KB + 22 bytes
+        guard let eocdOffset = findEOCDOffset(in: data) else {
+            throw SonoKeepError.corruptFile("ZIP archive '\(archiveURL.lastPathComponent)' is missing End of Central Directory")
+        }
+
+        var eocdReader = BinaryReader(data: data, offset: eocdOffset + 4)
+        _ = try eocdReader.readUInt16LE() // diskNumber
+        _ = try eocdReader.readUInt16LE() // cdStartDisk
+        _ = try eocdReader.readUInt16LE() // diskEntries
+        let totalEntries = Int(try eocdReader.readUInt16LE())
+        let cdSize = Int(try eocdReader.readUInt32LE())
+        let cdOffset = Int(try eocdReader.readUInt32LE())
+
+        guard cdOffset >= 0, cdSize >= 0, cdOffset + cdSize <= data.count else {
+            throw SonoKeepError.corruptFile("ZIP Central Directory bounds exceed archive length")
+        }
+
+        // 2. Parse Central Directory entries
+        var cdReader = BinaryReader(data: data, offset: cdOffset)
+        var extractedEntries: [ExtractedZipEntry] = []
+        var skippedMacOSCount = 0
+
+        for _ in 0..<totalEntries {
+            guard cdReader.remaining >= 46 else {
+                throw SonoKeepError.corruptFile("ZIP Central Directory entry truncated")
+            }
+            let sig = try cdReader.readUInt32LE()
+            guard sig == centralHeaderSignature else {
+                throw SonoKeepError.corruptFile("Invalid ZIP Central Directory signature")
+            }
+            _ = try cdReader.readUInt16LE() // versionMadeBy
+            _ = try cdReader.readUInt16LE() // versionNeeded
+            let flags = try cdReader.readUInt16LE()
+            let compressionMethod = try cdReader.readUInt16LE()
+            _ = try cdReader.readUInt16LE() // modTime
+            _ = try cdReader.readUInt16LE() // modDate
+            let expectedCRC = try cdReader.readUInt32LE()
+            var compressedSize = UInt64(try cdReader.readUInt32LE())
+            var uncompressedSize = UInt64(try cdReader.readUInt32LE())
+            let fileNameLength = Int(try cdReader.readUInt16LE())
+            let extraLength = Int(try cdReader.readUInt16LE())
+            let commentLength = Int(try cdReader.readUInt16LE())
+            _ = try cdReader.readUInt16LE() // diskStart
+            _ = try cdReader.readUInt16LE() // internalAttrs
+            _ = try cdReader.readUInt32LE() // externalAttrs
+            var localHeaderOffset = UInt64(try cdReader.readUInt32LE())
+
+            let nameData = try cdReader.readBytes(fileNameLength)
+            let extraData = try cdReader.readBytes(extraLength)
+            _ = try cdReader.readBytes(commentLength)
+
+            // Parse ZIP64 extra field (header ID 0x0001) if 32-bit fields overflowed
+            if uncompressedSize == 0xFFFFFFFF || compressedSize == 0xFFFFFFFF || localHeaderOffset == 0xFFFFFFFF {
+                applyZIP64Extra(
+                    extraData,
+                    uncompressedSize: &uncompressedSize,
+                    compressedSize: &compressedSize,
+                    localHeaderOffset: &localHeaderOffset
+                )
+            }
+
+            if (flags & 0x01) != 0 {
+                throw SonoKeepError.unsupportedFormat("Encrypted ZIP archives are not supported: \(archiveURL.lastPathComponent)")
+            }
+
+            let rawName: String
+            if (flags & (1 << 11)) != 0, let utf8 = String(data: nameData, encoding: .utf8) {
+                rawName = utf8
+            } else if let utf8 = String(data: nameData, encoding: .utf8) {
+                rawName = utf8
+            } else {
+                rawName = String(data: nameData, encoding: .isoLatin1) ?? ""
+            }
+
+            let normalizedRel = rawName.replacingOccurrences(of: "\\", with: "/")
+            guard !normalizedRel.isEmpty else { continue }
+
+            // Skip macOS archive clutter cleanly
+            if isMacOSJunkEntry(normalizedRel) {
+                skippedMacOSCount += 1
+                continue
+            }
+
+            // Zip-Slip path traversal defense
+            let safeTargetURL = try validatedDestinationURL(
+                relativePath: normalizedRel,
+                destRoot: destRoot,
+                destRootPath: destRootPath
+            )
+
+            // Directory entry
+            if normalizedRel.hasSuffix("/") {
+                try fm.createDirectory(at: safeTargetURL, withIntermediateDirectories: true)
+                continue
+            }
+
+            // 3. Locate compressed payload via Local File Header
+            guard localHeaderOffset <= UInt64(Int.max), Int(localHeaderOffset) + 30 <= data.count else {
+                throw SonoKeepError.corruptFile("ZIP local file header offset out of bounds for '\(normalizedRel)'")
+            }
+            var lhReader = BinaryReader(data: data, offset: Int(localHeaderOffset))
+            let lhSig = try lhReader.readUInt32LE()
+            guard lhSig == localHeaderSignature else {
+                throw SonoKeepError.corruptFile("Invalid ZIP local header signature for '\(normalizedRel)'")
+            }
+            try lhReader.skip(22) // version..uncompressedSize
+            let lhNameLen = Int(try lhReader.readUInt16LE())
+            let lhExtraLen = Int(try lhReader.readUInt16LE())
+            let payloadStart = Int(localHeaderOffset) + 30 + lhNameLen + lhExtraLen
+            guard compressedSize <= UInt64(Int.max),
+                  payloadStart >= 0,
+                  payloadStart + Int(compressedSize) <= data.count else {
+                throw SonoKeepError.corruptFile("ZIP payload bounds invalid for '\(normalizedRel)'")
+            }
+
+            let startIdx = data.startIndex + payloadStart
+            let endIdx = startIdx + Int(compressedSize)
+            let compressedSlice = Data(data[startIdx..<endIdx])
+
+            let uncompressedData: Data
+            switch compressionMethod {
+            case 0: // STORED
+                uncompressedData = compressedSlice
+            case 8: // DEFLATE (RFC 1951 raw deflate via Apple Compression framework)
+                uncompressedData = try inflateRawDeflate(compressedSlice, expectedSizeHint: Int(min(uncompressedSize, 256 * 1024 * 1024)))
+            default:
+                throw SonoKeepError.unsupportedFormat("Unsupported ZIP compression method \(compressionMethod) for '\(normalizedRel)'")
+            }
+
+            // Verify CRC-32 integrity
+            let actualCRC = crc32(uncompressedData)
+            if actualCRC != expectedCRC {
+                throw SonoKeepError.corruptFile("ZIP CRC-32 mismatch for '\(normalizedRel)' (expected \(String(expectedCRC, radix: 16)), got \(String(actualCRC, radix: 16)))")
+            }
+
+            try fm.createDirectory(at: safeTargetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try uncompressedData.write(to: safeTargetURL, options: .atomic)
+
+            extractedEntries.append(ExtractedZipEntry(
+                relativePath: normalizedRel,
+                destinationURL: safeTargetURL,
+                uncompressedBytes: uncompressedData.count,
+                crc32: actualCRC
+            ))
+        }
+
+        return ExtractedZipRecord(
+            archiveURL: archiveURL,
+            stagingDirectory: destRoot,
+            extractedFiles: extractedEntries,
+            skippedMacOSMetadataCount: skippedMacOSCount
+        )
+    }
+
+    /// Creates a standard ZIP archive in memory (supporting both STORED and raw DEFLATE via `Compression`).
+    public static func createZip(
+        entries: [(relativePath: String, data: Data)],
+        compress: Bool = true
+    ) throws -> Data {
+        var archive = Data()
+        var centralDirectory = Data()
+
+        for entry in entries {
+            let pathData = Data(entry.relativePath.utf8)
+            let crc = crc32(entry.data)
+            let uncompressedLen = UInt32(entry.data.count)
+
+            let method: UInt16
+            let payload: Data
+            if compress && !entry.data.isEmpty {
+                let deflated = try deflateRaw(entry.data)
+                if deflated.count < entry.data.count {
+                    method = 8
+                    payload = deflated
+                } else {
+                    method = 0
+                    payload = entry.data
+                }
+            } else {
+                method = 0
+                payload = entry.data
+            }
+
+            let compressedLen = UInt32(payload.count)
+            let localOffset = UInt32(archive.count)
+            let flags: UInt16 = 1 << 11 // UTF-8 filename
+
+            // Local File Header
+            archive.append(BinaryEncode.uint32LE(localHeaderSignature))
+            archive.append(BinaryEncode.uint16LE(20)) // version needed 2.0
+            archive.append(BinaryEncode.uint16LE(flags))
+            archive.append(BinaryEncode.uint16LE(method))
+            archive.append(BinaryEncode.uint16LE(0)) // modTime
+            archive.append(BinaryEncode.uint16LE(0)) // modDate
+            archive.append(BinaryEncode.uint32LE(crc))
+            archive.append(BinaryEncode.uint32LE(compressedLen))
+            archive.append(BinaryEncode.uint32LE(uncompressedLen))
+            archive.append(BinaryEncode.uint16LE(UInt16(pathData.count)))
+            archive.append(BinaryEncode.uint16LE(0)) // extra length
+            archive.append(pathData)
+            archive.append(payload)
+
+            // Central Directory Header
+            centralDirectory.append(BinaryEncode.uint32LE(centralHeaderSignature))
+            centralDirectory.append(BinaryEncode.uint16LE(20)) // version made by
+            centralDirectory.append(BinaryEncode.uint16LE(20)) // version needed
+            centralDirectory.append(BinaryEncode.uint16LE(flags))
+            centralDirectory.append(BinaryEncode.uint16LE(method))
+            centralDirectory.append(BinaryEncode.uint16LE(0)) // modTime
+            centralDirectory.append(BinaryEncode.uint16LE(0)) // modDate
+            centralDirectory.append(BinaryEncode.uint32LE(crc))
+            centralDirectory.append(BinaryEncode.uint32LE(compressedLen))
+            centralDirectory.append(BinaryEncode.uint32LE(uncompressedLen))
+            centralDirectory.append(BinaryEncode.uint16LE(UInt16(pathData.count)))
+            centralDirectory.append(BinaryEncode.uint16LE(0)) // extra
+            centralDirectory.append(BinaryEncode.uint16LE(0)) // comment
+            centralDirectory.append(BinaryEncode.uint16LE(0)) // diskStart
+            centralDirectory.append(BinaryEncode.uint16LE(0)) // internalAttrs
+            centralDirectory.append(BinaryEncode.uint32LE(0)) // externalAttrs
+            centralDirectory.append(BinaryEncode.uint32LE(localOffset))
+            centralDirectory.append(pathData)
+        }
+
+        let cdOffset = UInt32(archive.count)
+        let cdSize = UInt32(centralDirectory.count)
+        archive.append(centralDirectory)
+
+        // End of Central Directory (EOCD)
+        archive.append(BinaryEncode.uint32LE(eocdSignature))
+        archive.append(BinaryEncode.uint16LE(0)) // disk number
+        archive.append(BinaryEncode.uint16LE(0)) // cd disk
+        archive.append(BinaryEncode.uint16LE(UInt16(entries.count)))
+        archive.append(BinaryEncode.uint16LE(UInt16(entries.count)))
+        archive.append(BinaryEncode.uint32LE(cdSize))
+        archive.append(BinaryEncode.uint32LE(cdOffset))
+        archive.append(BinaryEncode.uint16LE(0)) // comment length
+
+        return archive
+    }
+
+    // MARK: - Compression Framework Streaming Raw DEFLATE / INFLATE
+
+    internal static func inflateRawDeflate(_ compressed: Data, expectedSizeHint: Int = 65536) throws -> Data {
+        guard !compressed.isEmpty else { return Data() }
+
+        let dummyPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        defer { dummyPtr.deallocate() }
+
+        var stream = compression_stream(
+            dst_ptr: dummyPtr,
+            dst_size: 0,
+            src_ptr: UnsafePointer(dummyPtr),
+            src_size: 0,
+            state: nil
+        )
+        guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+            throw SonoKeepError.corruptFile("Failed to initialize zlib inflate stream")
+        }
+        defer { compression_stream_destroy(&stream) }
+
+        let chunkSize = 65536
+        let outBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+        defer { outBuffer.deallocate() }
+
+        var output = Data(capacity: max(expectedSizeHint, 1024))
+
+        try compressed.withUnsafeBytes { rawSrc in
+            guard let srcBase = rawSrc.bindMemory(to: UInt8.self).baseAddress else { return }
+            stream.src_ptr = srcBase
+            stream.src_size = rawSrc.count
+
+            while true {
+                stream.dst_ptr = outBuffer
+                stream.dst_size = chunkSize
+
+                let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+                let produced = chunkSize - stream.dst_size
+                if produced > 0 {
+                    output.append(outBuffer, count: produced)
+                }
+
+                if status == COMPRESSION_STATUS_END {
+                    break
+                } else if status == COMPRESSION_STATUS_OK {
+                    if produced == 0 && stream.src_size == 0 {
+                        throw SonoKeepError.corruptFile("Truncated DEFLATE stream inside ZIP")
+                    }
+                    continue
+                } else {
+                    throw SonoKeepError.corruptFile("Corrupt DEFLATE stream inside ZIP")
+                }
+            }
+        }
+
+        return output
+    }
+
+    internal static func deflateRaw(_ uncompressed: Data) throws -> Data {
+        guard !uncompressed.isEmpty else { return Data() }
+
+        let dummyPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        defer { dummyPtr.deallocate() }
+
+        var stream = compression_stream(
+            dst_ptr: dummyPtr,
+            dst_size: 0,
+            src_ptr: UnsafePointer(dummyPtr),
+            src_size: 0,
+            state: nil
+        )
+        guard compression_stream_init(&stream, COMPRESSION_STREAM_ENCODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+            throw SonoKeepError.tagWriteFailure("Failed to initialize zlib deflate stream")
+        }
+        defer { compression_stream_destroy(&stream) }
+
+        let chunkSize = 65536
+        let outBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+        defer { outBuffer.deallocate() }
+
+        var output = Data(capacity: max(uncompressed.count / 2, 256))
+
+        try uncompressed.withUnsafeBytes { rawSrc in
+            guard let srcBase = rawSrc.bindMemory(to: UInt8.self).baseAddress else { return }
+            stream.src_ptr = srcBase
+            stream.src_size = rawSrc.count
+
+            while true {
+                stream.dst_ptr = outBuffer
+                stream.dst_size = chunkSize
+
+                let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+                let produced = chunkSize - stream.dst_size
+                if produced > 0 {
+                    output.append(outBuffer, count: produced)
+                }
+
+                if status == COMPRESSION_STATUS_END {
+                    break
+                } else if status == COMPRESSION_STATUS_OK {
+                    continue
+                } else {
+                    throw SonoKeepError.tagWriteFailure("DEFLATE compression failed")
+                }
+            }
+        }
+
+        return output
+    }
+
+    // MARK: - Internal ZIP Helpers
+
+    private static func findEOCDOffset(in data: Data) -> Int? {
+        let minOffset = max(0, data.count - 65535 - 22)
+        var pos = data.count - 22
+        while pos >= minOffset {
+            let i = data.startIndex + pos
+            if data[i] == 0x50 && data[i + 1] == 0x4B && data[i + 2] == 0x05 && data[i + 3] == 0x06 {
+                let commentLen = Int(UInt16(data[i + 20]) | (UInt16(data[i + 21]) << 8))
+                if pos + 22 + commentLen == data.count {
+                    return pos
+                }
+            }
+            pos -= 1
+        }
+        return nil
+    }
+
+    private static func applyZIP64Extra(
+        _ extra: Data,
+        uncompressedSize: inout UInt64,
+        compressedSize: inout UInt64,
+        localHeaderOffset: inout UInt64
+    ) {
+        var r = BinaryReader(data: extra)
+        while r.remaining >= 4 {
+            guard let headerID = try? r.readUInt16LE(),
+                  let blockSize = try? r.readUInt16LE(),
+                  Int(blockSize) <= r.remaining else {
+                break
+            }
+            if headerID == 0x0001 {
+                let blockEnd = r.offset + Int(blockSize)
+                if uncompressedSize == 0xFFFFFFFF && r.offset + 8 <= blockEnd, let v = try? r.readUInt64LE() {
+                    uncompressedSize = v
+                }
+                if compressedSize == 0xFFFFFFFF && r.offset + 8 <= blockEnd, let v = try? r.readUInt64LE() {
+                    compressedSize = v
+                }
+                if localHeaderOffset == 0xFFFFFFFF && r.offset + 8 <= blockEnd, let v = try? r.readUInt64LE() {
+                    localHeaderOffset = v
+                }
+                break
+            } else {
+                try? r.skip(Int(blockSize))
+            }
+        }
+    }
+
+    private static func isMacOSJunkEntry(_ path: String) -> Bool {
+        let components = path.split(separator: "/").map(String.init)
+        if components.contains("__MACOSX") { return true }
+        if let last = components.last {
+            if last == ".DS_Store" || last.hasPrefix("._") { return true }
+        }
+        return false
+    }
+
+    private static func validatedDestinationURL(
+        relativePath: String,
+        destRoot: URL,
+        destRootPath: String
+    ) throws -> URL {
+        if relativePath.hasPrefix("/") || ImporterPathRemapper.isWindowsDrivePath(relativePath) {
+            throw SonoKeepError.corruptFile("ZIP entry uses unsafe absolute path: '\(relativePath)'")
+        }
+        let components = relativePath.split(separator: "/").map(String.init)
+        if components.contains("..") {
+            throw SonoKeepError.corruptFile("ZIP entry attempts directory traversal (Zip-Slip): '\(relativePath)'")
+        }
+        let candidate = destRoot.appendingPathComponent(relativePath).standardizedFileURL
+        let candidatePath = candidate.path
+        guard candidatePath == destRoot.path || candidatePath.hasPrefix(destRootPath) else {
+            throw SonoKeepError.corruptFile("ZIP entry escapes destination directory: '\(relativePath)'")
+        }
+        return candidate
+    }
+}
+
+// MARK: - New Music Inbox Models
+
+public enum InboxDownloadSource: String, Codable, CaseIterable, Sendable, Hashable {
+    case bandcamp
+    case qobuz
+    case xldRip
+    case generic
+}
+
+public enum InboxIssueKind: String, Codable, CaseIterable, Sendable, Hashable {
+    case missingArtwork
+    case lowResArtwork
+    case missingTags
+    case messyBandcampFilename
+    case numberingGap
+    case mixedAudioFormats
+    case duplicateInLibrary
+    case corruptFile
+    case zipExtractionWarning
+}
+
+public struct InboxIssue: Codable, Sendable, Hashable, Identifiable {
+    public var id: String { "\(kind.rawValue)-\(message)" }
+    public var kind: InboxIssueKind
+    public var severity: IssueSeverity
+    public var message: String
+
+    public init(kind: InboxIssueKind, severity: IssueSeverity, message: String) {
+        self.kind = kind
+        self.severity = severity
+        self.message = message
+    }
+}
+
+public struct BandcampParsedFilename: Codable, Sendable, Hashable {
+    public var artist: String
+    public var album: String
+    public var discNumber: Int?
+    public var trackNumber: Int
+    public var title: String
+
+    public init(artist: String, album: String, discNumber: Int? = nil, trackNumber: Int, title: String) {
+        self.artist = artist
+        self.album = album
+        self.discNumber = discNumber
+        self.trackNumber = trackNumber
+        self.title = title
+    }
+}
+
+public struct InboxTrackItem: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID { track.id }
+    public var track: Track
+    public var sourceURL: URL
+    public var proposedDestinationURL: URL
+    public var collisionResolved: Bool
+    public var parsedFromBandcampFilename: Bool
+
+    public init(
+        track: Track,
+        sourceURL: URL,
+        proposedDestinationURL: URL,
+        collisionResolved: Bool = false,
+        parsedFromBandcampFilename: Bool = false
+    ) {
+        self.track = track
+        self.sourceURL = sourceURL
+        self.proposedDestinationURL = proposedDestinationURL
+        self.collisionResolved = collisionResolved
+        self.parsedFromBandcampFilename = parsedFromBandcampFilename
+    }
+}
+
+public struct InboxAlbumGroup: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var artist: String
+    public var album: String
+    public var year: Int?
+    public var source: InboxDownloadSource
+    public var sourceDirectory: URL
+    public var extractedFromZipURL: URL?
+    public var tracks: [InboxTrackItem]
+    public var sidecarArtworkURLs: [URL]
+    public var bookletAndLogURLs: [URL]
+    public var issues: [InboxIssue]
+    public var proposedDestinationDirectory: URL?
+    public var totalBytes: Int64
+    public var isLossless: Bool
+    public var isHiRes: Bool
+
+    public var trackCount: Int { tracks.count }
+    public var hasCriticalIssues: Bool { issues.contains { $0.severity == .critical } }
+    public var isReadyToFile: Bool { !tracks.isEmpty && !hasCriticalIssues }
+
+    public init(
+        id: UUID = UUID(),
+        artist: String,
+        album: String,
+        year: Int? = nil,
+        source: InboxDownloadSource = .generic,
+        sourceDirectory: URL,
+        extractedFromZipURL: URL? = nil,
+        tracks: [InboxTrackItem] = [],
+        sidecarArtworkURLs: [URL] = [],
+        bookletAndLogURLs: [URL] = [],
+        issues: [InboxIssue] = [],
+        proposedDestinationDirectory: URL? = nil,
+        totalBytes: Int64 = 0,
+        isLossless: Bool = false,
+        isHiRes: Bool = false
+    ) {
+        self.id = id
+        self.artist = artist
+        self.album = album
+        self.year = year
+        self.source = source
+        self.sourceDirectory = sourceDirectory
+        self.extractedFromZipURL = extractedFromZipURL
+        self.tracks = tracks
+        self.sidecarArtworkURLs = sidecarArtworkURLs
+        self.bookletAndLogURLs = bookletAndLogURLs
+        self.issues = issues
+        self.proposedDestinationDirectory = proposedDestinationDirectory
+        self.totalBytes = totalBytes
+        self.isLossless = isLossless
+        self.isHiRes = isHiRes
+    }
+}
+
+public struct InboxScanResult: Codable, Sendable, Hashable {
+    public var scannedAt: Date
+    public var watchFolders: [URL]
+    public var extractedArchives: [ExtractedZipRecord]
+    public var albumGroups: [InboxAlbumGroup]
+    public var warnings: [String]
+
+    public var albumCount: Int { albumGroups.count }
+    public var totalTrackCount: Int { albumGroups.reduce(0) { $0 + $1.trackCount } }
+
+    public init(
+        scannedAt: Date = Date(),
+        watchFolders: [URL] = [],
+        extractedArchives: [ExtractedZipRecord] = [],
+        albumGroups: [InboxAlbumGroup] = [],
+        warnings: [String] = []
+    ) {
+        self.scannedAt = scannedAt
+        self.watchFolders = watchFolders
+        self.extractedArchives = extractedArchives
+        self.albumGroups = albumGroups
+        self.warnings = warnings
+    }
+}
+
+public struct InboxSidecarMove: Codable, Sendable, Hashable {
+    public var sourcePath: String
+    public var destinationPath: String
+
+    public init(sourcePath: String, destinationPath: String) {
+        self.sourcePath = sourcePath
+        self.destinationPath = destinationPath
+    }
+
+    public var moveRecord: FileMoveRecord {
+        FileMoveRecord(trackID: UUID(), sourcePath: sourcePath, destinationPath: destinationPath)
+    }
+}
+
+public struct InboxFilePreview: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID { groupID }
+    public var groupID: UUID
+    public var artist: String
+    public var album: String
+    public var organizePlan: [OrganizePlanItem]
+    public var sidecarMoves: [InboxSidecarMove]
+    public var destinationDirectory: URL?
+    public var warnings: [String]
+
+    public init(
+        groupID: UUID,
+        artist: String,
+        album: String,
+        organizePlan: [OrganizePlanItem] = [],
+        sidecarMoves: [InboxSidecarMove] = [],
+        destinationDirectory: URL? = nil,
+        warnings: [String] = []
+    ) {
+        self.groupID = groupID
+        self.artist = artist
+        self.album = album
+        self.organizePlan = organizePlan
+        self.sidecarMoves = sidecarMoves
+        self.destinationDirectory = destinationDirectory
+        self.warnings = warnings
+    }
+}
+
+public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var filedAt: Date
+    public var groupID: UUID
+    public var artist: String
+    public var album: String
+    public var trackMoves: [FileMoveRecord]
+    public var sidecarMoves: [FileMoveRecord]
+    public var filedTracks: [Track]
+    public var isUndone: Bool
+
+    public init(
+        id: UUID = UUID(),
+        filedAt: Date = Date(),
+        groupID: UUID,
+        artist: String,
+        album: String,
+        trackMoves: [FileMoveRecord] = [],
+        sidecarMoves: [FileMoveRecord] = [],
+        filedTracks: [Track] = [],
+        isUndone: Bool = false
+    ) {
+        self.id = id
+        self.filedAt = filedAt
+        self.groupID = groupID
+        self.artist = artist
+        self.album = album
+        self.trackMoves = trackMoves
+        self.sidecarMoves = sidecarMoves
+        self.filedTracks = filedTracks
+        self.isUndone = isUndone
+    }
+}
+
+// MARK: - New Music Inbox Service
+
+public final class NewMusicInboxService: @unchecked Sendable {
+
+    public static let defaultOrganizePattern = "%albumartist%/%year% - %album%/%track:02d% %title%"
+
+    private static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp", "tiff", "tif", "bmp"]
+    private static let bookletAndLogExtensions: Set<String> = ["pdf", "log", "cue", "txt"]
+
+    private struct SessionState {
+        var batches: [[InboxFilingTransaction]] = []
+        var allTransactions: [InboxFilingTransaction] = []
+    }
+
+    private let stateLock = OSAllocatedUnfairLock(initialState: SessionState())
+
+    public init() {}
+
+    public var undoStackCount: Int {
+        stateLock.withLock { $0.batches.count }
+    }
+
+    public var sessionTransactions: [InboxFilingTransaction] {
+        stateLock.withLock { $0.allTransactions }
+    }
+
+    // MARK: - Bandcamp Filename Parser
+
+    /// Parses Bandcamp's standard flat download filenames such as:
+    /// - `"Artist - Album - 01 Track Title.flac"`
+    /// - `"Artist - Album - 1-01 Track Title.flac"`
+    /// - `"Artist - Album - 01 - Track Title.flac"`
+    public static func parseBandcampFilename(_ filename: String) -> BandcampParsedFilename? {
+        let stem = URL(fileURLWithPath: filename).deletingPathExtension().lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !stem.isEmpty else { return nil }
+
+        let parts = stem.components(separatedBy: " - ")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard parts.count >= 3 else { return nil }
+
+        // Variant A: "Artist - Album - 01 - Track Title" (4+ parts where parts[n-2] is pure track number)
+        if parts.count >= 4 {
+            let numPart = parts[parts.count - 2]
+            if let (disc, num) = parsePureTrackNumber(numPart) {
+                let artist = parts[0]
+                let album = parts[1..<(parts.count - 2)].joined(separator: " - ")
+                let title = parts[parts.count - 1]
+                if !artist.isEmpty && !album.isEmpty && !title.isEmpty {
+                    return BandcampParsedFilename(
+                        artist: artist,
+                        album: album,
+                        discNumber: disc,
+                        trackNumber: num,
+                        title: title
+                    )
+                }
+            }
+        }
+
+        // Variant B: "Artist - Album - 01 Track Title" or "Artist - Album - 1-01 Track Title"
+        let lastPart = parts[parts.count - 1]
+        if let (disc, num, title) = parseNumberAndTitle(lastPart) {
+            let artist = parts[0]
+            let album = parts[1..<(parts.count - 1)].joined(separator: " - ")
+            if !artist.isEmpty && !album.isEmpty && !title.isEmpty {
+                return BandcampParsedFilename(
+                    artist: artist,
+                    album: album,
+                    discNumber: disc,
+                    trackNumber: num,
+                    title: title
+                )
+            }
+        }
+
+        return nil
+    }
+
+    // MARK: - Watch Folder Scanning & Auto-Extraction
+
+    /// Scans one or more user-configured watch folders (Bandcamp downloads, Qobuz downloads, XLD rips),
+    /// auto-extracts Bandcamp `.zip` downloads into clean staging directories using `PureSwiftZipExtractor`,
+    /// groups tracks into structured `InboxAlbumGroup`s with issue detection, and computes proposed
+    /// rule-based destination paths via `FileOrganizer`.
+    public func scan(
+        watchFolders: [URL],
+        libraryRoot: URL,
+        organizePattern: String = NewMusicInboxService.defaultOrganizePattern,
+        stagingDirectory: URL? = nil,
+        existingLibraryTracks: [Track] = [],
+        autoExtractZips: Bool = true,
+        fat32Safe: Bool = true
+    ) throws -> InboxScanResult {
+        let fm = FileManager.default
+        var warnings: [String] = []
+        var extractedArchives: [ExtractedZipRecord] = []
+        var scanRoots: [(url: URL, extractedFromZip: URL?, watchRoot: URL)] = []
+
+        let resolvedStagingRoot: URL = stagingDirectory?.standardizedFileURL
+            ?? fm.temporaryDirectory.appendingPathComponent("SonoKeepInboxStaging", isDirectory: true)
+
+        for folder in watchFolders {
+            let stdFolder = folder.standardizedFileURL
+            guard fm.fileExists(atPath: stdFolder.path) else {
+                warnings.append("Watch folder not found: \(stdFolder.path)")
+                continue
+            }
+
+            // 1. Discover & auto-extract .zip archives in this watch folder
+            if autoExtractZips {
+                let zipURLs = discoverZipFiles(in: stdFolder)
+                for zipURL in zipURLs {
+                    let targetStaging = stagingSubdirectory(for: zipURL, stagingRoot: resolvedStagingRoot)
+                    do {
+                        let record = try PureSwiftZipExtractor.extract(archiveURL: zipURL, to: targetStaging)
+                        extractedArchives.append(record)
+                        scanRoots.append((url: targetStaging, extractedFromZip: zipURL, watchRoot: stdFolder))
+                    } catch {
+                        warnings.append("Failed to extract '\(zipURL.lastPathComponent)': \(error.localizedDescription)")
+                    }
+                }
+            }
+
+            // 2. Scan loose / already-unpacked directories inside watch folder
+            scanRoots.append((url: stdFolder, extractedFromZip: nil, watchRoot: stdFolder))
+        }
+
+        // Collect existing library album keys & file keys for duplicate detection
+        let existingAlbumKeys = Set(existingLibraryTracks.compactMap { track -> String? in
+            let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !album.isEmpty else { return nil }
+            let artist = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return "\(artist)|\(album)"
+        })
+        let existingPathKeys = Set(existingLibraryTracks.map { CanonicalPath.key($0.filePath) })
+
+        // Discover audio files & sidecars grouped by source directory
+        struct FolderInventory {
+            var directory: URL
+            var extractedFromZip: URL?
+            var watchRoot: URL
+            var audioFiles: [URL] = []
+            var imageFiles: [URL] = []
+            var bookletLogFiles: [URL] = []
+        }
+
+        var inventoriesByDirPath: [String: FolderInventory] = [:]
+        var seenAudioPaths: Set<String> = []
+
+        for root in scanRoots {
+            guard let enumerator = fm.enumerator(
+                at: root.url,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+
+            for case let fileURL as URL in enumerator {
+                let stdURL = fileURL.standardizedFileURL
+                guard (try? stdURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+
+                // Skip files inside staging if staging lives under a watch folder (avoid double-counting)
+                if root.extractedFromZip == nil && stdURL.path.hasPrefix(resolvedStagingRoot.path + "/") {
+                    continue
+                }
+
+                let ext = stdURL.pathExtension.lowercased()
+                let parentDir = stdURL.deletingLastPathComponent().standardizedFileURL
+                let dirKey = parentDir.path
+
+                if AudioFormat.supportedExtensions.contains(ext) {
+                    let canonical = CanonicalPath.key(stdURL.path)
+                    guard !seenAudioPaths.contains(canonical) else { continue }
+                    seenAudioPaths.insert(canonical)
+                    var inv = inventoriesByDirPath[dirKey] ?? FolderInventory(
+                        directory: parentDir,
+                        extractedFromZip: root.extractedFromZip,
+                        watchRoot: root.watchRoot
+                    )
+                    inv.audioFiles.append(stdURL)
+                    inventoriesByDirPath[dirKey] = inv
+                } else if Self.imageExtensions.contains(ext) {
+                    var inv = inventoriesByDirPath[dirKey] ?? FolderInventory(
+                        directory: parentDir,
+                        extractedFromZip: root.extractedFromZip,
+                        watchRoot: root.watchRoot
+                    )
+                    inv.imageFiles.append(stdURL)
+                    inventoriesByDirPath[dirKey] = inv
+                } else if Self.bookletAndLogExtensions.contains(ext) {
+                    var inv = inventoriesByDirPath[dirKey] ?? FolderInventory(
+                        directory: parentDir,
+                        extractedFromZip: root.extractedFromZip,
+                        watchRoot: root.watchRoot
+                    )
+                    inv.bookletLogFiles.append(stdURL)
+                    inventoriesByDirPath[dirKey] = inv
+                }
+            }
+        }
+
+        // Build structured InboxAlbumGroups
+        var albumGroups: [InboxAlbumGroup] = []
+
+        for dirKey in inventoriesByDirPath.keys.sorted() {
+            guard let inv = inventoriesByDirPath[dirKey], !inv.audioFiles.isEmpty else { continue }
+
+            let sortedAudio = inv.audioFiles.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            let sortedImages = inv.imageFiles.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            let sortedExtras = inv.bookletLogFiles.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+
+            // Read & normalize each track; bucket by (albumArtist, album) within the folder
+            struct TrackRecord {
+                var track: Track
+                var sourceURL: URL
+                var parsedFromBandcamp: Bool
+                var readFailureReason: String?
+            }
+
+            var buckets: [String: [TrackRecord]] = [:]
+            var bucketOrder: [String] = []
+
+            for audioURL in sortedAudio {
+                let parsedBandcamp = Self.parseBandcampFilename(audioURL.lastPathComponent)
+                var readFailure: String? = nil
+                var track: Track
+
+                do {
+                    let (readTrack, _) = try MetadataIO.readTrack(at: audioURL)
+                    track = readTrack
+                } catch {
+                    readFailure = error.localizedDescription
+                    let ext = audioURL.pathExtension.lowercased()
+                    let format = AudioFormat.from(fileExtension: ext)
+                    let sz = (try? audioURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+                    track = Track(
+                        filePath: audioURL.path,
+                        fileSize: sz,
+                        isCorrupt: true,
+                        corruptionReason: error.localizedDescription,
+                        format: format,
+                        codecName: format.displayName,
+                        isLossless: format.isLossless
+                    )
+                }
+
+                // Clean up Bandcamp naming when tags are missing or still hold the flat Bandcamp filename
+                if let bc = parsedBandcamp {
+                    if track.artists.isEmpty {
+                        track.artists = [bc.artist]
+                    }
+                    if track.albumArtists.isEmpty {
+                        track.albumArtists = [bc.artist]
+                    }
+                    if track.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        track.album = bc.album
+                    }
+                    let trimmedTitle = track.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let stem = audioURL.deletingPathExtension().lastPathComponent
+                    if trimmedTitle.isEmpty || trimmedTitle == stem {
+                        track.title = bc.title
+                    }
+                    if track.trackNumber == nil {
+                        track.trackNumber = bc.trackNumber
+                    }
+                    if track.discNumber == nil, let d = bc.discNumber {
+                        track.discNumber = d
+                    }
+                } else {
+                    // Fallback: extract leading track number + folder name when tags are empty
+                    if track.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        let stem = audioURL.deletingPathExtension().lastPathComponent
+                        if let (disc, num, cleanTitle) = Self.parseNumberAndTitle(stem) {
+                            track.title = cleanTitle
+                            if track.trackNumber == nil { track.trackNumber = num }
+                            if track.discNumber == nil, let d = disc { track.discNumber = d }
+                        } else {
+                            track.title = stem
+                        }
+                    }
+                    if track.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        let dirName = inv.directory.lastPathComponent
+                        if let sep = dirName.range(of: " - ") {
+                            let inferredArtist = String(dirName[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
+                            let inferredAlbum = String(dirName[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
+                            if track.artists.isEmpty && !inferredArtist.isEmpty { track.artists = [inferredArtist] }
+                            if track.albumArtists.isEmpty && !inferredArtist.isEmpty { track.albumArtists = [inferredArtist] }
+                            if !inferredAlbum.isEmpty { track.album = inferredAlbum }
+                        } else {
+                            track.album = dirName
+                        }
+                    }
+                    if track.albumArtists.isEmpty && !track.artists.isEmpty {
+                        track.albumArtists = track.artists
+                    }
+                }
+
+                let groupArtist = track.albumArtistDisplay.isEmpty ? "Unknown Artist" : track.albumArtistDisplay
+                let groupAlbum = track.album.isEmpty ? inv.directory.lastPathComponent : track.album
+                let bucketKey = "\(groupArtist.lowercased())|\(groupAlbum.lowercased())"
+
+                if buckets[bucketKey] == nil {
+                    bucketOrder.append(bucketKey)
+                }
+                buckets[bucketKey, default: []].append(TrackRecord(
+                    track: track,
+                    sourceURL: audioURL,
+                    parsedFromBandcamp: parsedBandcamp != nil,
+                    readFailureReason: readFailure
+                ))
+            }
+
+            for bucketKey in bucketOrder {
+                guard let records = buckets[bucketKey], !records.isEmpty else { continue }
+                let sortedRecords = records.sorted { lhs, rhs in
+                    let d1 = lhs.track.discNumber ?? 1
+                    let d2 = rhs.track.discNumber ?? 1
+                    if d1 != d2 { return d1 < d2 }
+                    let t1 = lhs.track.trackNumber ?? Int.max
+                    let t2 = rhs.track.trackNumber ?? Int.max
+                    if t1 != t2 { return t1 < t2 }
+                    return lhs.sourceURL.lastPathComponent.localizedStandardCompare(rhs.sourceURL.lastPathComponent) == .orderedAscending
+                }
+
+                let tracks = sortedRecords.map(\.track)
+                let organizePlan = FileOrganizer.previewOrganizePlan(
+                    tracks: tracks,
+                    rootDirectory: libraryRoot,
+                    pattern: organizePattern,
+                    fat32Safe: fat32Safe
+                )
+
+                var trackItems: [InboxTrackItem] = []
+                for (rec, planItem) in zip(sortedRecords, organizePlan) {
+                    trackItems.append(InboxTrackItem(
+                        track: rec.track,
+                        sourceURL: rec.sourceURL,
+                        proposedDestinationURL: URL(fileURLWithPath: planItem.destinationPath),
+                        collisionResolved: planItem.collisionResolved,
+                        parsedFromBandcampFilename: rec.parsedFromBandcamp
+                    ))
+                }
+
+                let firstTrack = tracks[0]
+                let albumArtist = firstTrack.albumArtistDisplay.isEmpty ? "Unknown Artist" : firstTrack.albumArtistDisplay
+                let albumTitle = firstTrack.album.isEmpty ? inv.directory.lastPathComponent : firstTrack.album
+                let albumYear = tracks.compactMap(\.year).first
+                let totalBytes = tracks.reduce(Int64(0)) { $0 + $1.fileSize }
+                let allLossless = !tracks.isEmpty && tracks.allSatisfy(\.isLossless)
+                let anyHiRes = tracks.contains(where: \.computedIsHiRes)
+
+                let sourceKind = classifySource(
+                    directory: inv.directory,
+                    watchRoot: inv.watchRoot,
+                    extractedFromZip: inv.extractedFromZip,
+                    records: sortedRecords.map { ($0.parsedFromBandcamp, $0.track) },
+                    bookletAndLogURLs: sortedExtras
+                )
+
+                // Issue detection
+                var issues: [InboxIssue] = []
+
+                let corruptCount = sortedRecords.filter { $0.readFailureReason != nil }.count
+                if corruptCount > 0 {
+                    issues.append(InboxIssue(
+                        kind: .corruptFile,
+                        severity: .critical,
+                        message: "\(corruptCount) audio file(s) failed integrity/header parsing"
+                    ))
+                }
+
+                let bandcampNamedCount = sortedRecords.filter(\.parsedFromBandcamp).count
+                if bandcampNamedCount > 0 {
+                    issues.append(InboxIssue(
+                        kind: .messyBandcampFilename,
+                        severity: .info,
+                        message: "Cleaned Bandcamp naming on \(bandcampNamedCount) track(s)"
+                    ))
+                }
+
+                let hasEmbeddedArt = tracks.contains { $0.hasFrontCover || $0.artworkHash != nil }
+                let hasSidecarArt = !sortedImages.isEmpty
+                if !hasEmbeddedArt && !hasSidecarArt {
+                    issues.append(InboxIssue(
+                        kind: .missingArtwork,
+                        severity: .warning,
+                        message: "No embedded cover art or sidecar cover image found"
+                    ))
+                } else {
+                    let maxEmbeddedDim = tracks.map { max($0.artworkWidth, $0.artworkHeight) }.max() ?? 0
+                    var maxSidecarDim = 0
+                    for imgURL in sortedImages {
+                        if let imgData = try? Data(contentsOf: imgURL),
+                           let dims = ArtworkManager.inspectImage(imgData) {
+                            maxSidecarDim = max(maxSidecarDim, max(dims.width, dims.height))
+                        }
+                    }
+                    let bestDim = max(maxEmbeddedDim, maxSidecarDim)
+                    if bestDim > 0 && bestDim < 500 {
+                        issues.append(InboxIssue(
+                            kind: .lowResArtwork,
+                            severity: .warning,
+                            message: "Artwork resolution is low (\(bestDim)px; recommended >= 500px)"
+                        ))
+                    }
+                }
+
+                let missingTagTracks = tracks.filter {
+                    $0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || $0.artists.isEmpty
+                        || $0.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                if !missingTagTracks.isEmpty {
+                    issues.append(InboxIssue(
+                        kind: .missingTags,
+                        severity: .warning,
+                        message: "\(missingTagTracks.count) track(s) missing core title/artist/album tags"
+                    ))
+                }
+
+                if hasTrackNumberingGap(tracks) {
+                    issues.append(InboxIssue(
+                        kind: .numberingGap,
+                        severity: .warning,
+                        message: "Track numbering gap or duplicate track number detected"
+                    ))
+                }
+
+                let distinctFormats = Set(tracks.map(\.format))
+                if distinctFormats.count > 1 {
+                    issues.append(InboxIssue(
+                        kind: .mixedAudioFormats,
+                        severity: .info,
+                        message: "Album contains mixed audio formats (\(distinctFormats.map(\.displayName).sorted().joined(separator: ", ")))"
+                    ))
+                }
+
+                let dupAlbumKey = "\(albumArtist.lowercased())|\(albumTitle.lowercased())"
+                let hasPathDup = trackItems.contains { existingPathKeys.contains(CanonicalPath.key($0.proposedDestinationURL.path)) }
+                if existingAlbumKeys.contains(dupAlbumKey) || hasPathDup {
+                    issues.append(InboxIssue(
+                        kind: .duplicateInLibrary,
+                        severity: .warning,
+                        message: "An album matching '\(albumArtist) - \(albumTitle)' already exists in your library"
+                    ))
+                }
+
+                let proposedDestDir = trackItems.first?.proposedDestinationURL.deletingLastPathComponent()
+
+                albumGroups.append(InboxAlbumGroup(
+                    artist: albumArtist,
+                    album: albumTitle,
+                    year: albumYear,
+                    source: sourceKind,
+                    sourceDirectory: inv.directory,
+                    extractedFromZipURL: inv.extractedFromZip,
+                    tracks: trackItems,
+                    sidecarArtworkURLs: sortedImages,
+                    bookletAndLogURLs: sortedExtras,
+                    issues: issues,
+                    proposedDestinationDirectory: proposedDestDir,
+                    totalBytes: totalBytes,
+                    isLossless: allLossless,
+                    isHiRes: anyHiRes
+                ))
+            }
+        }
+
+        return InboxScanResult(
+            scannedAt: Date(),
+            watchFolders: watchFolders.map(\.standardizedFileURL),
+            extractedArchives: extractedArchives,
+            albumGroups: albumGroups,
+            warnings: warnings
+        )
+    }
+
+    // MARK: - Dry-Run Preview
+
+    /// Builds a complete non-destructive dry-run preview of all audio track moves and sidecar moves
+    /// (cover art, PDFs, XLD/EAC logs, CUE sheets) before the user approves "File into Library".
+    public func previewFileIntoLibrary(
+        groups: [InboxAlbumGroup],
+        libraryRoot: URL,
+        organizePattern: String = NewMusicInboxService.defaultOrganizePattern,
+        includeSidecars: Bool = true,
+        fat32Safe: Bool = true
+    ) -> [InboxFilePreview] {
+        var previews: [InboxFilePreview] = []
+        let fm = FileManager.default
+        var claimedSidecarPaths: Set<String> = []
+
+        for group in groups {
+            let tracks = group.tracks.map(\.track)
+            let plan = FileOrganizer.previewOrganizePlan(
+                tracks: tracks,
+                rootDirectory: libraryRoot,
+                pattern: organizePattern,
+                fat32Safe: fat32Safe
+            )
+            let destDir = plan.first.map { URL(fileURLWithPath: $0.destinationPath).deletingLastPathComponent() }
+
+            var sidecarMoves: [InboxSidecarMove] = []
+            var warnings: [String] = []
+
+            if includeSidecars, let destDir {
+                let sidecars = group.sidecarArtworkURLs + group.bookletAndLogURLs
+                for sidecarURL in sidecars {
+                    let srcPath = sidecarURL.standardizedFileURL.path
+                    guard fm.fileExists(atPath: srcPath) else { continue }
+                    let candidateDest = uniqueDestinationURL(
+                        baseName: sidecarURL.lastPathComponent,
+                        in: destDir,
+                        claimedLowerPaths: &claimedSidecarPaths
+                    )
+                    if srcPath != candidateDest.path {
+                        sidecarMoves.append(InboxSidecarMove(sourcePath: srcPath, destinationPath: candidateDest.path))
+                    }
+                }
+            }
+
+            if group.hasCriticalIssues {
+                warnings.append("Album '\(group.album)' has critical issues and should be inspected before filing.")
+            }
+
+            previews.append(InboxFilePreview(
+                groupID: group.id,
+                artist: group.artist,
+                album: group.album,
+                organizePlan: plan,
+                sidecarMoves: sidecarMoves,
+                destinationDirectory: destDir,
+                warnings: warnings
+            ))
+        }
+
+        return previews
+    }
+
+    // MARK: - Atomic "File into Library" & Session-Level Undo
+
+    /// Atomically files approved `InboxAlbumGroup`s into `libraryRoot` using `FileOrganizer`.
+    /// On ANY error partway through, rolls back all completed moves across all groups in the batch so
+    /// the library and watch folders are never left half-moved. Pushes the batch onto the session Undo stack.
+    @discardableResult
+    public func fileIntoLibrary(
+        groups: [InboxAlbumGroup],
+        libraryRoot: URL,
+        organizePattern: String = NewMusicInboxService.defaultOrganizePattern,
+        includeSidecars: Bool = true,
+        removeEmptySourceDirs: Bool = false,
+        fat32Safe: Bool = true,
+        policy: TagWritePolicy = .canWriteTags
+    ) throws -> [InboxFilingTransaction] {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation("Refused to file \(groups.count) inbox album(s) while in read-only mode")
+        }
+
+        let previews = previewFileIntoLibrary(
+            groups: groups,
+            libraryRoot: libraryRoot,
+            organizePattern: organizePattern,
+            includeSidecars: includeSidecars,
+            fat32Safe: fat32Safe
+        )
+
+        var completedTransactions: [InboxFilingTransaction] = []
+        var allCompletedTrackMoves: [FileMoveRecord] = []
+        var allCompletedSidecarMoves: [FileMoveRecord] = []
+
+        do {
+            for (group, preview) in zip(groups, previews) {
+                let plannedTrackMoves = preview.organizePlan.filter(\.willChange).map(\.moveRecord)
+                let executedTrackMoves = try FileOrganizer.executeMoves(
+                    plannedTrackMoves,
+                    createDirectories: true,
+                    removeEmptySourceDirs: false,
+                    policy: policy
+                )
+                allCompletedTrackMoves.append(contentsOf: executedTrackMoves)
+
+                let plannedSidecarMoves = preview.sidecarMoves.map(\.moveRecord)
+                let executedSidecarMoves = try FileOrganizer.executeMoves(
+                    plannedSidecarMoves,
+                    createDirectories: true,
+                    removeEmptySourceDirs: removeEmptySourceDirs,
+                    policy: policy
+                )
+                allCompletedSidecarMoves.append(contentsOf: executedSidecarMoves)
+
+                if removeEmptySourceDirs {
+                    pruneEmptyDirectoryIfNeeded(group.sourceDirectory)
+                }
+
+                // Update Track.filePath to the newly filed destinations
+                let destByTrackID = Dictionary(uniqueKeysWithValues: preview.organizePlan.map { ($0.trackID, $0.destinationPath) })
+                let filedTracks: [Track] = group.tracks.map { item in
+                    var updated = item.track
+                    if let newPath = destByTrackID[item.track.id] {
+                        updated.filePath = newPath
+                    }
+                    return updated
+                }
+
+                completedTransactions.append(InboxFilingTransaction(
+                    filedAt: Date(),
+                    groupID: group.id,
+                    artist: group.artist,
+                    album: group.album,
+                    trackMoves: executedTrackMoves,
+                    sidecarMoves: executedSidecarMoves,
+                    filedTracks: filedTracks,
+                    isUndone: false
+                ))
+            }
+        } catch {
+            // Atomic rollback of the entire batch on any failure
+            _ = try? FileOrganizer.undoMoves(allCompletedSidecarMoves, policy: policy)
+            _ = try? FileOrganizer.undoMoves(allCompletedTrackMoves, policy: policy)
+            throw error
+        }
+
+        let finalTransactions = completedTransactions
+        stateLock.withLock { state in
+            state.batches.append(finalTransactions)
+            state.allTransactions.append(contentsOf: finalTransactions)
+        }
+
+        return finalTransactions
+    }
+
+    /// Undoes the most recent "File into Library" batch in this session, moving every track and sidecar
+    /// back to its original watch/staging location in reverse order.
+    @discardableResult
+    public func undoLastFiling(policy: TagWritePolicy = .canWriteTags) throws -> [InboxFilingTransaction] {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation("Refused to undo inbox filing while in read-only mode")
+        }
+
+        guard let batch = stateLock.withLock({ state -> [InboxFilingTransaction]? in
+            state.batches.last
+        }) else {
+            return []
+        }
+
+        var undoneBatch: [InboxFilingTransaction] = []
+        for tx in batch.reversed() {
+            if !tx.sidecarMoves.isEmpty {
+                _ = try FileOrganizer.undoMoves(tx.sidecarMoves, policy: policy)
+            }
+            if !tx.trackMoves.isEmpty {
+                _ = try FileOrganizer.undoMoves(tx.trackMoves, policy: policy)
+            }
+            var marked = tx
+            marked.isUndone = true
+            undoneBatch.append(marked)
+        }
+
+        let undoneIDs = Set(undoneBatch.map(\.id))
+        stateLock.withLock { state in
+            _ = state.batches.popLast()
+            for idx in state.allTransactions.indices where undoneIDs.contains(state.allTransactions[idx].id) {
+                state.allTransactions[idx].isUndone = true
+            }
+        }
+
+        return undoneBatch.reversed()
+    }
+
+    /// Undoes a specific session transaction by ID.
+    @discardableResult
+    public func undoTransaction(id: UUID, policy: TagWritePolicy = .canWriteTags) throws -> InboxFilingTransaction {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation("Refused to undo inbox filing transaction while in read-only mode")
+        }
+
+        guard let tx = stateLock.withLock({ state in
+            state.allTransactions.first(where: { $0.id == id && !$0.isUndone })
+        }) else {
+            throw SonoKeepError.fileNotFound("Inbox filing transaction \(id.uuidString) not found or already undone")
+        }
+
+        if !tx.sidecarMoves.isEmpty {
+            _ = try FileOrganizer.undoMoves(tx.sidecarMoves, policy: policy)
+        }
+        if !tx.trackMoves.isEmpty {
+            _ = try FileOrganizer.undoMoves(tx.trackMoves, policy: policy)
+        }
+
+        var updated = tx
+        updated.isUndone = true
+
+        stateLock.withLock { state in
+            for idx in state.allTransactions.indices where state.allTransactions[idx].id == id {
+                state.allTransactions[idx].isUndone = true
+            }
+            state.batches = state.batches.compactMap { batch in
+                let remaining = batch.filter { $0.id != id }
+                return remaining.isEmpty ? nil : remaining
+            }
+        }
+
+        return updated
+    }
+
+    // MARK: - Internal Helpers
+
+    private func discoverZipFiles(in folder: URL) -> [URL] {
+        let fm = FileManager.default
+        guard let contents = try? fm.contentsOfDirectory(
+            at: folder,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+
+        return contents
+            .filter { $0.pathExtension.lowercased() == "zip" }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    private func stagingSubdirectory(for zipURL: URL, stagingRoot: URL) -> URL {
+        let stem = FileOrganizer.sanitizePathComponent(zipURL.deletingPathExtension().lastPathComponent)
+        let digest = SHA256.hash(data: Data(zipURL.standardizedFileURL.path.utf8))
+        let shortHash = digest.prefix(4).map { String(format: "%02x", $0) }.joined()
+        return stagingRoot.appendingPathComponent("\(stem)-\(shortHash)", isDirectory: true)
+    }
+
+    private static func parsePureTrackNumber(_ s: String) -> (disc: Int?, track: Int)? {
+        let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let dash = trimmed.firstIndex(of: "-") {
+            let dStr = String(trimmed[..<dash])
+            let tStr = String(trimmed[trimmed.index(after: dash)...])
+            if let d = Int(dStr), let t = Int(tStr), d > 0, t > 0, t <= 999 {
+                return (d, t)
+            }
+            return nil
+        }
+        if let t = Int(trimmed), t > 0, t <= 999 {
+            return (nil, t)
+        }
+        return nil
+    }
+
+    private static func parseNumberAndTitle(_ s: String) -> (disc: Int?, track: Int, title: String)? {
+        let pattern = #"^(?:(\d{1,2})-)?(\d{1,3})(?:\s*[.\-]\s*|\s+)(.+)$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let ns = s as NSString
+        guard let match = regex.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { return nil }
+
+        let disc: Int? = match.range(at: 1).location != NSNotFound ? Int(ns.substring(with: match.range(at: 1))) : nil
+        guard let trackNum = Int(ns.substring(with: match.range(at: 2))), trackNum > 0 else { return nil }
+        let title = ns.substring(with: match.range(at: 3)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        return (disc, trackNum, title)
+    }
+
+    private func classifySource(
+        directory: URL,
+        watchRoot: URL,
+        extractedFromZip: URL?,
+        records: [(parsedFromBandcamp: Bool, track: Track)],
+        bookletAndLogURLs: [URL]
+    ) -> InboxDownloadSource {
+        let lowerPath = (directory.path + "/" + watchRoot.path).lowercased()
+        let hasLogOrCue = bookletAndLogURLs.contains { ["log", "cue"].contains($0.pathExtension.lowercased()) }
+        if hasLogOrCue || lowerPath.contains("xld") || lowerPath.contains("eac") {
+            return .xldRip
+        }
+        if lowerPath.contains("bandcamp") || extractedFromZip != nil || records.contains(where: \.parsedFromBandcamp) {
+            return .bandcamp
+        }
+        if lowerPath.contains("qobuz") {
+            return .qobuz
+        }
+        return .generic
+    }
+
+    private func hasTrackNumberingGap(_ tracks: [Track]) -> Bool {
+        let byDisc = Dictionary(grouping: tracks) { $0.discNumber ?? 1 }
+        for (_, discTracks) in byDisc {
+            let nums = discTracks.compactMap(\.trackNumber).sorted()
+            guard nums.count >= 2 else { continue }
+            if Set(nums).count != nums.count { return true } // duplicates
+            if let first = nums.first, let last = nums.last {
+                if first > 1 || (last - first + 1) != nums.count {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func uniqueDestinationURL(
+        baseName: String,
+        in dir: URL,
+        claimedLowerPaths: inout Set<String>
+    ) -> URL {
+        let fm = FileManager.default
+        let baseURL = dir.appendingPathComponent(baseName, isDirectory: false)
+        var candidate = baseURL
+        var suffix = 2
+        while claimedLowerPaths.contains(candidate.path.lowercased()) || fm.fileExists(atPath: candidate.path) {
+            let ext = baseURL.pathExtension
+            let stem = baseURL.deletingPathExtension().lastPathComponent
+            let renamed = ext.isEmpty ? "\(stem) (\(suffix))" : "\(stem) (\(suffix)).\(ext)"
+            candidate = dir.appendingPathComponent(renamed, isDirectory: false)
+            suffix += 1
+        }
+        claimedLowerPaths.insert(candidate.path.lowercased())
+        return candidate
+    }
+
+    private func pruneEmptyDirectoryIfNeeded(_ dir: URL) {
+        let fm = FileManager.default
+        guard let contents = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
+        if contents.filter({ $0 != ".DS_Store" }).isEmpty {
+            try? fm.removeItem(at: dir)
+        }
+    }
+}
