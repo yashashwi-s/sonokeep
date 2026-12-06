@@ -349,6 +349,12 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
     public var lastPlayed: Date?
     public var isLoved: Bool
 
+    // Schema v4 spectral analysis, resume position & release classification
+    public var spectralVerdict: String?
+    public var effectiveCutoffHz: Double?
+    public var resumePositionSeconds: Double?
+    public var albumType: String?
+
     public init(
         id: UUID = UUID(),
         sourceID: UUID? = nil,
@@ -441,7 +447,11 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         skipCount: Int = 0,
         lastPlayed: Date? = nil,
         isLoved: Bool = false,
-        hasLyricsFlag: Bool? = nil
+        hasLyricsFlag: Bool? = nil,
+        spectralVerdict: String? = nil,
+        effectiveCutoffHz: Double? = nil,
+        resumePositionSeconds: Double? = nil,
+        albumType: String? = nil
     ) {
         self.id = id
         self.sourceID = sourceID
@@ -535,6 +545,10 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         self.lastPlayed = lastPlayed
         self.isLoved = isLoved
         self.hasLyricsFlag = hasLyricsFlag
+        self.spectralVerdict = spectralVerdict
+        self.effectiveCutoffHz = effectiveCutoffHz
+        self.resumePositionSeconds = resumePositionSeconds
+        self.albumType = albumType
     }
 
     // Convenience display accessors
@@ -614,5 +628,139 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
 
     public var directoryPath: String {
         URL(fileURLWithPath: filePath).deletingLastPathComponent().path
+    }
+}
+
+/// Lightweight covering row projection for virtualized 500k-track table rendering.
+/// Contains only the minimal scalar fields required to paint table rows — zero waveform blobs,
+/// zero lyrics, zero file paths, and zero JSON-encoded multi-value arrays in RAM.
+public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
+    public let id: UUID
+    public let title: String
+    public let artist: String
+    public let album: String
+    public let albumArtist: String
+    public let genre: String
+    public let year: Int?
+    public let duration: Double
+    public let trackNumber: Int?
+    public let discNumber: Int?
+    public let format: AudioFormat
+    public let sampleRate: Int
+    public let bitDepth: Int
+    public let bitrateKbps: Int
+    public let isLossless: Bool
+    public let isHiRes: Bool
+    public let isOffline: Bool
+    public let rating: Int
+    public let playCount: Int
+    public let loved: Bool
+    public let dynamicRange: Int?
+    public let spectralVerdict: String?
+    public let albumType: String?
+    public let resumePositionSeconds: Double?
+
+    public init(
+        id: UUID,
+        title: String,
+        artist: String,
+        album: String,
+        albumArtist: String,
+        genre: String,
+        year: Int? = nil,
+        duration: Double = 0,
+        trackNumber: Int? = nil,
+        discNumber: Int? = nil,
+        format: AudioFormat = .unknown,
+        sampleRate: Int = 44100,
+        bitDepth: Int = 16,
+        bitrateKbps: Int = 0,
+        isLossless: Bool = false,
+        isHiRes: Bool = false,
+        isOffline: Bool = false,
+        rating: Int = 0,
+        playCount: Int = 0,
+        loved: Bool = false,
+        dynamicRange: Int? = nil,
+        spectralVerdict: String? = nil,
+        albumType: String? = nil,
+        resumePositionSeconds: Double? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.albumArtist = albumArtist
+        self.genre = genre
+        self.year = year
+        self.duration = duration
+        self.trackNumber = trackNumber
+        self.discNumber = discNumber
+        self.format = format
+        self.sampleRate = sampleRate
+        self.bitDepth = bitDepth
+        self.bitrateKbps = bitrateKbps
+        self.isLossless = isLossless
+        self.isHiRes = isHiRes
+        self.isOffline = isOffline
+        self.rating = rating
+        self.playCount = playCount
+        self.loved = loved
+        self.dynamicRange = dynamicRange
+        self.spectralVerdict = spectralVerdict
+        self.albumType = albumType
+        self.resumePositionSeconds = resumePositionSeconds
+    }
+
+    public init(track: Track) {
+        self.id = track.id
+        self.title = track.displayTitle
+        self.artist = track.artistDisplay
+        self.album = track.album
+        self.albumArtist = track.albumArtistDisplay
+        self.genre = track.genreDisplay
+        self.year = track.year
+        self.duration = track.effectiveDurationSeconds
+        self.trackNumber = track.trackNumber
+        self.discNumber = track.discNumber
+        self.format = track.format
+        self.sampleRate = track.sampleRate
+        self.bitDepth = track.bitDepth
+        self.bitrateKbps = track.bitrateKbps
+        self.isLossless = track.isLossless || track.format.isLossless
+        self.isHiRes = track.computedIsHiRes
+        self.isOffline = track.isOffline
+        self.rating = track.rating
+        self.playCount = track.playCount
+        self.loved = track.isLoved
+        self.dynamicRange = track.dynamicRangeDR
+        self.spectralVerdict = track.spectralVerdict
+        self.albumType = track.albumType
+        self.resumePositionSeconds = track.resumePositionSeconds
+    }
+
+    public var displayTitle: String { title }
+
+    public var starRating: Double {
+        Double(max(0, min(100, rating))) / 20.0
+    }
+
+    public var computedIsHiRes: Bool {
+        isHiRes || format.isDSD || (isLossless && (sampleRate > 48000 || bitDepth > 16))
+    }
+
+    public var formatBadge: String {
+        if format.isDSD {
+            let mult = max(64, sampleRate / 44100)
+            return "DSD\(mult)"
+        }
+        let khz = sampleRate % 1000 == 0 ? "\(sampleRate / 1000)kHz" : String(format: "%.1fkHz", Double(sampleRate) / 1000.0)
+        if isLossless {
+            return "\(format.displayName) \(khz)/\(bitDepth)-bit"
+        }
+        if bitrateKbps > 0 {
+            return "\(format.displayName) \(bitrateKbps)kbps"
+        }
+        return "\(format.displayName) \(khz)"
     }
 }

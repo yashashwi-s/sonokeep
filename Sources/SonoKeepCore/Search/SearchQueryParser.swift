@@ -401,6 +401,88 @@ public struct SearchQuery: Sendable, Hashable {
         return Self.expressionMayMissPrefixFTS(root)
     }
 
+    /// Returns true when every predicate in this query is faithfully enforced by SQLite FTS5 + SQL prefilters
+    /// without requiring Swift-side regex, negation, CJK, or virtual-tag post-verification.
+    public var isPureFTSAndSQLFilterable: Bool {
+        guard let root else { return true }
+        return !containsCJKTextTerms && isExpressionPureFTSAndSQL(root)
+    }
+
+    private func isExpressionPureFTSAndSQL(_ expr: SearchExpression) -> Bool {
+        switch expr {
+        case .not:
+            return false
+        case .and(let items):
+            return !items.isEmpty && items.allSatisfy(isExpressionPureFTSAndSQL)
+        case .or(let items):
+            // Only pure when every OR branch is pure FTS (SQL prefilters only apply to top-level ANDs).
+            return !items.isEmpty && items.allSatisfy(isExpressionPureFTSOnly)
+        case .term(let term):
+            return isTermPureFTSAndSQL(term)
+        }
+    }
+
+    private func isExpressionPureFTSOnly(_ expr: SearchExpression) -> Bool {
+        switch expr {
+        case .term(let term):
+            switch term {
+            case .freeText:
+                return ftsForTerm(term) != nil
+            case .textField(let field, .contains):
+                return field != .format && field != .albumArtist && field != .source && ftsForTerm(term) != nil
+            default:
+                return false
+            }
+        case .and(let items), .or(let items):
+            return !items.isEmpty && items.allSatisfy(isExpressionPureFTSOnly)
+        case .not:
+            return false
+        }
+    }
+
+    private func isTermPureFTSAndSQL(_ term: SearchTerm) -> Bool {
+        switch term {
+        case .freeText:
+            return ftsForTerm(term) != nil
+        case .freeRegex, .virtualTag, .customField:
+            return false
+        case .textField(let field, let matcher):
+            guard case .contains(let raw) = matcher else { return false }
+            if field == .format {
+                let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if ["lossless", "lossy", "dsd", "wav"].contains(lower) { return true }
+                if let fmt = AudioFormat(rawValue: lower), fmt != .unknown { return true }
+                return false
+            }
+            if field == .albumArtist || field == .source {
+                return false
+            }
+            return ftsForTerm(term) != nil
+        case .numericField(let field, _):
+            switch field {
+            case .year, .decade, .originalYear, .rating, .plays, .skips,
+                 .bitrate, .sampleRate, .bitDepth, .bpm, .duration, .dynamicRange:
+                return true
+            default:
+                return false
+            }
+        case .boolField(let field, _):
+            switch field {
+            case .hiRes, .lossless, .offline, .corrupt, .loved, .compilation:
+                return true
+            default:
+                return false
+            }
+        case .hasAttribute(let attr):
+            switch attr {
+            case .artwork, .lyrics, .replayGain:
+                return true
+            case .frontCover, .backCover, .booklet:
+                return false
+            }
+        }
+    }
+
     /// Exact in-memory evaluator supporting all field scopes, ranges, regexes, boolean logic, and virtual tags.
     public func matches(
         track: Track,
@@ -415,7 +497,14 @@ public struct SearchQuery: Sendable, Hashable {
     /// Returns `nil` if the query cannot be safely pre-filtered via FTS5 without false negatives.
     public func ftsMatchQuery() -> String? {
         guard let root else { return nil }
-        return buildFTS(root)
+        return buildFTS(root, allowPrefix: true)
+    }
+
+    /// Extracts an exact-token FTS5 `MATCH` query (without trailing `*` wildcards) so broad single-word
+    /// queries stream lazily from FTS5 B-tree posting lists without materializing prefix merge buffers.
+    public func ftsExactMatchQuery() -> String? {
+        guard let root else { return nil }
+        return buildFTS(root, allowPrefix: false)
     }
 
     /// Extracts top-level positive SQL column constraints for fast indexed pre-filtering in `LibraryDatabase`.
@@ -682,12 +771,12 @@ public struct SearchQuery: Sendable, Hashable {
 
     // MARK: - FTS5 Query Extraction
 
-    private func buildFTS(_ expr: SearchExpression) -> String? {
+    private func buildFTS(_ expr: SearchExpression, allowPrefix: Bool = true) -> String? {
         switch expr {
         case .not:
             return nil
         case .and(let items):
-            let parts = items.compactMap { buildFTS($0) }
+            let parts = items.compactMap { buildFTS($0, allowPrefix: allowPrefix) }
             guard !parts.isEmpty else { return nil }
             if parts.count == 1 { return parts[0] }
             return "(" + parts.joined(separator: " AND ") + ")"
@@ -695,21 +784,21 @@ public struct SearchQuery: Sendable, Hashable {
             // Only safe if EVERY branch has an FTS pre-filter; otherwise FTS would drop matching rows.
             var parts: [String] = []
             for item in items {
-                guard let part = buildFTS(item) else { return nil }
+                guard let part = buildFTS(item, allowPrefix: allowPrefix) else { return nil }
                 parts.append(part)
             }
             guard !parts.isEmpty else { return nil }
             if parts.count == 1 { return parts[0] }
             return "(" + parts.joined(separator: " OR ") + ")"
         case .term(let term):
-            return ftsForTerm(term)
+            return ftsForTerm(term, allowPrefix: allowPrefix)
         }
     }
 
-    private func ftsForTerm(_ term: SearchTerm) -> String? {
+    private func ftsForTerm(_ term: SearchTerm, allowPrefix: Bool = true) -> String? {
         switch term {
         case .freeText(let text, let isPhrase):
-            return formatFTSToken(text, column: nil, isPhrase: isPhrase)
+            return formatFTSToken(text, column: nil, isPhrase: isPhrase, allowPrefix: allowPrefix)
         case .textField(let field, let matcher):
             guard case .contains(let text) = matcher else { return nil }
             let column: String?
@@ -734,16 +823,16 @@ public struct SearchQuery: Sendable, Hashable {
             default:
                 return nil
             }
-            return formatFTSToken(text, column: column, isPhrase: text.contains(" "))
+            return formatFTSToken(text, column: column, isPhrase: text.contains(" "), allowPrefix: allowPrefix)
         case .customField(_, let matcher, let numeric):
             guard numeric == nil, case .contains(let text) = matcher else { return nil }
-            return formatFTSToken(text, column: "custom_values", isPhrase: text.contains(" "))
+            return formatFTSToken(text, column: "custom_values", isPhrase: text.contains(" "), allowPrefix: allowPrefix)
         default:
             return nil
         }
     }
 
-    private func formatFTSToken(_ raw: String, column: String?, isPhrase: Bool) -> String? {
+    private func formatFTSToken(_ raw: String, column: String?, isPhrase: Bool, allowPrefix: Bool = true) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         // Ensure at least one alphanumeric unicode scalar so FTS5 never gets an empty token.
@@ -757,8 +846,8 @@ public struct SearchQuery: Sendable, Hashable {
         if isPhrase {
             return "\(prefix)\"\(escaped)\""
         }
-        // Single-term prefix match in FTS5 (only when token has no whitespace)
-        if !trimmed.contains(where: { $0.isWhitespace }) {
+        // Single-term prefix match in FTS5 (only when allowPrefix && token has no whitespace)
+        if allowPrefix && !trimmed.contains(where: { $0.isWhitespace }) {
             return "\(prefix)\"\(escaped)\"*"
         }
         return "\(prefix)\"\(escaped)\""

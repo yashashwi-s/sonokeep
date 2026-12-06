@@ -217,3 +217,79 @@ public struct TrackSortSpec: Codable, Sendable, Hashable {
         self.ascending = ascending
     }
 }
+
+/// Private local play event stored in `play_events` for Year in Review & Collection Insights.
+public struct PlayEventRecord: Codable, Sendable, Hashable, Identifiable {
+    public var id: Int64
+    public var trackID: UUID
+    public var playedAt: Date
+    public var durationSeconds: Double
+    public var completed: Bool
+
+    public init(
+        id: Int64 = 0,
+        trackID: UUID,
+        playedAt: Date = Date(),
+        durationSeconds: Double,
+        completed: Bool = true
+    ) {
+        self.id = id
+        self.trackID = trackID
+        self.playedAt = playedAt
+        self.durationSeconds = durationSeconds
+        self.completed = completed
+    }
+}
+
+/// On-device acoustic feature embedding stored in `sonic_features` for Sonic Radio.
+public struct SonicFeaturesRecord: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID { trackID }
+    public var trackID: UUID
+    public var vector: Data
+    public var bpm: Double?
+    public var energy: Double?
+    public var brightness: Double?
+    public var analyzedAt: Date
+
+    public init(
+        trackID: UUID,
+        vector: Data,
+        bpm: Double? = nil,
+        energy: Double? = nil,
+        brightness: Double? = nil,
+        analyzedAt: Date = Date()
+    ) {
+        self.trackID = trackID
+        self.vector = vector
+        self.bpm = bpm
+        self.energy = energy
+        self.brightness = brightness
+        self.analyzedAt = analyzedAt
+    }
+}
+
+/// Staged incoming file stored in `inbox_items` for the New Music Inbox workflow.
+public struct InboxItemRecord: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var filePath: String
+    public var folderPath: String
+    public var detectedAt: Date
+    public var status: String
+    public var suggestedJSON: String?
+
+    public init(
+        id: UUID = UUID(),
+        filePath: String,
+        folderPath: String,
+        detectedAt: Date = Date(),
+        status: String = "pending",
+        suggestedJSON: String? = nil
+    ) {
+        self.id = id
+        self.filePath = filePath
+        self.folderPath = folderPath
+        self.detectedAt = detectedAt
+        self.status = status
+        self.suggestedJSON = suggestedJSON
+    }
+}

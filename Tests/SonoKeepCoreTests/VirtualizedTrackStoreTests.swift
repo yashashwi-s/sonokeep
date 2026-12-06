@@ -1,0 +1,386 @@
+import XCTest
+import SQLite3
+@testable import SonoKeepCore
+
+final class VirtualizedTrackStoreTests: XCTestCase {
+
+    private func tempDirURL() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepVirtualizedTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    func testSchemaV3ToV4MigrationAndNewTablesRoundTrip() async throws {
+        let dir = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let dbURL = dir.appendingPathComponent("legacy-v3.sqlite")
+        let trackID = UUID()
+
+        // Seed a realistic v3 database (missing v4 columns and play_events / sonic_features / inbox_items)
+        var rawHandle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(dbURL.path, &rawHandle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil), SQLITE_OK)
+        guard let h = rawHandle else {
+            XCTFail("Failed to open raw v3 DB")
+            return
+        }
+
+        let v3SQL = """
+        CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
+        CREATE TABLE sources (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            root_path TEXT NOT NULL UNIQUE,
+            volume_uuid TEXT,
+            volume_name TEXT,
+            is_external INTEGER NOT NULL DEFAULT 0,
+            is_network INTEGER NOT NULL DEFAULT 0,
+            is_online INTEGER NOT NULL DEFAULT 1,
+            management_mode TEXT NOT NULL,
+            managed_pattern TEXT NOT NULL,
+            filter_json TEXT NOT NULL,
+            watch_enabled INTEGER NOT NULL DEFAULT 1,
+            is_inbox INTEGER NOT NULL DEFAULT 0,
+            last_scan_date REAL,
+            bookmark_data BLOB
+        );
+        CREATE TABLE tracks (
+            id TEXT PRIMARY KEY,
+            source_id TEXT REFERENCES sources(id) ON DELETE SET NULL,
+            file_path TEXT NOT NULL,
+            volume_uuid TEXT,
+            relative_path TEXT,
+            is_offline INTEGER NOT NULL DEFAULT 0,
+            file_size INTEGER NOT NULL DEFAULT 0,
+            file_hash TEXT,
+            audio_fingerprint TEXT,
+            date_added REAL NOT NULL,
+            date_modified REAL NOT NULL,
+            is_corrupt INTEGER NOT NULL DEFAULT 0,
+            corruption_reason TEXT,
+            format TEXT NOT NULL,
+            tag_types_json TEXT NOT NULL,
+            codec_name TEXT NOT NULL,
+            sample_rate INTEGER NOT NULL DEFAULT 44100,
+            bit_depth INTEGER NOT NULL DEFAULT 16,
+            channels INTEGER NOT NULL DEFAULT 2,
+            bitrate_kbps INTEGER NOT NULL DEFAULT 0,
+            duration_seconds REAL NOT NULL DEFAULT 0,
+            is_lossless INTEGER NOT NULL DEFAULT 0,
+            is_hires INTEGER NOT NULL DEFAULT 0,
+            cue_sheet_path TEXT,
+            cue_track_number INTEGER,
+            cue_start_seconds REAL,
+            cue_end_seconds REAL,
+            replaygain_track_db REAL,
+            replaygain_track_peak REAL,
+            replaygain_album_db REAL,
+            replaygain_album_peak REAL,
+            dynamic_range_dr INTEGER,
+            peak_to_loudness_ratio REAL,
+            waveform_blob BLOB,
+            artwork_hash TEXT,
+            artwork_width INTEGER NOT NULL DEFAULT 0,
+            artwork_height INTEGER NOT NULL DEFAULT 0,
+            has_front_cover INTEGER NOT NULL DEFAULT 0,
+            has_back_cover INTEGER NOT NULL DEFAULT 0,
+            has_booklet INTEGER NOT NULL DEFAULT 0,
+            lyrics_plain TEXT,
+            lyrics_synced_lrc TEXT,
+            title TEXT NOT NULL,
+            artists_json TEXT NOT NULL,
+            album TEXT NOT NULL,
+            album_artists_json TEXT NOT NULL,
+            genres_json TEXT NOT NULL,
+            track_number INTEGER,
+            track_total INTEGER,
+            disc_number INTEGER,
+            disc_total INTEGER,
+            year INTEGER,
+            original_year INTEGER,
+            release_date TEXT,
+            comment TEXT,
+            grouping TEXT,
+            copyright TEXT,
+            isrc TEXT,
+            barcode TEXT,
+            catalog_number TEXT,
+            record_label TEXT,
+            bpm INTEGER,
+            musical_key TEXT,
+            is_compilation INTEGER NOT NULL DEFAULT 0,
+            is_gapless INTEGER NOT NULL DEFAULT 0,
+            sort_title TEXT,
+            sort_artist TEXT,
+            sort_album TEXT,
+            sort_album_artist TEXT,
+            sort_composer TEXT,
+            composers_json TEXT NOT NULL,
+            work TEXT,
+            movement TEXT,
+            movement_number INTEGER,
+            movement_total INTEGER,
+            conductors_json TEXT NOT NULL,
+            performers_json TEXT NOT NULL,
+            orchestra TEXT,
+            moods_json TEXT NOT NULL,
+            styles_json TEXT NOT NULL,
+            custom_fields_json TEXT NOT NULL,
+            mb_track_id TEXT,
+            mb_recording_id TEXT,
+            mb_release_id TEXT,
+            mb_artist_id TEXT,
+            discogs_release_id TEXT,
+            rating INTEGER NOT NULL DEFAULT 0,
+            play_count INTEGER NOT NULL DEFAULT 0,
+            skip_count INTEGER NOT NULL DEFAULT 0,
+            last_played REAL,
+            is_loved INTEGER NOT NULL DEFAULT 0,
+            artist_display TEXT NOT NULL,
+            album_artist_display TEXT NOT NULL,
+            genre_display TEXT NOT NULL,
+            composer_display TEXT NOT NULL,
+            effective_sort_title TEXT NOT NULL,
+            effective_sort_album TEXT NOT NULL,
+            effective_sort_artist TEXT NOT NULL,
+            effective_sort_album_artist TEXT NOT NULL,
+            effective_sort_composer TEXT NOT NULL
+        );
+        INSERT INTO schema_version(version, applied_at) VALUES (3, 1700000000);
+        INSERT INTO tracks(
+            id, file_path, is_offline, file_size, date_added, date_modified, is_corrupt,
+            format, tag_types_json, codec_name, sample_rate, bit_depth, channels, bitrate_kbps, duration_seconds,
+            is_lossless, is_hires, dynamic_range_dr, peak_to_loudness_ratio,
+            artwork_width, artwork_height, has_front_cover, has_back_cover, has_booklet,
+            title, artists_json, album, album_artists_json, genres_json, is_compilation, is_gapless,
+            composers_json, conductors_json, performers_json, moods_json, styles_json, custom_fields_json,
+            rating, play_count, skip_count, is_loved,
+            artist_display, album_artist_display, genre_display, composer_display,
+            effective_sort_title, effective_sort_album, effective_sort_artist, effective_sort_album_artist, effective_sort_composer
+        ) VALUES (
+            '\(trackID.uuidString)', '/Volumes/Music/TakeFive.flac', 0, 44000000, 1700000000, 1700000000, 0,
+            'flac', '["vorbis"]', 'FLAC', 96000, 24, 2, 2800, 324.0,
+            1, 1, 14, 15.5,
+            0, 0, 0, 0, 0,
+            'Take Five', '["Dave Brubeck Quartet"]', 'Time Out', '["Dave Brubeck Quartet"]', '["Jazz"]', 0, 0,
+            '[]', '[]', '[]', '[]', '[]', '{}',
+            100, 8, 0, 1,
+            'Dave Brubeck Quartet', 'Dave Brubeck Quartet', 'Jazz', '',
+            'Take Five', 'Time Out', 'Dave Brubeck Quartet', 'Dave Brubeck Quartet', ''
+        );
+        """
+        var errMsg: UnsafeMutablePointer<CChar>?
+        let rc = sqlite3_exec(h, v3SQL, nil, nil, &errMsg)
+        if rc != SQLITE_OK {
+            let msg = errMsg.map { String(cString: $0) } ?? "unknown"
+            if let errMsg { sqlite3_free(errMsg) }
+            sqlite3_close_v2(h)
+            XCTFail("Failed to seed v3 DB: \(msg)")
+            return
+        }
+        sqlite3_close_v2(h)
+
+        // Open with LibraryDatabase -> runs idempotent v3 -> v4 migration
+        XCTAssertEqual(LibraryDatabase.currentSchemaVersion, 4)
+        let db = try LibraryDatabase(url: dbURL)
+
+        var migrated = try await db.fetchTrack(id: trackID)
+        XCTAssertNotNil(migrated)
+        XCTAssertNil(migrated?.spectralVerdict)
+        XCTAssertNil(migrated?.effectiveCutoffHz)
+        XCTAssertNil(migrated?.resumePositionSeconds)
+        XCTAssertNil(migrated?.albumType)
+
+        // Persist v4 track columns via dedicated update helpers & full upsert
+        try await db.updateSpectralAnalysis(trackID: trackID, verdict: "lossless_verified", effectiveCutoffHz: 42500.0)
+        try await db.updateResumePosition(trackID: trackID, seconds: 142.75)
+        try await db.updateAlbumType(trackID: trackID, albumType: "studio")
+
+        migrated = try await db.fetchTrack(id: trackID)
+        XCTAssertEqual(migrated?.spectralVerdict, "lossless_verified")
+        XCTAssertEqual(migrated?.effectiveCutoffHz ?? 0, 42500.0, accuracy: 0.01)
+        XCTAssertEqual(migrated?.resumePositionSeconds ?? 0, 142.75, accuracy: 0.01)
+        XCTAssertEqual(migrated?.albumType, "studio")
+
+        // Verify play_events table (both direct insert and recordPlay sync)
+        try await db.recordPlay(trackID: trackID, completed: true, durationPlayed: 324.0)
+        let eventID = try await db.insertPlayEvent(trackID: trackID, durationSeconds: 180.0, completed: false)
+        XCTAssertGreaterThan(eventID, 0)
+        let events = try await db.fetchPlayEvents(limit: 10)
+        XCTAssertEqual(events.count, 2)
+        XCTAssertTrue(events.contains(where: { $0.completed == true && $0.trackID == trackID }))
+        XCTAssertTrue(events.contains(where: { $0.completed == false && $0.trackID == trackID }))
+
+        // Verify sonic_features table roundtrip
+        let vecBytes = Data([1, 2, 3, 4, 5, 6, 7, 8])
+        let sonic = SonicFeaturesRecord(
+            trackID: trackID,
+            vector: vecBytes,
+            bpm: 174.0,
+            energy: 0.62,
+            brightness: 0.48,
+            analyzedAt: Date(timeIntervalSince1970: 1_720_000_000)
+        )
+        try await db.upsertSonicFeatures(sonic)
+        let loadedSonic = try await db.fetchSonicFeatures(trackID: trackID)
+        XCTAssertEqual(loadedSonic?.vector, vecBytes)
+        XCTAssertEqual(loadedSonic?.bpm ?? 0, 174.0, accuracy: 0.001)
+        XCTAssertEqual(loadedSonic?.energy ?? 0, 0.62, accuracy: 0.001)
+        XCTAssertEqual(loadedSonic?.brightness ?? 0, 0.48, accuracy: 0.001)
+
+        // Verify inbox_items table roundtrip
+        let inbox = InboxItemRecord(
+            filePath: "/Volumes/Inbox/NewAlbum/01.flac",
+            folderPath: "/Volumes/Inbox/NewAlbum",
+            detectedAt: Date(timeIntervalSince1970: 1_720_000_100),
+            status: "pending",
+            suggestedJSON: #"{"artist":"Miles Davis"}"#
+        )
+        try await db.upsertInboxItem(inbox)
+        let pendingItems = try await db.fetchInboxItems(status: "pending")
+        XCTAssertEqual(pendingItems.count, 1)
+        XCTAssertEqual(pendingItems.first?.filePath, inbox.filePath)
+        XCTAssertEqual(pendingItems.first?.suggestedJSON, #"{"artist":"Miles Davis"}"#)
+
+        // Verify TrackRowSummary projection includes v4 columns
+        let store = VirtualizedTrackStore(database: db)
+        let page = try await store.fetchPage(offset: 0, limit: 10)
+        XCTAssertEqual(page.count, 1)
+        XCTAssertEqual(page[0].id, trackID)
+        XCTAssertEqual(page[0].spectralVerdict, "lossless_verified")
+        XCTAssertEqual(page[0].albumType, "studio")
+        XCTAssertEqual(page[0].resumePositionSeconds ?? 0, 142.75, accuracy: 0.01)
+
+        await db.close()
+
+        // Reopen a second time to verify v4 fast-path open & idempotency
+        let reopened = try LibraryDatabase(url: dbURL)
+        let reopenedTrack = try await reopened.fetchTrack(id: trackID)
+        XCTAssertEqual(reopenedTrack?.spectralVerdict, "lossless_verified")
+        XCTAssertEqual(reopenedTrack?.albumType, "studio")
+        await reopened.close()
+    }
+
+    func testVirtualizedPagingCorrectnessAndBoundedLRUAt10kTracks() async throws {
+        let dir = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let dbURL = dir.appendingPathComponent("virtualized-10k.sqlite")
+        let db = try LibraryDatabase(url: dbURL)
+
+        let totalTracks = 10_000
+        let genres = ["Jazz", "Classical", "Rock", "Electronic", "Ambient", "Folk", "Soul", "Metal"]
+        let labels = ["Blue Note", "ECM Records", "Impulse!", "Warp Records"]
+        let albumTypes = ["studio", "live", "ep", "compilation"]
+
+        var batch: [Track] = []
+        batch.reserveCapacity(totalTracks)
+        for i in 0..<totalTracks {
+            let albumIdx = i / 10
+            let trackNum = (i % 10) + 1
+            let isHiRes = (i % 4 == 0)
+            let isLossless = isHiRes || (i % 2 == 0)
+            let format: AudioFormat = isHiRes ? .flac : (isLossless ? .alac : .mp3)
+            batch.append(Track(
+                filePath: "/Music/Album_\(albumIdx)/T\(trackNum)_\(i).\(format.defaultFileExtension)",
+                fileSize: isHiRes ? 45_000_000 : 12_000_000,
+                format: format,
+                codecName: format.displayName,
+                sampleRate: isHiRes ? 96000 : 44100,
+                bitDepth: isHiRes ? 24 : 16,
+                bitrateKbps: isHiRes ? 2600 : 320,
+                durationSeconds: 180.0 + Double(i % 200),
+                isLossless: isLossless,
+                isHiRes: isHiRes,
+                dynamicRangeDR: 6 + (i % 11),
+                title: String(format: "Composition %05d Part %02d", i, trackNum),
+                artists: ["Ensemble \(albumIdx % 250)"],
+                album: String(format: "Anthology %04d", albumIdx),
+                albumArtists: ["Ensemble \(albumIdx % 250)"],
+                genres: [genres[i % genres.count]],
+                trackNumber: trackNum,
+                discNumber: 1,
+                year: 1960 + (albumIdx % 65),
+                recordLabel: labels[albumIdx % labels.count],
+                rating: (i % 6) * 20,
+                playCount: i % 30,
+                isLoved: (i % 7 == 0),
+                spectralVerdict: isHiRes ? "true_hires" : "standard",
+                effectiveCutoffHz: isHiRes ? 44000.0 : 20000.0,
+                resumePositionSeconds: (i % 50 == 0) ? 45.5 : nil,
+                albumType: albumTypes[albumIdx % albumTypes.count]
+            ))
+        }
+        try await db.upsertTracks(batch)
+
+        // Use pageSize=250, maxCachedPages=8 (max 2,000 rows resident) to verify strict LRU eviction
+        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 8, broadQuerySortThreshold: 1_000)
+
+        // 1. Exact total count
+        let totalCount = try await store.count()
+        XCTAssertEqual(totalCount, totalTracks)
+
+        // 2. Walk 20 distinct pages (5,000 rows) -> verify zero duplicates, zero gaps, and LRU cache strictly bounded <= 8 pages!
+        var seenIDs = Set<UUID>()
+        let sortAlbum = TrackSortSpec(field: "album", ascending: true)
+        for pageIdx in 0..<20 {
+            let page = try await store.fetchPage(offset: pageIdx * 250, limit: 250, sort: sortAlbum)
+            XCTAssertEqual(page.count, 250)
+            for row in page {
+                XCTAssertTrue(seenIDs.insert(row.id).inserted, "Duplicate track ID across page boundary at page \(pageIdx)")
+            }
+            XCTAssertLessThanOrEqual(store.cachedPageCount, 8, "LRU cache exceeded maxCachedPages")
+            XCTAssertLessThanOrEqual(store.residentRowCount, 2_000, "Resident row count exceeded maxCachedPages * pageSize")
+        }
+        XCTAssertEqual(seenIDs.count, 5_000)
+
+        // Verify synchronous cachedRow(at:) hits most recently fetched page and misses evicted page 0
+        XCTAssertNil(store.cachedRow(at: 0, sort: sortAlbum))
+        XCTAssertNotNil(store.cachedRow(at: 19 * 250 + 10, sort: sortAlbum))
+
+        // 3. Unaligned window fetch spanning two pages (offset=100, limit=300)
+        let crossPage = try await store.fetchPage(offset: 100, limit: 300, sort: sortAlbum)
+        XCTAssertEqual(crossPage.count, 300)
+        XCTAssertEqual(Set(crossPage.map(\.id)).count, 300)
+
+        // 4. Broad search ("Jazz": 1,250 hits > broadQuerySortThreshold=1,000) -> exact count + zero duplicate pages via keyset cursor
+        let jazzCount = try await store.count(matching: "Jazz")
+        XCTAssertEqual(jazzCount, 1_250)
+        var jazzIDs = Set<UUID>()
+        for pageIdx in 0..<5 {
+            let page = try await store.fetchPage(offset: pageIdx * 250, limit: 250, sort: sortAlbum, query: "Jazz")
+            XCTAssertEqual(page.count, 250)
+            XCTAssertTrue(page.allSatisfy { $0.genre.contains("Jazz") })
+            for row in page {
+                XCTAssertTrue(jazzIDs.insert(row.id).inserted, "Duplicate in broad FTS pagination at page \(pageIdx)")
+            }
+        }
+        XCTAssertEqual(jazzIDs.count, 1_250)
+
+        // 5. Selective search ("Anthology 0042": 10 hits <= threshold) -> globally sorted
+        let selectiveCount = try await store.count(matching: "album:\"Anthology 0042\"")
+        XCTAssertEqual(selectiveCount, 10)
+        let selectiveDesc = try await store.fetchPage(
+            offset: 0,
+            limit: 50,
+            sort: TrackSortSpec(field: "title", ascending: false),
+            query: "album:\"Anthology 0042\""
+        )
+        XCTAssertEqual(selectiveDesc.count, 10)
+        XCTAssertGreaterThan(selectiveDesc[0].title, selectiveDesc[9].title)
+
+        // 6. Broad search matching ALL 10,000 rows ("Composition")
+        let allCompCount = try await store.count(matching: "Composition")
+        XCTAssertEqual(allCompCount, totalTracks)
+        let compPage = try await store.fetchPage(offset: 0, limit: 250, sort: sortAlbum, query: "Composition")
+        XCTAssertEqual(compPage.count, 250)
+
+        // 7. Invalidation clears LRU cache cleanly
+        store.invalidate()
+        XCTAssertEqual(store.cachedPageCount, 0)
+        XCTAssertEqual(store.residentRowCount, 0)
+
+        await db.close()
+    }
+}

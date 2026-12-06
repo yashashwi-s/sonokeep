@@ -341,7 +341,7 @@ public struct MainWindowView: View {
     }
 
     private var statusSummaryText: String {
-        let count = appState.displayedTracks.count
+        let count = appState.effectiveDisplayedTrackCount
         let totalCount = appState.libraryStats.totalTracks
         let countLabel: String
         if count != totalCount && totalCount > 0 {

@@ -76,7 +76,7 @@ public actor LibraryDatabase {
     public nonisolated let databaseURL: URL?
     internal nonisolated let isInMemory: Bool
 
-    public static let currentSchemaVersion: Int = 3
+    public static let currentSchemaVersion: Int = 4
 
     /// Opens or creates a portable SQLite database at `url`.
     public init(url: URL) throws {
@@ -203,8 +203,8 @@ public actor LibraryDatabase {
             "PRAGMA synchronous = NORMAL;",
             "PRAGMA foreign_keys = ON;",
             "PRAGMA temp_store = MEMORY;",
-            "PRAGMA mmap_size = 536870912;",
-            "PRAGMA cache_size = -65536;",
+            "PRAGMA mmap_size = 268435456;",
+            "PRAGMA cache_size = -32768;",
             "PRAGMA busy_timeout = 5000;"
         ])
 
@@ -213,7 +213,33 @@ public actor LibraryDatabase {
         }
     }
 
+    private static func isAlreadyAtCurrentSchemaVersion(_ handle: OpaquePointer) -> Bool {
+        var verStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT MAX(version) FROM schema_version;", -1, &verStmt, nil) == SQLITE_OK,
+              let vs = verStmt else {
+            return false
+        }
+        defer { sqlite3_finalize(vs) }
+        guard sqlite3_step(vs) == SQLITE_ROW, columnInt(vs, 0) >= currentSchemaVersion else {
+            return false
+        }
+
+        var statsStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT initialized FROM library_stats_totals WHERE singleton = 1;", -1, &statsStmt, nil) == SQLITE_OK,
+              let ss = statsStmt else {
+            return false
+        }
+        defer { sqlite3_finalize(ss) }
+        return sqlite3_step(ss) == SQLITE_ROW && columnInt(ss, 0) == 1
+    }
+
     private static func createSchemaAndSeed(_ handle: OpaquePointer) throws {
+        // Fast-path cold open for databases already migrated to currentSchemaVersion:
+        // avoids redundant write-lock transactions, DDL parsing, and re-seeding on startup.
+        if isAlreadyAtCurrentSchemaVersion(handle) {
+            return
+        }
+
         try executeRaw(handle, sql: """
         BEGIN IMMEDIATE;
 
@@ -340,7 +366,11 @@ public actor LibraryDatabase {
             effective_sort_album TEXT NOT NULL COLLATE MAC_LOCALIZED,
             effective_sort_artist TEXT NOT NULL COLLATE MAC_LOCALIZED,
             effective_sort_album_artist TEXT NOT NULL COLLATE MAC_LOCALIZED,
-            effective_sort_composer TEXT NOT NULL COLLATE MAC_LOCALIZED
+            effective_sort_composer TEXT NOT NULL COLLATE MAC_LOCALIZED,
+            spectral_verdict TEXT,
+            effective_cutoff_hz REAL,
+            resume_position_seconds REAL,
+            album_type TEXT
         );
 
         CREATE INDEX IF NOT EXISTS idx_tracks_file_path ON tracks(file_path);
@@ -558,6 +588,35 @@ public actor LibraryDatabase {
             PRIMARY KEY (kind, key)
         ) WITHOUT ROWID;
 
+        CREATE TABLE IF NOT EXISTS play_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            track_id TEXT NOT NULL,
+            played_at REAL NOT NULL,
+            duration_seconds REAL NOT NULL,
+            completed INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_play_events_played_at ON play_events(played_at);
+        CREATE INDEX IF NOT EXISTS idx_play_events_track_id ON play_events(track_id);
+
+        CREATE TABLE IF NOT EXISTS sonic_features (
+            track_id TEXT PRIMARY KEY,
+            vector BLOB NOT NULL,
+            bpm REAL,
+            energy REAL,
+            brightness REAL,
+            analyzed_at REAL NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS inbox_items (
+            id TEXT PRIMARY KEY,
+            file_path TEXT NOT NULL UNIQUE,
+            folder_path TEXT NOT NULL,
+            detected_at REAL NOT NULL,
+            status TEXT NOT NULL,
+            suggested_json TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_inbox_items_status_detected ON inbox_items(status, detected_at DESC);
+
         COMMIT;
         """)
 
@@ -571,6 +630,13 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_tracks_source_offline ON tracks(source_id, is_offline);
         CREATE INDEX IF NOT EXISTS idx_tracks_source_path ON tracks(source_id, file_path);
         CREATE INDEX IF NOT EXISTS idx_tracks_genre_display ON tracks(genre_display);
+        CREATE INDEX IF NOT EXISTS idx_tracks_genre_localized ON tracks(genre_display COLLATE MAC_LOCALIZED);
+        CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks(duration_seconds);
+        CREATE INDEX IF NOT EXISTS idx_tracks_album_type ON tracks(album_type);
+        CREATE INDEX IF NOT EXISTS idx_tracks_spectral_verdict ON tracks(spectral_verdict);
+        CREATE INDEX IF NOT EXISTS idx_tracks_resume_position ON tracks(resume_position_seconds) WHERE resume_position_seconds IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_tracks_v4_effective_hires ON tracks(is_hires = is_hires)
+            WHERE (is_hires = 1 OR format IN ('dsf','dff') OR ((is_lossless = 1 OR format IN ('flac','alac','wav','aiff','wavpack','ape','dsf','dff')) AND (sample_rate > 48000 OR bit_depth > 16)));
         CREATE INDEX IF NOT EXISTS idx_tracks_loved ON tracks(is_loved);
         CREATE INDEX IF NOT EXISTS idx_tracks_artwork_hash ON tracks(artwork_hash);
         CREATE INDEX IF NOT EXISTS idx_scrobble_service_played ON scrobble_queue(service, played_at);
@@ -606,6 +672,18 @@ public actor LibraryDatabase {
         }
         if !trackCols.contains("peak_to_loudness_ratio") {
             try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN peak_to_loudness_ratio REAL;")
+        }
+        if !trackCols.contains("spectral_verdict") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN spectral_verdict TEXT;")
+        }
+        if !trackCols.contains("effective_cutoff_hz") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN effective_cutoff_hz REAL;")
+        }
+        if !trackCols.contains("resume_position_seconds") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN resume_position_seconds REAL;")
+        }
+        if !trackCols.contains("album_type") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN album_type TEXT;")
         }
 
         let sourceCols = try existingColumnNames(handle, table: "sources")
