@@ -698,7 +698,7 @@ public struct DuplicateQualityMatrixView: View {
                         .frame(width: 6, height: 6)
                     Text(isRecommended ? "RECOMMENDED KEEP" : "KEEP")
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
-                        .foregroundStyle(palette.accent)
+                        .foregroundStyle(palette.accentText)
                         .lineLimit(1)
                 } else {
                     Text("Copy \(copyNumber)")

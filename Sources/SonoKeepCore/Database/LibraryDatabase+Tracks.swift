@@ -952,6 +952,79 @@ extension LibraryDatabase {
         }
     }
 
+    /// P0-1: Fast SQLite distinct facet lookup for ColumnBrowserView when running in virtualized large-library mode
+    /// (> 10k tracks) so Column Browser never appears empty before full hydration.
+    public func fetchDistinctBrowserFacets(
+        fields: [BrowserPaneField],
+        sourceID: UUID?,
+        sourceNames: [UUID: String] = [:]
+    ) throws -> [[String]] {
+        let whereClause = sourceID != nil ? " WHERE source_id = ?" : ""
+        func queryStrings(_ sql: String, isJSONArray: Bool = false) throws -> [String] {
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            if let sid = sourceID {
+                Self.bindText(stmt, 1, sid.uuidString)
+            }
+            var set = Set<String>()
+            let decoder = JSONDecoder()
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                guard let cStr = sqlite3_column_text(stmt, 0) else { continue }
+                let raw = String(cString: cStr)
+                guard !raw.isEmpty else { continue }
+                if isJSONArray, let data = raw.data(using: .utf8),
+                   let arr = try? decoder.decode([String].self, from: data) {
+                    for item in arr where !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        set.insert(item)
+                    }
+                } else {
+                    set.insert(raw)
+                }
+            }
+            return set.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        }
+
+        var results: [[String]] = []
+        results.reserveCapacity(fields.count)
+        for field in fields {
+            switch field {
+            case .genre:
+                results.append(try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true))
+            case .albumArtist:
+                results.append(try queryStrings("SELECT DISTINCT album_artists_json FROM tracks\(whereClause);", isJSONArray: true))
+            case .artist:
+                results.append(try queryStrings("SELECT DISTINCT artists_json FROM tracks\(whereClause);", isJSONArray: true))
+            case .album:
+                results.append(try queryStrings("SELECT DISTINCT album FROM tracks\(whereClause);"))
+            case .composer:
+                results.append(try queryStrings("SELECT DISTINCT composers_json FROM tracks\(whereClause);", isJSONArray: true))
+            case .work:
+                results.append(try queryStrings("SELECT DISTINCT work FROM tracks\(whereClause);"))
+            case .conductor:
+                results.append(try queryStrings("SELECT DISTINCT conductor FROM tracks\(whereClause);"))
+            case .year:
+                let vals = try queryStrings("SELECT DISTINCT CAST(year AS TEXT) FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
+                results.append(vals.sorted(by: >))
+            case .decade:
+                let vals = try queryStrings("SELECT DISTINCT CAST((year / 10) * 10 AS TEXT) || 's' FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
+                results.append(vals.sorted(by: >))
+            case .format:
+                let rawFmts = try queryStrings("SELECT DISTINCT format FROM tracks\(whereClause);")
+                results.append(rawFmts.map { AudioFormat(rawValue: $0)?.displayName ?? $0.uppercased() }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+            case .hiRes:
+                let rawHiRes = try queryStrings("SELECT DISTINCT CASE WHEN is_hires = 1 THEN 'Hi-Res' WHEN is_lossless = 1 THEN 'Lossless' ELSE 'Lossy' END FROM tracks\(whereClause);")
+                results.append(rawHiRes)
+            case .recordLabel:
+                results.append(try queryStrings("SELECT DISTINCT record_label FROM tracks\(whereClause);"))
+            case .source:
+                let rawSources = try queryStrings("SELECT DISTINCT source_id FROM tracks\(whereClause);")
+                let mapped = rawSources.compactMap { UUID(uuidString: $0).flatMap { sourceNames[$0] } }
+                results.append(Array(Set(mapped)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+            }
+        }
+        return results
+    }
+
     public func setRating(trackID: UUID, rating: Int) throws {
         guard let track = try fetchTrack(id: trackID) else {
             throw SonoKeepError.databaseError("Track not found for setRating: \(trackID.uuidString)")

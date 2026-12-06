@@ -248,6 +248,8 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
     public var lastSyncedAt: Date
     public var entries: [String: SyncedTrackRecord]
     public var playlistPaths: [String]
+    /// P1-2: Relative paths of `cover.jpg` files explicitly written by SonoKeep (never prune user-owned cover art).
+    public var coverPaths: [String]
 
     public init(
         schemaVersion: Int = PortableSyncManifest.currentSchemaVersion,
@@ -255,7 +257,8 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
         deviceKind: PortableDeviceKind,
         lastSyncedAt: Date = Date(),
         entries: [String: SyncedTrackRecord] = [:],
-        playlistPaths: [String] = []
+        playlistPaths: [String] = [],
+        coverPaths: [String] = []
     ) {
         self.schemaVersion = schemaVersion
         self.profileID = profileID
@@ -263,6 +266,22 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
         self.lastSyncedAt = lastSyncedAt
         self.entries = entries
         self.playlistPaths = playlistPaths
+        self.coverPaths = coverPaths
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion, profileID, deviceKind, lastSyncedAt, entries, playlistPaths, coverPaths
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion
+        self.profileID = try c.decode(UUID.self, forKey: .profileID)
+        self.deviceKind = try c.decode(PortableDeviceKind.self, forKey: .deviceKind)
+        self.lastSyncedAt = try c.decode(Date.self, forKey: .lastSyncedAt)
+        self.entries = try c.decodeIfPresent([String: SyncedTrackRecord].self, forKey: .entries) ?? [:]
+        self.playlistPaths = try c.decodeIfPresent([String].self, forKey: .playlistPaths) ?? []
+        self.coverPaths = try c.decodeIfPresent([String].self, forKey: .coverPaths) ?? []
     }
 }
 
@@ -740,10 +759,17 @@ public final class PortableFolderSyncEngine: Sendable {
             var warnings: [String] = []
             var writtenAlbumFolders = Set<String>()
             var writtenPlaylistPaths: [String] = plan.existingManifest?.playlistPaths ?? []
+            var managedCoverPaths: Set<String> = Set(plan.existingManifest?.coverPaths ?? [])
+            var managedCoverLowerPaths: Set<String> = Set(managedCoverPaths.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
             // P2: Only populate paths for tracks that were actually skipped or synced cleanly (never failed tracks).
             var updatedTrackPaths: [UUID: String] = [:]
 
             let destRootStandard = destinationURL.standardizedFileURL.path
+            func relativePathFromRoot(for url: URL) -> String? {
+                let p = url.standardizedFileURL.path
+                guard p.hasPrefix(destRootStandard + "/") else { return nil }
+                return String(p.dropFirst(destRootStandard.count + 1))
+            }
             func pruneEmptyAncestorsAndOrphanCover(startingAt dir: URL) {
                 var current = dir.standardizedFileURL
                 while current.path != destRootStandard && current.path.hasPrefix(destRootStandard + "/") {
@@ -752,8 +778,21 @@ public final class PortableFolderSyncEngine: Sendable {
                     if nonHidden.isEmpty {
                         try? fm.removeItem(at: current)
                     } else if nonHidden.count == 1 && nonHidden[0].lowercased() == "cover.jpg" {
-                        try? fm.removeItem(at: current.appendingPathComponent(nonHidden[0]))
-                        try? fm.removeItem(at: current)
+                        // P1-2: ONLY delete cover.jpg if SonoKeep explicitly wrote it and recorded it in the manifest!
+                        let coverURL = current.appendingPathComponent(nonHidden[0])
+                        if let coverRel = relativePathFromRoot(for: coverURL) {
+                            let coverNorm = coverRel.precomposedStringWithCanonicalMapping.lowercased()
+                            if managedCoverLowerPaths.contains(coverNorm) {
+                                try? fm.removeItem(at: coverURL)
+                                managedCoverLowerPaths.remove(coverNorm)
+                                managedCoverPaths = managedCoverPaths.filter { $0.precomposedStringWithCanonicalMapping.lowercased() != coverNorm }
+                                try? fm.removeItem(at: current)
+                            } else {
+                                break
+                            }
+                        } else {
+                            break
+                        }
                     } else {
                         break
                     }
@@ -768,7 +807,8 @@ public final class PortableFolderSyncEngine: Sendable {
                     deviceKind: profile.deviceKind,
                     lastSyncedAt: Date(),
                     entries: manifestEntries,
-                    playlistPaths: writtenPlaylistPaths
+                    playlistPaths: writtenPlaylistPaths,
+                    coverPaths: Array(managedCoverPaths).sorted()
                 )
                 try? self.writeManifest(updatedManifest, to: destinationURL)
             }
@@ -822,20 +862,16 @@ public final class PortableFolderSyncEngine: Sendable {
                         continue
                     }
 
-                    // P1-21: If this track was previously synced at a different path (rename/re-tag/rule change), remove the old managed file.
-                    if let oldRecord = manifestEntries[track.id.uuidString] {
+                    // P2-2: Remember any old managed path for this track, but only delete it AFTER the new write/transcode succeeds!
+                    let pendingOldManagedRelPath: String? = {
+                        guard let oldRecord = manifestEntries[track.id.uuidString] else { return nil }
                         let oldNorm = oldRecord.relativePath.precomposedStringWithCanonicalMapping.lowercased()
                         let newNorm = item.relativePath.precomposedStringWithCanonicalMapping.lowercased()
                         if oldNorm != newNorm && !plannedActiveLowerPaths.contains(oldNorm) {
-                            let oldURL = destinationURL.appendingPathComponent(oldRecord.relativePath)
-                            if fm.fileExists(atPath: oldURL.path) {
-                                try? fm.removeItem(at: oldURL)
-                                removed += 1
-                                pruneEmptyAncestorsAndOrphanCover(startingAt: oldURL.deletingLastPathComponent())
-                            }
-                            knownManagedLowerPaths.remove(oldNorm)
+                            return oldRecord.relativePath
                         }
-                    }
+                        return nil
+                    }()
 
                     // P0-C: Never overwrite a pre-existing non-SonoKeep file on the drive!
                     // Disambiguate cleanly with " (2)" so unrelated drive files stay untouched.
@@ -891,6 +927,20 @@ public final class PortableFolderSyncEngine: Sendable {
                             try fm.moveItem(at: tmpURL, to: destURL)
                         }
 
+                        // P2-2: Now that the new file is safely on disk, remove the superseded old managed path (if any).
+                        if let oldRel = pendingOldManagedRelPath {
+                            let oldNorm = oldRel.precomposedStringWithCanonicalMapping.lowercased()
+                            if oldNorm != effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased() {
+                                let oldURL = destinationURL.appendingPathComponent(oldRel)
+                                if fm.fileExists(atPath: oldURL.path) {
+                                    try? fm.removeItem(at: oldURL)
+                                    removed += 1
+                                    pruneEmptyAncestorsAndOrphanCover(startingAt: oldURL.deletingLastPathComponent())
+                                }
+                                knownManagedLowerPaths.remove(oldNorm)
+                            }
+                        }
+
                         let writtenSize = ((try? fm.attributesOfItem(atPath: destURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
                         bytesWritten += writtenSize
 
@@ -901,11 +951,14 @@ public final class PortableFolderSyncEngine: Sendable {
                                 writtenAlbumFolders.insert(folderKey)
                                 let coverDest = parentDir.appendingPathComponent("cover.jpg")
                                 if !fm.fileExists(atPath: coverDest.path) {
-                                    Self.writeFolderCoverIfAvailable(
+                                    if Self.writeFolderCoverIfAvailable(
                                         sourceTrackURL: sourceURL,
                                         to: coverDest,
                                         maxDimensionPx: profile.artworkPolicy.maxDimensionPx
-                                    )
+                                    ), let coverRel = relativePathFromRoot(for: coverDest) {
+                                        managedCoverPaths.insert(coverRel)
+                                        managedCoverLowerPaths.insert(coverRel.precomposedStringWithCanonicalMapping.lowercased())
+                                    }
                                 }
                             }
                         }
@@ -952,6 +1005,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 let previousPlaylistsLower = Set(previousPlaylists.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
                 var claimedThisRunLower = Set<String>()
                 var newlyWrittenPlaylists: [String] = []
+                var failedPlaylistLowerPaths = Set<String>()
 
                 for pl in plan.playlists {
                     if Task.isCancelled { break }
@@ -1010,19 +1064,29 @@ public final class PortableFolderSyncEngine: Sendable {
                         progress?(currentStep, totalSteps, "Playlist: \(pl.name)")
                     } catch {
                         try? fm.removeItem(at: tmpPL)
+                        failedPlaylistLowerPaths.insert(relPLPath.precomposedStringWithCanonicalMapping.lowercased())
                         warnings.append("Failed to write playlist \(pl.name): \(error.localizedDescription)")
                     }
                 }
 
-                // Prune previously managed playlists that are no longer selected
-                let newPlaylistSet = Set(newlyWrittenPlaylists)
-                for stalePL in previousPlaylists where !newPlaylistSet.contains(stalePL) {
+                // P2-3: Compare case-insensitively (protects case-only renames on FAT32/APFS) and never prune playlists whose write failed this run.
+                let newPlaylistLowerSet = Set(newlyWrittenPlaylists.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
+                var keptPlaylists = newlyWrittenPlaylists
+                for stalePL in previousPlaylists {
+                    let staleLower = stalePL.precomposedStringWithCanonicalMapping.lowercased()
+                    if newPlaylistLowerSet.contains(staleLower) {
+                        continue
+                    }
+                    if failedPlaylistLowerPaths.contains(staleLower) {
+                        keptPlaylists.append(stalePL)
+                        continue
+                    }
                     let staleURL = destinationURL.appendingPathComponent(stalePL)
                     if fm.fileExists(atPath: staleURL.path) {
                         try? fm.removeItem(at: staleURL)
                     }
                 }
-                writtenPlaylistPaths = newlyWrittenPlaylists
+                writtenPlaylistPaths = keptPlaylists
             }
 
             return PortableSyncReport(
@@ -1343,12 +1407,18 @@ public final class PortableFolderSyncEngine: Sendable {
         return outData as Data
     }
 
+    @discardableResult
     private static func writeFolderCoverIfAvailable(
         sourceTrackURL: URL,
         to destinationCoverURL: URL,
         maxDimensionPx: Int
-    ) {
-        guard let jpeg = loadBaselineJPEGArtwork(from: sourceTrackURL, maxDimensionPx: maxDimensionPx) else { return }
-        try? jpeg.write(to: destinationCoverURL, options: .atomic)
+    ) -> Bool {
+        guard let jpeg = loadBaselineJPEGArtwork(from: sourceTrackURL, maxDimensionPx: maxDimensionPx) else { return false }
+        do {
+            try jpeg.write(to: destinationCoverURL, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }

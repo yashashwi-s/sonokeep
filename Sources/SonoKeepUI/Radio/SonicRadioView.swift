@@ -264,8 +264,10 @@ public struct SonicRadioView: View {
                 } label: {
                     Text(seedTrack == nil ? "Pick Track…" : "Change…")
                         .font(SKTokens.captionFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.ink)
                 }
                 .buttonStyle(.bordered)
+                .tint(palette.ink)
                 .controlSize(.small)
                 .frame(minHeight: 24)
                 .popover(isPresented: $showSeedPickerPopover, arrowEdge: .bottom) {
@@ -485,11 +487,12 @@ public struct SonicRadioView: View {
                     .frame(height: 2)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(preset.displayName)
+                    let isMetadataFallback = (preset == .sonicMix && !modePresentation.isSonicActive)
+                    Text(isMetadataFallback ? "Metadata Mix" : preset.displayName)
                         .font(SKTokens.bodyFont(textSize, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? palette.ink : palette.secondaryInk)
                         .lineLimit(1)
-                    Text(preset.subtitle)
+                    Text(isMetadataFallback ? "Library flow" : preset.subtitle)
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.tertiaryInk)
                         .lineLimit(1)
@@ -562,6 +565,8 @@ public struct SonicRadioView: View {
                 refreshModeAndQueue()
             }
             .buttonStyle(.bordered)
+            .tint(palette.ink)
+            .foregroundStyle(palette.ink)
             .controlSize(.small)
             .frame(minHeight: 24)
             .disabled(presetRequiresSeed && seedTrack == nil)
@@ -573,6 +578,8 @@ public struct SonicRadioView: View {
                     appState.appendToQueue(tracks)
                 }
                 .buttonStyle(.bordered)
+                .tint(palette.ink)
+                .foregroundStyle(palette.ink)
                 .controlSize(.small)
                 .frame(minHeight: 24)
 
@@ -725,8 +732,10 @@ public struct SonicRadioView: View {
             } label: {
                 Text("Not this")
                     .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
             }
             .buttonStyle(.bordered)
+            .tint(palette.ink)
             .controlSize(.small)
             .frame(minHeight: 24)
             .help("Skip and down-weight this track for \(selectedPreset.displayName) (Cmd+Delete)")

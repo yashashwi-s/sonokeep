@@ -132,6 +132,7 @@ final class V2ScreenshotCaptureTests: XCTestCase {
             width: CGFloat = 1440,
             height: CGFloat = 900,
             appearance: NSAppearance.Name = .darkAqua,
+            windowTitle: String = "SonoKeep",
             settleMs: UInt64 = 700
         ) async throws -> NSBitmapImageRep {
             let activePalette = SKTokens.palette(for: appState.preferences.themePreset)
@@ -153,6 +154,7 @@ final class V2ScreenshotCaptureTests: XCTestCase {
                 backing: .buffered,
                 defer: false
             )
+            window.title = windowTitle
             window.appearance = NSAppearance(named: appearance)
             window.isOpaque = true
             window.backgroundColor = NSColor(activePalette.background)
@@ -269,6 +271,7 @@ final class V2ScreenshotCaptureTests: XCTestCase {
                 width: 880,
                 height: 560,
                 appearance: .aqua,
+                windowTitle: specTrack.displayTitle,
                 settleMs: 750
             )
         }

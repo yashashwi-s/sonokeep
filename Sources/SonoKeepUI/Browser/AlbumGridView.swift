@@ -536,7 +536,16 @@ public struct AlbumGridView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if appState.allTracks.isEmpty {
+        if appState.isHydratingLargeLibrary || (appState.isVirtualizedLibraryMode && appState.allTracks.isEmpty && appState.libraryStats.totalTracks > 0) {
+            VStack(spacing: SKTokens.space12) {
+                ProgressView()
+                    .controlSize(.regular)
+                Text("Loading albums…")
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if appState.allTracks.isEmpty {
             LibraryEmptyStateView()
         } else if !appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             SonoKeepUnavailableView.search(text: appState.searchQuery)

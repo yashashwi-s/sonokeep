@@ -191,6 +191,24 @@ public struct ColumnBrowserView: View {
         let vTags = appState.virtualTags
         let tracksSnapshot = appState.allTracks
 
+        // P0-1: In virtualized large-library mode before full hydration, query distinct facets directly from SQLite.
+        if tracksSnapshot.isEmpty && appState.isVirtualizedLibraryMode && appState.libraryStats.totalTracks > 0 {
+            let db = appState.database
+            let sourceID = appState.virtualizedActiveSourceID
+            computeTask = Task.detached(priority: .userInitiated) {
+                let computed = (try? await db.fetchDistinctBrowserFacets(
+                    fields: currentPanes,
+                    sourceID: sourceID,
+                    sourceNames: sourceNames
+                )) ?? Array(repeating: [], count: currentPanes.count)
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    cachedPaneItems = computed
+                }
+            }
+            return
+        }
+
         if tracksSnapshot.count <= 4_000 {
             cachedPaneItems = Self.computeCascadingPanes(
                 tracks: tracksSnapshot,

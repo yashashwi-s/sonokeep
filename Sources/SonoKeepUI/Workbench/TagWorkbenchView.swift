@@ -1552,41 +1552,65 @@ public struct TagWorkbenchView: View {
 
             let policy = appState.preferences.tagWritePolicy
             let removeEmptyDirs = organizeRemoveEmptyDirs
-            let completed = try await Task.detached(priority: .userInitiated) {
-                try FileOrganizer.executeMoves(
-                    moves,
-                    createDirectories: true,
-                    removeEmptySourceDirs: removeEmptyDirs,
-                    policy: policy
-                )
-            }.value
 
-            let destByID = Dictionary(
-                completed.map { ($0.trackID, $0.destinationPath) },
-                uniquingKeysWith: { first, _ in first }
-            )
-            var updatedTracks: [Track] = []
-            for (tid, newPath) in destByID {
-                if var track = appState.tracksByID[tid] {
-                    track.filePath = newPath
-                    updatedTracks.append(track)
-                }
-            }
-
-            let tx = TagEditTransaction(
+            // P1-3: Persist a write-ahead transaction BEFORE moving files on disk so a force-quit mid-batch retains a durable undo record.
+            let pendingTx = TagEditTransaction(
                 id: txID,
-                operationName: "Rename / Move Files (\(completed.count))",
+                operationName: "Rename / Move Files (in progress: \(moves.count))",
                 snapshots: snapshots,
-                fileMoves: completed,
+                fileMoves: moves,
                 writePolicyAtCommit: policy,
-                modifiedFilesOnDisk: !completed.isEmpty
+                modifiedFilesOnDisk: true
             )
-            try await appState.database.upsertTracks(updatedTracks)
-            try await appState.database.saveTagTransaction(tx)
-            appState.tagTransactions = (try? await appState.database.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
-            await appState.reloadTracksFromDatabase()
-            organizePlan = []
-            appState.showToast("Files Organized", detail: "Moved \(completed.count) \(completed.count == 1 ? "file" : "files")")
+            try await appState.database.saveTagTransaction(pendingTx)
+
+            var completed: [FileMoveRecord] = []
+            do {
+                completed = try await Task.detached(priority: .userInitiated) {
+                    try FileOrganizer.executeMoves(
+                        moves,
+                        createDirectories: true,
+                        removeEmptySourceDirs: removeEmptyDirs,
+                        policy: policy
+                    )
+                }.value
+
+                let destByID = Dictionary(
+                    completed.map { ($0.trackID, $0.destinationPath) },
+                    uniquingKeysWith: { first, _ in first }
+                )
+                var updatedTracks: [Track] = []
+                for (tid, newPath) in destByID {
+                    if var track = appState.tracksByID[tid] {
+                        track.filePath = newPath
+                        updatedTracks.append(track)
+                    }
+                }
+
+                let finalTx = TagEditTransaction(
+                    id: txID,
+                    operationName: "Rename / Move Files (\(completed.count))",
+                    snapshots: snapshots,
+                    fileMoves: completed,
+                    writePolicyAtCommit: policy,
+                    modifiedFilesOnDisk: !completed.isEmpty
+                )
+                try await appState.database.upsertTracks(updatedTracks)
+                try await appState.database.saveTagTransaction(finalTx)
+                appState.tagTransactions = (try? await appState.database.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
+                await appState.reloadTracksFromDatabase()
+                organizePlan = []
+                appState.showToast("Files Organized", detail: "Moved \(completed.count) \(completed.count == 1 ? "file" : "files")")
+            } catch {
+                // P1-3: Actually undo already-completed disk moves if SQLite persistence throws!
+                if !completed.isEmpty {
+                    let toUndo = completed
+                    _ = try? await Task.detached(priority: .userInitiated) {
+                        try FileOrganizer.undoMoves(toUndo, policy: policy)
+                    }.value
+                }
+                throw error
+            }
         } catch {
             errorMessage = "File move failed (rolled back): \(error.localizedDescription)"
             appState.showToast("Organize Failed", detail: error.localizedDescription, isError: true)

@@ -312,6 +312,7 @@ public struct SpectrogramSheetView: View {
         .frame(minWidth: 760, idealWidth: 880, minHeight: 480, idealHeight: 560)
         .background(palette.background)
         .tint(palette.preset == .studio ? nil : palette.accent)
+        .navigationTitle(track.displayTitle)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(verdictSentence)
         .onAppear {

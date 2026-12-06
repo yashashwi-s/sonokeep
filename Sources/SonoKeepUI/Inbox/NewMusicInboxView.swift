@@ -709,14 +709,21 @@ public extension FocusedValues {
 public final class InboxSessionStore: ObservableObject {
     public static let shared = InboxSessionStore()
 
-    public let inboxService = NewMusicInboxService()
+    public let inboxService: NewMusicInboxService
     @Published public var extractedStagingDirs: [URL] = []
     @Published public var lastFiledGroupsBackup: [InboxAlbumGroup] = []
     @Published public var customDestinationURL: URL?
 
     private let bookmarksDefaultsKey = "audio.sonokeep.inboxWatchFolderBookmarks.v1"
 
-    public init() {}
+    public init() {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let journal = appSupport
+            .appendingPathComponent("SonoKeep", isDirectory: true)
+            .appendingPathComponent("inbox-filing-journal.json")
+        self.inboxService = NewMusicInboxService(journalURL: journal)
+    }
 
     public func saveBookmark(for url: URL) {
         guard let data = try? url.bookmarkData(

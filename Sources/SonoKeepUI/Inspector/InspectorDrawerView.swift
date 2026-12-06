@@ -42,6 +42,7 @@ public struct InspectorDrawerView: View {
     @State private var pendingUnsavedAction: PendingUnsavedAction? = nil
     @State private var allowLeaveWithoutPrompt: Bool = false
     @State private var lastObservedInspectorTab: InspectorTab = .tags
+    @State private var showEnableTagWriteConfirm: Bool = false
 
     public init() {}
 
@@ -281,7 +282,7 @@ public struct InspectorDrawerView: View {
                         if isHeaderHoldingEdits {
                             Text("Editing Held")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(palette.accent)
+                                .foregroundStyle(palette.accentText)
                                 .textCase(.uppercase)
                         } else if isHeaderShowingNowPlaying {
                             Text("Now Playing")
@@ -312,7 +313,7 @@ public struct InspectorDrawerView: View {
             }
 
             if appState.preferences.tagWritePolicy != .canWriteTags {
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     Image(systemName: "lock")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -320,12 +321,22 @@ public struct InspectorDrawerView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    SonoKeepSettingsLink {
-                        Text("Settings…")
-                            .foregroundStyle(palette.accent)
+                    Button("Allow Writing…") {
+                        showEnableTagWriteConfirm = true
                     }
                     .buttonStyle(.plain)
-                    .font(.caption)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(palette.accentText)
+                    .help("Switch to Safe Tag Writing (creates .sktagbak rollback snapshots before every edit)")
+                }
+                .alert("Enable Safe Tag Writing?", isPresented: $showEnableTagWriteConfirm) {
+                    Button("Enable Safe Tag Writing") {
+                        appState.preferences.tagWritePolicy = .canWriteTags
+                        appState.savePreferences()
+                    }
+                    Button("Keep Library Only", role: .cancel) {}
+                } message: {
+                    Text("SonoKeep will write tag and artwork edits to your audio files and automatically save atomic .sktagbak rollback snapshots before every change. You can switch back to Library Only anytime in Settings.")
                 }
             }
 

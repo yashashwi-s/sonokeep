@@ -480,12 +480,62 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         XCTAssertEqual(plan2.skipCount, 1)
         XCTAssertEqual(plan2.copyCount, 0)
 
-        // Now test cover.jpg + empty folder pruning on a clean folder with no foreign files
+        // Now test cover.jpg pruning:
+        // (a) A USER-OWNED cover.jpg (NOT written by SonoKeep / NOT in manifest) MUST NEVER be deleted!
         try FileManager.default.removeItem(at: foreignFile)
-        try Data("fakejpg".utf8).write(to: albumDir.appendingPathComponent("cover.jpg"))
+        let userCoverURL = albumDir.appendingPathComponent("cover.jpg")
+        try Data("USER_OWNED_COVER_JPG".utf8).write(to: userCoverURL)
         let plan3 = engine.planSync(profile: profile, tracks: [], playlists: [], destinationURL: dstDir)
         let rep3 = try await engine.executeSync(plan: plan3, profile: profile, destinationURL: dstDir)
         XCTAssertEqual(rep3.removedCount, 1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: albumDir.path), "Orphan cover.jpg and empty album folder should be pruned.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: userCoverURL.path), "P1-2: User's own cover.jpg must NEVER be deleted by orphan pruning.")
+    }
+
+    func testP2_2_FailedTranscodeOnRenamePreservesPreviousWorkingFileAndP2_3_CaseRenamePlaylistSurvives() async throws {
+        let srcDir = try makeTempDir("p22_src")
+        let dstDir = try makeTempDir("p22_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+
+        let wav = srcDir.appendingPathComponent("good.wav")
+        try writeSineWAV(to: wav, sampleRate: 96_000, durationSeconds: 0.4)
+        let size = (try FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? NSNumber)?.int64Value ?? 0
+        var track = Track(id: UUID(), filePath: wav.path, fileSize: size, format: .wav, sampleRate: 96_000, bitDepth: 24, durationSeconds: 0.4, isLossless: true, title: "Original", artists: ["Art"], album: "Alb", albumArtists: ["Art"], trackNumber: 1)
+
+        let profile = PortableSyncProfile.defaultProfile(for: .carDrive, destinationURL: dstDir)
+        let engine = PortableFolderSyncEngine()
+
+        // Initial valid transcode + playlist "mix"
+        let plan1 = engine.planSync(
+            profile: profile,
+            tracks: [track],
+            playlists: [PortablePlaylistExportSpec(name: "mix", trackIDs: [track.id])],
+            destinationURL: dstDir
+        )
+        let rep1 = try await engine.executeSync(plan: plan1, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(rep1.transcodedCount, 1)
+        let oldSyncedURL = dstDir.appendingPathComponent(plan1.trackRelativePathsByID[track.id]!)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: oldSyncedURL.path))
+
+        // Corrupt the source file and rename track title -> transcode MUST fail AND old working file on drive must survive!
+        // Also rename playlist by case only ("mix" -> "Mix") -> playlist file must NOT be deleted on case-insensitive APFS!
+        try Data("CORRUPT_NOT_AUDIO".utf8).write(to: wav)
+        track.title = "Renamed"
+        let plan2 = engine.planSync(
+            profile: profile,
+            tracks: [track],
+            playlists: [PortablePlaylistExportSpec(name: "Mix", trackIDs: [track.id])],
+            destinationURL: dstDir
+        )
+        let rep2 = try await engine.executeSync(plan: plan2, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(rep2.transcodedCount, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: oldSyncedURL.path), "P2-2: Previous working file on drive must survive when renamed transcode fails.")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: dstDir.appendingPathComponent("Mix.m3u8").path)
+            || FileManager.default.fileExists(atPath: dstDir.appendingPathComponent("mix.m3u8").path),
+            "P2-3: Case-only playlist rename must not delete the playlist file on case-insensitive volumes."
+        )
     }
 }

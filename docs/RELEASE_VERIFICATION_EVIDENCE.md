@@ -210,9 +210,9 @@ Hardware: Apple M2 (8 GB RAM), macOS 27.2.1 (`26B131`), Release build.
 
 ### 8.1b Signed Universal Mac App Store Bundle Size (`./scripts/package-mas.sh`, v2.0)
 
-- **Architectures:** `x86_64 arm64` (`LC_BUILD_VERSION minos 14.0` on both slices)
+- **Architectures & SDK linkage (`vtool -show-build`):** `x86_64 arm64`, `LC_BUILD_VERSION minos 14.0`, `sdk 27.2` on both slices
 - **Code signature & installer verification:** `codesign --verify --deep --strict` PASS; `pkgutil --check-signature dist/SonoKeep-MAS.pkg` PASS (`Supported OS versions: [Min: 14.0, Before: None]`)
-- **Exact v2.0 Sizes (with all 13 in-process codecs, `Assets.car`, and `AppIcon.icns`):** `dist/SonoKeep.app` = `42,444 KiB` (`41.4 MiB` / **`41 MB` installed**); `dist/SonoKeep-MAS.pkg` = `17,827,107` bytes (**`17 MB` download**).
+- **Exact v2.0 Sizes (with all 13 in-process codecs, `Assets.car`, and `AppIcon.icns`):** `dist/SonoKeep.app` = `42,624 KiB` (`41.6 MiB` / **`41 MB` installed**); `dist/SonoKeep-MAS.pkg` = `17,905,687` bytes (`17.1 MiB` / **`17 MB` download**).
 
 ### 8.2 13 Sandbox-Native Audio Formats (`NativeSandboxCodecsTests`)
 

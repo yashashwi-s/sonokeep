@@ -374,6 +374,11 @@ public struct MainWindowView: View {
             let albumCount = appState.albums.count
             let countLabel = "\(albumCount.formatted()) album\(albumCount == 1 ? "" : "s")"
             baseSummary = composeSubtitleParts(countLabel: countLabel)
+        case .inbox:
+            let waiting = appState.inboxAlbumCount
+            return waiting == 0
+                ? "Inbox clear"
+                : "\(waiting) album\(waiting == 1 ? "" : "s") waiting"
         default:
             baseSummary = statusSummaryText
         }

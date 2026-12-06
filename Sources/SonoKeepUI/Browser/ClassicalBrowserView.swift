@@ -5,6 +5,7 @@ import SonoKeepIntegrations
 
 public struct ClassicalBrowserView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skTextSize) private var textSize
 
     private struct ComposerEntry: Identifiable, Hashable, Sendable {
         let name: String
@@ -219,6 +220,16 @@ public struct ClassicalBrowserView: View {
                                 }
                                 .accessibilityElement(children: .combine)
                                 .accessibilityLabel("\(group.workName), \(rec.conductor) \(rec.orchestra), \(rec.movementCount) movements")
+                                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+                                .accessibilityAction {
+                                    selectedRecordingID = row.id
+                                    refreshActiveRecording()
+                                }
+                                .accessibilityAction(named: "Play Recording") {
+                                    let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
+                                    Task { await appState.playTracks(recTracks) }
+                                }
+                                .focusable()
                             }
                         }
                     }
@@ -402,6 +413,14 @@ public struct ClassicalBrowserView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Movement \(mvtNum): \(mvtTitle), \(SonoKeepFormatters.duration(track.effectiveDurationSeconds))")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityAction {
+            appState.selectedTrackIDs = [track.id]
+        }
+        .accessibilityAction(named: "Play Movement") {
+            Task { await appState.playTrack(track, inContext: workMovements) }
+        }
+        .focusable()
     }
 
     private var emptyClassicalState: some View {

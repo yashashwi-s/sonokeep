@@ -691,11 +691,22 @@ public struct GenresView: View {
 
 private struct MiniAlbumStripView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skTextSize) private var textSize
     let albums: [AlbumSummary]
     @Binding var selectedAlbumID: String?
     let onPlayAlbum: (AlbumSummary) -> Void
 
+    private var tileWidth: CGFloat {
+        switch textSize {
+        case .compact: return 76
+        case .standard: return 84
+        case .large: return 98
+        case .extraLarge: return 112
+        }
+    }
+
     var body: some View {
+        let artSize = tileWidth - 4
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 10) {
                 let allSelected = (selectedAlbumID == nil)
@@ -706,56 +717,62 @@ private struct MiniAlbumStripView: View {
                         Image(systemName: "square.grid.2x2")
                             .font(.system(size: 18, weight: .regular))
                             .foregroundStyle(allSelected ? Color.accentColor : Color.secondary)
-                            .frame(width: 76, height: 76)
+                            .frame(width: artSize, height: artSize)
                             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                                     .strokeBorder(allSelected ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: allSelected ? 2 : 0.75)
                             )
                         Text("All Albums")
-                            .font(Font.caption.weight(allSelected ? .semibold : .medium))
+                            .font(SKTokens.captionFont(textSize, weight: allSelected ? .semibold : .medium))
                             .foregroundStyle(allSelected ? Color.accentColor : Color.primary)
                         Text("\(albums.count) total")
-                            .font(.system(size: 10).monospacedDigit())
+                            .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(.secondary)
                     }
-                    .frame(width: 80)
+                    .frame(width: tileWidth)
                 }
                 .buttonStyle(.plain)
 
                 ForEach(albums) { album in
                     let isSelected = selectedAlbumID == album.id
                     let fallbackPath = album.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
-                    VStack(alignment: .leading, spacing: 3) {
-                        CachedArtworkView(
-                            hash: album.artworkHash,
-                            fallbackPath: fallbackPath,
-                            size: 76,
-                            cornerRadius: 4
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
-                        )
-                        Text(album.album)
-                            .font(.system(size: 11, weight: .medium))
-                            .lineLimit(1)
-                        Text(album.year.map(String.init) ?? "\(album.trackCount) \(album.trackCount == 1 ? "track" : "tracks")")
-                            .font(.system(size: 10).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(width: 80)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
+                    Button {
                         if NSApp.currentEvent?.clickCount == 2 {
                             onPlayAlbum(album)
                         } else {
                             selectedAlbumID = isSelected ? nil : album.id
                         }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            CachedArtworkView(
+                                hash: album.artworkHash,
+                                fallbackPath: fallbackPath,
+                                size: artSize,
+                                cornerRadius: 4
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
+                            )
+                            Text(album.album)
+                                .font(SKTokens.captionFont(textSize, weight: .medium))
+                                .lineLimit(1)
+                            Text(album.year.map(String.init) ?? "\(album.trackCount) \(album.trackCount == 1 ? "track" : "tracks")")
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(width: tileWidth)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Album \(album.album)")
-                    .accessibilityHint("Click to filter tracks, double-click to play album")
+                    .accessibilityHint("Press to filter tracks, or use Play Album action")
+                    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+                    .accessibilityAction(named: "Play Album") {
+                        onPlayAlbum(album)
+                    }
                 }
             }
             .padding(.horizontal, 12)

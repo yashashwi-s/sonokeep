@@ -109,20 +109,53 @@ public enum PureSwiftZipExtractor {
         _ = try eocdReader.readUInt16LE() // diskNumber
         _ = try eocdReader.readUInt16LE() // cdStartDisk
         _ = try eocdReader.readUInt16LE() // diskEntries
-        let totalEntries = Int(try eocdReader.readUInt16LE())
-        let cdSize = Int(try eocdReader.readUInt32LE())
-        let cdOffset = Int(try eocdReader.readUInt32LE())
+        var totalEntries = UInt64(try eocdReader.readUInt16LE())
+        var cdSize = UInt64(try eocdReader.readUInt32LE())
+        var cdOffset = UInt64(try eocdReader.readUInt32LE())
 
-        guard cdOffset >= 0, cdSize >= 0, cdOffset + cdSize <= data.count else {
+        // P2-4: ZIP64 End of Central Directory Locator (0x07064b50) & Record (0x06064b50) for archives > 4 GB or > 65535 entries.
+        if (totalEntries == 0xFFFF || cdSize == 0xFFFFFFFF || cdOffset == 0xFFFFFFFF), eocdOffset >= 20 {
+            var locReader = BinaryReader(data: data, offset: eocdOffset - 20)
+            if (try? locReader.readUInt32LE()) == 0x07064b50 {
+                _ = try? locReader.readUInt32LE() // diskWithEOCD64
+                if let eocd64Offset = try? locReader.readUInt64LE(),
+                   eocd64Offset <= UInt64(Int.max),
+                   Int(eocd64Offset) + 56 <= data.count {
+                    var e64 = BinaryReader(data: data, offset: Int(eocd64Offset))
+                    if (try? e64.readUInt32LE()) == 0x06064b50 {
+                        _ = try? e64.readUInt64LE() // recordSize
+                        _ = try? e64.readUInt16LE() // versionMadeBy
+                        _ = try? e64.readUInt16LE() // versionNeeded
+                        _ = try? e64.readUInt32LE() // diskNum
+                        _ = try? e64.readUInt32LE() // cdStartDisk
+                        _ = try? e64.readUInt64LE() // diskEntries
+                        if let e64Total = try? e64.readUInt64LE(),
+                           let e64CDSize = try? e64.readUInt64LE(),
+                           let e64CDOffset = try? e64.readUInt64LE() {
+                            totalEntries = e64Total
+                            cdSize = e64CDSize
+                            cdOffset = e64CDOffset
+                        }
+                    }
+                }
+            }
+        }
+
+        guard cdOffset <= UInt64(Int.max),
+              cdSize <= UInt64(Int.max),
+              totalEntries <= 250_000,
+              Int(cdOffset) + Int(cdSize) <= data.count else {
             throw SonoKeepError.corruptFile("ZIP Central Directory bounds exceed archive length")
         }
 
         // 2. Parse Central Directory entries
-        var cdReader = BinaryReader(data: data, offset: cdOffset)
+        var cdReader = BinaryReader(data: data, offset: Int(cdOffset))
         var extractedEntries: [ExtractedZipEntry] = []
         var skippedMacOSCount = 0
+        var totalExtractedBytes: UInt64 = 0
+        let maxTotalArchiveBytes: UInt64 = 8 * 1024 * 1024 * 1024 // 8 GB archive ceiling (P2-4 zip-bomb guard)
 
-        for _ in 0..<totalEntries {
+        for _ in 0..<Int(totalEntries) {
             guard cdReader.remaining >= 46 else {
                 throw SonoKeepError.corruptFile("ZIP Central Directory entry truncated")
             }
@@ -219,14 +252,34 @@ public enum PureSwiftZipExtractor {
             let endIdx = startIdx + Int(compressedSize)
             let compressedSlice = Data(data[startIdx..<endIdx])
 
+            let maxEntryBytes: UInt64 = 4 * 1024 * 1024 * 1024 // 4 GB single entry ceiling
+            guard uncompressedSize <= maxEntryBytes else {
+                throw SonoKeepError.corruptFile("ZIP entry '\(normalizedRel)' exceeds 4 GB safety limit")
+            }
+            if compressedSize >= 1024 && uncompressedSize > compressedSize &* 1000 {
+                throw SonoKeepError.corruptFile("ZIP entry '\(normalizedRel)' exceeds safe compression ratio (possible zip bomb)")
+            }
+
             let uncompressedData: Data
             switch compressionMethod {
             case 0: // STORED
                 uncompressedData = compressedSlice
             case 8: // DEFLATE (RFC 1951 raw deflate via Apple Compression framework)
-                uncompressedData = try inflateRawDeflate(compressedSlice, expectedSizeHint: Int(min(uncompressedSize, 256 * 1024 * 1024)))
+                let inflateLimit = min(
+                    maxEntryBytes,
+                    max(uncompressedSize > 0 ? uncompressedSize + 65_536 : 256 * 1024 * 1024, UInt64(compressedSlice.count) &* 1000)
+                )
+                uncompressedData = try inflateRawDeflate(
+                    compressedSlice,
+                    expectedSizeHint: Int(min(uncompressedSize, 64 * 1024 * 1024)),
+                    maxOutputBytes: Int(min(inflateLimit, UInt64(Int.max)))
+                )
             default:
                 throw SonoKeepError.unsupportedFormat("Unsupported ZIP compression method \(compressionMethod) for '\(normalizedRel)'")
+            }
+            totalExtractedBytes += UInt64(uncompressedData.count)
+            guard totalExtractedBytes <= maxTotalArchiveBytes else {
+                throw SonoKeepError.corruptFile("ZIP archive '\(archiveURL.lastPathComponent)' exceeds 8 GB extracted safety limit")
             }
 
             // Verify CRC-32 integrity
@@ -342,7 +395,11 @@ public enum PureSwiftZipExtractor {
 
     // MARK: - Compression Framework Streaming Raw DEFLATE / INFLATE
 
-    internal static func inflateRawDeflate(_ compressed: Data, expectedSizeHint: Int = 65536) throws -> Data {
+    internal static func inflateRawDeflate(
+        _ compressed: Data,
+        expectedSizeHint: Int = 65536,
+        maxOutputBytes: Int = 512 * 1024 * 1024
+    ) throws -> Data {
         guard !compressed.isEmpty else { return Data() }
 
         let dummyPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
@@ -364,7 +421,8 @@ public enum PureSwiftZipExtractor {
         let outBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
         defer { outBuffer.deallocate() }
 
-        var output = Data(capacity: max(expectedSizeHint, 1024))
+        var output = Data(capacity: min(max(expectedSizeHint, 1024), maxOutputBytes))
+        let ratioCeiling = compressed.count >= 1024 ? min(maxOutputBytes, compressed.count &* 1000) : maxOutputBytes
 
         try compressed.withUnsafeBytes { rawSrc in
             guard let srcBase = rawSrc.bindMemory(to: UInt8.self).baseAddress else { return }
@@ -378,6 +436,9 @@ public enum PureSwiftZipExtractor {
                 let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
                 let produced = chunkSize - stream.dst_size
                 if produced > 0 {
+                    if output.count + produced > ratioCeiling {
+                        throw SonoKeepError.corruptFile("ZIP DEFLATE stream exceeded safe expansion limit (possible zip bomb)")
+                    }
                     output.append(outBuffer, count: produced)
                 }
 
@@ -768,14 +829,34 @@ public final class NewMusicInboxService: @unchecked Sendable {
     private static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp", "tiff", "tif", "bmp"]
     private static let bookletAndLogExtensions: Set<String> = ["pdf", "log", "cue", "txt"]
 
-    private struct SessionState {
+    private struct SessionState: Codable {
         var batches: [[InboxFilingTransaction]] = []
         var allTransactions: [InboxFilingTransaction] = []
     }
 
     private let stateLock = OSAllocatedUnfairLock(initialState: SessionState())
+    private let journalURL: URL?
 
-    public init() {}
+    /// P1-4: Pass a `journalURL` to persist filing undo transactions durably across app relaunches.
+    public init(journalURL: URL? = nil) {
+        self.journalURL = journalURL
+        if let journalURL,
+           let raw = try? Data(contentsOf: journalURL),
+           let decoded = try? JSONDecoder().decode(SessionState.self, from: raw) {
+            stateLock.withLock { $0 = decoded }
+        }
+    }
+
+    private func persistJournalLocked(_ state: SessionState) {
+        guard let journalURL else { return }
+        do {
+            try FileManager.default.createDirectory(at: journalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(state)
+            try data.write(to: journalURL, options: .atomic)
+        } catch {
+            // Non-fatal: in-memory undo stack remains active even if journal write fails
+        }
+    }
 
     public var undoStackCount: Int {
         stateLock.withLock { $0.batches.count }
@@ -1386,6 +1467,13 @@ public final class NewMusicInboxService: @unchecked Sendable {
         stateLock.withLock { state in
             state.batches.append(finalTransactions)
             state.allTransactions.append(contentsOf: finalTransactions)
+            if state.batches.count > 40 {
+                state.batches.removeFirst(state.batches.count - 40)
+            }
+            if state.allTransactions.count > 120 {
+                state.allTransactions.removeFirst(state.allTransactions.count - 120)
+            }
+            self.persistJournalLocked(state)
         }
 
         return finalTransactions
@@ -1424,6 +1512,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
             for idx in state.allTransactions.indices where undoneIDs.contains(state.allTransactions[idx].id) {
                 state.allTransactions[idx].isUndone = true
             }
+            self.persistJournalLocked(state)
         }
 
         return undoneBatch.reversed()
@@ -1460,6 +1549,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 let remaining = batch.filter { $0.id != id }
                 return remaining.isEmpty ? nil : remaining
             }
+            self.persistJournalLocked(state)
         }
 
         return updated

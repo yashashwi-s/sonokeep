@@ -119,6 +119,7 @@ public final class SafeTagWriter: Sendable {
         operationName: String,
         transactionID: UUID,
         id3Version: ID3Version?,
+        deferPrune: Bool = false,
         beforeAudioFileMutation: ((TagSnapshot) throws -> Void)?
     ) throws -> TagSnapshot {
         guard policy == .canWriteTags else {
@@ -210,7 +211,7 @@ public final class SafeTagWriter: Sendable {
             try Self.atomicReplace(at: url, with: updatedData)
         }
 
-        if backupPath != nil {
+        if backupPath != nil && !deferPrune {
             _ = pruneSnapshots(excludingTransactionID: transactionID)
         }
 
@@ -291,6 +292,7 @@ public final class SafeTagWriter: Sendable {
                     operationName: operationName,
                     transactionID: transactionID,
                     id3Version: id3Version,
+                    deferPrune: true,
                     beforeAudioFileMutation: { preparedSnapshot in
                         transaction.snapshots.append(preparedSnapshot)
                         try self.persistTransactionManifest(transaction)
@@ -310,6 +312,8 @@ public final class SafeTagWriter: Sendable {
         }
 
         try? persistTransactionManifest(transaction)
+        // P2-1: Prune snapshots once per batch instead of walking the snapshot folder after every file.
+        _ = pruneSnapshots(excludingTransactionID: transactionID)
         return transaction
     }
 

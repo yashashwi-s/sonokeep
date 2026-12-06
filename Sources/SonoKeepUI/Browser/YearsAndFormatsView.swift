@@ -132,34 +132,35 @@ public struct YearsAndDecadesView: View {
                                     let isSelected = selectedYear == bucket.year
                                     let isHovered = hoveredYear == bucket.year
 
-                                    VStack(spacing: 3) {
-                                        Text("\(bucket.trackCount)")
-                                            .font(.system(size: 9).monospacedDigit())
-                                            .foregroundStyle(isSelected || isHovered ? .primary : .tertiary)
+                                    Button {
+                                        selectedYear = (selectedYear == bucket.year) ? nil : bucket.year
+                                    } label: {
+                                        VStack(spacing: 3) {
+                                            Text("\(bucket.trackCount)")
+                                                .font(.system(size: 9).monospacedDigit())
+                                                .foregroundStyle(isSelected || isHovered ? .primary : .tertiary)
 
-                                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                            .fill(
-                                                isSelected
-                                                    ? Color.accentColor
-                                                    : (isHovered ? Color.primary.opacity(0.45) : Color.primary.opacity(0.22))
-                                            )
-                                            .frame(width: 22, height: barHeight)
+                                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                                .fill(
+                                                    isSelected
+                                                        ? Color.accentColor
+                                                        : (isHovered ? Color.primary.opacity(0.45) : Color.primary.opacity(0.22))
+                                                )
+                                                .frame(width: 22, height: barHeight)
 
-                                        Text(String(bucket.year))
-                                            .font(Font.caption2.weight(isSelected ? .semibold : .regular).monospacedDigit())
-                                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                                            Text(String(bucket.year))
+                                                .font(Font.caption2.weight(isSelected ? .semibold : .regular).monospacedDigit())
+                                                .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                                        }
+                                        .frame(width: 30)
+                                        .contentShape(Rectangle())
                                     }
-                                    .frame(width: 30)
-                                    .contentShape(Rectangle())
+                                    .buttonStyle(.plain)
                                     .onHover { hovering in
                                         hoveredYear = hovering ? bucket.year : (hoveredYear == bucket.year ? nil : hoveredYear)
                                     }
-                                    .onTapGesture {
-                                        selectedYear = (selectedYear == bucket.year) ? nil : bucket.year
-                                    }
-                                    .accessibilityElement(children: .combine)
                                     .accessibilityLabel("\(bucket.year): \(bucket.trackCount) tracks")
-                                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                                    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
                                 }
                             }
                             .padding(.vertical, 3)

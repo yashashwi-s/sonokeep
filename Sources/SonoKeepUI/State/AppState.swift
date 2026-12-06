@@ -124,6 +124,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         public static let lastFMAPISecret = "lastfm.apiSecret"
         public static let lastFMSessionKey = "lastfm.sessionKey"
         public static let listenBrainzToken = "listenbrainz.token"
+        public static let discogsPersonalToken = "discogs.personalToken"
     }
 
     // MARK: - Core Services
@@ -156,7 +157,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public static let defaultVirtualizationThreshold: Int = 10_000
     public var virtualizationThreshold: Int = AppState.defaultVirtualizationThreshold
     @Published public private(set) var isVirtualizedLibraryMode: Bool = false
+    @Published public private(set) var isHydratingLargeLibrary: Bool = false
     @Published public private(set) var virtualizedRowCount: Int = 0
+    private var largeLibraryHydrationTask: Task<Void, Never>?
     @Published public private(set) var virtualizedQueryRevision: Int = 0
     @Published public var allTracks: [Track] = []
     @Published public var displayedTracks: [Track] = []
@@ -1063,11 +1066,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     try? KeychainCredentialStore.save(key: CredentialKey.listenBrainzToken, value: loadedPrefs.listenBrainzToken)
                     migratedLegacySecrets = true
                 }
+                if let kcDiscogs = KeychainCredentialStore.load(key: CredentialKey.discogsPersonalToken), !kcDiscogs.isEmpty {
+                    loadedPrefs.discogsPersonalToken = kcDiscogs
+                } else if !loadedPrefs.discogsPersonalToken.isEmpty {
+                    try? KeychainCredentialStore.save(key: CredentialKey.discogsPersonalToken, value: loadedPrefs.discogsPersonalToken)
+                    migratedLegacySecrets = true
+                }
                 if migratedLegacySecrets {
                     var scrubbed = loadedPrefs
                     scrubbed.lastFMAPISecret = ""
                     scrubbed.lastFMSessionKey = ""
                     scrubbed.listenBrainzToken = ""
+                    scrubbed.discogsPersonalToken = ""
                     try? await database.savePreferences(scrubbed)
                 }
             }
@@ -1310,8 +1320,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.libraryStats = stats
 
             if stats.totalTracks > virtualizationThreshold {
-                // Virtualized large-library mode: never hydrate 50k–500k full Track structs into RAM.
-                // TrackTableView streams lightweight TrackRowSummary pages through VirtualizedTrackStore's bounded LRU cache.
+                // Virtualized large-library mode: keep launch instant and RAM low on All Tracks / Recently Added / Source.
+                // Non-virtualized views (Albums, Artists, Radio, Insights, Devices, etc.) hydrate on demand cleanly (P0-1).
+                largeLibraryHydrationTask?.cancel()
+                largeLibraryHydrationTask = nil
+                self.isHydratingLargeLibrary = false
                 self.isVirtualizedLibraryMode = true
                 if !self.allTracks.isEmpty { self.allTracks = [] }
                 if !self.tracksByID.isEmpty { self.tracksByID = [:] }
@@ -1552,6 +1565,63 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
         let inboxSourceIDs = Set(sources.filter(\.isInbox).map(\.id))
         let capturedFocus = focusFilter
+
+        // P0-1: In virtualized mode (> 10k tracks), never leave playlists, browse views, column filters, or v2 tools empty!
+        if isVirtualizedLibraryMode && allTracks.isEmpty && libraryStats.totalTracks > 0 {
+            if case .manualPlaylist(let pid) = destination,
+               let pl = manualPlaylists.first(where: { $0.id == pid }) {
+                filterTask?.cancel()
+                let db = database
+                let capturedManual = manualPlaylists
+                let capturedSmart = smartPlaylists
+                let capturedEval = smartPlaylistEvaluator
+                let capturedVTags = virtualTags
+                let capturedShowCol = showColumnBrowser
+                let capturedColSel = columnBrowserSelections
+                let capturedSort = sortSpec
+                let capturedDest = destination
+                let idsToLoad = pl.trackIDs
+                filterTask = Task(priority: .userInitiated) { [weak self] in
+                    let fetched = (try? await db.fetchTracks(ids: idsToLoad)) ?? []
+                    guard !Task.isCancelled else { return }
+                    var byID: [UUID: Track] = [:]
+                    byID.reserveCapacity(fetched.count)
+                    for t in fetched { byID[t.id] = t }
+                    let result = Self.computeFilteredTracks(
+                        allTracks: fetched,
+                        tracksByID: byID,
+                        destination: capturedDest,
+                        manualPlaylists: capturedManual,
+                        smartPlaylists: capturedSmart,
+                        smartEvaluator: capturedEval,
+                        virtualTags: capturedVTags,
+                        sourceNames: sourceNames,
+                        inboxSourceIDs: inboxSourceIDs,
+                        showColumnBrowser: capturedShowCol,
+                        columnSelections: capturedColSel,
+                        focusFilter: capturedFocus,
+                        searchQuery: trimmed,
+                        sortSpec: capturedSort
+                    )
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        for t in fetched { self.tracksByID[t.id] = t }
+                        self.displayedTracksRevision &+= 1
+                        self.displayedTracks = result
+                        self.pruneHiddenSelectionIfTableDestination(visibleTracks: result)
+                    }
+                }
+                return
+            }
+
+            if largeLibraryHydrationTask == nil {
+                largeLibraryHydrationTask = Task(priority: .userInitiated) { [weak self] in
+                    await self?.ensureAllTracksHydratedIfNeeded()
+                }
+            }
+            return
+        }
 
         // Fast synchronous path for small libraries (<= 2,500 tracks)
         if allTracks.count <= 2_500 {
@@ -4879,6 +4949,41 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         savePreferences()
     }
 
+    /// P0-1: Hydrates `allTracks` and `tracksByID` on demand when a virtualized (> 10k track) library opens a
+    /// non-virtualized browse view, smart playlist, Column Browser selection, or v2 tool (Radio, Insights, Duplicates, Devices, Workbench).
+    public func ensureAllTracksHydratedIfNeeded() async {
+        if let primary = primaryState {
+            await primary.ensureAllTracksHydratedIfNeeded()
+            return
+        }
+        guard isVirtualizedLibraryMode, allTracks.isEmpty, libraryStats.totalTracks > 0 else {
+            largeLibraryHydrationTask = nil
+            isHydratingLargeLibrary = false
+            return
+        }
+        isHydratingLargeLibrary = true
+        defer {
+            isHydratingLargeLibrary = false
+            largeLibraryHydrationTask = nil
+        }
+        let db = database
+        let currentSort = sortSpec
+        do {
+            let tracks = try await db.fetchAllTracks(sort: currentSort, limit: nil, offset: 0)
+            guard !Task.isCancelled else { return }
+            var dict: [UUID: Track] = [:]
+            dict.reserveCapacity(tracks.count)
+            for t in tracks { dict[t.id] = t }
+            self.allTracks = tracks
+            self.tracksByID = dict
+            queueManager.updateTrackMetadata(tracks)
+            self.libraryDataRevision &+= 1
+            recomputeDisplayedTracks()
+        } catch {
+            showToast("Library Hydration Error", detail: error.localizedDescription, isError: true)
+        }
+    }
+
     public func savePreferences() {
         if let primary = primaryState {
             primary.preferences = self.preferences
@@ -4890,7 +4995,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let pairs: [(String, String)] = [
                 (CredentialKey.lastFMAPISecret, preferences.lastFMAPISecret),
                 (CredentialKey.lastFMSessionKey, preferences.lastFMSessionKey),
-                (CredentialKey.listenBrainzToken, preferences.listenBrainzToken)
+                (CredentialKey.listenBrainzToken, preferences.listenBrainzToken),
+                (CredentialKey.discogsPersonalToken, preferences.discogsPersonalToken)
             ]
             for (key, value) in pairs {
                 let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -4903,6 +5009,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             diskPrefs.lastFMAPISecret = ""
             diskPrefs.lastFMSessionKey = ""
             diskPrefs.listenBrainzToken = ""
+            diskPrefs.discogsPersonalToken = ""
         }
         let prefsToPersist = diskPrefs
         Task {

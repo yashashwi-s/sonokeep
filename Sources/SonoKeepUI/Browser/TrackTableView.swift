@@ -1811,7 +1811,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case "artist": return summary.artist
             case "album": return summary.album
             case "albumArtist": return summary.albumArtist
-            case "genre": return summary.genre
+            case "genre": return summary.genre.replacingOccurrences(of: "; ", with: " · ")
             case "year": return summary.year.map(String.init) ?? ""
             case "duration": return SonoKeepFormatters.duration(summary.duration)
             case "format": return summary.formatBadge
@@ -2673,7 +2673,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case "artist": return track.artistDisplay
             case "album": return track.album
             case "albumArtist": return track.albumArtistDisplay
-            case "genre": return track.genreDisplay
+            case "genre": return track.genres.isEmpty ? "" : track.genres.joined(separator: " · ")
             case "year": return track.year.map(String.init) ?? ""
             case "composer": return track.composerDisplay
             case "work": return track.work ?? ""
@@ -2719,7 +2719,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case "artist": return track.artistDisplay
             case "album": return track.album
             case "albumArtist": return track.albumArtistDisplay
-            case "genre": return track.genreDisplay
+            case "genre": return track.genres.isEmpty ? "" : track.genres.joined(separator: " · ")
             case "year": return track.year.map(String.init) ?? ""
             case "duration": return SonoKeepFormatters.duration(track.effectiveDurationSeconds)
             case "format": return track.formatBadge

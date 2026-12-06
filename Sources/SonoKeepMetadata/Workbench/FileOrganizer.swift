@@ -212,7 +212,7 @@ public enum FileOrganizer {
                     try fm.moveItem(at: srcURL, to: intermediate)
                     try fm.moveItem(at: intermediate, to: dstURL)
                 } else {
-                    try fm.moveItem(at: srcURL, to: dstURL)
+                    try Self.moveItemSafely(from: srcURL, to: dstURL, fileManager: fm)
                 }
 
                 completed.append(move)
@@ -275,7 +275,7 @@ public enum FileOrganizer {
                 try fm.moveItem(at: currentURL, to: intermediate)
                 try fm.moveItem(at: intermediate, to: originalURL)
             } else {
-                try fm.moveItem(at: currentURL, to: originalURL)
+                try Self.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
             }
 
             undone.append(FileMoveRecord(
@@ -287,6 +287,28 @@ public enum FileOrganizer {
         }
 
         return undone
+    }
+
+    /// P2-6: Same-volume moves use atomic rename; cross-volume moves copy to a `.sktmp` sibling first,
+    /// rename atomically into place, and remove the source so a force-quit never leaves a partial destination file blocking retries.
+    private static func moveItemSafely(from srcURL: URL, to dstURL: URL, fileManager fm: FileManager) throws {
+        let srcVol = (try? srcURL.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier) as? NSObject
+        let dstVol = (try? dstURL.deletingLastPathComponent().resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier) as? NSObject
+        let sameVolume = (srcVol != nil && dstVol != nil && srcVol!.isEqual(dstVol!))
+        if sameVolume {
+            try fm.moveItem(at: srcURL, to: dstURL)
+            return
+        }
+        let tmpSibling = dstURL.deletingLastPathComponent()
+            .appendingPathComponent(".sktmp.\(UUID().uuidString).\(dstURL.pathExtension)")
+        do {
+            try fm.copyItem(at: srcURL, to: tmpSibling)
+            try fm.moveItem(at: tmpSibling, to: dstURL)
+            try fm.removeItem(at: srcURL)
+        } catch {
+            try? fm.removeItem(at: tmpSibling)
+            throw error
+        }
     }
 
     private static func cleanEmptyTemplateSeparators(_ raw: String) -> String {
