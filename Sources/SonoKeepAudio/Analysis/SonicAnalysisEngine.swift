@@ -1,0 +1,644 @@
+import Foundation
+import Accelerate
+import SonoKeepCore
+
+// MARK: - Sonic Analysis Diagnostics & Result
+
+public struct SonicAnalysisResult: Codable, Sendable, Hashable {
+    /// Compact L2-normalized 24-dimensional unit feature vector (96 bytes as `24 * Float32`).
+    public let vector: SonicFeatureVector
+    /// Estimated onset tempo in BPM (`60...180`).
+    public let estimatedBPM: Double
+    /// Mean spectral centroid in Hz.
+    public let spectralCentroidHz: Double
+    /// Estimated dynamic crest factor in dB.
+    public let dynamicCrestDb: Double
+    /// Number of STFT frames analyzed.
+    public let framesAnalyzed: Int
+
+    public init(
+        vector: SonicFeatureVector,
+        estimatedBPM: Double,
+        spectralCentroidHz: Double,
+        dynamicCrestDb: Double,
+        framesAnalyzed: Int
+    ) {
+        self.vector = vector
+        self.estimatedBPM = estimatedBPM
+        self.spectralCentroidHz = spectralCentroidHz
+        self.dynamicCrestDb = dynamicCrestDb
+        self.framesAnalyzed = framesAnalyzed
+    }
+}
+
+// MARK: - On-Device Sonic Analysis Engine (Pure Accelerate / vDSP)
+
+/// 100% on-device Apple `Accelerate` (`vDSP`) acoustic feature extractor producing a compact
+/// 24-dimensional L2 unit `SonicFeatureVector` (96 bytes) for fast cosine-similarity Sonic Radio.
+///
+/// Extracted dimensions:
+/// - `[0...11]`:  12 MFCCs (26-band triangular Mel filterbank + Type-II DCT)
+/// - `[12]`:      Spectral centroid (normalized to Nyquist)
+/// - `[13]`:      Spectral rolloff 85% (normalized to Nyquist)
+/// - `[14]`:      Spectral flatness
+/// - `[15]`:      Zero-crossing rate
+/// - `[16]`:      Dynamic crest factor / DR proxy
+/// - `[17...20]`: Sub-band energy ratios (bass 20–250 Hz, low-mid 250–1k, high-mid 1k–4k, treble 4k–Nyquist)
+/// - `[21]`:      Spectral flux (transient / percussive activity)
+/// - `[22]`:      Normalized RMS loudness
+/// - `[23]`:      Onset tempo estimate (autocorrelation BPM in 60–180 BPM range)
+public final class SonicAnalysisEngine: Sendable {
+
+    public static let defaultFFTSize: Int = 2048
+    public static let melBandCount: Int = 26
+    public static let mfccCount: Int = 12
+
+    public init() {}
+
+    // MARK: - Public API
+
+    /// Extracts a 24-dim L2 unit `SonicFeatureVector` and acoustic metrics for a `Track`.
+    public func analyze(track: Track) async throws -> SonicAnalysisResult {
+        let url = URL(fileURLWithPath: track.filePath)
+        let format = track.format != .unknown ? track.format : AudioFormat.from(fileExtension: url.pathExtension)
+        return try await analyze(
+            url: url,
+            format: format,
+            startSeconds: track.cueStartSeconds,
+            endSeconds: track.cueEndSeconds
+        )
+    }
+
+    /// Extracts a 24-dim L2 unit `SonicFeatureVector` from an audio file URL using native decoding.
+    public func analyze(
+        url: URL,
+        format: AudioFormat? = nil,
+        startSeconds: Double? = nil,
+        endSeconds: Double? = nil
+    ) async throws -> SonicAnalysisResult {
+        try await Task.detached(priority: .utility) {
+            try Self.analyzeFileSync(
+                url: url,
+                format: format,
+                startSeconds: startSeconds,
+                endSeconds: endSeconds
+            )
+        }.value
+    }
+
+    /// Directly extracts a 24-dim `SonicFeatureVector` from interleaved Float32 PCM samples.
+    public func analyzePCM(
+        interleavedSamples: [Float],
+        channels: Int,
+        sampleRate: Double
+    ) -> SonicAnalysisResult {
+        let ch = max(1, channels)
+        let frameCount = interleavedSamples.count / ch
+        var mono = [Float](repeating: 0, count: frameCount)
+        if ch == 1 {
+            mono = Array(interleavedSamples.prefix(frameCount))
+        } else {
+            let invCh = 1.0 / Float(ch)
+            for i in 0..<frameCount {
+                let base = i * ch
+                var sum: Float = 0
+                for c in 0..<ch { sum += interleavedSamples[base + c] }
+                mono[i] = sum * invCh
+            }
+        }
+        return Self.extractFeatures(mono: mono, sampleRate: max(8_000.0, sampleRate))
+    }
+
+    // MARK: - Multi-Point File Sampling
+
+    private static func analyzeFileSync(
+        url: URL,
+        format: AudioFormat?,
+        startSeconds: Double?,
+        endSeconds: Double?
+    ) throws -> SonicAnalysisResult {
+        let resolvedFormat = format ?? AudioFormat.from(fileExtension: url.pathExtension)
+        let decoder = try AudioDecoderFactory.open(
+            url: url,
+            format: resolvedFormat,
+            startSeconds: startSeconds,
+            endSeconds: endSeconds,
+            preferDoP: false,
+            decimationFactor: .factor32
+        )
+        defer { decoder.close() }
+
+        let fmt = decoder.format
+        let sampleRate = max(8_000.0, fmt.sampleRate)
+        let channels = max(1, fmt.channels)
+        let totalFrames = fmt.totalFrames
+
+        // Sample 5 contiguous 3-second segments across the track (contiguous segments preserve onset tempo autocorrelation!)
+        let segmentFrames = max(defaultFFTSize * 12, Int(min(sampleRate * 3.0, 144_000)))
+        var monoSegments: [[Float]] = []
+
+        if totalFrames > Int64(segmentFrames * 5) {
+            let fractions: [Double] = [0.15, 0.35, 0.50, 0.65, 0.80]
+            var rawBuf = [Float](repeating: 0, count: segmentFrames * channels)
+            for frac in fractions {
+                try Task.checkCancellation()
+                let targetFrame = max(0, min(totalFrames - Int64(segmentFrames), Int64(Double(totalFrames) * frac)))
+                try decoder.seek(toFrame: targetFrame)
+
+                var readTotal = 0
+                while readTotal < segmentFrames {
+                    let read = try rawBuf.withUnsafeMutableBufferPointer { ptr -> Int in
+                        try decoder.readFrames(into: ptr.baseAddress!.advanced(by: readTotal * channels), maxFrames: segmentFrames - readTotal)
+                    }
+                    guard read > 0 else { break }
+                    readTotal += read
+                }
+                if readTotal >= defaultFFTSize {
+                    monoSegments.append(downmixToMono(rawBuf, frameCount: readTotal, channels: channels))
+                }
+            }
+        } else {
+            let maxFrames = max(defaultFFTSize * 24, Int(min(sampleRate * 15.0, 660_000)))
+            let chunkFrames = 8192
+            var chunk = [Float](repeating: 0, count: chunkFrames * channels)
+            var fullMono: [Float] = []
+            fullMono.reserveCapacity(min(maxFrames, Int(max(0, totalFrames))))
+
+            var totalRead = 0
+            while totalRead < maxFrames {
+                try Task.checkCancellation()
+                let want = min(chunkFrames, maxFrames - totalRead)
+                let read = try chunk.withUnsafeMutableBufferPointer { ptr -> Int in
+                    try decoder.readFrames(into: ptr.baseAddress!, maxFrames: want)
+                }
+                guard read > 0 else { break }
+                appendDownmix(chunk, frameCount: read, channels: channels, into: &fullMono)
+                totalRead += read
+            }
+            if !fullMono.isEmpty {
+                monoSegments.append(fullMono)
+            }
+        }
+
+        return extractFeatures(segments: monoSegments, sampleRate: sampleRate)
+    }
+
+    // MARK: - vDSP 24-Dimensional Acoustic Extraction
+
+    private static func extractFeatures(mono: [Float], sampleRate: Double) -> SonicAnalysisResult {
+        extractFeatures(segments: [mono], sampleRate: sampleRate)
+    }
+
+    private static func extractFeatures(segments: [[Float]], sampleRate: Double) -> SonicAnalysisResult {
+        let fftSize = defaultFFTSize
+        let halfN = fftSize / 2
+        let hopSize = fftSize / 2
+        let nyquist = sampleRate * 0.5
+        let binHz = sampleRate / Double(fftSize)
+
+        let log2n = vDSP_Length(round(log2(Double(fftSize))))
+        guard let fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2)) else {
+            return SonicAnalysisResult(
+                vector: SonicFeatureVector(rawValues: []),
+                estimatedBPM: 120.0,
+                spectralCentroidHz: 0,
+                dynamicCrestDb: 0,
+                framesAnalyzed: 0
+            )
+        }
+        defer { vDSP_destroy_fftsetup(fftSetup) }
+
+        var window = [Float](repeating: 0, count: fftSize)
+        vDSP_hann_window(&window, vDSP_Length(fftSize), Int32(vDSP_HANN_NORM))
+
+        let melFilterbank = buildMelFilterbank(
+            melBands: melBandCount,
+            halfN: halfN,
+            sampleRate: sampleRate,
+            minHz: 20.0,
+            maxHz: min(16_000.0, nyquist)
+        )
+        let dctMatrix = buildDCTMatrix(melBands: melBandCount, mfccCount: mfccCount)
+
+        // Precompute frequency vector for bins 0..<halfN
+        var binFreqs = [Float](repeating: 0, count: halfN)
+        for k in 0..<halfN {
+            binFreqs[k] = Float(Double(k) * binHz)
+        }
+
+        // Sub-band bin boundaries
+        let bassStart = max(1, Int(20.0 / binHz))
+        let bassEnd = min(halfN, max(bassStart + 1, Int(250.0 / binHz)))
+        let lowMidEnd = min(halfN, max(bassEnd + 1, Int(1_000.0 / binHz)))
+        let highMidEnd = min(halfN, max(lowMidEnd + 1, Int(4_000.0 / binHz)))
+
+        var windowed = [Float](repeating: 0, count: fftSize)
+        var realBuf = [Float](repeating: 0, count: halfN)
+        var imagBuf = [Float](repeating: 0, count: halfN)
+        var magSq = [Float](repeating: 0, count: halfN)
+        var mag = [Float](repeating: 0, count: halfN)
+        var prevMag = [Float](repeating: 0, count: halfN)
+        var logMel = [Float](repeating: 0, count: melBandCount)
+
+        // Running feature accumulators
+        var mfccSums = [Double](repeating: 0, count: mfccCount)
+        var centroidSum = 0.0
+        var rolloffSum = 0.0
+        var flatnessSum = 0.0
+        var zcrSum = 0.0
+        var crestSum = 0.0
+        var bassRatioSum = 0.0
+        var lowMidRatioSum = 0.0
+        var highMidRatioSum = 0.0
+        var trebleRatioSum = 0.0
+        var fluxSum = 0.0
+        var rmsSum = 0.0
+        var totalFrames = 0
+        var tempoEstimates: [Double] = []
+
+        for segment in segments where segment.count >= fftSize {
+            var segmentOnsetFlux: [Float] = []
+            segmentOnsetFlux.reserveCapacity(segment.count / hopSize)
+            var hasPrevMag = false
+
+            var offset = 0
+            while offset + fftSize <= segment.count {
+                // Time-domain RMS, Peak, ZCR via vDSP
+                var frameRMS: Float = 0
+                var framePeak: Float = 0
+                segment.withUnsafeBufferPointer { ptr in
+                    let start = ptr.baseAddress!.advanced(by: offset)
+                    vDSP_rmsqv(start, 1, &frameRMS, vDSP_Length(fftSize))
+                    vDSP_maxmgv(start, 1, &framePeak, vDSP_Length(fftSize))
+                    vDSP_vmul(start, 1, window, 1, &windowed, 1, vDSP_Length(fftSize))
+                }
+
+                // Zero-crossing rate
+                var zcCount = 0
+                var prevS = segment[offset]
+                for i in (offset + 1)..<(offset + fftSize) {
+                    let s = segment[i]
+                    if (prevS >= 0 && s < 0) || (prevS < 0 && s >= 0) {
+                        zcCount += 1
+                    }
+                    prevS = s
+                }
+                let zcr = Double(zcCount) / Double(fftSize - 1)
+
+                // Forward real FFT -> power & magnitude spectra
+                realBuf.withUnsafeMutableBufferPointer { rPtr in
+                    imagBuf.withUnsafeMutableBufferPointer { iPtr in
+                        var split = DSPSplitComplex(realp: rPtr.baseAddress!, imagp: iPtr.baseAddress!)
+                        windowed.withUnsafeBufferPointer { wPtr in
+                            wPtr.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: halfN) { cPtr in
+                                vDSP_ctoz(cPtr, 2, &split, 1, vDSP_Length(halfN))
+                            }
+                        }
+                        vDSP_fft_zrip(fftSetup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
+                        vDSP_zvmags(&split, 1, &magSq, 1, vDSP_Length(halfN))
+                    }
+                }
+                // Clear packed Nyquist from DC bin
+                magSq[0] = realBuf[0] * realBuf[0]
+
+                var countInt = Int32(halfN)
+                vvsqrtf(&mag, magSq, &countInt)
+
+                // Spectral Flux (positive half-wave rectified)
+                var frameFlux: Float = 0
+                if hasPrevMag {
+                    for k in 1..<halfN {
+                        let diff = mag[k] - prevMag[k]
+                        if diff > 0 { frameFlux += diff }
+                    }
+                    frameFlux /= Float(halfN)
+                }
+                prevMag = mag
+                hasPrevMag = true
+                segmentOnsetFlux.append(frameFlux)
+
+                // Skip near-silent frames from timbral averages (still keep them in onset envelope!)
+                guard frameRMS > 1e-4 else {
+                    offset += hopSize
+                    continue
+                }
+
+                // 1. 12 MFCCs via Mel filterbank + Type-II DCT (skip c0 -> c1...c12)
+                for m in 0..<melBandCount {
+                    let band = melFilterbank[m]
+                    var energy: Float = 0
+                    for (binIdx, weight) in band {
+                        energy += magSq[binIdx] * weight
+                    }
+                    logMel[m] = logf(max(1e-10, energy))
+                }
+                for c in 0..<mfccCount {
+                    var coeff: Float = 0
+                    vDSP_dotpr(logMel, 1, dctMatrix[c], 1, &coeff, vDSP_Length(melBandCount))
+                    mfccSums[c] += Double(coeff)
+                }
+
+                // 2. Spectral Centroid
+                var magSum: Float = 0
+                var weightedFreqSum: Float = 0
+                vDSP_sve(mag, 1, &magSum, vDSP_Length(halfN))
+                vDSP_dotpr(mag, 1, binFreqs, 1, &weightedFreqSum, vDSP_Length(halfN))
+                let centroidHz = magSum > 1e-8 ? Double(weightedFreqSum / magSum) : 0.0
+                centroidSum += centroidHz
+
+                // 3. Spectral Rolloff (85% cumulative power)
+                var totalPower: Float = 0
+                vDSP_sve(magSq, 1, &totalPower, vDSP_Length(halfN))
+                let targetPower = totalPower * 0.85
+                var cumPower: Float = 0
+                var rolloffBin = 0
+                for k in 1..<halfN {
+                    cumPower += magSq[k]
+                    if cumPower >= targetPower {
+                        rolloffBin = k
+                        break
+                    }
+                }
+                rolloffSum += Double(rolloffBin) * binHz
+
+                // 4. Spectral Flatness (geometric mean / arithmetic mean of power spectrum)
+                var logSum = 0.0
+                let activeBins = halfN - 1
+                for k in 1..<halfN {
+                    logSum += log(Double(max(1e-12, magSq[k])))
+                }
+                let geomMean = exp(logSum / Double(max(1, activeBins)))
+                let arithMean = Double(totalPower) / Double(max(1, activeBins))
+                let flatness = arithMean > 1e-12 ? min(1.0, max(0.0, geomMean / arithMean)) : 0.0
+                flatnessSum += flatness
+
+                // 5. ZCR & Dynamic Crest Factor (dB)
+                zcrSum += zcr
+                let crestDb = 20.0 * log10(Double(max(framePeak, frameRMS)) / Double(max(1e-6, frameRMS)))
+                crestSum += min(30.0, max(0.0, crestDb))
+
+                // 6. 4-Band Energy Ratios
+                let safeTotal = max(1e-10, Double(totalPower))
+                var eBass: Float = 0
+                var eLowMid: Float = 0
+                var eHighMid: Float = 0
+                var eTreble: Float = 0
+                magSq.withUnsafeBufferPointer { p in
+                    if bassEnd > bassStart {
+                        vDSP_sve(p.baseAddress!.advanced(by: bassStart), 1, &eBass, vDSP_Length(bassEnd - bassStart))
+                    }
+                    if lowMidEnd > bassEnd {
+                        vDSP_sve(p.baseAddress!.advanced(by: bassEnd), 1, &eLowMid, vDSP_Length(lowMidEnd - bassEnd))
+                    }
+                    if highMidEnd > lowMidEnd {
+                        vDSP_sve(p.baseAddress!.advanced(by: lowMidEnd), 1, &eHighMid, vDSP_Length(highMidEnd - lowMidEnd))
+                    }
+                    if halfN > highMidEnd {
+                        vDSP_sve(p.baseAddress!.advanced(by: highMidEnd), 1, &eTreble, vDSP_Length(halfN - highMidEnd))
+                    }
+                }
+                bassRatioSum += Double(eBass) / safeTotal
+                lowMidRatioSum += Double(eLowMid) / safeTotal
+                highMidRatioSum += Double(eHighMid) / safeTotal
+                trebleRatioSum += Double(eTreble) / safeTotal
+
+                fluxSum += Double(frameFlux)
+                rmsSum += Double(frameRMS)
+                totalFrames += 1
+
+                offset += hopSize
+            }
+
+            if let bpm = estimateTempoBPM(onsetFlux: segmentOnsetFlux, hopRateHz: sampleRate / Double(hopSize)) {
+                tempoEstimates.append(bpm)
+            }
+        }
+
+        guard totalFrames > 0 else {
+            return SonicAnalysisResult(
+                vector: SonicFeatureVector(rawValues: []),
+                estimatedBPM: 120.0,
+                spectralCentroidHz: 0,
+                dynamicCrestDb: 0,
+                framesAnalyzed: 0
+            )
+        }
+
+        let invFrames = 1.0 / Double(totalFrames)
+        let meanCentroidHz = centroidSum * invFrames
+        let meanRolloffHz = rolloffSum * invFrames
+        let meanFlatness = flatnessSum * invFrames
+        let meanZCR = zcrSum * invFrames
+        let meanCrestDb = crestSum * invFrames
+        let meanBass = bassRatioSum * invFrames
+        let meanLowMid = lowMidRatioSum * invFrames
+        let meanHighMid = highMidRatioSum * invFrames
+        let meanTreble = trebleRatioSum * invFrames
+        let meanFlux = fluxSum * invFrames
+        let meanRMS = rmsSum * invFrames
+
+        let estimatedBPM: Double
+        if tempoEstimates.isEmpty {
+            estimatedBPM = 120.0
+        } else {
+            let sortedBPM = tempoEstimates.sorted()
+            estimatedBPM = sortedBPM[sortedBPM.count / 2]
+        }
+
+        // Pack & balance all 24 dimensions to comparable dynamic scales before L2 normalization
+        var raw = [Float](repeating: 0, count: SonicFeatureVector.dimension)
+        for c in 0..<mfccCount {
+            // Scale MFCCs smoothly into roughly [-1, 1] so timbre & spectral/rhythmic features contribute cleanly together
+            raw[c] = Float(tanh((mfccSums[c] * invFrames) / 18.0))
+        }
+        raw[12] = Float(min(1.0, meanCentroidHz / max(1.0, nyquist)))
+        raw[13] = Float(min(1.0, meanRolloffHz / max(1.0, nyquist)))
+        raw[14] = Float(min(1.0, max(0.0, meanFlatness)))
+        raw[15] = Float(min(1.0, max(0.0, meanZCR * 2.0)))
+        raw[16] = Float(min(1.0, max(0.0, meanCrestDb / 24.0)))
+        raw[17] = Float(min(1.0, max(0.0, meanBass)))
+        raw[18] = Float(min(1.0, max(0.0, meanLowMid)))
+        raw[19] = Float(min(1.0, max(0.0, meanHighMid)))
+        raw[20] = Float(min(1.0, max(0.0, meanTreble)))
+        raw[21] = Float(tanh(meanFlux * 0.25))
+        let rmsDb = 20.0 * log10(max(1e-5, meanRMS))
+        raw[22] = Float(min(1.0, max(0.0, (rmsDb + 60.0) / 60.0)))
+        raw[23] = Float(min(1.0, max(0.0, (estimatedBPM - 60.0) / 120.0)))
+
+        let unitVector = SonicFeatureVector(rawValues: raw)
+        return SonicAnalysisResult(
+            vector: unitVector,
+            estimatedBPM: (estimatedBPM * 10.0).rounded() / 10.0,
+            spectralCentroidHz: meanCentroidHz.rounded(),
+            dynamicCrestDb: (meanCrestDb * 10.0).rounded() / 10.0,
+            framesAnalyzed: totalFrames
+        )
+    }
+
+    // MARK: - Mel Filterbank, Type-II DCT, and Autocorrelation Tempo
+
+    private static func hzToMel(_ hz: Double) -> Double {
+        2595.0 * log10(1.0 + hz / 700.0)
+    }
+
+    private static func melToHz(_ mel: Double) -> Double {
+        700.0 * (pow(10.0, mel / 2595.0) - 1.0)
+    }
+
+    private static func buildMelFilterbank(
+        melBands: Int,
+        halfN: Int,
+        sampleRate: Double,
+        minHz: Double,
+        maxHz: Double
+    ) -> [[(bin: Int, weight: Float)]] {
+        let lowMel = hzToMel(minHz)
+        let highMel = hzToMel(maxHz)
+        let pointCount = melBands + 2
+        let binHz = sampleRate / Double(halfN * 2)
+
+        var binPoints = [Int](repeating: 0, count: pointCount)
+        for i in 0..<pointCount {
+            let mel = lowMel + (highMel - lowMel) * Double(i) / Double(pointCount - 1)
+            let hz = melToHz(mel)
+            binPoints[i] = max(0, min(halfN - 1, Int(floor(hz / binHz))))
+        }
+
+        var filters: [[(bin: Int, weight: Float)]] = []
+        filters.reserveCapacity(melBands)
+        for m in 0..<melBands {
+            let left = binPoints[m]
+            let center = max(left + 1, binPoints[m + 1])
+            let right = max(center + 1, min(halfN - 1, binPoints[m + 2]))
+            var entries: [(Int, Float)] = []
+            for k in left..<center where k < halfN {
+                let w = Float(k - left) / Float(max(1, center - left))
+                if w > 0 { entries.append((k, w)) }
+            }
+            for k in center...right where k < halfN {
+                let w = Float(right - k) / Float(max(1, right - center))
+                if w > 0 { entries.append((k, w)) }
+            }
+            if entries.isEmpty && center < halfN {
+                entries.append((center, 1.0))
+            }
+            filters.append(entries)
+        }
+        return filters
+    }
+
+    private static func buildDCTMatrix(melBands: Int, mfccCount: Int) -> [[Float]] {
+        let scale = sqrt(2.0 / Double(melBands))
+        var matrix: [[Float]] = []
+        matrix.reserveCapacity(mfccCount)
+        // Compute coefficients c1...c12 (omitting c0 overall energy)
+        for c in 1...mfccCount {
+            var row = [Float](repeating: 0, count: melBands)
+            for m in 0..<melBands {
+                let angle = Double.pi * Double(c) * (Double(m) + 0.5) / Double(melBands)
+                row[m] = Float(scale * cos(angle))
+            }
+            matrix.append(row)
+        }
+        return matrix
+    }
+
+    private static func estimateTempoBPM(onsetFlux: [Float], hopRateHz: Double) -> Double? {
+        let n = onsetFlux.count
+        guard n >= 24, hopRateHz > 0 else { return nil }
+
+        // Mild 3-tap smoothing so sub-hop beat periods (e.g. 21.53 hops for 120 BPM @ 44.1k/1024)
+        // produce a clean autocorrelation peak rather than falling between integer lags.
+        var smoothed = [Float](repeating: 0, count: n)
+        smoothed[0] = onsetFlux[0]
+        smoothed[n - 1] = onsetFlux[n - 1]
+        for i in 1..<(n - 1) {
+            smoothed[i] = 0.25 * onsetFlux[i - 1] + 0.50 * onsetFlux[i] + 0.25 * onsetFlux[i + 1]
+        }
+
+        // Remove DC mean from onset envelope
+        var mean: Float = 0
+        vDSP_meanv(smoothed, 1, &mean, vDSP_Length(n))
+        var negMean = -mean
+        var centered = [Float](repeating: 0, count: n)
+        vDSP_vsadd(smoothed, 1, &negMean, &centered, 1, vDSP_Length(n))
+
+        var energy: Float = 0
+        vDSP_svesq(centered, 1, &energy, vDSP_Length(n))
+        guard energy > 1e-6 else { return nil }
+
+        let minLag = max(2, Int(floor(hopRateHz * 60.0 / 180.0))) // 180 BPM
+        let maxLag = min(n / 2, Int(ceil(hopRateHz * 60.0 / 60.0))) // 60 BPM
+        guard maxLag > minLag else { return nil }
+
+        var rawCorr = [Float](repeating: 0, count: maxLag + 1)
+        for lag in minLag...maxLag {
+            let count = n - lag
+            guard count > 4 else { continue }
+            var corr: Float = 0
+            centered.withUnsafeBufferPointer { ptr in
+                vDSP_dotpr(ptr.baseAddress!, 1, ptr.baseAddress!.advanced(by: lag), 1, &corr, vDSP_Length(count))
+            }
+            rawCorr[lag] = max(0, corr / Float(count))
+        }
+
+        var bestLag = minLag
+        var bestScore: Float = -Float.infinity
+
+        for lag in minLag...maxLag {
+            var base = rawCorr[lag]
+            // Reinforce true fundamental beat period using its 2x harmonic lag when available
+            let doubleLag = lag * 2
+            if doubleLag <= maxLag {
+                base += 0.35 * rawCorr[doubleLag]
+            }
+            // Perceptual tempo prior centered around 116 BPM to resolve half/double-time ambiguity
+            let bpm = 60.0 * hopRateHz / Double(lag)
+            let prior = Float(exp(-0.5 * pow((log2(bpm / 116.0)) / 0.55, 2.0)))
+            let score = base * (0.55 + 0.45 * prior)
+            if score > bestScore {
+                bestScore = score
+                bestLag = lag
+            }
+        }
+
+        guard bestScore > 0 else { return nil }
+        // Parabolic peak interpolation around bestLag for sub-hop BPM accuracy
+        var refinedLag = Double(bestLag)
+        if bestLag > minLag && bestLag < maxLag {
+            let yL = Double(rawCorr[bestLag - 1])
+            let y0 = Double(rawCorr[bestLag])
+            let yR = Double(rawCorr[bestLag + 1])
+            let denom = (yL - 2.0 * y0 + yR)
+            if abs(denom) > 1e-9 {
+                let delta = max(-0.5, min(0.5, 0.5 * (yL - yR) / denom))
+                refinedLag += delta
+            }
+        }
+        let rawBPM = 60.0 * hopRateHz / max(1.0, refinedLag)
+        return min(180.0, max(60.0, rawBPM))
+    }
+
+    // MARK: - Downmix Helpers
+
+    private static func downmixToMono(_ interleaved: [Float], frameCount: Int, channels: Int) -> [Float] {
+        var mono: [Float] = []
+        mono.reserveCapacity(frameCount)
+        appendDownmix(interleaved, frameCount: frameCount, channels: channels, into: &mono)
+        return mono
+    }
+
+    private static func appendDownmix(_ interleaved: [Float], frameCount: Int, channels: Int, into output: inout [Float]) {
+        if channels == 1 {
+            output.append(contentsOf: interleaved.prefix(frameCount))
+            return
+        }
+        let invCh = 1.0 / Float(channels)
+        for i in 0..<frameCount {
+            let base = i * channels
+            var sum: Float = 0
+            for c in 0..<channels { sum += interleaved[base + c] }
+            output.append(sum * invCh)
+        }
+    }
+}
