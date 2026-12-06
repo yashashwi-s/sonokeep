@@ -262,7 +262,7 @@ public struct SonicRadioView: View {
                 Button {
                     showSeedPickerPopover.toggle()
                 } label: {
-                    Text(seedTrack == nil ? "Pick Track..." : "Change...")
+                    Text(seedTrack == nil ? "Pick Track…" : "Change…")
                         .font(SKTokens.captionFont(textSize, weight: .medium))
                 }
                 .buttonStyle(.bordered)
@@ -551,7 +551,7 @@ public struct SonicRadioView: View {
             Spacer()
 
             if !queueItems.isEmpty {
-                Text("\(queueItems.count) tracks")
+                Text("\(queueItems.count) \(queueItems.count == 1 ? "track" : "tracks")")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.tertiaryInk)
                     .monospacedDigit()
@@ -861,57 +861,8 @@ public struct SonicRadioView: View {
             onAnalyzeLibrary()
             return
         }
-        guard !isAnalyzingLibrary else { return }
-        let tracksToScan = appState.allTracks.filter { !$0.isOffline && !$0.isCorrupt && vectorsByTrackID[$0.id] == nil }
-        guard !tracksToScan.isEmpty else { return }
-
-        isAnalyzingLibrary = true
-        analysisCompleted = 0
-        analysisTotal = tracksToScan.count
-        let database = appState.database
-        let engine = SonicAnalysisEngine()
-
-        analysisTask?.cancel()
-        analysisTask = Task.detached(priority: .utility) {
-            var newlyAnalyzed: [UUID: SonicFeatureVector] = [:]
-            var done = 0
-            for track in tracksToScan {
-                if Task.isCancelled { break }
-                if let existing = try? await database.fetchSonicFeatures(trackID: track.id),
-                   let vec = SonicFeatureVector(bytes: existing.vector),
-                   vec.isNonZero {
-                    newlyAnalyzed[track.id] = vec
-                } else if let res = try? await engine.analyze(track: track), res.vector.isNonZero {
-                    let record = SonicFeaturesRecord(
-                        trackID: track.id,
-                        vector: res.vector.toBytes(),
-                        bpm: res.estimatedBPM,
-                        energy: Double(res.vector.values[22]),
-                        brightness: Double(res.vector.values[12]),
-                        analyzedAt: Date()
-                    )
-                    try? await database.upsertSonicFeatures(record)
-                    newlyAnalyzed[track.id] = res.vector
-                }
-                done += 1
-                if done % 5 == 0 || done == tracksToScan.count {
-                    let snapshotDone = done
-                    let batch = newlyAnalyzed
-                    newlyAnalyzed.removeAll(keepingCapacity: true)
-                    await MainActor.run {
-                        self.analysisCompleted = snapshotDone
-                        for (k, v) in batch {
-                            self.vectorsByTrackID[k] = v
-                        }
-                        self.analyzedCount = max(self.analyzedCount, self.vectorsByTrackID.count)
-                    }
-                }
-            }
-            await MainActor.run {
-                self.isAnalyzingLibrary = false
-                self.refreshModeAndQueue()
-            }
-        }
+        // P1-16: Delegate Sonic library analysis to AppState so it survives navigating away without duplicating or orphaning work.
+        appState.startSonicLibraryAnalysis()
     }
 
     // MARK: - Seed Track Drag-and-Drop

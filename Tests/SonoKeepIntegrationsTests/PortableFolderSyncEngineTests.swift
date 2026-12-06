@@ -144,4 +144,201 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir.appendingPathComponent(".rockbox"), withIntermediateDirectories: true)
         XCTAssertEqual(PortableFolderSyncEngine.detectSuggestedDeviceKind(at: dir), .rockboxIPod)
     }
+
+    func testP0C_ReimportedUUIDSamePathNotDeletedAndNonManifestFilePreserved() async throws {
+        let srcDir = try makeTempDir("p0c_src")
+        let dstDir = try makeTempDir("p0c_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+
+        let wav = srcDir.appendingPathComponent("dawn.wav")
+        try writeSineWAV(to: wav)
+        let size = (try FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? NSNumber)?.int64Value ?? 0
+
+        let trackA = Track(
+            id: UUID(),
+            filePath: wav.path,
+            fileSize: size,
+            format: .wav,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            durationSeconds: 0.5,
+            isLossless: true,
+            title: "Dawn",
+            artists: ["Miles"],
+            album: "Sessions",
+            albumArtists: ["Miles"],
+            trackNumber: 1
+        )
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        profile.pruneRemovedSonoKeepFiles = true
+
+        let engine = PortableFolderSyncEngine()
+        let plan1 = engine.planSync(profile: profile, tracks: [trackA], playlists: [], destinationURL: dstDir)
+        _ = try await engine.executeSync(plan: plan1, profile: profile, destinationURL: dstDir)
+
+        let expectedPath = dstDir.appendingPathComponent("Music/Miles/Sessions/01 Dawn.wav")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: expectedPath.path))
+
+        // Re-import same file under a brand new UUID targeting the exact same relative path
+        var trackReimported = trackA
+        trackReimported.id = UUID()
+        let plan2 = engine.planSync(profile: profile, tracks: [trackReimported], playlists: [], destinationURL: dstDir)
+        let report2 = try await engine.executeSync(plan: plan2, profile: profile, destinationURL: dstDir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: expectedPath.path), "Re-imported track targeting same path must NOT be deleted by orphan pruning.")
+        XCTAssertEqual(report2.removedCount, 0)
+
+        // Pre-existing non-manifest file on disk at a new track's target path MUST NEVER be overwritten
+        let foreignPath = dstDir.appendingPathComponent("Music/Miles/Sessions/02 Foreign.wav")
+        let foreignSentinel = Data("USER_ORIGINAL_NON_MANIFEST_BYTES".utf8)
+        try foreignSentinel.write(to: foreignPath)
+
+        let wav2 = srcDir.appendingPathComponent("foreign.wav")
+        try writeSineWAV(to: wav2)
+        let size2 = (try FileManager.default.attributesOfItem(atPath: wav2.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let trackB = Track(
+            id: UUID(),
+            filePath: wav2.path,
+            fileSize: size2,
+            format: .wav,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            durationSeconds: 0.5,
+            isLossless: true,
+            title: "Foreign",
+            artists: ["Miles"],
+            album: "Sessions",
+            albumArtists: ["Miles"],
+            trackNumber: 2
+        )
+
+        let plan3 = engine.planSync(profile: profile, tracks: [trackReimported, trackB], playlists: [], destinationURL: dstDir)
+        let report3 = try await engine.executeSync(plan: plan3, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(try Data(contentsOf: foreignPath), foreignSentinel, "Non-manifest pre-existing file must remain untouched.")
+        let disambiguated = dstDir.appendingPathComponent("Music/Miles/Sessions/02 Foreign (2).wav")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: disambiguated.path), "New synced track should disambiguate instead of overwriting.")
+        XCTAssertFalse(report3.warnings.isEmpty)
+    }
+
+    func testP0D_TranscodedM4ACarriesFullMetadataTags() async throws {
+        let srcDir = try makeTempDir("p0d_src")
+        let dstDir = try makeTempDir("p0d_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+
+        let wav = srcDir.appendingPathComponent("suite.wav")
+        try writeSineWAV(to: wav, sampleRate: 96_000, durationSeconds: 0.4)
+        let size = (try FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let track = Track(
+            id: UUID(),
+            filePath: wav.path,
+            fileSize: size,
+            format: .wav,
+            sampleRate: 96_000,
+            bitDepth: 24,
+            durationSeconds: 0.4,
+            isLossless: true,
+            title: "Midnight Blue",
+            artists: ["Miles Vance Quartet"],
+            album: "Indigo Sessions",
+            albumArtists: ["Miles Vance Quartet"],
+            genres: ["Jazz"],
+            trackNumber: 3,
+            year: 2001
+        )
+
+        let profile = PortableSyncProfile.defaultProfile(for: .carDrive, destinationURL: dstDir)
+        let engine = PortableFolderSyncEngine()
+        let plan = engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: dstDir)
+        let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(report.transcodedCount, 1)
+
+        let outURL = dstDir.appendingPathComponent(plan.trackRelativePathsByID[track.id]!)
+        let asset = AVURLAsset(url: outURL)
+        let items = try await asset.load(.commonMetadata)
+        var titleFound: String?
+        var artistFound: String?
+        var albumFound: String?
+        for item in items {
+            let val = try? await item.load(.stringValue)
+            switch item.commonKey {
+            case .commonKeyTitle: titleFound = val
+            case .commonKeyArtist: artistFound = val
+            case .commonKeyAlbumName: albumFound = val
+            default: break
+            }
+        }
+        XCTAssertEqual(titleFound, "Midnight Blue")
+        XCTAssertEqual(artistFound, "Miles Vance Quartet")
+        XCTAssertEqual(albumFound, "Indigo Sessions")
+    }
+
+    func testP1_21_RenameRemovesOldManagedFileAndPrunesStalePlaylist() async throws {
+        let srcDir = try makeTempDir("p121_src")
+        let dstDir = try makeTempDir("p121_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+
+        let wav = srcDir.appendingPathComponent("song.wav")
+        try writeSineWAV(to: wav)
+        let size = (try FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? NSNumber)?.int64Value ?? 0
+        var track = Track(
+            id: UUID(),
+            filePath: wav.path,
+            fileSize: size,
+            format: .wav,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            durationSeconds: 0.5,
+            isLossless: true,
+            title: "Original Title",
+            artists: ["Artist"],
+            album: "Album",
+            albumArtists: ["Artist"],
+            trackNumber: 1
+        )
+
+        var profile = PortableSyncProfile.defaultProfile(for: .rockboxIPod, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        let engine = PortableFolderSyncEngine()
+
+        let plan1 = engine.planSync(
+            profile: profile,
+            tracks: [track],
+            playlists: [PortablePlaylistExportSpec(name: "Old List", trackIDs: [track.id])],
+            destinationURL: dstDir
+        )
+        _ = try await engine.executeSync(plan: plan1, profile: profile, destinationURL: dstDir)
+        let oldAudio = dstDir.appendingPathComponent("Music/Artist/Album/01 Original Title.wav")
+        let oldPlaylist = dstDir.appendingPathComponent("Playlists/Old List.m3u8")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: oldAudio.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: oldPlaylist.path))
+
+        // Rename track title and drop the old playlist
+        track.title = "Renamed Title"
+        let plan2 = engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: dstDir)
+        _ = try await engine.executeSync(plan: plan2, profile: profile, destinationURL: dstDir)
+        let newAudio = dstDir.appendingPathComponent("Music/Artist/Album/01 Renamed Title.wav")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: newAudio.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldAudio.path), "Old managed path must be cleaned up after rename.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldPlaylist.path), "Removed playlist must be pruned.")
+    }
+
+    func testP1_22_FAT32SanitizerEscapesDOSReservedControlCharsAndLeadingDots() {
+        XCTAssertNotEqual(PortableFolderSyncEngine.sanitizePathComponent("CON", fat32Safe: true).uppercased(), "CON")
+        XCTAssertNotEqual(PortableFolderSyncEngine.sanitizePathComponent("nul", fat32Safe: true).uppercased(), "NUL")
+        XCTAssertNotEqual(PortableFolderSyncEngine.sanitizePathComponent("COM1", fat32Safe: true).uppercased(), "COM1")
+        XCTAssertNotEqual(PortableFolderSyncEngine.sanitizePathComponent("LPT9", fat32Safe: true).uppercased(), "LPT9")
+        XCTAssertFalse(PortableFolderSyncEngine.sanitizePathComponent("...hidden", fat32Safe: true).hasPrefix("."))
+        XCTAssertFalse(PortableFolderSyncEngine.sanitizePathComponent("Track\u{0001}\nName", fat32Safe: true).contains("\n"))
+        XCTAssertFalse(PortableFolderSyncEngine.sanitizePathComponent("Track\u{0001}\nName", fat32Safe: true).contains("\u{0001}"))
+    }
 }

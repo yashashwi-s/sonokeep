@@ -483,8 +483,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var scrobbleTrackedTrackID: UUID?
     private var hasScrobbledCurrentPlay: Bool = false
     private var hasRecordedCurrentPlayEvent: Bool = false
+    private var currentPlayEventRecordedAt: Date? = nil
     private var lastObservedPlaybackTime: Double = 0
     private var accumulatedListenSeconds: Double = 0
+    private var integrityScanTask: Task<Void, Never>? = nil
+    private var sonicAnalysisTask: Task<Void, Never>? = nil
+    @Published public var isAnalyzingSonicLibrary: Bool = false
+    @Published public var sonicAnalysisCompleted: Int = 0
+    @Published public var sonicAnalysisTotal: Int = 0
+    @Published public var sonicAnalyzedTrackCount: Int = 0
     public var onToggleMiniPlayerRequested: (() -> Void)?
     public var onOpenBrowserWindowRequested: (() -> Void)?
     public weak var undoManager: UndoManager?
@@ -1089,8 +1096,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return URL(fileURLWithPath: source.rootPath, isDirectory: true)
             }
             let startupWriter = self.safeTagWriter
+            let holdingRoot = self.appDataDirectory.appendingPathComponent("TrashUndoHolding", isDirectory: true)
             _ = await Task.detached(priority: .utility) {
                 startupWriter.sweepLeftoverTempFiles(managedDirectories: startupManagedDirs)
+                // P1-11: Purge prior-session duplicate TrashUndoHolding copies on startup so disk space never leaks.
+                try? FileManager.default.removeItem(at: holdingRoot)
             }.value
             #if !MAC_APP_STORE
             _ = ExternalFFmpegBookmarkStore.shared.restoreBookmarkIfPresent()
@@ -1100,6 +1110,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.smartPlaylists = try await database.fetchSmartPlaylists()
             loadPersistedCustomAudioProfiles()
             loadPersistedPairedDevices()
+            refreshInboxWatchBadgeInBackground()
             self.lastSpotlightIndexingEnabled = loadedPrefs.spotlightIndexingEnabled
 
             await reloadTracksFromDatabase()
@@ -2165,6 +2176,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let elapsed = currentTimeSeconds
             let duration = max(durationSeconds, prev.effectiveDurationSeconds)
             await persistResumePositionIfNeeded(for: prev, elapsedSeconds: elapsed, durationSeconds: duration)
+            await flushCurrentPlayDurationIfRecorded(for: prev)
         }
         if let prev = currentTrack, currentTimeSeconds > 3.0 && durationSeconds > 10.0 && (currentTimeSeconds / durationSeconds) < 0.45 {
             // Mark skip in DB & memory
@@ -2237,6 +2249,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.scrobbleTrackedTrackID = track.id
         self.hasScrobbledCurrentPlay = false
         self.hasRecordedCurrentPlayEvent = false
+        self.currentPlayEventRecordedAt = nil
         self.lastObservedPlaybackTime = 0
         self.accumulatedListenSeconds = 0
 
@@ -2422,7 +2435,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let qualifiesAsPlay = effectivePlayed >= 5.0 && (finished.effectiveDurationSeconds <= 0 || effectivePlayed >= minPlayThreshold)
         if !hasRecordedCurrentPlayEvent && qualifiesAsPlay {
             hasRecordedCurrentPlayEvent = true
-            await recordPlayEventAndCount(for: finished, durationPlayed: effectivePlayed, completed: true)
+            let now = Date()
+            currentPlayEventRecordedAt = now
+            await recordPlayEventAndCount(for: finished, durationPlayed: effectivePlayed, completed: true, playedAt: now)
+        } else if hasRecordedCurrentPlayEvent {
+            // P0-A: Update the previously inserted threshold row with the full accumulated listening duration.
+            await flushCurrentPlayDurationIfRecorded(for: finished)
         }
         let isAlbumFinalTrack = (finished.trackTotal ?? 0) > 1
             && (finished.trackNumber ?? 0) == finished.trackTotal
@@ -2461,6 +2479,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.scrobbleTrackedTrackID = freshNext.id
             self.hasScrobbledCurrentPlay = false
             self.hasRecordedCurrentPlayEvent = false
+            self.currentPlayEventRecordedAt = nil
             self.lastObservedPlaybackTime = 0
             self.accumulatedListenSeconds = 0
             loadWaveformAsync(for: freshNext)
@@ -2521,8 +2540,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if !hasRecordedCurrentPlayEvent && reachedPlayThreshold && accumulatedListenSeconds >= 5.0 {
             hasRecordedCurrentPlayEvent = true
             let listened = accumulatedListenSeconds
+            let recordedAt = Date()
+            currentPlayEventRecordedAt = recordedAt
             Task { [weak self] in
-                await self?.recordPlayEventAndCount(for: track, durationPlayed: listened, completed: true)
+                await self?.recordPlayEventAndCount(for: track, durationPlayed: listened, completed: true, playedAt: recordedAt)
             }
         }
 
@@ -2539,9 +2560,36 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    private func recordPlayEventAndCount(for track: Track, durationPlayed: Double, completed: Bool) async {
+    private func flushCurrentPlayDurationIfRecorded(for track: Track) async {
+        guard hasRecordedCurrentPlayEvent,
+              let recordedAt = currentPlayEventRecordedAt,
+              accumulatedListenSeconds > 0 else { return }
+        let finalDuration = accumulatedListenSeconds
+        try? await database.updateLatestPlayDuration(
+            trackID: track.id,
+            playedAt: recordedAt,
+            durationPlayed: finalDuration
+        )
+        if let idx = playHistory.firstIndex(where: { $0.trackID == track.id && abs($0.playedAt.timeIntervalSince(recordedAt)) < 2.0 }) {
+            let existing = playHistory[idx]
+            if finalDuration > existing.durationPlayedSeconds {
+                playHistory[idx] = PlayHistoryEntry(
+                    id: existing.id,
+                    trackID: existing.trackID,
+                    trackTitle: existing.trackTitle,
+                    artistDisplay: existing.artistDisplay,
+                    album: existing.album,
+                    playedAt: existing.playedAt,
+                    durationPlayedSeconds: finalDuration,
+                    completed: existing.completed
+                )
+            }
+        }
+    }
+
+    private func recordPlayEventAndCount(for track: Track, durationPlayed: Double, completed: Bool, playedAt: Date = Date()) async {
         queueManager.recordPlay(track: track, durationPlayedSeconds: durationPlayed, completed: completed)
-        try? await database.recordPlay(trackID: track.id, completed: completed, durationPlayed: durationPlayed)
+        try? await database.recordPlay(trackID: track.id, completed: completed, durationPlayed: durationPlayed, playedAt: playedAt)
         if var local = tracksByID[track.id] {
             if completed {
                 local.playCount += 1
@@ -2772,7 +2820,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         isScanning = true
-        scanStatusText = "Generating playable Sample Library..."
+        scanStatusText = "Generating playable Sample Library…"
         defer { isScanning = false; scanStatusText = "" }
         do {
             let targetDir = appDataDirectory
@@ -2805,6 +2853,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.sources = try await database.fetchSources()
             self.manualPlaylists = try await database.fetchManualPlaylists()
             self.smartPlaylists = try await database.fetchSmartPlaylists()
+            if case .onboarding = self.activeSheet {
+                self.activeSheet = nil
+            }
+            if !self.preferences.hasCompletedOnboarding {
+                self.preferences.hasCompletedOnboarding = true
+                self.savePreferences()
+            }
             await reloadTracksFromDatabase()
             startFolderWatchers()
             if preferences.spotlightIndexingEnabled {
@@ -2967,7 +3022,65 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             cachedInboxSourceAlbumCountValue = albumKeys.count
         }
-        return max(cachedInboxSourceAlbumCountValue, inboxWatchAlbumCount)
+        return cachedInboxSourceAlbumCountValue + inboxWatchAlbumCount
+    }
+
+    /// P1-13: Scans configured watch folders and persistent InboxStaging off the main actor
+    /// so the sidebar Inbox badge stays accurate on launch without opening Inbox first.
+    public func refreshInboxWatchBadgeInBackground() {
+        if let primary = primaryState {
+            primary.refreshInboxWatchBadgeInBackground()
+            return
+        }
+        let watchFolders = preferences.inboxWatchFolders
+        let bookmarks = (UserDefaults.standard.dictionary(forKey: "audio.sonokeep.inboxWatchFolderBookmarks.v1") as? [String: Data]) ?? [:]
+        let stagingRoot = appDataDirectory.appendingPathComponent("InboxStaging", isDirectory: true)
+        guard !watchFolders.isEmpty || FileManager.default.fileExists(atPath: stagingRoot.path) else {
+            inboxWatchAlbumCount = 0
+            return
+        }
+        Task.detached(priority: .utility) { [weak self] in
+            var scopedURLs: [URL] = []
+            for path in watchFolders {
+                if let bm = bookmarks[path] {
+                    var stale = false
+                    if let resolved = try? URL(resolvingBookmarkData: bm, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale),
+                       resolved.startAccessingSecurityScopedResource() {
+                        scopedURLs.append(resolved)
+                    }
+                }
+            }
+            defer {
+                for u in scopedURLs { u.stopAccessingSecurityScopedResource() }
+            }
+            var scanFolders = watchFolders.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            if let stagedSubdirs = try? FileManager.default.contentsOfDirectory(
+                at: stagingRoot,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) {
+                for sub in stagedSubdirs where (try? sub.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                    scanFolders.append(sub)
+                }
+            }
+            let service = NewMusicInboxService()
+            let scanResult = try? service.scan(
+                watchFolders: scanFolders,
+                libraryRoot: stagingRoot,
+                autoExtractZips: false
+            )
+            let groups = scanResult?.albumGroups ?? []
+            let archiveCount = watchFolders.reduce(0) { acc, path in
+                let dir = URL(fileURLWithPath: path, isDirectory: true)
+                let zips = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]))?
+                    .filter { $0.pathExtension.lowercased() == "zip" }.count ?? 0
+                return acc + zips
+            }
+            let total = groups.count + archiveCount
+            await MainActor.run { [weak self] in
+                self?.inboxWatchAlbumCount = total
+            }
+        }
     }
 
     public var shouldShowInboxSidebarRow: Bool {
@@ -3272,7 +3385,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         isScanning = true
-        scanStatusText = "Scanning \(source.name)..."
+        scanStatusText = "Scanning \(source.name)…"
         defer { isScanning = false; scanStatusText = "" }
 
         let db = self.database
@@ -5009,11 +5122,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return true
     }
 
-    /// P0-6: Persists a computed spectral integrity verdict & cutoff to SQLite and updates in-memory state.
+    /// P0-6 & P1-12: Persists a computed spectral integrity verdict & cutoff to SQLite and updates in-memory state.
+    /// Pass `deferRecompute: true` inside batch loops to avoid O(n^2) rebuilds at 500k scale.
     public func recordSpectralAnalysisResult(
         trackID: UUID,
         verdict: SpectralVerdict,
-        effectiveCutoffHz: Double
+        effectiveCutoffHz: Double,
+        deferRecompute: Bool = false
     ) async {
         try? await database.updateSpectralAnalysis(
             trackID: trackID,
@@ -5024,20 +5139,32 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             local.spectralVerdict = verdict.rawValue
             local.effectiveCutoffHz = effectiveCutoffHz
             tracksByID[trackID] = local
-            if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
-                allTracks[idx] = local
-            }
             if currentTrack?.id == trackID {
                 currentTrack = local
             }
-            libraryDataRevision &+= 1
-            recomputeDisplayedTracks()
+            if !deferRecompute {
+                if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
+                    allTracks[idx] = local
+                }
+                libraryDataRevision &+= 1
+                recomputeDisplayedTracks()
+            }
         }
     }
 
-    /// P0-6 & §12.8: Scans unscanned lossless tracks for spectral integrity in the background,
-    /// persisting verdicts to SQLite and reporting progress via the toolbar scan-status indicator.
+    public func cancelLibraryIntegrityScan() {
+        integrityScanTask?.cancel()
+        integrityScanTask = nil
+    }
+
+    /// P0-6, P1-12 & §12.8: Scans unscanned tracks for spectral integrity in a cancellable background task,
+    /// persisting verdicts to SQLite and batching in-memory updates so 500k libraries stay O(n).
     public func scanLibraryIntegrity(tracks targetTracks: [Track]? = nil) async {
+        if let primary = primaryState {
+            await primary.scanLibraryIntegrity(tracks: targetTracks)
+            return
+        }
+        integrityScanTask?.cancel()
         let candidates = (targetTracks ?? allTracks).filter {
             !$0.isOffline && !$0.isCorrupt && ($0.spectralVerdict == nil || $0.spectralVerdict == SpectralVerdict.unscanned.rawValue)
         }
@@ -5048,30 +5175,133 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isScanning = true
         let total = candidates.count
         scanStatusText = "Checking spectral integrity (0/\(total))…"
-        defer {
-            isScanning = false
-            scanStatusText = ""
-        }
 
-        let analyzer = SpectralIntegrityAnalyzer()
-        var scannedCount = 0
-        var suspectCount = 0
-        for track in candidates {
-            if let res = try? await analyzer.analyze(track: track, renderSpectrogram: false) {
-                await recordSpectralAnalysisResult(
-                    trackID: track.id,
-                    verdict: res.verdict,
-                    effectiveCutoffHz: res.effectiveCutoffHz
-                )
-                if res.verdict.isSuspect { suspectCount += 1 }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.isScanning = false
+                self.scanStatusText = ""
+                self.integrityScanTask = nil
             }
-            scannedCount += 1
-            if scannedCount % 5 == 0 || scannedCount == total {
-                scanStatusText = "Checking spectral integrity (\(scannedCount)/\(total))…"
+            let analyzer = SpectralIntegrityAnalyzer()
+            var scannedCount = 0
+            var suspectCount = 0
+            var dirtyIDs = Set<UUID>()
+
+            @MainActor
+            func flushBatch() {
+                guard !dirtyIDs.isEmpty else { return }
+                for i in self.allTracks.indices {
+                    let id = self.allTracks[i].id
+                    if dirtyIDs.contains(id), let updated = self.tracksByID[id] {
+                        self.allTracks[i] = updated
+                    }
+                }
+                dirtyIDs.removeAll(keepingCapacity: true)
+                self.libraryDataRevision &+= 1
+                self.recomputeDisplayedTracks()
+            }
+
+            for track in candidates {
+                if Task.isCancelled { break }
+                if let res = try? await analyzer.analyze(track: track, renderSpectrogram: false) {
+                    await self.recordSpectralAnalysisResult(
+                        trackID: track.id,
+                        verdict: res.verdict,
+                        effectiveCutoffHz: res.effectiveCutoffHz,
+                        deferRecompute: true
+                    )
+                    dirtyIDs.insert(track.id)
+                    if res.verdict.isSuspect { suspectCount += 1 }
+                }
+                scannedCount += 1
+                if scannedCount % 25 == 0 || scannedCount == total {
+                    flushBatch()
+                    self.scanStatusText = "Checking spectral integrity (\(scannedCount)/\(total))…"
+                }
+            }
+            flushBatch()
+            if Task.isCancelled {
+                self.showToast("Integrity Scan Cancelled", detail: "\(scannedCount) of \(total) checked")
+            } else {
+                let noun = suspectCount == 1 ? "suspect file" : "suspect files"
+                self.showToast("Integrity Scan Complete", detail: "\(scannedCount) checked · \(suspectCount) \(noun)")
             }
         }
-        let noun = suspectCount == 1 ? "suspect file" : "suspect files"
-        showToast("Integrity Scan Complete", detail: "\(scannedCount) checked · \(suspectCount) \(noun)")
+        integrityScanTask = task
+        await task.value
+    }
+
+    /// P1-16: AppState-owned background Sonic vector library analysis so leaving SonicRadioView never orphans or duplicates work.
+    public func startSonicLibraryAnalysis() {
+        if let primary = primaryState {
+            primary.startSonicLibraryAnalysis()
+            return
+        }
+        guard !isAnalyzingSonicLibrary else { return }
+        let tracksToScan = allTracks.filter { !$0.isOffline && !$0.isCorrupt }
+        guard !tracksToScan.isEmpty else { return }
+
+        isAnalyzingSonicLibrary = true
+        sonicAnalysisCompleted = 0
+        sonicAnalysisTotal = tracksToScan.count
+        isScanning = true
+        scanStatusText = "Analyzing sonic vectors (0/\(tracksToScan.count))…"
+
+        let db = database
+        let engine = SonicAnalysisEngine()
+        sonicAnalysisTask?.cancel()
+        sonicAnalysisTask = Task.detached(priority: .utility) { [weak self] in
+            var done = 0
+            var totalWithVectors = 0
+            for track in tracksToScan {
+                if Task.isCancelled { break }
+                if let existing = try? await db.fetchSonicFeatures(trackID: track.id),
+                   let vec = SonicFeatureVector(bytes: existing.vector),
+                   vec.isNonZero {
+                    totalWithVectors += 1
+                } else if let res = try? await engine.analyze(track: track), res.vector.isNonZero {
+                    let record = SonicFeaturesRecord(
+                        trackID: track.id,
+                        vector: res.vector.toBytes(),
+                        bpm: res.estimatedBPM,
+                        energy: Double(res.vector.values[22]),
+                        brightness: Double(res.vector.values[12]),
+                        analyzedAt: Date()
+                    )
+                    try? await db.upsertSonicFeatures(record)
+                    totalWithVectors += 1
+                }
+                done += 1
+                if done % 5 == 0 || done == tracksToScan.count {
+                    let snapDone = done
+                    let snapTotal = tracksToScan.count
+                    let snapVecs = totalWithVectors
+                    await MainActor.run { [weak self] in
+                        self?.sonicAnalysisCompleted = snapDone
+                        self?.sonicAnalyzedTrackCount = snapVecs
+                        self?.scanStatusText = "Analyzing sonic vectors (\(snapDone)/\(snapTotal))…"
+                    }
+                }
+            }
+            let finalVecs = totalWithVectors
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.sonicAnalyzedTrackCount = finalVecs
+                self.isAnalyzingSonicLibrary = false
+                self.isScanning = false
+                self.scanStatusText = ""
+                self.sonicAnalysisTask = nil
+            }
+        }
+    }
+
+    public func cancelSonicLibraryAnalysis() {
+        sonicAnalysisTask?.cancel()
+        sonicAnalysisTask = nil
+        isAnalyzingSonicLibrary = false
+        isScanning = false
+        scanStatusText = ""
     }
 
     public func persistResumePositionIfNeeded(
@@ -5181,6 +5411,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let elapsed = currentTimeSeconds
             let duration = max(durationSeconds, track.effectiveDurationSeconds)
             await persistResumePositionIfNeeded(for: track, elapsedSeconds: elapsed, durationSeconds: duration)
+            await flushCurrentPlayDurationIfRecorded(for: track)
         }
         playbackEngine.stop()
         #if !MAC_APP_STORE

@@ -241,8 +241,11 @@ public struct YearInReviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
-        .task(id: "\(selectedYear)-\(appState.allTracks.count)-\(appState.playHistory.count)") {
+        .task(id: "\(selectedYear)-\(appState.libraryDataRevision)") {
             if reportOverride == nil {
+                if report?.year != selectedYear {
+                    report = nil
+                }
                 await loadReportAsync(for: selectedYear)
             }
         }
@@ -267,24 +270,19 @@ public struct YearInReviewView: View {
                     }
                 }
             } label: {
-                HStack(spacing: SKTokens.space4) {
-                    Text(verbatim: String(selectedYear))
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                        .monospacedDigit()
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(palette.secondaryInk)
-                }
-                .padding(.horizontal, SKTokens.space12)
-                .padding(.vertical, 5)
-                .frame(minHeight: 26)
-                .background(palette.background)
-                .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                        .stroke(palette.hairline, lineWidth: hairline)
-                )
+                Text(verbatim: "\(String(selectedYear)) ⌄")
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                    .monospacedDigit()
+                    .padding(.horizontal, SKTokens.space12)
+                    .padding(.vertical, 5)
+                    .frame(minHeight: 26)
+                    .background(palette.background)
+                    .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .stroke(palette.hairline, lineWidth: hairline)
+                    )
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -305,7 +303,6 @@ public struct YearInReviewView: View {
                 .tint(palette.accent)
                 .controlSize(.small)
                 .frame(minHeight: 24)
-                .keyboardShortcut("e", modifiers: [.command])
                 .help("Export a shareable Year in Review PNG card (Cmd+E)")
             }
         }

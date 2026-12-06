@@ -27,6 +27,9 @@ public enum SKTokens {
     public static let criticalColor = Color(nsColor: .systemRed)
     // Distinct ochre-amber hue so caution never collides with Braun signal orange (#E2561D).
     public static let cautionColor = Color(red: 196.0 / 255.0, green: 138.0 / 255.0, blue: 16.0 / 255.0)
+    // WCAG AA text-contrast caution variants (P1-9): #8A5A00 (~5.6:1 on Braun Paper #F9F8F4) and #E5AE32 (~8.9:1 on dark).
+    public static let cautionTextLight = Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0 / 255.0)
+    public static let cautionTextDark = Color(red: 229.0 / 255.0, green: 174.0 / 255.0, blue: 50.0 / 255.0)
     public static let braunSignalOrange = Color(red: 226.0 / 255.0, green: 86.0 / 255.0, blue: 29.0 / 255.0)
 
     // MARK: - Motion
@@ -45,6 +48,20 @@ public enum SKTokens {
         public let hairline: Color
         public let accent: Color
         public let preferredColorScheme: ColorScheme?
+
+        /// WCAG AA caution text ink for light vs dark surfaces (P1-9).
+        public var cautionTextColor: Color {
+            switch preset {
+            case .braunPaper: return SKTokens.cautionTextLight
+            case .braunGraphite: return SKTokens.cautionTextDark
+            case .studio, .studioMono:
+                return Color(nsColor: NSColor(name: nil) { appearance in
+                    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                        ? NSColor(red: 229.0 / 255.0, green: 174.0 / 255.0, blue: 50.0 / 255.0, alpha: 1.0)
+                        : NSColor(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0 / 255.0, alpha: 1.0)
+                })
+            }
+        }
 
         public func chartStep(_ step: Int) -> Color {
             let opacities: [Double] = [1.0, 0.72, 0.48, 0.28, 0.12]
@@ -307,10 +324,10 @@ public struct SKIntegrityLabel: View {
         case .upsampled44to48, .fakeHiRes:
             Text(displayText)
                 .font(font)
-                .foregroundStyle(SKTokens.cautionColor)
+                .foregroundStyle(palette.cautionTextColor)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(SKTokens.cautionColor.opacity(0.10), in: Capsule())
+                .background(SKTokens.cautionColor.opacity(0.12), in: Capsule())
                 .accessibilityLabel(accessibilitySummary)
         case .fakeLossless:
             Text(displayText)

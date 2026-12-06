@@ -8,6 +8,7 @@ import SonoKeepAudio
 /// so this bar never re-renders on playback timer ticks.
 public struct TransportBarView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
 
     @State private var cueMarkers: [Double] = []
     @State private var showEQPopover: Bool = false
@@ -92,7 +93,7 @@ public struct TransportBarView: View {
                         } label: {
                             Image(systemName: track.isLoved ? "heart.fill" : "heart")
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(track.isLoved ? Color.accentColor : .secondary)
+                                .foregroundStyle(track.isLoved ? palette.accent : .secondary)
                         }
                         .buttonStyle(.plain)
                         .help(track.isLoved ? "Unlove Track" : "Love Track")
@@ -181,7 +182,7 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: appState.shuffleMode == .albums ? "shuffle.circle" : "shuffle")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(appState.shuffleMode == .off ? .secondary : Color.accentColor)
+                    .foregroundStyle(appState.shuffleMode == .off ? .secondary : palette.accent)
                     .frame(width: 24, height: 22)
             }
             .buttonStyle(TransportIconButtonStyle())
@@ -267,7 +268,7 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: appState.repeatMode == .one ? "repeat.1" : "repeat")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(appState.repeatMode == .off ? .secondary : Color.accentColor)
+                    .foregroundStyle(appState.repeatMode == .off ? .secondary : palette.accent)
                     .frame(width: 24, height: 22)
             }
             .buttonStyle(TransportIconButtonStyle())
@@ -346,9 +347,9 @@ public struct TransportBarView: View {
 
     private var rightUtilitySection: some View {
         HStack(spacing: 12) {
-            // 1. Output (Merged Signal Path + Audio Device Picker)
-            let isPlaying = (appState.currentTrack != nil)
-            let spStyle = SignalQualityStyle.forBadge(isPlaying ? appState.signalPath.badge : nil)
+            // 1. Output (Merged Signal Path + Audio Device Picker — P1-2: show active dot ONLY when playing!)
+            let isPlaying = (appState.currentTrack != nil && appState.playbackStatus == .playing)
+            let spStyle = SignalQualityStyle.forBadge(isPlaying ? appState.signalPath.badge : nil, accent: palette.accent)
             let deviceIcon = appState.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker"
             Button {
                 appState.refreshAudioDevices()
@@ -362,7 +363,7 @@ public struct TransportBarView: View {
                     }
                     Image(systemName: deviceIcon)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(appState.signalPath.isExclusiveMode ? Color.accentColor : .secondary)
+                        .foregroundStyle(isPlaying && appState.signalPath.isExclusiveMode ? palette.accent : .secondary)
                 }
                 .frame(height: 22)
                 .contentShape(Rectangle())
@@ -385,7 +386,7 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: "slider.vertical.3")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(dspActive ? Color.accentColor : .secondary)
+                    .foregroundStyle(dspActive ? palette.accent : .secondary)
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
@@ -561,7 +562,7 @@ public struct TransportBarView: View {
     // MARK: - Helpers
 
     private func formatSignature(for track: Track) -> String {
-        let fmt = PlayerIcons.compactFormatSummary(for: track)
+        let fmt = track.formatBadge
         switch appState.signalPath.badge {
         case .bitPerfect:
             return "\(fmt) · Bit-perfect"

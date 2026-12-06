@@ -244,7 +244,8 @@ public struct SmartPlaylistEditorSheet: View {
                                     Divider()
                                 }
                                 if previewTotalCount > previewMatches.count {
-                                    Text("+ \(previewTotalCount - previewMatches.count) more track(s)")
+                                    let remaining = previewTotalCount - previewMatches.count
+                                    Text("+ \(remaining) more \(remaining == 1 ? "track" : "tracks")")
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(.tertiary)
                                         .frame(maxWidth: .infinity, alignment: .trailing)

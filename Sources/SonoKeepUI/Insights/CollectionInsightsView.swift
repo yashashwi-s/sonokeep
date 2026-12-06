@@ -672,7 +672,7 @@ public struct CollectionInsightsView: View {
             .chartXAxis(.hidden)
             .chartYAxis {
                 AxisMarks { _ in
-                    AxisValueLabel()
+                    AxisValueLabel(centered: true)
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.ink)
                 }
@@ -694,7 +694,8 @@ public struct CollectionInsightsView: View {
                         }
                 }
             }
-            .frame(height: 220)
+            .frame(height: max(56, CGFloat(max(1, items.count)) * 34 + 16))
+            .frame(minHeight: 220, alignment: .top)
             .accessibilityChartDescriptor(
                 SKBarChartAXDescriptor(
                     title: "Format distribution",
@@ -909,7 +910,7 @@ public struct CollectionInsightsView: View {
                                     .frame(width: 10, height: 10)
                                 Text(seg.kind == .suspect ? "⚠ \(seg.kind.displayLabel)" : seg.kind.displayLabel)
                                     .font(SKTokens.captionFont(textSize))
-                                    .foregroundStyle(seg.kind == .suspect ? SKTokens.cautionColor : palette.ink)
+                                    .foregroundStyle(seg.kind == .suspect ? palette.cautionTextColor : palette.ink)
                                 Spacer()
                                 Text(String(format: "%d (%.0f%%)", seg.trackCount, seg.percentage))
                                     .font(SKTokens.monoCaption(textSize))
@@ -925,26 +926,38 @@ public struct CollectionInsightsView: View {
 
                 Spacer(minLength: 0)
 
-                if suspectCount > 0 {
-                    Button {
-                        if let onReviewSuspectFiles {
-                            onReviewSuspectFiles()
-                        } else {
-                            let target = CollectionInsightsAggregator.focusFilter(forIntegrity: .suspect)
-                            dispatchFocusFilter(title: target.title, filter: target.filter)
+                let unscannedCount = segments.first(where: { $0.kind == .unscanned })?.trackCount ?? 0
+                HStack(spacing: SKTokens.space12) {
+                    if suspectCount > 0 {
+                        Button {
+                            if let onReviewSuspectFiles {
+                                onReviewSuspectFiles()
+                            } else {
+                                let target = CollectionInsightsAggregator.focusFilter(forIntegrity: .suspect)
+                                dispatchFocusFilter(title: target.title, filter: target.filter)
+                            }
+                        } label: {
+                            HStack(spacing: SKTokens.space4) {
+                                Text("Review \(suspectCount) \(suspectNoun)")
+                                    .font(SKTokens.captionFont(textSize, weight: .semibold))
+                                Image(systemName: "arrow.right")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(palette.cautionTextColor)
+                            .frame(minHeight: 24)
                         }
-                    } label: {
-                        HStack(spacing: SKTokens.space4) {
-                            Text("Review \(suspectCount) \(suspectNoun)")
-                                .font(SKTokens.captionFont(textSize, weight: .semibold))
-                            Image(systemName: "arrow.right")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .foregroundStyle(SKTokens.cautionColor)
-                        .frame(minHeight: 24)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Review \(suspectCount) \(suspectNoun)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Review \(suspectCount) \(suspectNoun)")
+                    Spacer()
+                    if unscannedCount > 0 {
+                        Button(appState.isScanning ? "Scanning…" : "Scan \(unscannedCount) Unscanned") {
+                            Task { await appState.scanLibraryIntegrity() }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(appState.isScanning)
+                    }
                 }
             }
             .frame(height: 220, alignment: .topLeading)
@@ -990,7 +1003,7 @@ public struct CollectionInsightsView: View {
             .chartXAxis(.hidden)
             .chartYAxis {
                 AxisMarks { _ in
-                    AxisValueLabel()
+                    AxisValueLabel(centered: true)
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.ink)
                 }
@@ -1012,7 +1025,8 @@ public struct CollectionInsightsView: View {
                         }
                 }
             }
-            .frame(height: 220)
+            .frame(height: max(56, CGFloat(max(1, items.count)) * 34 + 16))
+            .frame(minHeight: 220, alignment: .top)
             .accessibilityChartDescriptor(
                 SKBarChartAXDescriptor(
                     title: "Storage by format",

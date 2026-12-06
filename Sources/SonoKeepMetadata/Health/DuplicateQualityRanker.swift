@@ -338,7 +338,11 @@ public enum DuplicateQualityRanker {
                 let bdPts = min(7.0, (Double(max(0, track.bitDepth)) / 24.0) * 7.0)
                 resolutionOrBitrateScore = srPts + bdPts
                 if track.sampleRate >= 88_200 || track.bitDepth >= 24 {
-                    reasons.append("High-resolution PCM (\(formatResolution(track)))")
+                    if verdict != .verifiedHiRes && verdict != .verifiedLossless {
+                        reasons.append("High-resolution PCM (\(formatResolution(track)))")
+                    } else {
+                        reasons.append("High-resolution PCM")
+                    }
                 }
             }
         } else {

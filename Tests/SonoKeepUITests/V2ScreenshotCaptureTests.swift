@@ -7,6 +7,15 @@ import XCTest
 @testable import SonoKeepIntegrations
 @testable import SonoKeepUI
 
+/// Forces AppKit/SwiftUI controls, prominent buttons, sidebar, and table selections to render in full active key-window contrast
+/// during headless `xctest` captures (fixes H-6 inactive window dimming).
+private final class AlwaysActiveCaptureWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+}
+
 @MainActor
 final class V2ScreenshotCaptureTests: XCTestCase {
     func testCaptureAllV2RetinaScreenshots() async throws {
@@ -27,7 +36,7 @@ final class V2ScreenshotCaptureTests: XCTestCase {
         let appState = AppState(appDataDirectory: tempDataDir)
         await appState.loadDemoLibrary()
 
-        // H-2: Stage a real demo album folder + Bandcamp .zip inside WatchDownloads so Inbox renders real cards
+        // H-2: Stage a real demo album folder + fictional 4 KB ZIP archive inside WatchDownloads
         let inboxWatchDir = tempDataDir.appendingPathComponent("WatchDownloads", isDirectory: true)
         let stagedAlbumDir = inboxWatchDir.appendingPathComponent("Miles Vance Quartet - Midnight Sessions", isDirectory: true)
         try FileManager.default.createDirectory(at: stagedAlbumDir, withIntermediateDirectories: true)
@@ -36,50 +45,83 @@ final class V2ScreenshotCaptureTests: XCTestCase {
             let dst = stagedAlbumDir.appendingPathComponent(src.lastPathComponent)
             try? FileManager.default.copyItem(at: src, to: dst)
         }
-        let dummyZip = inboxWatchDir.appendingPathComponent("Radiohead - Kid A.zip")
-        try? Data([0x50, 0x4B, 0x05, 0x06] + Array(repeating: UInt8(0), count: 18)).write(to: dummyZip)
+        let demoArchiveURL = inboxWatchDir.appendingPathComponent("The Lanterns - Sunlit Acoustic EP.zip")
+        // Valid 4 KB ZIP placeholder so size displays realistically (never "0 KB") and uses a fictional demo artist
+        var zipPayload = Data([0x50, 0x4B, 0x05, 0x06] + Array(repeating: UInt8(0), count: 18))
+        zipPayload.append(Data(repeating: 0x20, count: 4096))
+        try? zipPayload.write(to: demoArchiveURL)
         appState.preferences.inboxWatchFolders = [inboxWatchDir.path]
         appState.inboxWatchAlbumCount = 2
 
-        // Portable & Folder Sync target (live) + Coming Soon iPhone & Android targets
+        // Live Portable & Folder Sync target ONLY in sidebar (P1-23: iPhone & Android Coming Soon live inside the hub, never as fake sidebar rows)
         let portableDir = tempDataDir.appendingPathComponent("Rockbox-iPod", isDirectory: true)
         try FileManager.default.createDirectory(at: portableDir.appendingPathComponent(".rockbox"), withIntermediateDirectories: true)
         let portableID = UUID()
-        let companionID = UUID()
-        let androidID = UUID()
+        var rockboxProfile = PortableSyncProfile.defaultProfile(for: .rockboxIPod, name: "Rockbox iPod", destinationURL: portableDir)
+        rockboxProfile.syncEntireLibrary = true
         appState.pairedDevices = [
-            PairedDeviceDescriptor(id: portableID, name: "Rockbox iPod", kind: .portableFolder, mountURL: portableDir, isConnected: true),
-            PairedDeviceDescriptor(id: companionID, name: "iPhone", kind: .iphoneCompanion, mountURL: nil, isConnected: false),
-            PairedDeviceDescriptor(id: androidID, name: "Android", kind: .brimdropAndroid, mountURL: nil, isConnected: false)
+            PairedDeviceDescriptor(
+                id: portableID,
+                name: "Rockbox iPod",
+                kind: .portableFolder,
+                mountURL: portableDir,
+                isConnected: true,
+                portableProfile: rockboxProfile
+            )
         ]
 
-        // H-4: Seed a realistic quality-ranked duplicate cluster (genuine 16/44.1 vs upsampled 24/48)
-        if let genuine = appState.allTracks.first(where: { $0.spectralVerdict == SpectralVerdict.verifiedLossless.rawValue }),
-           let suspect = appState.allTracks.first(where: { $0.spectralVerdict == SpectralVerdict.upsampled44to48.rawValue }) {
+        // H-8: Seed a realistic duplicate cluster of TWO COPIES OF THE SAME TRACK
+        // Copy 1: genuine 16/44.1 WAV (verified lossless) vs Copy 2: upsampled 24/48 WAV (higher DR + more plays, still ranked BELOW genuine!)
+        if let baseTrack = appState.allTracks.first(where: { $0.displayTitle == "Midnight Blue" }) ?? appState.allTracks.first {
+            var genuineCopy = baseTrack
+            genuineCopy.id = UUID()
+            genuineCopy.sampleRate = 44_100
+            genuineCopy.bitDepth = 16
+            genuineCopy.dynamicRangeDR = 11
+            genuineCopy.playCount = 12
+            genuineCopy.rating = 80
+            genuineCopy.spectralVerdict = SpectralVerdict.verifiedLossless.rawValue
+            genuineCopy.effectiveCutoffHz = 22_000
+            genuineCopy.filePath = tempDataDir.appendingPathComponent("CD_Master/01 Midnight Blue.wav").path
+
+            var upsampledCopy = baseTrack
+            upsampledCopy.id = UUID()
+            upsampledCopy.sampleRate = 48_000
+            upsampledCopy.bitDepth = 24
+            upsampledCopy.dynamicRangeDR = 14
+            upsampledCopy.playCount = 37
+            upsampledCopy.rating = 100
+            upsampledCopy.spectralVerdict = SpectralVerdict.upsampled44to48.rawValue
+            upsampledCopy.effectiveCutoffHz = 22_050
+            upsampledCopy.filePath = tempDataDir.appendingPathComponent("HiRes_Upsample/01 Midnight Blue (24-48).wav").path
+
+            appState.tracksByID[genuineCopy.id] = genuineCopy
+            appState.tracksByID[upsampledCopy.id] = upsampledCopy
             appState.latestDuplicateGroups = [
                 DuplicateGroup(
                     method: .tags,
-                    matchKey: "indigo-sessions-demo",
-                    confidence: 0.96,
-                    trackIDs: [genuine.id, suspect.id],
-                    recommendedKeepTrackID: genuine.id,
-                    qualityScores: [genuine.id: 95.0, suspect.id: 62.0],
-                    reason: "Matching artist and track metadata"
+                    matchKey: "midnight-blue-dup-demo",
+                    confidence: 0.99,
+                    trackIDs: [genuineCopy.id, upsampledCopy.id],
+                    recommendedKeepTrackID: genuineCopy.id,
+                    qualityScores: [genuineCopy.id: 92.0, upsampledCopy.id: 58.0],
+                    reason: "Same artist, album, and track title"
                 )
             ]
             DuplicateUndoSessionStore.shared.hasScanned = true
         }
 
-        // Select first track (stopped state, so P2-4 & P2-5 can be verified!)
+        // Select first track (stopped state, so transport shows duration & zero active signal-path dot)
         if let first = appState.allTracks.first {
             appState.selectedTrackIDs = [first.id]
             appState.currentTrack = first
             appState.activeRadioSeedTrack = first
         }
-        // Clear toast before captures so no transient demo toast obscures content
         appState.toast = nil
+        appState.preferences.hasCompletedOnboarding = true
+        appState.preferences.tagWritePolicy = .canWriteTags
+        appState.activeSheet = nil
 
-        // Ensure NSApplication is initialized and active so captured windows render with full active contrast
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         app.activate(ignoringOtherApps: true)
@@ -90,26 +132,30 @@ final class V2ScreenshotCaptureTests: XCTestCase {
             width: CGFloat = 1440,
             height: CGFloat = 900,
             appearance: NSAppearance.Name = .darkAqua,
-            settleMs: UInt64 = 650
-        ) async throws {
+            settleMs: UInt64 = 700
+        ) async throws -> NSBitmapImageRep {
+            let activePalette = SKTokens.palette(for: appState.preferences.themePreset)
             let root = view
                 .environmentObject(appState)
-                .environment(\.skPalette, SKTokens.palette(for: appState.preferences.themePreset))
+                .environment(\.skPalette, activePalette)
                 .environment(\.skTextSize, appState.preferences.textSize)
                 .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+                .environment(\.controlActiveState, .key)
                 .frame(width: width, height: height)
 
             let hosting = NSHostingView(rootView: root)
             hosting.frame = NSRect(x: 0, y: 0, width: width, height: height)
             hosting.wantsLayer = true
 
-            let window = NSWindow(
+            let window = AlwaysActiveCaptureWindow(
                 contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                 styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
             window.appearance = NSAppearance(named: appearance)
+            window.isOpaque = true
+            window.backgroundColor = NSColor(activePalette.background)
             window.contentView = hosting
             window.makeKeyAndOrderFront(nil)
             window.layoutIfNeeded()
@@ -123,27 +169,20 @@ final class V2ScreenshotCaptureTests: XCTestCase {
             window.displayIfNeeded()
             try await Task.sleep(nanoseconds: 80_000_000)
 
-            let pngData: Data
+            let outRep: NSBitmapImageRep
             if let cgImg = CGWindowListCreateImage(
                 .null,
                 .optionIncludingWindow,
                 CGWindowID(window.windowNumber),
                 [.boundsIgnoreFraming, .bestResolution]
             ), cgImg.width > 100, cgImg.height > 100 {
-                let winRep = NSBitmapImageRep(cgImage: cgImg)
-                guard let encoded = winRep.representation(using: .png, properties: [:]) else {
-                    XCTFail("Failed to encode window PNG for \(filename)")
-                    return
-                }
-                pngData = encoded
+                outRep = NSBitmapImageRep(cgImage: cgImg)
             } else {
                 let scale: CGFloat = 2.0
-                let pixelW = Int(width * scale)
-                let pixelH = Int(height * scale)
-                guard let rep = NSBitmapImageRep(
+                let rep = NSBitmapImageRep(
                     bitmapDataPlanes: nil,
-                    pixelsWide: pixelW,
-                    pixelsHigh: pixelH,
+                    pixelsWide: Int(width * scale),
+                    pixelsHigh: Int(height * scale),
                     bitsPerSample: 8,
                     samplesPerPixel: 4,
                     hasAlpha: true,
@@ -151,22 +190,21 @@ final class V2ScreenshotCaptureTests: XCTestCase {
                     colorSpaceName: .deviceRGB,
                     bytesPerRow: 0,
                     bitsPerPixel: 0
-                ) else {
-                    XCTFail("Failed to allocate bitmap rep for \(filename)")
-                    return
-                }
+                )!
                 rep.size = NSSize(width: width, height: height)
                 hosting.cacheDisplay(in: hosting.bounds, to: rep)
-                guard let encoded = rep.representation(using: .png, properties: [:]) else {
-                    XCTFail("Failed to encode PNG for \(filename)")
-                    return
-                }
-                pngData = encoded
+                outRep = rep
+            }
+
+            guard let pngData = outRep.representation(using: .png, properties: [:]) else {
+                XCTFail("Failed to encode PNG for \(filename)")
+                return outRep
             }
             let outURL = outputDir.appendingPathComponent(filename)
             try pngData.write(to: outURL)
             window.orderOut(nil)
             XCTAssertGreaterThan(pngData.count, 8_000, "Screenshot \(filename) unexpectedly tiny (\(pngData.count) bytes)")
+            return outRep
         }
 
         // 1. Studio Dark - All Tracks + Browser + Inspector Details/Quality
@@ -176,31 +214,35 @@ final class V2ScreenshotCaptureTests: XCTestCase {
         appState.showColumnBrowser = true
         appState.showInspector = true
         appState.inspectorTab = .details
-        try await capture(MainWindowView(), filename: "01-library-browser-dark.png", appearance: .darkAqua)
+        _ = try await capture(MainWindowView(), filename: "01-library-browser-dark.png", appearance: .darkAqua)
 
         // 2. Braun Paper theme + Large text size
         appState.preferences.themePreset = .braunPaper
         appState.preferences.textSize = .large
         appState.destination = .allTracks
-        try await capture(MainWindowView(), filename: "02-braun-paper-theme.png", appearance: .aqua)
+        let paperRep = try await capture(MainWindowView(), filename: "02-braun-paper-theme.png", appearance: .aqua)
+        // H-6 contrast assertion: confirm Braun Paper background is bright warm paper (luminance > 0.88), not washed-out grey!
+        if let sampleColor = paperRep.colorAt(x: paperRep.pixelsWide / 2, y: paperRep.pixelsHigh - 180)?.usingColorSpace(.sRGB) {
+            XCTAssertGreaterThan(sampleColor.redComponent, 0.85, "02-braun-paper-theme.png appears washed out (R=\(sampleColor.redComponent))")
+        }
 
         // 3. Braun Graphite - Albums + Type chip + On This Day shelf
         appState.preferences.themePreset = .braunGraphite
         appState.preferences.textSize = .standard
         appState.showInspector = false
         appState.destination = .albums
-        try await capture(MainWindowView(), filename: "03-albums-on-this-day.png", appearance: .darkAqua)
+        _ = try await capture(MainWindowView(), filename: "03-albums-on-this-day.png", appearance: .darkAqua)
 
-        // 4. Braun Graphite - New Music Inbox (with real staged album + Bandcamp archive)
+        // 4. Braun Graphite - New Music Inbox (with real staged album + fictional ZIP archive)
         appState.preferences.themePreset = .braunGraphite
         appState.destination = .inbox
-        try await capture(MainWindowView(), filename: "04-inbox.png", appearance: .darkAqua, settleMs: 1200)
+        _ = try await capture(MainWindowView(), filename: "04-inbox.png", appearance: .darkAqua, settleMs: 1200)
 
-        // 5. Spectrogram Sheet (880x560) in crisp Grayscale Ink with real 48 kHz broadband audio bandlimited at 22.05 kHz
+        // 5. H-7: Spectrogram Sheet (880x560) in crisp Grayscale Ink with REAL 24-bit / 48 kHz WAV bandlimited strictly at 22.05 kHz
         appState.preferences.themePreset = .braunPaper
         if let baseSuspect = appState.allTracks.first(where: { $0.spectralVerdict == SpectralVerdict.upsampled44to48.rawValue }) ?? appState.allTracks.first {
-            let synthURL = tempDataDir.appendingPathComponent("beethoven_48k_upsampled_from_44k1.wav")
-            try Self.writeSyntheticBandlimited48kWAV(to: synthURL, durationSeconds: 3.0, cutoffHz: 22_050.0)
+            let synthURL = tempDataDir.appendingPathComponent("symphony9_24bit_48k_upsampled_from_44k1.wav")
+            try Self.writeSyntheticBandlimited24Bit48kWAV(to: synthURL, durationSeconds: 3.0, maxFreqHz: 21_800.0)
             var specTrack = baseSuspect
             specTrack.filePath = synthURL.path
             specTrack.sampleRate = 48_000
@@ -219,8 +261,9 @@ final class V2ScreenshotCaptureTests: XCTestCase {
                 drawLegendText: false,
                 drawOverlayLabels: false
             )
-            let result = try? await analyzer.analyze(track: specTrack, renderSpectrogram: true, options: opts)
-            try await capture(
+            let result = try await analyzer.analyze(track: specTrack, renderSpectrogram: true, options: opts)
+            XCTAssertEqual(result.verdict, .upsampled44to48, "H-7: Synthetic 24/48 upsampled WAV must classify as .upsampled44to48 (got \(result.verdict.rawValue), cutoff=\(result.effectiveCutoffHz))")
+            _ = try await capture(
                 SpectrogramSheetView(track: specTrack, initialResult: result),
                 filename: "05-spectrogram.png",
                 width: 880,
@@ -230,51 +273,64 @@ final class V2ScreenshotCaptureTests: XCTestCase {
             )
         }
 
-        // 6. Collection Insights Overview (Braun Paper, fixed bar thickness, distinct caution hue)
+        // 6. Collection Insights Overview (Braun Paper, centered bar labels, WCAG AA caution text, Scan button)
         appState.preferences.themePreset = .braunPaper
         appState.destination = .insights(.overview)
-        try await capture(MainWindowView(), filename: "06-insights-overview.png", appearance: .aqua, settleMs: 900)
+        _ = try await capture(MainWindowView(), filename: "06-insights-overview.png", appearance: .aqua, settleMs: 900)
 
-        // 7. Year in Review (Braun Paper 12-col editorial report, fully loaded)
+        // 7. Year in Review (Braun Paper 12-col editorial report, trailing chevron, fully loaded)
         appState.preferences.themePreset = .braunPaper
         appState.destination = .insights(.yearInReview)
-        try await capture(MainWindowView(), filename: "07-year-in-review.png", appearance: .aqua, settleMs: 1400)
+        _ = try await capture(MainWindowView(), filename: "07-year-in-review.png", appearance: .aqua, settleMs: 1400)
 
-        // 8. Sonic Radio (settled queue + mode badge + 4 station tiles)
+        // 8. Sonic Radio (settled queue + mode badge + 4 station tiles + horizontal Discovery bar)
         appState.preferences.themePreset = .braunGraphite
         appState.destination = .radio
-        try await capture(MainWindowView(), filename: "08-radio.png", appearance: .darkAqua, settleMs: 1200)
+        _ = try await capture(MainWindowView(), filename: "08-radio.png", appearance: .darkAqua, settleMs: 1200)
 
-        // 9. Quality-Aware Duplicate Matrix (populated cluster: genuine 16/44.1 vs upsampled 24/48)
+        // 9. Quality-Aware Duplicate Matrix (same track: genuine 16/44.1 vs upsampled 24/48)
         appState.destination = .duplicateFinder
-        try await capture(MainWindowView(), filename: "09-duplicates-matrix.png", appearance: .darkAqua, settleMs: 750)
+        _ = try await capture(MainWindowView(), filename: "09-duplicates-matrix.png", appearance: .darkAqua, settleMs: 750)
 
-        // 10. Devices / Sync Hub (Live Portable & Folder Sync for Rockbox iPod / DAP / SD / USB / Car)
+        // 10. Devices / Sync Hub (Live Portable & Folder Sync for Rockbox iPod + real status + Coming Soon mobile note)
         appState.destination = .device(portableID)
-        try await capture(MainWindowView(), filename: "10-devices-hub.png", appearance: .darkAqua, settleMs: 750)
+        _ = try await capture(MainWindowView(), filename: "10-devices-hub.png", appearance: .darkAqua, settleMs: 900)
     }
 
-    /// Synthesizes a real 48 kHz / 16-bit PCM WAV file with rich multi-tone harmonic energy strictly below `cutoffHz`
-    /// and a silent upper band above `cutoffHz`, simulating an authentic 44.1 kHz -> 48 kHz upsampled master for visual verification.
-    private static func writeSyntheticBandlimited48kWAV(to url: URL, durationSeconds: Double, cutoffHz: Double) throws {
+    /// H-7: Synthesizes a clean, unclipped 24-bit / 48 kHz PCM WAV with dense multi-tone harmonic energy strictly <= `maxFreqHz`
+    /// and -140 dB silence above 22.05 kHz (zero clipping distortion above 22.05 kHz), simulating a real 44.1 kHz -> 48 kHz upsample.
+    private static func writeSyntheticBandlimited24Bit48kWAV(to url: URL, durationSeconds: Double, maxFreqHz: Double) throws {
         let sampleRate = 48_000
         let frameCount = Int(Double(sampleRate) * durationSeconds)
-        // Dense harmonic comb from 200 Hz up to cutoffHz - 600 Hz with realistic 1/f rolloff + slow musical envelope
-        let freqs: [Double] = stride(from: 220.0, through: cutoffHz - 600.0, by: 480.0).map { $0 }
+        let freqs: [Double] = stride(from: 240.0, through: maxFreqHz, by: 520.0).map { $0 }
         let phases: [Double] = freqs.enumerated().map { Double($0.offset) * 1.6180339 }
+        let weights: [Double] = freqs.map { f in 1.0 / pow(max(1.0, f / 600.0), 0.25) }
+        let weightSum = max(1.0, weights.reduce(0, +))
 
-        var pcm = Data(capacity: frameCount * 2)
+        var pcm = Data(capacity: frameCount * 3)
+        let scale24 = 8_388_607.0 * 0.65 // Strictly unclipped peak (<= 0.65 FS)
         for n in 0..<frameCount {
             let t = Double(n) / Double(sampleRate)
-            let env = 0.72 + 0.28 * sin(2.0 * .pi * 0.85 * t)
-            var sum = 0.0
-            for (idx, f) in freqs.enumerated() {
-                let weight = 1.0 / pow(max(1.0, f / 600.0), 0.32)
-                sum += weight * sin(2.0 * .pi * f * t + phases[idx])
+            // Smooth Hann fade-in/out over 20ms at edges so zero step-edge broadband clicks occur
+            let fadeFrames = 960
+            let fade: Double
+            if n < fadeFrames {
+                fade = 0.5 * (1.0 - cos(.pi * Double(n) / Double(fadeFrames)))
+            } else if n > frameCount - fadeFrames {
+                fade = 0.5 * (1.0 - cos(.pi * Double(frameCount - n) / Double(fadeFrames)))
+            } else {
+                fade = 1.0
             }
-            let normalized = max(-0.92, min(0.92, (sum / Double(freqs.count)) * 5.8 * env))
-            var sample = Int16(normalized * Double(Int16.max)).littleEndian
-            withUnsafeBytes(of: &sample) { pcm.append(contentsOf: $0) }
+            let env = (0.78 + 0.22 * sin(2.0 * .pi * 0.75 * t)) * fade
+            var sum = 0.0
+            for idx in 0..<freqs.count {
+                sum += weights[idx] * sin(2.0 * .pi * freqs[idx] * t + phases[idx])
+            }
+            let sampleDouble = (sum / weightSum) * scale24 * env
+            let val = Int32(max(-8_388_607.0, min(8_388_607.0, sampleDouble.rounded())))
+            pcm.append(UInt8(val & 0xFF))
+            pcm.append(UInt8((val >> 8) & 0xFF))
+            pcm.append(UInt8((val >> 16) & 0xFF))
         }
 
         let dataSize = UInt32(pcm.count)
@@ -288,9 +344,9 @@ final class V2ScreenshotCaptureTests: XCTestCase {
         var fmt: UInt16 = UInt16(1).littleEndian
         var ch: UInt16 = UInt16(1).littleEndian
         var sr: UInt32 = UInt32(sampleRate).littleEndian
-        var br: UInt32 = UInt32(sampleRate * 2).littleEndian
-        var ba: UInt16 = UInt16(2).littleEndian
-        var bps: UInt16 = UInt16(16).littleEndian
+        var br: UInt32 = UInt32(sampleRate * 3).littleEndian
+        var ba: UInt16 = UInt16(3).littleEndian
+        var bps: UInt16 = UInt16(24).littleEndian
         withUnsafeBytes(of: &sub1) { wav.append(contentsOf: $0) }
         withUnsafeBytes(of: &fmt) { wav.append(contentsOf: $0) }
         withUnsafeBytes(of: &ch) { wav.append(contentsOf: $0) }

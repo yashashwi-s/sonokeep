@@ -385,8 +385,9 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 case "duplicates":
                     appState.destination = .duplicateFinder
                 case "devices":
-                    let deviceID = appState.pairedDevices.first?.id ?? UUID()
-                    appState.destination = .device(deviceID)
+                    if let deviceID = appState.pairedDevices.first(where: { !$0.kind.isComingSoon })?.id {
+                        appState.destination = .device(deviceID)
+                    }
                 case "alltracks":
                     appState.destination = .allTracks
                 default:

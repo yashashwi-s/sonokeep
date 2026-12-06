@@ -358,6 +358,7 @@ private final class StarRatingCellView: NSTableCellView {
     private var currentRating: Int = 0
     private var isOfflineRow: Bool = false
     private var hoveredStar: Int? = nil
+    private var hoverAccentColor: NSColor = .controlAccentColor
     private var trackingAreaRef: NSTrackingArea?
 
     private let stackView = NSStackView()
@@ -460,9 +461,10 @@ private final class StarRatingCellView: NSTableCellView {
         }
     }
 
-    func configure(rating: Int, isOffline: Bool) {
+    func configure(rating: Int, isOffline: Bool, hoverAccent: NSColor = .controlAccentColor) {
         self.currentRating = rating
         self.isOfflineRow = isOffline
+        self.hoverAccentColor = hoverAccent
         self.hoveredStar = nil
         self.alphaValue = isOffline ? 0.45 : 1.0
         applyStarAppearance()
@@ -489,7 +491,7 @@ private final class StarRatingCellView: NSTableCellView {
                     ? .alternateSelectedControlTextColor
                     : NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.45)
             } else if isHovering {
-                btn.contentTintColor = isFilled ? .controlAccentColor : .tertiaryLabelColor
+                btn.contentTintColor = isFilled ? hoverAccentColor : .tertiaryLabelColor
             } else {
                 btn.contentTintColor = isFilled ? .secondaryLabelColor : .quaternaryLabelColor
             }
@@ -1558,7 +1560,10 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         v.identifier = cellID
                         return v
                     }()
-                    cell.configure(rating: track.rating, isOffline: track.isOffline)
+                    let hoverAccent: NSColor = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
+                        ? NSColor(currentPalette.accent)
+                        : .controlAccentColor
+                    cell.configure(rating: track.rating, isOffline: track.isOffline, hoverAccent: hoverAccent)
                     let trackID = track.id
                     cell.onRatingSelected = { [weak self] newRating in
                         guard let self else { return }
@@ -1702,7 +1707,10 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     v.identifier = cellID
                     return v
                 }()
-                cell.configure(rating: summary.rating, isOffline: summary.isOffline)
+                let hoverAccent: NSColor = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
+                    ? NSColor(currentPalette.accent)
+                    : .controlAccentColor
+                cell.configure(rating: summary.rating, isOffline: summary.isOffline, hoverAccent: hoverAccent)
                 let trackID = summary.id
                 cell.onRatingSelected = { [weak self] newRating in
                     guard let self else { return }
@@ -2394,43 +2402,6 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 self?.appState.openSpectrogram(for: primary)
             })
 
-            let brimdropDevices = appState.pairedDevices.filter { $0.kind == .brimdropAndroid }
-            if !brimdropDevices.isEmpty && !primary.album.isEmpty {
-                let albumTracks = appState.allTracks.filter {
-                    $0.album.caseInsensitiveCompare(primary.album) == .orderedSame
-                        && $0.albumArtistDisplay.caseInsensitiveCompare(primary.albumArtistDisplay) == .orderedSame
-                }
-                let tracksToSend = albumTracks.isEmpty ? [primary] : albumTracks
-                if brimdropDevices.count == 1, let dev = brimdropDevices.first {
-                    menu.addItem(makeActionItem("Send Album via Brimdrop (\(dev.name))…", symbol: "arrow.up.forward.app") { [weak self] in
-                        let record = BrimdropAlbumHandoffHelper.sendAlbum(
-                            tracks: tracksToSend,
-                            albumTitle: primary.album,
-                            albumArtist: primary.albumArtistDisplay,
-                            toDeviceName: dev.name
-                        )
-                        self?.appState.showToast("Brimdrop", detail: record.detail, isError: record.status == .failed)
-                    })
-                } else {
-                    let brimItem = NSMenuItem(title: "Send Album via Brimdrop…", action: nil, keyEquivalent: "")
-                    brimItem.image = NSImage(systemSymbolName: "arrow.up.forward.app", accessibilityDescription: nil)
-                    let brimSub = NSMenu(title: "Send Album via Brimdrop…")
-                    for dev in brimdropDevices {
-                        brimSub.addItem(makeActionItem(dev.name, symbol: "smartphone") { [weak self] in
-                            let record = BrimdropAlbumHandoffHelper.sendAlbum(
-                                tracks: tracksToSend,
-                                albumTitle: primary.album,
-                                albumArtist: primary.albumArtistDisplay,
-                                toDeviceName: dev.name
-                            )
-                            self?.appState.showToast("Brimdrop", detail: record.detail, isError: record.status == .failed)
-                        })
-                    }
-                    brimItem.submenu = brimSub
-                    menu.addItem(brimItem)
-                }
-            }
-
             if !primary.album.isEmpty {
                 menu.addItem(makeActionItem("Go to Album", symbol: "square.stack") { [weak self] in
                     self?.appState.goToAlbum(for: primary)
@@ -2494,7 +2465,10 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return effectiveTargets.allSatisfy { $0.rating == first.rating } ? first.rating : nil
             }()
             let rateItem = NSMenuItem()
-            let ratingView = MenuStarRatingView(currentRating: uniformRating ?? 0) { [weak self] newRating in
+            let menuAccent: NSColor = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
+                ? NSColor(currentPalette.accent)
+                : .controlAccentColor
+            let ratingView = MenuStarRatingView(currentRating: uniformRating ?? 0, hoverAccent: menuAccent) { [weak self] newRating in
                 guard let self else { return }
                 let ids = effectiveTargets.map(\.id)
                 Task {
@@ -2790,6 +2764,7 @@ private final class MenuActionBox: NSObject {
 @MainActor
 private final class MenuStarRatingView: NSView {
     private let currentStars: Int
+    private let hoverAccent: NSColor
     private let onSelectRating: @MainActor (Int) -> Void
     private var hoveredStars: Int?
     private var isHoveringClear: Bool = false
@@ -2801,8 +2776,9 @@ private final class MenuStarRatingView: NSView {
     private let clearOriginX: CGFloat = 192
     private let clearWidth: CGFloat = 20
 
-    init(currentRating: Int, onSelectRating: @escaping @MainActor (Int) -> Void) {
+    init(currentRating: Int, hoverAccent: NSColor = .controlAccentColor, onSelectRating: @escaping @MainActor (Int) -> Void) {
         self.currentStars = max(0, min(5, Int((Double(currentRating) / 20.0).rounded())))
+        self.hoverAccent = hoverAccent
         self.onSelectRating = onSelectRating
         super.init(frame: NSRect(x: 0, y: 0, width: 224, height: 28))
         setAccessibilityElement(true)
@@ -2896,7 +2872,7 @@ private final class MenuStarRatingView: NSView {
             guard let baseImg = isFilled ? filledStar : emptyStar else { continue }
             let tint: NSColor
             if hoveredStars != nil {
-                tint = isFilled ? .controlAccentColor : .tertiaryLabelColor
+                tint = isFilled ? hoverAccent : .tertiaryLabelColor
             } else {
                 tint = isFilled ? .labelColor : .tertiaryLabelColor
             }

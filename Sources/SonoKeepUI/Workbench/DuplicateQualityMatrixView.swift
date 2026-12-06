@@ -437,7 +437,7 @@ public struct DuplicateQualityMatrixView: View {
                 }
             } else if method == .tags {
                 HStack(spacing: SKTokens.space4) {
-                    Text("Tol:")
+                    Text("Tolerance:")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                     Slider(value: $durationToleranceSeconds, in: 1...15, step: 1)

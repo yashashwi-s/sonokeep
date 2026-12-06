@@ -54,19 +54,46 @@ public struct PairedDeviceDescriptor: Identifiable, Hashable, Sendable, Codable 
     public var kind: SyncDeviceKind
     public var mountURL: URL?
     public var isConnected: Bool
+    /// P0-B: App-scoped security bookmark for sandbox-safe relaunch access to portable sync folders/volumes.
+    public var bookmarkData: Data?
+    /// P1-19: Persisted per-device Portable & Folder Sync settings (transcoding rule, FAT32, cover art, playlists, pruning).
+    public var portableProfile: PortableSyncProfile?
 
     public init(
         id: UUID = UUID(),
         name: String,
         kind: SyncDeviceKind,
         mountURL: URL? = nil,
-        isConnected: Bool = false
+        isConnected: Bool = false,
+        bookmarkData: Data? = nil,
+        portableProfile: PortableSyncProfile? = nil
     ) {
         self.id = id
         self.name = name
         self.kind = kind
         self.mountURL = mountURL
         self.isConnected = isConnected
+        self.bookmarkData = bookmarkData
+        self.portableProfile = portableProfile
+    }
+
+    public func resolveAccessibleURL() -> (url: URL, needsStopAccess: Bool)? {
+        if let bm = bookmarkData {
+            var stale = false
+            if let resolved = try? URL(
+                resolvingBookmarkData: bm,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &stale
+            ) {
+                let started = resolved.startAccessingSecurityScopedResource()
+                return (resolved, started)
+            }
+        }
+        if let mountURL {
+            return (mountURL, false)
+        }
+        return nil
     }
 }
 
@@ -594,11 +621,20 @@ public struct DevicesSyncHubView: View {
     @State private var portableFAT32Safe: Bool = true
     @State private var portableWriteCoverJPG: Bool = true
     @State private var portablePruneRemoved: Bool = false
-    @State private var portableSyncEntireLibrary: Bool = true
+    @State private var portableSyncEntireLibrary: Bool = false
     @State private var selectedPortablePlaylistIDs: Set<UUID> = []
     @State private var currentPortablePlan: PortableSyncPlan?
+    @State private var isPlanningPortable: Bool = false
     @State private var isSyncingPortable: Bool = false
     @State private var portableProgressText: String?
+    @State private var portablePlanTask: Task<Void, Never>?
+    @State private var portableSyncTask: Task<Void, Never>?
+    @State private var isHydratingDeviceProfile: Bool = false
+    @State private var addTargetKind: PortableDeviceKind = .portablePlayer
+    @State private var lastManifestSyncDate: Date?
+    @State private var targetHasRockboxFolder: Bool = false
+    @State private var targetFreeBytes: Int64?
+    @State private var targetExistsOnDisk: Bool = false
 
     // iPod Classic state (retained for internal model compatibility)
     @State private var detectedIPodVolumes: [IPodVolumeInfo] = []
@@ -692,21 +728,22 @@ public struct DevicesSyncHubView: View {
             if selectedDeviceID == nil {
                 selectedDeviceID = activeDevices.first?.id
             }
-            if let dev = selectedDevice, let url = dev.mountURL {
-                portableDestinationURL = url
-                portableKind = PortableFolderSyncEngine.detectSuggestedDeviceKind(at: url)
+            if let dev = selectedDevice {
+                hydratePortableProfile(from: dev)
             }
             refreshRemovableVolumes()
-            recomputePortablePlan()
+            schedulePortablePlanRecompute(immediate: true)
+        }
+        .onDisappear {
+            portablePlanTask?.cancel()
         }
         .onChange(of: initialSelectedDeviceID) { _, newValue in
             if let newValue {
                 selectedDeviceID = newValue
-                if let dev = activeDevices.first(where: { $0.id == newValue }), let url = dev.mountURL {
-                    portableDestinationURL = url
-                    portableKind = PortableFolderSyncEngine.detectSuggestedDeviceKind(at: url)
+                if let dev = activeDevices.first(where: { $0.id == newValue }) {
+                    hydratePortableProfile(from: dev)
                 }
-                recomputePortablePlan()
+                schedulePortablePlanRecompute(immediate: true)
             }
         }
         .onChange(of: externalPairedDevices) { _, newValue in
@@ -714,21 +751,52 @@ public struct DevicesSyncHubView: View {
                 pairedDevices = newValue
                 if selectedDeviceID == nil || !newValue.contains(where: { $0.id == selectedDeviceID }) {
                     selectedDeviceID = newValue.first?.id
+                    if let dev = selectedDevice {
+                        hydratePortableProfile(from: dev)
+                    }
                 }
             }
         }
         .onChange(of: portableKind) { _, newKind in
-            let url = portableDestinationURL ?? URL(fileURLWithPath: "/tmp")
+            guard !isHydratingDeviceProfile else { return }
+            let url = portableDestinationURL ?? selectedDevice?.mountURL ?? URL(fileURLWithPath: "/tmp")
             let preset = PortableSyncProfile.defaultProfile(for: newKind, destinationURL: url)
             portableTranscodeRule = preset.transcodeRule
             portableFAT32Safe = preset.fat32SafeFilenames
             portableWriteCoverJPG = preset.artworkPolicy.writeFolderCoverJPG
-            recomputePortablePlan()
+            persistCurrentPortableProfile()
+            schedulePortablePlanRecompute()
         }
-        .onChange(of: portableTranscodeRule) { _, _ in recomputePortablePlan() }
-        .onChange(of: portableSyncEntireLibrary) { _, _ in recomputePortablePlan() }
-        .onChange(of: selectedPortablePlaylistIDs) { _, _ in recomputePortablePlan() }
-        .onChange(of: portablePruneRemoved) { _, _ in recomputePortablePlan() }
+        .onChange(of: portableTranscodeRule) { _, _ in
+            guard !isHydratingDeviceProfile else { return }
+            persistCurrentPortableProfile()
+            schedulePortablePlanRecompute()
+        }
+        .onChange(of: portableFAT32Safe) { _, _ in
+            guard !isHydratingDeviceProfile else { return }
+            persistCurrentPortableProfile()
+            schedulePortablePlanRecompute()
+        }
+        .onChange(of: portableWriteCoverJPG) { _, _ in
+            guard !isHydratingDeviceProfile else { return }
+            persistCurrentPortableProfile()
+            schedulePortablePlanRecompute()
+        }
+        .onChange(of: portableSyncEntireLibrary) { _, _ in
+            guard !isHydratingDeviceProfile else { return }
+            persistCurrentPortableProfile()
+            schedulePortablePlanRecompute()
+        }
+        .onChange(of: selectedPortablePlaylistIDs) { _, _ in
+            guard !isHydratingDeviceProfile else { return }
+            persistCurrentPortableProfile()
+            schedulePortablePlanRecompute()
+        }
+        .onChange(of: portablePruneRemoved) { _, _ in
+            guard !isHydratingDeviceProfile else { return }
+            persistCurrentPortableProfile()
+            schedulePortablePlanRecompute()
+        }
         .sheet(isPresented: $showAddDeviceSheet) {
             addDeviceSheet
         }
@@ -864,14 +932,11 @@ public struct DevicesSyncHubView: View {
     private func headerSubtitle(for device: PairedDeviceDescriptor) -> String {
         switch device.kind {
         case .portableFolder, .ipodClassic:
-            if let url = portableDestinationURL ?? device.mountURL {
-                return "\(portableKind.displayName) · \(url.path)"
-            }
-            return "Portable players, SD cards, USB drives, car drives, and Rockbox iPods"
+            return "Portable & Folder Sync"
         case .iphoneCompanion:
-            return "iPhone companion app with playlist and artwork-safe sync"
+            return "iPhone companion sync"
         case .brimdropAndroid:
-            return "Direct Android album handoff and companion sync"
+            return "Android companion sync"
         }
     }
 
@@ -882,19 +947,43 @@ public struct DevicesSyncHubView: View {
         let targetURL = portableDestinationURL ?? device.mountURL
         let matchedVolume = detectedRemovableVolumes.first(where: { $0.url.path == targetURL?.path })
 
-        // Section 1: Status
+        // Section 1: Status (Mounted state, .rockbox detection, free space, last sync, target preset)
         syncSectionCard(title: "Status") {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
                 HStack(spacing: SKTokens.space12) {
-                    Picker("Target type", selection: $portableKind) {
-                        ForEach(PortableDeviceKind.allCases) { kind in
-                            Text(kind.displayName).tag(kind)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: SKTokens.space8) {
+                            Text(targetURL == nil ? "Not selected" : (targetExistsOnDisk ? "Ready" : "Disconnected"))
+                                .font(SKTokens.bodyFont(textSize, weight: .medium))
+                                .foregroundStyle(targetExistsOnDisk ? palette.ink : palette.secondaryInk)
+                            if targetHasRockboxFolder {
+                                Text("· .rockbox detected")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                            if let free = targetFreeBytes {
+                                Text("· \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) free")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .monospacedDigit()
+                            }
+                            if let lastSync = lastManifestSyncDate {
+                                Text("· Last sync \(SyncHubFormatters.relativeTimestamp(lastSync))")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.tertiaryInk)
+                            }
+                        }
+                        if let url = targetURL {
+                            Text(url.path)
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(url.path)
                         }
                     }
-                    .labelsHidden()
-                    .frame(width: 210)
 
-                    Spacer()
+                    Spacer(minLength: SKTokens.space8)
 
                     Button("Detect Drives") {
                         refreshRemovableVolumes()
@@ -903,7 +992,7 @@ public struct DevicesSyncHubView: View {
                     .controlSize(.small)
 
                     Button("Choose Folder…") {
-                        choosePortableSyncFolder()
+                        choosePortableSyncFolder(forExistingDevice: device)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -925,30 +1014,22 @@ public struct DevicesSyncHubView: View {
                         availableBytes: vol.availableBytes
                     )
                     IPodCapacityBarView(breakdown: breakdown)
-                } else if let url = targetURL {
-                    Text("Sync folder: \(url.path)")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(url.path)
                 } else if !detectedRemovableVolumes.isEmpty {
                     HStack(spacing: SKTokens.space8) {
-                        Text("Detected drives:")
+                        Text("Mounted drives:")
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
                         ForEach(detectedRemovableVolumes.prefix(4)) { vol in
                             Button(vol.name) {
-                                portableDestinationURL = vol.url
-                                portableKind = vol.suggestedKind
-                                recomputePortablePlan()
+                                // P0-B: Open NSOpenPanel pre-pointed at the volume so macOS grants a real security-scoped bookmark.
+                                choosePortableSyncFolder(forExistingDevice: device, initialDirectory: vol.url)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                         }
                     }
-                } else {
-                    Text("No drive selected. Plug in a portable player, SD card, USB drive, car drive, or Rockbox iPod, or choose any folder.")
+                } else if targetURL == nil {
+                    Text("Plug in a portable player, SD card, USB drive, car drive, or Rockbox iPod, or choose any folder.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
@@ -999,19 +1080,30 @@ public struct DevicesSyncHubView: View {
                 hairlineDivider
 
                 HStack(spacing: SKTokens.space12) {
-                    if let plan = currentPortablePlan {
+                    if isPlanningPortable && currentPortablePlan == nil {
+                        HStack(spacing: SKTokens.space8) {
+                            ProgressView().controlSize(.small)
+                            Text("Calculating incremental sync plan…")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                        }
+                    } else if let plan = currentPortablePlan {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Plan: \(plan.copyCount) copy · \(plan.transcodeCount) transcode · \(plan.skipCount) unchanged\(plan.removeCount > 0 ? " · \(plan.removeCount) remove" : "")")
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(plan.exceedsCapacity ? SKTokens.criticalColor : palette.ink)
                                 .monospacedDigit()
-                            if let progress = portableProgressText {
+                            if plan.exceedsCapacity {
+                                Text("Not enough free space on destination drive for this selection.")
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(SKTokens.criticalColor)
+                            } else if let progress = portableProgressText {
                                 Text(progress)
                                     .font(SKTokens.captionFont(textSize))
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
                             } else {
-                                Text("Writes relative .m3u8 playlists and tracks files via .sonokeep-sync-manifest.json.")
+                                Text("Writes relative .m3u8 playlists and tracks synced files in .sonokeep-sync-manifest.json.")
                                     .font(SKTokens.captionFont(textSize))
                                     .foregroundStyle(palette.secondaryInk)
                             }
@@ -1024,8 +1116,16 @@ public struct DevicesSyncHubView: View {
 
                     Spacer(minLength: SKTokens.space8)
 
+                    if isSyncingPortable {
+                        Button("Cancel") {
+                            portableSyncTask?.cancel()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+
                     Button {
-                        runPortableSyncNow()
+                        runPortableSyncNow(for: device)
                     } label: {
                         if isSyncingPortable {
                             HStack(spacing: SKTokens.space8) {
@@ -1038,14 +1138,35 @@ public struct DevicesSyncHubView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.accent)
-                    .disabled(isSyncingPortable || targetURL == nil || appState.allTracks.isEmpty)
+                    .disabled(
+                        isSyncingPortable
+                            || targetURL == nil
+                            || !targetExistsOnDisk
+                            || appState.allTracks.isEmpty
+                            || (currentPortablePlan?.exceedsCapacity == true)
+                            || (!portableSyncEntireLibrary && selectedPortablePlaylistIDs.isEmpty)
+                    )
                 }
             }
         }
 
-        // Section 3: Options (Per-device transcoding rules, FAT32 naming, Cover art, Safe pruning)
+        // Section 3: Options (Per-device target preset, transcoding rule, FAT32 naming, cover art, safe pruning)
         syncSectionCard(title: "Options") {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
+                HStack {
+                    Text("Device preset")
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.ink)
+                    Spacer()
+                    Picker("Device preset", selection: $portableKind) {
+                        ForEach(PortableDeviceKind.allCases) { kind in
+                            Text(kind.displayName).tag(kind)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 280)
+                }
+
                 HStack {
                     Text("Transcoding rule")
                         .font(SKTokens.bodyFont(textSize))
@@ -1107,6 +1228,19 @@ public struct DevicesSyncHubView: View {
                 }
             }
         }
+
+        // Honest compact companion roadmap note (replaces fake Coming Soon sidebar devices per P1-23)
+        HStack(spacing: SKTokens.space8) {
+            Image(systemName: "iphone.and.arrow.forward")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.tertiaryInk)
+            Text("iPhone and Android companion sync: Coming soon. Sync any Android SD card or folder above today.")
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+            Spacer()
+        }
+        .padding(.horizontal, SKTokens.space12)
+        .padding(.vertical, SKTokens.space8)
     }
 
     // MARK: - Honest Coming Soon Page (iPhone & Android)
@@ -1134,30 +1268,146 @@ public struct DevicesSyncHubView: View {
         detectedRemovableVolumes = portableSyncEngine.detectMountedRemovableVolumes()
     }
 
-    private func choosePortableSyncFolder() {
+    private func hydratePortableProfile(from device: PairedDeviceDescriptor) {
+        isHydratingDeviceProfile = true
+        defer { isHydratingDeviceProfile = false }
+
+        let resolvedURL = device.resolveAccessibleURL()?.url ?? device.mountURL
+        portableDestinationURL = resolvedURL
+        if let saved = device.portableProfile {
+            portableKind = saved.deviceKind
+            portableTranscodeRule = saved.transcodeRule
+            portableFAT32Safe = saved.fat32SafeFilenames
+            portableWriteCoverJPG = saved.artworkPolicy.writeFolderCoverJPG
+            portablePruneRemoved = saved.pruneRemovedSonoKeepFiles
+            portableSyncEntireLibrary = saved.syncEntireLibrary
+            selectedPortablePlaylistIDs = saved.selectedPlaylistIDs
+        } else if let url = resolvedURL {
+            let detected = PortableFolderSyncEngine.detectSuggestedDeviceKind(at: url)
+            let defaults = PortableSyncProfile.defaultProfile(for: detected, name: device.name, destinationURL: url)
+            portableKind = detected
+            portableTranscodeRule = defaults.transcodeRule
+            portableFAT32Safe = defaults.fat32SafeFilenames
+            portableWriteCoverJPG = defaults.artworkPolicy.writeFolderCoverJPG
+            portablePruneRemoved = defaults.pruneRemovedSonoKeepFiles
+            portableSyncEntireLibrary = defaults.syncEntireLibrary
+            selectedPortablePlaylistIDs = defaults.selectedPlaylistIDs
+        }
+        refreshTargetDiskStatus(for: device)
+    }
+
+    private func refreshTargetDiskStatus(for device: PairedDeviceDescriptor) {
+        guard let resolved = device.resolveAccessibleURL() else {
+            targetExistsOnDisk = false
+            targetHasRockboxFolder = false
+            targetFreeBytes = nil
+            lastManifestSyncDate = nil
+            return
+        }
+        defer { if resolved.needsStopAccess { resolved.url.stopAccessingSecurityScopedResource() } }
+        let url = resolved.url
+        let fm = FileManager.default
+        targetExistsOnDisk = fm.fileExists(atPath: url.path)
+        targetHasRockboxFolder = fm.fileExists(atPath: url.appendingPathComponent(".rockbox").path)
+        if let vals = try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]),
+           let cap = vals.volumeAvailableCapacity {
+            targetFreeBytes = Int64(cap)
+        } else {
+            targetFreeBytes = nil
+        }
+        lastManifestSyncDate = portableSyncEngine.readManifest(at: url)?.lastSyncedAt
+    }
+
+    private func persistCurrentPortableProfile() {
+        guard let current = selectedDevice,
+              let url = portableDestinationURL ?? current.mountURL else { return }
+        let profile = currentPortableProfile(for: url, id: current.portableProfile?.id ?? current.id)
+        var updatedList = activeDevices
+        if let idx = updatedList.firstIndex(where: { $0.id == current.id }) {
+            updatedList[idx].portableProfile = profile
+            updatedList[idx].mountURL = url
+            pairedDevices = updatedList
+            onPairedDevicesChanged?(updatedList)
+        }
+    }
+
+    private func choosePortableSyncFolder(
+        forExistingDevice existing: PairedDeviceDescriptor? = nil,
+        presetKind: PortableDeviceKind? = nil,
+        initialDirectory: URL? = nil
+    ) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.prompt = "Select Target"
         panel.message = "Choose a portable player, SD card, USB drive, car drive, Rockbox iPod, or sync folder."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        portableDestinationURL = url
-        portableKind = PortableFolderSyncEngine.detectSuggestedDeviceKind(at: url)
-        if activeDevices.isEmpty {
-            addDevice(PairedDeviceDescriptor(name: url.lastPathComponent, kind: .portableFolder, mountURL: url, isConnected: true))
+        if let initialDirectory {
+            panel.directoryURL = initialDirectory
         }
-        recomputePortablePlan()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        // P0-B: Create persistent app-scoped security bookmark so sandbox access survives relaunch.
+        let bookmark = try? url.bookmarkData(
+            options: [.withSecurityScope],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+        let resolvedKind = presetKind ?? PortableFolderSyncEngine.detectSuggestedDeviceKind(at: url)
+        let profile = PortableSyncProfile.defaultProfile(
+            for: resolvedKind,
+            name: url.lastPathComponent,
+            destinationURL: url
+        )
+
+        if let existing {
+            var updatedList = activeDevices
+            if let idx = updatedList.firstIndex(where: { $0.id == existing.id }) {
+                updatedList[idx].mountURL = url
+                updatedList[idx].bookmarkData = bookmark ?? updatedList[idx].bookmarkData
+                updatedList[idx].isConnected = true
+                if updatedList[idx].portableProfile == nil {
+                    updatedList[idx].portableProfile = profile
+                }
+                pairedDevices = updatedList
+                onPairedDevicesChanged?(updatedList)
+                hydratePortableProfile(from: updatedList[idx])
+            }
+        } else {
+            let newDevice = PairedDeviceDescriptor(
+                name: url.lastPathComponent,
+                kind: .portableFolder,
+                mountURL: url,
+                isConnected: true,
+                bookmarkData: bookmark,
+                portableProfile: profile
+            )
+            addDevice(newDevice)
+            hydratePortableProfile(from: newDevice)
+        }
+        schedulePortablePlanRecompute(immediate: true)
     }
 
-    private func currentPortableProfile(for url: URL) -> PortableSyncProfile {
+    private func currentPortableProfile(for url: URL, id: UUID = UUID()) -> PortableSyncProfile {
         var profile = PortableSyncProfile.defaultProfile(for: portableKind, name: url.lastPathComponent, destinationURL: url)
-        profile.transcodeRule = portableTranscodeRule
-        profile.fat32SafeFilenames = portableFAT32Safe
-        profile.artworkPolicy.writeFolderCoverJPG = portableWriteCoverJPG
-        profile.pruneRemovedSonoKeepFiles = portablePruneRemoved
-        profile.syncEntireLibrary = portableSyncEntireLibrary
-        profile.selectedPlaylistIDs = selectedPortablePlaylistIDs
+        profile = PortableSyncProfile(
+            id: id,
+            name: url.lastPathComponent,
+            deviceKind: portableKind,
+            destinationPath: url.path,
+            folderTemplate: profile.folderTemplate,
+            playlistDirectory: profile.playlistDirectory,
+            fat32SafeFilenames: portableFAT32Safe,
+            transcodeRule: portableTranscodeRule,
+            artworkPolicy: PortableArtworkPolicy(
+                embedBaselineJPEG: profile.artworkPolicy.embedBaselineJPEG,
+                maxDimensionPx: profile.artworkPolicy.maxDimensionPx,
+                writeFolderCoverJPG: portableWriteCoverJPG
+            ),
+            pruneRemovedSonoKeepFiles: portablePruneRemoved,
+            selectedPlaylistIDs: selectedPortablePlaylistIDs,
+            syncEntireLibrary: portableSyncEntireLibrary
+        )
         return profile
     }
 
@@ -1174,37 +1424,98 @@ public struct DevicesSyncHubView: View {
         return (filtered, specs)
     }
 
-    private func recomputePortablePlan() {
-        guard let url = portableDestinationURL ?? selectedDevice?.mountURL else {
+    /// P1-17: Debounced off-main-thread incremental sync planner so 500k libraries never block the UI.
+    private func schedulePortablePlanRecompute(immediate: Bool = false) {
+        portablePlanTask?.cancel()
+        guard let device = selectedDevice else {
             currentPortablePlan = nil
+            isPlanningPortable = false
             return
         }
-        let profile = currentPortableProfile(for: url)
+        let fallbackURL = portableDestinationURL ?? device.mountURL
+        guard fallbackURL != nil else {
+            currentPortablePlan = nil
+            isPlanningPortable = false
+            return
+        }
         let (tracks, playlists) = selectedTracksAndPlaylistsForPortableSync()
-        currentPortablePlan = portableSyncEngine.planSync(
-            profile: profile,
-            tracks: tracks,
-            playlists: playlists,
-            destinationURL: url
+        let profileSnapshot = currentPortableProfile(
+            for: fallbackURL!,
+            id: device.portableProfile?.id ?? device.id
         )
+        let engine = portableSyncEngine
+        isPlanningPortable = true
+
+        portablePlanTask = Task {
+            if !immediate {
+                try? await Task.sleep(nanoseconds: 180_000_000)
+                guard !Task.isCancelled else { return }
+            }
+            let result = await Task.detached(priority: .userInitiated) { () -> (PortableSyncPlan?, Bool, Bool, Int64?, Date?) in
+                let resolved = device.resolveAccessibleURL()
+                let url = resolved?.url ?? fallbackURL!
+                defer {
+                    if resolved?.needsStopAccess == true {
+                        resolved?.url.stopAccessingSecurityScopedResource()
+                    }
+                }
+                let fm = FileManager.default
+                let exists = fm.fileExists(atPath: url.path)
+                let hasRockbox = fm.fileExists(atPath: url.appendingPathComponent(".rockbox").path)
+                let free: Int64? = (try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity).map(Int64.init)
+                let lastSync = engine.readManifest(at: url)?.lastSyncedAt
+                guard exists else { return (nil, false, hasRockbox, free, lastSync) }
+                let plan = engine.planSync(
+                    profile: profileSnapshot,
+                    tracks: tracks,
+                    playlists: playlists,
+                    destinationURL: url
+                )
+                return (plan, true, hasRockbox, free, lastSync)
+            }.value
+
+            guard !Task.isCancelled else { return }
+            self.currentPortablePlan = result.0
+            self.targetExistsOnDisk = result.1
+            self.targetHasRockboxFolder = result.2
+            self.targetFreeBytes = result.3
+            self.lastManifestSyncDate = result.4
+            self.isPlanningPortable = false
+        }
     }
 
-    private func runPortableSyncNow() {
-        guard let url = portableDestinationURL ?? selectedDevice?.mountURL else { return }
-        let profile = currentPortableProfile(for: url)
+    private func runPortableSyncNow(for device: PairedDeviceDescriptor) {
+        guard let fallbackURL = portableDestinationURL ?? device.mountURL else { return }
+        let profile = currentPortableProfile(for: fallbackURL, id: device.portableProfile?.id ?? device.id)
         let (tracks, playlists) = selectedTracksAndPlaylistsForPortableSync()
-        let plan = portableSyncEngine.planSync(profile: profile, tracks: tracks, playlists: playlists, destinationURL: url)
-        currentPortablePlan = plan
         isSyncingPortable = true
         portableProgressText = "Preparing sync…"
         let engine = portableSyncEngine
 
-        Task {
-            let scoped = url.startAccessingSecurityScopedResource()
+        portableSyncTask?.cancel()
+        portableSyncTask = Task {
+            let resolved = device.resolveAccessibleURL()
+            let url = resolved?.url ?? fallbackURL
             defer {
-                if scoped { url.stopAccessingSecurityScopedResource() }
+                if resolved?.needsStopAccess == true {
+                    resolved?.url.stopAccessingSecurityScopedResource()
+                }
             }
             do {
+                let plan = await Task.detached(priority: .userInitiated) {
+                    engine.planSync(profile: profile, tracks: tracks, playlists: playlists, destinationURL: url)
+                }.value
+                await MainActor.run {
+                    self.currentPortablePlan = plan
+                }
+                guard !plan.exceedsCapacity else {
+                    await MainActor.run {
+                        self.isSyncingPortable = false
+                        self.portableProgressText = nil
+                        self.appendActivity(kind: .portableFolder, title: "Sync skipped", detail: "Not enough free space on destination drive.", isError: true)
+                    }
+                    return
+                }
                 let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: url) { done, total, label in
                     Task { @MainActor in
                         portableProgressText = "\(done)/\(total) · \(label)"
@@ -1213,15 +1524,17 @@ public struct DevicesSyncHubView: View {
                 await MainActor.run {
                     isSyncingPortable = false
                     portableProgressText = nil
+                    portableSyncTask = nil
                     let detail = "\(report.copiedCount) copied · \(report.transcodedCount) transcoded · \(report.skippedCount) unchanged · \(report.playlistsWritten) \(report.playlistsWritten == 1 ? "playlist" : "playlists")"
                     appendActivity(kind: .portableFolder, title: "Synced \(url.lastPathComponent)", detail: detail, isError: false)
                     appState.showToast("Portable Sync Complete", detail: detail)
-                    recomputePortablePlan()
+                    schedulePortablePlanRecompute(immediate: true)
                 }
             } catch {
                 await MainActor.run {
                     isSyncingPortable = false
                     portableProgressText = nil
+                    portableSyncTask = nil
                     appendActivity(kind: .portableFolder, title: "Sync failed", detail: error.localizedDescription, isError: true)
                 }
             }
@@ -1342,7 +1655,7 @@ public struct DevicesSyncHubView: View {
                     .font(SKTokens.bodyFont(textSize))
                     .foregroundStyle(palette.ink)
 
-                    Text("Embeds baseline artwork into exported copies and writes SHA-256 verified sidecar and standalone payloads to prevent macOS Tahoe 26.2 artwork loss.")
+                    Text("Embeds baseline artwork into exported copies and writes SHA-256 verified sidecar payloads so cover art survives transfer cleanly.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .padding(.leading, 20)
@@ -1821,59 +2134,30 @@ public struct DevicesSyncHubView: View {
         }
     }
 
-    // MARK: - Add Device Sheet & Brimdrop Album Chooser Sheet
+    // MARK: - Add Portable Target Sheet (P0-E: strictly live Portable & Folder Sync targets)
 
     private var addDeviceSheet: some View {
         VStack(alignment: .leading, spacing: SKTokens.space16) {
-            Text("Add Sync Device")
+            Text("Add Portable Sync Target")
                 .font(.system(size: textSize.bodyFontSize + 4, weight: .semibold))
                 .foregroundStyle(palette.ink)
 
-            Text("Choose a device target to configure in the Devices hub.")
+            Text("Choose a device preset and destination drive or folder. iPhone and Android companion sync are coming soon.")
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
 
-            VStack(spacing: SKTokens.space8) {
-                addDeviceOptionRow(
-                    kind: .iphoneCompanion,
-                    title: "iPhone (Companion Preview)",
-                    subtitle: "Manifest-verified folder/USB export and Bonjour pairing PIN"
-                ) {
-                    addDevice(PairedDeviceDescriptor(
-                        name: "iPhone",
-                        kind: .iphoneCompanion,
-                        isConnected: true
-                    ))
-                    showAddDeviceSheet = false
-                }
+            VStack(alignment: .leading, spacing: SKTokens.space8) {
+                Text("TARGET TYPE")
+                    .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                    .foregroundStyle(palette.tertiaryInk)
 
-                addDeviceOptionRow(
-                    kind: .ipodClassic,
-                    title: "iPod Classic",
-                    subtitle: "Binary iTunesDB sync with ALAC/AAC transcoding and safe eject"
-                ) {
-                    let mounted = ipodEngine.detectMountedIPods().first
-                    addDevice(PairedDeviceDescriptor(
-                        name: mounted?.name ?? "iPod Classic",
-                        kind: .ipodClassic,
-                        mountURL: mounted?.volumeURL,
-                        isConnected: mounted != nil
-                    ))
-                    showAddDeviceSheet = false
+                Picker("Target type", selection: $addTargetKind) {
+                    ForEach(PortableDeviceKind.allCases) { kind in
+                        Text(kind.displayName).tag(kind)
+                    }
                 }
-
-                addDeviceOptionRow(
-                    kind: .brimdropAndroid,
-                    title: "Android Device (Brimdrop)",
-                    subtitle: "Stage albums with cover art and M3U8 playlist for Android handoff"
-                ) {
-                    addDevice(PairedDeviceDescriptor(
-                        name: "Android Device",
-                        kind: .brimdropAndroid,
-                        isConnected: brimdropService.checkAvailability().isInstalled
-                    ))
-                    showAddDeviceSheet = false
-                }
+                .labelsHidden()
             }
 
             HStack {
@@ -1882,6 +2166,14 @@ public struct DevicesSyncHubView: View {
                     showAddDeviceSheet = false
                 }
                 .keyboardShortcut(.cancelAction)
+
+                Button("Choose Drive or Folder…") {
+                    let chosenKind = addTargetKind
+                    showAddDeviceSheet = false
+                    choosePortableSyncFolder(forExistingDevice: nil, presetKind: chosenKind)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.accent)
             }
         }
         .padding(SKTokens.space24)

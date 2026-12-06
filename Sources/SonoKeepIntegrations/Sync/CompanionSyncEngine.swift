@@ -744,6 +744,14 @@ public final class CompanionBonjourService: @unchecked Sendable {
             deviceName: deviceName,
             pairingRequired: pairingRequired
         )
+        #if MAC_APP_STORE
+        // P0-F: Do not open NWListener incoming sockets in the Mac App Store sandbox (iPhone companion sync is Coming Soon).
+        lock.withLock {
+            self.advertisedTXTRecords = txtMap
+            self.advertisingActive = false
+        }
+        return
+        #else
         var txtRecord = NWTXTRecord()
         for (key, value) in txtMap {
             txtRecord[key] = value
@@ -758,7 +766,6 @@ public final class CompanionBonjourService: @unchecked Sendable {
             txtRecord: txtRecord
         )
         nwListener.newConnectionHandler = { connection in
-            // Groundwork phase: pairing & manifest handshakes accept and close cleanly until companion transport lands.
             connection.cancel()
         }
         nwListener.stateUpdateHandler = { [weak self] state in
@@ -773,6 +780,7 @@ public final class CompanionBonjourService: @unchecked Sendable {
             self.advertisingActive = true
         }
         nwListener.start(queue: queue)
+        #endif
     }
 
     public func stopAdvertising() {

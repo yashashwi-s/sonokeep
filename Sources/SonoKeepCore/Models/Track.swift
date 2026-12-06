@@ -608,14 +608,14 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
             let mult = max(64, sampleRate / 44100)
             return "DSD\(mult)"
         }
-        let khz = sampleRate % 1000 == 0 ? "\(sampleRate / 1000)kHz" : String(format: "%.1fkHz", Double(sampleRate) / 1000.0)
+        let khz = sampleRate % 1000 == 0 ? "\(sampleRate / 1000)" : String(format: "%.1f", Double(sampleRate) / 1000.0)
         if isLossless {
-            return "\(format.displayName) \(khz)/\(bitDepth)-bit"
+            return "\(format.displayName) \(bitDepth)/\(khz)"
         }
         if bitrateKbps > 0 {
-            return "\(format.displayName) \(bitrateKbps)kbps"
+            return "\(format.displayName) \(bitrateKbps)k"
         }
-        return "\(format.displayName) \(khz)"
+        return "\(format.displayName) \(khz)k"
     }
 
     public var hasLyrics: Bool {
@@ -754,13 +754,13 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
             let mult = max(64, sampleRate / 44100)
             return "DSD\(mult)"
         }
-        let khz = sampleRate % 1000 == 0 ? "\(sampleRate / 1000)kHz" : String(format: "%.1fkHz", Double(sampleRate) / 1000.0)
+        let khz = sampleRate % 1000 == 0 ? "\(sampleRate / 1000)" : String(format: "%.1f", Double(sampleRate) / 1000.0)
         if isLossless {
-            return "\(format.displayName) \(khz)/\(bitDepth)-bit"
+            return "\(format.displayName) \(bitDepth)/\(khz)"
         }
         if bitrateKbps > 0 {
-            return "\(format.displayName) \(bitrateKbps)kbps"
+            return "\(format.displayName) \(bitrateKbps)k"
         }
-        return "\(format.displayName) \(khz)"
+        return "\(format.displayName) \(khz)k"
     }
 }

@@ -281,7 +281,7 @@ public struct InspectorDrawerView: View {
                         if isHeaderHoldingEdits {
                             Text("Editing Held")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(palette.accent)
                                 .textCase(.uppercase)
                         } else if isHeaderShowingNowPlaying {
                             Text("Now Playing")
@@ -349,6 +349,7 @@ public struct InspectorDrawerView: View {
 
 private struct InspectorTagsEditorTab: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
     let tracks: [Track]
     @Binding var heldTracksForHeader: [Track]?
     @ObservedObject var draftCoordinator: InspectorTagsDraftCoordinator
@@ -664,7 +665,7 @@ private struct InspectorTagsEditorTab: View {
                                         .font(.caption)
                                 }
                                 .buttonStyle(.plain)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(palette.accent)
                                 .disabled(newCustomKey.trimmingCharacters(in: .whitespaces).isEmpty)
                             }
                             .padding(.top, 2)
@@ -686,7 +687,9 @@ private struct InspectorTagsEditorTab: View {
                         ProgressView().controlSize(.small)
                             .frame(maxWidth: .infinity)
                     } else {
-                        Text(dirtyFields.isEmpty ? "Apply Changes" : "Apply \(dirtyFields.count) Change(s)")
+                        Text(dirtyFields.isEmpty
+                             ? "Apply Changes"
+                             : (dirtyFields.count == 1 ? "Apply 1 Change" : "Apply \(dirtyFields.count) Changes"))
                             .frame(maxWidth: .infinity)
                     }
                 }
@@ -767,7 +770,7 @@ private struct InspectorTagsEditorTab: View {
         HStack(spacing: 6) {
             Image(systemName: "pencil.circle.fill")
                 .font(.caption)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(palette.accent)
             VStack(alignment: .leading, spacing: 1) {
                 Text(hasPendingSelectionChange ? "Unsaved edits held" : "Unsaved edits")
                     .font(.caption.weight(.semibold))
@@ -796,7 +799,7 @@ private struct InspectorTagsEditorTab: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color.accentColor.opacity(0.08))
+        .background(palette.accent.opacity(0.08))
     }
 
     private func submitEditsIfDirty() {
@@ -850,7 +853,7 @@ private struct InspectorTagsEditorTab: View {
                         } label: {
                             Image(systemName: filled ? "star.fill" : (half ? "star.leadinghalf.filled" : "star"))
                                 .font(.caption)
-                                .foregroundStyle(filled || half ? Color.accentColor : Color.secondary.opacity(0.45))
+                                .foregroundStyle(filled || half ? palette.accent : Color.secondary.opacity(0.45))
                         }
                         .buttonStyle(.plain)
                     }
@@ -869,7 +872,7 @@ private struct InspectorTagsEditorTab: View {
                 } label: {
                     Image(systemName: isLoved ? "heart.fill" : "heart")
                         .font(.caption)
-                        .foregroundStyle(isLoved ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(isLoved ? palette.accent : Color.secondary)
                 }
                 .buttonStyle(.plain)
                 .help(isLoved ? "Loved" : "Mark as Loved")
@@ -903,7 +906,7 @@ private struct InspectorTagsEditorTab: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 if dirtyFields.contains(key) {
-                    Circle().fill(Color.accentColor).frame(width: 5, height: 5)
+                    Circle().fill(palette.accent).frame(width: 5, height: 5)
                 }
             }
             TextField(isMixed ? "<Multiple Values>" : "", text: Binding(
@@ -1203,6 +1206,7 @@ private struct MultiValueChipEditor: View {
 
 private struct InspectorArtworkTab: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
     let tracks: [Track]
     let primaryTrack: Track
 
@@ -1327,7 +1331,7 @@ private struct InspectorArtworkTab: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .strokeBorder(
-                            (isDropTargeted || isArtworkCanvasFocused) ? Color.accentColor : Color(nsColor: .separatorColor),
+                            (isDropTargeted || isArtworkCanvasFocused) ? palette.accent : Color(nsColor: .separatorColor),
                             lineWidth: (isDropTargeted || isArtworkCanvasFocused) ? 1.5 : 0.5
                         )
                 )
@@ -1849,8 +1853,9 @@ private struct InspectorArtworkTab: View {
                 appState.tagTransactions = (try? await appState.database.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
                 await appState.reloadTracksFromDatabase()
                 await loadArtworks()
-                statusText = "Resized artwork on \(modifiedTracks.count) track(s) to ≤\(maxDim) px."
-                appState.showToast("Bulk Resize Complete", detail: "Resized \(modifiedTracks.count) track(s)")
+                let countWord = modifiedTracks.count == 1 ? "track" : "tracks"
+                statusText = "Resized artwork on \(modifiedTracks.count) \(countWord) to ≤\(maxDim) px."
+                appState.showToast("Bulk Resize Complete", detail: "Resized \(modifiedTracks.count) \(countWord)")
             } catch {
                 statusText = "Bulk resize failed: \(error.localizedDescription)"
             }
@@ -2302,6 +2307,7 @@ private struct InspectorLyricsTab: View {
 private struct SyncedLyricsPlaybackView: View {
     @ObservedObject var progress: PlaybackProgressState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.skPalette) private var palette
     let parsedLines: [SyncedLyricLine]
     let isPlayingThisTrack: Bool
     let onSelectTimestamp: (Double) -> Void
@@ -2338,7 +2344,7 @@ private struct SyncedLyricsPlaybackView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(WorkbenchFormatters.duration(line.timestampSeconds))
                                     .font(.system(.caption2, design: .monospaced))
-                                    .foregroundStyle(isActive ? Color.accentColor : Color.secondary.opacity(0.6))
+                                    .foregroundStyle(isActive ? palette.accent : Color.secondary.opacity(0.6))
                                     .frame(width: 34, alignment: .trailing)
 
                                 Text(line.text.isEmpty ? "♪" : line.text)
@@ -2351,7 +2357,7 @@ private struct SyncedLyricsPlaybackView: View {
                             .padding(.vertical, 4)
                             .background(
                                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(isActive ? Color.accentColor.opacity(0.10) : Color.clear)
+                                    .fill(isActive ? palette.accent.opacity(0.10) : Color.clear)
                             )
                             .contentShape(Rectangle())
                         }
@@ -2438,19 +2444,26 @@ private struct InspectorDetailsAndQualityTab: View {
 
         return WorkbenchCard(title: "Quality") {
             VStack(alignment: .leading, spacing: SKTokens.space8) {
-                HStack(spacing: SKTokens.space8) {
-                    Text("Integrity")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                    Spacer()
-                    SKIntegrityLabel(
-                        verdict: verdict,
-                        sampleRateHz: Double(track.sampleRate),
-                        cutoffHz: track.effectiveCutoffHz
-                    )
-                }
-
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+                    GridRow {
+                        Text("Integrity")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .frame(minWidth: 96, alignment: .leading)
+                        if verdict == .unscanned {
+                            Text("Not scanned")
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
+                        } else {
+                            SKIntegrityLabel(
+                                verdict: verdict,
+                                sampleRateHz: Double(track.sampleRate),
+                                cutoffHz: track.effectiveCutoffHz
+                            )
+                        }
+                    }
                     techRow("Detected Cutoff", cutoffText)
                     techRow("Dynamic Range", dynamicRangeSummary(for: track))
                     techRow("Signal Path", signalPathText)
@@ -2610,7 +2623,7 @@ private struct InspectorDetailsAndQualityTab: View {
                                 .font(.caption2)
                                 .foregroundStyle(.tertiary)
                         } else {
-                            Text("\(rawFrames.count) raw frame(s)")
+                            Text("\(rawFrames.count) raw \(rawFrames.count == 1 ? "frame" : "frames")")
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.tertiary)
 

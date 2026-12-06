@@ -311,6 +311,7 @@ public struct SpectrogramSheetView: View {
         .padding(SKTokens.space16)
         .frame(minWidth: 760, idealWidth: 880, minHeight: 480, idealHeight: 560)
         .background(palette.background)
+        .tint(palette.preset == .studio ? nil : palette.accent)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(verdictSentence)
         .onAppear {
@@ -347,9 +348,12 @@ public struct SpectrogramSheetView: View {
     private var headerBar: some View {
         HStack(alignment: .firstTextBaseline, spacing: SKTokens.space12) {
             VStack(alignment: .leading, spacing: 2) {
-                let headerTitle = track.album.isEmpty
-                    ? track.displayTitle
-                    : "\(track.album) - \(track.displayTitle)"
+                let headerTitle: String = {
+                    if track.album.isEmpty || track.displayTitle.localizedCaseInsensitiveContains(track.album) {
+                        return track.displayTitle
+                    }
+                    return "\(track.album) · \(track.displayTitle)"
+                }()
                 Text(headerTitle)
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
@@ -547,33 +551,42 @@ public struct SpectrogramSheetView: View {
         }
     }
 
+    private struct PlacedOverlayItem: Identifiable {
+        let line: SpectrogramOverlayLine
+        let lineY: CGFloat
+        let labelY: CGFloat
+        var id: String { line.id }
+    }
+
+    /// P1-10: Pure deterministic label layout sorted strictly by descending frequency (highest frequency always on top).
+    private func computePlacedOverlays(in plotRect: CGRect) -> [PlacedOverlayItem] {
+        let sorted = overlays.sorted { $0.frequencyHz > $1.frequencyHz }
+        var placed: [PlacedOverlayItem] = []
+        var lastLabelY: CGFloat = plotRect.minY - 16
+        for line in sorted {
+            let yFrac = SpectrogramOverlayBuilder.topDownYFraction(
+                forFrequencyHz: line.frequencyHz,
+                nyquistHz: effectiveNyquistHz,
+                scale: frequencyScale
+            )
+            let lineY = plotRect.minY + CGFloat(yFrac) * plotRect.height
+            let idealY = max(plotRect.minY + 11, min(plotRect.maxY - 11, lineY))
+            let labelY = min(plotRect.maxY - 11, max(idealY, lastLabelY + 17))
+            lastLabelY = labelY
+            placed.append(PlacedOverlayItem(line: line, lineY: lineY, labelY: labelY))
+        }
+        return placed
+    }
+
     private func overlayLinesLayer(in plotRect: CGRect) -> some View {
-        // Deduplicate label vertical positions so nearby lines (e.g. 24k Nyquist & 22.05k CD ceiling) never collide.
-        var placedLabelYs: [CGFloat] = []
+        let placedItems = computePlacedOverlays(in: plotRect)
         let pillBg = spectrogramPalette == .grayscaleInk ? grayscaleCanvasPaperPill : Color.black.opacity(0.76)
 
         return ZStack(alignment: .topLeading) {
-            ForEach(overlays) { line in
-                let yFrac = SpectrogramOverlayBuilder.topDownYFraction(
-                    forFrequencyHz: line.frequencyHz,
-                    nyquistHz: effectiveNyquistHz,
-                    scale: frequencyScale
-                )
-                let y = plotRect.minY + CGFloat(yFrac) * plotRect.height
-                let rawLabelY: CGFloat = {
-                    switch line.kind {
-                    case .nyquist: return plotRect.minY + 11
-                    default: return max(plotRect.minY + 11, min(plotRect.maxY - 11, y - 9))
-                    }
-                }()
-                let adjustedLabelY: CGFloat = {
-                    var candidate = rawLabelY
-                    for prev in placedLabelYs where abs(prev - candidate) < 16 {
-                        candidate = min(plotRect.maxY - 11, prev + 16)
-                    }
-                    placedLabelYs.append(candidate)
-                    return candidate
-                }()
+            ForEach(placedItems) { placed in
+                let line = placed.line
+                let y = placed.lineY
+                let adjustedLabelY = placed.labelY
 
                 let lineColor: Color = {
                     switch line.kind {
@@ -582,7 +595,7 @@ public struct SpectrogramSheetView: View {
                     case .ceiling24k:
                         return spectrogramPalette == .grayscaleInk ? grayscaleCanvasInk.opacity(0.68) : Color.white.opacity(0.68)
                     case .ceiling2205k:
-                        return SKTokens.cautionColor
+                        return spectrogramPalette == .grayscaleInk ? SKTokens.cautionTextLight : SKTokens.cautionTextDark
                     case .lossy16k, .lossy195k:
                         return SKTokens.criticalColor
                     case .detectedCutoff:

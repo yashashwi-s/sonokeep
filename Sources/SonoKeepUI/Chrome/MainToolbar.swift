@@ -58,16 +58,13 @@ public struct MainToolbarContent: CustomizableToolbarContent {
     }
 
     public var body: some CustomizableToolbarContent {
-        ToolbarItem(id: "scan-status", placement: .status) {
-            if appState.isScanning {
+        // P1-6: Only emit the scan-status ToolbarItem when actually scanning so macOS never draws an empty glass capsule hairline.
+        if appState.isScanning {
+            ToolbarItem(id: "scan-status", placement: .status) {
                 ProgressView()
                     .controlSize(.small)
                     .help(appState.scanStatusText.isEmpty ? "Scanning library…" : appState.scanStatusText)
                     .accessibilityLabel(appState.scanStatusText.isEmpty ? "Scanning library" : appState.scanStatusText)
-            } else {
-                Color.clear
-                    .frame(width: 1, height: 1)
-                    .accessibilityHidden(true)
             }
         }
 

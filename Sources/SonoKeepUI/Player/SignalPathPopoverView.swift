@@ -210,7 +210,7 @@ internal struct SignalQualityStyle {
     /// Tiny 6pt indicator dot color only (strictly monochrome/semantic, never rainbow).
     let dotColor: Color
 
-    static func forBadge(_ badge: SignalQualityBadge?) -> SignalQualityStyle {
+    static func forBadge(_ badge: SignalQualityBadge?, accent: Color = Color.accentColor) -> SignalQualityStyle {
         guard let badge else {
             return SignalQualityStyle(
                 label: "Idle",
@@ -229,7 +229,7 @@ internal struct SignalQualityStyle {
             return SignalQualityStyle(
                 label: "Lossless",
                 subtitle: "Lossless stream decoded at native sample rate.",
-                dotColor: Color.accentColor
+                dotColor: accent
             )
         case .enhanced:
             return SignalQualityStyle(
@@ -241,7 +241,7 @@ internal struct SignalQualityStyle {
             return SignalQualityStyle(
                 label: "Resampled",
                 subtitle: "Sample rate converted to match output device.",
-                dotColor: Color(nsColor: .systemOrange)
+                dotColor: SKTokens.cautionColor
             )
         case .lossy:
             return SignalQualityStyle(

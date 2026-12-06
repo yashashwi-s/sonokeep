@@ -427,11 +427,23 @@ public struct AlbumGridView: View {
                                     .font(SKTokens.captionFont(textSize))
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
-                                Text(item.caption)
-                                    .font(SKTokens.captionFont(textSize).monospacedDigit())
-                                    .foregroundStyle(palette.tertiaryInk)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                let captionParts = item.caption.components(separatedBy: " · ")
+                                if captionParts.count == 2 {
+                                    Text("\(captionParts[0]) ago")
+                                        .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .lineLimit(1)
+                                    Text(captionParts[1].replacingOccurrences(of: " ", with: "\u{00A0}"))
+                                        .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .lineLimit(1)
+                                } else {
+                                    Text(item.caption)
+                                        .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
                             .frame(width: 112, alignment: .leading)
                         }

@@ -169,7 +169,10 @@ enum WorkbenchFormatters {
     }
 
     static func byteCount(_ bytes: Int64) -> String {
-        byteFormatter.string(fromByteCount: max(0, bytes))
+        if bytes > 0 && bytes < 1000 {
+            return "< 1 KB"
+        }
+        return byteFormatter.string(fromByteCount: max(0, bytes))
     }
 
     static func shortDateTime(_ date: Date) -> String {

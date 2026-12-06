@@ -549,7 +549,7 @@ public struct RuleBasedOrganizationEditorView: View {
 
     private var beforeAfterSection: some View {
         VStack(alignment: .leading, spacing: SKTokens.space8) {
-            Text("BEFORE -> AFTER (\(evaluation.items.filter(\.willChange).count) CHANGES)")
+            Text("BEFORE → AFTER (\(evaluation.items.filter(\.willChange).count) CHANGES)")
                 .font(SKTokens.captionFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.secondaryInk)
 
@@ -564,7 +564,7 @@ public struct RuleBasedOrganizationEditorView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .help(item.sourcePath)
-                            Text("-> \(item.destinationPath)")
+                            Text("→ \(item.destinationPath)")
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(item.hasCollision ? SKTokens.criticalColor : palette.ink)
                                 .lineLimit(1)
@@ -584,7 +584,7 @@ public struct RuleBasedOrganizationEditorView: View {
     private var footerControls: some View {
         HStack(spacing: SKTokens.space8) {
             if !tracks.isEmpty {
-                Button(showBeforeAfterList ? "Hide Before -> After" : "Preview Before -> After") {
+                Button(showBeforeAfterList ? "Hide Before → After" : "Preview Before → After") {
                     showBeforeAfterList.toggle()
                 }
                 .buttonStyle(.bordered)
@@ -1157,7 +1157,7 @@ public struct NewMusicInboxView: View {
                         if isExtracting {
                             ProgressView().controlSize(.small)
                         } else {
-                            Text("Bandcamp archive · Extract & Stage")
+                            Text("\(archive.sourceLabel) · Extract & Stage")
                         }
                     }
                     .buttonStyle(.bordered)
@@ -1226,7 +1226,7 @@ public struct NewMusicInboxView: View {
 
                     // Row 3: Destination path + hover File button + Spectrogram + Disclosure
                     HStack(alignment: .center, spacing: SKTokens.space8) {
-                        Text("-> \(destDirPath)")
+                        Text("→ \(destDirPath)")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.tertiaryInk)
                             .lineLimit(1)
@@ -1241,8 +1241,8 @@ public struct NewMusicInboxView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
-                            .disabled(isFiling || !group.isReadyToFile)
-                            .help("File \(group.album) into Library")
+                            .disabled(!canModifyFiles || isFiling || !group.isReadyToFile)
+                            .help(canModifyFiles ? "File \(group.album) into Library" : "Enable Read & Write Tags in Settings to file into Library")
                         }
 
                         Button("Spectrogram") {
@@ -1535,6 +1535,7 @@ public struct NewMusicInboxView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+            .tint(palette.accent)
             .controlSize(.regular)
             .disabled(!canModifyFiles || selectedGroups.isEmpty || isFiling || !selectedGroups.contains(where: \.isReadyToFile))
         }
@@ -1629,7 +1630,7 @@ public struct NewMusicInboxView: View {
             }
 
             HStack {
-                Button("Add Folder...") {
+                Button("Add Folder…") {
                     chooseAndAddWatchFolders()
                 }
                 .buttonStyle(.bordered)
@@ -1727,7 +1728,14 @@ public struct NewMusicInboxView: View {
         do {
             // Discover ZIP files WITHOUT extracting (Opus Spec §3: never auto-extract)
             let zips = discoverPendingZipArchives(in: folders)
-            let scanTargets = folders + staged
+            // P1-14: Always include persisted Application Support/SonoKeep/InboxStaging subdirectories across relaunches
+            let stagingRoot = appState.appDataDirectory.appendingPathComponent("InboxStaging", isDirectory: true)
+            let persistedStaged: [URL] = (try? FileManager.default.contentsOfDirectory(
+                at: stagingRoot,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ))?.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true } ?? []
+            let scanTargets = Array(Set(folders + staged + persistedStaged))
             let result = try await Task.detached(priority: .utility) {
                 try service.scan(
                     watchFolders: scanTargets,
@@ -1774,13 +1782,12 @@ public struct NewMusicInboxView: View {
             ) else { continue }
             for url in items where url.pathExtension.lowercased() == "zip" {
                 let sz = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-                let stem = url.deletingPathExtension().lastPathComponent
                 let lower = url.path.lowercased()
-                // P1-10: label "Bandcamp" only when matching Bandcamp's naming pattern; default to "Archive"
+                // P1-10 & P1-15: Only label "Bandcamp" or "Qobuz" when explicitly indicated; default honestly to "Archive"
                 let source: String
                 if lower.contains("qobuz") {
                     source = "Qobuz"
-                } else if lower.contains("bandcamp") || stem.contains(" - ") {
+                } else if lower.contains("bandcamp") {
                     source = "Bandcamp"
                 } else {
                     source = "Archive"
@@ -1887,7 +1894,7 @@ public struct NewMusicInboxView: View {
 
             let toastText: String
             if ready.count == 1, let only = ready.first {
-                toastText = "Filed \(only.album) -> \(displayDestinationPath(for: only))"
+                toastText = "Filed \(only.album) → \(displayDestinationPath(for: only))"
             } else {
                 toastText = "Filed \(ready.count) albums into Library"
             }

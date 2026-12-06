@@ -117,7 +117,7 @@ public struct SidebarView: View {
             browseSection
             playlistsSection
             smartPlaylistsSection
-            if !appState.pairedDevices.isEmpty {
+            if !livePortableDevices.isEmpty {
                 devicesSection
             }
             toolsSection
@@ -300,10 +300,14 @@ public struct SidebarView: View {
         .sectionNonCollapsibleIfAvailable()
     }
 
+    private var livePortableDevices: [PairedDeviceDescriptor] {
+        appState.pairedDevices.filter { !$0.kind.isComingSoon }
+    }
+
     private var devicesSection: some View {
         Section {
             if devicesExpanded {
-                ForEach(appState.pairedDevices) { device in
+                ForEach(livePortableDevices) { device in
                     sidebarRow(.device(device.id), title: device.name, icon: device.kind.systemImage)
                 }
             }

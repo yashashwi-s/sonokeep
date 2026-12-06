@@ -913,6 +913,45 @@ extension LibraryDatabase {
         }
     }
 
+    /// Updates the recorded duration on a completed play row (play_history + play_events)
+    /// once playback actually finishes or is skipped, preventing both seek inflation and threshold under-counting (P0-A).
+    public func updateLatestPlayDuration(
+        trackID: UUID,
+        playedAt: Date,
+        durationPlayed: Double
+    ) throws {
+        guard durationPlayed > 0 else { return }
+        let handle = try requireHandle()
+        let ts = playedAt.timeIntervalSince1970
+        try withTransaction {
+            let hist = try prepare("""
+            UPDATE play_history
+            SET duration_played_seconds = MAX(duration_played_seconds, ?)
+            WHERE track_id = ? AND ABS(played_at - ?) < 2.0;
+            """)
+            defer { sqlite3_finalize(hist) }
+            sqlite3_bind_double(hist, 1, durationPlayed)
+            Self.bindText(hist, 2, trackID.uuidString)
+            sqlite3_bind_double(hist, 3, ts)
+            guard sqlite3_step(hist) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            let evt = try prepare("""
+            UPDATE play_events
+            SET duration_seconds = MAX(duration_seconds, ?)
+            WHERE track_id = ? AND ABS(played_at - ?) < 2.0;
+            """)
+            defer { sqlite3_finalize(evt) }
+            sqlite3_bind_double(evt, 1, durationPlayed)
+            Self.bindText(evt, 2, trackID.uuidString)
+            sqlite3_bind_double(evt, 3, ts)
+            guard sqlite3_step(evt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+        }
+    }
+
     public func setRating(trackID: UUID, rating: Int) throws {
         guard let track = try fetchTrack(id: trackID) else {
             throw SonoKeepError.databaseError("Track not found for setRating: \(trackID.uuidString)")

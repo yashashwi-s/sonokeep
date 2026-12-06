@@ -449,22 +449,38 @@ public final class PortableFolderSyncEngine: Sendable {
 
     // MARK: - Path & FAT32 Sanitization
 
+    private static let dosReservedNames: Set<String> = [
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    ]
+
     public static func sanitizePathComponent(_ raw: String, fat32Safe: Bool, maxLength: Int = 110) -> String {
-        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Normalize to NFC so case-insensitive FAT32/APFS collision checks are consistent (P1-22).
+        var s = raw.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Strip ASCII control characters 0x00...0x1F (invalid on FAT32/exFAT).
+        s = String(s.unicodeScalars.filter { $0.value >= 0x20 })
         if s.isEmpty { s = "Unknown" }
         let illegal: CharacterSet = fat32Safe
-            ? CharacterSet(charactersIn: ":/\\*?\"<>|\u{0000}")
-            : CharacterSet(charactersIn: "/:\u{0000}")
+            ? CharacterSet(charactersIn: ":/\\*?\"<>|")
+            : CharacterSet(charactersIn: "/:")
         s = s.components(separatedBy: illegal).joined(separator: "_")
-        // Collapse repeated spaces and strip trailing dots/spaces (invalid on FAT32/exFAT)
         while s.contains("  ") {
             s = s.replacingOccurrences(of: "  ", with: " ")
         }
         if fat32Safe {
+            // Strip leading dots (avoids hidden folders like "...And Justice for All" on Rockbox) and trailing dots/spaces.
+            while s.hasPrefix(".") || s.hasPrefix(" ") {
+                s.removeFirst()
+            }
             while s.hasSuffix(".") || s.hasSuffix(" ") {
                 s.removeLast()
             }
             if s.isEmpty { s = "Unknown" }
+            let baseStem = s.split(separator: ".", maxSplits: 1).first.map(String.init) ?? s
+            if dosReservedNames.contains(baseStem.uppercased()) {
+                s = "_\(s)"
+            }
         }
         if s.count > maxLength {
             s = String(s.prefix(maxLength)).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
@@ -532,21 +548,22 @@ public final class PortableFolderSyncEngine: Sendable {
             candidate = segments.joined(separator: "/") + "." + ext
         }
 
-        // Collision disambiguation (case-insensitive for FAT32/APFS)
-        if usedLowerPaths.contains(candidate.lowercased()) {
+        // Collision disambiguation (NFC + case-insensitive for FAT32/APFS)
+        let normKey: (String) -> String = { $0.precomposedStringWithCanonicalMapping.lowercased() }
+        if usedLowerPaths.contains(normKey(candidate)) {
             let base = segments.removeLast()
             var suffix = 2
             while true {
                 let nextName = "\(base) (\(suffix))"
                 let nextPath = (segments + [nextName]).joined(separator: "/") + "." + ext
-                if !usedLowerPaths.contains(nextPath.lowercased()) {
+                if !usedLowerPaths.contains(normKey(nextPath)) {
                     candidate = nextPath
                     break
                 }
                 suffix += 1
             }
         }
-        usedLowerPaths.insert(candidate.lowercased())
+        usedLowerPaths.insert(normKey(candidate))
         return (candidate, decision.transcode)
     }
 
@@ -626,13 +643,21 @@ public final class PortableFolderSyncEngine: Sendable {
             }
         }
 
-        // Safe orphan pruning: ONLY ever consider paths explicitly recorded in our manifest
+        // Safe orphan pruning (P0-C):
+        // - ONLY ever consider paths explicitly recorded in our manifest.
+        // - NEVER schedule removal for a path that a newly planned track (e.g. re-imported UUID) maps to!
+        // - Schedule orphan removals FIRST so execution removes stale files before writing new ones.
+        var orphanItems: [PortableSyncItem] = []
         if profile.pruneRemovedSonoKeepFiles, let manifest = existingManifest {
             for (key, record) in manifest.entries where !activeTrackIDStrings.contains(key) {
+                let normOrphan = record.relativePath.precomposedStringWithCanonicalMapping.lowercased()
+                if usedLowerPaths.contains(normOrphan) {
+                    continue
+                }
                 let orphanURL = destinationURL.appendingPathComponent(record.relativePath)
                 if fm.fileExists(atPath: orphanURL.path) {
                     bytesToFree += max(0, record.syncedByteSize)
-                    items.append(PortableSyncItem(
+                    orphanItems.append(PortableSyncItem(
                         trackID: record.trackID,
                         track: nil,
                         action: .removeOrphan,
@@ -642,6 +667,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 }
             }
         }
+        let orderedItems = orphanItems + items
 
         let availBytes: Int64? = {
             if let vals = try? destinationURL.resourceValues(forKeys: [.volumeAvailableCapacityKey]),
@@ -652,7 +678,7 @@ public final class PortableFolderSyncEngine: Sendable {
         }()
 
         return PortableSyncPlan(
-            items: items,
+            items: orderedItems,
             playlists: playlists,
             trackRelativePathsByID: trackPathsByID,
             existingManifest: existingManifest,
@@ -675,6 +701,12 @@ public final class PortableFolderSyncEngine: Sendable {
             try fm.createDirectory(at: destinationURL, withIntermediateDirectories: true)
 
             var manifestEntries = plan.existingManifest?.entries ?? [:]
+            var knownManagedLowerPaths = Set(
+                manifestEntries.values.map { $0.relativePath.precomposedStringWithCanonicalMapping.lowercased() }
+            )
+            let plannedActiveLowerPaths = Set(
+                plan.trackRelativePathsByID.values.map { $0.precomposedStringWithCanonicalMapping.lowercased() }
+            )
             var copied = 0
             var transcoded = 0
             var skipped = 0
@@ -682,11 +714,36 @@ public final class PortableFolderSyncEngine: Sendable {
             var bytesWritten: Int64 = 0
             var warnings: [String] = []
             var writtenAlbumFolders = Set<String>()
+            var writtenPlaylistPaths: [String] = plan.existingManifest?.playlistPaths ?? []
+            var updatedTrackPaths = plan.trackRelativePathsByID
+
+            // P1-18: Always persist manifest progress in defer even on cancellation or partial error.
+            defer {
+                let updatedManifest = PortableSyncManifest(
+                    profileID: profile.id,
+                    deviceKind: profile.deviceKind,
+                    lastSyncedAt: Date(),
+                    entries: manifestEntries,
+                    playlistPaths: writtenPlaylistPaths
+                )
+                try? self.writeManifest(updatedManifest, to: destinationURL)
+            }
 
             let totalSteps = max(1, plan.items.count + plan.playlists.count)
             var currentStep = 0
 
-            for item in plan.items {
+            // P0-C: Execute removals first, then writes/skips.
+            let sortedItems = plan.items.sorted { lhs, rhs in
+                let lhsRank = lhs.action == .removeOrphan ? 0 : 1
+                let rhsRank = rhs.action == .removeOrphan ? 0 : 1
+                return lhsRank < rhsRank
+            }
+
+            for item in sortedItems {
+                if Task.isCancelled {
+                    warnings.append("Sync cancelled; partial progress saved to manifest.")
+                    break
+                }
                 currentStep += 1
                 switch item.action {
                 case .skipUnchanged:
@@ -694,10 +751,15 @@ public final class PortableFolderSyncEngine: Sendable {
                     progress?(currentStep, totalSteps, "Up to date: \(item.relativePath)")
 
                 case .removeOrphan:
-                    let targetURL = destinationURL.appendingPathComponent(item.relativePath)
-                    if fm.fileExists(atPath: targetURL.path) {
-                        try? fm.removeItem(at: targetURL)
-                        removed += 1
+                    let normRel = item.relativePath.precomposedStringWithCanonicalMapping.lowercased()
+                    // Double-check P0-C: never delete a path that an active track in this plan targets.
+                    if !plannedActiveLowerPaths.contains(normRel) {
+                        let targetURL = destinationURL.appendingPathComponent(item.relativePath)
+                        if fm.fileExists(atPath: targetURL.path) {
+                            try? fm.removeItem(at: targetURL)
+                            removed += 1
+                        }
+                        knownManagedLowerPaths.remove(normRel)
                     }
                     if let id = item.trackID {
                         manifestEntries.removeValue(forKey: id.uuidString)
@@ -712,129 +774,185 @@ public final class PortableFolderSyncEngine: Sendable {
                         continue
                     }
 
-                    let destURL = destinationURL.appendingPathComponent(item.relativePath)
-                    let parentDir = destURL.deletingLastPathComponent()
-                    try fm.createDirectory(at: parentDir, withIntermediateDirectories: true)
-
-                    let tmpURL = parentDir.appendingPathComponent(".sksync.tmp.\(UUID().uuidString).\(destURL.pathExtension)")
-                    defer { try? fm.removeItem(at: tmpURL) }
-
-                    var actualAction = item.action
-                    if item.action == .transcode {
-                        do {
-                            try Self.transcodeSandboxNative(
-                                from: sourceURL,
-                                to: tmpURL,
-                                rule: profile.transcodeRule
-                            )
-                            transcoded += 1
-                        } catch {
-                            // Graceful fallback: copy original if native transcode isn't supported for this stream
-                            try? fm.removeItem(at: tmpURL)
-                            try fm.copyItem(at: sourceURL, to: tmpURL)
-                            actualAction = .copyOriginal
-                            copied += 1
-                            warnings.append("Copied original for \(track.displayTitle) (native transcode fallback: \(error.localizedDescription))")
+                    // P1-21: If this track was previously synced at a different path (rename/re-tag/rule change), remove the old managed file.
+                    if let oldRecord = manifestEntries[track.id.uuidString] {
+                        let oldNorm = oldRecord.relativePath.precomposedStringWithCanonicalMapping.lowercased()
+                        let newNorm = item.relativePath.precomposedStringWithCanonicalMapping.lowercased()
+                        if oldNorm != newNorm && !plannedActiveLowerPaths.contains(oldNorm) {
+                            let oldURL = destinationURL.appendingPathComponent(oldRecord.relativePath)
+                            if fm.fileExists(atPath: oldURL.path) {
+                                try? fm.removeItem(at: oldURL)
+                                removed += 1
+                            }
+                            knownManagedLowerPaths.remove(oldNorm)
                         }
-                    } else {
-                        try fm.copyItem(at: sourceURL, to: tmpURL)
-                        copied += 1
                     }
 
-                    if fm.fileExists(atPath: destURL.path) {
-                        _ = try fm.replaceItemAt(destURL, withItemAt: tmpURL)
-                    } else {
-                        try fm.moveItem(at: tmpURL, to: destURL)
+                    // P0-C: Never overwrite a pre-existing non-SonoKeep file on the drive!
+                    // Disambiguate cleanly with " (2)" so unrelated drive files stay untouched.
+                    var effectiveRelPath = item.relativePath
+                    var destURL = destinationURL.appendingPathComponent(effectiveRelPath)
+                    let initialNorm = effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased()
+                    if fm.fileExists(atPath: destURL.path) && !knownManagedLowerPaths.contains(initialNorm) {
+                        let ext = destURL.pathExtension
+                        let baseWithoutExt = destURL.deletingPathExtension().lastPathComponent
+                        let relDir = (effectiveRelPath as NSString).deletingLastPathComponent
+                        var suffix = 2
+                        while true {
+                            let candidateName = ext.isEmpty ? "\(baseWithoutExt) (\(suffix))" : "\(baseWithoutExt) (\(suffix)).\(ext)"
+                            let candidateRel = relDir.isEmpty || relDir == "." ? candidateName : "\(relDir)/\(candidateName)"
+                            let candidateURL = destinationURL.appendingPathComponent(candidateRel)
+                            let candidateNorm = candidateRel.precomposedStringWithCanonicalMapping.lowercased()
+                            if !fm.fileExists(atPath: candidateURL.path) && !knownManagedLowerPaths.contains(candidateNorm) {
+                                effectiveRelPath = candidateRel
+                                destURL = candidateURL
+                                warnings.append("Preserved existing drive file at \(item.relativePath); wrote \(candidateRel) instead.")
+                                break
+                            }
+                            suffix += 1
+                        }
                     }
 
-                    let writtenSize = ((try? fm.attributesOfItem(atPath: destURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
-                    bytesWritten += writtenSize
+                    let parentDir = destURL.deletingLastPathComponent()
+                    do {
+                        try fm.createDirectory(at: parentDir, withIntermediateDirectories: true)
 
-                    // Optionally write album cover.jpg once per album folder (Rockbox / DAP standard)
-                    if profile.artworkPolicy.writeFolderCoverJPG {
-                        let folderKey = parentDir.path
-                        if !writtenAlbumFolders.contains(folderKey) {
-                            writtenAlbumFolders.insert(folderKey)
-                            let coverDest = parentDir.appendingPathComponent("cover.jpg")
-                            if !fm.fileExists(atPath: coverDest.path) {
-                                Self.writeFolderCoverIfAvailable(
-                                    sourceTrackURL: sourceURL,
-                                    to: coverDest,
-                                    maxDimensionPx: profile.artworkPolicy.maxDimensionPx
+                        let tmpURL = parentDir.appendingPathComponent(".sksync.tmp.\(UUID().uuidString).\(destURL.pathExtension)")
+                        defer { try? fm.removeItem(at: tmpURL) }
+
+                        var actualAction = item.action
+                        if item.action == .transcode {
+                            do {
+                                try Self.transcodeSandboxNative(
+                                    from: sourceURL,
+                                    to: tmpURL,
+                                    rule: profile.transcodeRule,
+                                    track: track,
+                                    artworkPolicy: profile.artworkPolicy
                                 )
+                                transcoded += 1
+                            } catch {
+                                try? fm.removeItem(at: tmpURL)
+                                try fm.copyItem(at: sourceURL, to: tmpURL)
+                                actualAction = .copyOriginal
+                                copied += 1
+                                warnings.append("Copied original for \(track.displayTitle) (native transcode fallback: \(error.localizedDescription))")
+                            }
+                        } else {
+                            try fm.copyItem(at: sourceURL, to: tmpURL)
+                            copied += 1
+                        }
+
+                        if fm.fileExists(atPath: destURL.path) {
+                            _ = try fm.replaceItemAt(destURL, withItemAt: tmpURL)
+                        } else {
+                            try fm.moveItem(at: tmpURL, to: destURL)
+                        }
+
+                        let writtenSize = ((try? fm.attributesOfItem(atPath: destURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
+                        bytesWritten += writtenSize
+
+                        // Optionally write album cover.jpg once per album folder (Rockbox / DAP standard)
+                        if profile.artworkPolicy.writeFolderCoverJPG {
+                            let folderKey = parentDir.path
+                            if !writtenAlbumFolders.contains(folderKey) {
+                                writtenAlbumFolders.insert(folderKey)
+                                let coverDest = parentDir.appendingPathComponent("cover.jpg")
+                                if !fm.fileExists(atPath: coverDest.path) {
+                                    Self.writeFolderCoverIfAvailable(
+                                        sourceTrackURL: sourceURL,
+                                        to: coverDest,
+                                        maxDimensionPx: profile.artworkPolicy.maxDimensionPx
+                                    )
+                                }
                             }
                         }
+
+                        let srcAttrs = try? fm.attributesOfItem(atPath: sourceURL.path)
+                        let srcSize = (srcAttrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
+                        let srcMtime = (srcAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+
+                        manifestEntries[track.id.uuidString] = SyncedTrackRecord(
+                            trackID: track.id,
+                            relativePath: effectiveRelPath,
+                            sourceFileSize: srcSize,
+                            sourceModifiedEpoch: srcMtime,
+                            transcodeRuleKey: profile.transcodeRule.ruleKey,
+                            artworkHash: track.artworkHash,
+                            syncedByteSize: writtenSize
+                        )
+                        knownManagedLowerPaths.insert(effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased())
+                        updatedTrackPaths[track.id] = effectiveRelPath
+
+                        let verb = actualAction == .transcode ? "Transcoded" : "Copied"
+                        progress?(currentStep, totalSteps, "\(verb): \(track.displayTitle)")
+                    } catch {
+                        // P1-18: Continue past per-file failures instead of aborting the entire sync without saving manifest.
+                        warnings.append("Failed to sync \(track.displayTitle): \(error.localizedDescription)")
                     }
-
-                    let srcAttrs = try? fm.attributesOfItem(atPath: sourceURL.path)
-                    let srcSize = (srcAttrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
-                    let srcMtime = (srcAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-
-                    manifestEntries[track.id.uuidString] = SyncedTrackRecord(
-                        trackID: track.id,
-                        relativePath: item.relativePath,
-                        sourceFileSize: srcSize,
-                        sourceModifiedEpoch: srcMtime,
-                        transcodeRuleKey: profile.transcodeRule.ruleKey,
-                        artworkHash: track.artworkHash,
-                        syncedByteSize: writtenSize
-                    )
-
-                    let verb = actualAction == .transcode ? "Transcoded" : "Copied"
-                    progress?(currentStep, totalSteps, "\(verb): \(track.displayTitle)")
                 }
             }
 
-            // Export relative .m3u8 playlists
-            let playlistDirTrimmed = profile.playlistDirectory.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-            let playlistRootURL = playlistDirTrimmed.isEmpty
-                ? destinationURL
-                : destinationURL.appendingPathComponent(playlistDirTrimmed, isDirectory: true)
-            try fm.createDirectory(at: playlistRootURL, withIntermediateDirectories: true)
+            // Export relative .m3u8 playlists (skip if cancelled)
+            if !Task.isCancelled {
+                let playlistDirTrimmed = profile.playlistDirectory.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+                let playlistRootURL = playlistDirTrimmed.isEmpty
+                    ? destinationURL
+                    : destinationURL.appendingPathComponent(playlistDirTrimmed, isDirectory: true)
+                try? fm.createDirectory(at: playlistRootURL, withIntermediateDirectories: true)
 
-            let tracksByID = Dictionary(uniqueKeysWithValues: plan.items.compactMap { item -> (UUID, Track)? in
-                guard let id = item.trackID, let track = item.track else { return nil }
-                return (id, track)
-            })
-            let prefixToRoot = playlistDirTrimmed.isEmpty ? "" : "../"
-            var writtenPlaylistPaths: [String] = []
+                let tracksByID = Dictionary(uniqueKeysWithValues: plan.items.compactMap { item -> (UUID, Track)? in
+                    guard let id = item.trackID, let track = item.track else { return nil }
+                    return (id, track)
+                })
+                let prefixToRoot = playlistDirTrimmed.isEmpty ? "" : "../"
+                let previousPlaylists = Set(plan.existingManifest?.playlistPaths ?? [])
+                var newlyWrittenPlaylists: [String] = []
 
-            for pl in plan.playlists {
-                currentStep += 1
-                let safeName = Self.sanitizePathComponent(pl.name, fat32Safe: profile.fat32SafeFilenames, maxLength: 80)
-                let filename = "\(safeName).m3u8"
-                let plURL = playlistRootURL.appendingPathComponent(filename)
-                let relPLPath = playlistDirTrimmed.isEmpty ? filename : "\(playlistDirTrimmed)/\(filename)"
+                for pl in plan.playlists {
+                    if Task.isCancelled { break }
+                    currentStep += 1
+                    let safeName = Self.sanitizePathComponent(pl.name, fat32Safe: profile.fat32SafeFilenames, maxLength: 80)
+                    let filename = "\(safeName).m3u8"
+                    let plURL = playlistRootURL.appendingPathComponent(filename)
+                    let relPLPath = playlistDirTrimmed.isEmpty ? filename : "\(playlistDirTrimmed)/\(filename)"
 
-                var lines = ["#EXTM3U"]
-                for tid in pl.trackIDs {
-                    guard let trackRel = plan.trackRelativePathsByID[tid] else { continue }
-                    if let track = tracksByID[tid] {
-                        let secs = Int(track.effectiveDurationSeconds.rounded())
-                        lines.append("#EXTINF:\(secs),\(track.artistDisplay) - \(track.displayTitle)")
+                    var lines = ["#EXTM3U"]
+                    for tid in pl.trackIDs {
+                        guard let trackRel = updatedTrackPaths[tid] else { continue }
+                        if let track = tracksByID[tid] {
+                            let secs = Int(track.effectiveDurationSeconds.rounded())
+                            lines.append("#EXTINF:\(secs),\(track.artistDisplay) - \(track.displayTitle)")
+                        }
+                        lines.append("\(prefixToRoot)\(trackRel)")
                     }
-                    lines.append("\(prefixToRoot)\(trackRel)")
+                    let content = lines.joined(separator: "\n") + "\n"
+                    let tmpPL = playlistRootURL.appendingPathComponent(".skpl.tmp.\(UUID().uuidString)")
+                    do {
+                        try Data(content.utf8).write(to: tmpPL, options: .atomic)
+                        if fm.fileExists(atPath: plURL.path) {
+                            _ = try fm.replaceItemAt(plURL, withItemAt: tmpPL)
+                        } else {
+                            try fm.moveItem(at: tmpPL, to: plURL)
+                        }
+                        newlyWrittenPlaylists.append(relPLPath)
+                        progress?(currentStep, totalSteps, "Playlist: \(pl.name)")
+                    } catch {
+                        try? fm.removeItem(at: tmpPL)
+                        warnings.append("Failed to write playlist \(pl.name): \(error.localizedDescription)")
+                    }
                 }
-                let content = lines.joined(separator: "\n") + "\n"
-                let tmpPL = playlistRootURL.appendingPathComponent(".skpl.tmp.\(UUID().uuidString)")
-                try Data(content.utf8).write(to: tmpPL, options: .atomic)
-                if fm.fileExists(atPath: plURL.path) {
-                    _ = try fm.replaceItemAt(plURL, withItemAt: tmpPL)
-                } else {
-                    try fm.moveItem(at: tmpPL, to: plURL)
-                }
-                writtenPlaylistPaths.append(relPLPath)
-                progress?(currentStep, totalSteps, "Playlist: \(pl.name)")
-            }
 
-            let updatedManifest = PortableSyncManifest(
-                profileID: profile.id,
-                deviceKind: profile.deviceKind,
-                lastSyncedAt: Date(),
-                entries: manifestEntries,
-                playlistPaths: writtenPlaylistPaths
-            )
-            try self.writeManifest(updatedManifest, to: destinationURL)
+                // Prune previously managed playlists that are no longer selected
+                let newPlaylistSet = Set(newlyWrittenPlaylists)
+                for stalePL in previousPlaylists where !newPlaylistSet.contains(stalePL) {
+                    let staleURL = destinationURL.appendingPathComponent(stalePL)
+                    if fm.fileExists(atPath: staleURL.path) {
+                        try? fm.removeItem(at: staleURL)
+                    }
+                }
+                writtenPlaylistPaths = newlyWrittenPlaylists
+            }
 
             return PortableSyncReport(
                 copiedCount: copied,
@@ -849,145 +967,304 @@ public final class PortableFolderSyncEngine: Sendable {
         }.value
     }
 
-    // MARK: - Sandbox-Native CoreAudio Transcoding (AAC / 16-44.1 ALAC)
+    // MARK: - Sandbox-Native CoreAudio & In-Process Codec Transcoding (AAC / ALAC + MP4 Tags & Artwork)
 
     private static func transcodeSandboxNative(
         from sourceURL: URL,
         to destinationURL: URL,
-        rule: PortableTranscodeRule
+        rule: PortableTranscodeRule,
+        track: Track,
+        artworkPolicy: PortableArtworkPolicy
     ) throws {
+        if case .keepOriginal = rule {
+            try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+            return
+        }
+
+        // P1-20: Use SonoKeep's built-in NativeSandboxAudioReader for Ogg Vorbis, Opus, WavPack, APE, and WMA
+        // (formats ExtAudioFile cannot open directly), and ExtAudioFile for CoreAudio-native formats.
+        let useSandboxReader = NativeSandboxAudioReader.supports(track.format)
+        var sandboxReader: NativeSandboxAudioReader?
         var inputFile: ExtAudioFileRef?
-        var status = ExtAudioFileOpenURL(sourceURL as CFURL, &inputFile)
-        guard status == noErr, let inRef = inputFile else {
-            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                NSLocalizedDescriptionKey: "Cannot open input audio (\(status))"
-            ])
-        }
-        defer { ExtAudioFileDispose(inRef) }
+        var sourceSampleRate: Double = Double(max(44_100, track.sampleRate))
+        var sourceChannels: UInt32 = UInt32(max(1, min(2, track.channels)))
+        var sourceBitDepth: Int = max(16, track.bitDepth)
 
-        var srcDesc = AudioStreamBasicDescription()
-        var descSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-        status = ExtAudioFileGetProperty(inRef, kExtAudioFileProperty_FileDataFormat, &descSize, &srcDesc)
-        guard status == noErr else {
-            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                NSLocalizedDescriptionKey: "Cannot read input format (\(status))"
-            ])
+        if useSandboxReader {
+            let reader = try NativeSandboxAudioReader(url: sourceURL, format: track.format)
+            sandboxReader = reader
+            sourceSampleRate = max(8_000.0, reader.format.sampleRate)
+            sourceChannels = UInt32(max(1, min(2, reader.format.channels)))
+            sourceBitDepth = max(16, reader.format.bitDepth)
+        } else {
+            var status = ExtAudioFileOpenURL(sourceURL as CFURL, &inputFile)
+            if status != noErr || inputFile == nil {
+                if let reader = try? NativeSandboxAudioReader(url: sourceURL) {
+                    sandboxReader = reader
+                    sourceSampleRate = max(8_000.0, reader.format.sampleRate)
+                    sourceChannels = UInt32(max(1, min(2, reader.format.channels)))
+                    sourceBitDepth = max(16, reader.format.bitDepth)
+                } else {
+                    throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                        NSLocalizedDescriptionKey: "Cannot open input audio (\(status))"
+                    ])
+                }
+            } else if let inRef = inputFile {
+                var srcDesc = AudioStreamBasicDescription()
+                var descSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+                status = ExtAudioFileGetProperty(inRef, kExtAudioFileProperty_FileDataFormat, &descSize, &srcDesc)
+                if status == noErr {
+                    sourceSampleRate = max(8_000.0, srcDesc.mSampleRate)
+                    sourceChannels = max(UInt32(1), min(UInt32(2), srcDesc.mChannelsPerFrame))
+                    if srcDesc.mBitsPerChannel >= 24 {
+                        sourceBitDepth = 24
+                    }
+                }
+            }
+        }
+        defer {
+            if let inRef = inputFile { ExtAudioFileDispose(inRef) }
         }
 
-        let channels = max(UInt32(1), min(UInt32(2), srcDesc.mChannelsPerFrame))
         let targetSampleRate: Double
         var outDesc = AudioStreamBasicDescription()
+        var useFloat32Client = false
+        var use24BitALAC = false
 
         switch rule {
         case .transcodeLosslessToAAC:
-            targetSampleRate = min(48_000.0, max(44_100.0, srcDesc.mSampleRate))
+            targetSampleRate = min(48_000.0, max(44_100.0, sourceSampleRate))
             outDesc.mSampleRate = targetSampleRate
             outDesc.mFormatID = kAudioFormatMPEG4AAC
-            outDesc.mChannelsPerFrame = channels
+            outDesc.mChannelsPerFrame = sourceChannels
+            useFloat32Client = true
         case .transcodeHiResToALAC16_44:
             targetSampleRate = 44_100.0
             outDesc.mSampleRate = targetSampleRate
             outDesc.mFormatID = kAudioFormatAppleLossless
             outDesc.mFormatFlags = kAppleLosslessFormatFlag_16BitSourceData
-            outDesc.mChannelsPerFrame = channels
+            outDesc.mChannelsPerFrame = sourceChannels
         case .transcodeIncompatibleToALAC:
-            targetSampleRate = max(44_100.0, srcDesc.mSampleRate)
+            targetSampleRate = max(44_100.0, sourceSampleRate)
             outDesc.mSampleRate = targetSampleRate
             outDesc.mFormatID = kAudioFormatAppleLossless
-            outDesc.mFormatFlags = kAppleLosslessFormatFlag_16BitSourceData
-            outDesc.mChannelsPerFrame = channels
+            use24BitALAC = sourceBitDepth > 16
+            outDesc.mFormatFlags = use24BitALAC ? kAppleLosslessFormatFlag_24BitSourceData : kAppleLosslessFormatFlag_16BitSourceData
+            outDesc.mChannelsPerFrame = sourceChannels
         case .keepOriginal:
-            try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
             return
         }
 
-        var outputFile: ExtAudioFileRef?
-        status = ExtAudioFileCreateWithURL(
-            destinationURL as CFURL,
-            kAudioFileM4AType,
-            &outDesc,
-            nil,
-            AudioFileFlags.eraseFile.rawValue,
-            &outputFile
-        )
-        guard status == noErr, let outRef = outputFile else {
-            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                NSLocalizedDescriptionKey: "Cannot create M4A output (\(status))"
-            ])
-        }
-        defer { ExtAudioFileDispose(outRef) }
-
-        if case .transcodeLosslessToAAC(let kbps) = rule {
-            var converter: AudioConverterRef?
-            var convSize = UInt32(MemoryLayout<AudioConverterRef?>.size)
-            if ExtAudioFileGetProperty(outRef, kExtAudioFileProperty_AudioConverter, &convSize, &converter) == noErr,
-               let conv = converter {
-                var bitrate = UInt32(max(96, min(320, kbps)) * 1000)
-                _ = AudioConverterSetProperty(
-                    conv,
-                    kAudioConverterEncodeBitRate,
-                    UInt32(MemoryLayout<UInt32>.size),
-                    &bitrate
-                )
-            }
-        }
-
-        // Interleaved 16-bit PCM client format shared by both input reader & output writer
-        var clientDesc = AudioStreamBasicDescription(
-            mSampleRate: targetSampleRate,
-            mFormatID: kAudioFormatLinearPCM,
-            mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
-            mBytesPerPacket: 2 * channels,
-            mFramesPerPacket: 1,
-            mBytesPerFrame: 2 * channels,
-            mChannelsPerFrame: channels,
-            mBitsPerChannel: 16,
-            mReserved: 0
-        )
-
-        let clientSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-        status = ExtAudioFileSetProperty(inRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &clientDesc)
-        guard status == noErr else {
-            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                NSLocalizedDescriptionKey: "Cannot set input client PCM format (\(status))"
-            ])
-        }
-        status = ExtAudioFileSetProperty(outRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &clientDesc)
-        guard status == noErr else {
-            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                NSLocalizedDescriptionKey: "Cannot set output client PCM format (\(status))"
-            ])
-        }
-
-        let framesPerChunk: UInt32 = 8192
-        let byteCount = Int(framesPerChunk * clientDesc.mBytesPerFrame)
-        let rawBuffer = UnsafeMutableRawPointer.allocate(byteCount: byteCount, alignment: 16)
-        defer { rawBuffer.deallocate() }
-
-        while true {
-            var frameCount = framesPerChunk
-            var bufferList = AudioBufferList(
-                mNumberBuffers: 1,
-                mBuffers: AudioBuffer(
-                    mNumberChannels: channels,
-                    mDataByteSize: UInt32(byteCount),
-                    mData: rawBuffer
-                )
+        do {
+            var outputFile: ExtAudioFileRef?
+            var status = ExtAudioFileCreateWithURL(
+                destinationURL as CFURL,
+                kAudioFileM4AType,
+                &outDesc,
+                nil,
+                AudioFileFlags.eraseFile.rawValue,
+                &outputFile
             )
-            status = ExtAudioFileRead(inRef, &frameCount, &bufferList)
-            guard status == noErr else {
+            guard status == noErr, let outRef = outputFile else {
                 throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                    NSLocalizedDescriptionKey: "Audio read failed (\(status))"
+                    NSLocalizedDescriptionKey: "Cannot create M4A output (\(status))"
                 ])
             }
-            if frameCount == 0 { break }
-            status = ExtAudioFileWrite(outRef, frameCount, &bufferList)
-            guard status == noErr else {
-                throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                    NSLocalizedDescriptionKey: "Audio write failed (\(status))"
-                ])
+            defer { ExtAudioFileDispose(outRef) }
+
+            if case .transcodeLosslessToAAC(let kbps) = rule {
+                var converter: AudioConverterRef?
+                var convSize = UInt32(MemoryLayout<AudioConverterRef?>.size)
+                if ExtAudioFileGetProperty(outRef, kExtAudioFileProperty_AudioConverter, &convSize, &converter) == noErr,
+                   let conv = converter {
+                    var bitrate = UInt32(max(96, min(320, kbps)) * 1000)
+                    _ = AudioConverterSetProperty(
+                        conv,
+                        kAudioConverterEncodeBitRate,
+                        UInt32(MemoryLayout<UInt32>.size),
+                        &bitrate
+                    )
+                }
+            }
+
+            let clientSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+
+            if let reader = sandboxReader {
+                var floatDesc = AudioStreamBasicDescription(
+                    mSampleRate: sourceSampleRate,
+                    mFormatID: kAudioFormatLinearPCM,
+                    mFormatFlags: kLinearPCMFormatFlagIsFloat | kLinearPCMFormatFlagIsPacked,
+                    mBytesPerPacket: 4 * sourceChannels,
+                    mFramesPerPacket: 1,
+                    mBytesPerFrame: 4 * sourceChannels,
+                    mChannelsPerFrame: sourceChannels,
+                    mBitsPerChannel: 32,
+                    mReserved: 0
+                )
+                status = ExtAudioFileSetProperty(outRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &floatDesc)
+                guard status == noErr else {
+                    throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                        NSLocalizedDescriptionKey: "Cannot set Float32 output client format (\(status))"
+                    ])
+                }
+
+                let framesPerChunk = 4096
+                let sampleCount = framesPerChunk * Int(sourceChannels)
+                var pcmBuffer = [Float](repeating: 0, count: sampleCount)
+                while true {
+                    if Task.isCancelled { throw CancellationError() }
+                    let readFrames = try pcmBuffer.withUnsafeMutableBufferPointer { ptr in
+                        try reader.readFrames(into: ptr.baseAddress!, maxFrames: framesPerChunk)
+                    }
+                    if readFrames == 0 { break }
+                    let byteCount = UInt32(readFrames * Int(floatDesc.mBytesPerFrame))
+                    status = pcmBuffer.withUnsafeMutableBytes { raw in
+                        var abl = AudioBufferList(
+                            mNumberBuffers: 1,
+                            mBuffers: AudioBuffer(
+                                mNumberChannels: sourceChannels,
+                                mDataByteSize: byteCount,
+                                mData: raw.baseAddress
+                            )
+                        )
+                        return ExtAudioFileWrite(outRef, UInt32(readFrames), &abl)
+                    }
+                    guard status == noErr else {
+                        throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                            NSLocalizedDescriptionKey: "Audio write failed (\(status))"
+                        ])
+                    }
+                }
+            } else if let inRef = inputFile {
+                var clientDesc: AudioStreamBasicDescription
+                if useFloat32Client || use24BitALAC {
+                    clientDesc = AudioStreamBasicDescription(
+                        mSampleRate: targetSampleRate,
+                        mFormatID: kAudioFormatLinearPCM,
+                        mFormatFlags: kLinearPCMFormatFlagIsFloat | kLinearPCMFormatFlagIsPacked,
+                        mBytesPerPacket: 4 * sourceChannels,
+                        mFramesPerPacket: 1,
+                        mBytesPerFrame: 4 * sourceChannels,
+                        mChannelsPerFrame: sourceChannels,
+                        mBitsPerChannel: 32,
+                        mReserved: 0
+                    )
+                } else {
+                    clientDesc = AudioStreamBasicDescription(
+                        mSampleRate: targetSampleRate,
+                        mFormatID: kAudioFormatLinearPCM,
+                        mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
+                        mBytesPerPacket: 2 * sourceChannels,
+                        mFramesPerPacket: 1,
+                        mBytesPerFrame: 2 * sourceChannels,
+                        mChannelsPerFrame: sourceChannels,
+                        mBitsPerChannel: 16,
+                        mReserved: 0
+                    )
+                }
+
+                status = ExtAudioFileSetProperty(inRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &clientDesc)
+                guard status == noErr else {
+                    throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                        NSLocalizedDescriptionKey: "Cannot set input client PCM format (\(status))"
+                    ])
+                }
+                status = ExtAudioFileSetProperty(outRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &clientDesc)
+                guard status == noErr else {
+                    throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                        NSLocalizedDescriptionKey: "Cannot set output client PCM format (\(status))"
+                    ])
+                }
+
+                let framesPerChunk: UInt32 = 8192
+                let byteCount = Int(framesPerChunk * clientDesc.mBytesPerFrame)
+                let rawBuffer = UnsafeMutableRawPointer.allocate(byteCount: byteCount, alignment: 16)
+                defer { rawBuffer.deallocate() }
+
+                while true {
+                    if Task.isCancelled { throw CancellationError() }
+                    var frameCount = framesPerChunk
+                    var bufferList = AudioBufferList(
+                        mNumberBuffers: 1,
+                        mBuffers: AudioBuffer(
+                            mNumberChannels: sourceChannels,
+                            mDataByteSize: UInt32(byteCount),
+                            mData: rawBuffer
+                        )
+                    )
+                    status = ExtAudioFileRead(inRef, &frameCount, &bufferList)
+                    guard status == noErr else {
+                        throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                            NSLocalizedDescriptionKey: "Audio read failed (\(status))"
+                        ])
+                    }
+                    if frameCount == 0 { break }
+                    status = ExtAudioFileWrite(outRef, frameCount, &bufferList)
+                    guard status == noErr else {
+                        throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                            NSLocalizedDescriptionKey: "Audio write failed (\(status))"
+                        ])
+                    }
+                }
             }
         }
+
+        // P0-D: Write MP4 metadata tags + optional baseline JPEG cover artwork to the finalized M4A file
+        // so Rockbox, DAPs, and car head units index artist/album/title/track/cover properly.
+        if let rawM4A = try? Data(contentsOf: destinationURL) {
+            var artworks: [EmbeddedArtwork] = []
+            if artworkPolicy.embedBaselineJPEG,
+               let jpegData = Self.loadBaselineJPEGArtwork(from: sourceURL, maxDimensionPx: artworkPolicy.maxDimensionPx) {
+                artworks = [EmbeddedArtwork(kind: .frontCover, mimeType: "image/jpeg", description: "Cover", data: jpegData)]
+            }
+            if let taggedM4A = try? MP4TagCodec.writeMP4(originalData: rawM4A, track: track, artworks: artworks) {
+                try? taggedM4A.write(to: destinationURL, options: .atomic)
+            }
+        }
+    }
+
+    private static func loadBaselineJPEGArtwork(from sourceTrackURL: URL, maxDimensionPx: Int) -> Data? {
+        var sourceImageData: Data?
+        if let embedded = try? MetadataIO.extractArtworks(from: sourceTrackURL),
+           let first = embedded.first(where: { !$0.data.isEmpty }) {
+            sourceImageData = first.data
+        }
+        if sourceImageData == nil {
+            let dir = sourceTrackURL.deletingLastPathComponent()
+            let candidates = ["cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png"]
+            for name in candidates {
+                let p = dir.appendingPathComponent(name)
+                if let data = try? Data(contentsOf: p), !data.isEmpty {
+                    sourceImageData = data
+                    break
+                }
+            }
+        }
+        guard let data = sourceImageData,
+              let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let cgImage: CGImage?
+        if maxDimensionPx > 0 {
+            let opts: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: max(200, maxDimensionPx),
+                kCGImageSourceCreateThumbnailWithTransform: true
+            ]
+            cgImage = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
+        } else {
+            cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil)
+        }
+        guard let img = cgImage else { return nil }
+        let outData = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(outData, UTType.jpeg.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        let props: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: 0.86,
+            kCGImagePropertyJFIFIsProgressive: false
+        ]
+        CGImageDestinationAddImage(dest, img, props as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return outData as Data
     }
 
     private static func writeFolderCoverIfAvailable(
@@ -995,36 +1272,7 @@ public final class PortableFolderSyncEngine: Sendable {
         to destinationCoverURL: URL,
         maxDimensionPx: Int
     ) {
-        let dir = sourceTrackURL.deletingLastPathComponent()
-        let candidates = ["cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png"]
-        var sourceImageData: Data?
-        for name in candidates {
-            let p = dir.appendingPathComponent(name)
-            if let data = try? Data(contentsOf: p), !data.isEmpty {
-                sourceImageData = data
-                break
-            }
-        }
-        guard let data = sourceImageData,
-              let src = CGImageSourceCreateWithData(data as CFData, nil) else { return }
-
-        let cgImage: CGImage?
-        if maxDimensionPx > 0 {
-            let opts: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxDimensionPx,
-                kCGImageSourceCreateThumbnailWithTransform: true
-            ]
-            cgImage = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
-        } else {
-            cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil)
-        }
-        guard let img = cgImage,
-              let dest = CGImageDestinationCreateWithURL(destinationCoverURL as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
-            return
-        }
-        let props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.88]
-        CGImageDestinationAddImage(dest, img, props as CFDictionary)
-        CGImageDestinationFinalize(dest)
+        guard let jpeg = loadBaselineJPEGArtwork(from: sourceTrackURL, maxDimensionPx: maxDimensionPx) else { return }
+        try? jpeg.write(to: destinationCoverURL, options: .atomic)
     }
 }
