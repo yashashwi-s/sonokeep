@@ -49,7 +49,7 @@ App Store Connect automatically lists every enabled metadata localization in the
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Wave 1 | `en-US` | Ready for 1.0.0 | 8 | 30 | 97 | 97 | 159 |
 | Wave 1 | `en-GB` | Ready for 1.0.0 | 8 | 29 | 99 | 99 | 161 |
-| Wave 1 | `en-AU` | Ready for 1.0.0 | 8 | 28 | 98 | 98 | 161 |
+| Wave 1 | `en-AU` | Ready for 1.0.0 | 8 | 28 | 100 | 100 | 161 |
 | Wave 1 | `en-CA` | Ready for 1.0.0 | 8 | 28 | 100 | 100 | 160 |
 | Wave 2 | `de-DE` | HOLD (needs UI) | 8 | 29 | 98 | 98 | 152 |
 | Wave 2 | `ja` | HOLD (needs UI) | 8 | 15 | 52 | 98 | 88 |
@@ -86,13 +86,13 @@ BIT-PERFECT USB DAC PLAYBACK
 - Direct CoreAudio HAL integer output with Exclusive Hog Mode and automatic hardware sample-rate switching per track.
 - Live Signal Path inspector showing every stage from source file to DAC hardware.
 - Native DSD64 and DSD128 playback over PCM (DoP v1.1) for .dsf and .dff files.
-- Real-time lock-free DSP: 10-band graphic and parametric EQ, AutoEQ headphone profile import, Bauer stereophonic-to-binaural crossfeed, ReplayGain 2.0 with soft-knee limiter, and sample-accurate A-B looping.
+- Real-time lock-free DSP: 10-band graphic and parametric EQ, parametric headphone profile import, Bauer stereophonic-to-binaural crossfeed, ReplayGain 2.0 with soft-knee limiter, and sample-accurate A-B looping.
 
 BUILT FOR LARGE LOCAL LIBRARIES
 - On-disk SQLite WAL and FTS5 catalog built for instant search and multi-pane Column Browser filtering across 200,000+ tracks.
 - Indexes folders in place without copying or reorganizing files on internal SSDs, external drives, or NAS mounts.
-- Native playback for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional local FFmpeg.
-- Dedicated Classical view (Composer, Work, Conductor, Movement), single-file and multi-file CUE sheet playback, Smart Playlists, Virtual Tags, and import from Swinsian 3 and Apple Music XML.
+- Native playback for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Dedicated Classical view (Composer, Work, Conductor, Movement), single-file and multi-file CUE sheet playback, Smart Playlists, Virtual Tags, and standard library XML import.
 
 READ-ONLY BY DEFAULT, SAFE WHEN YOU EDIT
 - Opens in Library Only mode so archival drives stay untouched.
@@ -102,7 +102,7 @@ READ-ONLY BY DEFAULT, SAFE WHEN YOU EDIT
 DESIGNED FOR MACOS
 - Keyboard-first workflows with Command Palette (Cmd+K), customizable native toolbar, multi-tab browsing, menu bar mini player, and floating Mini Player (Opt+Cmd+M).
 - Spotlight search integration, AppleScript support, Shortcuts App Intents, and sonokeep:// URLs.
-- Offline by default with zero accounts, zero analytics, and zero telemetry. Optional Last.fm/ListenBrainz scrobbling and manual metadata lookups stay off unless you choose them.
+- Offline by default with zero accounts, zero analytics, and zero telemetry. Optional scrobbling and manual metadata lookups stay off unless you choose them.
 
 SonoKeep for macOS is free on the Mac App Store with no subscriptions and no desktop feature paywalls.
 ```
@@ -144,13 +144,13 @@ BIT-PERFECT USB DAC OUTPUT
 - Direct CoreAudio HAL signed-integer output with Exclusive Hog Mode and automatic per-track sample-rate switching.
 - Live Signal Path inspector verifying every stage from source file to DAC hardware.
 - Native DSD64 and DSD128 over PCM (DoP v1.1) for .dsf and .dff recordings.
-- Lock-free real-time DSP: 10-band graphic and parametric equaliser, AutoEQ headphone profile import, Bauer crossfeed, ReplayGain 2.0 with soft-knee limiter, and sample-accurate A-B looping.
+- Lock-free real-time DSP: 10-band graphic and parametric equaliser, parametric headphone profile import, Bauer crossfeed, ReplayGain 2.0 with soft-knee limiter, and sample-accurate A-B looping.
 
 FAST LOCAL CATALOGUE & CLASSICAL BROWSING
 - On-disk SQLite WAL and FTS5 index built for sub-millisecond targeted searches and multi-pane Column Browser filtering across 200,000+ tracks.
 - Indexes existing folders in place on internal SSDs, external USB drives, or NAS shares without moving or copying files.
-- Native support for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional local FFmpeg.
-- Dedicated Classical Works and Movements view (Composer, Work, Conductor, Movement), CUE sheet support, Smart Playlists, Virtual Tags, and Swinsian 3 / Apple Music XML import.
+- Native support for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Dedicated Classical Works and Movements view (Composer, Work, Conductor, Movement), CUE sheet support, Smart Playlists, Virtual Tags, and standard library XML import.
 
 READ-ONLY BY DEFAULT, SAFE TAG EDITING
 - Starts in Library Only mode so archival folders are never altered unexpectedly.
@@ -185,9 +185,9 @@ SonoKeep
 ```text
 Hi-Res DAC & Music Organiser
 ```
-- **Keywords (98 chars / 98 bytes, zero overlap with `en-GB` Name/Subtitle/Keywords):**
+- **Keywords (100 chars / 100 bytes, zero overlap with `en-GB` Name/Subtitle/Keywords):**
 ```text
-wav,aiff,dsf,dff,bitperfect,exclusive,hog,parametric,crossfeed,autoeq,converter,samplerate,nas,lrc
+wav,aiff,dsf,dff,bitperfect,exclusive,hog,parametric,crossfeed,binaural,converter,samplerate,nas,lrc
 ```
 - **Promotional Text (161 / 170 chars):**
 ```text
@@ -201,12 +201,12 @@ DIRECT COREAUDIO HAL & USB DAC PLAYBACK
 - Direct signed-integer CoreAudio HAL output with Exclusive Hog Mode and automatic per-track hardware sample-rate switching.
 - Transparent live Signal Path inspector showing bit depth, sample rate, DSP status, and verified hardware format.
 - Native DSD64/128 over PCM (DoP v1.1) for .dsf and .dff files, plus automatic Kaiser-windowed FIR DSD-to-PCM decimation when a DAC does not support DoP.
-- Wait-free real-time DSP: 10-band parametric and graphic EQ, AutoEQ headphone profile import, Bauer BS2B crossfeed, ReplayGain 2.0, and sample-accurate A-B looping.
+- Wait-free real-time DSP: 10-band parametric and graphic EQ, parametric headphone profile import, Bauer BS2B crossfeed, ReplayGain 2.0, and sample-accurate A-B looping.
 
 BUILT FOR ARCHIVAL COLLECTIONS & NAS LIBRARIES
 - On-disk SQLite WAL + FTS5 search with multi-pane Column Browser and virtualised AppKit table rendering.
-- Plays 8 native formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) out of the box, plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional local FFmpeg.
-- Includes Classical Works and Movements browsing, CUE sheet playback, synced LRC lyrics, batch format conversion, Smart Playlists, and Swinsian 3 / Apple Music XML import.
+- Plays 8 native formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) out of the box, plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Includes Classical Works and Movements browsing, CUE sheet playback, synced LRC lyrics, batch format conversion, Smart Playlists, and standard library XML import.
 
 READ-ONLY DEFAULT & ROLLBACK-SAFE TAGGING
 - Opens in Library Only mode so external drives and NAS shares stay safe.
@@ -257,12 +257,12 @@ BIT-PERFECT PLAYBACK & USB DAC CONTROL
 - Direct CoreAudio HAL integer playback with Exclusive Hog Mode and automatic hardware sample-rate switching on every track change.
 - Live Signal Path inspector confirming source format, DSP bypass or processing state, and verified hardware output.
 - Native DSD64 and DSD128 over PCM (DoP v1.1) for .dsf and .dff albums, plus gapless playback across matching tracks.
-- Lock-free real-time DSP: 10-band graphic and parametric equalizer, AutoEQ headphone profile import, Bauer crossfeed, ReplayGain 2.0, and sample-accurate A-B looping.
+- Lock-free real-time DSP: 10-band graphic and parametric equalizer, parametric headphone profile import, Bauer crossfeed, ReplayGain 2.0, and sample-accurate A-B looping.
 
 LOCAL LIBRARY & METADATA WORKBENCH
 - SQLite WAL + FTS5 catalog with instant search, multi-pane Column Browser, Classical Works and Movements view, Smart Playlists, and Virtual Tags.
-- Native playback for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional local FFmpeg.
-- Full single-file and multi-file CUE sheet support, plus import from Swinsian 3 and Apple Music XML.
+- Native playback for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Full single-file and multi-file CUE sheet support, plus standard library XML import.
 - Opens in read-only Library Only mode; opt into Safe Tag Writing for atomic edits with compact .sktagbak rollback snapshots, Tag Workbench Action Groups, Library Health & Relinker, and Acoustic Duplicate Finder.
 
 NATIVE MACOS WORKFLOWS

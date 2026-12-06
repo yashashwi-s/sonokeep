@@ -242,13 +242,13 @@ BIT-PERFECT USB DAC PLAYBACK
 - Direct CoreAudio HAL output with Exclusive Hog Mode and automatic hardware sample-rate switching per track.
 - Live Signal Path inspector showing every stage from source file to DAC hardware.
 - Native DSD64 and DSD128 playback over PCM (DoP v1.1) for .dsf and .dff files.
-- Real-time lock-free DSP: 10-band graphic and parametric EQ, AutoEQ headphone profile import, Bauer crossfeed, ReplayGain 2.0 with soft-knee limiter, and sample-accurate A-B looping.
+- Real-time lock-free DSP: 10-band graphic and parametric EQ, parametric headphone profile import, Bauer crossfeed, ReplayGain 2.0 with soft-knee limiter, and sample-accurate A-B looping.
 
 BUILT FOR LARGE LOCAL LIBRARIES
 - On-disk SQLite WAL and FTS5 catalog engineered for instant search and multi-pane Column Browser filtering across 200,000+ tracks.
 - Indexes your existing folders in place without copying, moving, or reorganizing files on internal SSDs, external drives, or NAS mounts.
-- Native playback for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional local FFmpeg.
-- Dedicated Classical view (Composer, Work, Conductor, Movement), single-file and multi-file CUE sheet playback, Smart Playlists, Virtual Tags, and import from Swinsian 3 and Apple Music XML.
+- Native playback for 8 formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) plus 5 extended formats (Ogg Vorbis, Opus, WavPack, APE, WMA) via optional user-installed local FFmpeg.
+- Dedicated Classical view (Composer, Work, Conductor, Movement), single-file and multi-file CUE sheet playback, Smart Playlists, Virtual Tags, and standard library XML import.
 
 READ-ONLY BY DEFAULT, SAFE WHEN YOU EDIT
 - Opens in Library Only mode so archival drives remain untouched.
@@ -258,7 +258,7 @@ READ-ONLY BY DEFAULT, SAFE WHEN YOU EDIT
 DESIGNED FOR MACOS
 - Keyboard-first workflows with Command Palette (Cmd+K), native customizable toolbar, multi-tab browsing, menu bar mini player, and floating Mini Player (Opt+Cmd+M).
 - Spotlight search integration, AppleScript support, Shortcuts App Intents, and sonokeep:// URLs.
-- Offline by default with zero accounts, zero analytics, and zero telemetry. Optional Last.fm/ListenBrainz scrobbling and manual MusicBrainz/Cover Art Archive/LRCLIB lookups stay off unless you choose to use them.
+- Offline by default with zero accounts, zero analytics, and zero telemetry. Optional scrobbling and manual metadata lookups stay off unless you choose to use them.
 
 SonoKeep for macOS is Free on the Mac App Store with no subscriptions and no desktop feature paywalls.
 ```
@@ -289,12 +289,18 @@ You do not need your own audio files to test SonoKeep:
 
 4. LOCAL NETWORK & OPTIONAL NETWORK ACCESS
 - SonoKeep makes zero network calls on launch or while idle.
-- Local network access (Bonjour / SSDP) is used only when the user opens the audio output picker to discover local AirPlay, OpenHome, or Cast renderers.
-- Metadata/artwork/lyrics lookups (MusicBrainz, Discogs, Cover Art Archive, LRCLIB) run only on explicit user action.
-- Scrobbling (Last.fm, ListenBrainz) is disabled by default and requires user-supplied credentials in Settings.
+- Local network access (Bonjour / SSDP) runs only when the user opens the audio output picker to discover local AirPlay, OpenHome, or Cast renderers.
+- Metadata, artwork, and lyrics lookups run only on explicit user action.
+- Scrobbling is disabled by default and requires user-supplied credentials in Settings.
 
-5. USB DAC EXCLUSIVE HOG MODE & SAMPLE-RATE SWITCHING VIDEO
-Because external Hi-Res USB DAC hardware may not be attached to the review Mac, we have attached a 60-second demo video showing Exclusive Hog Mode, automatic hardware sample-rate switching (44.1 kHz -> 96 kHz -> 192 kHz), and the live Signal Path inspector on an external USB DAC.
+5. AUDIO OUTPUT, EXCLUSIVE HOG MODE & SIGNAL PATH
+- Playback, the live Signal Path inspector, 10-band graphic and parametric EQ, BS2B crossfeed, ReplayGain 2.0, and Exclusive Hog Mode can be tested directly on the Mac's built-in audio output using the Sample Library.
+- When an external USB DAC is connected, SonoKeep additionally supports automatic per-track hardware sample-rate switching and native DSD64/DSD128 over PCM (DoP v1.1).
+
+6. OPTIONAL USER-SELECTED LOCAL FFMPEG (EXTENDED FORMATS)
+- SonoKeep natively decodes and plays all 8 primary formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF) using Apple CoreAudio and built-in Swift parsers with zero external binaries or third-party dependencies.
+- SonoKeep never bundles, downloads, or installs FFmpeg or any executable code.
+- In Settings -> Audio, advanced users who already have FFmpeg installed on their Mac may optionally select their local ffmpeg executable via a standard macOS file picker (stored as a security-scoped bookmark) solely to decode 5 additional legacy formats (Ogg Vorbis, Opus, WavPack, APE, WMA). All core features work without FFmpeg.
 ```
 
 ### 60-Second App Review Demo Video Shot List
