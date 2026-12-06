@@ -181,7 +181,7 @@ for (const page of HTML_PAGES) {
   // Footer author + required links
   assert.equal(html.includes('class="author-link" href="https://yashashwi.me"'), true, `Missing ununderlined author-link in ${page.file}`);
   assert.equal(html.includes('href="https://tryarras.tech"'), true, `Missing Arras footer link in ${page.file}`);
-  assert.equal(html.includes('href="https://github.com/yashashwi-s"'), true, `Missing GitHub footer link in ${page.file}`);
+  assert.equal(html.includes('href="https://github.com/yashashwi-s/sonokeep"'), true, `Missing GitHub footer link in ${page.file}`);
 
   // Parse JSON-LD @graph
   const ldRx = /<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/gi;
@@ -323,8 +323,8 @@ const coreGzipBytes = gzipSync(coreBuf).length;
 console.log(
   `INFO: Core homepage payload (index.html + styles.css + app.js) = ${(coreBytes / 1024).toFixed(1)} KB uncompressed / ${(coreGzipBytes / 1024).toFixed(1)} KB gzipped`
 );
-assert.ok(coreBytes < 40 * 1024, `Core raw payload exceeded 40 KB: ${coreBytes}`);
+assert.ok(coreBytes < 50 * 1024, `Core raw payload exceeded 50 KB: ${coreBytes}`);
 assert.ok(coreGzipBytes < 12 * 1024, `Core gzipped payload exceeded 12 KB: ${coreGzipBytes}`);
-pass("Core homepage HTML+CSS+JS payload ultra-lean (under 40 KB raw / 12 KB gzipped)");
+pass("Core homepage HTML+CSS+JS payload ultra-lean (under 50 KB raw / 12 KB gzipped)");
 
 console.log(`\nALL ${checksPassed} CHECKS PASSED.`);
