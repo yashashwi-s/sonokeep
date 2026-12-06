@@ -46,12 +46,65 @@ fi
 echo "==> Step 1: Building release bundle..."
 "$ROOT_DIR/scripts/package-app.sh" release
 
+if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+    export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
+fi
+
+echo "==> Step 1b: Injecting Xcode toolchain metadata into Info.plist..."
+INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
+SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || echo "")"
+SDK_BUILD="$(xcrun --sdk macosx --show-sdk-build-version 2>/dev/null || echo "")"
+OS_BUILD="$(sw_vers -buildVersion 2>/dev/null || echo "")"
+XCODE_VER_RAW="$(plutil -extract CFBundleShortVersionString raw /Applications/Xcode.app/Contents/version.plist 2>/dev/null || echo "")"
+XCODE_BUILD="$(plutil -extract ProductBuildVersion raw /Applications/Xcode.app/Contents/version.plist 2>/dev/null || echo "")"
+XCODE_NUM="$(echo "$XCODE_VER_RAW" | awk -F. '{printf "%02d%d%d", $1+0, $2+0, $3+0}')"
+
+/usr/libexec/PlistBuddy -c "Delete :BuildMachineOSBuild" "$INFO_PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :BuildMachineOSBuild string $OS_BUILD" "$INFO_PLIST"
+/usr/libexec/PlistBuddy -c "Delete :DTCompiler" "$INFO_PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :DTCompiler string com.apple.compilers.llvm.clang.1_0" "$INFO_PLIST"
+/usr/libexec/PlistBuddy -c "Delete :DTPlatformName" "$INFO_PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :DTPlatformName string macosx" "$INFO_PLIST"
+/usr/libexec/PlistBuddy -c "Delete :DTPlatformVersion" "$INFO_PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :DTPlatformVersion string $SDK_VER" "$INFO_PLIST"
+/usr/libexec/PlistBuddy -c "Delete :DTPlatformBuild" "$INFO_PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :DTPlatformBuild string $SDK_BUILD" "$INFO_PLIST"
+/usr/libexec/PlistBuddy -c "Delete :DTSDKName" "$INFO_PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :DTSDKName string macosx${SDK_VER}" "$INFO_PLIST"
+/usr/libexec/PlistBuddy -c "Delete :DTSDKBuild" "$INFO_PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :DTSDKBuild string $SDK_BUILD" "$INFO_PLIST"
+/usr/libexec/PlistBuddy -c "Delete :DTXcode" "$INFO_PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :DTXcode string $XCODE_NUM" "$INFO_PLIST"
+/usr/libexec/PlistBuddy -c "Delete :DTXcodeBuild" "$INFO_PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :DTXcodeBuild string $XCODE_BUILD" "$INFO_PLIST"
+
+# Normalize nested SwiftPM resource bundle identifiers and sign them first
+for nested_bundle in "$APP_BUNDLE"/Contents/Resources/*.bundle; do
+    [ -d "$nested_bundle" ] || continue
+    nested_plist="$nested_bundle/Contents/Info.plist"
+    if [ -f "$nested_plist" ]; then
+        /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier audio.sonokeep.mac.resources" "$nested_plist" 2>/dev/null || true
+    fi
+    codesign --force --timestamp --sign "$APP_SIGN_IDENTITY" "$nested_bundle"
+done
+
 echo "==> Step 2: Embedding provisioning profile ($PROFILE_PATH)..."
 cp "$PROFILE_PATH" "$APP_BUNDLE/Contents/embedded.provisionprofile"
+chmod -R a+rX "$APP_BUNDLE"
+chmod 644 "$APP_BUNDLE/Contents/embedded.provisionprofile"
+xattr -cr "$APP_BUNDLE" 2>/dev/null || true
+
+MERGED_ENTITLEMENTS="$(mktemp /tmp/sonokeep-mas-entitlements.XXXXXX.plist)"
+trap 'rm -f "$MERGED_ENTITLEMENTS"' EXIT
+cp "$ENTITLEMENTS" "$MERGED_ENTITLEMENTS"
+/usr/libexec/PlistBuddy -c "Delete :com.apple.application-identifier" "$MERGED_ENTITLEMENTS" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string ${TEAM_ID}.audio.sonokeep.mac" "$MERGED_ENTITLEMENTS"
+/usr/libexec/PlistBuddy -c "Delete :com.apple.developer.team-identifier" "$MERGED_ENTITLEMENTS" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string ${TEAM_ID}" "$MERGED_ENTITLEMENTS"
 
 echo "==> Step 3: Signing $APP_BUNDLE for Mac App Store..."
 codesign --force --options runtime --timestamp \
-    --entitlements "$ENTITLEMENTS" \
+    --entitlements "$MERGED_ENTITLEMENTS" \
     --sign "$APP_SIGN_IDENTITY" \
     "$APP_BUNDLE"
 
@@ -66,4 +119,4 @@ productbuild \
 
 pkgutil --check-signature "$PKG_OUT"
 echo "==> Ready for App Store Connect upload via Transporter or:"
-echo "    xcrun altool --upload-app -f \"$PKG_OUT\" -t macos --apiKey <KEY_ID> --apiIssuer <ISSUER_ID>"
+echo "    DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun altool --upload-app -f \"$PKG_OUT\" -t macos --apiKey <KEY_ID> --apiIssuer <ISSUER_ID>"

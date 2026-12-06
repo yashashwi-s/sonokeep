@@ -290,7 +290,7 @@ public struct SmartPlaylistEditorSheet: View {
             loadCustomKeys()
             scheduleDebouncedEvaluation(delayMs: 0)
         }
-        .onChange(of: evaluationKey) { _, _ in
+        .onChange(of: evaluationKey) { _ in
             scheduleDebouncedEvaluation(delayMs: 150)
         }
         .onDisappear {

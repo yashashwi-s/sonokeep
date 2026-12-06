@@ -40,7 +40,7 @@ public struct TransportBarView: View {
         .onAppear {
             recomputeCueMarkers()
         }
-        .onChange(of: appState.currentTrack?.id) { _, _ in
+        .onChange(of: appState.currentTrack?.id) { _ in
             recomputeCueMarkers()
         }
         .accessibilityElement(children: .contain)
@@ -986,8 +986,8 @@ private struct QueuePopoverContent: View {
                 }
                 .frame(maxHeight: 260)
                 .focusable()
-                .focusEffectDisabled()
-                .onKeyPress(.return) {
+                .focusEffectDisabledIfAvailable()
+                .onKeyPressIfAvailable(.return) {
                     if let idx = selectedIndex, appState.queueTrackIDs.indices.contains(idx) {
                         Task { await appState.jumpToQueueIndex(idx) }
                         return .handled

@@ -40,6 +40,7 @@ public struct InspectorDrawerView: View {
     @State private var lyricsFollowSelection: Bool = false
     @State private var pendingUnsavedAction: PendingUnsavedAction? = nil
     @State private var allowLeaveWithoutPrompt: Bool = false
+    @State private var lastObservedInspectorTab: InspectorTab = .tags
 
     public init() {}
 
@@ -126,7 +127,7 @@ public struct InspectorDrawerView: View {
             Divider()
 
             if headerTracks.isEmpty {
-                ContentUnavailableView(
+                SonoKeepUnavailableView(
                     "No Selection",
                     systemImage: "info.circle",
                     description: Text("Select a track to see its tags and details.")
@@ -159,14 +160,21 @@ public struct InspectorDrawerView: View {
                 }
             }
         }
-        .onChange(of: appState.inspectorTab) { oldTab, newTab in
+        .onAppear {
+            lastObservedInspectorTab = appState.inspectorTab
+        }
+        .onChange(of: appState.inspectorTab) { newTab in
+            let oldTab = lastObservedInspectorTab
             if oldTab == .tags && newTab != .tags && tagsDraftCoordinator.hasUnsavedChanges && !allowLeaveWithoutPrompt {
+                lastObservedInspectorTab = .tags
                 appState.inspectorTab = .tags
                 pendingUnsavedAction = .switchTab(newTab)
+            } else {
+                lastObservedInspectorTab = newTab
             }
         }
-        .onChange(of: appState.showInspector) { oldShown, newShown in
-            if oldShown && !newShown && appState.inspectorTab == .tags && tagsDraftCoordinator.hasUnsavedChanges && !allowLeaveWithoutPrompt {
+        .onChange(of: appState.showInspector) { newShown in
+            if !newShown && appState.inspectorTab == .tags && tagsDraftCoordinator.hasUnsavedChanges && !allowLeaveWithoutPrompt {
                 appState.showInspector = true
                 pendingUnsavedAction = .closeInspector
             }
@@ -310,7 +318,7 @@ public struct InspectorDrawerView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    SettingsLink {
+                    SonoKeepSettingsLink {
                         Text("Settings…")
                     }
                     .buttonStyle(.link)
@@ -710,15 +718,15 @@ private struct InspectorTagsEditorTab: View {
             loadFromTracks(tracks)
             syncDraftCoordinator()
         }
-        .onChange(of: hasUnsavedChanges) { _, unsaved in
+        .onChange(of: hasUnsavedChanges) { unsaved in
             heldTracksForHeader = unsaved ? heldTracks : nil
             draftCoordinator.hasUnsavedChanges = unsaved
             syncDraftCoordinator()
         }
-        .onChange(of: dirtyFields) { _, _ in
+        .onChange(of: dirtyFields) { _ in
             syncDraftCoordinator()
         }
-        .onChange(of: heldTracks) { _, currentHeld in
+        .onChange(of: heldTracks) { currentHeld in
             if hasUnsavedChanges {
                 heldTracksForHeader = currentHeld
             }
@@ -727,7 +735,7 @@ private struct InspectorTagsEditorTab: View {
         .onDisappear {
             heldTracksForHeader = nil
         }
-        .onChange(of: selectionSignature) { _, _ in
+        .onChange(of: selectionSignature) { _ in
             if hasUnsavedChanges {
                 if tracks.map(\.id) != heldTracks.map(\.id) {
                     hasPendingSelectionChange = true
@@ -740,12 +748,12 @@ private struct InspectorTagsEditorTab: View {
                 loadFromTracks(tracks)
             }
         }
-        .onChange(of: tracks.first?.rating) { _, newRating in
+        .onChange(of: tracks.first?.rating) { newRating in
             if !hasUnsavedChanges, activeTracks.count == 1, !dirtyFields.contains("rating"), let newRating {
                 rating = newRating
             }
         }
-        .onChange(of: tracks.first?.isLoved) { _, newLoved in
+        .onChange(of: tracks.first?.isLoved) { newLoved in
             if !hasUnsavedChanges, activeTracks.count == 1, !dirtyFields.contains("isLoved"), let newLoved {
                 isLoved = newLoved
             }
@@ -1484,11 +1492,11 @@ private struct InspectorArtworkTab: View {
             )
         }
         .onAppear { Task { await loadArtworks() } }
-        .onChange(of: primaryTrack.id) { _, _ in
+        .onChange(of: primaryTrack.id) { _ in
             pageIndexByKind.removeAll()
             Task { await loadArtworks() }
         }
-        .onChange(of: primaryTrack.artworkHash) { _, _ in Task { await loadArtworks() } }
+        .onChange(of: primaryTrack.artworkHash) { _ in Task { await loadArtworks() } }
     }
 
     private var resolutionMetaBar: some View {
@@ -2130,7 +2138,7 @@ private struct InspectorLyricsTab: View {
         .task(id: track.id) {
             await loadLyricsForTrack()
         }
-        .onChange(of: syncedLRCText) { _, newValue in
+        .onChange(of: syncedLRCText) { newValue in
             parsedLines = LyricsManager.parseLRC(newValue).lines
         }
     }
@@ -2330,7 +2338,7 @@ private struct SyncedLyricsPlaybackView: View {
                 }
                 .padding(8)
             }
-            .onChange(of: activeIdx) { _, newIdx in
+            .onChange(of: activeIdx) { newIdx in
                 if let newIdx {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                         proxy.scrollTo(newIdx, anchor: .center)
@@ -2368,12 +2376,12 @@ private struct InspectorQueueAndTechTab: View {
                 Task { await loadRawFrames(for: track) }
             }
         }
-        .onChange(of: showRawFrames) { _, expanded in
+        .onChange(of: showRawFrames) { expanded in
             if expanded, let track = primaryTrack, rawFramesLoadedTrackID != track.id {
                 Task { await loadRawFrames(for: track) }
             }
         }
-        .onChange(of: primaryTrack?.id) { _, _ in
+        .onChange(of: primaryTrack?.id) { _ in
             rawFrames = []
             rawFramesLoadedTrackID = nil
             rawFramesError = nil

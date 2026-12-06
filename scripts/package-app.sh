@@ -3,6 +3,34 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="${1:-debug}"
+if [ -z "${ARCHS:-}" ]; then
+    if [ "$CONFIG" = "release" ]; then
+        ARCHS="universal"
+    else
+        ARCHS="native"
+    fi
+fi
+
+ARCH_FLAGS=()
+case "$ARCHS" in
+    universal)
+        ARCH_FLAGS=(--arch arm64 --arch x86_64)
+        ;;
+    arm64)
+        ARCH_FLAGS=(--arch arm64)
+        ;;
+    x86_64)
+        ARCH_FLAGS=(--arch x86_64)
+        ;;
+    native)
+        ARCH_FLAGS=()
+        ;;
+    *)
+        echo "ERROR: Unsupported ARCHS='$ARCHS' (expected universal, native, arm64, or x86_64)" >&2
+        exit 1
+        ;;
+esac
+
 APP_NAME="SonoKeep"
 APP_BUNDLE="$ROOT_DIR/dist/${APP_NAME}.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
@@ -13,11 +41,12 @@ if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
     export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 fi
 
-echo "==> Building ${APP_NAME} ($CONFIG)..."
+echo "==> Building ${APP_NAME} ($CONFIG, archs=${ARCHS})..."
 cd "$ROOT_DIR"
-swift build -c "$CONFIG" --product SonoKeepApp
+swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --product SonoKeepApp
 
-BIN_PATH="$(swift build -c "$CONFIG" --show-bin-path)/SonoKeepApp"
+BIN_DIR="$(swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)"
+BIN_PATH="$BIN_DIR/SonoKeepApp"
 if [ ! -f "$BIN_PATH" ]; then
     echo "ERROR: Built executable not found at $BIN_PATH" >&2
     exit 1
@@ -38,7 +67,7 @@ fi
 
 # Copy SwiftPM resource bundle if generated
 BIN_DIR="$(dirname "$BIN_PATH")"
-for bundle in "$BIN_DIR"/*.bundle; do
+for bundle in "$BIN_DIR"/SonoKeep_*.bundle; do
     if [ -d "$bundle" ]; then
         cp -R "$bundle" "$RESOURCES_DIR/"
     fi
@@ -406,7 +435,110 @@ cp "$ICONSET_DIR/icon_512x512@2x.png" "$ROOT_DIR/dist/SonoKeep-Icon.png"
 if command -v iconutil >/dev/null 2>&1; then
     iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns"
 fi
-rm -rf "$ICONSET_DIR"
+
+# Compile Assets.xcassets/AppIcon.appiconset into Assets.car via actool for Mac App Store Connect icon extraction
+XCASSETS_DIR="$ROOT_DIR/dist/Assets.xcassets"
+APPICONSET_DIR="$XCASSETS_DIR/AppIcon.appiconset"
+PARTIAL_PLIST="$ROOT_DIR/dist/actool-partial-info.plist"
+rm -rf "$XCASSETS_DIR" "$PARTIAL_PLIST"
+mkdir -p "$APPICONSET_DIR"
+
+cp "$ICONSET_DIR"/*.png "$APPICONSET_DIR/"
+
+cat > "$XCASSETS_DIR/Contents.json" <<'JSON'
+{
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
+JSON
+
+cat > "$APPICONSET_DIR/Contents.json" <<'JSON'
+{
+  "images" : [
+    {
+      "filename" : "icon_16x16.png",
+      "idiom" : "mac",
+      "scale" : "1x",
+      "size" : "16x16"
+    },
+    {
+      "filename" : "icon_16x16@2x.png",
+      "idiom" : "mac",
+      "scale" : "2x",
+      "size" : "16x16"
+    },
+    {
+      "filename" : "icon_32x32.png",
+      "idiom" : "mac",
+      "scale" : "1x",
+      "size" : "32x32"
+    },
+    {
+      "filename" : "icon_32x32@2x.png",
+      "idiom" : "mac",
+      "scale" : "2x",
+      "size" : "32x32"
+    },
+    {
+      "filename" : "icon_128x128.png",
+      "idiom" : "mac",
+      "scale" : "1x",
+      "size" : "128x128"
+    },
+    {
+      "filename" : "icon_128x128@2x.png",
+      "idiom" : "mac",
+      "scale" : "2x",
+      "size" : "128x128"
+    },
+    {
+      "filename" : "icon_256x256.png",
+      "idiom" : "mac",
+      "scale" : "1x",
+      "size" : "256x256"
+    },
+    {
+      "filename" : "icon_256x256@2x.png",
+      "idiom" : "mac",
+      "scale" : "2x",
+      "size" : "256x256"
+    },
+    {
+      "filename" : "icon_512x512.png",
+      "idiom" : "mac",
+      "scale" : "1x",
+      "size" : "512x512"
+    },
+    {
+      "filename" : "icon_512x512@2x.png",
+      "idiom" : "mac",
+      "scale" : "2x",
+      "size" : "512x512"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
+JSON
+
+echo "==> Compiling Assets.car with actool..."
+xcrun actool "$XCASSETS_DIR" \
+    --compile "$RESOURCES_DIR" \
+    --platform macosx \
+    --minimum-deployment-target 13.0 \
+    --app-icon AppIcon \
+    --output-partial-info-plist "$PARTIAL_PLIST" >/dev/null
+
+# Ensure AppIcon.icns is present even if actool only emitted Assets.car
+if [ ! -f "$RESOURCES_DIR/AppIcon.icns" ] && command -v iconutil >/dev/null 2>&1; then
+    iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns"
+fi
+
+rm -rf "$ICONSET_DIR" "$XCASSETS_DIR" "$PARTIAL_PLIST"
 
 cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -421,6 +553,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <string>SonoKeep</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>audio.sonokeep.mac</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -430,15 +564,19 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
     <key>SonoKeepAppStoreID</key>
     <string>6843581481</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.music</string>
     <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
+    <string>13.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>
@@ -452,7 +590,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>OSAScriptingDefinition</key>
     <string>SonoKeep.sdef</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>SonoKeep looks for AirPlay speakers on your network.</string>
+    <string>SonoKeep discovers AirPlay, UPnP/DLNA, and Cast audio devices on your local network when you open the output picker.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_airplay._tcp</string>
@@ -491,6 +629,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
             <string>Audio File</string>
             <key>CFBundleTypeRole</key>
             <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
             <key>CFBundleTypeExtensions</key>
             <array>
                 <string>flac</string>
@@ -515,6 +655,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
             <string>Playlist or CUE Sheet</string>
             <key>CFBundleTypeRole</key>
             <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
             <key>CFBundleTypeExtensions</key>
             <array>
                 <string>m3u</string>

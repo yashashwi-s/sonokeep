@@ -77,10 +77,10 @@ public struct ClassicalBrowserView: View {
         .onAppear {
             rebuildClassicalIndex()
         }
-        .onChange(of: tracksToken) { _, _ in
+        .onChange(of: tracksToken) { _ in
             rebuildClassicalIndex()
         }
-        .onChange(of: composerFilter) { _, _ in
+        .onChange(of: composerFilter) { _ in
             applyComposerFilter()
         }
         .onDisappear {

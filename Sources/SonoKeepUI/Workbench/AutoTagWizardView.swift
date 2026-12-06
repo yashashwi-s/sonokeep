@@ -122,7 +122,7 @@ public struct AutoTagWizardView: View {
             }
             syncQueryFieldsFromActiveTrack()
         }
-        .onChange(of: activeTrackID) { _, _ in
+        .onChange(of: activeTrackID) { _ in
             syncQueryFieldsFromActiveTrack()
             candidates = []
             selectedCandidateID = nil

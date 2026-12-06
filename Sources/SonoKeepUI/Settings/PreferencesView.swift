@@ -280,13 +280,11 @@ private struct SourcesSettingsTab: View {
             }
             loadDraftForSelection()
         }
-        .onChange(of: selectedSourceID) { oldID, newID in
-            if oldID != newID {
-                flushPendingSourceDraft()
-                loadDraftForSelection()
-            }
+        .onChange(of: selectedSourceID) { _ in
+            flushPendingSourceDraft()
+            loadDraftForSelection()
         }
-        .onChange(of: appState.sources) { _, newSources in
+        .onChange(of: appState.sources) { newSources in
             recomputeTrackCounts()
             if let sel = selectedSourceID, !newSources.contains(where: { $0.id == sel }) {
                 selectedSourceID = newSources.first?.id
@@ -301,7 +299,7 @@ private struct SourcesSettingsTab: View {
         .onDisappear {
             flushPendingSourceDraft()
         }
-        .onChange(of: appState.allTracks.count) { _, _ in
+        .onChange(of: appState.allTracks.count) { _ in
             recomputeTrackCounts()
         }
         .confirmationDialog(
@@ -472,12 +470,12 @@ private struct SourcesSettingsTab: View {
             Section("Scan Filters") {
                 TextField("Include Globs", text: $includePatternsText, prompt: Text("Blank = all files"))
                     .font(.caption.monospaced())
-                    .onChange(of: includePatternsText) { _, _ in scheduleSourceSave(immediate: false) }
+                    .onChange(of: includePatternsText) { _ in scheduleSourceSave(immediate: false) }
                     .onSubmit { scheduleSourceSave(immediate: true) }
 
                 TextField("Exclude Globs", text: $excludePatternsText, prompt: Text("e.g. */.Trashes/*, */._*"))
                     .font(.caption.monospaced())
-                    .onChange(of: excludePatternsText) { _, _ in scheduleSourceSave(immediate: false) }
+                    .onChange(of: excludePatternsText) { _ in scheduleSourceSave(immediate: false) }
                     .onSubmit { scheduleSourceSave(immediate: true) }
 
                 Toggle("Ignore Hidden Files", isOn: Binding(
@@ -497,7 +495,7 @@ private struct SourcesSettingsTab: View {
                 ))
 
                 Toggle("Minimum Bitrate Filter", isOn: $minBitrateEnabled)
-                    .onChange(of: minBitrateEnabled) { _, _ in scheduleSourceSave(immediate: true) }
+                    .onChange(of: minBitrateEnabled) { _ in scheduleSourceSave(immediate: true) }
 
                 if minBitrateEnabled {
                     LabeledContent("Minimum Bitrate") {
@@ -505,12 +503,12 @@ private struct SourcesSettingsTab: View {
                             Text("\(minBitrateKbps) kbps")
                                 .font(.caption.monospacedDigit())
                         }
-                        .onChange(of: minBitrateKbps) { _, _ in scheduleSourceSave(immediate: true) }
+                        .onChange(of: minBitrateKbps) { _ in scheduleSourceSave(immediate: true) }
                     }
                 }
 
                 Toggle("Restrict Audio Formats", isOn: $restrictFormats)
-                    .onChange(of: restrictFormats) { _, _ in scheduleSourceSave(immediate: true) }
+                    .onChange(of: restrictFormats) { _ in scheduleSourceSave(immediate: true) }
 
                 if restrictFormats {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 6)], alignment: .leading, spacing: 5) {
@@ -660,6 +658,8 @@ private struct SourcesSettingsTab: View {
 
 private struct AudioSettingsTab: View {
     @EnvironmentObject private var appState: AppState
+    @State private var customFFmpegPath: String? = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL?.path
+    @State private var ffmpegSelectionError: String? = nil
 
     var body: some View {
         Form {
@@ -807,8 +807,85 @@ private struct AudioSettingsTab: View {
                     .controlSize(.small)
                 }
             }
+
+            Section("Optional External FFmpeg") {
+                LabeledContent("Binary") {
+                    HStack(spacing: 8) {
+                        if let path = customFFmpegPath {
+                            Text(path)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        } else if let detected = ExternalToolLocator.ffmpegURL {
+                            Text("System (\(detected.path))")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        } else {
+                            Text("Not Configured")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Button("Choose FFmpeg…") {
+                            chooseExternalFFmpegBinary()
+                        }
+                        .controlSize(.small)
+
+                        if customFFmpegPath != nil {
+                            Button("Clear") {
+                                ExternalFFmpegBookmarkStore.shared.clearCustomFFmpeg()
+                                customFFmpegPath = nil
+                                ffmpegSelectionError = nil
+                                appState.showToast("FFmpeg Cleared", detail: "Cleared custom FFmpeg bookmark.")
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+
+                if let ffmpegSelectionError {
+                    Text(ffmpegSelectionError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+
+                Text("Optional. SonoKeep does not bundle FFmpeg. Choose a user-installed ffmpeg binary (such as /opt/homebrew/bin/ffmpeg) to persist a security-scoped bookmark for extra formats (Ogg, Opus, WavPack, APE, WMA) and optional conversions.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
+        .onAppear {
+            customFFmpegPath = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL?.path
+        }
+    }
+
+    private func chooseExternalFFmpegBinary() {
+        let panel = NSOpenPanel()
+        panel.title = "Select External FFmpeg Binary"
+        panel.prompt = "Select"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = false
+        let homebrewBin = URL(fileURLWithPath: "/opt/homebrew/bin", isDirectory: true)
+        if FileManager.default.fileExists(atPath: homebrewBin.path) {
+            panel.directoryURL = homebrewBin
+        }
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let resolved = try ExternalFFmpegBookmarkStore.shared.setCustomFFmpeg(url: url)
+            customFFmpegPath = resolved.path
+            ffmpegSelectionError = nil
+            appState.showToast("FFmpeg Configured", detail: resolved.lastPathComponent)
+        } catch {
+            ffmpegSelectionError = error.localizedDescription
+            appState.showToast("FFmpeg Selection Failed", detail: error.localizedDescription, isError: true)
+        }
     }
 }
 
@@ -849,6 +926,7 @@ private struct IntegrationsSettingsTab: View {
     @State private var lastFMAPISecretDraft: String = ""
     @State private var lastFMSessionKeyDraft: String = ""
     @FocusState private var focusedLastFMField: LastFMField?
+    @State private var lastObservedLastFMField: LastFMField?
     @State private var lastFMAuthToken: String = ""
     @State private var isExchangingToken: Bool = false
     @State private var isFlushingScrobbles: Bool = false
@@ -1225,7 +1303,9 @@ private struct IntegrationsSettingsTab: View {
             loadKeychainCredentialsIfNeeded()
             syncLastFMDraftsFromPreferences()
         }
-        .onChange(of: focusedLastFMField) { oldField, newField in
+        .onChange(of: focusedLastFMField) { newField in
+            let oldField = lastObservedLastFMField
+            lastObservedLastFMField = newField
             if oldField != nil && oldField != newField {
                 commitLastFMSettings()
             }

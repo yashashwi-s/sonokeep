@@ -151,10 +151,16 @@ public final class HelpWindowNavigationState: ObservableObject {
 
 public struct SonoKeepHelpView: View {
     @ObservedObject private var navState: HelpWindowNavigationState
+    private let onExportDiagnostics: (() -> Void)?
     @State private var searchQuery: String = ""
+    @State private var isReportBugSheetPresented: Bool = false
 
-    public init(navState: HelpWindowNavigationState) {
+    public init(
+        navState: HelpWindowNavigationState,
+        onExportDiagnostics: (() -> Void)? = nil
+    ) {
         self.navState = navState
+        self.onExportDiagnostics = onExportDiagnostics
     }
 
     private var filteredTopics: [HelpTopic] {
@@ -230,6 +236,9 @@ public struct SonoKeepHelpView: View {
         }
         .searchable(text: $searchQuery, prompt: "Search SonoKeep Help")
         .frame(minWidth: 760, minHeight: 520)
+        .sheet(isPresented: $isReportBugSheetPresented) {
+            ReportBugSheetView(onExportDiagnostics: onExportDiagnostics)
+        }
     }
 
     @ViewBuilder
@@ -328,10 +337,14 @@ public struct SonoKeepHelpView: View {
             helpSection("Missing or Offline Files", body: "Use Tools ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint.")
             helpSection("Web Resources & Support", body: "Visit sonokeep.com/faq for detailed answers or sonokeep.com/support to report an issue or view troubleshooting guides.")
             HStack(spacing: 10) {
+                Button("Report a Bug…") {
+                    isReportBugSheetPresented = true
+                }
+                .buttonStyle(.borderedProminent)
                 Link("Open SonoKeep FAQ", destination: URL(string: "https://sonokeep.com/faq")!)
                     .buttonStyle(.bordered)
                 Link("Contact Support", destination: URL(string: "https://sonokeep.com/support")!)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
             }
             .padding(.top, 4)
         }

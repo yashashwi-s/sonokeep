@@ -222,7 +222,7 @@ public struct MenuBarMiniPlayerView: View {
                     if let onOpenMainWindow {
                         onOpenMainWindow()
                     } else {
-                        NSApp.activate()
+                        NSApp.activateAppCompat()
                     }
                 }
                 .controlSize(.small)
@@ -291,7 +291,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
             rootView: MenuBarMiniPlayerView(onOpenMainWindow: { [weak self] in
                 self?.closePopover()
                 self?.onOpenMainWindow?()
-                NSApp.activate()
+                NSApp.activateAppCompat()
             })
             .environmentObject(appState)
         )
@@ -439,7 +439,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
     @objc private func menuOpenMainWindow(_ sender: AnyObject?) {
         closePopover()
         onOpenMainWindow?()
-        NSApp.activate()
+        NSApp.activateAppCompat()
     }
 
     @objc private func menuQuitApp(_ sender: AnyObject?) {
@@ -613,7 +613,7 @@ public final class FloatingMiniPlayerController: NSObject {
             let hosting = NSHostingController(
                 rootView: MenuBarMiniPlayerView(onOpenMainWindow: { [weak self] in
                     self?.onOpenMainWindow?()
-                    NSApp.activate()
+                    NSApp.activateAppCompat()
                 })
                 .environmentObject(appState)
             )

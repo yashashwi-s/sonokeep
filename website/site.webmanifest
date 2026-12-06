@@ -1,7 +1,7 @@
 {
   "name": "SonoKeep: The Mac Library for Music You Own",
   "short_name": "SonoKeep",
-  "description": "Native macOS 14+ Apple Silicon local music library manager and bit-perfect CoreAudio USB DAC player by Yashashwi Singhania.",
+  "description": "Native macOS 13 Ventura or later (Apple Silicon and Intel Universal) local music library manager and bit-perfect CoreAudio USB DAC player by Yashashwi Singhania.",
   "start_url": "/",
   "display": "browser",
   "background_color": "#ffffff",

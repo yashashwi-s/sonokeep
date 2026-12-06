@@ -11,11 +11,11 @@ public struct LibraryEmptyStateView: View {
     public init() {}
 
     public var body: some View {
-        ContentUnavailableView {
-            Label("Add Your Music", systemImage: "music.note.house")
-        } description: {
-            Text("SonoKeep reads your files in place. Drop folders or audio files here, or add a watched folder.")
-        } actions: {
+        SonoKeepUnavailableView(
+            "Add Your Music",
+            systemImage: "music.note.house",
+            description: Text("SonoKeep reads your files in place. Drop folders or audio files here, or add a watched folder.")
+        ) {
             HStack(spacing: 12) {
                 Button("Add Music Folder…") {
                     appState.activeSheet = .addSource

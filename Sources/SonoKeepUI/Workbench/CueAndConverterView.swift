@@ -134,7 +134,7 @@ public struct CueAndConverterView: View {
                 loadCueFile(at: URL(fileURLWithPath: firstCue))
             }
         }
-        .onChange(of: selectedPresetID) { _, newID in
+        .onChange(of: selectedPresetID) { newID in
             if let preset = ConversionPreset.defaults.first(where: { $0.id == newID }) {
                 if let br = preset.bitrateKbps { customBitrateKbps = br }
                 if let lvl = preset.flacCompressionLevel { customFlacLevel = lvl }

@@ -24,10 +24,14 @@ public final class ArtworkImageCache {
         return c
     }()
 
+    private struct SendableImageBox: @unchecked Sendable {
+        let image: NSImage?
+    }
+
     private final class InflightEntry {
-        let task: Task<NSImage?, Never>
+        let task: Task<SendableImageBox, Never>
         var waiterCount: Int = 0
-        init(task: Task<NSImage?, Never>) {
+        init(task: Task<SendableImageBox, Never>) {
             self.task = task
         }
     }
@@ -118,12 +122,12 @@ public final class ArtworkImageCache {
         if let existing = inflightEntries[key] {
             entry = existing
         } else {
-            let task = Task<NSImage?, Never> { [weak self] in
-                guard let self else { return nil }
+            let task = Task<SendableImageBox, Never> { [weak self] in
+                guard let self else { return SendableImageBox(image: nil) }
                 let acquired = await self.acquireLoadSlot()
-                guard acquired else { return nil }
+                guard acquired else { return SendableImageBox(image: nil) }
                 defer { self.releaseLoadSlot() }
-                guard !Task.isCancelled else { return nil }
+                guard !Task.isCancelled else { return SendableImageBox(image: nil) }
 
                 var rawData: Data? = self.rawDataCache.object(forKey: hash as NSString) as Data?
 
@@ -146,20 +150,20 @@ public final class ArtworkImageCache {
                     }
                 }
 
-                guard !Task.isCancelled, let data = rawData else { return nil }
+                guard !Task.isCancelled, let data = rawData else { return SendableImageBox(image: nil) }
                 if cacheRawData {
                     self.rawDataCache.setObject(data as NSData, forKey: hash as NSString, cost: data.count)
                 }
 
-                let image: NSImage? = await Task.detached(priority: .utility) {
-                    if Task.isCancelled { return nil }
-                    return Self.downsampleImage(data: data, maxPixelSize: bucketPx)
+                let decodedBox: SendableImageBox = await Task.detached(priority: .utility) {
+                    if Task.isCancelled { return SendableImageBox(image: nil) }
+                    return SendableImageBox(image: Self.downsampleImage(data: data, maxPixelSize: bucketPx))
                 }.value
 
-                guard !Task.isCancelled, let image else { return nil }
+                guard !Task.isCancelled, let image = decodedBox.image else { return SendableImageBox(image: nil) }
                 let estimatedCost = bucketPx * bucketPx * 4
                 self.thumbnailCache.setObject(image, forKey: key as NSString, cost: estimatedCost)
-                return image
+                return SendableImageBox(image: image)
             }
             entry = InflightEntry(task: task)
             inflightEntries[key] = entry
@@ -176,7 +180,7 @@ public final class ArtworkImageCache {
         }
 
         return await withTaskCancellationHandler {
-            await entry.task.value
+            await entry.task.value.image
         } onCancel: {
             Task { @MainActor [weak self, weak entry] in
                 guard let self, let entry else { return }

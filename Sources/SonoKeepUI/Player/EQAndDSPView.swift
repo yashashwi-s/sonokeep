@@ -55,7 +55,7 @@ public struct EQAndDSPView: View {
         .onDisappear {
             flushPendingEQPersist()
         }
-        .onChange(of: appState.activeEQPreset.id) { _, _ in
+        .onChange(of: appState.activeEQPreset.id) { _ in
             if !hasUnflushedEQEdits {
                 syncLocalStateFromEngine()
             }
@@ -1012,7 +1012,7 @@ private struct FrequencyResponseCurveCanvas: View {
 
                 let label = Text(db == 0 ? "0" : String(format: "%+.0f", db))
                     .font(Font.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundColor(.secondary)
                 context.draw(label, at: CGPoint(x: insetLeft - 4, y: y), anchor: .trailing)
             }
 
@@ -1025,7 +1025,7 @@ private struct FrequencyResponseCurveCanvas: View {
 
                 let label = Text(labelStr)
                     .font(Font.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundColor(.secondary)
                 context.draw(label, at: CGPoint(x: x, y: plotRect.maxY + 8), anchor: .center)
             }
 

@@ -11,187 +11,268 @@ final class ReviewPromptManagerTests: XCTestCase {
         return (defaults, suiteName)
     }
 
-    func testStaysSilentOnFreshInstallAndEmptyLibrary() {
+    func testNeverTriggersOnLaunchOrEmptyLibrary() {
         let (defaults, suite) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        var requestedCount = 0
+        var now = Date(timeIntervalSince1970: 1_750_000_000)
+        var nativeRequestCount = 0
         let manager = ReviewPromptManager(
             defaults: defaults,
-            currentVersion: "1.0.0",
             suppressedByEnvironment: false,
             isAppStoreDistribution: true,
-            reviewAction: { requestedCount += 1; return true }
+            nowProvider: { now },
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
         )
+
+        // Fresh install, empty library
         manager.recordAppActiveDay()
-        XCTAssertFalse(manager.isNudgeEligible)
-        XCTAssertEqual(requestedCount, 0)
+        XCTAssertFalse(manager.isEligibleForNativeReview())
+        XCTAssertEqual(nativeRequestCount, 0)
+
+        // Even after >= 10 non-sample tracks and >= 3 distinct active days,
+        // app-launch calls (updateLibraryTrackCount + recordAppActiveDay) must NEVER fire StoreKit review.
+        manager.updateLibraryTrackCount(25)
+        for day in 1..<4 {
+            now = Date(timeIntervalSince1970: 1_750_000_000 + Double(day) * 86_400)
+            manager.recordAppActiveDay()
+        }
+        XCTAssertTrue(manager.isEligibleForNativeReview())
+        XCTAssertEqual(nativeRequestCount, 0)
     }
 
-    func testIgnoresSampleTracksShortPlaysAndSingleDayUsage() {
+    func testIgnoresSampleTracksAndShortPlays() {
         let (defaults, suite) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let now = Date(timeIntervalSince1970: 1_750_000_000)
+        var nativeRequestCount = 0
         let manager = ReviewPromptManager(
             defaults: defaults,
-            currentVersion: "1.0.0",
             suppressedByEnvironment: false,
             isAppStoreDistribution: true,
             nowProvider: { now },
-            reviewAction: { true }
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
         )
+
         manager.updateLibraryTrackCount(50)
         manager.recordAppActiveDay()
 
-        // Short plays (<30s) and Sample Library tracks never count
-        for _ in 0..<20 {
-            manager.recordCompletedPlay(libraryTrackCount: 50, playedDurationSeconds: 15, isSampleLibraryTrack: false)
-            manager.recordCompletedPlay(libraryTrackCount: 50, playedDurationSeconds: 120, isSampleLibraryTrack: true)
+        for _ in 0..<10 {
+            let shortFired = manager.recordCompletedPlay(
+                libraryTrackCount: 50,
+                playedDurationSeconds: 15,
+                isSampleLibraryTrack: false,
+                canPresentPrompt: true
+            )
+            let sampleFired = manager.recordCompletedPlay(
+                libraryTrackCount: 50,
+                playedDurationSeconds: 180,
+                isSampleLibraryTrack: true,
+                canPresentPrompt: true
+            )
+            XCTAssertFalse(shortFired)
+            XCTAssertFalse(sampleFired)
         }
-        // Even valid long plays on only 1 distinct day must stay ineligible
-        for _ in 0..<15 {
-            manager.recordCompletedPlay(libraryTrackCount: 50, playedDurationSeconds: 120, isSampleLibraryTrack: false)
-        }
-        XCTAssertFalse(manager.isNudgeEligible)
+        XCTAssertFalse(manager.isEligibleForNativeReview())
+        XCTAssertEqual(nativeRequestCount, 0)
     }
 
-    func testHiddenInNonAppStoreBuilds() {
+    func testInactiveInNonAppStoreBuilds() {
         let (defaults, suite) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
 
         var now = Date(timeIntervalSince1970: 1_750_000_000)
+        var nativeRequestCount = 0
         let manager = ReviewPromptManager(
             defaults: defaults,
-            currentVersion: "1.0.0",
             suppressedByEnvironment: false,
             isAppStoreDistribution: false,
             nowProvider: { now },
-            reviewAction: { true }
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
         )
         XCTAssertFalse(manager.isAvailableInCurrentBuild)
-        manager.updateLibraryTrackCount(50)
-        for day in 0..<3 {
-            now = Date(timeIntervalSince1970: 1_750_000_000 + Double(day) * 86_400)
-            manager.recordAppActiveDay()
-        }
-        for _ in 0..<10 {
-            manager.recordCompletedPlay(libraryTrackCount: 50, playedDurationSeconds: 120)
-        }
-        XCTAssertFalse(manager.isNudgeEligible)
-    }
-
-    func testBecomesEligibleAfterEarnedUsageAndRespectsSuppressedSystemPrompt() {
-        let (defaults, suite) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        var now = Date(timeIntervalSince1970: 1_750_000_000)
-        var requestedCount = 0
-        var openSucceeded = false
-        let manager = ReviewPromptManager(
-            defaults: defaults,
-            currentVersion: "1.0.0",
-            suppressedByEnvironment: false,
-            isAppStoreDistribution: true,
-            nowProvider: { now },
-            reviewAction: { requestedCount += 1; return openSucceeded }
-        )
-
-        manager.updateLibraryTrackCount(50)
-        for day in 0..<2 {
-            now = Date(timeIntervalSince1970: 1_750_000_000 + Double(day) * 86_400)
-            manager.recordAppActiveDay()
-        }
-        for _ in 0..<4 {
-            manager.recordCompletedPlay(libraryTrackCount: 50, playedDurationSeconds: 90)
-        }
-        XCTAssertFalse(manager.isNudgeEligible)
-
-        manager.recordCompletedPlay(libraryTrackCount: 50, playedDurationSeconds: 90)
-        XCTAssertTrue(manager.isNudgeEligible)
-        XCTAssertEqual(requestedCount, 0)
-
-        // When system review fallback may be suppressed (returns false), do not permanently mark hasRated
-        manager.requestReviewManually()
-        XCTAssertEqual(requestedCount, 1)
-        XCTAssertFalse(manager.isNudgeEligible)
-
-        now = now.addingTimeInterval(100 * 86_400)
-        openSucceeded = true
-        let nextSession = ReviewPromptManager(
-            defaults: defaults,
-            currentVersion: "1.0.0",
-            suppressedByEnvironment: false,
-            isAppStoreDistribution: true,
-            nowProvider: { now },
-            reviewAction: { requestedCount += 1; return openSucceeded }
-        )
-        nextSession.updateLibraryTrackCount(50)
-        XCTAssertTrue(nextSession.isNudgeEligible)
-
-        // When App Store write-review URL actually opens (returns true), permanently suppress
-        nextSession.requestReviewManually()
-        XCTAssertEqual(requestedCount, 2)
-        now = now.addingTimeInterval(200 * 86_400)
-        nextSession.recordAppActiveDay()
-        XCTAssertFalse(nextSession.isNudgeEligible)
-    }
-
-    func testDismissalRespectsCooldownAndPermanentMute() {
-        let (defaults, suite) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        var now = Date(timeIntervalSince1970: 1_750_000_000)
-        let manager = ReviewPromptManager(
-            defaults: defaults,
-            currentVersion: "1.0.0",
-            suppressedByEnvironment: false,
-            isAppStoreDistribution: true,
-            nowProvider: { now },
-            reviewAction: { true }
-        )
-
-        for day in 0..<2 {
+        for day in 0..<4 {
             now = Date(timeIntervalSince1970: 1_750_000_000 + Double(day) * 86_400)
             manager.recordAppActiveDay()
         }
         for _ in 0..<6 {
-            manager.recordCompletedPlay(libraryTrackCount: 40, playedDurationSeconds: 60)
+            manager.recordCompletedPlay(libraryTrackCount: 50, playedDurationSeconds: 120, canPresentPrompt: true)
         }
-        XCTAssertTrue(manager.isNudgeEligible)
+        XCTAssertFalse(manager.isEligibleForNativeReview())
+        XCTAssertEqual(nativeRequestCount, 0)
+    }
 
-        manager.dismissNudgeQuietly()
-        XCTAssertFalse(manager.isNudgeEligible)
+    func testTriggersNativeReviewDirectlyOnFifthCompletedPlayAndRespects120DayCooldown() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
 
-        // New session 30 days later: still inside 90-day cooldown
-        now = now.addingTimeInterval(30 * 86_400)
-        let secondSession = ReviewPromptManager(
+        var now = Date(timeIntervalSince1970: 1_750_000_000)
+        var nativeRequestCount = 0
+        let manager = ReviewPromptManager(
             defaults: defaults,
-            currentVersion: "1.0.0",
             suppressedByEnvironment: false,
             isAppStoreDistribution: true,
             nowProvider: { now },
-            reviewAction: { true }
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
         )
-        secondSession.updateLibraryTrackCount(40)
-        XCTAssertFalse(secondSession.isNudgeEligible)
 
-        // After 95 days: eligible once more, then second dismissal permanently mutes
-        now = now.addingTimeInterval(65 * 86_400)
-        secondSession.recomputeEligibility()
-        XCTAssertTrue(secondSession.isNudgeEligible)
-        secondSession.dismissNudgeQuietly()
+        manager.recordAppActiveDay()
+        // Fewer than 10 non-sample tracks must not trigger even after 5 plays
+        for _ in 0..<5 {
+            let fired = manager.recordCompletedPlay(libraryTrackCount: 5, playedDurationSeconds: 90, canPresentPrompt: true)
+            XCTAssertFalse(fired)
+        }
+        XCTAssertEqual(nativeRequestCount, 0)
 
-        now = now.addingTimeInterval(365 * 86_400)
-        let thirdSession = ReviewPromptManager(
-            defaults: defaults,
-            currentVersion: "2.0.0",
+        // Fresh manager with real library (>= 10 non-sample tracks)
+        let (defaults2, suite2) = makeIsolatedDefaults()
+        defer { defaults2.removePersistentDomain(forName: suite2) }
+        let manager2 = ReviewPromptManager(
+            defaults: defaults2,
             suppressedByEnvironment: false,
             isAppStoreDistribution: true,
             nowProvider: { now },
-            reviewAction: { true }
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
         )
-        thirdSession.updateLibraryTrackCount(40)
-        XCTAssertFalse(thirdSession.isNudgeEligible)
+        manager2.recordAppActiveDay()
+        for _ in 0..<4 {
+            XCTAssertFalse(manager2.recordCompletedPlay(libraryTrackCount: 40, playedDurationSeconds: 90, canPresentPrompt: true))
+        }
+        XCTAssertEqual(nativeRequestCount, 0)
+
+        // Blocked when error/sheet prevents presentation
+        XCTAssertFalse(manager2.recordCompletedPlay(libraryTrackCount: 40, playedDurationSeconds: 90, canPresentPrompt: false))
+        XCTAssertEqual(nativeRequestCount, 0)
+
+        // Next clean completion fires Apple's native API directly
+        XCTAssertTrue(manager2.recordCompletedPlay(libraryTrackCount: 40, playedDurationSeconds: 90, canPresentPrompt: true))
+        XCTAssertEqual(nativeRequestCount, 1)
+
+        // Further plays in same session never re-trigger
+        XCTAssertFalse(manager2.recordCompletedPlay(libraryTrackCount: 40, playedDurationSeconds: 90, canPresentPrompt: true))
+        XCTAssertEqual(nativeRequestCount, 1)
+
+        // New session 60 days later is still inside 120-day cooldown
+        now = now.addingTimeInterval(60 * 86_400)
+        let sessionWithinCooldown = ReviewPromptManager(
+            defaults: defaults2,
+            suppressedByEnvironment: false,
+            isAppStoreDistribution: true,
+            nowProvider: { now },
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
+        )
+        sessionWithinCooldown.updateLibraryTrackCount(40)
+        XCTAssertFalse(sessionWithinCooldown.recordCompletedPlay(libraryTrackCount: 40, playedDurationSeconds: 90, canPresentPrompt: true))
+        XCTAssertEqual(nativeRequestCount, 1)
+
+        // New session 121 days after initial request is eligible again
+        now = now.addingTimeInterval(61 * 86_400)
+        let sessionAfterCooldown = ReviewPromptManager(
+            defaults: defaults2,
+            suppressedByEnvironment: false,
+            isAppStoreDistribution: true,
+            nowProvider: { now },
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
+        )
+        sessionAfterCooldown.updateLibraryTrackCount(40)
+        XCTAssertTrue(sessionAfterCooldown.recordCompletedPlay(libraryTrackCount: 40, playedDurationSeconds: 90, canPresentPrompt: true))
+        XCTAssertEqual(nativeRequestCount, 2)
+    }
+
+    func testTriggersOnPostScanIdleAfterThreeDistinctDaysAndOnFullAlbumCompletion() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var now = Date(timeIntervalSince1970: 1_750_000_000)
+        var nativeRequestCount = 0
+        let manager = ReviewPromptManager(
+            defaults: defaults,
+            suppressedByEnvironment: false,
+            isAppStoreDistribution: true,
+            nowProvider: { now },
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
+        )
+
+        for day in 0..<3 {
+            now = Date(timeIntervalSince1970: 1_750_000_000 + Double(day) * 86_400)
+            manager.recordAppActiveDay()
+        }
+        XCTAssertEqual(nativeRequestCount, 0)
+
+        // Blocked while an error or modal sheet is present
+        XCTAssertFalse(manager.recordRealLibraryImportCompleted(nonSampleTrackCount: 15, canPresentPrompt: false))
+        XCTAssertEqual(nativeRequestCount, 0)
+
+        // Fires once idle with no error and >= 10 non-sample tracks + >= 3 distinct active days
+        XCTAssertTrue(manager.recordRealLibraryImportCompleted(nonSampleTrackCount: 15, canPresentPrompt: true))
+        XCTAssertEqual(nativeRequestCount, 1)
+
+        // Full album completion branch on a fresh store
+        let (defaults2, suite2) = makeIsolatedDefaults()
+        defer { defaults2.removePersistentDomain(forName: suite2) }
+        let albumManager = ReviewPromptManager(
+            defaults: defaults2,
+            suppressedByEnvironment: false,
+            isAppStoreDistribution: true,
+            nowProvider: { now },
+            nativeReviewAction: {
+                nativeRequestCount += 1
+                return true
+            }
+        )
+        XCTAssertTrue(
+            albumManager.recordCompletedPlay(
+                libraryTrackCount: 20,
+                playedDurationSeconds: 180,
+                isSampleLibraryTrack: false,
+                isFullAlbumCompleted: true,
+                canPresentPrompt: true
+            )
+        )
+        XCTAssertEqual(nativeRequestCount, 2)
+    }
+
+    func testPassiveHelpMenuDeepLinkUsesWriteReviewURL() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var openedURL: URL?
+        let manager = ReviewPromptManager(
+            defaults: defaults,
+            suppressedByEnvironment: true,
+            isAppStoreDistribution: false,
+            openURLAction: { url in
+                openedURL = url
+                return true
+            }
+        )
+
+        XCTAssertTrue(manager.openAppStoreWriteReviewPage())
+        XCTAssertEqual(openedURL?.absoluteString, "https://apps.apple.com/app/id6843581481?action=write-review")
     }
 }

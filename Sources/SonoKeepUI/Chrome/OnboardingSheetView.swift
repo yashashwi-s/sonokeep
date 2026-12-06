@@ -218,7 +218,7 @@ public struct OnboardingSheetView: View {
             }
             .pickerStyle(.radioGroup)
             .labelsHidden()
-            .onChange(of: chosenPolicy) { _, newValue in
+            .onChange(of: chosenPolicy) { newValue in
                 if newValue == .neverModifyFiles {
                     writeStatsToTags = false
                 }

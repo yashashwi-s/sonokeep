@@ -136,14 +136,14 @@ public struct AlbumGridView: View {
                             }
                             .padding(horizontalPadding)
                         }
-                        .onChange(of: selectedAlbumID) { _, newID in
+                        .onChange(of: selectedAlbumID) { newID in
                             if let newID {
                                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.14)) {
                                     proxy.scrollTo(newID, anchor: .center)
                                 }
                             }
                         }
-                        .onChange(of: columnCount) { _, newCount in
+                        .onChange(of: columnCount) { newCount in
                             currentColumnCount = newCount
                         }
                         .onAppear {
@@ -156,24 +156,24 @@ public struct AlbumGridView: View {
         .background(Color(nsColor: .textBackgroundColor))
         .focusable()
         .focused($isGridFocused)
-        .focusEffectDisabled()
-        .onKeyPress(.leftArrow) {
+        .focusEffectDisabledIfAvailable()
+        .onKeyPressIfAvailable(.leftArrow) {
             moveAlbumSelection(delta: -1)
             return .handled
         }
-        .onKeyPress(.rightArrow) {
+        .onKeyPressIfAvailable(.rightArrow) {
             moveAlbumSelection(delta: 1)
             return .handled
         }
-        .onKeyPress(.upArrow) {
+        .onKeyPressIfAvailable(.upArrow) {
             moveAlbumSelection(delta: -max(1, currentColumnCount))
             return .handled
         }
-        .onKeyPress(.downArrow) {
+        .onKeyPressIfAvailable(.downArrow) {
             moveAlbumSelection(delta: max(1, currentColumnCount))
             return .handled
         }
-        .onKeyPress(.return) {
+        .onKeyPressIfAvailable(.return) {
             if let id = selectedAlbumID, let album = displayedAlbums.first(where: { $0.id == id }) {
                 let tracks = tracksForAlbum(album)
                 Task { await appState.playTracks(tracks) }
@@ -181,7 +181,7 @@ public struct AlbumGridView: View {
             }
             return .ignored
         }
-        .onKeyPress(.escape) {
+        .onKeyPressIfAvailable(.escape) {
             if selectedAlbumID != nil {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
                     selectedAlbumID = nil
@@ -194,11 +194,11 @@ public struct AlbumGridView: View {
             rebuildAlbums()
             applyPendingAlbumSelectionIfNeeded()
         }
-        .onChange(of: queryKey) { _, _ in
+        .onChange(of: queryKey) { _ in
             rebuildAlbums()
             applyPendingAlbumSelectionIfNeeded()
         }
-        .onChange(of: appState.pendingAlbumSelection) { _, _ in
+        .onChange(of: appState.pendingAlbumSelection) { _ in
             applyPendingAlbumSelectionIfNeeded()
         }
     }
@@ -383,14 +383,14 @@ public struct AlbumGridView: View {
         if appState.allTracks.isEmpty {
             LibraryEmptyStateView()
         } else if !appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            ContentUnavailableView.search(text: appState.searchQuery)
+            SonoKeepUnavailableView.search(text: appState.searchQuery)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if qualityFilter != .all {
-            ContentUnavailableView {
-                Label("No \(qualityFilter.rawValue) Albums", systemImage: "square.stack")
-            } description: {
-                Text("No albums match the current quality filter.")
-            } actions: {
+            SonoKeepUnavailableView(
+                "No \(qualityFilter.rawValue) Albums",
+                systemImage: "square.stack",
+                description: Text("No albums match the current quality filter.")
+            ) {
                 Button("Show All Albums") {
                     qualityFilterRaw = AlbumQualityFilter.all.rawValue
                 }
@@ -399,7 +399,7 @@ public struct AlbumGridView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ContentUnavailableView("No Albums", systemImage: "square.stack")
+            SonoKeepUnavailableView("No Albums", systemImage: "square.stack")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

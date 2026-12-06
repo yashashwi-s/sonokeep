@@ -67,7 +67,7 @@ public struct AudioDevicePickerView: View {
         .onDisappear {
             appState.endOutputDiscovery()
         }
-        .onChange(of: appState.activeOutputDevice?.uid) { _, newUID in
+        .onChange(of: appState.activeOutputDevice?.uid) { newUID in
             if let newUID {
                 inspectedDeviceUID = newUID
             }

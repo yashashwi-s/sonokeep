@@ -733,6 +733,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var lastColumns: [TableColumnConfig] = []
         private var lastSortSpec: TrackSortSpec = TrackSortSpec()
         private var lastGroupByField: String?
+        private var isSingleAlbumContext: Bool = false
         private var currentDestination: SidebarDestination = .allTracks
         private var currentTrackID: UUID?
         private var playbackStatus: PlaybackStatus = .stopped
@@ -866,7 +867,16 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             self.currentTrackID = newCurrentTrackID
             self.playbackStatus = newStatus
 
-            if tracksChanged || groupByChanged || destinationChanged || sortChanged {
+            let previousSingleAlbumContext = self.isSingleAlbumContext
+            let nextSingleAlbumContext = tracksChanged
+                ? TrackNumberColumnPolicy.isSingleAlbum(tracks: newTracks)
+                : previousSingleAlbumContext
+            let singleAlbumContextChanged = (nextSingleAlbumContext != previousSingleAlbumContext)
+            if singleAlbumContextChanged {
+                self.isSingleAlbumContext = nextSingleAlbumContext
+            }
+
+            if tracksChanged || groupByChanged || destinationChanged || sortChanged || singleAlbumContextChanged {
                 let effectiveTracks: [Track]
                 if tracksChanged || sortChanged {
                     effectiveTracks = isUsingAppStateDisplayedTracks
@@ -875,6 +885,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self.tracks = effectiveTracks
                     self.lastTracksRevision = newTracksRevision
                     self.lastTracksCount = newTracks.count
+                    self.isSingleAlbumContext = TrackNumberColumnPolicy.isSingleAlbum(tracks: effectiveTracks)
 
                     var byID: [UUID: Track] = [:]
                     byID.reserveCapacity(effectiveTracks.count)
@@ -2153,15 +2164,12 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         private var shouldUseAlbumTrackNumbers: Bool {
-            if let group = lastGroupByField {
-                return group == "album"
-            }
-            switch currentDestination {
-            case .manualPlaylist, .recentlyAdded:
-                return false
-            default:
-                return lastSortSpec.field == "album"
-            }
+            TrackNumberColumnPolicy.shouldUseAlbumTrackNumbers(
+                groupByField: lastGroupByField,
+                destination: currentDestination,
+                sortField: lastSortSpec.field,
+                isSingleAlbumContext: isSingleAlbumContext
+            )
         }
 
         private func formattedValue(for colID: String, track: Track, displayIndex: Int) -> String {
@@ -2174,13 +2182,11 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
             switch colID {
             case "trackNumber":
-                if shouldUseAlbumTrackNumbers, let tn = track.trackNumber {
-                    if let dn = track.discNumber, (track.discTotal ?? 1) > 1 || dn > 1 {
-                        return "\(dn)-\(tn)"
-                    }
-                    return "\(tn)"
-                }
-                return "\(displayIndex)"
+                return TrackNumberColumnPolicy.formattedTrackNumber(
+                    for: track,
+                    displayIndex: displayIndex,
+                    useAlbumTrackNumbers: shouldUseAlbumTrackNumbers
+                )
             case "title": return track.displayTitle
             case "artist": return track.artistDisplay
             case "album": return track.album
@@ -2439,5 +2445,55 @@ private final class MenuStarAccessibilityElement: NSAccessibilityElement {
     override func accessibilityPerformPress() -> Bool {
         onPress()
         return true
+    }
+}
+
+// MARK: - Track Number Column Policy
+
+public enum TrackNumberColumnPolicy {
+    /// Early-exit check: returns true iff tracks is non-empty, the first track has a non-empty trimmed album,
+    /// and every track in the list matches that album case-insensitively.
+    public static func isSingleAlbum(tracks: [Track]) -> Bool {
+        guard let first = tracks.first else { return false }
+        let baseline = first.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !baseline.isEmpty else { return false }
+        for track in tracks.dropFirst() {
+            let candidate = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            if candidate.caseInsensitiveCompare(baseline) != .orderedSame {
+                return false
+            }
+        }
+        return true
+    }
+
+    public static func shouldUseAlbumTrackNumbers(
+        groupByField: String?,
+        destination: SidebarDestination,
+        sortField: String,
+        isSingleAlbumContext: Bool
+    ) -> Bool {
+        if let group = groupByField, !group.isEmpty {
+            return group == "album"
+        }
+        switch destination {
+        case .manualPlaylist, .recentlyAdded:
+            return false
+        default:
+            return isSingleAlbumContext && (sortField == "album" || sortField == "trackNumber")
+        }
+    }
+
+    public static func formattedTrackNumber(
+        for track: Track,
+        displayIndex: Int,
+        useAlbumTrackNumbers: Bool
+    ) -> String {
+        if useAlbumTrackNumbers, let tn = track.trackNumber {
+            if let dn = track.discNumber, (track.discTotal ?? 1) > 1 || dn > 1 {
+                return "\(dn)-\(tn)"
+            }
+            return "\(tn)"
+        }
+        return "\(displayIndex)"
     }
 }

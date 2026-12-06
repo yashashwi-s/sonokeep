@@ -145,10 +145,10 @@ public struct AutoDJView: View {
                 selectedSeedTrackID = appState.selectedTracks.first?.id ?? appState.currentTrack?.id ?? appState.allTracks.first?.id
             }
         }
-        .onChange(of: appState.allTracks.count) { _, _ in
+        .onChange(of: appState.allTracks.count) { _ in
             refreshCachedAggregates()
         }
-        .onChange(of: selectedCategory) { _, _ in
+        .onChange(of: selectedCategory) { _ in
             seedFilterQuery = ""
         }
         .onDisappear {
@@ -591,7 +591,7 @@ public struct PlayQueueView: View {
         .onAppear {
             syncQueueEntries(from: appState.queueTrackIDs)
         }
-        .onChange(of: appState.queueTrackIDs) { _, newIDs in
+        .onChange(of: appState.queueTrackIDs) { newIDs in
             syncQueueEntries(from: newIDs)
         }
     }
@@ -789,7 +789,7 @@ public struct PlayQueueView: View {
                     }
                 }
                 .listStyle(.inset)
-                .onKeyPress(.return) {
+                .onKeyPressIfAvailable(.return) {
                     if let selID = selectedEntryID,
                        let idx = queueEntries.firstIndex(where: { $0.id == selID }) {
                         Task { await appState.jumpToQueueIndex(idx) }

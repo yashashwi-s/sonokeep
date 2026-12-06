@@ -145,7 +145,7 @@ public struct VirtualTagsEditorView: View {
                 loadIntoEditor(first)
             }
         }
-        .onChange(of: selectedTagID) { _, newID in
+        .onChange(of: selectedTagID) { newID in
             if let id = newID, let tag = appState.virtualTags.first(where: { $0.id == id }) {
                 loadIntoEditor(tag)
             }

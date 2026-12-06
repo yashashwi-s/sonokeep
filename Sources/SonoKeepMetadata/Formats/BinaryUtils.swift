@@ -401,7 +401,12 @@ public enum ExternalToolLocator {
         return nil
     }
 
-    public static var ffmpegURL: URL? { locate("ffmpeg") }
+    public static var ffmpegURL: URL? {
+        if let bookmarked = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL {
+            return bookmarked
+        }
+        return locate("ffmpeg")
+    }
     public static var ffprobeURL: URL? { locate("ffprobe") }
     public static var fpcalcURL: URL? { locate("fpcalc") }
 

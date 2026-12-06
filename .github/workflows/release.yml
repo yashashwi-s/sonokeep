@@ -41,8 +41,11 @@ jobs:
       - name: Build release SonoKeep.app
         run: ./scripts/package-app.sh release
 
-      - name: Validate bundle signature and metadata
+      - name: Validate bundle signature, architectures, and metadata
         run: |
+          lipo -info dist/SonoKeep.app/Contents/MacOS/SonoKeep
+          lipo -archs dist/SonoKeep.app/Contents/MacOS/SonoKeep | grep -q "arm64"
+          lipo -archs dist/SonoKeep.app/Contents/MacOS/SonoKeep | grep -q "x86_64"
           codesign --verify --deep --strict dist/SonoKeep.app
           plutil -lint dist/SonoKeep.app/Contents/Info.plist
           plutil -lint dist/SonoKeep.app/Contents/Resources/PrivacyInfo.xcprivacy
@@ -50,7 +53,7 @@ jobs:
 
       - name: Create zip archive and SHA-256 checksum
         run: |
-          ARCHIVE="dist/SonoKeep-${{ steps.meta.outputs.tag }}-macOS-arm64.zip"
+          ARCHIVE="dist/SonoKeep-${{ steps.meta.outputs.tag }}-macOS-universal.zip"
           ditto -c -k --sequesterRsrc --keepParent dist/SonoKeep.app "$ARCHIVE"
           shasum -a 256 "$ARCHIVE" > "${ARCHIVE}.sha256"
 
@@ -59,7 +62,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
-          ARCHIVE="dist/SonoKeep-${TAG}-macOS-arm64.zip"
+          ARCHIVE="dist/SonoKeep-${TAG}-macOS-universal.zip"
           gh release create "$TAG" "$ARCHIVE" "${ARCHIVE}.sha256" \
             --title "SonoKeep ${TAG}" \
             --generate-notes

@@ -62,23 +62,23 @@ public struct CommandPaletteView: View {
             trackSearchTask?.cancel()
             trackSearchTask = nil
         }
-        .onChange(of: query) { _, newValue in
+        .onChange(of: query) { newValue in
             selectedIndex = 0
             refreshResults(for: newValue)
         }
-        .onKeyPress(.upArrow) {
+        .onKeyPressIfAvailable(.upArrow) {
             moveSelection(delta: -1)
             return .handled
         }
-        .onKeyPress(.downArrow) {
+        .onKeyPressIfAvailable(.downArrow) {
             moveSelection(delta: 1)
             return .handled
         }
-        .onKeyPress(.escape) {
+        .onKeyPressIfAvailable(.escape) {
             dismissPalette()
             return .handled
         }
-        .onKeyPress(.return) {
+        .onKeyPressIfAvailable(.return) {
             executeSelected()
             return .handled
         }
@@ -160,7 +160,7 @@ public struct CommandPaletteView: View {
                         .padding(.vertical, 5)
                         .padding(.horizontal, 6)
                     }
-                    .onChange(of: selectedIndex) { _, newIdx in
+                    .onChange(of: selectedIndex) { newIdx in
                         if entries.indices.contains(newIdx) {
                             proxy.scrollTo(entries[newIdx].id, anchor: .center)
                         }

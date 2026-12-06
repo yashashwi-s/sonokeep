@@ -173,10 +173,10 @@ public struct TagWorkbenchView: View {
             }
             syncActionGroupSelection()
         }
-        .onChange(of: appState.tagActionGroups) { _, _ in
+        .onChange(of: appState.tagActionGroups) { _ in
             syncActionGroupSelection()
         }
-        .onChange(of: appState.workbenchTab) { _, _ in
+        .onChange(of: appState.workbenchTab) { _ in
             errorMessage = nil
             clearPreview()
         }

@@ -1054,6 +1054,9 @@ public actor CDRipperService {
     }
 
     public static func locateFFmpeg() -> String? {
+        if let bookmarked = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL {
+            return bookmarked.path
+        }
         let candidates = [
             "/opt/homebrew/bin/ffmpeg",
             "/usr/local/bin/ffmpeg",

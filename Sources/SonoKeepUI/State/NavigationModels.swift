@@ -265,6 +265,7 @@ public enum ActiveSheet: Identifiable, Equatable {
     case addSource
     case autoTagTracks([UUID])
     case saveLayout
+    case reportBug
 
     public var id: String {
         switch self {
@@ -275,6 +276,7 @@ public enum ActiveSheet: Identifiable, Equatable {
         case .addSource: return "add-source"
         case .autoTagTracks(let ids): return "autotag-\(ids.count)"
         case .saveLayout: return "save-layout"
+        case .reportBug: return "report-bug"
         }
     }
 }

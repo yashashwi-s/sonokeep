@@ -82,7 +82,7 @@ public struct GenreCleanupView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { recomputeAnalysis() }
-        .onChange(of: appState.allTracks.count) { _, _ in recomputeAnalysis() }
+        .onChange(of: appState.allTracks.count) { _ in recomputeAnalysis() }
     }
 
     private func recomputeAnalysis() {

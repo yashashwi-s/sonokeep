@@ -244,13 +244,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let artworkCache: ArtworkImageCache
     public let reviewPromptManager: ReviewPromptManager
 
-    public var shouldShowSilentReviewNudge: Bool {
+    public var nonSampleTrackCount: Int {
+        allTracks.reduce(0) { count, track in
+            count + (isSampleLibraryTrack(track) ? 0 : 1)
+        }
+    }
+
+    public var hasActiveError: Bool {
+        if databaseOpenError != nil { return true }
+        if toast?.isError == true { return true }
+        if let recentError = lastErrorTimestamp, Date().timeIntervalSince(recentError) < 300 {
+            return true
+        }
+        return false
+    }
+
+    public var canPresentReviewPrompt: Bool {
         !isSecondaryWindow
-            && reviewPromptManager.isNudgeEligible
             && !isScanning
+            && !hasActiveError
             && activeSheet == nil
             && !isCommandPalettePresented
-            && !allTracks.isEmpty
     }
 
     // MARK: - Playback Mirror & Media State
@@ -356,6 +370,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let isSecondaryWindow: Bool
     public let isUsingInMemoryDatabase: Bool
     @Published public private(set) var databaseOpenError: String? = nil
+    private var lastErrorTimestamp: Date? = nil
     private weak var primaryState: AppState?
     private var isSyncingFromPrimary: Bool = false
     private var bootstrapTask: Task<Void, Never>?
@@ -944,6 +959,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             self.sources = try await database.fetchSources()
             await resolveSecurityScopedBookmarksForSources()
+            _ = ExternalFFmpegBookmarkStore.shared.restoreBookmarkIfPresent()
             self.playlistFolders = try await database.fetchPlaylistFolders()
             self.manualPlaylists = try await database.fetchManualPlaylists()
             self.smartPlaylists = try await database.fetchSmartPlaylists()
@@ -951,7 +967,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.lastSpotlightIndexingEnabled = loadedPrefs.spotlightIndexingEnabled
 
             await reloadTracksFromDatabase()
-            reviewPromptManager.updateLibraryTrackCount(allTracks.count)
+            reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
             reviewPromptManager.recordAppActiveDay()
             AppCommandBridge.shared.delegate = self
 
@@ -2033,13 +2049,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }.value
     }
 
+    private func isSampleLibrarySource(_ source: LibrarySource) -> Bool {
+        let lowerName = source.name.lowercased()
+        if lowerName == "sample library" || lowerName == "demo library" {
+            return true
+        }
+        let demoRoot = appDataDirectory.appendingPathComponent("DemoLibrary", isDirectory: true).standardizedFileURL.path
+        let srcPath = URL(fileURLWithPath: source.rootPath).standardizedFileURL.path
+        return srcPath == demoRoot || srcPath.hasPrefix(demoRoot + "/")
+    }
+
     private func isSampleLibraryTrack(_ track: Track) -> Bool {
         if let sid = track.sourceID,
-           let src = sources.first(where: { $0.id == sid }) {
-            let lowerName = src.name.lowercased()
-            if lowerName == "sample library" || lowerName == "demo library" {
-                return true
-            }
+           let src = sources.first(where: { $0.id == sid }),
+           isSampleLibrarySource(src) {
+            return true
         }
         let demoRoot = appDataDirectory.appendingPathComponent("DemoLibrary", isDirectory: true).standardizedFileURL.path
         let trackPath = URL(fileURLWithPath: track.filePath).standardizedFileURL.path
@@ -2117,10 +2141,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.libraryDataRevision &+= 1
         }
         let effectivePlayed = max(accumulatedListenSeconds, finished.effectiveDurationSeconds)
+        let isAlbumFinalTrack = (finished.trackTotal ?? 0) > 1
+            && (finished.trackNumber ?? 0) == finished.trackTotal
         reviewPromptManager.recordCompletedPlay(
-            libraryTrackCount: allTracks.count,
+            libraryTrackCount: nonSampleTrackCount,
             playedDurationSeconds: effectivePlayed,
-            isSampleLibraryTrack: isSampleLibraryTrack(finished)
+            isSampleLibraryTrack: isSampleLibraryTrack(finished),
+            isFullAlbumCompleted: isAlbumFinalTrack,
+            canPresentPrompt: canPresentReviewPrompt
         )
         self.playHistory = (try? await database.fetchPlayHistory(limit: 200)) ?? self.playHistory
 
@@ -2825,7 +2853,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else {
             await reloadTracksFromDatabase()
         }
-        reviewPromptManager.updateLibraryTrackCount(allTracks.count)
+        reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
     }
 
     public func scanSource(_ source: LibrarySource) async {
@@ -3084,9 +3112,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             try await database.upsertSource(updatedSource)
             self.sources = try await database.fetchSources()
             await reloadTracksFromDatabase()
-            reviewPromptManager.updateLibraryTrackCount(allTracks.count)
             let totalScanned = scanSummary.importedCount + scanSummary.skippedUnchangedCount
+            isScanning = false
+            scanStatusText = ""
             showToast("Scan Complete", detail: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)")
+            if !isSampleLibrarySource(updatedSource) {
+                reviewPromptManager.recordRealLibraryImportCompleted(
+                    nonSampleTrackCount: nonSampleTrackCount,
+                    canPresentPrompt: canPresentReviewPrompt
+                )
+            } else {
+                reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
+            }
         } catch {
             showToast("Scan Failed", detail: error.localizedDescription, isError: true)
         }
@@ -4034,7 +4071,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         try? await spotlightIndexer.deleteTracks(ids: Array(ids))
         let stats = try? await database.fetchLibraryStats()
         applyDeletedTrackIDs(ids, refreshedStats: stats)
-        reviewPromptManager.updateLibraryTrackCount(allTracks.count)
+        reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
         showToast(
             "Tracks Removed",
             detail: "Removed \(ids.count) track\(ids.count == 1 ? "" : "s") from Library (files kept on disk)"
@@ -4414,6 +4451,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func showToast(_ title: String, detail: String? = nil, isError: Bool = false) {
+        if isError {
+            lastErrorTimestamp = Date()
+        }
         let item = ToastNotification(title: title, detail: detail, isError: isError)
         self.toast = item
         Task { @MainActor [weak self] in

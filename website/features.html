@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SonoKeep Features: CoreAudio HAL, Tag Workbench &amp; CUE</title>
   <meta name="description" content="Explore SonoKeep's native macOS audio architecture: CoreAudio HAL Exclusive Hog Mode, DoP v1.1 DSD64/128, Safe Tag Writing with .sktagbak rollback snapshots, Classical Works, and Library Health.">
+  <meta name="apple-itunes-app" content="app-id=6843581481">
   <link rel="canonical" href="https://sonokeep.com/features">
   <meta name="robots" content="index, follow">
   <meta name="googlebot" content="index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1">
@@ -15,7 +16,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/features">
   <meta property="og:title" content="SonoKeep Features: CoreAudio HAL, Tag Workbench &amp; CUE">
-  <meta property="og:description" content="Bit-perfect USB DAC output, Safe Tag Writing, Classical Works, single and multi-file CUE sheets, and 200,000-track SQLite WAL performance on macOS 14+.">
+  <meta property="og:description" content="Bit-perfect USB DAC output, Safe Tag Writing, Classical Works, single and multi-file CUE sheets, and 200,000-track SQLite WAL performance on macOS 13+ Universal (Apple Silicon &amp; Intel).">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -60,7 +61,7 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "macOS 14 or later (Apple Silicon)",
+        "operatingSystem": "macOS 13 or later (Apple Silicon and Intel)",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
           "@type": "Offer",
@@ -146,7 +147,7 @@
           <span>Features</span>
         </nav>
         <h1 id="features-h1">Native Swift architecture for precision playback and archival curation.</h1>
-        <p class="lead">Zero Electron wrappers, zero third-party SwiftPM packages, and zero cloud dependencies. A 14 MB native app (6.2 MB zipped) verified on Apple Silicon running macOS 14 Sonoma or later, with universal arm64/x86_64 builds supported from source.</p>
+        <p class="lead">Zero Electron wrappers, zero third-party SwiftPM packages, and zero cloud dependencies. A 14 MB native Universal binary (6.2 MB zipped) built for macOS 13 Ventura or later (Apple Silicon &amp; Intel Universal).</p>
       </div>
     </section>
 
@@ -260,20 +261,66 @@
         </div>
       </div>
     </section>
+
+    <section class="section" id="guides" aria-labelledby="guides-h2">
+      <div class="wrap">
+        <div class="section-header reveal">
+          <h2 id="guides-h2">Technical guides and comparisons</h2>
+          <p>Deep dives into macOS CoreAudio HAL, Exclusive Hog Mode, DSD DoP v1.1, and choosing the right local player.</p>
+        </div>
+
+        <div class="three-grid reveal">
+          <article class="three-item">
+            <h3><a href="/guides/bit-perfect-mac">Bit-Perfect Audio Playback on Mac</a></h3>
+            <p>How CoreAudio HAL, hardware sample-rate switching, and DSP bypass preserve your original signal path to an external USB DAC.</p>
+          </article>
+          <article class="three-item">
+            <h3><a href="/guides/hog-mode-explained">CoreAudio Exclusive Hog Mode Explained</a></h3>
+            <p>What <code>kAudioDevicePropertyHogMode</code> does inside macOS, why kernel release is crash-safe, and USB DAC vs built-in speakers.</p>
+          </article>
+          <article class="three-item">
+            <h3><a href="/guides/dsd-dop-mac">Playing DSD64 and DSD128 over DoP v1.1 on Mac</a></h3>
+            <p>How <code>.dsf</code> and <code>.dff</code> files wrap 1-bit DSD inside 176.4 kHz and 352.8 kHz PCM carriers with <code>0x05</code>/<code>0xFA</code> markers.</p>
+          </article>
+          <article class="three-item">
+            <h3><a href="/guides/musicbee-alternatives-mac">MusicBee Alternatives for Mac in 2026</a></h3>
+            <p>Honest breakdown of SonoKeep, Swinsian 3, Foobar2000 Mac, Petrichor, Colibri, Doppler, Roon, and Audirvana for former MusicBee users.</p>
+          </article>
+          <article class="three-item">
+            <h3><a href="/guides/sonokeep-vs-swinsian-doppler-colibri">SonoKeep vs Swinsian 3, Doppler, and Colibri</a></h3>
+            <p>Verified pricing, exclusive USB DAC output, DSD support, tag rollback safety, and clear criteria for when each player wins.</p>
+          </article>
+          <article class="three-item">
+            <h3><a href="/changelog">Version 1.0.0 Changelog</a></h3>
+            <p>Complete release notes covering macOS 13+ Universal support, CoreAudio HAL, Command Palette, grouping-aware track numbering, and local diagnostics.</p>
+          </article>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
-    <div class="wrap footer-row">
-      <span>Built by <a class="author-link" href="https://yashashwi.me">Yashashwi Singhania</a></span>
-      <nav class="footer-links" aria-label="Footer">
-        <a href="/features">Features</a>
-        <a href="/compare">Compare</a>
-        <a href="/faq">FAQ</a>
-        <a href="/support">Support</a>
-        <a href="/privacy">Privacy</a>
+    <div class="wrap">
+      <div class="footer-row">
+        <span>Built by <a class="author-link" href="https://yashashwi.me">Yashashwi Singhania</a></span>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/features">Features</a>
+          <a href="/compare">Compare</a>
+          <a href="/guides/bit-perfect-mac">Guides</a>
+          <a href="/faq">FAQ</a>
+          <a href="/changelog">Changelog</a>
+          <a href="/press-kit">Press Kit</a>
+          <a href="/support">Support</a>
+          <a href="/privacy">Privacy</a>
+          <a href="https://github.com/yashashwi-s/sonokeep">GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-family" aria-label="Also by Yashashwi">
+        <span>Also by Yashashwi:</span>
         <a href="https://tryarras.tech">Arras</a>
-        <a href="https://github.com/yashashwi-s/sonokeep">GitHub</a>
-      </nav>
+        <a href="https://brimdrop.vercel.app">Brimdrop</a>
+        <a href="https://yashashwi.me">yashashwi.me</a>
+      </div>
     </div>
   </footer>
 </body>

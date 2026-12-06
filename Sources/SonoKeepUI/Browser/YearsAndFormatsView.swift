@@ -185,13 +185,13 @@ public struct YearsAndDecadesView: View {
             rebuildHistograms()
             rebuildFilteredTracks()
         }
-        .onChange(of: tracksToken) { _, _ in
+        .onChange(of: tracksToken) { _ in
             rebuildHistograms()
         }
-        .onChange(of: selectedDecade) { _, _ in
+        .onChange(of: selectedDecade) { _ in
             rebuildVisibleYears()
         }
-        .onChange(of: filterKey) { _, _ in
+        .onChange(of: filterKey) { _ in
             rebuildFilteredTracks()
         }
         .onDisappear {
@@ -626,10 +626,10 @@ public struct FormatsAndHiResView: View {
             rebuildHistograms()
             rebuildFilteredTracks()
         }
-        .onChange(of: tracksToken) { _, _ in
+        .onChange(of: tracksToken) { _ in
             rebuildHistograms()
         }
-        .onChange(of: filterKey) { _, _ in
+        .onChange(of: filterKey) { _ in
             rebuildFilteredTracks()
         }
         .onDisappear {

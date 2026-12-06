@@ -95,10 +95,9 @@ public struct MainWindowView: View {
             .navigationSubtitle(navigationSubtitleText)
             .hiddenWindowToolbarBackground()
         }
-        .inspector(isPresented: $appState.showInspector) {
+        .inspectorCompat(isPresented: $appState.showInspector, minWidth: 260, idealWidth: 300, maxWidth: 400) {
             InspectorDrawerView()
                 .padding(.bottom, Self.transportHeight)
-                .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             TransportBarView()
@@ -186,13 +185,13 @@ public struct MainWindowView: View {
         .onAppear {
             appState.undoManager = undoManager
         }
-        .onChange(of: undoManager) { _, newManager in
+        .onChange(of: undoManager) { newManager in
             appState.undoManager = newManager
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: appState.isCommandPalettePresented)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
         .frame(minWidth: 900, minHeight: 580)
-        .onChange(of: appState.showInspector) { _, _ in
+        .onChange(of: appState.showInspector) { _ in
             appState.persistActiveLayoutEdits()
         }
         .onExitCommand {
@@ -508,13 +507,13 @@ public struct MainWindowView: View {
     private var emptyTrackTableOverlay: some View {
         Group {
             if hasQuery {
-                ContentUnavailableView.search(text: appState.searchQuery)
+                SonoKeepUnavailableView.search(text: appState.searchQuery)
             } else if appState.focusFilter.isActive || hasActiveColumnFilters {
-                ContentUnavailableView {
-                    Label("No Matching Tracks", systemImage: "line.3.horizontal.decrease.circle")
-                } description: {
-                    Text("No tracks match the active filters.")
-                } actions: {
+                SonoKeepUnavailableView(
+                    "No Matching Tracks",
+                    systemImage: "line.3.horizontal.decrease.circle",
+                    description: Text("No tracks match the active filters.")
+                ) {
                     Button("Clear Filters") {
                         if appState.focusFilter.isActive { appState.clearFocusFilter() }
                         if hasActiveColumnFilters { appState.clearColumnBrowserSelections() }
@@ -523,20 +522,20 @@ public struct MainWindowView: View {
                     .controlSize(.small)
                 }
             } else if case .manualPlaylist(let playlistID) = appState.destination {
-                ContentUnavailableView {
-                    Label("Empty Playlist", systemImage: "music.note.list")
-                } description: {
-                    Text("Drag tracks or audio files here, or right-click tracks to add them.")
-                }
+                SonoKeepUnavailableView(
+                    "Empty Playlist",
+                    systemImage: "music.note.list",
+                    description: Text("Drag tracks or audio files here, or right-click tracks to add them.")
+                )
                 .onDrop(of: [.sonoKeepTrackID, .fileURL], isTargeted: nil) { providers in
                     handleEmptyPlaylistDrop(providers: providers, playlistID: playlistID)
                 }
             } else if case .smartPlaylist(let spID) = appState.destination {
-                ContentUnavailableView {
-                    Label("No Matching Tracks", systemImage: "gearshape")
-                } description: {
-                    Text("No tracks in your library match this smart playlist’s rules.")
-                } actions: {
+                SonoKeepUnavailableView(
+                    "No Matching Tracks",
+                    systemImage: "gearshape",
+                    description: Text("No tracks in your library match this smart playlist’s rules.")
+                ) {
                     if let sp = appState.smartPlaylists.first(where: { $0.id == spID }) {
                         Button("Edit Rules…") {
                             appState.activeSheet = .smartPlaylistEditor(sp)
@@ -546,13 +545,13 @@ public struct MainWindowView: View {
                     }
                 }
             } else if case .inbox = appState.destination {
-                ContentUnavailableView(
+                SonoKeepUnavailableView(
                     "Inbox Is Empty",
                     systemImage: "tray",
                     description: Text("Files added to your Inbox folder appear here for tagging before promotion.")
                 )
             } else {
-                ContentUnavailableView(
+                SonoKeepUnavailableView(
                     "No Tracks",
                     systemImage: "music.note",
                     description: Text("Add a music folder or drop audio files here to get started.")
@@ -719,6 +718,10 @@ public struct MainWindowView: View {
             } onCancel: {
                 appState.activeSheet = nil
             }
+        case .reportBug:
+            ReportBugSheetView(onExportDiagnostics: {
+                DiagnosticsExporter.exportWithSavePanel(from: appState)
+            })
         }
     }
 }

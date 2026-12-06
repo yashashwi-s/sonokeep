@@ -9,8 +9,12 @@ public struct SidebarView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @AppStorage("sidebar.browse.expanded") private var browseExpanded = false
+    @AppStorage("sidebar.library.expanded") private var libraryExpanded = true
+    @AppStorage("sidebar.playlists.expanded") private var playlistsExpanded = true
+    @AppStorage("sidebar.smartPlaylists.expanded") private var smartPlaylistsExpanded = true
+    @AppStorage("sidebar.browse.expanded") private var browseExpanded = true
     @AppStorage("sidebar.tools.expanded") private var toolsExpanded = true
+    @AppStorage("sidebar.sources.expanded") private var sourcesExpanded = true
 
     private enum PendingDestructiveAction: Identifiable {
         case deleteManualPlaylist(ManualPlaylist)
@@ -101,15 +105,10 @@ public struct SidebarView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                if appState.shouldShowSilentReviewNudge {
-                    silentReviewNudgeCard
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
                 Divider()
                 sidebarBottomActionBar
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: appState.shouldShowSilentReviewNudge)
         .sheet(item: $renamingPlaylist) { playlist in
             RenameItemSheet(
                 title: "Rename Playlist",
@@ -166,54 +165,6 @@ public struct SidebarView: View {
 
     // MARK: - Sections (Library → Playlists → Smart Playlists → Browse → Tools → Sources)
 
-    private var silentReviewNudgeCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "star")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text("Rate SonoKeep")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 4)
-            }
-
-            Text("A rating on the App Store helps others find SonoKeep.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 6) {
-                Button("Write a Review") {
-                    appState.reviewPromptManager.requestReviewManually()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Button("Not Now") {
-                    appState.reviewPromptManager.dismissNudgeQuietly()
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-                .foregroundStyle(.secondary)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.05))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-        )
-        .padding(.horizontal, 10)
-        .padding(.bottom, 10)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Rate SonoKeep")
-    }
-
     private var sidebarBottomActionBar: some View {
         HStack(spacing: 6) {
             Menu {
@@ -249,80 +200,115 @@ public struct SidebarView: View {
         .frame(height: 28)
     }
 
+    private func collapsibleSectionHeader(_ title: String, isExpanded: Binding<Bool>) -> some View {
+        Button {
+            if reduceMotion {
+                isExpanded.wrappedValue.toggle()
+            } else {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    isExpanded.wrappedValue.toggle()
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: isExpanded.wrappedValue)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(isExpanded.wrappedValue ? "Expanded" : "Collapsed")
+        .accessibilityHint("Click to expand or collapse section")
+    }
+
     private var librarySection: some View {
         Section {
-            sidebarRow(.allTracks, title: "All Tracks", icon: "music.note.list")
-            sidebarRow(.recentlyAdded, title: "Recently Added", icon: "clock")
-            sidebarRow(.albums, title: "Albums", icon: "square.stack")
-            sidebarRow(.artists, title: "Artists", icon: "music.mic")
-            sidebarRow(.genres, title: "Genres", icon: "guitars")
-            sidebarRow(.classical, title: "Classical", icon: "music.quarternote.3")
-            if shouldShowInboxRow {
-                sidebarRow(.inbox, title: "Inbox", icon: "tray", badgeCount: appState.inboxTracksCount)
+            if libraryExpanded {
+                sidebarRow(.allTracks, title: "All Tracks", icon: "music.note.list")
+                sidebarRow(.recentlyAdded, title: "Recently Added", icon: "clock")
+                sidebarRow(.albums, title: "Albums", icon: "square.stack")
+                sidebarRow(.artists, title: "Artists", icon: "music.mic")
+                sidebarRow(.genres, title: "Genres", icon: "guitars")
+                sidebarRow(.classical, title: "Classical", icon: "music.quarternote.3")
+                if shouldShowInboxRow {
+                    sidebarRow(.inbox, title: "Inbox", icon: "tray", badgeCount: appState.inboxTracksCount)
+                }
             }
         } header: {
-            Text("Library")
+            collapsibleSectionHeader("Library", isExpanded: $libraryExpanded)
         }
-        .collapsible(false)
+        .sectionNonCollapsibleIfAvailable()
     }
 
     private var playlistsSection: some View {
         Section {
-            let rootFolders = appState.playlistFolders
-                .filter { $0.parentFolderID == nil }
-                .sorted { ($0.sortOrder, $0.name.lowercased()) < ($1.sortOrder, $1.name.lowercased()) }
-            let rootPlaylists = appState.manualPlaylists
-                .filter { $0.folderID == nil }
-                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            if playlistsExpanded {
+                let rootFolders = appState.playlistFolders
+                    .filter { $0.parentFolderID == nil }
+                    .sorted { ($0.sortOrder, $0.name.lowercased()) < ($1.sortOrder, $1.name.lowercased()) }
+                let rootPlaylists = appState.manualPlaylists
+                    .filter { $0.folderID == nil }
+                    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
-            ForEach(rootFolders) { folder in
-                PlaylistFolderDisclosureRow(
-                    folder: folder,
-                    allFolders: appState.playlistFolders,
-                    allPlaylists: appState.manualPlaylists,
-                    onPlay: { playlist in Task { await playManualPlaylist(playlist) } },
-                    onRenamePlaylist: { playlist in
-                        renameText = playlist.name
-                        renamingPlaylist = playlist
-                    },
-                    onExportM3U8: { playlist in exportPlaylistM3U8(playlist) },
-                    onDeletePlaylist: { playlist in
-                        pendingDestructiveAction = .deleteManualPlaylist(playlist)
-                    },
-                    onRenameFolder: { f in
-                        folderRenameText = f.name
-                        renamingFolder = f
-                    },
-                    onDeleteFolder: { f in
-                        pendingDestructiveAction = .deletePlaylistFolder(f)
-                    },
-                    onCreatePlaylistInFolder: { f in
-                        Task {
-                            let existingIDs = Set(appState.manualPlaylists.map(\.id))
-                            await appState.createManualPlaylist(name: "Untitled Playlist", folderID: f.id)
-                            if let created = appState.manualPlaylists.first(where: { !existingIDs.contains($0.id) }) {
-                                renameText = created.name
-                                renamingPlaylist = created
+                ForEach(rootFolders) { folder in
+                    PlaylistFolderDisclosureRow(
+                        folder: folder,
+                        allFolders: appState.playlistFolders,
+                        allPlaylists: appState.manualPlaylists,
+                        onPlay: { playlist in Task { await playManualPlaylist(playlist) } },
+                        onRenamePlaylist: { playlist in
+                            renameText = playlist.name
+                            renamingPlaylist = playlist
+                        },
+                        onExportM3U8: { playlist in exportPlaylistM3U8(playlist) },
+                        onDeletePlaylist: { playlist in
+                            pendingDestructiveAction = .deleteManualPlaylist(playlist)
+                        },
+                        onRenameFolder: { f in
+                            folderRenameText = f.name
+                            renamingFolder = f
+                        },
+                        onDeleteFolder: { f in
+                            pendingDestructiveAction = .deletePlaylistFolder(f)
+                        },
+                        onCreatePlaylistInFolder: { f in
+                            Task {
+                                let existingIDs = Set(appState.manualPlaylists.map(\.id))
+                                await appState.createManualPlaylist(name: "Untitled Playlist", folderID: f.id)
+                                if let created = appState.manualPlaylists.first(where: { !existingIDs.contains($0.id) }) {
+                                    renameText = created.name
+                                    renamingPlaylist = created
+                                }
                             }
                         }
-                    }
-                )
-            }
+                    )
+                }
 
-            ForEach(rootPlaylists) { playlist in
-                ManualPlaylistSidebarRow(
-                    playlist: playlist,
-                    onPlay: { Task { await playManualPlaylist(playlist) } },
-                    onRename: {
-                        renameText = playlist.name
-                        renamingPlaylist = playlist
-                    },
-                    onExportM3U8: { exportPlaylistM3U8(playlist) },
-                    onDelete: { pendingDestructiveAction = .deleteManualPlaylist(playlist) }
-                )
+                ForEach(rootPlaylists) { playlist in
+                    ManualPlaylistSidebarRow(
+                        playlist: playlist,
+                        onPlay: { Task { await playManualPlaylist(playlist) } },
+                        onRename: {
+                            renameText = playlist.name
+                            renamingPlaylist = playlist
+                        },
+                        onExportM3U8: { exportPlaylistM3U8(playlist) },
+                        onDelete: { pendingDestructiveAction = .deleteManualPlaylist(playlist) }
+                    )
+                }
             }
         } header: {
-            Text("Playlists")
+            collapsibleSectionHeader("Playlists", isExpanded: $playlistsExpanded)
                 .contextMenu {
                     Button("New Playlist…") {
                         appState.activeSheet = .newManualPlaylist
@@ -332,171 +318,181 @@ public struct SidebarView: View {
                     }
                 }
         }
-        .collapsible(false)
+        .sectionNonCollapsibleIfAvailable()
     }
 
     private var smartPlaylistsSection: some View {
         Section {
-            ForEach(appState.smartPlaylists) { sp in
-                HStack(spacing: 8) {
-                    Image(systemName: "gearshape")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16)
-                    Text(sp.name)
-                        .lineLimit(1)
+            if smartPlaylistsExpanded {
+                ForEach(appState.smartPlaylists) { sp in
+                    HStack(spacing: 8) {
+                        Image(systemName: "gearshape")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 16)
+                        Text(sp.name)
+                            .lineLimit(1)
+                    }
+                    .tag(SidebarDestination.smartPlaylist(sp.id))
+                    .contextMenu {
+                        Button("Play Smart Playlist") {
+                            Task { await playSmartPlaylist(sp) }
+                        }
+                        Button("Edit Rules…") {
+                            appState.activeSheet = .smartPlaylistEditor(sp)
+                        }
+                        Button("Rename…") {
+                            smartRenameText = sp.name
+                            renamingSmartPlaylist = sp
+                        }
+                        Button("Duplicate") {
+                            Task { await duplicateSmartPlaylist(sp) }
+                        }
+                        Button("Export M3U8…") {
+                            exportSmartPlaylistM3U8(sp)
+                        }
+                        Divider()
+                        Button("Delete", role: .destructive) {
+                            pendingDestructiveAction = .deleteSmartPlaylist(sp)
+                        }
+                    }
+                    .accessibilityLabel("Smart Playlist \(sp.name)")
                 }
-                .tag(SidebarDestination.smartPlaylist(sp.id))
-                .contextMenu {
-                    Button("Play Smart Playlist") {
-                        Task { await playSmartPlaylist(sp) }
-                    }
-                    Button("Edit Rules…") {
-                        appState.activeSheet = .smartPlaylistEditor(sp)
-                    }
-                    Button("Rename…") {
-                        smartRenameText = sp.name
-                        renamingSmartPlaylist = sp
-                    }
-                    Button("Duplicate") {
-                        Task { await duplicateSmartPlaylist(sp) }
-                    }
-                    Button("Export M3U8…") {
-                        exportSmartPlaylistM3U8(sp)
-                    }
-                    Divider()
-                    Button("Delete", role: .destructive) {
-                        pendingDestructiveAction = .deleteSmartPlaylist(sp)
-                    }
-                }
-                .accessibilityLabel("Smart Playlist \(sp.name)")
             }
         } header: {
-            Text("Smart Playlists")
+            collapsibleSectionHeader("Smart Playlists", isExpanded: $smartPlaylistsExpanded)
                 .contextMenu {
                     Button("New Smart Playlist…") {
                         appState.activeSheet = .smartPlaylistEditor(nil)
                     }
                 }
         }
-        .collapsible(false)
+        .sectionNonCollapsibleIfAvailable()
     }
 
     private var browseSection: some View {
-        Section(isExpanded: $browseExpanded) {
-            sidebarRow(.folders, title: "Folders", icon: "folder")
-            sidebarRow(.yearsAndDecades, title: "Years & Decades", icon: "calendar")
-            sidebarRow(.hiResAndFormats, title: "Formats & Hi-Res", icon: "hifispeaker")
+        Section {
+            if browseExpanded {
+                sidebarRow(.folders, title: "Folders", icon: "folder")
+                sidebarRow(.yearsAndDecades, title: "Years & Decades", icon: "calendar")
+                sidebarRow(.hiResAndFormats, title: "Formats & Hi-Res", icon: "hifispeaker")
+            }
         } header: {
-            Text("Browse")
+            collapsibleSectionHeader("Browse", isExpanded: $browseExpanded)
         }
+        .sectionNonCollapsibleIfAvailable()
     }
 
     private var toolsSection: some View {
-        Section(isExpanded: $toolsExpanded) {
-            sidebarRow(.tagWorkbench, title: "Tag Workbench", icon: "tag")
-            sidebarRow(
-                .libraryHealth,
-                title: "Library Health",
-                icon: "checkmark.seal",
-                badgeCount: appState.latestHealthReport?.issues.count ?? 0
-            )
-            sidebarRow(
-                .duplicateFinder,
-                title: "Duplicates",
-                icon: "doc.on.doc",
-                badgeCount: appState.latestDuplicateGroups.count
-            )
-            sidebarRow(.genreCleanup, title: "Genre Cleanup", icon: "text.badge.checkmark")
-            sidebarRow(.virtualTags, title: "Virtual Tags", icon: "tag.square")
-            sidebarRow(.cueAndConverter, title: "CUE & Convert", icon: "arrow.triangle.2.circlepath")
-            sidebarRow(.importExport, title: "Import & Export", icon: "arrow.left.arrow.right.square")
+        Section {
+            if toolsExpanded {
+                sidebarRow(.tagWorkbench, title: "Tag Workbench", icon: "tag")
+                sidebarRow(
+                    .libraryHealth,
+                    title: "Library Health",
+                    icon: "checkmark.seal",
+                    badgeCount: appState.latestHealthReport?.issues.count ?? 0
+                )
+                sidebarRow(
+                    .duplicateFinder,
+                    title: "Duplicates",
+                    icon: "doc.on.doc",
+                    badgeCount: appState.latestDuplicateGroups.count
+                )
+                sidebarRow(.genreCleanup, title: "Genre Cleanup", icon: "text.badge.checkmark")
+                sidebarRow(.virtualTags, title: "Virtual Tags", icon: "tag.square")
+                sidebarRow(.cueAndConverter, title: "CUE & Convert", icon: "arrow.triangle.2.circlepath")
+                sidebarRow(.importExport, title: "Import & Export", icon: "arrow.left.arrow.right.square")
+            }
         } header: {
-            Text("Tools")
+            collapsibleSectionHeader("Tools", isExpanded: $toolsExpanded)
         }
+        .sectionNonCollapsibleIfAvailable()
         .listItemTint(.monochrome)
     }
 
     private var sourcesSection: some View {
         Section {
-            if appState.sources.isEmpty {
-                Button {
-                    appState.activeSheet = .addSource
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "folder.badge.plus")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 16)
-                        Text("Add Music Folder…")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .buttonStyle(.plain)
-            } else {
-                ForEach(appState.sources) { source in
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(source.isOnline ? Color.green : Color.secondary.opacity(0.45))
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-                        Image(systemName: sourceIcon(for: source))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 16)
-                        Text(source.name)
-                            .lineLimit(1)
-                            .foregroundStyle(source.isOnline ? .primary : .secondary)
-                        Spacer(minLength: 4)
-                        if source.isInbox {
-                            Text("Inbox")
-                                .font(.caption)
+            if sourcesExpanded {
+                if appState.sources.isEmpty {
+                    Button {
+                        appState.activeSheet = .addSource
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "folder.badge.plus")
+                                .font(.callout)
                                 .foregroundStyle(.secondary)
-                        }
-                        if !source.isOnline {
-                            Text("Offline")
-                                .font(.caption)
+                                .frame(width: 16)
+                            Text("Add Music Folder…")
+                                .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .tag(SidebarDestination.source(source.id))
-                    .help("\(source.rootPath) (\(source.isOnline ? "Online" : "Offline"))")
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Source \(source.name)")
-                    .accessibilityValue(source.isOnline ? "Online" : "Offline")
-                    .contextMenu {
-                        if !source.isOnline {
-                            Button("Reconnect Folder…") {
-                                reconnectSourceFolder(source)
+                    .buttonStyle(.plain)
+                } else {
+                    ForEach(appState.sources) { source in
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(source.isOnline ? Color.green : Color.secondary.opacity(0.45))
+                                .frame(width: 6, height: 6)
+                                .accessibilityHidden(true)
+                            Image(systemName: sourceIcon(for: source))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 16)
+                            Text(source.name)
+                                .lineLimit(1)
+                                .foregroundStyle(source.isOnline ? .primary : .secondary)
+                            Spacer(minLength: 4)
+                            if source.isInbox {
+                                Text("Inbox")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
+                            if !source.isOnline {
+                                Text("Offline")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .tag(SidebarDestination.source(source.id))
+                        .help("\(source.rootPath) (\(source.isOnline ? "Online" : "Offline"))")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Source \(source.name)")
+                        .accessibilityValue(source.isOnline ? "Online" : "Offline")
+                        .contextMenu {
+                            if !source.isOnline {
+                                Button("Reconnect Folder…") {
+                                    reconnectSourceFolder(source)
+                                }
+                                Divider()
+                            }
+                            Button("Rescan Source") {
+                                Task { await appState.scanSource(source) }
+                            }
+                            .disabled(!source.isOnline)
+                            Button("Reveal in Finder") {
+                                FinderIntegration.revealInFinder(urls: [URL(fileURLWithPath: source.rootPath)])
+                            }
+                            .disabled(!source.isOnline)
                             Divider()
-                        }
-                        Button("Rescan Source") {
-                            Task { await appState.scanSource(source) }
-                        }
-                        .disabled(!source.isOnline)
-                        Button("Reveal in Finder") {
-                            FinderIntegration.revealInFinder(urls: [URL(fileURLWithPath: source.rootPath)])
-                        }
-                        .disabled(!source.isOnline)
-                        Divider()
-                        Button("Remove Source (Keep Tracks)") {
-                            Task { await appState.removeSource(source, deleteTracks: false) }
-                        }
-                        Button("Remove Source & Delete Tracks", role: .destructive) {
-                            pendingDestructiveAction = .removeSourceAndDeleteTracks(source)
+                            Button("Remove Source (Keep Tracks)") {
+                                Task { await appState.removeSource(source, deleteTracks: false) }
+                            }
+                            Button("Remove Source & Delete Tracks", role: .destructive) {
+                                pendingDestructiveAction = .removeSourceAndDeleteTracks(source)
+                            }
                         }
                     }
                 }
             }
         } header: {
-            Text("Sources")
+            collapsibleSectionHeader("Sources", isExpanded: $sourcesExpanded)
                 .contextMenu {
                     Button("Add Music Folder…") {
                         appState.activeSheet = .addSource
                     }
                 }
         }
-        .collapsible(false)
+        .sectionNonCollapsibleIfAvailable()
     }
 
     // MARK: - Row Helper

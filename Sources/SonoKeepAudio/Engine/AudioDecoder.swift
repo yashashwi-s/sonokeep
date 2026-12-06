@@ -487,6 +487,9 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
     private var closed: Bool = false
 
     public static func locateBinary(named name: String) -> String? {
+        if name == "ffmpeg", let bookmarked = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL {
+            return bookmarked.path
+        }
         let candidates = [
             "/opt/homebrew/bin/\(name)",
             "/usr/local/bin/\(name)",

@@ -236,7 +236,7 @@ public struct LibraryHealthView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        SettingsLink {
+                        SonoKeepSettingsLink {
                             Text("Settings…")
                         }
                         .buttonStyle(.link)

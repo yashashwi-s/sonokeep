@@ -232,22 +232,22 @@ public struct FolderTreeView: View {
             }
             rebuildActiveFolderTracks()
         }
-        .onChange(of: appState.pendingFolderPath) { _, newPath in
+        .onChange(of: appState.pendingFolderPath) { newPath in
             if let newPath {
                 selectedFolderPath = newPath
                 appState.pendingFolderPath = nil
             }
         }
-        .onChange(of: tracksToken) { _, _ in
+        .onChange(of: tracksToken) { _ in
             rebuildFolderTree()
         }
-        .onChange(of: appState.sources.count) { _, _ in
+        .onChange(of: appState.sources.count) { _ in
             rebuildFolderTree()
         }
-        .onChange(of: folderFilter) { _, _ in
+        .onChange(of: folderFilter) { _ in
             applyFolderFilter()
         }
-        .onChange(of: folderTracksKey) { _, _ in
+        .onChange(of: folderTracksKey) { _ in
             rebuildActiveFolderTracks()
         }
         .onDisappear {

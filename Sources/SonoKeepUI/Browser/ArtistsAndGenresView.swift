@@ -156,7 +156,7 @@ public struct ArtistsView: View {
             }
             rebuildArtistIndex()
         }
-        .onChange(of: appState.pendingArtistName) { _, newArtist in
+        .onChange(of: appState.pendingArtistName) { newArtist in
             if let newArtist {
                 selectedArtist = newArtist
                 selectedAlbumFilterID = nil
@@ -164,13 +164,13 @@ public struct ArtistsView: View {
                 refreshSelection()
             }
         }
-        .onChange(of: indexKey) { _, _ in
+        .onChange(of: indexKey) { _ in
             rebuildArtistIndex()
         }
-        .onChange(of: artistSearch) { _, _ in
+        .onChange(of: artistSearch) { _ in
             applyArtistSearch()
         }
-        .onChange(of: selectedAlbumFilterID) { _, _ in
+        .onChange(of: selectedAlbumFilterID) { _ in
             refreshActiveTableTracks()
         }
         .onDisappear {
@@ -505,13 +505,13 @@ public struct GenresView: View {
         .onAppear {
             rebuildGenreIndex()
         }
-        .onChange(of: tracksToken) { _, _ in
+        .onChange(of: tracksToken) { _ in
             rebuildGenreIndex()
         }
-        .onChange(of: genreSearch) { _, _ in
+        .onChange(of: genreSearch) { _ in
             applyGenreSearch()
         }
-        .onChange(of: selectedAlbumFilterID) { _, _ in
+        .onChange(of: selectedAlbumFilterID) { _ in
             refreshActiveTableTracks()
         }
         .onDisappear {

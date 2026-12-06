@@ -8,22 +8,37 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const HTML_PAGES = [
-  { file: "index.html", canonical: "https://sonokeep.com/", subpage: false, hasFaq: true, expectedFaqCount: 6 },
-  { file: "features.html", canonical: "https://sonokeep.com/features", subpage: true, hasFaq: false },
-  { file: "compare.html", canonical: "https://sonokeep.com/compare", subpage: true, hasFaq: false },
-  { file: "faq.html", canonical: "https://sonokeep.com/faq", subpage: true, hasFaq: true, expectedFaqCount: 12 },
-  { file: "support.html", canonical: "https://sonokeep.com/support", subpage: true, hasFaq: false },
-  { file: "privacy.html", canonical: "https://sonokeep.com/privacy", subpage: true, hasFaq: false }
+  { file: "index.html", canonical: "https://sonokeep.com/", subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 6 },
+  { file: "features.html", canonical: "https://sonokeep.com/features", subpage: true, isGuide: false, hasFaq: false },
+  { file: "compare.html", canonical: "https://sonokeep.com/compare", subpage: true, isGuide: false, hasFaq: false },
+  { file: "faq.html", canonical: "https://sonokeep.com/faq", subpage: true, isGuide: false, hasFaq: true, expectedFaqCount: 12 },
+  { file: "support.html", canonical: "https://sonokeep.com/support", subpage: true, isGuide: false, hasFaq: false },
+  { file: "privacy.html", canonical: "https://sonokeep.com/privacy", subpage: true, isGuide: false, hasFaq: false },
+  { file: "changelog.html", canonical: "https://sonokeep.com/changelog", subpage: true, isGuide: false, hasFaq: false },
+  { file: "press-kit.html", canonical: "https://sonokeep.com/press-kit", subpage: true, isGuide: false, hasFaq: false },
+  { file: "guides/bit-perfect-mac.html", canonical: "https://sonokeep.com/guides/bit-perfect-mac", subpage: true, isGuide: true, hasFaq: false },
+  { file: "guides/hog-mode-explained.html", canonical: "https://sonokeep.com/guides/hog-mode-explained", subpage: true, isGuide: true, hasFaq: false },
+  { file: "guides/dsd-dop-mac.html", canonical: "https://sonokeep.com/guides/dsd-dop-mac", subpage: true, isGuide: true, hasFaq: false },
+  { file: "guides/musicbee-alternatives-mac.html", canonical: "https://sonokeep.com/guides/musicbee-alternatives-mac", subpage: true, isGuide: true, hasFaq: false },
+  { file: "guides/sonokeep-vs-swinsian-doppler-colibri.html", canonical: "https://sonokeep.com/guides/sonokeep-vs-swinsian-doppler-colibri", subpage: true, isGuide: true, hasFaq: false }
 ];
+
+const INDEXNOW_KEY = "4d55311d619e492a8e05d55c2a0f869e";
+const INDEXNOW_FILE = `${INDEXNOW_KEY}.txt`;
+const SMART_BANNER = '<meta name="apple-itunes-app" content="app-id=6843581481">';
 
 const TEXT_FILES = [
   ...HTML_PAGES.map((p) => p.file),
+  "404.html",
   "styles.css",
   "app.js",
   "favicon.svg",
   "robots.txt",
   "sitemap.xml",
-  "site.webmanifest"
+  "site.webmanifest",
+  "vercel.json",
+  "llms.txt",
+  INDEXNOW_FILE
 ];
 
 let checksPassed = 0;
@@ -44,9 +59,24 @@ function decodeHtmlEntities(str) {
     .trim();
 }
 
-// 1. No forbidden llms files or unused old assets
+function assertFooterCrossLinks(html, label) {
+  assert.equal(html.includes('class="author-link" href="https://yashashwi.me"'), true, `Missing ununderlined author-link in ${label}`);
+  assert.equal(html.includes("Also by Yashashwi"), true, `Missing Also by Yashashwi footer label in ${label}`);
+  for (const href of [
+    "https://tryarras.tech",
+    "https://brimdrop.vercel.app",
+    "https://yashashwi.me",
+    "/changelog",
+    "/press-kit",
+    "/guides/bit-perfect-mac",
+    "https://github.com/yashashwi-s/sonokeep"
+  ]) {
+    assert.equal(html.includes(`href="${href}"`), true, `Missing footer link ${href} in ${label}`);
+  }
+}
+
+// 1. Forbidden files absent; intentional llms.txt, 404.html, and IndexNow key present
 for (const forbidden of [
-  "llms.txt",
   "llms-full.txt",
   "assets/screenshot-empty-dark.png",
   "assets/screenshot-inspector-dark.png",
@@ -58,16 +88,24 @@ for (const forbidden of [
     `Forbidden or unused file exists: ${forbidden}`
   );
 }
-pass("No llms.txt, llms-full.txt, or 3 removed unused screenshot assets present");
+for (const required of ["llms.txt", "404.html", INDEXNOW_FILE]) {
+  assert.equal(fs.existsSync(path.join(__dirname, required)), true, `Missing required file: ${required}`);
+}
+const indexNowContent = fs.readFileSync(path.join(__dirname, INDEXNOW_FILE), "utf8");
+assert.equal(indexNowContent, INDEXNOW_KEY, `IndexNow key file must contain exact key without extra text`);
+pass("No llms-full.txt or unused PNGs; intentional llms.txt, 404.html, and exact IndexNow key file verified");
 
-// 2. Zero em dashes (\u2014), zero en dashes (\u2013), and zero Fadeo references across all text files
+// 2. Zero em/en dashes, zero Fadeo, zero "free forever", zero fake aggregateRating, zero stale macOS 14
 for (const rel of TEXT_FILES) {
   const content = fs.readFileSync(path.join(__dirname, rel), "utf8");
   assert.equal(content.includes("\u2014"), false, `Em dash found in ${rel}`);
   assert.equal(content.includes("\u2013"), false, `En dash found in ${rel}`);
   assert.equal(/fadeo/i.test(content), false, `Fadeo reference found in ${rel}`);
+  assert.equal(/free\s+forever/i.test(content), false, `Forbidden "free forever" phrasing found in ${rel}`);
+  assert.equal(/aggregateRating/i.test(content), false, `Forbidden aggregateRating found in ${rel}`);
+  assert.equal(/macOS\s*14/i.test(content), false, `Stale macOS 14 reference found in ${rel}`);
 }
-pass("Zero em dashes, zero en dashes, and zero Fadeo links across all text assets");
+pass(`Zero em/en dashes, Fadeo, "free forever", aggregateRating, or stale macOS 14 across all ${TEXT_FILES.length} text files`);
 
 // 3. CSS checks: contrast tokens, zero transition: all, reduced motion, no opacity:0 reveal, desktop drawer hide
 const css = fs.readFileSync(path.join(__dirname, "styles.css"), "utf8");
@@ -106,15 +144,18 @@ assert.equal(faviconSvg.includes("#df511c"), true, "favicon.svg missing real ver
 assert.equal(/#e2a03f|#38b87c/i.test(faviconSvg), false, "favicon.svg contains old amber/emerald colors");
 pass("favicon.svg matches real SonoKeep icon palette");
 
-// 6. Inspect every HTML page
+// 6. Inspect all 13 indexable HTML pages
 const referencedLocalAssets = new Set();
 
 for (const page of HTML_PAGES) {
   const html = fs.readFileSync(path.join(__dirname, page.file), "utf8");
 
-  // No external CDN stylesheets or scripts
+  // Zero external scripts or stylesheets
   assert.equal(/<script\b[^>]*\bsrc=["']https?:\/\//i.test(html), false, `External script CDN tag in ${page.file}`);
   assert.equal(/<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']https?:\/\//i.test(html), false, `External CSS CDN tag in ${page.file}`);
+
+  // Apple Smart App Banner required on all 13 indexable HTML pages
+  assert.equal(html.includes(SMART_BANNER), true, `Missing Apple Smart App Banner in ${page.file}`);
 
   // Dual theme-color meta tags
   assert.equal(
@@ -136,7 +177,7 @@ for (const page of HTML_PAGES) {
   );
 
   // Real brand icon in header
-  assert.equal(html.includes('/assets/sonokeep-icon-128.png'), true, `Missing real SonoKeep icon in ${page.file}`);
+  assert.equal(html.includes("/assets/sonokeep-icon-128.png"), true, `Missing real SonoKeep icon in ${page.file}`);
 
   // Single <h1>
   const h1Matches = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/gi) || [];
@@ -178,10 +219,8 @@ for (const page of HTML_PAGES) {
     }
   }
 
-  // Footer author + required links
-  assert.equal(html.includes('class="author-link" href="https://yashashwi.me"'), true, `Missing ununderlined author-link in ${page.file}`);
-  assert.equal(html.includes('href="https://tryarras.tech"'), true, `Missing Arras footer link in ${page.file}`);
-  assert.equal(html.includes('href="https://github.com/yashashwi-s/sonokeep"'), true, `Missing GitHub footer link in ${page.file}`);
+  // Footer author + family cross-links
+  assertFooterCrossLinks(html, page.file);
 
   // Parse JSON-LD @graph
   const ldRx = /<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/gi;
@@ -197,6 +236,11 @@ for (const page of HTML_PAGES) {
   if (page.subpage) {
     assert.ok(types.has("BreadcrumbList"), `Missing BreadcrumbList in JSON-LD of ${page.file}`);
   }
+  if (page.isGuide) {
+    assert.ok(types.has("Article"), `Missing Article JSON-LD in guide ${page.file}`);
+    const article = parsedLd["@graph"].find((n) => n["@type"] === "Article");
+    assert.ok(article.headline && article.datePublished && article.dateModified, `Incomplete Article JSON-LD in ${page.file}`);
+  }
 
   const person = parsedLd["@graph"].find((n) => n["@type"] === "Person");
   assert.equal(person.name, "Yashashwi Singhania");
@@ -207,6 +251,11 @@ for (const page of HTML_PAGES) {
   ]);
 
   const software = parsedLd["@graph"].find((n) => n["@type"] === "SoftwareApplication");
+  assert.equal(
+    software.operatingSystem,
+    "macOS 13 or later (Apple Silicon and Intel)",
+    `OperatingSystem mismatch in JSON-LD of ${page.file}`
+  );
   assert.equal(software.offers.availability, "https://schema.org/PreOrder", `Missing PreOrder availability in ${page.file}`);
 
   // 1:1 FAQPage match (questions and answers)
@@ -227,18 +276,27 @@ for (const page of HTML_PAGES) {
     }
   }
 }
-pass("All 6 HTML pages passed dual theme-color, fixed theme ARIA, SEO, single H1, unique IDs, PreOrder, clean sameAs, and 1:1 FAQPage Q&A checks");
+pass("All 13 indexable HTML pages passed Smart App Banner, dual theme-color, SEO, macOS 13 Universal JSON-LD, Article/BreadcrumbList, footer cross-links, and 1:1 FAQ checks");
 
-// 7. Homepage dual-theme screenshots, lazy dark shot, and sentence-case headings
+// 7. Verify 404.html (noindex, excludes Smart App Banner, has footer cross-links)
+const notFoundHtml = fs.readFileSync(path.join(__dirname, "404.html"), "utf8");
+assert.equal(notFoundHtml.includes('<meta name="robots" content="noindex, follow">'), true, "404.html missing noindex, follow");
+assert.equal(notFoundHtml.includes("apple-itunes-app"), false, "404.html must exclude Apple Smart App Banner");
+assert.equal(/<script\b[^>]*\bsrc=["']https?:\/\//i.test(notFoundHtml), false, "External script in 404.html");
+assertFooterCrossLinks(notFoundHtml, "404.html");
+pass("404.html verified: noindex, excludes Smart App Banner, zero external scripts, standardized footer cross-links");
+
+// 8. Homepage dual-theme screenshots, lazy dark shot, macOS 13 Universal copy, and sentence-case headings
 const indexHtml = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-assert.equal(indexHtml.includes('/assets/screenshot-light.png'), true, "index.html missing screenshot-light.png");
-assert.equal(/class="shot-dark"[^>]*loading="lazy"/i.test(indexHtml), true, "index.html missing loading=\"lazy\" on .shot-dark");
+assert.equal(indexHtml.includes("/assets/screenshot-light.png"), true, "index.html missing screenshot-light.png");
+assert.equal(/class="shot-dark"[^>]*loading="lazy"/i.test(indexHtml), true, 'index.html missing loading="lazy" on .shot-dark');
 assert.equal(indexHtml.includes("The Mac library for music you own."), true, "index.html missing expected hero H1");
+assert.equal(indexHtml.includes("macOS 13+ Universal (Apple Silicon &amp; Intel)"), true, "index.html missing macOS 13+ Universal copy");
 assert.equal(indexHtml.includes("Mac App Store (free)"), true, "index.html missing sentence-case Mac App Store (free)");
 assert.equal(indexHtml.includes("Supported formats"), true, "index.html missing sentence-case Supported formats");
-pass("Homepage hero headline, lazy dark screenshot, and sentence-case headings verified");
+pass("Homepage hero headline, macOS 13+ Universal copy, lazy dark screenshot, and sentence-case headings verified");
 
-// 8. Privacy & FAQ honesty checks
+// 9. Privacy, FAQ, Support, Changelog, Press Kit, and llms.txt checks
 const privacyHtml = fs.readFileSync(path.join(__dirname, "privacy.html"), "utf8");
 for (const term of [
   "Optional connected features",
@@ -249,17 +307,59 @@ for (const term of [
   "Cover Art Archive",
   "LRCLIB",
   "Bonjour",
-  "SSDP"
+  "SSDP",
+  "mailto:support@sonokeep.com"
 ]) {
-  assert.equal(privacyHtml.includes(term), true, `privacy.html missing required disclosure term: ${term}`);
+  assert.equal(privacyHtml.includes(term), true, `privacy.html missing required term: ${term}`);
 }
-const faqHtml = fs.readFileSync(path.join(__dirname, "faq.html"), "utf8");
-for (const term of ["offline by default", "Last.fm", "ListenBrainz", "output picker"]) {
-  assert.equal(faqHtml.toLowerCase().includes(term.toLowerCase()), true, `faq.html missing honest network disclosure: ${term}`);
-}
-pass("privacy.html and faq.html optional connected feature disclosures verified");
 
-// 9. Compare & Features honesty, scroll region ARIA, and sample-rate consistency
+const faqHtml = fs.readFileSync(path.join(__dirname, "faq.html"), "utf8");
+for (const term of ["offline by default", "Last.fm", "ListenBrainz", "output picker", "Universal binary", "macOS 13 Ventura"]) {
+  assert.equal(faqHtml.toLowerCase().includes(term.toLowerCase()), true, `faq.html missing required disclosure: ${term}`);
+}
+
+const supportHtml = fs.readFileSync(path.join(__dirname, "support.html"), "utf8");
+assert.equal(supportHtml.includes("Common keyboard shortcuts"), true, "support.html missing 'Common keyboard shortcuts' heading");
+assert.equal(supportHtml.includes("Help ▸ Keyboard Shortcuts"), true, "support.html missing Help menu shortcut catalog note");
+assert.equal(supportHtml.includes("Help ▸ Report a Bug"), true, "support.html missing in-app local diagnostics export note");
+assert.equal(supportHtml.includes("mailto:support@sonokeep.com"), true, "support.html missing mailto:support@sonokeep.com");
+assert.equal(supportHtml.includes('<span class="kbd-group">'), true, "support.html missing .kbd-group wrapper");
+const requiredShortcuts = [
+  "⌘N", "⌥⌘N", "⇧⌘N", "⌘T", "⌘W", "⌘F", "⌘K", "⌘L",
+  "⌥⌘S", "⇧⌘B", "⌘I", "⌥⌘I", "⇧⌘T", "⇧⌘H",
+  "Space", "⌥⌘P", "⌘→", "⌘←", "⌘0..5", "[", "]", "\\", "⌘?", "⌘/"
+];
+for (const key of requiredShortcuts) {
+  assert.equal(supportHtml.includes(`<kbd>${key}</kbd>`), true, `Missing ShortcutCatalog key <kbd>${key}</kbd> in support.html`);
+}
+
+const changelogHtml = fs.readFileSync(path.join(__dirname, "changelog.html"), "utf8");
+for (const term of ["1.0.0", "macOS 13", "Hog Mode", "DoP v1.1", ".sktagbak", "⌘K", "collapsible sidebar", "Grouping-aware", "Report a Bug"]) {
+  assert.equal(changelogHtml.toLowerCase().includes(term.toLowerCase()), true, `changelog.html missing release note item: ${term}`);
+}
+
+const pressKitHtml = fs.readFileSync(path.join(__dirname, "press-kit.html"), "utf8");
+for (const term of [
+  "/assets/sonokeep-icon.png",
+  "/assets/screenshot-dark.png",
+  "/assets/screenshot-light.png",
+  "Apache-2.0",
+  "mailto:support@sonokeep.com",
+  "https://yashashwi.me"
+]) {
+  assert.equal(pressKitHtml.includes(term), true, `press-kit.html missing required asset/info: ${term}`);
+}
+
+const llmsTxt = fs.readFileSync(path.join(__dirname, "llms.txt"), "utf8");
+for (const page of HTML_PAGES) {
+  assert.equal(llmsTxt.includes(page.canonical), true, `llms.txt missing canonical URL ${page.canonical}`);
+}
+for (const term of ["Yashashwi Singhania", "https://yashashwi.me", "support@sonokeep.com", "Apache-2.0", "macOS 13"]) {
+  assert.equal(llmsTxt.includes(term), true, `llms.txt missing required detail: ${term}`);
+}
+pass("privacy.html, faq.html, support.html (24 shortcuts + local diagnostics), changelog.html, press-kit.html, and llms.txt verified");
+
+// 10. Compare & Features honesty, scroll ARIA, unified sample-rate wording, and 1-click guide links
 const compareHtml = fs.readFileSync(path.join(__dirname, "compare.html"), "utf8");
 const featuresHtml = fs.readFileSync(path.join(__dirname, "features.html"), "utf8");
 assert.equal(
@@ -271,36 +371,41 @@ assert.equal(compareHtml.includes("Partial (Lossless)"), true, "compare.html mis
 assert.equal(compareHtml.includes("Not documented"), true, "compare.html missing Not documented for unverified rival claims");
 assert.equal(compareHtml.includes("Up to 384 kHz PCM and DSD128 DoP"), true, "compare.html missing unified sample-rate wording");
 assert.equal(featuresHtml.includes("Up to 384 kHz PCM and DSD128 DoP"), true, "features.html missing unified sample-rate wording");
-pass("compare.html and features.html verified for scroll ARIA, rival honesty, and unified sample-rate wording");
-
-// 10. Support page shortcuts completeness, wording, and kbd-group
-const supportHtml = fs.readFileSync(path.join(__dirname, "support.html"), "utf8");
-assert.equal(supportHtml.includes("Common keyboard shortcuts"), true, "support.html missing 'Common keyboard shortcuts' heading");
-assert.equal(supportHtml.includes("Help ▸ Keyboard Shortcuts"), true, "support.html missing Help menu shortcut catalog note");
-assert.equal(supportHtml.includes('<span class="kbd-group">'), true, "support.html missing .kbd-group wrapper");
-const requiredShortcuts = [
-  "⌘N", "⌥⌘N", "⇧⌘N", "⌘T", "⌘W", "⌘F", "⌘K", "⌘L",
-  "⌥⌘S", "⇧⌘B", "⌘I", "⌥⌘I", "⇧⌘T", "⇧⌘H",
-  "Space", "⌥⌘P", "⌘→", "⌘←", "⌘0..5", "[", "]", "\\", "⌘?", "⌘/"
-];
-for (const key of requiredShortcuts) {
-  assert.equal(supportHtml.includes(`<kbd>${key}</kbd>`), true, `Missing ShortcutCatalog key <kbd>${key}</kbd> in support.html`);
+for (const guidePath of [
+  "/guides/bit-perfect-mac",
+  "/guides/hog-mode-explained",
+  "/guides/dsd-dop-mac",
+  "/guides/musicbee-alternatives-mac",
+  "/guides/sonokeep-vs-swinsian-doppler-colibri"
+]) {
+  assert.equal(featuresHtml.includes(`href="${guidePath}"`), true, `features.html missing 1-click guide link ${guidePath}`);
 }
-pass(`support.html verified (${requiredShortcuts.length} common shortcuts, kbd-group wrappers, Help catalog note)`);
+pass("compare.html and features.html verified for scroll ARIA, rival honesty, unified sample-rate wording, and 1-click guide index");
 
-// 11. Verify robots.txt, sitemap.xml, site.webmanifest, and all local assets
+// 11. Verify vercel.json, robots.txt, sitemap.xml (all 13 URLs), site.webmanifest, and all local assets
+const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, "vercel.json"), "utf8"));
+assert.equal(vercel.cleanUrls, true, "vercel.json must keep cleanUrls: true");
+assert.equal(vercel.trailingSlash, false, "vercel.json must keep trailingSlash: false");
+const headerSources = new Set((vercel.headers || []).map((h) => h.source));
+assert.equal(headerSources.has("/llms.txt"), true, "vercel.json missing /llms.txt header rule");
+assert.equal(headerSources.has(`/${INDEXNOW_FILE}`), true, `vercel.json missing /${INDEXNOW_FILE} header rule`);
+
 const robots = fs.readFileSync(path.join(__dirname, "robots.txt"), "utf8");
+assert.ok(robots.includes("Allow: /"), "robots.txt missing Allow: /");
 assert.ok(robots.includes("Sitemap: https://sonokeep.com/sitemap.xml"), "robots.txt missing sitemap declaration");
 
 const sitemap = fs.readFileSync(path.join(__dirname, "sitemap.xml"), "utf8");
+const locMatches = sitemap.match(/<loc>[^<]+<\/loc>/g) || [];
+assert.equal(locMatches.length, HTML_PAGES.length, `Expected ${HTML_PAGES.length} URLs in sitemap.xml, got ${locMatches.length}`);
 for (const page of HTML_PAGES) {
   assert.ok(sitemap.includes(`<loc>${page.canonical}</loc>`), `sitemap.xml missing URL ${page.canonical}`);
 }
+assert.ok(sitemap.includes("<lastmod>2026-12-06</lastmod>"), "sitemap.xml missing <lastmod>2026-12-06</lastmod>");
 assert.ok(sitemap.includes("<image:image>"), "sitemap.xml missing image:image tags");
-assert.ok(sitemap.includes("<lastmod>"), "sitemap.xml missing lastmod tags");
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "site.webmanifest"), "utf8"));
 assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 4, "site.webmanifest icons missing");
+assert.ok(manifest.description.includes("macOS 13"), "site.webmanifest missing macOS 13 Universal description");
 for (const icon of manifest.icons) {
   referencedLocalAssets.add(icon.src);
 }
@@ -310,7 +415,7 @@ for (const assetUrl of referencedLocalAssets) {
   assert.ok(fs.existsSync(localPath), `Missing referenced local asset: ${assetUrl}`);
   assert.ok(fs.statSync(localPath).size > 0, `Empty referenced local asset: ${assetUrl}`);
 }
-pass(`robots.txt, sitemap.xml (6 pages), site.webmanifest, and all ${referencedLocalAssets.size} referenced local assets verified`);
+pass(`vercel.json, robots.txt, sitemap.xml (${HTML_PAGES.length} pages), site.webmanifest, and all ${referencedLocalAssets.size} referenced local assets verified`);
 
 // 12. Lean payload budget check
 const coreBuf = Buffer.concat([

@@ -1,0 +1,70 @@
+# SonoKeep
+
+> SonoKeep is a native macOS 13 Ventura or later (Apple Silicon & Intel Universal) local music library manager and bit-perfect CoreAudio USB DAC player built for listeners who own their audio files. Free on the Mac App Store, open source under Apache-2.0, read-only by default, and offline by default.
+
+## Overview & Architecture
+
+- Platform: macOS 13 Ventura or later (Apple Silicon and Intel Universal binary)
+- Implementation: Native Swift with zero third-party SwiftPM packages, zero Electron wrappers
+- Footprint: 14 MB installed app (6.2 MB zip)
+- Pricing: Free on the Mac App Store (no subscriptions or desktop paywalls); separate paid iOS companion app planned for portable listening
+- License: Open source under Apache-2.0 (https://github.com/yashashwi-s/sonokeep)
+- Version: 1.0.0 (December 2026)
+
+## Audio Engine & Supported Formats
+
+- Direct CoreAudio HAL output with Exclusive Hog Mode (`kAudioDevicePropertyHogMode`)
+- Automatic hardware sample-rate switching per track up to 384 kHz PCM
+- Native DSD64 (2.8224 MHz on 176.4 kHz PCM carrier) and DSD128 (5.6448 MHz on 352.8 kHz PCM carrier) over DoP v1.1 (`0x05`/`0xFA` markers) from `.dsf` and `.dff` files
+- Optional 64-bit float 10-band Parametric EQ and ReplayGain 2.0 (automatically and transparently switches DSD to 64-bit float PCM when active so DoP markers are never corrupted)
+- 8 native formats out of the box: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF
+- 5 extended formats via optional local FFmpeg binary: Ogg Vorbis, Opus, WavPack, APE, WMA
+- Gapless playback, background-decoded waveform scrubbing, A-B Loop, sleep timer, and single/multi-file CUE sheet playback and editing
+
+## Library Safety & Measured 200k-Track Benchmarks
+
+- Read-only by default: folders open in Library Only mode so external drives and archival folders stay untouched
+- Opt-in Safe Tag Writing: captures atomic `.sktagbak` rollback snapshots before writing tags back to disk
+- Curation & navigation: multi-pane Column Browser (`⇧⌘B`), Command Palette (`⌘K`), clickable collapsible sidebar (`⌥⌘S`), Classical Works and Movements with grouping-aware track numbering, Tag Workbench (`⇧⌘T`), Library Health (`⇧⌘H`), open-source DR14-compatible Dynamic Range scoring (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital), and direct import from Swinsian 3 and Apple Music
+- Verified benchmarks on Apple M2 (8 GB) with a 200,000-track on-disk SQLite WAL and FTS5 catalog:
+  - Warm targeted FTS5 search: 0.22 ms to 0.32 ms (10.1 ms cold first query; 48.6 ms warm median across 50 mixed broad and scoped queries, limit 200)
+  - Materialized library stats: 0.20 ms (0.04 ms in tight release benchmark)
+  - Cold launch: 0.66 s median (1.80 s first launch)
+  - Idle CPU: 0.08% average (0.00% median)
+  - Idle RAM: 67 MB median
+  - Idle network sockets: 0
+
+## Privacy & Offline-by-Default Truth
+
+- Offline by default: zero accounts, zero analytics, zero crash telemetry, zero third-party SDKs, zero idle network sockets
+- Network calls happen only when the user explicitly initiates them:
+  - Manual metadata, artwork, or lyrics lookups to MusicBrainz, Discogs, Cover Art Archive, or LRCLIB
+  - Local-network Bonjour/SSDP renderer discovery only while the output picker is open
+  - Optional Last.fm or ListenBrainz scrobbling when explicitly enabled in Settings
+- Local diagnostics: `Help -> Report a Bug...` exports a local-only diagnostics bundle to disk for manual attachment; never uploads automatically
+
+## Core Pages
+
+- [Home](https://sonokeep.com/): Overview, benchmarks, formats, and Mac App Store availability
+- [Features](https://sonokeep.com/features): CoreAudio HAL, DoP v1.1, Safe Tag Writing rollback, Classical Works, CUE sheets, and Library Health
+- [Compare](https://sonokeep.com/compare): Side-by-side comparison of SonoKeep against Apple Music, Swinsian 3, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody Haven, Petrichor, and Tonal
+- [FAQ](https://sonokeep.com/faq): Direct answers on USB DAC playback, formats, performance, tag safety, pricing, Intel/Apple Silicon support, and privacy
+- [Support](https://sonokeep.com/support): macOS keyboard shortcuts, USB DAC and FFmpeg troubleshooting, local diagnostics export, and developer contact
+- [Privacy](https://sonokeep.com/privacy): Offline-by-default guarantees and transparent opt-in network feature disclosures
+- [Changelog](https://sonokeep.com/changelog): Release notes and version history (v1.0.0)
+- [Press Kit](https://sonokeep.com/press-kit): Official 1024px app icon, Dark/Light Retina screenshots, verified fact sheet, and press contact
+
+## Technical Guides
+
+- [Bit-Perfect Audio Playback on Mac](https://sonokeep.com/guides/bit-perfect-mac): CoreAudio HAL, automatic sample-rate switching, DSP bypass, and verifying your USB DAC signal path
+- [CoreAudio Exclusive Hog Mode Explained](https://sonokeep.com/guides/hog-mode-explained): How `kAudioDevicePropertyHogMode` works, crash-safe kernel release, and USB DAC vs built-in speakers
+- [Playing DSD64 and DSD128 over DoP v1.1 on Mac](https://sonokeep.com/guides/dsd-dop-mac): `.dsf` vs `.dff`, `0x05`/`0xFA` markers, 176.4/352.8 kHz PCM carriers, and transparent 64-bit float PCM fallback for EQ/ReplayGain
+- [MusicBee Alternatives for Mac in 2026](https://sonokeep.com/guides/musicbee-alternatives-mac): Honest breakdown of SonoKeep, Swinsian 3, Foobar2000 Mac, Petrichor, Colibri, Doppler, Roon, and Audirvana
+- [SonoKeep vs Swinsian 3, Doppler, and Colibri](https://sonokeep.com/guides/sonokeep-vs-swinsian-doppler-colibri): Verified pricing, exclusive USB DAC output, DSD playback, tag rollback safety, and when each player wins
+
+## Author & Product Family
+
+- Author: Yashashwi Singhania (https://yashashwi.me)
+- Contact: support@sonokeep.com
+- Source Code: https://github.com/yashashwi-s/sonokeep
+- Also by Yashashwi: Arras (https://tryarras.tech), Brimdrop (https://brimdrop.vercel.app)

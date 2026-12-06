@@ -95,7 +95,7 @@ public struct ColumnBrowserView: View {
         .onAppear {
             recomputeCachedPanes()
         }
-        .onChange(of: cacheKey) { _, _ in
+        .onChange(of: cacheKey) { _ in
             recomputeCachedPanes()
         }
         .onDisappear {
@@ -348,16 +348,16 @@ private struct ColumnBrowserPane: View {
         }
         .background(Color(nsColor: .textBackgroundColor))
         .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) {
+        .focusEffectDisabledIfAvailable()
+        .onKeyPressIfAvailable(.upArrow) {
             stepSelection(delta: -1)
             return .handled
         }
-        .onKeyPress(.downArrow) {
+        .onKeyPressIfAvailable(.downArrow) {
             stepSelection(delta: 1)
             return .handled
         }
-        .onKeyPress(.escape) {
+        .onKeyPressIfAvailable(.escape) {
             onSelectAll()
             return .handled
         }
@@ -510,7 +510,7 @@ private struct ColumnBrowserPane: View {
                 }
                 .padding(.vertical, 2)
             }
-            .onChange(of: selectedValues) { _, newSel in
+            .onChange(of: selectedValues) { newSel in
                 if let first = newSel.first {
                     proxy.scrollTo(first, anchor: .center)
                 }

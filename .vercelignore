@@ -1,0 +1,12 @@
+.build
+dist
+Sources
+Tests
+Packaging
+scripts
+docs
+press-kit
+.github
+Package.swift
+*.xcodeproj
+*.xcworkspace

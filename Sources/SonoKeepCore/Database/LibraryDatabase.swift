@@ -76,7 +76,7 @@ public actor LibraryDatabase {
     public nonisolated let databaseURL: URL?
     internal nonisolated let isInMemory: Bool
 
-    internal static let currentSchemaVersion: Int = 3
+    public static let currentSchemaVersion: Int = 3
 
     /// Opens or creates a portable SQLite database at `url`.
     public init(url: URL) throws {

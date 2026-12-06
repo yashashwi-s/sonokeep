@@ -64,7 +64,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func openOrFrontBrowserWindow() {
-        NSApp.activate()
+        NSApp.activateAppCompat()
         if let win = NSApp.windows.first(where: { $0.canBecomeMain && isBrowserWindow($0) && $0.isVisible })
             ?? NSApp.windows.first(where: { $0.canBecomeMain && isBrowserWindow($0) }) {
             win.makeKeyAndOrderFront(nil)
@@ -156,6 +156,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             Task { await discord.disconnect() }
         }
         GlobalHotkeyManager.shared.unregisterAll()
+        ExternalFFmpegBookmarkStore.shared.stopAccessing()
         appState?.database.closeSynchronously()
     }
 
@@ -350,7 +351,36 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 window.setContentSize(NSSize(width: rawW, height: rawH))
                 window.layoutIfNeeded()
             }
+            if let rawDest = env["SONOKEEP_INITIAL_DESTINATION"]?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(),
+               !rawDest.isEmpty {
+                switch rawDest {
+                case "classical":
+                    appState.destination = .classical
+                case "albums":
+                    appState.destination = .albums
+                case "eq", "eqanddsp", "dsp":
+                    appState.destination = .eqAndDSP
+                case "artists":
+                    appState.destination = .artists
+                case "genres":
+                    appState.destination = .genres
+                case "hires", "formats":
+                    appState.destination = .hiResAndFormats
+                case "workbench", "tagworkbench":
+                    appState.destination = .tagWorkbench
+                case "alltracks":
+                    appState.destination = .allTracks
+                default:
+                    break
+                }
+            }
             if env["SONOKEEP_OPEN_INSPECTOR"] == "1" {
+                if appState.selectedTrackIDs.isEmpty,
+                   let target = appState.displayedTracks.first(where: { $0.cueSheetPath == nil }) ?? appState.displayedTracks.first {
+                    appState.selectedTrackIDs = [target.id]
+                }
                 appState.showInspector = true
             }
             try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -364,6 +394,27 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             rootView.cacheDisplay(in: bounds, to: rep)
+            for sheet in window.sheets where sheet.isVisible {
+                if let sheetRoot = sheet.contentView?.superview ?? sheet.contentView,
+                   sheetRoot.bounds.width > 0, sheetRoot.bounds.height > 0,
+                   let sheetRep = sheetRoot.bitmapImageRepForCachingDisplay(in: sheetRoot.bounds) {
+                    sheetRoot.cacheDisplay(in: sheetRoot.bounds, to: sheetRep)
+                    let destRect = NSRect(
+                        x: sheet.frame.origin.x - window.frame.origin.x,
+                        y: sheet.frame.origin.y - window.frame.origin.y,
+                        width: sheet.frame.size.width,
+                        height: sheet.frame.size.height
+                    )
+                    NSGraphicsContext.saveGraphicsState()
+                    if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+                        NSGraphicsContext.current = ctx
+                        let clipPath = NSBezierPath(roundedRect: destRect, xRadius: 12, yRadius: 12)
+                        clipPath.addClip()
+                        sheetRep.draw(in: destRect)
+                    }
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+            }
             if let pngData = rep.representation(using: .png, properties: [:]) {
                 try? FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? pngData.write(to: outputURL, options: .atomic)
@@ -534,8 +585,13 @@ struct SonoKeepMacApp: App {
         .windowToolbarStyle(.unified)
 
         Window("SonoKeep Help", id: "help") {
-            SonoKeepHelpView(navState: helpNavState)
-                .writingToolsDisabledIfAvailable()
+            SonoKeepHelpView(
+                navState: helpNavState,
+                onExportDiagnostics: {
+                    DiagnosticsExporter.exportWithSavePanel(from: appState)
+                }
+            )
+            .writingToolsDisabledIfAvailable()
         }
         .defaultSize(width: 820, height: 580)
 
@@ -970,17 +1026,21 @@ struct SonoKeepCommands: Commands {
                 }
             }
 
+            Button("Report a Bug…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.activeSheet = .reportBug
+            }
+
             Button("Privacy Policy") {
                 if let url = URL(string: "https://sonokeep.com/privacy") {
                     openURL(url)
                 }
             }
 
-            if targetState.reviewPromptManager.isAvailableInCurrentBuild {
-                Divider()
-                Button("Rate SonoKeep…") {
-                    targetState.reviewPromptManager.requestReviewManually()
-                }
+            Divider()
+
+            Button("Rate SonoKeep…") {
+                targetState.reviewPromptManager.openAppStoreWriteReviewPage()
             }
         }
     }

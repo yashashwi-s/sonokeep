@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bit-Perfect Audio Playback on Mac: CoreAudio HAL &amp; Signal Path | SonoKeep</title>
+  <meta name="description" content="How bit-perfect audio playback works on macOS: bypassing CoreAudio resampling, automatic hardware sample-rate switching, Exclusive Hog Mode, and verifying your USB DAC signal path.">
+  <meta name="apple-itunes-app" content="app-id=6843581481">
+  <link rel="canonical" href="https://sonokeep.com/guides/bit-perfect-mac">
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111214">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="SonoKeep">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://sonokeep.com/guides/bit-perfect-mac">
+  <meta property="og:title" content="Bit-Perfect Audio Playback on Mac: CoreAudio HAL &amp; Signal Path">
+  <meta property="og:description" content="Bypass macOS mixer resampling with direct CoreAudio HAL output, automatic sample-rate switching, Exclusive Hog Mode, and clean signal-path verification.">
+  <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="SonoKeep for Mac app icon and overview">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Bit-Perfect Audio Playback on Mac: CoreAudio HAL &amp; Signal Path">
+  <meta name="twitter:description" content="How CoreAudio HAL, automatic sample-rate switching, and Exclusive Hog Mode deliver bit-perfect audio to a USB DAC on Mac.">
+  <meta name="twitter:image" content="https://sonokeep.com/assets/og-card.png">
+  <meta name="twitter:image:alt" content="SonoKeep for Mac app icon and overview">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+  <script>(function(){try{var t=localStorage.getItem("sonokeep-theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();</script>
+  <script src="/app.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://sonokeep.com/#website",
+        "name": "SonoKeep",
+        "url": "https://sonokeep.com/",
+        "publisher": { "@id": "https://sonokeep.com/#author" }
+      },
+      {
+        "@type": "Person",
+        "@id": "https://sonokeep.com/#author",
+        "name": "Yashashwi Singhania",
+        "url": "https://yashashwi.me",
+        "sameAs": [
+          "https://yashashwi.me",
+          "https://github.com/yashashwi-s"
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://sonokeep.com/#software",
+        "name": "SonoKeep",
+        "url": "https://sonokeep.com/",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "macOS 13 or later (Apple Silicon and Intel)",
+        "author": { "@id": "https://sonokeep.com/#author" },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "availability": "https://schema.org/PreOrder"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://sonokeep.com/guides/bit-perfect-mac#breadcrumb",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://sonokeep.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://sonokeep.com/features#guides" },
+          { "@type": "ListItem", "position": 3, "name": "Bit-Perfect Audio Playback on Mac", "item": "https://sonokeep.com/guides/bit-perfect-mac" }
+        ]
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://sonokeep.com/guides/bit-perfect-mac#webpage",
+        "url": "https://sonokeep.com/guides/bit-perfect-mac",
+        "name": "Bit-Perfect Audio Playback on Mac: CoreAudio HAL & Signal Path",
+        "isPartOf": { "@id": "https://sonokeep.com/#website" },
+        "breadcrumb": { "@id": "https://sonokeep.com/guides/bit-perfect-mac#breadcrumb" },
+        "mainEntity": { "@id": "https://sonokeep.com/guides/bit-perfect-mac#article" },
+        "dateModified": "2026-12-06"
+      },
+      {
+        "@type": "Article",
+        "@id": "https://sonokeep.com/guides/bit-perfect-mac#article",
+        "headline": "Bit-Perfect Audio Playback on Mac: CoreAudio HAL, Sample-Rate Switching & Signal Path",
+        "description": "How bit-perfect audio playback works on macOS using direct CoreAudio HAL output, automatic hardware sample-rate switching, Exclusive Hog Mode, and DSP bypass.",
+        "image": "https://sonokeep.com/assets/og-card.png",
+        "datePublished": "2026-12-06",
+        "dateModified": "2026-12-06",
+        "author": { "@id": "https://sonokeep.com/#author" },
+        "publisher": { "@id": "https://sonokeep.com/#author" },
+        "mainEntityOfPage": { "@id": "https://sonokeep.com/guides/bit-perfect-mac#webpage" }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="SonoKeep home">
+        <img class="brand-icon" src="/assets/sonokeep-icon-128.png" width="24" height="24" alt="">
+        <span>SonoKeep</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/features">Features</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq">FAQ</a>
+        <a href="/support">Support</a>
+      </nav>
+
+      <div class="header-controls">
+        <button class="icon-btn" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark appearance">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35L3.6 12.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="icon-btn menu-toggle" type="button" id="mobile-menu-toggle" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle navigation menu">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile navigation">
+    <div class="mobile-drawer-inner">
+      <a href="/features">Features</a>
+      <a href="/compare">Compare</a>
+      <a href="/faq">FAQ</a>
+      <a href="/support">Support</a>
+      <a href="/privacy">Privacy</a>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-head" aria-labelledby="guide-h1">
+      <div class="wrap">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">/</span>
+          <a href="/features#guides">Guides</a>
+          <span aria-hidden="true">/</span>
+          <span>Bit-Perfect Audio on Mac</span>
+        </nav>
+        <p class="eyebrow">Audio Architecture Guide</p>
+        <h1 id="guide-h1">Bit-perfect audio playback on Mac: CoreAudio HAL, sample-rate switching, and signal path.</h1>
+        <p class="lead">Why macOS resamples audio by default, and how direct CoreAudio HAL output preserves every sample from FLAC, ALAC, WAV, AIFF, and DSD files to your USB DAC.</p>
+        <p class="article-meta">Updated December 6, 2026 &middot; Applies to macOS 13 Ventura or later (Apple Silicon &amp; Intel Universal)</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <article class="prose">
+          <div class="answer-box">
+            <p><strong>Direct answer:</strong> Achieving bit-perfect playback on macOS requires three conditions at once: (1) a player that talks directly to CoreAudio HAL and updates the DAC's hardware nominal sample rate per track, (2) Exclusive Hog Mode so macOS does not mix system sounds or apply software volume scaling, and (3) zero active DSP (no software EQ, ReplayGain, or digital attenuation). When all three hold, PCM up to 384 kHz and DSD64/128 via DoP v1.1 reach your USB DAC bit-for-bit intact.</p>
+          </div>
+
+          <h2>Why macOS is not bit-perfect by default</h2>
+          <p>Out of the box, macOS routes every application through the system audio mixer inside <code>coreaudiod</code>. That mixer runs at a single fixed sample rate configured in <strong>Audio MIDI Setup</strong> (typically 44.1 kHz or 48 kHz).</p>
+          <p>When your library contains a mix of 44.1 kHz CD rips, 96 kHz studio masters, and 192 kHz hi-res PCM albums, standard apps using high-level frameworks like AVFoundation hand their decoded stream to the shared mixer. macOS resamples every track whose native rate differs from the Audio MIDI Setup setting, mixes in system alert chimes, and scales samples by the software volume slider.</p>
+
+          <h2>How CoreAudio HAL delivers a bit-perfect signal path</h2>
+          <p>A bit-perfect player bypasses the shared mixer path by addressing the output device directly through the CoreAudio Hardware Abstraction Layer (HAL):</p>
+          <ol>
+            <li><strong>Query hardware stream formats:</strong> The player inspects the connected USB DAC's supported physical stream formats and nominal sample rates (44.1, 48, 88.2, 96, 176.4, 192, 352.8, and 384 kHz).</li>
+            <li><strong>Acquire Exclusive Hog Mode:</strong> Setting <code>kAudioDevicePropertyHogMode</code> to the player's process ID grants sole access to the DAC so no other app or system alert can alter the stream. See <a href="/guides/hog-mode-explained">CoreAudio Exclusive Hog Mode explained</a> for how the kernel manages and safely releases ownership.</li>
+            <li><strong>Switch nominal sample rate per track:</strong> Before audio frames start streaming, the player sets <code>kAudioDevicePropertyNominalSampleRate</code> to match the incoming track's exact rate. If the DAC supports integer-mode physical formats, the player writes integer PCM frames directly without float-to-int mixer conversion.</li>
+            <li><strong>Maintain gapless buffering across identical rates:</strong> When consecutive tracks on an album share the same sample rate and bit depth (for example a live concert or classical symphony), SonoKeep keeps the hardware stream locked and buffers seamlessly so there is zero gap or relay click between movements.</li>
+          </ol>
+
+          <h2>When bit-perfect mode intentionally yields to DSP</h2>
+          <p>Any mathematical operation applied to audio samples changes their bit values. That includes software volume reduction, ReplayGain loudness normalization, and parametric equalization. A player claiming "bit-perfect EQ" is contradicting basic arithmetic.</p>
+          <p>In SonoKeep, the signal path is explicit and transparent:</p>
+          <ul>
+            <li><strong>DSP bypassed (EQ off, ReplayGain off, hardware volume):</strong> PCM frames up to 384 kHz and DSD64/128 DoP v1.1 frames pass untouched to CoreAudio HAL.</li>
+            <li><strong>DSP active (10-band Parametric EQ or ReplayGain 2.0 enabled):</strong> SonoKeep processes audio in a 64-bit floating-point pipeline for headroom and precision before delivering clean PCM to your DAC. For DSD files, enabling EQ or ReplayGain transparently switches from DoP to 64-bit float PCM so DoP markers are never corrupted into white noise.</li>
+          </ul>
+
+          <h2>How to verify bit-perfect output on your Mac</h2>
+          <p>You do not need to take any player's badge on faith. Verify your actual hardware signal path in two minutes:</p>
+          <ol>
+            <li>Connect an external USB DAC that displays the incoming sample rate (via an OLED screen or color-coded LED).</li>
+            <li>In SonoKeep's output popover, select your USB DAC and enable <strong>Exclusive Hog Mode</strong> and <strong>Automatic sample-rate switching</strong>. Confirm Parametric EQ and ReplayGain are bypassed.</li>
+            <li>Play a 44.1 kHz FLAC track and confirm the DAC displays <code>44.1 kHz</code>.</li>
+            <li>Skip to a 96 kHz or 192 kHz track and confirm the DAC display switches immediately without opening Audio MIDI Setup.</li>
+            <li>Play a <a href="/guides/dsd-dop-mac">DSD64 (.dsf or .dff) track over DoP v1.1</a>. If the DAC displays <code>DSD 2.8 MHz</code> (or <code>DSD64</code>) instead of <code>PCM 176.4 kHz</code>, your Mac's signal path is provably bit-exact because even a single altered bit breaks DoP marker detection.</li>
+          </ol>
+
+          <h2>What about AirPlay, Bluetooth, and built-in speakers?</h2>
+          <p>Built-in MacBook speakers apply Apple's internal speaker DSP and software volume control. Bluetooth codecs (AAC, SBC) always re-encode audio for wireless transmission, and AirPlay resamples to 44.1 kHz or 48 kHz depending on protocol version. True bit-perfect output applies specifically to wired USB, Thunderbolt, or S/PDIF optical/coaxial DAC connections.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section section-surface" aria-labelledby="related-h2">
+      <div class="wrap">
+        <div class="section-header">
+          <h2 id="related-h2">Related guides</h2>
+        </div>
+        <div class="three-grid">
+          <article class="three-item">
+            <h3><a href="/guides/hog-mode-explained">CoreAudio Exclusive Hog Mode Explained</a></h3>
+            <p>How <code>kAudioDevicePropertyHogMode</code> works, why kernel release is crash-safe, and USB DAC vs built-in speakers.</p>
+          </article>
+          <article class="three-item">
+            <h3><a href="/guides/dsd-dop-mac">Playing DSD64 and DSD128 over DoP v1.1</a></h3>
+            <p>How <code>.dsf</code> and <code>.dff</code> files stream over 176.4 and 352.8 kHz PCM carriers with intact <code>0x05</code>/<code>0xFA</code> markers.</p>
+          </article>
+          <article class="three-item">
+            <h3><a href="/features">Explore SonoKeep Features</a></h3>
+            <p>CoreAudio HAL, Safe Tag Writing rollback snapshots, Classical Works, CUE sheets, and 200k-track SQLite WAL performance.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-row">
+        <span>Built by <a class="author-link" href="https://yashashwi.me">Yashashwi Singhania</a></span>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/features">Features</a>
+          <a href="/compare">Compare</a>
+          <a href="/guides/bit-perfect-mac">Guides</a>
+          <a href="/faq">FAQ</a>
+          <a href="/changelog">Changelog</a>
+          <a href="/press-kit">Press Kit</a>
+          <a href="/support">Support</a>
+          <a href="/privacy">Privacy</a>
+          <a href="https://github.com/yashashwi-s/sonokeep">GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-family" aria-label="Also by Yashashwi">
+        <span>Also by Yashashwi:</span>
+        <a href="https://tryarras.tech">Arras</a>
+        <a href="https://brimdrop.vercel.app">Brimdrop</a>
+        <a href="https://yashashwi.me">yashashwi.me</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

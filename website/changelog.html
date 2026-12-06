@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SonoKeep Changelog: Release Notes &amp; Version History</title>
+  <meta name="description" content="Official SonoKeep release notes. Version 1.0.0 brings macOS 13+ Universal (Apple Silicon &amp; Intel), bit-perfect CoreAudio HAL + Hog Mode + DoP v1.1, 200k-track SQLite WAL + FTS5, and Safe Tag Writing rollback.">
+  <meta name="apple-itunes-app" content="app-id=6843581481">
+  <link rel="canonical" href="https://sonokeep.com/changelog">
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111214">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SonoKeep">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://sonokeep.com/changelog">
+  <meta property="og:title" content="SonoKeep Changelog: Release Notes &amp; Version History">
+  <meta property="og:description" content="Version 1.0.0 release notes for SonoKeep on macOS 13 Ventura or later (Apple Silicon &amp; Intel Universal).">
+  <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="SonoKeep for Mac app icon and overview">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SonoKeep Changelog: Release Notes &amp; Version History">
+  <meta name="twitter:description" content="SonoKeep 1.0.0 release notes: macOS 13+ Universal, bit-perfect CoreAudio HAL, DoP v1.1 DSD64/128, Safe Tag Writing rollback, and Command Palette.">
+  <meta name="twitter:image" content="https://sonokeep.com/assets/og-card.png">
+  <meta name="twitter:image:alt" content="SonoKeep for Mac app icon and overview">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+  <script>(function(){try{var t=localStorage.getItem("sonokeep-theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();</script>
+  <script src="/app.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://sonokeep.com/#website",
+        "name": "SonoKeep",
+        "url": "https://sonokeep.com/",
+        "publisher": { "@id": "https://sonokeep.com/#author" }
+      },
+      {
+        "@type": "Person",
+        "@id": "https://sonokeep.com/#author",
+        "name": "Yashashwi Singhania",
+        "url": "https://yashashwi.me",
+        "sameAs": [
+          "https://yashashwi.me",
+          "https://github.com/yashashwi-s"
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://sonokeep.com/#software",
+        "name": "SonoKeep",
+        "url": "https://sonokeep.com/",
+        "applicationCategory": "MultimediaApplication",
+        "softwareVersion": "1.0.0",
+        "operatingSystem": "macOS 13 or later (Apple Silicon and Intel)",
+        "author": { "@id": "https://sonokeep.com/#author" },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "availability": "https://schema.org/PreOrder"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://sonokeep.com/changelog#breadcrumb",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://sonokeep.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Changelog", "item": "https://sonokeep.com/changelog" }
+        ]
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://sonokeep.com/changelog#webpage",
+        "url": "https://sonokeep.com/changelog",
+        "name": "SonoKeep Changelog: Release Notes & Version History",
+        "isPartOf": { "@id": "https://sonokeep.com/#website" },
+        "breadcrumb": { "@id": "https://sonokeep.com/changelog#breadcrumb" },
+        "mainEntity": { "@id": "https://sonokeep.com/#software" },
+        "dateModified": "2026-12-06"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="SonoKeep home">
+        <img class="brand-icon" src="/assets/sonokeep-icon-128.png" width="24" height="24" alt="">
+        <span>SonoKeep</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/features">Features</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq">FAQ</a>
+        <a href="/support">Support</a>
+      </nav>
+
+      <div class="header-controls">
+        <button class="icon-btn" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark appearance">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35L3.6 12.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="icon-btn menu-toggle" type="button" id="mobile-menu-toggle" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle navigation menu">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile navigation">
+    <div class="mobile-drawer-inner">
+      <a href="/features">Features</a>
+      <a href="/compare">Compare</a>
+      <a href="/faq">FAQ</a>
+      <a href="/support">Support</a>
+      <a href="/privacy">Privacy</a>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-head" aria-labelledby="changelog-h1">
+      <div class="wrap">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">/</span>
+          <span>Changelog</span>
+        </nav>
+        <p class="eyebrow">Release Notes</p>
+        <h1 id="changelog-h1">SonoKeep Changelog.</h1>
+        <p class="lead">Verified version history for SonoKeep on macOS 13 Ventura or later (Apple Silicon &amp; Intel Universal). Full source history is available on <a href="https://github.com/yashashwi-s/sonokeep">GitHub</a>.</p>
+      </div>
+    </section>
+
+    <section class="section" id="v1-0-0" aria-labelledby="v1-h2">
+      <div class="wrap">
+        <article class="prose">
+          <h2 id="v1-h2">Version 1.0.0 (December 2026)</h2>
+          <p>Initial public release of SonoKeep, a native Swift local music library manager and bit-perfect CoreAudio USB DAC player compiled with zero third-party SwiftPM packages.</p>
+
+          <h3>Platform &amp; Performance</h3>
+          <ul>
+            <li><strong>macOS 13+ Universal binary:</strong> Runs natively on both Apple Silicon (M1, M2, M3, M4 series) and Intel Macs running macOS 13 Ventura or later.</li>
+            <li><strong>200,000-track SQLite WAL + FTS5 catalog:</strong> Measured on an Apple M2 (8 GB) at 0.22 ms to 0.32 ms warm targeted FTS5 search (10.1 ms cold first query; 48.6 ms warm median across 50 mixed queries), 0.20 ms materialized library stats, 0.66 s median cold launch, 0.08% average idle CPU (0.00% median), 67 MB median RAM, and 14 MB installed app size (6.2 MB zip).</li>
+          </ul>
+
+          <h3>Audio Engine &amp; Formats</h3>
+          <ul>
+            <li><strong>Bit-perfect CoreAudio HAL output:</strong> Direct USB DAC hardware control with Exclusive Hog Mode (<code>kAudioDevicePropertyHogMode</code>) and automatic hardware sample-rate switching per track up to 384 kHz PCM.</li>
+            <li><strong>Native DSD64 and DSD128 over DoP v1.1:</strong> Bit-exact 1-bit DSD streaming from <code>.dsf</code> and <code>.dff</code> files with intact <code>0x05</code>/<code>0xFA</code> markers when DSP is bypassed, and transparent fallback to 64-bit float PCM whenever 10-band Parametric EQ or ReplayGain 2.0 is active.</li>
+            <li><strong>8 native + 5 optional FFmpeg formats:</strong> FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF decode natively; Ogg Vorbis, Opus, WavPack, APE, and WMA decode through an optional local FFmpeg binary configured in Settings.</li>
+            <li><strong>Gapless playback, waveform scrubbing, A-B Loop, and Sleep Timer:</strong> Seamless buffering across contiguous tracks plus single and multi-file CUE sheet playback and editing.</li>
+          </ul>
+
+          <h3>Library Safety, Navigation &amp; Curation</h3>
+          <ul>
+            <li><strong>Read-Only default + Safe Tag Writing rollback:</strong> Folders open in Library Only mode by default so archival drives stay untouched. Opt-in Safe Tag Writing creates atomic <code>.sktagbak</code> rollback snapshots before committing tag edits.</li>
+            <li><strong>Command Palette (<kbd>⌘K</kbd>):</strong> Instant keyboard-first navigation to views, playlists, albums, tracks, and library actions.</li>
+            <li><strong>Clickable collapsible sidebar:</strong> Cleanly expand and collapse library sections, Smart Playlists, and custom playlists with keyboard support (<kbd>⌥⌘S</kbd>).</li>
+            <li><strong>Grouping-aware track numbering:</strong> Preserves sequential movement and multi-part numbering across Classical Works, Movements, and multi-disc grouped releases.</li>
+            <li><strong>Multi-pane Column Browser &amp; Library Import:</strong> Instant cascading filters (<kbd>⇧⌘B</kbd>), Tag Workbench (<kbd>⇧⌘T</kbd>), Library Health (<kbd>⇧⌘H</kbd>), open-source DR14-compatible Dynamic Range scoring, and direct import from Swinsian 3 and Apple Music.</li>
+          </ul>
+
+          <h3>Privacy &amp; Diagnostics</h3>
+          <ul>
+            <li><strong>Offline by default:</strong> Zero accounts, zero telemetry, zero analytics SDKs, and zero idle network sockets.</li>
+            <li><strong>In-app local diagnostics export:</strong> Choose <code>Help ▸ Report a Bug…</code> to generate a local-only diagnostics bundle on disk that you can inspect and attach to an email or GitHub issue; nothing is ever uploaded automatically.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-row">
+        <span>Built by <a class="author-link" href="https://yashashwi.me">Yashashwi Singhania</a></span>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/features">Features</a>
+          <a href="/compare">Compare</a>
+          <a href="/guides/bit-perfect-mac">Guides</a>
+          <a href="/faq">FAQ</a>
+          <a href="/changelog">Changelog</a>
+          <a href="/press-kit">Press Kit</a>
+          <a href="/support">Support</a>
+          <a href="/privacy">Privacy</a>
+          <a href="https://github.com/yashashwi-s/sonokeep">GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-family" aria-label="Also by Yashashwi">
+        <span>Also by Yashashwi:</span>
+        <a href="https://tryarras.tech">Arras</a>
+        <a href="https://brimdrop.vercel.app">Brimdrop</a>
+        <a href="https://yashashwi.me">yashashwi.me</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
