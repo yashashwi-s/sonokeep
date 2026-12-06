@@ -22,7 +22,7 @@ Submit this nomination to Apple Editorial as soon as the App Store Connect recor
 | --- | --- | --- |
 | **Submit Featuring Nomination** | **2 to 4 weeks** before Mac App Store launch (or **6 to 8 weeks** if aligning with a seasonal wave or major macOS release) | Submit the nomination form in App Store Connect with final screenshots and a working TestFlight/review build. |
 | **Submit App for Review** | **10 to 14 days** before launch | Upload signed `.pkg`, attach the 60-second USB DAC demo video, and set release mode to **Manually release this version**. |
-| **Approval & Press Embargo Check** | **5 to 7 days** before launch | Confirm App Review approval, verify live press kit links (`press-kit/`), and double-check `https://sonokeep.vercel.app/support` and `https://sonokeep.vercel.app/privacy`. |
+| **Approval & Press Embargo Check** | **5 to 7 days** before launch | Confirm App Review approval, verify live press kit links (`press-kit/`), and double-check `https://www.sonokeep.com/support` and `https://www.sonokeep.com/privacy`. |
 | **Launch Day** | Day 0 | Release version manually in App Store Connect once approved, verify store link works, and publish launch notes. |
 
 ---
@@ -68,9 +68,9 @@ SonoKeep is designed specifically for macOS desktop workflows rather than ported
 
 ### Helpful Links to Include
 
-- **Website:** `https://sonokeep.vercel.app`
-- **Support:** `https://sonokeep.vercel.app/support`
-- **Privacy Policy:** `https://sonokeep.vercel.app/privacy`
+- **Website:** `https://www.sonokeep.com`
+- **Support:** `https://www.sonokeep.com/support`
+- **Privacy Policy:** `https://www.sonokeep.com/privacy`
 - **Source Code:** `https://github.com/yashashwi-s/sonokeep`
 - **Developer:** `https://yashashwi.me`
 
@@ -82,7 +82,7 @@ Complete every check before clicking **Submit Nomination** in App Store Connect:
 
 - [ ] **Zero crashes or hangs:** Clean launch, Sample Library generation, playback, Classical view, Tag Workbench, and Library Health verified with zero crashes on macOS 14 Sonoma and current macOS.
 - [ ] **Store screenshots polished:** High-resolution macOS screenshots uploaded in App Store Connect showing Library/Album browsing, Signal Path & USB DAC playback, Classical Works/Movements, and Tag Workbench (crisp typography, legible in Light and Dark mode, zero placeholder text).
-- [ ] **Public press kit accessible with no login gate:** `press-kit/` assets (1024x1024 app icon, screenshots, fact sheet, press release) are publicly reachable via GitHub or `sonokeep.vercel.app` with no authentication required.
-- [ ] **Support and Privacy pages live:** `https://sonokeep.vercel.app/support` and `https://sonokeep.vercel.app/privacy` return HTTP 200, render cleanly on desktop and mobile, and list clear developer contact details (`https://yashashwi.me`).
+- [ ] **Public press kit accessible with no login gate:** `press-kit/` assets (1024x1024 app icon, screenshots, fact sheet, press release) are publicly reachable via GitHub or `sonokeep.com` with no authentication required.
+- [ ] **Support and Privacy pages live:** `https://www.sonokeep.com/support` and `https://www.sonokeep.com/privacy` return HTTP 200, render cleanly on desktop and mobile, and list clear developer contact details (`https://yashashwi.me`).
 - [ ] **1-click Sample Library verified:** Fresh install opens onboarding where clicking `Load Sample Library` -> `Play Sample` starts audio playback cleanly in under 5 seconds.
 - [ ] **Privacy Manifest & Entitlements clean:** `PrivacyInfo.xcprivacy` bundled in app; `Packaging/SonoKeep.entitlements` limited to the 4 minimal sandbox keys; `ITSAppUsesNonExemptEncryption = false`.

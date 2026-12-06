@@ -20,9 +20,9 @@ Press assets, product facts, and contact information for **SonoKeep**, a native 
 
 - **Developer:** Yashashwi Singhania
 - **Contact:** `https://yashashwi.me`
-- **Website:** `https://sonokeep.vercel.app`
-- **Support:** `https://sonokeep.vercel.app/support`
-- **Privacy Policy:** `https://sonokeep.vercel.app/privacy`
+- **Website:** `https://www.sonokeep.com`
+- **Support:** `https://www.sonokeep.com/support`
+- **Privacy Policy:** `https://www.sonokeep.com/privacy`
 - **Source Repository:** `https://github.com/yashashwi-s/sonokeep`
 
 For review builds, high-resolution custom captures, or technical questions on CoreAudio HAL playback, DSD DoP v1.1, or 200,000-track SQLite indexing, contact Yashashwi Singhania via `https://yashashwi.me`.

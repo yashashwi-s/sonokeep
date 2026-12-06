@@ -32,9 +32,9 @@ SonoKeep runs offline by default with zero accounts, zero analytics, zero teleme
 
 SonoKeep 1.0 for macOS is Free on the Mac App Store with no subscriptions and no desktop feature paywalls. The source code is available under the Apache-2.0 license on GitHub. A separate paid iOS companion app is planned for portable listening.
 
-- **Website:** `https://sonokeep.vercel.app`
-- **Support:** `https://sonokeep.vercel.app/support`
-- **Privacy Policy:** `https://sonokeep.vercel.app/privacy`
+- **Website:** `https://www.sonokeep.com`
+- **Support:** `https://www.sonokeep.com/support`
+- **Privacy Policy:** `https://www.sonokeep.com/privacy`
 - **GitHub:** `https://github.com/yashashwi-s/sonokeep`
 
 ### Media Contact

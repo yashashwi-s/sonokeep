@@ -2,7 +2,7 @@
 
 Native macOS 14+ local music library manager and bit-perfect CoreAudio player verified on Apple Silicon (`arm64`, with universal `arm64`/`x86_64` supported from source), built in Swift and AppKit with zero third-party SwiftPM packages.
 
-Website: [sonokeep.vercel.app](https://sonokeep.vercel.app)
+Website: [sonokeep.com](https://www.sonokeep.com)
 
 ## Highlights
 

@@ -194,9 +194,9 @@ You have two compliant ways to fill out **App Store Connect -> App Privacy**:
 
 Verify all three URLs return HTTP 200 before submitting:
 
-- **Marketing URL:** `https://sonokeep.vercel.app`
-- **Support URL:** `https://sonokeep.vercel.app/support`
-- **Privacy Policy URL:** `https://sonokeep.vercel.app/privacy`
+- **Marketing URL:** `https://www.sonokeep.com`
+- **Support URL:** `https://www.sonokeep.com/support`
+- **Privacy Policy URL:** `https://www.sonokeep.com/privacy`
 
 Note: Once custom DNS for `sonokeep.com` is live and verified, update all three URLs in App Store Connect to `https://sonokeep.com`, `https://sonokeep.com/support`, and `https://sonokeep.com/privacy`.
 

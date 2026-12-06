@@ -41,8 +41,8 @@
 
 ## Links
 
-- **Website:** `https://sonokeep.vercel.app`
-- **Support:** `https://sonokeep.vercel.app/support`
-- **Privacy Policy:** `https://sonokeep.vercel.app/privacy`
+- **Website:** `https://www.sonokeep.com`
+- **Support:** `https://www.sonokeep.com/support`
+- **Privacy Policy:** `https://www.sonokeep.com/privacy`
 - **GitHub:** `https://github.com/yashashwi-s/sonokeep`
 - **Developer:** `https://yashashwi.me`

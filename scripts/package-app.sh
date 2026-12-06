@@ -433,6 +433,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <string>1.0.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>SonoKeepAppStoreID</key>
+    <string>6843581481</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.music</string>
     <key>LSMinimumSystemVersion</key>
