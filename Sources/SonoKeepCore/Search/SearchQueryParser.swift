@@ -1261,7 +1261,7 @@ public enum SearchQueryParser {
             if ch == "/" {
                 // Check if what follows is valid regex flags followed by delimiter/EOF
                 var flagIdx = i + 1
-                var ci = false
+                var ci = true
                 var ml = false
                 var dm = false
                 var validFlags = true

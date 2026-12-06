@@ -160,7 +160,10 @@ enum TestAudioFixtures {
     static func writeSyntheticDSF(to url: URL) throws {
         let blockSizePerChannel = 4096
         let channels = 2
-        let audioPayload = Data(repeating: 0x69, count: blockSizePerChannel * channels)
+        let sampleCount: UInt64 = 2_822_400 // 1.0 sec at DSD64
+        let bytesPerChannel = Int((sampleCount + 7) / 8)
+        let blockCount = (bytesPerChannel + blockSizePerChannel - 1) / blockSizePerChannel
+        let audioPayload = Data(repeating: 0x69, count: blockCount * blockSizePerChannel * channels)
         let dataChunkSize = UInt64(12 + audioPayload.count)
         let totalFileSize = UInt64(28 + 52) + dataChunkSize
 
@@ -180,7 +183,7 @@ enum TestAudioFixtures {
         d.append(uint32LE(UInt32(channels)))
         d.append(uint32LE(2_822_400)) // DSD64
         d.append(uint32LE(1)) // 1-bit
-        d.append(uint64LE(2_822_400)) // 1.0 sec sampleCount
+        d.append(uint64LE(sampleCount)) // 1.0 sec sampleCount
         d.append(uint32LE(UInt32(blockSizePerChannel)))
         d.append(uint32LE(0))
 

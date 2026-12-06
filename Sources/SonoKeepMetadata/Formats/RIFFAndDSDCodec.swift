@@ -421,6 +421,67 @@ public enum RIFFAndDSDCodec {
         return out
     }
 
+    private static func locateWAVDataPayloadRange(in data: Data) -> Range<Int>? {
+        guard data.count >= 12,
+              String(decoding: data[0..<4], as: UTF8.self) == "RIFF",
+              String(decoding: data[8..<12], as: UTF8.self) == "WAVE" else { return nil }
+        var offset = 12
+        var dataRange: Range<Int>? = nil
+        while offset + 8 <= data.count {
+            let chunkID = String(decoding: data[offset..<(offset + 4)], as: UTF8.self)
+            let rawChunkSize = readUInt32LE(data, at: offset + 4)
+            guard let payloadStart = checkedAdd(offset, 8), payloadStart <= data.count else { break }
+            let available = data.count - payloadStart
+            if chunkID == "data" {
+                if dataRange != nil { return nil }
+                let declaredSize = Int(exactly: rawChunkSize)
+                if rawChunkSize == 0 || rawChunkSize == 0xFFFF_FFFF || declaredSize == nil || declaredSize! > available {
+                    dataRange = payloadStart..<data.count
+                    break
+                } else {
+                    let chunkSize = declaredSize!
+                    guard let payloadEnd = checkedAdd(payloadStart, chunkSize), payloadEnd <= data.count else { return nil }
+                    dataRange = payloadStart..<payloadEnd
+                    guard let nextOffset = checkedAdd(payloadEnd, chunkSize & 1) else { break }
+                    offset = nextOffset
+                    continue
+                }
+            }
+            guard let chunkSize = Int(exactly: rawChunkSize),
+                  chunkSize <= available,
+                  let payloadEnd = checkedAdd(payloadStart, chunkSize),
+                  let nextOffset = checkedAdd(payloadEnd, chunkSize & 1) else { break }
+            offset = nextOffset
+        }
+        return dataRange
+    }
+
+    /// Extracts all WAV container bytes outside the single `data` audio payload (`[0..<dataPayloadStart]` and `[dataPayloadEnd..<EOF]`)
+    /// so rollback restores exact pre-edit chunk ordering, RIFF header size, and padding byte-for-byte.
+    internal static func extractWAVContainerAroundData(from data: Data) -> (leading: Data, trailing: Data)? {
+        guard let range = locateWAVDataPayloadRange(in: data) else { return nil }
+        return (
+            leading: Data(data[0..<range.lowerBound]),
+            trailing: Data(data[range.upperBound..<data.count])
+        )
+    }
+
+    /// Splices previously captured pre-`data` and post-`data` WAV bytes around the current `data` audio payload.
+    internal static func spliceWAVContainerAroundData(
+        into currentData: Data,
+        leading: Data,
+        trailing: Data
+    ) throws -> Data {
+        guard let range = locateWAVDataPayloadRange(in: currentData) else {
+            throw SonoKeepError.corruptFile("WAV file missing audio 'data' chunk during rollback")
+        }
+        var out = Data(capacity: leading.count + range.count + trailing.count)
+        out.append(leading)
+        out.append(currentData[range])
+        out.append(trailing)
+        return out
+    }
+
     // MARK: - 2. AIFF / AIFC (FORM / AIFF)
 
     public static func readAIFF(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
@@ -676,6 +737,55 @@ public enum RIFFAndDSDCodec {
         return out
     }
 
+    private static func locateAIFFSSNDPayloadRange(in data: Data) -> Range<Int>? {
+        guard data.count >= 12,
+              String(decoding: data[0..<4], as: UTF8.self) == "FORM" else { return nil }
+        let formType = String(decoding: data[8..<12], as: UTF8.self)
+        guard formType == "AIFF" || formType == "AIFC" else { return nil }
+        var offset = 12
+        var ssndRange: Range<Int>? = nil
+        while offset + 8 <= data.count {
+            let chunkID = String(decoding: data[offset..<(offset + 4)], as: UTF8.self)
+            guard let chunkSize = Int(exactly: readUInt32BE(data, at: offset + 4)),
+                  let payloadStart = checkedAdd(offset, 8),
+                  let payloadEnd = checkedAdd(payloadStart, chunkSize),
+                  payloadEnd <= data.count else { break }
+            if chunkID == "SSND" {
+                if ssndRange != nil { return nil }
+                ssndRange = payloadStart..<payloadEnd
+            }
+            guard let nextOffset = checkedAdd(payloadEnd, chunkSize & 1) else { break }
+            offset = nextOffset
+        }
+        return ssndRange
+    }
+
+    /// Extracts all AIFF/AIFC container bytes outside the single `SSND` audio payload (`[0..<ssndPayloadStart]` and `[ssndPayloadEnd..<EOF]`)
+    /// so rollback restores exact pre-edit chunk ordering, FORM header size, and padding byte-for-byte.
+    internal static func extractAIFFContainerAroundSSND(from data: Data) -> (leading: Data, trailing: Data)? {
+        guard let range = locateAIFFSSNDPayloadRange(in: data) else { return nil }
+        return (
+            leading: Data(data[0..<range.lowerBound]),
+            trailing: Data(data[range.upperBound..<data.count])
+        )
+    }
+
+    /// Splices previously captured pre-`SSND` and post-`SSND` AIFF bytes around the current `SSND` audio payload.
+    internal static func spliceAIFFContainerAroundSSND(
+        into currentData: Data,
+        leading: Data,
+        trailing: Data
+    ) throws -> Data {
+        guard let range = locateAIFFSSNDPayloadRange(in: currentData) else {
+            throw SonoKeepError.corruptFile("AIFF file missing audio 'SSND' chunk during rollback")
+        }
+        var out = Data(capacity: leading.count + range.count + trailing.count)
+        out.append(leading)
+        out.append(currentData[range])
+        out.append(trailing)
+        return out
+    }
+
     private static func decodeIEEE80Extended(_ data: Data, at offset: Int) -> Double {
         guard offset + 10 <= data.count else { return 0 }
         let i = data.startIndex + offset
@@ -747,6 +857,7 @@ public enum RIFFAndDSDCodec {
         let samplingFreq = Int(readUInt32LE(data, at: fmtOff + 28))
         let bitsPerSample = Int(readUInt32LE(data, at: fmtOff + 32))
         let sampleCount = readUInt64LE(data, at: fmtOff + 36)
+        let blockSizePerChannel = Int(readUInt32LE(data, at: fmtOff + 44))
 
         if channelNum > 0 { track.channels = channelNum }
         if samplingFreq > 0 { track.sampleRate = samplingFreq }
@@ -754,13 +865,9 @@ public enum RIFFAndDSDCodec {
         let dsdMult = max(64, track.sampleRate / 44100)
         track.codecName = "DSD\(dsdMult) (DSF)"
 
-        if samplingFreq > 0 && sampleCount > 0 {
-            track.durationSeconds = Double(sampleCount) / Double(samplingFreq)
-            let bps = Double(samplingFreq) * Double(track.channels) * Double(track.bitDepth)
-            track.bitrateKbps = Int((bps / 1000.0).rounded())
-        }
+        var effectiveSampleCount = sampleCount
 
-        // Validate data chunk header
+        // Validate data chunk header & clamp sampleCount to actual available data bytes on disk
         if let dataHeaderEnd = checkedAdd(dataOff, 12), dataHeaderEnd <= data.count {
             let dataTag = String(decoding: data[dataOff..<(dataOff + 4)], as: UTF8.self)
             guard let dataChunkSize = Int(exactly: readUInt64LE(data, at: dataOff + 4)),
@@ -771,10 +878,49 @@ public enum RIFFAndDSDCodec {
             if dataTag != "data" {
                 track.isCorrupt = true
                 track.corruptionReason = "DSF missing data chunk"
-            } else if dataEnd > data.count {
-                track.isCorrupt = true
-                track.corruptionReason = "DSF audio data chunk truncated"
+                effectiveSampleCount = 0
+            } else {
+                let dataPayloadStart = dataOff + 12
+                let declaredPayloadBytes = dataChunkSize - 12
+                let diskAudioEnd = (metadataPointer > dataPayloadStart && metadataPointer <= data.count)
+                    ? metadataPointer
+                    : data.count
+                let availablePayloadBytes = max(0, min(declaredPayloadBytes, diskAudioEnd - dataPayloadStart))
+
+                let maxAvailableSamplesPerChannel: UInt64
+                if channelNum > 0 && blockSizePerChannel > 0 {
+                    let frameStride = UInt64(blockSizePerChannel) * UInt64(channelNum)
+                    let availU64 = UInt64(availablePayloadBytes)
+                    let fullBlocks = availU64 / frameStride
+                    let remainder = availU64 % frameStride
+                    let lastChannelOffset = UInt64(channelNum - 1) * UInt64(blockSizePerChannel)
+                    let partialPerCh = remainder > lastChannelOffset
+                        ? min(UInt64(blockSizePerChannel), remainder - lastChannelOffset)
+                        : 0
+                    let availableBytesPerCh = fullBlocks * UInt64(blockSizePerChannel) + partialPerCh
+                    maxAvailableSamplesPerChannel = availableBytesPerCh * 8
+                } else if channelNum > 0 {
+                    maxAvailableSamplesPerChannel = (UInt64(availablePayloadBytes) / UInt64(channelNum)) * 8
+                } else {
+                    maxAvailableSamplesPerChannel = 0
+                }
+
+                if dataEnd > data.count || sampleCount > maxAvailableSamplesPerChannel {
+                    track.isCorrupt = true
+                    track.corruptionReason = "DSF audio data chunk truncated (declares \(sampleCount) samples/ch, only \(maxAvailableSamplesPerChannel) samples/ch available on disk)"
+                }
+                effectiveSampleCount = min(sampleCount, maxAvailableSamplesPerChannel)
             }
+        } else {
+            track.isCorrupt = true
+            track.corruptionReason = "DSF missing or truncated data chunk header"
+            effectiveSampleCount = 0
+        }
+
+        if samplingFreq > 0 && effectiveSampleCount > 0 {
+            track.durationSeconds = Double(effectiveSampleCount) / Double(samplingFreq)
+            let bps = Double(samplingFreq) * Double(track.channels) * Double(track.bitDepth)
+            track.bitrateKbps = Int((bps / 1000.0).rounded())
         }
 
         // Parse trailing ID3v2 at metadataPointer

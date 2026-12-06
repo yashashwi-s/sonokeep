@@ -22,8 +22,11 @@ internal struct TagRegionBackupPayload: Codable, Sendable {
         case flacHeader
         case mp3LeadingTrailing
         case mp4Udta
+        case mp4ContainerAroundMdat
         case wavTagChunks
+        case wavAroundData
         case aiffTagChunks
+        case aiffAroundSSND
         case dsfTrailingID3
         case apeTrailing
         case oggHeaderPages
@@ -98,6 +101,26 @@ public final class SafeTagWriter: Sendable {
         transactionID: UUID = UUID(),
         id3Version: ID3Version? = nil
     ) throws -> TagSnapshot {
+        try writeTrackInternal(
+            track,
+            artworks: artworks,
+            policy: policy,
+            operationName: operationName,
+            transactionID: transactionID,
+            id3Version: id3Version,
+            beforeAudioFileMutation: nil
+        )
+    }
+
+    private func writeTrackInternal(
+        _ track: Track,
+        artworks: [EmbeddedArtwork]?,
+        policy: TagWritePolicy,
+        operationName: String,
+        transactionID: UUID,
+        id3Version: ID3Version?,
+        beforeAudioFileMutation: ((TagSnapshot) throws -> Void)?
+    ) throws -> TagSnapshot {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation("Refused to write tags for '\(track.displayTitle)' (\(operationName))")
         }
@@ -140,7 +163,7 @@ public final class SafeTagWriter: Sendable {
                 try encoded.write(to: backupURL, options: [.atomic])
                 backupPath = backupURL.path
             } else {
-                // Rare container layout (e.g., Ogg sharing header+audio page): fall back to exact copy
+                // Rare container layout (e.g., Ogg sharing header+audio page or multi-mdat MP4): fall back to exact copy
                 let ext = url.pathExtension.isEmpty ? "bak" : url.pathExtension
                 let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).\(ext)")
                 try fm.copyItem(at: url, to: backupURL)
@@ -150,8 +173,23 @@ public final class SafeTagWriter: Sendable {
             break
         }
 
+        let snapshot = TagSnapshot(
+            id: snapshotID,
+            transactionID: transactionID,
+            trackID: track.id,
+            filePath: track.filePath,
+            createdAt: Date(),
+            operationName: operationName,
+            previousTrack: preservedPrevious,
+            rawTagBackupPath: backupPath
+        )
+
+        // Write-ahead persistence hook: record snapshot durably before modifying the audio file on disk.
+        try beforeAudioFileMutation?(snapshot)
+
         let finalArtworks = artworks ?? existingArtworks
-        if url.pathExtension.lowercased() == "flac" {
+        let detectedFormat = MetadataIO.detectFormat(at: url)
+        if detectedFormat == .flac {
             // Fast zero-copy-audio in-place FLAC header update when padding fits (avoids rewriting multi-100MB audio payloads)
             _ = try FLACVorbisCodec.writeFLACInPlaceIfPossible(
                 at: url,
@@ -173,19 +211,10 @@ public final class SafeTagWriter: Sendable {
         }
 
         if backupPath != nil {
-            _ = pruneSnapshots()
+            _ = pruneSnapshots(excludingTransactionID: transactionID)
         }
 
-        return TagSnapshot(
-            id: snapshotID,
-            transactionID: transactionID,
-            trackID: track.id,
-            filePath: track.filePath,
-            createdAt: Date(),
-            operationName: operationName,
-            previousTrack: preservedPrevious,
-            rawTagBackupPath: backupPath
-        )
+        return snapshot
     }
 
     /// Overlays ONLY the fields that changed between `base` and `updated` onto a fresh disk read,
@@ -222,52 +251,125 @@ public final class SafeTagWriter: Sendable {
     }
 
     /// Writes a batch of tracks under a single rollbackable `TagEditTransaction`.
+    /// Persists the transaction manifest to disk BEFORE the batch write loop starts and durably updates
+    /// per-file backup entries before each audio file is mutated so a crash mid-batch leaves a recoverable undo record.
     public func writeTracks(
         _ tracks: [Track],
         artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
         policy: TagWritePolicy,
         operationName: String,
-        id3Version: ID3Version? = nil
+        transactionID: UUID = UUID(),
+        id3Version: ID3Version? = nil,
+        onTransactionPersisted: (@Sendable (TagEditTransaction) -> Void)? = nil
     ) throws -> TagEditTransaction {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation("Refused batch tag write '\(operationName)' for \(tracks.count) tracks")
         }
 
-        let transactionID = UUID()
-        var snapshots: [TagSnapshot] = []
-        snapshots.reserveCapacity(tracks.count)
+        var transaction = TagEditTransaction(
+            id: transactionID,
+            operationName: operationName,
+            createdAt: Date(),
+            snapshots: [],
+            fileMoves: [],
+            isRestored: false,
+            writePolicyAtCommit: policy,
+            modifiedFilesOnDisk: true
+        )
+        transaction.snapshots.reserveCapacity(tracks.count)
+
+        // Pre-batch durable persistence BEFORE the write loop begins
+        try persistTransactionManifest(transaction)
+        onTransactionPersisted?(transaction)
 
         do {
             for track in tracks {
-                let snap = try writeTrack(
+                _ = try writeTrackInternal(
                     track,
                     artworks: artworksByTrackID[track.id],
                     policy: policy,
                     operationName: operationName,
                     transactionID: transactionID,
-                    id3Version: id3Version
+                    id3Version: id3Version,
+                    beforeAudioFileMutation: { preparedSnapshot in
+                        transaction.snapshots.append(preparedSnapshot)
+                        try self.persistTransactionManifest(transaction)
+                        onTransactionPersisted?(transaction)
+                    }
                 )
-                snapshots.append(snap)
             }
         } catch {
             // Best-effort rollback of already written snapshots in this batch
-            let partialTx = TagEditTransaction(
-                id: transactionID,
-                operationName: operationName,
-                snapshots: snapshots
-            )
-            _ = try? restoreTransaction(partialTx, policy: policy)
+            if let restoreResult = try? restoreTransactionCollectingErrors(transaction, policy: policy),
+               restoreResult.errors.isEmpty {
+                transaction.isRestored = true
+                try? persistTransactionManifest(transaction)
+                onTransactionPersisted?(transaction)
+            }
             throw error
         }
 
-        return TagEditTransaction(
-            id: transactionID,
-            operationName: operationName,
-            createdAt: Date(),
-            snapshots: snapshots,
-            fileMoves: [],
-            isRestored: false
-        )
+        try? persistTransactionManifest(transaction)
+        return transaction
+    }
+
+    // MARK: - Durable Transaction Manifest Persistence
+
+    /// File URL for a transaction's durable crash-recovery manifest on disk (`<snapshotDirectory>/<txID>/transaction.json`).
+    public func transactionManifestURL(for transactionID: UUID) -> URL {
+        snapshotDirectory
+            .appendingPathComponent(transactionID.uuidString, isDirectory: true)
+            .appendingPathComponent("transaction.json")
+    }
+
+    /// Atomically persists a `TagEditTransaction` manifest into its snapshot directory.
+    public func persistTransactionManifest(_ transaction: TagEditTransaction) throws {
+        let fm = FileManager.default
+        let txDir = snapshotDirectory.appendingPathComponent(transaction.id.uuidString, isDirectory: true)
+        try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
+        let manifestURL = txDir.appendingPathComponent("transaction.json")
+        let encoded = try JSONEncoder().encode(transaction)
+        try Self.atomicReplace(at: manifestURL, with: encoded)
+    }
+
+    /// Loads a persisted `TagEditTransaction` manifest from disk by ID if present.
+    public func loadPersistedTransaction(id: UUID) -> TagEditTransaction? {
+        let url = transactionManifestURL(for: id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(TagEditTransaction.self, from: data)
+    }
+
+    /// Loads all persisted `TagEditTransaction` manifests from `snapshotDirectory`, newest first.
+    public func loadPersistedTransactions() -> [TagEditTransaction] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: snapshotDirectory.path),
+              let entries = try? fm.contentsOfDirectory(
+                at: snapshotDirectory,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+              ) else {
+            return []
+        }
+        let decoder = JSONDecoder()
+        var loaded: [TagEditTransaction] = []
+        for entry in entries {
+            let manifestURL = entry.appendingPathComponent("transaction.json")
+            guard let data = try? Data(contentsOf: manifestURL),
+                  let tx = try? decoder.decode(TagEditTransaction.self, from: data) else {
+                continue
+            }
+            loaded.append(tx)
+        }
+        return loaded.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// Marks a persisted transaction manifest on disk as restored so relaunches do not re-surface it as pending.
+    public func markTransactionRestored(_ transactionID: UUID) {
+        guard var existing = loadPersistedTransaction(id: transactionID) else { return }
+        if !existing.isRestored {
+            existing.isRestored = true
+            try? persistTransactionManifest(existing)
+        }
     }
 
     /// One-click undo/restore of an entire `TagEditTransaction`, reversing file moves and restoring tags/tag-region backups.
@@ -308,7 +410,7 @@ public final class SafeTagWriter: Sendable {
                     try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                     if Self.isSameFilesystemItem(currentURL, originalURL) {
                         let intermediate = currentURL.deletingLastPathComponent()
-                            .appendingPathComponent(".\(currentURL.lastPathComponent).sk-undo-\(UUID().uuidString)")
+                            .appendingPathComponent(".\(currentURL.lastPathComponent).sk-undo-\(UUID().uuidString).sktmp")
                         try fm.moveItem(at: currentURL, to: intermediate)
                         try fm.moveItem(at: intermediate, to: originalURL)
                         remappedPaths[currentURL.path] = originalURL.path
@@ -370,6 +472,10 @@ public final class SafeTagWriter: Sendable {
             }
         }
 
+        if collectedErrors.isEmpty {
+            markTransactionRestored(transaction.id)
+        }
+
         return RestoreTransactionResult(
             restoredTracks: restoredTracks.reversed(),
             errors: collectedErrors
@@ -381,7 +487,8 @@ public final class SafeTagWriter: Sendable {
     @discardableResult
     public func pruneSnapshots(
         keepingRecentTransactions: Int = 50,
-        maxTotalBytes: Int64 = 512 * 1024 * 1024
+        maxTotalBytes: Int64 = 512 * 1024 * 1024,
+        excludingTransactionID: UUID? = nil
     ) -> Int {
         let fm = FileManager.default
         guard fm.fileExists(atPath: snapshotDirectory.path),
@@ -400,9 +507,11 @@ public final class SafeTagWriter: Sendable {
         }
 
         var dirs: [SnapshotDirInfo] = []
+        let excludedName = excludingTransactionID?.uuidString
         for entry in entries {
             let vals = try? entry.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey, .creationDateKey])
             guard vals?.isDirectory == true else { continue }
+            if let excludedName, entry.lastPathComponent == excludedName { continue }
             let size = Self.directorySize(at: entry, fileManager: fm)
             let date = vals?.contentModificationDate ?? vals?.creationDate ?? .distantPast
             dirs.append(SnapshotDirInfo(url: entry, date: date, bytes: size))
@@ -445,23 +554,31 @@ public final class SafeTagWriter: Sendable {
                 trailingBytes: trailStart < data.count ? Data(data[trailStart..<data.count]) : Data()
             )
         case .aac, .alac:
-            let (hadUdta, udtaBytes) = try MP4TagCodec.extractUdtaAtom(from: data)
+            guard let parts = MP4TagCodec.extractContainerAroundMdat(from: data) else {
+                return nil
+            }
             return TagRegionBackupPayload(
-                kind: .mp4Udta,
-                leadingBytes: udtaBytes,
-                hadUdta: hadUdta
+                kind: .mp4ContainerAroundMdat,
+                leadingBytes: parts.leading,
+                trailingBytes: parts.trailing
             )
         case .wav:
-            let chunks = RIFFAndDSDCodec.extractWAVTagChunks(from: data)
+            guard let parts = RIFFAndDSDCodec.extractWAVContainerAroundData(from: data) else {
+                return nil
+            }
             return TagRegionBackupPayload(
-                kind: .wavTagChunks,
-                trailingBytes: chunks
+                kind: .wavAroundData,
+                leadingBytes: parts.leading,
+                trailingBytes: parts.trailing
             )
         case .aiff:
-            let chunks = RIFFAndDSDCodec.extractAIFFTagChunks(from: data)
+            guard let parts = RIFFAndDSDCodec.extractAIFFContainerAroundSSND(from: data) else {
+                return nil
+            }
             return TagRegionBackupPayload(
-                kind: .aiffTagChunks,
-                trailingBytes: chunks
+                kind: .aiffAroundSSND,
+                leadingBytes: parts.leading,
+                trailingBytes: parts.trailing
             )
         case .dsf:
             let id3 = try RIFFAndDSDCodec.extractDSFTrailingID3(from: data)
@@ -517,7 +634,7 @@ public final class SafeTagWriter: Sendable {
                 // Fast APFS CoW in-place prefix splice without copying audio payload
                 let fm = FileManager.default
                 let tmpURL = targetURL.deletingLastPathComponent()
-                    .appendingPathComponent(".\(targetURL.lastPathComponent).sk-restore-\(UUID().uuidString)")
+                    .appendingPathComponent(".\(targetURL.lastPathComponent).sk-restore-\(UUID().uuidString).sktmp")
                 defer { try? fm.removeItem(at: tmpURL) }
                 try fm.copyItem(at: targetURL, to: tmpURL)
                 let handle = try FileHandle(forUpdating: tmpURL)
@@ -554,16 +671,37 @@ public final class SafeTagWriter: Sendable {
                 udtaBytes: payload.leadingBytes
             )
             try atomicReplace(at: targetURL, with: restored)
+        case .mp4ContainerAroundMdat:
+            let restored = try MP4TagCodec.spliceContainerAroundMdat(
+                into: currentData,
+                leading: payload.leadingBytes,
+                trailing: payload.trailingBytes
+            )
+            try atomicReplace(at: targetURL, with: restored)
         case .wavTagChunks:
             let restored = try RIFFAndDSDCodec.spliceWAVTagChunks(
                 into: currentData,
                 tagChunks: payload.trailingBytes
             )
             try atomicReplace(at: targetURL, with: restored)
+        case .wavAroundData:
+            let restored = try RIFFAndDSDCodec.spliceWAVContainerAroundData(
+                into: currentData,
+                leading: payload.leadingBytes,
+                trailing: payload.trailingBytes
+            )
+            try atomicReplace(at: targetURL, with: restored)
         case .aiffTagChunks:
             let restored = try RIFFAndDSDCodec.spliceAIFFTagChunks(
                 into: currentData,
                 tagChunks: payload.trailingBytes
+            )
+            try atomicReplace(at: targetURL, with: restored)
+        case .aiffAroundSSND:
+            let restored = try RIFFAndDSDCodec.spliceAIFFContainerAroundSSND(
+                into: currentData,
+                leading: payload.leadingBytes,
+                trailing: payload.trailingBytes
             )
             try atomicReplace(at: targetURL, with: restored)
         case .dsfTrailingID3:
@@ -737,11 +875,102 @@ public final class SafeTagWriter: Sendable {
         return reconciled
     }
 
+    /// Returns true if `fileName` is an atomic-write temporary file created by SonoKeep
+    /// (`*.sktmp` or `.filename.sk-tmp-<UUID>` / `.sk-restore-<UUID>` / `.sk-undo-<UUID>` / `.tmp-<UUID>`).
+    /// Never matches real user audio files or `.sktagbak` rollback snapshots.
+    public static func isAtomicTempFileName(_ fileName: String) -> Bool {
+        guard !fileName.isEmpty else { return false }
+        if fileName.hasSuffix(".sktmp") {
+            return true
+        }
+        guard fileName.hasPrefix(".") else { return false }
+        let markers = [".sk-tmp-", ".sk-restore-", ".sk-undo-", ".tmp-"]
+        for marker in markers {
+            if let range = fileName.range(of: marker, options: .backwards) {
+                let tail = String(fileName[range.upperBound...])
+                if UUID(uuidString: tail) != nil {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /// Safely sweeps leftover SonoKeep atomic-write temp files (`.sktmp`, `.sk-tmp-<UUID>`, `.sk-restore-<UUID>`,
+    /// `.sk-undo-<UUID>`) inside the given directories without ever touching user audio files, symlinks, or directories.
+    @discardableResult
+    public static func sweepLeftoverTempFiles(
+        in directories: [URL],
+        minimumAgeSeconds: TimeInterval = 0
+    ) -> Int {
+        let fm = FileManager.default
+        let skippedDirectoryNames: Set<String> = [
+            ".git", ".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems"
+        ]
+        var seenDirs: Set<String> = []
+        var removedCount = 0
+        let cutoffDate = minimumAgeSeconds > 0 ? Date().addingTimeInterval(-minimumAgeSeconds) : nil
+
+        for dir in directories {
+            let stdDir = dir.standardizedFileURL
+            guard seenDirs.insert(stdDir.path).inserted else { continue }
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: stdDir.path, isDirectory: &isDir), isDir.boolValue else { continue }
+            guard let enumerator = fm.enumerator(
+                at: stdDir,
+                includingPropertiesForKeys: [
+                    .isRegularFileKey,
+                    .isSymbolicLinkKey,
+                    .isDirectoryKey,
+                    .contentModificationDateKey
+                ],
+                options: []
+            ) else { continue }
+
+            for case let itemURL as URL in enumerator {
+                let name = itemURL.lastPathComponent
+                let vals = try? itemURL.resourceValues(forKeys: [
+                    .isRegularFileKey,
+                    .isSymbolicLinkKey,
+                    .isDirectoryKey,
+                    .contentModificationDateKey
+                ])
+                if vals?.isDirectory == true {
+                    if skippedDirectoryNames.contains(name) {
+                        enumerator.skipDescendants()
+                    }
+                    continue
+                }
+                guard vals?.isRegularFile == true, vals?.isSymbolicLink != true else { continue }
+                guard isAtomicTempFileName(name) else { continue }
+                if let cutoffDate, let mtime = vals?.contentModificationDate, mtime > cutoffDate {
+                    continue
+                }
+                if (try? fm.removeItem(at: itemURL)) != nil {
+                    removedCount += 1
+                }
+            }
+        }
+        return removedCount
+    }
+
+    /// Convenience sweeper targeting managed library directories plus this writer's `snapshotDirectory`.
+    @discardableResult
+    public func sweepLeftoverTempFiles(
+        managedDirectories: [URL],
+        minimumAgeSeconds: TimeInterval = 0
+    ) -> Int {
+        Self.sweepLeftoverTempFiles(
+            in: managedDirectories + [snapshotDirectory],
+            minimumAgeSeconds: minimumAgeSeconds
+        )
+    }
+
     /// Writes raw data atomically to an existing file path via a sibling temp file + `replaceItemAt`.
     public static func atomicReplace(at targetURL: URL, with data: Data) throws {
         let fm = FileManager.default
         let dir = targetURL.deletingLastPathComponent()
-        let tempURL = dir.appendingPathComponent(".\(targetURL.lastPathComponent).sk-tmp-\(UUID().uuidString)")
+        let tempURL = dir.appendingPathComponent(".\(targetURL.lastPathComponent).sk-tmp-\(UUID().uuidString).sktmp")
         do {
             try data.write(to: tempURL, options: [.atomic])
             if fm.fileExists(atPath: targetURL.path) {

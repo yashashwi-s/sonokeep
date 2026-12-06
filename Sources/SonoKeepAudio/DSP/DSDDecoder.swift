@@ -32,6 +32,29 @@ public struct DSDFileHeader: Sendable, Equatable {
     public let isLSBFirst: Bool                // true for DSF (bitsPerSample == 1), false for DFF
     public let dataOffset: UInt64
     public let dataByteLength: UInt64
+    public let isTruncated: Bool
+
+    public init(
+        container: DSDContainerFormat,
+        channelCount: Int,
+        dsdSampleRate: Int,
+        sampleCountPerChannel: UInt64,
+        blockSizePerChannel: Int,
+        isLSBFirst: Bool,
+        dataOffset: UInt64,
+        dataByteLength: UInt64,
+        isTruncated: Bool = false
+    ) {
+        self.container = container
+        self.channelCount = channelCount
+        self.dsdSampleRate = dsdSampleRate
+        self.sampleCountPerChannel = sampleCountPerChannel
+        self.blockSizePerChannel = blockSizePerChannel
+        self.isLSBFirst = isLSBFirst
+        self.dataOffset = dataOffset
+        self.dataByteLength = dataByteLength
+        self.isTruncated = isTruncated
+    }
 
     public var dsdMultiple: Int {
         max(64, dsdSampleRate / 44100)
@@ -155,6 +178,11 @@ public final class DSDDecoder: @unchecked Sendable {
 
     public var isAtEnd: Bool {
         currentDSDByteIndex + UInt64(decimationBytesPerFrame) > header.totalBytesPerChannel
+    }
+
+    /// Indicates whether the backing DSF/DFF file was truncated on disk and clamped to available bytes.
+    public var isTruncated: Bool {
+        header.isTruncated
     }
 
     /// Next DoP marker parity (`false` -> `0x05`, `true` -> `0xFA`) for seamless gapless DSD handoffs.
@@ -550,11 +578,14 @@ public final class DSDDecoder: @unchecked Sendable {
     }
 
     private static func parseDSFHeader(from handle: FileHandle, url: URL) throws -> DSDFileHeader {
+        let actualFileSize = try handle.seekToEnd()
         try handle.seek(toOffset: 0)
         guard let dsdChunk = try handle.read(upToCount: 28), dsdChunk.count == 28 else {
             throw SonoKeepError.corruptFile("Truncated DSF 'DSD ' chunk")
         }
         let dsdChunkSize = readUInt64LE(dsdChunk, offset: 4)
+        let totalFileSize = readUInt64LE(dsdChunk, offset: 12)
+        let metadataOffset = readUInt64LE(dsdChunk, offset: 20)
         guard dsdChunkSize >= 28 else {
             throw SonoKeepError.corruptFile("Invalid DSF 'DSD ' chunk size \(dsdChunkSize)")
         }
@@ -602,21 +633,46 @@ public final class DSDDecoder: @unchecked Sendable {
             throw SonoKeepError.corruptFile("Expected 'data' chunk in DSF, got '\(dataID)'")
         }
         let dataChunkSize = readUInt64LE(dataHeader, offset: 4)
-        let payloadLength = dataChunkSize >= 12 ? (dataChunkSize - 12) : 0
+        let declaredPayloadLength = dataChunkSize >= 12 ? (dataChunkSize - 12) : 0
+        let dataOffset = dataChunkStart + 12
+
+        // Clamp available audio bytes and sampleCount to what actually exists on disk (never pad silence past EOF).
+        let diskAudioEnd: UInt64 = (metadataOffset > dataOffset && metadataOffset <= actualFileSize)
+            ? metadataOffset
+            : actualFileSize
+        let availableOnDisk = diskAudioEnd > dataOffset ? (diskAudioEnd - dataOffset) : 0
+        let effectivePayloadLength = min(declaredPayloadLength, availableOnDisk)
+
+        let frameStride = UInt64(blockSizePerChannel) * UInt64(channelCount)
+        let fullBlocks = effectivePayloadLength / frameStride
+        let remainder = effectivePayloadLength % frameStride
+        let lastChannelStart = UInt64(channelCount - 1) * UInt64(blockSizePerChannel)
+        let partialBytesPerChannel: UInt64 = remainder > lastChannelStart
+            ? min(UInt64(blockSizePerChannel), remainder - lastChannelStart)
+            : 0
+        let availableBytesPerChannel = fullBlocks * UInt64(blockSizePerChannel) + partialBytesPerChannel
+        let maxAvailableSamplesPerChannel = availableBytesPerChannel * 8
+
+        let isTruncated = (declaredPayloadLength > availableOnDisk)
+            || (sampleCount > maxAvailableSamplesPerChannel)
+            || (totalFileSize > actualFileSize)
+        let clampedSampleCount = min(sampleCount, maxAvailableSamplesPerChannel)
 
         return DSDFileHeader(
             container: .dsf,
             channelCount: channelCount,
             dsdSampleRate: samplingFrequency,
-            sampleCountPerChannel: sampleCount,
+            sampleCountPerChannel: clampedSampleCount,
             blockSizePerChannel: blockSizePerChannel,
             isLSBFirst: bitsPerSample == 1,
-            dataOffset: dataChunkStart + 12,
-            dataByteLength: payloadLength
+            dataOffset: dataOffset,
+            dataByteLength: effectivePayloadLength,
+            isTruncated: isTruncated
         )
     }
 
     private static func parseDFFHeader(from handle: FileHandle, url: URL) throws -> DSDFileHeader {
+        let actualFileSize = try handle.seekToEnd()
         try handle.seek(toOffset: 0)
         guard let frmHeader = try handle.read(upToCount: 16), frmHeader.count == 16 else {
             throw SonoKeepError.corruptFile("Truncated DFF 'FRM8' header")
@@ -697,7 +753,10 @@ public final class DSDDecoder: @unchecked Sendable {
             throw SonoKeepError.corruptFile("Incomplete DFF header in \(url.lastPathComponent)")
         }
 
-        let bytesPerChannel = dataLength / UInt64(channelCount)
+        let availableOnDisk = actualFileSize > dataOffset ? (actualFileSize - dataOffset) : 0
+        let isTruncated = dataLength > availableOnDisk
+        let effectiveLength = min(dataLength, availableOnDisk)
+        let bytesPerChannel = effectiveLength / UInt64(channelCount)
         return DSDFileHeader(
             container: .dff,
             channelCount: channelCount,
@@ -706,7 +765,8 @@ public final class DSDDecoder: @unchecked Sendable {
             blockSizePerChannel: 1,
             isLSBFirst: false, // DSDIFF is strictly MSB-first
             dataOffset: dataOffset,
-            dataByteLength: dataLength
+            dataByteLength: effectiveLength,
+            isTruncated: isTruncated
         )
     }
 

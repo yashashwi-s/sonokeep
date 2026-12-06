@@ -610,7 +610,7 @@ public enum FLACVorbisCodec {
         let parsed = try parseFLACStructure(originalData)
         let vendor = parsed.existingVendor ?? VorbisCommentCodec.defaultVendor
         let fm = FileManager.default
-        let tmpURL = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).tmp-\(UUID().uuidString)")
+        let tmpURL = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).sk-tmp-\(UUID().uuidString).sktmp")
         defer { try? fm.removeItem(at: tmpURL) }
 
         // Only eligible for padding-preserving write if file starts cleanly at offset 0 with "fLaC"
