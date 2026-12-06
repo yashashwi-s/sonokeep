@@ -59,7 +59,8 @@ extension LibraryDatabase {
         "artist_display", "album_artist_display", "genre_display", "composer_display",
         "effective_sort_title", "effective_sort_album", "effective_sort_artist",
         "effective_sort_album_artist", "effective_sort_composer",
-        "dynamic_range_dr", "peak_to_loudness_ratio"
+        "dynamic_range_dr", "peak_to_loudness_ratio",
+        "spectral_verdict", "effective_cutoff_hz", "resume_position_seconds", "album_type"
     ]
 
     private static let trackSelectColumnsSQL: String = trackColumnsList.map { "t.\($0)" }.joined(separator: ", ")
@@ -880,6 +881,19 @@ extension LibraryDatabase {
                 throw SonoKeepError.databaseError(Self.errorMessage(handle))
             }
 
+            let evt = try prepare("""
+            INSERT INTO play_events (track_id, played_at, duration_seconds, completed)
+            VALUES (?, ?, ?, ?);
+            """)
+            defer { sqlite3_finalize(evt) }
+            Self.bindText(evt, 1, trackID.uuidString)
+            sqlite3_bind_double(evt, 2, playedAt.timeIntervalSince1970)
+            sqlite3_bind_double(evt, 3, durationPlayed)
+            sqlite3_bind_int(evt, 4, completed ? 1 : 0)
+            guard sqlite3_step(evt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
             let change = try prepare("""
             INSERT INTO play_stat_changes (id, track_id, file_hash, rating, play_count_delta, skip_count_delta, last_played, recorded_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?);
@@ -938,6 +952,40 @@ extension LibraryDatabase {
         sqlite3_bind_int(upd, 1, isLoved ? 1 : 0)
         Self.bindText(upd, 2, trackID.uuidString)
         guard sqlite3_step(upd) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func updateResumePosition(trackID: UUID, seconds: Double?) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("UPDATE tracks SET resume_position_seconds = ? WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindOptionalDouble(stmt, 1, seconds)
+        Self.bindText(stmt, 2, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func updateSpectralAnalysis(trackID: UUID, verdict: String?, effectiveCutoffHz: Double?) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("UPDATE tracks SET spectral_verdict = ?, effective_cutoff_hz = ? WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindOptionalText(stmt, 1, verdict)
+        Self.bindOptionalDouble(stmt, 2, effectiveCutoffHz)
+        Self.bindText(stmt, 3, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func updateAlbumType(trackID: UUID, albumType: String?) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("UPDATE tracks SET album_type = ? WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindOptionalText(stmt, 1, albumType)
+        Self.bindText(stmt, 2, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
     }
@@ -2079,6 +2127,10 @@ extension LibraryDatabase {
         bindText(stmt, 98, effComposer)
         bindOptionalInt(stmt, 99, track.dynamicRangeDR)
         bindOptionalDouble(stmt, 100, track.peakToLoudnessRatio)
+        bindOptionalText(stmt, 101, track.spectralVerdict)
+        bindOptionalDouble(stmt, 102, track.effectiveCutoffHz)
+        bindOptionalDouble(stmt, 103, track.resumePositionSeconds)
+        bindOptionalText(stmt, 104, track.albumType)
     }
 
     private static func readTrack(from stmt: OpaquePointer, hasOmittedBlobs: Bool = false) -> Track {
@@ -2090,7 +2142,7 @@ extension LibraryDatabase {
         let waveformPeaks: [Float] = hasOmittedBlobs ? [] : decodeWaveform(columnData(stmt, 31))
         let lyricsPlain: String? = hasOmittedBlobs ? nil : columnOptionalString(stmt, 38)
         let lyricsSyncedLRC: String? = hasOmittedBlobs ? nil : columnOptionalString(stmt, 39)
-        let hasLyricsFlag: Bool? = hasOmittedBlobs ? (columnBool(stmt, 100) ? true : nil) : nil
+        let hasLyricsFlag: Bool? = hasOmittedBlobs ? (columnBool(stmt, 104) ? true : nil) : nil
 
         return Track(
             id: id,
@@ -2184,7 +2236,11 @@ extension LibraryDatabase {
             skipCount: columnInt(stmt, 86),
             lastPlayed: columnOptionalDate(stmt, 87),
             isLoved: columnBool(stmt, 88),
-            hasLyricsFlag: hasLyricsFlag
+            hasLyricsFlag: hasLyricsFlag,
+            spectralVerdict: columnOptionalString(stmt, 100),
+            effectiveCutoffHz: columnOptionalDouble(stmt, 101),
+            resumePositionSeconds: columnOptionalDouble(stmt, 102),
+            albumType: columnOptionalString(stmt, 103)
         )
     }
 }

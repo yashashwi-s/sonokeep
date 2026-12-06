@@ -24,11 +24,20 @@ public struct TrackTableView: View {
     }
 
     public var body: some View {
+        let useVirtualized = (customTracks == nil)
+            && appState.supportsVirtualizedTableForCurrentDestination
+            && (appState.activeLayout.groupByField?.isEmpty ?? true)
         AppKitTrackTableRepresentable(
             appState: appState,
             tracks: customTracks ?? appState.displayedTracks,
             displayedTracksRevision: appState.displayedTracksRevision,
             isUsingAppStateDisplayedTracks: customTracks == nil,
+            isVirtualizedMode: useVirtualized,
+            virtualizedRowCount: appState.virtualizedRowCount,
+            virtualizedQueryRevision: appState.virtualizedQueryRevision,
+            virtualizedQuery: appState.searchQuery,
+            virtualizedSourceID: appState.virtualizedActiveSourceID,
+            virtualizedSortSpec: appState.virtualizedActiveSortSpec,
             columns: appState.activeLayout.columns,
             sortSpec: appState.sortSpec,
             groupByField: appState.activeLayout.groupByField,
@@ -570,6 +579,12 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
     let tracks: [Track]
     let displayedTracksRevision: Int
     let isUsingAppStateDisplayedTracks: Bool
+    let isVirtualizedMode: Bool
+    let virtualizedRowCount: Int
+    let virtualizedQueryRevision: Int
+    let virtualizedQuery: String
+    let virtualizedSourceID: UUID?
+    let virtualizedSortSpec: TrackSortSpec
     let columns: [TableColumnConfig]
     let sortSpec: TrackSortSpec
     let groupByField: String?
@@ -678,6 +693,12 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             tracks: tracks,
             displayedTracksRevision: displayedTracksRevision,
             isUsingAppStateDisplayedTracks: isUsingAppStateDisplayedTracks,
+            isVirtualizedMode: isVirtualizedMode,
+            virtualizedRowCount: virtualizedRowCount,
+            virtualizedQueryRevision: virtualizedQueryRevision,
+            virtualizedQuery: virtualizedQuery,
+            virtualizedSourceID: virtualizedSourceID,
+            virtualizedSortSpec: virtualizedSortSpec,
             columns: columns,
             sortSpec: sortSpec,
             groupByField: groupByField,
@@ -699,6 +720,12 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             tracks: tracks,
             displayedTracksRevision: displayedTracksRevision,
             isUsingAppStateDisplayedTracks: isUsingAppStateDisplayedTracks,
+            isVirtualizedMode: isVirtualizedMode,
+            virtualizedRowCount: virtualizedRowCount,
+            virtualizedQueryRevision: virtualizedQueryRevision,
+            virtualizedQuery: virtualizedQuery,
+            virtualizedSourceID: virtualizedSourceID,
+            virtualizedSortSpec: virtualizedSortSpec,
             columns: columns,
             sortSpec: sortSpec,
             groupByField: groupByField,
@@ -728,6 +755,14 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var trackByID: [UUID: Track] = [:]
         private var rows: [TableRow] = []
         private var trackRowIndexByID: [UUID: Int] = [:]
+        private var isVirtualizedMode: Bool = false
+        private var virtualizedRowCount: Int = 0
+        private var lastVirtualizedRevision: Int = -1
+        private var virtualizedQuery: String = ""
+        private var virtualizedSourceID: UUID? = nil
+        private var virtualizedSortSpec: TrackSortSpec = TrackSortSpec()
+        private var inFlightVirtualizedPages: Set<Int> = []
+        private var virtualizedPrefetchTasks: [Int: Task<Void, Never>] = [:]
         private var lastTracksRevision: Int = -1
         private var lastTracksCount: Int = -1
         private var lastColumns: [TableColumnConfig] = []
@@ -787,11 +822,69 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func isGroupRow(at row: Int) -> Bool {
+            if isVirtualizedMode { return false }
             guard rows.indices.contains(row) else { return false }
             if case .groupHeader = rows[row] {
                 return true
             }
             return false
+        }
+
+        private func cancelVirtualizedPrefetches() {
+            for task in virtualizedPrefetchTasks.values {
+                task.cancel()
+            }
+            virtualizedPrefetchTasks.removeAll()
+            inFlightVirtualizedPages.removeAll()
+        }
+
+        private func scheduleVirtualizedPageFetch(forRow row: Int) {
+            guard isVirtualizedMode, row >= 0, row < virtualizedRowCount else { return }
+            let store = appState.virtualizedTrackStore
+            let pageIdx = row / store.pageSize
+            let targetPages = [pageIdx, pageIdx + 1].filter { idx in
+                let start = idx * store.pageSize
+                return start < virtualizedRowCount && !inFlightVirtualizedPages.contains(idx)
+            }
+            guard !targetPages.isEmpty else { return }
+
+            let capturedQuery = virtualizedQuery
+            let capturedSort = virtualizedSortSpec
+            let capturedSource = virtualizedSourceID
+            let capturedRevision = lastVirtualizedRevision
+            let capturedVTags = virtualTags
+
+            for pIdx in targetPages {
+                inFlightVirtualizedPages.insert(pIdx)
+                virtualizedPrefetchTasks[pIdx] = Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    defer {
+                        self.inFlightVirtualizedPages.remove(pIdx)
+                        self.virtualizedPrefetchTasks.removeValue(forKey: pIdx)
+                    }
+                    _ = try? await store.prefetchPage(
+                        pageIndex: pIdx,
+                        sort: capturedSort,
+                        query: capturedQuery,
+                        sourceID: capturedSource,
+                        virtualTags: capturedVTags
+                    )
+                    guard !Task.isCancelled,
+                          self.isVirtualizedMode,
+                          self.lastVirtualizedRevision == capturedRevision,
+                          let tv = self.tableView,
+                          tv.numberOfColumns > 0 else {
+                        return
+                    }
+                    let start = pIdx * store.pageSize
+                    let end = min(start + store.pageSize, self.virtualizedRowCount)
+                    guard start < end else { return }
+                    tv.reloadData(
+                        forRowIndexes: IndexSet(integersIn: start..<end),
+                        columnIndexes: IndexSet(integersIn: 0..<tv.numberOfColumns)
+                    )
+                }
+            }
         }
 
         // MARK: - Efficient Zero-Thrash Updates
@@ -800,6 +893,12 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             tracks newTracks: [Track],
             displayedTracksRevision newTracksRevision: Int,
             isUsingAppStateDisplayedTracks: Bool,
+            isVirtualizedMode newVirtualizedMode: Bool,
+            virtualizedRowCount newVirtualizedRowCount: Int,
+            virtualizedQueryRevision newVirtualizedQueryRevision: Int,
+            virtualizedQuery newVirtualizedQuery: String,
+            virtualizedSourceID newVirtualizedSourceID: UUID?,
+            virtualizedSortSpec newVirtualizedSortSpec: TrackSortSpec,
             columns newColumns: [TableColumnConfig],
             sortSpec newSortSpec: TrackSortSpec,
             groupByField newGroupByField: String?,
@@ -853,7 +952,68 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 currentDestination = newDestination
             }
 
-            // 3. Detect whether track data actually changed without pointer-aliasing bugs
+            let oldCurrentTrackID = self.currentTrackID
+            let statusChanged = (newStatus != self.playbackStatus)
+            self.currentTrackID = newCurrentTrackID
+            self.playbackStatus = newStatus
+
+            // 3a. Virtualized 500k-scale mode: never build O(N) rows or trackByID dictionaries in RAM.
+            if newVirtualizedMode {
+                let modeChanged = !self.isVirtualizedMode
+                let queryChanged = (newVirtualizedQueryRevision != lastVirtualizedRevision)
+                    || (newVirtualizedRowCount != virtualizedRowCount)
+                    || (newVirtualizedQuery != virtualizedQuery)
+                    || (newVirtualizedSourceID != virtualizedSourceID)
+                    || (newVirtualizedSortSpec != virtualizedSortSpec)
+                    || modeChanged
+                    || destinationChanged
+                    || sortChanged
+                    || vtagsChanged
+
+                if modeChanged {
+                    self.isVirtualizedMode = true
+                    self.tracks.removeAll(keepingCapacity: false)
+                    self.trackByID.removeAll(keepingCapacity: false)
+                    self.rows.removeAll(keepingCapacity: false)
+                    self.trackRowIndexByID.removeAll(keepingCapacity: false)
+                    self.lastTracksRevision = -1
+                    self.lastTracksCount = 0
+                }
+
+                if queryChanged {
+                    cancelVirtualizedPrefetches()
+                    self.virtualizedRowCount = newVirtualizedRowCount
+                    self.lastVirtualizedRevision = newVirtualizedQueryRevision
+                    self.virtualizedQuery = newVirtualizedQuery
+                    self.virtualizedSourceID = newVirtualizedSourceID
+                    self.virtualizedSortSpec = newVirtualizedSortSpec
+                    if editingNow {
+                        pendingReloadAfterEdit = true
+                    } else {
+                        tableView.reloadData()
+                    }
+                } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged) && !editingNow && tableView.numberOfColumns > 0 {
+                    let visibleRange = tableView.rows(in: tableView.visibleRect)
+                    if visibleRange.length > 0 {
+                        let start = max(0, visibleRange.location)
+                        let end = min(virtualizedRowCount, visibleRange.location + visibleRange.length)
+                        if start < end {
+                            tableView.reloadData(
+                                forRowIndexes: IndexSet(integersIn: start..<end),
+                                columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns)
+                            )
+                        }
+                    }
+                }
+                return
+            } else if self.isVirtualizedMode {
+                cancelVirtualizedPrefetches()
+                self.isVirtualizedMode = false
+                self.virtualizedRowCount = 0
+                self.lastVirtualizedRevision = -1
+            }
+
+            // 3b. Standard in-memory mode: detect whether track data actually changed without pointer-aliasing bugs
             let tracksChanged: Bool
             if isUsingAppStateDisplayedTracks {
                 let sameRevision = (newTracksRevision == lastTracksRevision && newTracks.count == lastTracksCount)
@@ -861,11 +1021,6 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             } else {
                 tracksChanged = (newTracks.count != lastTracksCount) || (newTracks != self.tracks) || sortChanged || vtagsChanged
             }
-
-            let oldCurrentTrackID = self.currentTrackID
-            let statusChanged = (newStatus != self.playbackStatus)
-            self.currentTrackID = newCurrentTrackID
-            self.playbackStatus = newStatus
 
             let previousSingleAlbumContext = self.isSingleAlbumContext
             let nextSingleAlbumContext = tracksChanged
@@ -1107,10 +1262,11 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         // MARK: - NSTableViewDataSource
 
         func numberOfRows(in tableView: NSTableView) -> Int {
-            rows.count
+            isVirtualizedMode ? virtualizedRowCount : rows.count
         }
 
         func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
+            if isVirtualizedMode { return nil }
             guard rows.indices.contains(row), case .track(let track, _) = rows[row] else { return nil }
             return TrackPasteboardWriter(track: track)
         }
@@ -1224,6 +1380,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         // MARK: - NSTableViewDelegate (Virtualized Cells & Group Rows)
 
         func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+            if isVirtualizedMode { return false }
             guard rows.indices.contains(row) else { return false }
             if case .groupHeader = rows[row] {
                 return true
@@ -1232,6 +1389,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            if isVirtualizedMode { return 23 }
             guard rows.indices.contains(row) else { return 23 }
             if case .groupHeader = rows[row] {
                 return 26
@@ -1240,6 +1398,9 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposedSelectionIndexes: IndexSet) -> IndexSet {
+            if isVirtualizedMode {
+                return proposedSelectionIndexes
+            }
             if proposedSelectionIndexes.count == 1,
                let row = proposedSelectionIndexes.first,
                rows.indices.contains(row),
@@ -1262,6 +1423,9 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            if isVirtualizedMode {
+                return virtualizedView(tableView: tableView, tableColumn: tableColumn, row: row)
+            }
             guard rows.indices.contains(row) else { return nil }
 
             switch rows[row] {
@@ -1372,8 +1536,143 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
         }
 
+        private func virtualizedView(tableView: NSTableView, tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            guard let tableColumn, row >= 0, row < virtualizedRowCount else { return nil }
+            let colID = tableColumn.identifier.rawValue
+            let store = appState.virtualizedTrackStore
+            guard let summary = store.cachedRow(
+                at: row,
+                sort: virtualizedSortSpec,
+                query: virtualizedQuery,
+                sourceID: virtualizedSourceID
+            ) else {
+                scheduleVirtualizedPageFetch(forRow: row)
+                let cellID = NSUserInterfaceItemIdentifier("TrackTextCell")
+                let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? TrackTextCellView) ?? {
+                    let v = TrackTextCellView()
+                    v.identifier = cellID
+                    return v
+                }()
+                cell.labelField.stringValue = ""
+                cell.setIcon(nil, tint: nil, reserveSlot: colID == "title")
+                return cell
+            }
+
+            // Opportunistically prefetch next page when nearing the end of the current page
+            if (row % store.pageSize) >= (store.pageSize - 40) {
+                let nextPageRow = row + store.pageSize
+                if nextPageRow < virtualizedRowCount,
+                   store.cachedRow(at: nextPageRow, sort: virtualizedSortSpec, query: virtualizedQuery, sourceID: virtualizedSourceID) == nil {
+                    scheduleVirtualizedPageFetch(forRow: nextPageRow)
+                }
+            }
+
+            if colID == "rating" {
+                let cellID = NSUserInterfaceItemIdentifier("StarRatingCell")
+                let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? StarRatingCellView) ?? {
+                    let v = StarRatingCellView()
+                    v.identifier = cellID
+                    return v
+                }()
+                cell.configure(rating: summary.rating, isOffline: summary.isOffline)
+                let trackID = summary.id
+                cell.onRatingSelected = { [weak self] newRating in
+                    guard let self else { return }
+                    Task { await self.appState.setTrackRating(trackID: trackID, rating: newRating) }
+                }
+                return cell
+            }
+
+            let cellID = NSUserInterfaceItemIdentifier("TrackTextCell")
+            let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? TrackTextCellView) ?? {
+                let v = TrackTextCellView()
+                v.identifier = cellID
+                return v
+            }()
+
+            let isPlayingRow = (summary.id == currentTrackID)
+            cell.labelField.stringValue = formattedVirtualizedValue(for: colID, summary: summary, displayIndex: row + 1)
+            cell.labelField.alignment = .left
+            cell.labelField.isEditable = false
+            cell.labelField.isSelectable = false
+            cell.labelField.isBezeled = false
+            cell.labelField.drawsBackground = false
+
+            if Self.monospacedColumns.contains(colID) {
+                cell.labelField.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: isPlayingRow ? .semibold : .regular)
+            } else if colID == "title" {
+                cell.labelField.font = NSFont.systemFont(ofSize: 12, weight: isPlayingRow ? .semibold : .regular)
+            } else {
+                cell.labelField.font = NSFont.systemFont(ofSize: 12, weight: .regular)
+            }
+
+            let isSecondaryCol = ["duration", "bitrate", "sampleRate", "replayGain", "dynamicRange", "playCount", "dateAdded", "format"].contains(colID)
+            let normalColor: NSColor
+            if summary.isOffline {
+                normalColor = .secondaryLabelColor
+            } else if isPlayingRow && (colID == "title" || colID == "trackNumber") {
+                normalColor = .controlAccentColor
+            } else if isSecondaryCol {
+                normalColor = .secondaryLabelColor
+            } else {
+                normalColor = .labelColor
+            }
+            cell.configureStyle(normalTextColor: normalColor, isSecondary: isSecondaryCol, isOffline: summary.isOffline)
+
+            let isTitleCol = (colID == "title")
+            cell.toolTip = nil
+            if colID == "trackNumber" && isPlayingRow {
+                let sym = playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill"
+                cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: .controlAccentColor, reserveSlot: false)
+                cell.labelField.stringValue = ""
+            } else if isTitleCol && summary.isOffline {
+                cell.setIcon(NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: "Offline Drive"), tint: .secondaryLabelColor, reserveSlot: true)
+            } else if isTitleCol && summary.loved {
+                cell.setIcon(NSImage(systemSymbolName: "heart.fill", accessibilityDescription: "Loved"), tint: .secondaryLabelColor, reserveSlot: true)
+            } else {
+                cell.setIcon(nil, tint: nil, reserveSlot: isTitleCol)
+            }
+            return cell
+        }
+
+        private func formattedVirtualizedValue(for colID: String, summary: TrackRowSummary, displayIndex: Int) -> String {
+            switch colID {
+            case "trackNumber":
+                if let tn = summary.trackNumber, tn > 0, lastSortSpec.field == "album" {
+                    return "\(tn)"
+                }
+                return "\(displayIndex)"
+            case "title": return summary.displayTitle
+            case "artist": return summary.artist
+            case "album": return summary.album
+            case "albumArtist": return summary.albumArtist
+            case "genre": return summary.genre
+            case "year": return summary.year.map(String.init) ?? ""
+            case "duration": return SonoKeepFormatters.duration(summary.duration)
+            case "format": return summary.formatBadge
+            case "playCount": return summary.playCount > 0 ? "\(summary.playCount)" : ""
+            case "bitrate": return summary.bitrateKbps > 0 ? "\(summary.bitrateKbps) kbps" : ""
+            case "sampleRate": return SonoKeepFormatters.sampleRate(summary.sampleRate, isDSD: summary.format.isDSD)
+            case "dynamicRange": return summary.dynamicRange.map { "DR\($0)" } ?? ""
+            default: return ""
+            }
+        }
+
         func tableViewSelectionDidChange(_ notification: Notification) {
-            guard !isSyncingSelection, tableView != nil else { return }
+            guard !isSyncingSelection, let tableView else { return }
+            if isVirtualizedMode {
+                let store = appState.virtualizedTrackStore
+                var ids = Set<UUID>()
+                for row in tableView.selectedRowIndexes {
+                    if let summary = store.cachedRow(at: row, sort: virtualizedSortSpec, query: virtualizedQuery, sourceID: virtualizedSourceID) {
+                        ids.insert(summary.id)
+                    }
+                }
+                if ids != appState.selectedTrackIDs {
+                    appState.selectedTrackIDs = ids
+                }
+                return
+            }
             let selected = selectedTracksInTable()
             let ids = Set(selected.map(\.id))
             if ids != appState.selectedTrackIDs {
@@ -1438,6 +1737,23 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         // MARK: - Double Click & Quick Look
 
         func playSelectedRow() {
+            if isVirtualizedMode, let tableView {
+                let row = tableView.selectedRow
+                guard row >= 0,
+                      let summary = appState.virtualizedTrackStore.cachedRow(
+                        at: row,
+                        sort: virtualizedSortSpec,
+                        query: virtualizedQuery,
+                        sourceID: virtualizedSourceID
+                      ) else { return }
+                let targetID = summary.id
+                Task {
+                    if let fullTrack = await appState.resolveFullTrack(id: targetID) {
+                        await appState.playTrack(fullTrack, inContext: [fullTrack])
+                    }
+                }
+                return
+            }
             let selected = selectedTracksInTable()
             guard let first = selected.first else { return }
             let contextSnapshot = tracks
@@ -1449,6 +1765,22 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         @objc func handleDoubleClick(_ sender: Any?) {
             guard let tableView else { return }
             let row = tableView.clickedRow
+            if isVirtualizedMode {
+                guard row >= 0,
+                      let summary = appState.virtualizedTrackStore.cachedRow(
+                        at: row,
+                        sort: virtualizedSortSpec,
+                        query: virtualizedQuery,
+                        sourceID: virtualizedSourceID
+                      ) else { return }
+                let targetID = summary.id
+                Task {
+                    if let fullTrack = await appState.resolveFullTrack(id: targetID) {
+                        await appState.playTrack(fullTrack, inContext: [fullTrack])
+                    }
+                }
+                return
+            }
             guard rows.indices.contains(row) else { return }
             switch rows[row] {
             case .groupHeader(_, _, _, let trackIDs):

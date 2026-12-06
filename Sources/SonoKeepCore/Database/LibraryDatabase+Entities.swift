@@ -1156,4 +1156,192 @@ extension LibraryDatabase {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
     }
+
+    // MARK: - Schema v4: Play Events, Sonic Features & Inbox Items
+
+    @discardableResult
+    public func insertPlayEvent(
+        trackID: UUID,
+        playedAt: Date = Date(),
+        durationSeconds: Double,
+        completed: Bool = true
+    ) throws -> Int64 {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO play_events (track_id, played_at, duration_seconds, completed)
+        VALUES (?, ?, ?, ?);
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, trackID.uuidString)
+        sqlite3_bind_double(stmt, 2, playedAt.timeIntervalSince1970)
+        sqlite3_bind_double(stmt, 3, durationSeconds)
+        sqlite3_bind_int(stmt, 4, completed ? 1 : 0)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+        return sqlite3_last_insert_rowid(handle)
+    }
+
+    public func fetchPlayEvents(
+        from startDate: Date? = nil,
+        to endDate: Date? = nil,
+        limit: Int? = nil
+    ) throws -> [PlayEventRecord] {
+        var clauses: [String] = []
+        var binds: [(OpaquePointer, Int32) -> Void] = []
+        if let startDate {
+            clauses.append("played_at >= ?")
+            let ts = startDate.timeIntervalSince1970
+            binds.append { sqlite3_bind_double($0, $1, ts) }
+        }
+        if let endDate {
+            clauses.append("played_at <= ?")
+            let ts = endDate.timeIntervalSince1970
+            binds.append { sqlite3_bind_double($0, $1, ts) }
+        }
+        var sql = "SELECT id, track_id, played_at, duration_seconds, completed FROM play_events"
+        if !clauses.isEmpty {
+            sql += " WHERE " + clauses.joined(separator: " AND ")
+        }
+        sql += " ORDER BY played_at DESC"
+        if let limit {
+            sql += " LIMIT \(max(0, limit))"
+        }
+        sql += ";"
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+        for (idx, bind) in binds.enumerated() {
+            bind(stmt, Int32(idx + 1))
+        }
+        var results: [PlayEventRecord] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let trackID = UUID(uuidString: Self.columnString(stmt, 1)) else { continue }
+            results.append(PlayEventRecord(
+                id: Self.columnInt64(stmt, 0),
+                trackID: trackID,
+                playedAt: Self.columnDate(stmt, 2),
+                durationSeconds: Self.columnDouble(stmt, 3),
+                completed: Self.columnBool(stmt, 4)
+            ))
+        }
+        return results
+    }
+
+    public func upsertSonicFeatures(_ record: SonicFeaturesRecord) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO sonic_features (track_id, vector, bpm, energy, brightness, analyzed_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(track_id) DO UPDATE SET
+            vector = excluded.vector,
+            bpm = excluded.bpm,
+            energy = excluded.energy,
+            brightness = excluded.brightness,
+            analyzed_at = excluded.analyzed_at;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, record.trackID.uuidString)
+        if record.vector.isEmpty {
+            let empty: UInt8 = 0
+            _ = withUnsafeBytes(of: empty) { raw in
+                sqlite3_bind_blob(stmt, 2, raw.baseAddress, 0, SQLITE_TRANSIENT_DESTRUCTOR)
+            }
+        } else {
+            Self.bindBlob(stmt, 2, record.vector)
+        }
+        Self.bindOptionalDouble(stmt, 3, record.bpm)
+        Self.bindOptionalDouble(stmt, 4, record.energy)
+        Self.bindOptionalDouble(stmt, 5, record.brightness)
+        sqlite3_bind_double(stmt, 6, record.analyzedAt.timeIntervalSince1970)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchSonicFeatures(trackID: UUID) throws -> SonicFeaturesRecord? {
+        let stmt = try prepare("""
+        SELECT track_id, vector, bpm, energy, brightness, analyzed_at
+        FROM sonic_features WHERE track_id = ? LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW,
+              let tid = UUID(uuidString: Self.columnString(stmt, 0)) else {
+            return nil
+        }
+        return SonicFeaturesRecord(
+            trackID: tid,
+            vector: Self.columnData(stmt, 1) ?? Data(),
+            bpm: Self.columnOptionalDouble(stmt, 2),
+            energy: Self.columnOptionalDouble(stmt, 3),
+            brightness: Self.columnOptionalDouble(stmt, 4),
+            analyzedAt: Self.columnDate(stmt, 5)
+        )
+    }
+
+    public func upsertInboxItem(_ item: InboxItemRecord) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO inbox_items (id, file_path, folder_path, detected_at, status, suggested_json)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(file_path) DO UPDATE SET
+            folder_path = excluded.folder_path,
+            detected_at = excluded.detected_at,
+            status = excluded.status,
+            suggested_json = excluded.suggested_json;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, item.id.uuidString)
+        Self.bindText(stmt, 2, item.filePath)
+        Self.bindText(stmt, 3, item.folderPath)
+        sqlite3_bind_double(stmt, 4, item.detectedAt.timeIntervalSince1970)
+        Self.bindText(stmt, 5, item.status)
+        Self.bindOptionalText(stmt, 6, item.suggestedJSON)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchInboxItems(status: String? = nil) throws -> [InboxItemRecord] {
+        let sql: String
+        if status != nil {
+            sql = """
+            SELECT id, file_path, folder_path, detected_at, status, suggested_json
+            FROM inbox_items WHERE status = ? ORDER BY detected_at DESC;
+            """
+        } else {
+            sql = """
+            SELECT id, file_path, folder_path, detected_at, status, suggested_json
+            FROM inbox_items ORDER BY detected_at DESC;
+            """
+        }
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+        if let status {
+            Self.bindText(stmt, 1, status)
+        }
+        var items: [InboxItemRecord] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let id = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
+            items.append(InboxItemRecord(
+                id: id,
+                filePath: Self.columnString(stmt, 1),
+                folderPath: Self.columnString(stmt, 2),
+                detectedAt: Self.columnDate(stmt, 3),
+                status: Self.columnString(stmt, 4),
+                suggestedJSON: Self.columnOptionalString(stmt, 5)
+            ))
+        }
+        return items
+    }
+
+    public func deleteInboxItem(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM inbox_items WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
 }

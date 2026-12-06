@@ -1184,13 +1184,13 @@ final class LibraryDatabaseTests: XCTestCase {
         await db1.close()
 
         let inspected1 = try inspectSchema(at: dbURL)
-        XCTAssertEqual(inspected1.maxVersion, 3)
+        XCTAssertEqual(inspected1.maxVersion, LibraryDatabase.currentSchemaVersion)
         XCTAssertTrue(inspected1.ftsSQL.contains("prefix='2 3'"), "Expected migrated tracks_fts DDL to contain prefix='2 3', got: \(inspected1.ftsSQL)")
 
-        // Second open: verify idempotency (no error, schema remains v3 with prefix='2 3', FTS search still works)
+        // Second open: verify idempotency (no error, schema remains current with prefix='2 3', FTS search still works)
         let db2 = try LibraryDatabase(url: dbURL)
         let inspected2 = try inspectSchema(at: dbURL)
-        XCTAssertEqual(inspected2.maxVersion, 3)
+        XCTAssertEqual(inspected2.maxVersion, LibraryDatabase.currentSchemaVersion)
         XCTAssertTrue(inspected2.ftsSQL.contains("prefix='2 3'"))
 
         let reopenHits = try await db2.searchTracks(query: "title:quasar dr:>=12")

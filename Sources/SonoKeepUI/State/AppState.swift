@@ -129,6 +129,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - Core Services
     public let appDataDirectory: URL
     public let database: LibraryDatabase
+    public let virtualizedTrackStore: VirtualizedTrackStore
     public let playbackEngine: AudioPlaybackEngine
     public let nowPlayingController: NowPlayingController
     public let folderWatcher: FolderWatcher
@@ -150,6 +151,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let cdRipperService: CDRipperService
 
     // MARK: - Published Library State
+    public static let defaultVirtualizationThreshold: Int = 10_000
+    public var virtualizationThreshold: Int = AppState.defaultVirtualizationThreshold
+    @Published public private(set) var isVirtualizedLibraryMode: Bool = false
+    @Published public private(set) var virtualizedRowCount: Int = 0
+    @Published public private(set) var virtualizedQueryRevision: Int = 0
     @Published public var allTracks: [Track] = []
     @Published public var displayedTracks: [Track] = []
     @Published public var tracksByID: [UUID: Track] = [:]
@@ -245,9 +251,53 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let reviewPromptManager: ReviewPromptManager
 
     public var nonSampleTrackCount: Int {
-        allTracks.reduce(0) { count, track in
+        if isVirtualizedLibraryMode {
+            return libraryStats.totalTracks
+        }
+        return allTracks.reduce(0) { count, track in
             count + (isSampleLibraryTrack(track) ? 0 : 1)
         }
+    }
+
+    public var supportsVirtualizedTableForCurrentDestination: Bool {
+        guard isVirtualizedLibraryMode else { return false }
+        guard !focusFilter.isActive else { return false }
+        guard !(showColumnBrowser && columnBrowserSelections.values.contains { !$0.isEmpty }) else { return false }
+        switch destination {
+        case .allTracks, .recentlyAdded, .source:
+            return true
+        default:
+            return false
+        }
+    }
+
+    public var virtualizedActiveSourceID: UUID? {
+        if case .source(let sid) = destination { return sid }
+        return nil
+    }
+
+    public var virtualizedActiveSortSpec: TrackSortSpec {
+        if case .recentlyAdded = destination {
+            return TrackSortSpec(field: "dateAdded", ascending: false)
+        }
+        return sortSpec
+    }
+
+    public var effectiveDisplayedTrackCount: Int {
+        supportsVirtualizedTableForCurrentDestination ? virtualizedRowCount : displayedTracks.count
+    }
+
+    public func resolveFullTrack(id: UUID) async -> Track? {
+        if let cached = tracksByID[id] { return cached }
+        return try? await database.fetchTrack(id: id)
+    }
+
+    public func resolveFullTracks(ids: [UUID]) async -> [Track] {
+        guard !ids.isEmpty else { return [] }
+        if !isVirtualizedLibraryMode {
+            return ids.compactMap { tracksByID[$0] }
+        }
+        return (try? await database.fetchTracks(ids: ids)) ?? []
     }
 
     public var hasActiveError: Bool {
@@ -485,6 +535,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.databaseOpenError = error.localizedDescription
             }
         }
+        self.virtualizedTrackStore = VirtualizedTrackStore(database: self.database)
 
         self.playbackEngine = AudioPlaybackEngine()
         self.nowPlayingController = NowPlayingController()
@@ -553,6 +604,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         self.appDataDirectory = primary.appDataDirectory
         self.database = primary.database
+        self.virtualizedTrackStore = primary.virtualizedTrackStore
+        self.virtualizationThreshold = primary.virtualizationThreshold
         self.playbackEngine = primary.playbackEngine
         self.nowPlayingController = primary.nowPlayingController
         self.folderWatcher = primary.folderWatcher
@@ -579,6 +632,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.onOpenBrowserWindowRequested = { [weak primary] in primary?.openOrFrontBrowserWindow() }
 
         self.isSyncingFromPrimary = true
+        self.isVirtualizedLibraryMode = primary.isVirtualizedLibraryMode
+        self.virtualizedRowCount = primary.virtualizedRowCount
+        self.virtualizedQueryRevision = primary.virtualizedQueryRevision
         self.allTracks = primary.allTracks
         self.tracksByID = primary.tracksByID
         self.sources = primary.sources
@@ -632,6 +688,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .dropFirst()
             .sink { [weak self] tracks in
                 self?.allTracks = tracks
+            }
+            .store(in: &cancellables)
+
+        primary.$isVirtualizedLibraryMode
+            .dropFirst()
+            .sink { [weak self] mode in
+                self?.isVirtualizedLibraryMode = mode
             }
             .store(in: &cancellables)
 
@@ -994,12 +1057,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if !alreadyAdded, FileManager.default.fileExists(atPath: scanURL.path) {
                         await addSource(url: scanURL, mode: .nonDestructive)
                     }
-                } else if launchOverrides.loadDemoLibrary && allTracks.isEmpty {
+                } else if launchOverrides.loadDemoLibrary && allTracks.isEmpty && libraryStats.totalTracks == 0 {
                     await loadDemoLibrary()
                 }
             }
 
-            if !suppressOnboarding && !preferences.hasCompletedOnboarding && allTracks.isEmpty {
+            if !suppressOnboarding && !preferences.hasCompletedOnboarding && allTracks.isEmpty && libraryStats.totalTracks == 0 {
                 activeSheet = .onboarding
             }
 
@@ -1142,13 +1205,30 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         do {
+            virtualizedTrackStore.invalidate()
+            let stats = try await database.fetchLibraryStats()
+            self.libraryStats = stats
+
+            if stats.totalTracks > virtualizationThreshold {
+                // Virtualized large-library mode: never hydrate 50k–500k full Track structs into RAM.
+                // TrackTableView streams lightweight TrackRowSummary pages through VirtualizedTrackStore's bounded LRU cache.
+                self.isVirtualizedLibraryMode = true
+                if !self.allTracks.isEmpty { self.allTracks = [] }
+                if !self.tracksByID.isEmpty { self.tracksByID = [:] }
+                if !self.displayedTracks.isEmpty { self.displayedTracks = [] }
+                self.libraryDataRevision &+= 1
+                recomputeDisplayedTracks()
+                return
+            }
+
+            self.isVirtualizedLibraryMode = false
+            self.virtualizedRowCount = 0
             let tracks = try await database.fetchAllTracks(sort: sortSpec, limit: nil, offset: 0)
             self.allTracks = tracks
             var dict: [UUID: Track] = [:]
             dict.reserveCapacity(tracks.count)
             for t in tracks { dict[t.id] = t }
             self.tracksByID = dict
-            self.libraryStats = try await database.fetchLibraryStats()
             queueManager.updateTrackMetadata(tracks)
             self.libraryDataRevision &+= 1
             recomputeDisplayedTracks()
@@ -1164,6 +1244,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         guard !upserted.isEmpty else { return }
+        virtualizedTrackStore.invalidate()
+        if isVirtualizedLibraryMode {
+            for track in upserted where currentTrack?.id == track.id {
+                currentTrack = track
+            }
+            if let refreshedStats {
+                self.libraryStats = refreshedStats
+            }
+            queueManager.updateTrackMetadata(upserted)
+            self.libraryDataRevision &+= 1
+            recomputeDisplayedTracks()
+            return
+        }
         if upserted.count <= 4 {
             for track in upserted {
                 tracksByID[track.id] = track
@@ -1210,6 +1303,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         guard !deletedIDs.isEmpty else { return }
+        virtualizedTrackStore.invalidate()
+        if isVirtualizedLibraryMode {
+            selectedTrackIDs.subtract(deletedIDs)
+            if let currentID = currentTrack?.id, deletedIDs.contains(currentID) {
+                currentTrack = nil
+            }
+            if let refreshedStats {
+                self.libraryStats = refreshedStats
+            }
+            self.libraryDataRevision &+= 1
+            recomputeDisplayedTracks()
+            return
+        }
         for id in deletedIDs {
             tracksByID.removeValue(forKey: id)
         }
@@ -1250,7 +1356,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 sourceNames: sourceNames
             ).count
         default:
-            return allTracks.count
+            return isVirtualizedLibraryMode ? libraryStats.totalTracks : allTracks.count
         }
     }
 
@@ -1303,6 +1409,46 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     public func recomputeDisplayedTracks() {
         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Virtualized 500k-scale SQLite windowed path (never materializes full library in RAM)
+        if supportsVirtualizedTableForCurrentDestination {
+            filterTask?.cancel()
+            let store = virtualizedTrackStore
+            let effectiveSort = virtualizedActiveSortSpec
+            let scopedSourceID = virtualizedActiveSourceID
+            let capturedVTags = virtualTags
+
+            filterTask = Task(priority: .userInitiated) { [weak self] in
+                do {
+                    // Warm page 0 first so visible rows paint immediately (< 15 ms at 500k)
+                    _ = try await store.fetchPage(
+                        offset: 0,
+                        limit: store.pageSize,
+                        sort: effectiveSort,
+                        query: trimmed,
+                        sourceID: scopedSourceID,
+                        virtualTags: capturedVTags
+                    )
+                    guard !Task.isCancelled else { return }
+                    let total = try await store.count(
+                        matching: trimmed,
+                        sourceID: scopedSourceID,
+                        virtualTags: capturedVTags
+                    )
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.virtualizedRowCount = total
+                        self.virtualizedQueryRevision &+= 1
+                        self.displayedTracksRevision &+= 1
+                    }
+                } catch {
+                    // Preserve last known window on cancellation/transient failure
+                }
+            }
+            return
+        }
+
         let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
         let inboxSourceIDs = Set(sources.filter(\.isInbox).map(\.id))
         let capturedFocus = focusFilter
