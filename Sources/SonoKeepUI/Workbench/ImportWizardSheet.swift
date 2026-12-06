@@ -1165,7 +1165,10 @@ public struct ImportWizardSheet: View {
                     try? await appState.database.upsertSmartPlaylist(sp)
                 }
                 await appState.reloadTracksFromDatabase()
-                applyCompletedMessage = "Imported \(summary.addedTrackCount) new tracks, updated \(summary.changedTrackCount) tracks, and imported \(summary.addedPlaylistCount) playlists. Manual artwork was preserved."
+                let addedLabel = summary.addedTrackCount == 1 ? "new track" : "new tracks"
+                let updatedLabel = summary.changedTrackCount == 1 ? "track" : "tracks"
+                let plLabel = summary.addedPlaylistCount == 1 ? "playlist" : "playlists"
+                applyCompletedMessage = "Imported \(summary.addedTrackCount) \(addedLabel), updated \(summary.changedTrackCount) \(updatedLabel), and imported \(summary.addedPlaylistCount) \(plLabel). Manual artwork was preserved."
             }
         } catch {
             errorMessage = "Import failed: \(error.localizedDescription)"

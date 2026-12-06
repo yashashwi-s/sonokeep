@@ -35,16 +35,20 @@ public struct SpectrogramRenderOptions: Sendable, Hashable {
     public var channelMode: SpectrogramChannelMode
     public var minDb: Float
     public var maxDb: Float
+    public var drawLegendText: Bool
+    public var drawOverlayLabels: Bool
 
     public init(
         width: Int = 880,
         height: Int = 440,
         fftSize: Int = 4096,
-        palette: SpectrogramPalette = .magmaObsidian,
+        palette: SpectrogramPalette = .grayscaleInk,
         frequencyScale: SpectrogramFrequencyScale = .linear,
         channelMode: SpectrogramChannelMode = .mid,
-        minDb: Float = -115.0,
-        maxDb: Float = -5.0
+        minDb: Float = -120.0,
+        maxDb: Float = 0.0,
+        drawLegendText: Bool = true,
+        drawOverlayLabels: Bool = true
     ) {
         self.width = max(240, width)
         self.height = max(160, height)
@@ -55,6 +59,8 @@ public struct SpectrogramRenderOptions: Sendable, Hashable {
         self.channelMode = channelMode
         self.minDb = minDb
         self.maxDb = maxDb
+        self.drawLegendText = drawLegendText
+        self.drawOverlayLabels = drawOverlayLabels
     }
 }
 
@@ -75,6 +81,10 @@ public struct SpectralAnalysisResult: @unchecked Sendable {
     public let summarySentence: String
     /// Crisp rendered spectrogram image with frequency axis ticks, Nyquist line, and detected cutoff line.
     public let spectrogramImage: CGImage?
+    /// Cached STFT magnitude frames in dB so palette/scale toggles recolor instantly without re-running FFT.
+    public let cachedFramesDb: [[Float]]
+    /// Options used to render `spectrogramImage`.
+    public let renderedOptions: SpectrogramRenderOptions
 
     public init(
         verdict: SpectralVerdict,
@@ -88,7 +98,9 @@ public struct SpectralAnalysisResult: @unchecked Sendable {
         cutoffCliffDropDb: Double,
         framesAnalyzed: Int,
         summarySentence: String,
-        spectrogramImage: CGImage?
+        spectrogramImage: CGImage?,
+        cachedFramesDb: [[Float]] = [],
+        renderedOptions: SpectrogramRenderOptions = SpectrogramRenderOptions()
     ) {
         self.verdict = verdict
         self.confidence = confidence
@@ -102,6 +114,8 @@ public struct SpectralAnalysisResult: @unchecked Sendable {
         self.framesAnalyzed = framesAnalyzed
         self.summarySentence = summarySentence
         self.spectrogramImage = spectrogramImage
+        self.cachedFramesDb = cachedFramesDb
+        self.renderedOptions = renderedOptions
     }
 }
 
@@ -660,7 +674,40 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             cutoffCliffDropDb: (cutoffCliffDropDb * 10.0).rounded() / 10.0,
             framesAnalyzed: framesAnalyzed,
             summarySentence: summarySentence,
-            spectrogramImage: image
+            spectrogramImage: image,
+            cachedFramesDb: allFramesDb,
+            renderedOptions: options
+        )
+    }
+
+    /// Re-renders a spectrogram image from an existing `SpectralAnalysisResult`'s cached dB frames
+    /// without re-decoding audio or re-running FFT (instant Grayscale / Magma / Linear / Log toggle).
+    public static func rerenderSpectrogram(
+        from result: SpectralAnalysisResult,
+        options: SpectrogramRenderOptions
+    ) -> SpectralAnalysisResult {
+        let image = renderSpectrogramImage(
+            framesDb: result.cachedFramesDb,
+            nyquistHz: result.nyquistHz,
+            effectiveCutoffHz: result.effectiveCutoffHz,
+            verdict: result.verdict,
+            options: options
+        )
+        return SpectralAnalysisResult(
+            verdict: result.verdict,
+            confidence: result.confidence,
+            effectiveCutoffHz: result.effectiveCutoffHz,
+            nyquistHz: result.nyquistHz,
+            sampleRateHz: result.sampleRateHz,
+            bitDepth: result.bitDepth,
+            format: result.format,
+            ultrasonicEnergyDb: result.ultrasonicEnergyDb,
+            cutoffCliffDropDb: result.cutoffCliffDropDb,
+            framesAnalyzed: result.framesAnalyzed,
+            summarySentence: result.summarySentence,
+            spectrogramImage: image,
+            cachedFramesDb: result.cachedFramesDb,
+            renderedOptions: options
         )
     }
 
@@ -737,6 +784,9 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         case .lossy:
             return "Lossy \(format.displayName) audio with effective frequency cutoff at \(cutStr)."
         case .inconclusive:
+            if effectiveCutoffHz <= 0 {
+                return "Not enough high-frequency content to judge this file. Try a louder passage or another track."
+            }
             return "Spectral integrity inconclusive for \(srStr) audio. Effective signal measured up to \(cutStr)."
         case .unscanned:
             return "Spectral integrity has not been scanned yet."
@@ -881,8 +931,10 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             ctx.addLine(to: CGPoint(x: CGFloat(leftMargin), y: y))
             ctx.strokePath()
 
-            let label = formatTickHz(tickHz)
-            drawMonoText(ctx: ctx, text: label, x: 8, y: y - 4, fontSize: 10, color: labelColor)
+            if options.drawLegendText {
+                let label = formatTickHz(tickHz)
+                drawMonoText(ctx: ctx, text: label, x: 8, y: y - 4, fontSize: 10, color: labelColor)
+            }
         }
 
         // Reference Overlay 1: Nyquist line (top of plot)
@@ -894,7 +946,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             color: isObsidian ? srgb(0xED / 255.0, 0xEB / 255.0, 0xE6 / 255.0, 0.65) : srgb(0x1C / 255.0, 0x1C / 255.0, 0x1A / 255.0, 0.65),
             dashed: true,
             lineWidth: 1.0,
-            label: "Nyquist (\(formatTickHz(nyquistHz)))",
+            label: options.drawOverlayLabels ? "Nyquist (\(formatTickHz(nyquistHz)))" : "",
             labelAbove: false
         )
 
@@ -905,10 +957,10 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 ctx: ctx,
                 y: cdY,
                 plotRect: plotRect,
-                color: srgb(0xF5 / 255.0, 0xA6 / 255.0, 0x23 / 255.0, 0.80),
+                color: srgb(0xBA / 255.0, 0x7C / 255.0, 0x0E / 255.0, 0.85),
                 dashed: true,
                 lineWidth: 1.25,
-                label: "22.05k CD ceiling",
+                label: options.drawOverlayLabels ? "22.05k CD ceiling" : "",
                 labelAbove: true
             )
         }
@@ -923,7 +975,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 color: srgb(0x9E / 255.0, 0x9E / 255.0, 0x9E / 255.0, 0.55),
                 dashed: true,
                 lineWidth: 1.0,
-                label: "24k (48k ceiling)",
+                label: options.drawOverlayLabels ? "24k (48k ceiling)" : "",
                 labelAbove: true
             )
         }
@@ -941,7 +993,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 color: cutoffColor,
                 dashed: false,
                 lineWidth: 2.0,
-                label: String(format: "Cutoff %.1fk", effectiveCutoffHz / 1000.0),
+                label: options.drawOverlayLabels ? String(format: "Cutoff %.1fk", effectiveCutoffHz / 1000.0) : "",
                 labelAbove: cutY < plotRect.maxY - 22
             )
         }
@@ -959,9 +1011,11 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         ctx.setLineWidth(0.75)
         ctx.stroke(CGRect(x: barX, y: CGFloat(bottomMargin), width: barW, height: CGFloat(plotH)))
 
-        drawMonoText(ctx: ctx, text: "\(Int(options.maxDb))", x: barX + barW + 4, y: CGFloat(bottomMargin + plotH - 10), fontSize: 9, color: labelColor)
-        drawMonoText(ctx: ctx, text: "\(Int(options.minDb))", x: barX + barW + 4, y: CGFloat(bottomMargin), fontSize: 9, color: labelColor)
-        drawMonoText(ctx: ctx, text: "dB", x: barX + barW + 4, y: CGFloat(bottomMargin + plotH / 2 - 4), fontSize: 9, color: labelColor)
+        if options.drawLegendText {
+            drawMonoText(ctx: ctx, text: "\(Int(options.maxDb))", x: barX + barW + 4, y: CGFloat(bottomMargin + plotH - 10), fontSize: 9, color: labelColor)
+            drawMonoText(ctx: ctx, text: "\(Int(options.minDb))", x: barX + barW + 4, y: CGFloat(bottomMargin), fontSize: 9, color: labelColor)
+            drawMonoText(ctx: ctx, text: "dB", x: barX + barW + 4, y: CGFloat(bottomMargin + plotH / 2 - 4), fontSize: 9, color: labelColor)
+        }
 
         return ctx.makeImage()
     }

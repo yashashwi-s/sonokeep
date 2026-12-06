@@ -165,6 +165,7 @@ public struct TransportBarView: View {
             TransportTimelineView(
                 progress: appState.playbackProgress,
                 isIdle: appState.currentTrack == nil,
+                fallbackDurationSeconds: appState.currentTrack?.effectiveDurationSeconds ?? 0,
                 cueMarkers: cueMarkers,
                 abLoop: appState.abLoop
             ) { targetSeconds in
@@ -765,18 +766,24 @@ private struct TransportIconButtonStyle: ButtonStyle {
 private struct TransportTimelineView: View {
     @ObservedObject var progress: PlaybackProgressState
     let isIdle: Bool
+    let fallbackDurationSeconds: Double
     let cueMarkers: [Double]
     let abLoop: ABLoopState
     let onSeek: (Double) -> Void
 
     @AppStorage("transport.showRemainingTime") private var showRemainingTime: Bool = false
 
+    private var effectiveDuration: Double {
+        if progress.durationSeconds > 0 { return progress.durationSeconds }
+        return fallbackDurationSeconds
+    }
+
     private var trailingTimestampText: String {
-        if showRemainingTime && progress.durationSeconds > 0 {
-            let remaining = max(0, progress.durationSeconds - progress.currentTimeSeconds)
+        if showRemainingTime && effectiveDuration > 0 {
+            let remaining = max(0, effectiveDuration - progress.currentTimeSeconds)
             return "-\(WaveformSeekbarView.formatTimestamp(remaining))"
         }
-        return WaveformSeekbarView.formatTimestamp(progress.durationSeconds)
+        return WaveformSeekbarView.formatTimestamp(effectiveDuration)
     }
 
     var body: some View {

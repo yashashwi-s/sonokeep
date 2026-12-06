@@ -158,16 +158,37 @@ public enum DuplicateQualityRanker {
             )
         }
 
+        // Opus §8 / P0-14: strict lexicographic comparison by tier so a fake hi-res
+        // or upsampled copy can NEVER outrank a genuine verified lossless copy.
         let sorted = evaluated.sorted { lhs, rhs in
-            if lhs.breakdown.totalScore != rhs.breakdown.totalScore {
-                return lhs.breakdown.totalScore > rhs.breakdown.totalScore
+            let lTier = integrityTierRank(verdict: lhs.verdict, track: lhs.track)
+            let rTier = integrityTierRank(verdict: rhs.verdict, track: rhs.track)
+            if lTier != rTier { return lTier > rTier }
+
+            let lLossless = (lhs.track.isLossless || lhs.track.format.isLossless) && lhs.verdict != .fakeLossless
+            let rLossless = (rhs.track.isLossless || rhs.track.format.isLossless) && rhs.verdict != .fakeLossless
+            if lLossless != rLossless { return lLossless && !rLossless }
+
+            let lRes = realResolutionScore(track: lhs.track, verdict: lhs.verdict)
+            let rRes = realResolutionScore(track: rhs.track, verdict: rhs.verdict)
+            if lRes != rRes { return lRes > rRes }
+
+            let lDR = lhs.track.dynamicRangeDR ?? 0
+            let rDR = rhs.track.dynamicRangeDR ?? 0
+            if lDR != rDR { return lDR > rDR }
+
+            if lhs.breakdown.tagCompletenessScore != rhs.breakdown.tagCompletenessScore {
+                return lhs.breakdown.tagCompletenessScore > rhs.breakdown.tagCompletenessScore
             }
-            if lhs.verdict.severityRank != rhs.verdict.severityRank {
-                return lhs.verdict.severityRank < rhs.verdict.severityRank
+
+            if lhs.breakdown.artworkScore != rhs.breakdown.artworkScore {
+                return lhs.breakdown.artworkScore > rhs.breakdown.artworkScore
             }
-            if (lhs.track.dynamicRangeDR ?? 0) != (rhs.track.dynamicRangeDR ?? 0) {
-                return (lhs.track.dynamicRangeDR ?? 0) > (rhs.track.dynamicRangeDR ?? 0)
+
+            if lhs.breakdown.engagementScore != rhs.breakdown.engagementScore {
+                return lhs.breakdown.engagementScore > rhs.breakdown.engagementScore
             }
+
             if lhs.track.fileSize != rhs.track.fileSize {
                 return lhs.track.fileSize > rhs.track.fileSize
             }
@@ -195,6 +216,40 @@ public enum DuplicateQualityRanker {
             rankedCopies: rankedCopies,
             summaryReason: summary
         )
+    }
+
+    /// Strict integrity tier (higher is better):
+    /// verifiedHiRes/verifiedLossless > unscanned/inconclusive lossless > upsampled/fakeHiRes > lossy > fakeLossless.
+    private static func integrityTierRank(verdict: SpectralVerdict, track: Track) -> Int {
+        let isLosslessContainer = track.isLossless || track.format.isLossless
+        switch verdict {
+        case .verifiedHiRes, .verifiedLossless:
+            return 5
+        case .unscanned, .inconclusive:
+            return isLosslessContainer ? 4 : 2
+        case .upsampled44to48, .fakeHiRes:
+            return 3
+        case .lossy:
+            return 2
+        case .fakeLossless:
+            return 1
+        }
+    }
+
+    /// Real effective resolution score: caps upsampled/fakeHiRes to its true source rate
+    /// (44.1 kHz / 16-bit) so inflated container headers never outrank genuine audio.
+    private static func realResolutionScore(track: Track, verdict: SpectralVerdict) -> Int64 {
+        let isLosslessContainer = track.isLossless || track.format.isLossless
+        if !isLosslessContainer || verdict == .lossy || verdict == .fakeLossless {
+            return Int64(max(0, track.bitrateKbps))
+        }
+        if verdict == .upsampled44to48 || verdict == .fakeHiRes {
+            let realSR = min(44_100, Int((track.effectiveCutoffHz ?? 22_050) * 2.0))
+            return Int64(max(8_000, realSR)) * 16
+        }
+        let sr = Int64(max(8_000, track.sampleRate))
+        let bd = Int64(max(16, track.bitDepth))
+        return sr * bd
     }
 
     /// Evaluates a single track copy and returns its structured score breakdown, strengths, and warnings.
@@ -385,6 +440,9 @@ public enum DuplicateQualityRanker {
     private static func resolveVerdict(for track: Track, explicit: SpectralVerdict?) -> SpectralVerdict {
         if let explicit, explicit != .unscanned {
             return explicit
+        }
+        if let raw = track.spectralVerdict, let persisted = SpectralVerdict(rawValue: raw), persisted != .unscanned {
+            return persisted
         }
         if !(track.isLossless || track.format.isLossless) {
             return .lossy

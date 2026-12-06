@@ -227,7 +227,7 @@ public struct DemoLibraryGenerator {
             var custom: [String: [String]] = [:]
         }
 
-        // Compute an "On This Day" release date matching today's month & day (15 years ago)
+        // Compute an "On This Day" release date matching today's month & day (25 years ago)
         let todayComps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
         let anniversaryYear = max(1959, (todayComps.year ?? 2026) - 25)
         let todayAnniversaryReleaseDate = String(

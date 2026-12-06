@@ -25,7 +25,8 @@ public enum SKTokens {
 
     // MARK: - Status Colors (No green; normal/good states use ink + check glyph)
     public static let criticalColor = Color(nsColor: .systemRed)
-    public static let cautionColor = Color(nsColor: .systemOrange)
+    // Distinct ochre-amber hue so caution never collides with Braun signal orange (#E2561D).
+    public static let cautionColor = Color(red: 196.0 / 255.0, green: 138.0 / 255.0, blue: 16.0 / 255.0)
     public static let braunSignalOrange = Color(red: 226.0 / 255.0, green: 86.0 / 255.0, blue: 29.0 / 255.0)
 
     // MARK: - Motion
@@ -182,15 +183,24 @@ public struct SKIntegrityLabel: View {
     public let verdict: SpectralVerdict
     public let sampleRateHz: Double?
     public let cutoffHz: Double?
+    public let confidence: Double?
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
 
-    public init(verdict: SpectralVerdict, sampleRateHz: Double? = nil, cutoffHz: Double? = nil) {
+    public init(verdict: SpectralVerdict, sampleRateHz: Double? = nil, cutoffHz: Double? = nil, confidence: Double? = nil) {
         self.verdict = verdict
         self.sampleRateHz = sampleRateHz
         self.cutoffHz = cutoffHz
+        self.confidence = confidence
+    }
+
+    public static func snappedStandardSourceRateKHz(fromCutoffHz cutoffHz: Double) -> String {
+        let estimatedKHz = (cutoffHz * 2.0) / 1000.0
+        let standards: [(Double, String)] = [(44.1, "44.1"), (48.0, "48"), (88.2, "88.2"), (96.0, "96")]
+        let nearest = standards.min(by: { abs($0.0 - estimatedKHz) < abs($1.0 - estimatedKHz) }) ?? (44.1, "44.1")
+        return nearest.1
     }
 
     public var displayText: String {
@@ -212,7 +222,7 @@ public struct SKIntegrityLabel: View {
             return "⚠ UPSAMPLED 44.1"
         case .fakeHiRes:
             if let cut = cutoffHz, cut > 0 {
-                return String(format: "⚠ UPSAMPLED %.1fk", (cut * 2.0) / 1000.0)
+                return "⚠ UPSAMPLED \(Self.snappedStandardSourceRateKHz(fromCutoffHz: cut))"
             }
             return "⚠ UPSAMPLED 44.1"
         case .fakeLossless:
@@ -228,25 +238,41 @@ public struct SKIntegrityLabel: View {
         }
     }
 
+    private var confidenceSuffix: String {
+        guard let conf = confidence, verdict != .unscanned else { return "" }
+        if conf >= 0.85 { return ", high confidence" }
+        if conf >= 0.65 { return ", moderate confidence" }
+        return ", low confidence"
+    }
+
     public var accessibilitySummary: String {
+        let base: String
         switch verdict {
-        case .unscanned: return "Integrity: not scanned"
-        case .verifiedLossless: return "Integrity: verified lossless"
+        case .unscanned: base = "Integrity: not scanned"
+        case .verifiedLossless: base = "Integrity: verified lossless"
         case .verifiedHiRes:
             if let sr = sampleRateHz, sr > 48_000 {
-                return "Integrity: verified hi-res, \(Int(sr / 1000.0)) kilohertz"
+                base = "Integrity: verified hi-res, \(Int(sr / 1000.0)) kilohertz"
+            } else {
+                base = "Integrity: verified hi-res"
             }
-            return "Integrity: verified hi-res"
-        case .inconclusive: return "Integrity: inconclusive, inspect spectrogram"
-        case .upsampled44to48: return "Integrity: upsampled from 44.1 kilohertz"
-        case .fakeHiRes: return "Integrity: fake hi-res, upsampled source"
+        case .inconclusive: base = "Integrity: inconclusive, inspect spectrogram"
+        case .upsampled44to48: base = "Integrity: upsampled from 44.1 kilohertz"
+        case .fakeHiRes:
+            if let cut = cutoffHz, cut > 0 {
+                base = "Integrity: upsampled from \(Self.snappedStandardSourceRateKHz(fromCutoffHz: cut)) kilohertz"
+            } else {
+                base = "Integrity: upsampled source"
+            }
         case .fakeLossless:
             if let cut = cutoffHz, cut > 0 {
-                return "Integrity: lossy origin, cutoff at \(Int(cut / 1000.0)) kilohertz"
+                base = "Integrity: lossy origin, cutoff at \(Int(cut / 1000.0)) kilohertz"
+            } else {
+                base = "Integrity: lossy origin disguised as lossless"
             }
-            return "Integrity: lossy origin disguised as lossless"
-        case .lossy: return "Integrity: lossy format"
+        case .lossy: base = "Integrity: lossy format"
         }
+        return base + confidenceSuffix
     }
 
     public var body: some View {

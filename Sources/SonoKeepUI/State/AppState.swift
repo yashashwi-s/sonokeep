@@ -148,7 +148,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let scrobbleManager: ScrobbleManager
     public let discordPresence: DiscordPresenceClient
     public let spotlightIndexer: SpotlightIndexer
+    #if !MAC_APP_STORE
     public let cdRipperService: CDRipperService
+    #endif
 
     // MARK: - Published Library State
     public static let defaultVirtualizationThreshold: Int = 10_000
@@ -409,10 +411,39 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var inboxWatchAlbumCount: Int = 0
     @Published public var bitPerfectListenSeconds: Double = 0
     @Published public var totalListenSecondsForRatio: Double = 0
+    @Published public var latestYearInReviewReport: YearInReviewReport? = nil
+
+    // O(1) cached sidebar flags (P1-27: avoid scanning 500k allTracks on every sidebar body render)
+    private var cachedClassicalCheckRevision: Int = -1
+    private var cachedHasClassicalTracksValue: Bool = false
+    private var cachedInboxCountRevision: Int = -1
+    private var cachedInboxSourceAlbumCountValue: Int = 0
+
+    public var hasClassicalTracks: Bool {
+        if cachedClassicalCheckRevision != libraryDataRevision {
+            cachedClassicalCheckRevision = libraryDataRevision
+            cachedHasClassicalTracksValue = allTracks.contains { track in
+                !track.composers.isEmpty
+                    || !(track.work?.isEmpty ?? true)
+                    || track.genres.contains(where: { $0.localizedCaseInsensitiveContains("classical") })
+            }
+        }
+        return cachedHasClassicalTracksValue
+    }
 
     public var bitPerfectPlaybackPercent: Double {
         guard totalListenSecondsForRatio > 0 else { return 0 }
         return min(100.0, max(0.0, (bitPerfectListenSeconds / totalListenSecondsForRatio) * 100.0))
+    }
+
+    /// P1-18: Returns recorded bit-perfect listening percentage only when real bit-perfect listening
+    /// time was observed for the session/year; returns `nil` instead of fabricating losslessPercent.
+    public func recordedBitPerfectPercentForYear(_ year: Int) -> Double? {
+        let currentYear = Calendar.current.component(.year, from: Date())
+        guard year == currentYear, totalListenSecondsForRatio > 0, bitPerfectListenSeconds > 0 else {
+            return nil
+        }
+        return bitPerfectPlaybackPercent
     }
 
     // MARK: - Memoized Library Projections & Lazy Discovery State
@@ -587,7 +618,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         )
         self.discordPresence = DiscordPresenceClient()
         self.spotlightIndexer = SpotlightIndexer()
+        #if !MAC_APP_STORE
         self.cdRipperService = CDRipperService()
+        #endif
         self.playbackProgress = PlaybackProgressState()
         self.artworkCache = ArtworkImageCache()
         self.reviewPromptManager = ReviewPromptManager(
@@ -639,7 +672,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.scrobbleManager = primary.scrobbleManager
         self.discordPresence = primary.discordPresence
         self.spotlightIndexer = primary.spotlightIndexer
+        #if !MAC_APP_STORE
         self.cdRipperService = primary.cdRipperService
+        #endif
         self.playbackProgress = primary.playbackProgress
         self.artworkCache = primary.artworkCache
         self.reviewPromptManager = primary.reviewPromptManager
@@ -2380,8 +2415,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private func handleTrackDidFinish(_ finished: Track) async {
         await clearResumePosition(for: finished.id)
-        let effectivePlayed = max(accumulatedListenSeconds, finished.effectiveDurationSeconds)
-        if !hasRecordedCurrentPlayEvent {
+        // P0-5: use genuinely accumulated listening time, never max(..., fullDuration),
+        // so seeking to the end of a long track does not inflate listening hours or scrobbles.
+        let effectivePlayed = accumulatedListenSeconds
+        let minPlayThreshold = min(finished.effectiveDurationSeconds * 0.5, 240.0)
+        let qualifiesAsPlay = effectivePlayed >= 5.0 && (finished.effectiveDurationSeconds <= 0 || effectivePlayed >= minPlayThreshold)
+        if !hasRecordedCurrentPlayEvent && qualifiesAsPlay {
             hasRecordedCurrentPlayEvent = true
             await recordPlayEventAndCount(for: finished, durationPlayed: effectivePlayed, completed: true)
         }
@@ -2475,9 +2514,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
-        // Rock-solid local play count & play_events recording at >= 50% or >= 4 minutes (240s)
-        let reachedPlayThreshold = (duration > 0 && (accumulatedListenSeconds >= duration * 0.5 || elapsed >= duration * 0.5))
-            || accumulatedListenSeconds >= 240.0
+        // P0-5: require genuinely accumulated listening time >= min(duration * 0.5, 240s);
+        // never count a play solely from elapsed position after a seek or Resume Playback jump.
+        let requiredSeconds = duration > 0 ? min(duration * 0.5, 240.0) : 240.0
+        let reachedPlayThreshold = accumulatedListenSeconds >= requiredSeconds
         if !hasRecordedCurrentPlayEvent && reachedPlayThreshold && accumulatedListenSeconds >= 5.0 {
             hasRecordedCurrentPlayEvent = true
             let listened = accumulatedListenSeconds
@@ -2910,20 +2950,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    /// Counts distinct albums staged in Inbox sources plus watch-folder albums (Opus Spec §0.1 & §1).
+    /// Counts distinct albums staged in Inbox sources plus watch-folder albums (Opus Spec §0.1 & §1; O(1) cached per P1-27).
     public var inboxAlbumCount: Int {
-        let inboxIDs = Set(sources.filter(\.isInbox).map(\.id))
-        var albumKeys = Set<String>()
-        if !inboxIDs.isEmpty {
-            for track in allTracks {
-                if let sid = track.sourceID, inboxIDs.contains(sid) {
-                    let artist = track.albumArtistDisplay.lowercased()
-                    let album = (track.album.isEmpty ? track.displayTitle : track.album).lowercased()
-                    albumKeys.insert("\(artist)|\(album)")
+        if cachedInboxCountRevision != libraryDataRevision {
+            cachedInboxCountRevision = libraryDataRevision
+            let inboxIDs = Set(sources.filter(\.isInbox).map(\.id))
+            var albumKeys = Set<String>()
+            if !inboxIDs.isEmpty {
+                for track in allTracks {
+                    if let sid = track.sourceID, inboxIDs.contains(sid) {
+                        let artist = track.albumArtistDisplay.lowercased()
+                        let album = (track.album.isEmpty ? track.displayTitle : track.album).lowercased()
+                        albumKeys.insert("\(artist)|\(album)")
+                    }
                 }
             }
+            cachedInboxSourceAlbumCountValue = albumKeys.count
         }
-        return max(albumKeys.count, inboxWatchAlbumCount)
+        return max(cachedInboxSourceAlbumCountValue, inboxWatchAlbumCount)
     }
 
     public var shouldShowInboxSidebarRow: Bool {
@@ -4944,6 +4988,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         destination = .radio
     }
 
+    public var hasBookletForCurrentSelection: Bool {
+        guard let target = selectedTracks.first ?? currentTrack,
+              !target.filePath.isEmpty else { return false }
+        let dirURL = URL(fileURLWithPath: target.filePath).deletingLastPathComponent()
+        return DigitalBookletItemLoader.hasBookletContent(in: dirURL)
+    }
+
     @discardableResult
     public func openBooklet(for track: Track? = nil) -> Bool {
         guard let target = track ?? selectedTracks.first ?? currentTrack,
@@ -4956,6 +5007,71 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         _ = DigitalBookletWindowController.open(for: target, appState: self)
         return true
+    }
+
+    /// P0-6: Persists a computed spectral integrity verdict & cutoff to SQLite and updates in-memory state.
+    public func recordSpectralAnalysisResult(
+        trackID: UUID,
+        verdict: SpectralVerdict,
+        effectiveCutoffHz: Double
+    ) async {
+        try? await database.updateSpectralAnalysis(
+            trackID: trackID,
+            verdict: verdict.rawValue,
+            effectiveCutoffHz: effectiveCutoffHz
+        )
+        if var local = tracksByID[trackID] {
+            local.spectralVerdict = verdict.rawValue
+            local.effectiveCutoffHz = effectiveCutoffHz
+            tracksByID[trackID] = local
+            if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
+                allTracks[idx] = local
+            }
+            if currentTrack?.id == trackID {
+                currentTrack = local
+            }
+            libraryDataRevision &+= 1
+            recomputeDisplayedTracks()
+        }
+    }
+
+    /// P0-6 & §12.8: Scans unscanned lossless tracks for spectral integrity in the background,
+    /// persisting verdicts to SQLite and reporting progress via the toolbar scan-status indicator.
+    public func scanLibraryIntegrity(tracks targetTracks: [Track]? = nil) async {
+        let candidates = (targetTracks ?? allTracks).filter {
+            !$0.isOffline && !$0.isCorrupt && ($0.spectralVerdict == nil || $0.spectralVerdict == SpectralVerdict.unscanned.rawValue)
+        }
+        guard !candidates.isEmpty else {
+            showToast("Integrity Scan", detail: "All tracks already scanned")
+            return
+        }
+        isScanning = true
+        let total = candidates.count
+        scanStatusText = "Checking spectral integrity (0/\(total))…"
+        defer {
+            isScanning = false
+            scanStatusText = ""
+        }
+
+        let analyzer = SpectralIntegrityAnalyzer()
+        var scannedCount = 0
+        var suspectCount = 0
+        for track in candidates {
+            if let res = try? await analyzer.analyze(track: track, renderSpectrogram: false) {
+                await recordSpectralAnalysisResult(
+                    trackID: track.id,
+                    verdict: res.verdict,
+                    effectiveCutoffHz: res.effectiveCutoffHz
+                )
+                if res.verdict.isSuspect { suspectCount += 1 }
+            }
+            scannedCount += 1
+            if scannedCount % 5 == 0 || scannedCount == total {
+                scanStatusText = "Checking spectral integrity (\(scannedCount)/\(total))…"
+            }
+        }
+        let noun = suspectCount == 1 ? "suspect file" : "suspect files"
+        showToast("Integrity Scan Complete", detail: "\(scannedCount) checked · \(suspectCount) \(noun)")
     }
 
     public func persistResumePositionIfNeeded(

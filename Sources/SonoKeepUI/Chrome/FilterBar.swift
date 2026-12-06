@@ -322,7 +322,7 @@ public struct FilterBar: View {
         if !appState.focusFilter.genres.isEmpty { parts.append(appState.focusFilter.genres.sorted().prefix(2).joined(separator: ", ")) }
         if !appState.focusFilter.decades.isEmpty { parts.append(appState.focusFilter.decades.sorted().map { "\($0)s" }.joined(separator: ", ")) }
         if appState.focusFilter.onlyUnplayed { parts.append("Unplayed") }
-        if appState.focusFilter.hideSuspectFiles { parts.append("Verified Only") }
+        if appState.focusFilter.hideSuspectFiles { parts.append("Hiding suspect") }
         return parts.isEmpty ? "Focused Mix" : parts.joined(separator: " ")
     }
 

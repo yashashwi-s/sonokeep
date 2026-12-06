@@ -141,7 +141,7 @@ final class UIV2DevicesSyncTests: XCTestCase {
     func testPairedDeviceDescriptorAndKinds() {
         XCTAssertEqual(
             SyncDeviceKind.allCases,
-            [.iphoneCompanion, .ipodClassic, .brimdropAndroid]
+            [.portableFolder, .iphoneCompanion, .ipodClassic, .brimdropAndroid]
         )
 
         let mount = URL(fileURLWithPath: "/Volumes/Classic 160")

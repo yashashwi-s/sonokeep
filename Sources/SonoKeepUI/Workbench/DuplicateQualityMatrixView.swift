@@ -208,11 +208,23 @@ public enum DuplicateQualityMatrixBuilder {
 
 // MARK: - Duplicate Quality Matrix View (Opus Spec §8)
 
+/// Session-persistent duplicate undo store so Undo (Cmd+Z) survives view navigation (P0-12, P1-13).
+@MainActor
+public final class DuplicateUndoSessionStore: ObservableObject {
+    public static let shared = DuplicateUndoSessionStore()
+    @Published public var undoStack: [TrashedDuplicateUndoBatch] = []
+    @Published public var hasScanned: Bool = false
+    public init() {}
+}
+
 public struct DuplicateQualityMatrixView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.undoManager) private var undoManager
+
+    @ObservedObject private var sessionStore = DuplicateUndoSessionStore.shared
 
     public var onOpenSpectrogram: ((Track) -> Void)?
 
@@ -231,9 +243,12 @@ public struct DuplicateQualityMatrixView: View {
     @State private var pendingSingleClusterTrash: DuplicateMatrixCluster?
     @State private var spectrogramTrack: Track?
 
-    @State private var undoStack: [TrashedDuplicateUndoBatch] = []
     @State private var statusBanner: String?
     @State private var errorBanner: String?
+
+    private var undoStack: [TrashedDuplicateUndoBatch] {
+        sessionStore.undoStack
+    }
 
     private let rowLabelWidth: CGFloat = 112
     private let copyColumnWidth: CGFloat = 186
@@ -298,22 +313,19 @@ public struct DuplicateQualityMatrixView: View {
                     if isScanning {
                         HStack(spacing: SKTokens.space8) {
                             ProgressView().controlSize(.small)
-                            Text("Scanning \(appState.allTracks.count) tracks for duplicates...")
+                            Text("Scanning \(appState.allTracks.count) tracks for duplicates…")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                         }
                         .padding(SKTokens.space12)
                     } else if clusters.isEmpty {
+                        // P1-14: distinguish never-scanned vs clean scan; keep single Scan primary action in header
                         VStack(spacing: SKTokens.space8) {
-                            Text("No duplicate clusters detected.")
+                            Text(sessionStore.hasScanned
+                                 ? "No duplicate clusters found."
+                                 : "Scan your library to find duplicates.")
                                 .font(SKTokens.bodyFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
-                            Button("Scan Library") {
-                                Task { await runDuplicateScan() }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .disabled(appState.allTracks.isEmpty)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, SKTokens.space32)
@@ -884,6 +896,7 @@ public struct DuplicateQualityMatrixView: View {
             await appState.reloadTracksFromDatabase()
         }
 
+        sessionStore.hasScanned = true
         appState.latestDuplicateGroups = foundGroups
         statusBanner = foundGroups.isEmpty
             ? "No duplicate clusters found across \(tracks.count) tracks."
@@ -892,7 +905,7 @@ public struct DuplicateQualityMatrixView: View {
 
     private func trashNonKeptDuplicates(in targetClusters: [DuplicateMatrixCluster]) async {
         guard appState.preferences.tagWritePolicy != .neverModifyFiles else {
-            errorBanner = "Library Only mode is on. Enable Safe Tag Writing in Settings to move files to Trash."
+            errorBanner = "Library Only mode is on. Switch from Library Only in Settings to move files to Trash."
             return
         }
 
@@ -930,44 +943,84 @@ public struct DuplicateQualityMatrixView: View {
             }
         }
 
-        do {
-            let recycledMap: [URL: URL]
-            if !urlsToRecycle.isEmpty {
-                recycledMap = try await recycleFilesToTrash(urlsToRecycle)
-            } else {
-                recycledMap = [:]
+        // P0-12 & P1-13: inside Mac App Store sandbox, stage a holding copy in app container before
+        // recycling so Undo can restore cleanly without needing read/write access to ~/.Trash.
+        let fm = FileManager.default
+        let holdingDir = appState.appDataDirectory
+            .appendingPathComponent("TrashUndoHolding", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        var holdingCopyByOriginal: [URL: URL] = [:]
+        if AppDistribution.isMacAppStore && !urlsToRecycle.isEmpty {
+            try? fm.createDirectory(at: holdingDir, withIntermediateDirectories: true)
+            for orig in urlsToRecycle {
+                let copyURL = holdingDir.appendingPathComponent("\(UUID().uuidString)_\(orig.lastPathComponent)")
+                if (try? fm.copyItem(at: orig, to: copyURL)) != nil {
+                    holdingCopyByOriginal[orig] = copyURL
+                }
             }
+        }
 
-            if !updatedKeptTracks.isEmpty {
-                try await appState.database.upsertTracks(updatedKeptTracks)
+        // Recycle per-URL so partial failures still record every file that succeeded
+        var succeededPairs: [(originalURL: URL, trashedURL: URL)] = []
+        var failedCount = 0
+        for url in urlsToRecycle {
+            do {
+                let singleMap = try await recycleFilesToTrash([url])
+                if let trashed = singleMap[url] {
+                    let restoreSource = holdingCopyByOriginal[url] ?? trashed
+                    succeededPairs.append((originalURL: url, trashedURL: restoreSource))
+                }
+            } catch {
+                failedCount += 1
+                if let unusedCopy = holdingCopyByOriginal[url] {
+                    try? fm.removeItem(at: unusedCopy)
+                }
             }
+        }
 
-            let removeIDs = Set(removedTracks.map(\.id))
-            if !removeIDs.isEmpty {
-                await appState.removeTracksFromLibrary(removeIDs)
-            } else if !updatedKeptTracks.isEmpty {
-                await appState.reloadTracksFromDatabase()
+        if !updatedKeptTracks.isEmpty {
+            try? await appState.database.upsertTracks(updatedKeptTracks)
+        }
+
+        let recycledOrigPaths = Set(succeededPairs.map { $0.originalURL.path })
+        let actuallyRemovedTracks = removedTracks.filter { !urlsToRecycle.contains(URL(fileURLWithPath: $0.filePath)) || recycledOrigPaths.contains($0.filePath) }
+        let removeIDs = Set(actuallyRemovedTracks.map(\.id))
+        if !removeIDs.isEmpty {
+            await appState.removeTracksFromLibrary(removeIDs)
+        } else if !updatedKeptTracks.isEmpty {
+            await appState.reloadTracksFromDatabase()
+        }
+
+        let batch = TrashedDuplicateUndoBatch(
+            restoredFilePairs: succeededPairs,
+            removedTracks: actuallyRemovedTracks,
+            previousKeptTracks: previousKeptTracks,
+            previousGroups: previousGroups
+        )
+        sessionStore.undoStack.append(batch)
+        undoManager?.registerUndo(withTarget: sessionStore) { _ in
+            Task { @MainActor in
+                await self.undoLastTrashBatch()
             }
+        }
+        undoManager?.setActionName("Move Duplicates to Trash")
 
-            let pairs = recycledMap.map { (originalURL: $0.key, trashedURL: $0.value) }
-            undoStack.append(TrashedDuplicateUndoBatch(
-                restoredFilePairs: pairs,
-                removedTracks: removedTracks,
-                previousKeptTracks: previousKeptTracks,
-                previousGroups: previousGroups
-            ))
-
+        if failedCount == 0 {
             appState.latestDuplicateGroups = previousGroups.filter { !processedGroupIDs.contains($0.id) }
-            let msg = "Moved \(urlsToRecycle.count) \(urlsToRecycle.count == 1 ? "file" : "files") to Trash. Press ⌘Z to undo."
+            let noun = succeededPairs.count == 1 ? "file" : "files"
+            let undoHint = (AppDistribution.isMacAppStore && holdingCopyByOriginal.count < succeededPairs.count)
+                ? "Restore from Finder › Trash › Put Back."
+                : "Press ⌘Z to undo."
+            let msg = "Moved \(succeededPairs.count) \(noun) to Trash. \(undoHint)"
             statusBanner = msg
             appState.showToast("Duplicates Moved to Trash", detail: msg)
-        } catch {
-            errorBanner = "Could not move duplicates to Trash: \(error.localizedDescription)"
+        } else {
+            errorBanner = "Moved \(succeededPairs.count) to Trash, but \(failedCount) could not be moved. Undo (⌘Z) restores the moved files."
         }
     }
 
     private func undoLastTrashBatch() async {
-        guard let batch = undoStack.popLast() else { return }
+        guard let batch = sessionStore.undoStack.popLast() else { return }
         let fm = FileManager.default
         var restoredFiles = 0
 
@@ -975,8 +1028,10 @@ public struct DuplicateQualityMatrixView: View {
             do {
                 if fm.fileExists(atPath: pair.trashedURL.path) {
                     try fm.createDirectory(at: pair.originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try fm.moveItem(at: pair.trashedURL, to: pair.originalURL)
-                    restoredFiles += 1
+                    if !fm.fileExists(atPath: pair.originalURL.path) {
+                        try fm.moveItem(at: pair.trashedURL, to: pair.originalURL)
+                        restoredFiles += 1
+                    }
                 }
             } catch {
                 errorBanner = "Partial undo error restoring \(pair.originalURL.lastPathComponent): \(error.localizedDescription)"
@@ -989,7 +1044,7 @@ public struct DuplicateQualityMatrixView: View {
             await appState.reloadTracksFromDatabase()
         }
         appState.latestDuplicateGroups = batch.previousGroups
-        statusBanner = "Restored \(restoredFiles) \(restoredFiles == 1 ? "file" : "files") from Trash and restored \(batch.removedTracks.count) library entries."
+        statusBanner = "Restored \(restoredFiles) \(restoredFiles == 1 ? "file" : "files") and \(batch.removedTracks.count) library entries."
     }
 
     private func recycleFilesToTrash(_ urls: [URL]) async throws -> [URL: URL] {

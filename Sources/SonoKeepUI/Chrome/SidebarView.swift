@@ -80,9 +80,18 @@ public struct SidebarView: View {
 
     private var selectionBinding: Binding<SidebarDestination?> {
         Binding(
-            get: { appState.destination },
+            get: {
+                // P1-5: highlight the single Insights sidebar row for both Overview and Year in Review
+                if case .insights = appState.destination {
+                    return .insights(.overview)
+                }
+                return appState.destination
+            },
             set: { newValue in
                 if let newValue {
+                    if case .insights = newValue, case .insights = appState.destination {
+                        return
+                    }
                     appState.destination = newValue
                 }
             }
@@ -95,11 +104,7 @@ public struct SidebarView: View {
 
     private var shouldShowClassicalRow: Bool {
         if case .classical = appState.destination { return true }
-        return appState.allTracks.contains { track in
-            !track.composers.isEmpty
-                || !(track.work?.isEmpty ?? true)
-                || track.genres.contains(where: { $0.localizedCaseInsensitiveContains("classical") })
-        }
+        return appState.hasClassicalTracks
     }
 
     public var body: some View {
@@ -120,7 +125,8 @@ public struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .listItemTint(.monochrome)
-        .scrollContentBackground(.automatic)
+        .scrollContentBackground(.hidden)
+        .background(palette.background)
         .onDeleteCommand {
             handleSidebarDeleteCommand()
         }

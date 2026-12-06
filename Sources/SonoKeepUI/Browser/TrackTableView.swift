@@ -683,11 +683,15 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = .textBackgroundColor
+        let tableBg = (palette.preset == .braunPaper || palette.preset == .braunGraphite)
+            ? NSColor(palette.background)
+            : NSColor.textBackgroundColor
+        scrollView.backgroundColor = tableBg
 
         let tableView = SonoKeepNSTableView()
         tableView.style = .plain
-        tableView.usesAlternatingRowBackgroundColors = true
+        tableView.backgroundColor = tableBg
+        tableView.usesAlternatingRowBackgroundColors = (palette.preset != .braunPaper && palette.preset != .braunGraphite)
         tableView.allowsMultipleSelection = true
         tableView.allowsEmptySelection = true
         tableView.allowsColumnReordering = true
@@ -793,6 +797,13 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
+        let isBraun = (palette.preset == .braunPaper || palette.preset == .braunGraphite)
+        let tableBg = isBraun ? NSColor(palette.background) : NSColor.textBackgroundColor
+        nsView.backgroundColor = tableBg
+        if let tv = nsView.documentView as? NSTableView {
+            tv.backgroundColor = tableBg
+            tv.usesAlternatingRowBackgroundColors = !isBraun
+        }
         context.coordinator.appState = appState
         context.coordinator.applyUpdate(
             tracks: tracks,
@@ -1603,11 +1614,14 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 cell.labelField.font = baseFont
 
                 let isSecondaryCol = ["duration", "bitrate", "sampleRate", "replayGain", "dynamicRange", "playCount", "dateAdded", "format"].contains(colID)
+                let accentNS = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
+                    ? NSColor(currentPalette.accent)
+                    : NSColor.controlAccentColor
                 let normalColor: NSColor
                 if track.isOffline {
                     normalColor = .secondaryLabelColor
-                } else if isPlayingRow && (colID == "title" || colID == "trackNumber") {
-                    normalColor = .controlAccentColor
+                } else if isPlayingRow && playbackStatus != .stopped && (colID == "title" || colID == "trackNumber") {
+                    normalColor = accentNS
                 } else if isSecondaryCol {
                     normalColor = .secondaryLabelColor
                 } else {
@@ -1622,9 +1636,9 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 // Minimal contextual symbols; title column reserves a fixed leading slot so all titles align cleanly.
                 let isTitleCol = (colID == "title")
                 cell.toolTip = nil
-                if colID == "trackNumber" && isPlayingRow {
+                if colID == "trackNumber" && isPlayingRow && playbackStatus != .stopped {
                     let sym = playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill"
-                    cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: .controlAccentColor, reserveSlot: false)
+                    cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: accentNS, reserveSlot: false)
                     cell.labelField.stringValue = ""
                     cell.toolTip = nil
                 } else if isTitleCol && track.isOffline {
@@ -1739,11 +1753,14 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             let isSecondaryCol = ["duration", "bitrate", "sampleRate", "replayGain", "dynamicRange", "playCount", "dateAdded", "format"].contains(colID)
+            let accentNS = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
+                ? NSColor(currentPalette.accent)
+                : NSColor.controlAccentColor
             let normalColor: NSColor
             if summary.isOffline {
                 normalColor = .secondaryLabelColor
-            } else if isPlayingRow && (colID == "title" || colID == "trackNumber") {
-                normalColor = .controlAccentColor
+            } else if isPlayingRow && playbackStatus != .stopped && (colID == "title" || colID == "trackNumber") {
+                normalColor = accentNS
             } else if isSecondaryCol {
                 normalColor = .secondaryLabelColor
             } else {
@@ -1753,9 +1770,9 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             let isTitleCol = (colID == "title")
             cell.toolTip = nil
-            if colID == "trackNumber" && isPlayingRow {
+            if colID == "trackNumber" && isPlayingRow && playbackStatus != .stopped {
                 let sym = playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill"
-                cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: .controlAccentColor, reserveSlot: false)
+                cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: accentNS, reserveSlot: false)
                 cell.labelField.stringValue = ""
             } else if isTitleCol && summary.isOffline {
                 cell.setIcon(NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: "Offline Drive"), tint: .secondaryLabelColor, reserveSlot: true)

@@ -243,11 +243,12 @@ public struct ColumnBrowserView: View {
             if Task.isCancelled { return [] }
             let selected = selections[field]
             let hasSelection = (selected?.isEmpty == false)
-            var unique = Set<String>()
+            var uniqueByLower: [String: String] = [:]
             var nextSubset: [Track] = []
             if hasSelection {
                 nextSubset.reserveCapacity(subset.count / 4)
             }
+            let selectedLower: Set<String>? = selected.map { Set($0.map { $0.lowercased() }) }
 
             for track in subset {
                 let vals = fieldValues(
@@ -259,9 +260,22 @@ public struct ColumnBrowserView: View {
                 )
                 var matched = false
                 for v in vals {
-                    unique.insert(v)
-                    if let selected, !matched, selected.contains(v) {
-                        matched = true
+                    // P2-16: case-fold genre keys so "indie rock" and "Indie Rock" merge cleanly
+                    let key = (field == .genre) ? v.lowercased() : v
+                    if let existing = uniqueByLower[key] {
+                        // Prefer capitalized display label when merging case variants
+                        if field == .genre, existing == existing.lowercased(), v != v.lowercased() {
+                            uniqueByLower[key] = v
+                        }
+                    } else {
+                        uniqueByLower[key] = v
+                    }
+                    if !matched {
+                        if field == .genre, let selectedLower, selectedLower.contains(key) {
+                            matched = true
+                        } else if let selected, selected.contains(v) {
+                            matched = true
+                        }
                     }
                 }
                 if matched {
@@ -269,7 +283,7 @@ public struct ColumnBrowserView: View {
                 }
             }
 
-            result.append(unique.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+            result.append(uniqueByLower.values.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
             if hasSelection {
                 subset = nextSubset
             }

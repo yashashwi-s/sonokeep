@@ -226,8 +226,8 @@ public struct YearInReviewService: Sendable {
     ) -> YearInReviewReport {
         let tracksByID = Dictionary(uniqueKeysWithValues: libraryTracks.map { ($0.id, $0) })
 
-        let yearEvents = playEvents.filter { calendar.component(.year, from: $0.playedAt) == year }
-        let prevYearCount = playEvents.filter { calendar.component(.year, from: $0.playedAt) == (year - 1) }.count
+        let yearEvents = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == year }
+        let prevYearCount = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == (year - 1) }.count
         let deltaPercent: Double? = prevYearCount > 0
             ? ((Double(yearEvents.count - prevYearCount) / Double(prevYearCount)) * 100.0)
             : nil
@@ -952,7 +952,7 @@ public enum YearInReviewCardRenderer {
             }
             return "total plays"
         }()
-        let drValue = report.averageDR14.map { String(format: "DR %.1f", $0) } ?? "—"
+        let drValue = report.averageDR14.map { String(format: "DR %.1f", $0) } ?? "-"
         let streakValue = "\(report.longestStreakDays) d"
 
         let metrics: [(value: String, label: String, accent: Bool)] = [

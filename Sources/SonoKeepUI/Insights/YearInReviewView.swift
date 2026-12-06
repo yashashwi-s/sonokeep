@@ -204,15 +204,13 @@ public struct YearInReviewView: View {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
     }
 
-    private var bitPerfectPercent: Double {
+    private var bitPerfectPercent: Double? {
         if let override = bitPerfectMinutesPercentOverride {
             return max(0, min(100, override))
         }
-        guard let report, report.purity.totalMatchedPlays > 0 else { return 0 }
-        let hasBitPerfectDevice = appState.preferences.perDeviceAudioSettings.values.contains { settings in
-            settings.bitPerfectEnabled || settings.exclusiveModeEnabled || settings.autoSampleRateSwitching
-        }
-        return hasBitPerfectDevice ? report.purity.losslessPercent : 0
+        // P1-18: only report bit-perfect minutes when actual recorded bit-perfect play seconds exist;
+        // never fabricate bitPerfectPercent = losslessPercent.
+        return appState.recordedBitPerfectPercentForYear(selectedYear)
     }
 
     public var body: some View {
@@ -225,7 +223,7 @@ public struct YearInReviewView: View {
                     Spacer()
                     ProgressView()
                         .controlSize(.regular)
-                    Text("Computing \(selectedYear) report locally...")
+                    Text(verbatim: "Computing \(String(selectedYear)) report locally…")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                     Spacer()
@@ -237,28 +235,22 @@ public struct YearInReviewView: View {
                 } else {
                     editorialReportBody(report)
                 }
+            } else {
+                lockedEmptyState(for: service.computeReport(year: selectedYear, playEvents: [], libraryTracks: []))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
-        .onAppear {
+        .task(id: "\(selectedYear)-\(appState.allTracks.count)-\(appState.playHistory.count)") {
             if reportOverride == nil {
-                loadReport(for: selectedYear)
-            }
-        }
-        .onDisappear {
-            loadTask?.cancel()
-        }
-        .onChange(of: selectedYear) { _, newYear in
-            if reportOverride == nil {
-                loadReport(for: newYear)
+                await loadReportAsync(for: selectedYear)
             }
         }
         .sheet(isPresented: $showExportSheet) {
             if let report {
                 YearInReviewExportSheet(
                     report: report,
-                    bitPerfectPercent: bitPerfectPercent
+                    bitPerfectPercent: bitPerfectPercent ?? 0
                 )
             }
         }
@@ -270,13 +262,13 @@ public struct YearInReviewView: View {
         HStack(spacing: SKTokens.space16) {
             Menu {
                 ForEach(availableYears, id: \.self) { yr in
-                    Button("\(yr)") {
+                    Button(String(yr)) {
                         selectedYear = yr
                     }
                 }
             } label: {
                 HStack(spacing: SKTokens.space4) {
-                    Text(String(selectedYear))
+                    Text(verbatim: String(selectedYear))
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                         .monospacedDigit()
@@ -295,8 +287,9 @@ public struct YearInReviewView: View {
                 )
             }
             .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel("Select review year, currently \(selectedYear)")
+            .accessibilityLabel(Text(verbatim: "Select review year, currently \(String(selectedYear))"))
 
             Spacer()
 
@@ -305,7 +298,7 @@ public struct YearInReviewView: View {
                 .foregroundStyle(palette.secondaryInk)
 
             if let report, YearInReviewGate.isUnlocked(report: report) {
-                Button("Export Card...") {
+                Button("Export Card…") {
                     showExportSheet = true
                 }
                 .buttonStyle(.borderedProminent)
@@ -721,12 +714,13 @@ public struct YearInReviewView: View {
                     }
                 }
 
+                let bpSegment = bitPerfectPercent.map { String(format: " · %.0f%% bit-perfect minutes", $0) } ?? ""
                 Text(
                     String(
-                        format: "%.0f%% lossless plays · %.0f%% true hi-res · %.0f%% bit-perfect minutes · %.0f%% suspect files played",
+                        format: "%.0f%% lossless plays · %.0f%% true hi-res%@ · %.0f%% suspect files played",
                         report.purity.losslessPercent,
                         report.purity.trueHiResPercent,
-                        bitPerfectPercent,
+                        bpSegment,
                         report.purity.suspectPercent
                     )
                 )
@@ -798,43 +792,43 @@ public struct YearInReviewView: View {
 
     // MARK: - Off-Main-Actor Data Load
 
-    private func loadReport(for year: Int) {
-        loadTask?.cancel()
+    private func loadReportAsync(for year: Int) async {
         isLoading = true
+        defer { isLoading = false }
         let database = appState.database
         let tracks = appState.allTracks
+        let fallbackHistory = appState.playHistory
         let srv = service
 
-        loadTask = Task {
-            let events = (try? await database.fetchPlayHistory(limit: 500_000)) ?? appState.playHistory
-            let computed = await Task.detached(priority: .userInitiated) {
-                let cal = Calendar.current
-                var yearsSet = Set<Int>([cal.component(.year, from: Date()), year])
-                for ev in events {
-                    yearsSet.insert(cal.component(.year, from: ev.playedAt))
+        let events = (try? await database.fetchPlayHistory(limit: 500_000)) ?? fallbackHistory
+        if Task.isCancelled { return }
+        let computed = await Task.detached(priority: .userInitiated) {
+            let cal = Calendar.current
+            var yearsSet = Set<Int>([cal.component(.year, from: Date()), year])
+            for ev in events {
+                yearsSet.insert(cal.component(.year, from: ev.playedAt))
+            }
+            var verdicts: [UUID: SpectralVerdict] = [:]
+            verdicts.reserveCapacity(tracks.count)
+            for t in tracks {
+                if let raw = t.spectralVerdict, let v = SpectralVerdict(rawValue: raw) {
+                    verdicts[t.id] = v
                 }
-                var verdicts: [UUID: SpectralVerdict] = [:]
-                verdicts.reserveCapacity(tracks.count)
-                for t in tracks {
-                    if let raw = t.spectralVerdict, let v = SpectralVerdict(rawValue: raw) {
-                        verdicts[t.id] = v
-                    }
-                }
-                let rep = srv.computeReport(
-                    year: year,
-                    playEvents: events,
-                    libraryTracks: tracks,
-                    verdictsByTrackID: verdicts,
-                    calendar: cal
-                )
-                return (rep, yearsSet.sorted(by: >))
-            }.value
+            }
+            let rep = srv.computeReport(
+                year: year,
+                playEvents: events,
+                libraryTracks: tracks,
+                verdictsByTrackID: verdicts,
+                calendar: cal
+            )
+            return (rep, yearsSet.sorted(by: >))
+        }.value
 
-            guard !Task.isCancelled else { return }
-            self.report = computed.0
-            self.availableYears = computed.1
-            self.isLoading = false
-        }
+        if Task.isCancelled { return }
+        self.report = computed.0
+        self.availableYears = computed.1
+        appState.latestYearInReviewReport = computed.0
     }
 
     // MARK: - Formatting Helpers

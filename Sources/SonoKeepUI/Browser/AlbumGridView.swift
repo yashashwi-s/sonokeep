@@ -19,7 +19,6 @@ public struct AlbumGridView: View {
         case all = "All"
         case hiRes = "Hi-Res"
         case lossless = "Lossless"
-        case compilations = "Compilations"
         var id: String { rawValue }
     }
 
@@ -270,7 +269,6 @@ public struct AlbumGridView: View {
         case .all: break
         case .hiRes: list = list.filter(\.isHiRes)
         case .lossless: list = list.filter(\.isLossless)
-        case .compilations: list = list.filter(\.isCompilation)
         }
 
         if !selectedAlbumTypes.isEmpty {
@@ -344,7 +342,7 @@ public struct AlbumGridView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 28)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
     }
 
     private var albumTypeMenu: some View {
@@ -430,9 +428,10 @@ public struct AlbumGridView: View {
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
                                 Text(item.caption)
-                                    .font(SKTokens.monoCaption(textSize))
+                                    .font(SKTokens.captionFont(textSize).monospacedDigit())
                                     .foregroundStyle(palette.tertiaryInk)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             .frame(width: 112, alignment: .leading)
                         }
@@ -564,6 +563,8 @@ private struct AlbumGridCard: View {
     let onAutoDJ: () -> Void
     let onOpenWorkbench: () -> Void
 
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
     @State private var isHovering = false
 
     private var subtleFormatLabel: String? {
@@ -579,7 +580,7 @@ private struct AlbumGridCard: View {
                     hash: album.artworkHash,
                     fallbackPath: fallbackPath,
                     size: artSize,
-                    cornerRadius: 4
+                    cornerRadius: SKTokens.artworkRadius
                 )
 
                 if isHovering {
@@ -589,7 +590,7 @@ private struct AlbumGridCard: View {
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 26, height: 26)
-                                .background(Color.accentColor, in: Circle())
+                                .background(palette.accent, in: Circle())
                         }
                         .buttonStyle(.plain)
                         .help("Play Album")
@@ -610,8 +611,8 @@ private struct AlbumGridCard: View {
                 }
             }
             .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
+                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                    .strokeBorder(isSelected ? palette.accent : Color.clear, lineWidth: 2)
             )
             .onHover { hovering in
                 isHovering = hovering
@@ -619,18 +620,18 @@ private struct AlbumGridCard: View {
 
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(album.album)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(SKTokens.bodyFont(textSize, weight: .medium))
                     .lineLimit(1)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(palette.ink)
 
                 Text(album.albumArtist.isEmpty ? "Unknown Artist" : album.albumArtist)
-                    .font(.system(size: 11))
+                    .font(SKTokens.captionFont(textSize))
                     .lineLimit(1)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
 
                 HStack(spacing: 4) {
                     if let year = album.year, year > 0 {
-                        Text("\(year)")
+                        Text(verbatim: String(year))
                             .monospacedDigit()
                     }
                     if album.discCount > 1 {
@@ -645,14 +646,14 @@ private struct AlbumGridCard: View {
                         Text("Compilation")
                     }
                 }
-                .font(Font.caption)
-                .foregroundStyle(.secondary)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
             }
         }
-        .padding(4)
+        .padding(SKTokens.space4)
         .background(
-            isSelected ? Color.accentColor.opacity(0.08) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            isSelected ? palette.accent.opacity(0.08) : Color.clear,
+            in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
         )
         .contentShape(Rectangle())
         .onTapGesture {
@@ -728,7 +729,7 @@ private struct AlbumInlineDetailPanel: View {
 
                     HStack(spacing: 6) {
                         if let year = album.year {
-                            Text("\(year)").monospacedDigit()
+                            Text(verbatim: String(year)).monospacedDigit()
                             Text("·")
                         }
                         Text("\(album.trackCount) tracks").monospacedDigit()

@@ -380,7 +380,7 @@ private struct SourcesSettingsTab: View {
         let trackCount = trackCountBySourceID[source.id] ?? 0
         return HStack(spacing: 8) {
             Circle()
-                .fill(source.isOnline ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange))
+                .fill(source.isOnline ? Color.primary : SKTokens.cautionColor)
                 .frame(width: 6, height: 6)
                 .help(source.isOnline ? "Online" : "Offline")
 
@@ -425,9 +425,9 @@ private struct SourcesSettingsTab: View {
                 LabeledContent("Status") {
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(source.isOnline ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange))
+                            .fill(source.isOnline ? Color.primary : SKTokens.cautionColor)
                             .frame(width: 6, height: 6)
-                        Text(source.isOnline ? "Online" : "Offline")
+                        Text(source.isOnline ? "✓ Online" : "Offline")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1222,22 +1222,10 @@ private struct IntegrationsSettingsTab: View {
                 }
             }
 
-            // MARK: Rip Verification (Opt-In; Opus Spec §9.9)
+            // MARK: Rip Verification (Lives next to feature in Library Health per Opus §9.9 & §12.6)
             Section("Rip Verification") {
-                Toggle("Verify lossless rips against AccurateRip", isOn: Binding(
-                    get: { appState.preferences.ripVerificationEnabled },
-                    set: { enabled in
-                        appState.preferences.ripVerificationEnabled = enabled
-                        appState.savePreferences()
-                    }
-                ))
-
-                Text(RipVerificationPresentation.privacyDisclosureText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
                 HStack {
-                    Text("Local EAC and XLD .log parsing always works offline in Library Health.")
+                    Text("Opt-in AccurateRip verification and offline EAC/XLD log checking live in Library Health.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -1312,7 +1300,7 @@ private struct IntegrationsSettingsTab: View {
         if !appState.preferences.discordPresenceEnabled {
             return Color.secondary.opacity(0.45)
         }
-        return discordConnected ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange)
+        return discordConnected ? Color.primary : SKTokens.cautionColor
     }
 
     private var discordStatusText: String {
@@ -1672,12 +1660,12 @@ private struct LibraryAndBackupsSettingsTab: View {
 
     private func inlineStatusRow(_ status: (ok: Bool, message: String)) -> some View {
         HStack(spacing: 6) {
-            Circle()
-                .fill(status.ok ? Color(nsColor: .systemGreen) : Color(nsColor: .systemRed))
-                .frame(width: 6, height: 6)
+            Image(systemName: status.ok ? "checkmark" : "exclamationmark.triangle.fill")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(status.ok ? Color.primary : SKTokens.criticalColor)
             Text(status.message)
                 .font(.caption)
-                .foregroundStyle(status.ok ? .secondary : Color(nsColor: .systemRed))
+                .foregroundStyle(status.ok ? .secondary : SKTokens.criticalColor)
                 .textSelection(.enabled)
         }
     }

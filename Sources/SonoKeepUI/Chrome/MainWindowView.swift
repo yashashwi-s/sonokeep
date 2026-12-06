@@ -126,8 +126,8 @@ public struct MainWindowView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            // Quiet native status toast anchored above the 60pt transport bar
-            if let toast = appState.toast {
+            // Quiet native status toast anchored above the 60pt transport bar (P1-8: Inbox hosts its own toast above its rule bar)
+            if let toast = appState.toast, appState.destination != .inbox {
                 HStack(spacing: 8) {
                     Image(systemName: toast.isError ? "exclamationmark.triangle" : "checkmark")
                         .font(.caption.weight(.semibold))

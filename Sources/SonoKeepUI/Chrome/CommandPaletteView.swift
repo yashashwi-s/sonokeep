@@ -410,11 +410,11 @@ public struct CommandPaletteView: View {
             (.yearsAndDecades, "Years & Decades", "Timeline and decade filter", "calendar", nil),
             (.hiResAndFormats, "Formats & Hi-Res", "Filter by codec, sample rate, and bit depth", "hifispeaker", nil),
             (.tagWorkbench, "Tag Workbench", "Find & Replace, Case, Auto-Tag, ReplayGain", "tag", "⇧⌘T"),
-            (.libraryHealth, "Library Health", "Audit covers, missing tags, and rip verification", "stethoscope", "⇧⌘H"),
+            (.libraryHealth, "Library Health", "Audit covers, missing tags, and rip verification", "checkmark.seal", "⇧⌘H"),
             (.duplicateFinder, "Duplicates", "Quality matrix duplicate review", "doc.on.doc", nil),
             (.genreCleanup, "Genre Cleanup", "Normalize and merge genre names", "text.badge.checkmark", nil),
             (.virtualTags, "Virtual Tags", "Computed expression tags for columns and search", "function", nil),
-            (.cueAndConverter, "CUE & Convert", "Split CUE sheets and convert formats", "opticaldisc", nil),
+            (.cueAndConverter, "CUE & Convert", "Split CUE sheets and convert formats", "arrow.triangle.2.circlepath", nil),
             (.importExport, "Import & Export", "Import wizard, incremental re-import, CSV/JSON, and M3U8", "arrow.left.arrow.right.square", nil),
             (.eqAndDSP, "Equalizer & Effects", "Parametric EQ, AutoEQ headphones, crossfeed", "slider.vertical.3", "⇧⌘E"),
             (.playQueue, "Queue & History", "Reorder queue and view play history", "list.bullet.indent", "⌥⌘U")
@@ -429,20 +429,90 @@ public struct CommandPaletteView: View {
             })
         }
 
+        if !appState.pairedDevices.isEmpty {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "view-devices",
+                    title: "Go to Devices",
+                    subtitle: "Portable players, SD cards, USB, car drives, and Rockbox sync",
+                    category: "View",
+                    systemImage: "externaldrive",
+                    shortcutHint: "⌥⌘0"
+                ),
+                score: 0
+            ) {
+                if let deviceID = appState.pairedDevices.first?.id {
+                    appState.destination = .device(deviceID)
+                }
+            })
+        }
+
+        // P1-29: context-scoped v2 shortcuts in Command Palette with shortcutHint (Opus §10)
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
-                id: "view-devices",
-                title: "Go to Devices",
-                subtitle: "Companion, iPod Classic, and Brimdrop Sync Hub",
-                category: "View",
-                systemImage: "iphone.and.arrow.forward",
-                shortcutHint: "⌥⌘0"
+                id: "action-scan-integrity",
+                title: "Scan Library Spectral Integrity",
+                subtitle: "Check lossless files for fake hi-res, upsampling, and lossy transcodes",
+                category: "Tools",
+                systemImage: "waveform.path.ecg",
+                shortcutHint: nil
             ),
             score: 0
         ) {
-            let deviceID = appState.pairedDevices.first?.id ?? UUID()
-            appState.destination = .device(deviceID)
+            Task { await appState.scanLibraryIntegrity() }
         })
+        if appState.destination == .inbox {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "inbox-file-into-library",
+                    title: "File into Library",
+                    subtitle: "Move selected Inbox albums into your library",
+                    category: "Inbox",
+                    systemImage: "tray.and.arrow.down",
+                    shortcutHint: "⌘↩"
+                ),
+                score: 0
+            ) {
+                appState.destination = .inbox
+            })
+        }
+        if appState.destination == .duplicateFinder {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "dup-keep-copy",
+                    title: "Keep Copy",
+                    subtitle: "Mark focused duplicate copy as Recommended Keep",
+                    category: "Duplicates",
+                    systemImage: "checkmark.circle",
+                    shortcutHint: "K"
+                ),
+                score: 0
+            ) {})
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "dup-trash-others",
+                    title: "Trash Other Copies",
+                    subtitle: "Move non-kept duplicate copies to Trash",
+                    category: "Duplicates",
+                    systemImage: "trash",
+                    shortcutHint: "⌘⌫"
+                ),
+                score: 0
+            ) {})
+        }
+        if appState.destination == .radio {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "radio-not-this",
+                    title: "Not This",
+                    subtitle: "Skip and down-weight selected Radio track",
+                    category: "Radio",
+                    systemImage: "hand.thumbsdown",
+                    shortcutHint: "⌘⌫"
+                ),
+                score: 0
+            ) {})
+        }
 
         // Built-in v2 Workspace Layouts (⌃⌘1-4)
         for preset in SKLayoutPreset.allCases {

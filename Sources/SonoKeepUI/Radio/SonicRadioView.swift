@@ -101,6 +101,7 @@ public struct SonicRadioView: View {
     @State private var seedPickerQuery: String = ""
 
     @State private var isAnalyzingLibrary: Bool = false
+    @State private var isGenerating: Bool = false
     @State private var analysisCompleted: Int = 0
     @State private var analysisTotal: Int = 0
     @State private var analysisTask: Task<Void, Never>?
@@ -181,7 +182,7 @@ public struct SonicRadioView: View {
         }
         .onDisappear {
             generationTask?.cancel()
-            analysisTask?.cancel()
+            // P1-16: do not cancel background sonic library analysis when leaving Radio
         }
         .onChange(of: selectedPreset) { _, _ in
             refreshModeAndQueue()
@@ -568,25 +569,25 @@ public struct SonicRadioView: View {
             .frame(minHeight: 24)
             .disabled(presetRequiresSeed && seedTrack == nil)
 
-            Button("Add to Queue") {
-                let tracks = queueItems.map(\.track)
-                guard !tracks.isEmpty else { return }
-                appState.appendToQueue(tracks)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .frame(minHeight: 24)
-            .disabled(queueItems.isEmpty)
+            if !queueItems.isEmpty {
+                Button("Add to Queue") {
+                    let tracks = queueItems.map(\.track)
+                    guard !tracks.isEmpty else { return }
+                    appState.appendToQueue(tracks)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .frame(minHeight: 24)
 
-            // One primary button per view (Opus Spec §12.3)
-            Button("Play Station") {
-                playStation(startingAt: 0)
+                // One primary button per view (Opus Spec §12.3)
+                Button("Play Station") {
+                    playStation(startingAt: 0)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.accent)
+                .controlSize(.small)
+                .frame(minHeight: 24)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(palette.accent)
-            .controlSize(.small)
-            .frame(minHeight: 24)
-            .disabled(queueItems.isEmpty)
         }
     }
 
@@ -604,6 +605,17 @@ public struct SonicRadioView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityLabel("Pick any track to start a station. Never Played and Forgotten Favorites work without a seed.")
+        } else if isGenerating && queueItems.isEmpty {
+            VStack(spacing: SKTokens.space12) {
+                Spacer()
+                ProgressView()
+                    .controlSize(.small)
+                Text("Building station…")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if queueItems.isEmpty {
             VStack(spacing: SKTokens.space12) {
                 Spacer()
@@ -797,7 +809,9 @@ public struct SonicRadioView: View {
         let service = radioService
         let database = appState.database
 
+        isGenerating = true
         generationTask = Task {
+            defer { self.isGenerating = false }
             // Hydrate seed vector if needed
             var workingVectors = vectors
             if let seed, workingVectors[seed.id] == nil {

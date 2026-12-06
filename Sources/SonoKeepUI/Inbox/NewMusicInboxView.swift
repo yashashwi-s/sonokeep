@@ -671,21 +671,118 @@ public struct InboxSuggestedTagFix: Identifiable, Sendable, Hashable {
 
 // MARK: - New Music Inbox View (Opus Spec §3)
 
+// MARK: - Inbox Focused Actions (Opus P1-9: route Cmd+Y, Cmd+I, Cmd+Return to focused Inbox card)
+
+public struct InboxFocusedActions: Sendable {
+    public let openSpectrogram: @MainActor @Sendable () -> Void
+    public let inspectSelection: @MainActor @Sendable () -> Void
+    public let fileSelection: @MainActor @Sendable () -> Void
+    public let dismissSelection: @MainActor @Sendable () -> Void
+
+    public init(
+        openSpectrogram: @escaping @MainActor @Sendable () -> Void,
+        inspectSelection: @escaping @MainActor @Sendable () -> Void,
+        fileSelection: @escaping @MainActor @Sendable () -> Void,
+        dismissSelection: @escaping @MainActor @Sendable () -> Void
+    ) {
+        self.openSpectrogram = openSpectrogram
+        self.inspectSelection = inspectSelection
+        self.fileSelection = fileSelection
+        self.dismissSelection = dismissSelection
+    }
+}
+
+private struct InboxFocusedActionsKey: FocusedValueKey {
+    typealias Value = InboxFocusedActions
+}
+
+public extension FocusedValues {
+    var inboxActions: InboxFocusedActions? {
+        get { self[InboxFocusedActionsKey.self] }
+        set { self[InboxFocusedActionsKey.self] = newValue }
+    }
+}
+
+/// Session-persistent Inbox service, extracted staging directories, and security-scoped bookmarks
+/// so Undo and staged Bandcamp/Qobuz archives survive every view re-render and navigation (P0-9, P0-11, P1-11).
+@MainActor
+public final class InboxSessionStore: ObservableObject {
+    public static let shared = InboxSessionStore()
+
+    public let inboxService = NewMusicInboxService()
+    @Published public var extractedStagingDirs: [URL] = []
+    @Published public var lastFiledGroupsBackup: [InboxAlbumGroup] = []
+    @Published public var customDestinationURL: URL?
+
+    private let bookmarksDefaultsKey = "audio.sonokeep.inboxWatchFolderBookmarks.v1"
+
+    public init() {}
+
+    public func saveBookmark(for url: URL) {
+        guard let data = try? url.bookmarkData(
+            options: [.withSecurityScope],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        ) else { return }
+        var dict = (UserDefaults.standard.dictionary(forKey: bookmarksDefaultsKey) as? [String: Data]) ?? [:]
+        dict[url.standardizedFileURL.path] = data
+        UserDefaults.standard.set(dict, forKey: bookmarksDefaultsKey)
+    }
+
+    public func resolveScopedURLs(for paths: [String]) -> (urls: [URL], scopedHandles: [URL]) {
+        let dict = (UserDefaults.standard.dictionary(forKey: bookmarksDefaultsKey) as? [String: Data]) ?? [:]
+        var urls: [URL] = []
+        var handles: [URL] = []
+        for path in paths {
+            let stdPath = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path
+            if let data = dict[stdPath] {
+                var isStale = false
+                if let resolved = try? URL(
+                    resolvingBookmarkData: data,
+                    options: [.withSecurityScope],
+                    relativeTo: nil,
+                    bookmarkDataIsStale: &isStale
+                ) {
+                    if resolved.startAccessingSecurityScopedResource() {
+                        handles.append(resolved)
+                    }
+                    if isStale {
+                        saveBookmark(for: resolved)
+                    }
+                    urls.append(resolved)
+                    continue
+                }
+            }
+            urls.append(URL(fileURLWithPath: path, isDirectory: true))
+        }
+        return (urls, handles)
+    }
+
+    public static func realUserHomePath() -> String {
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+            return String(cString: dir)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.path
+    }
+}
+
 public struct NewMusicInboxView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.undoManager) private var undoManager
 
     public var onOpenSpectrogram: ((Track) -> Void)?
     public var onInspectTracks: (([Track]) -> Void)?
 
-    private let inboxService = NewMusicInboxService()
+    @ObservedObject private var sessionStore = InboxSessionStore.shared
+
+    private var inboxService: NewMusicInboxService { sessionStore.inboxService }
 
     @State private var albumGroups: [InboxAlbumGroup] = []
     @State private var pendingArchives: [PendingInboxZipArchive] = []
-    @State private var extractedStagingDirs: [URL] = []
     @State private var dismissedGroupPaths: Set<String> = []
     @State private var selectedGroupIDs: Set<UUID> = []
     @State private var focusedGroupID: UUID?
@@ -705,7 +802,6 @@ public struct NewMusicInboxView: View {
     @State private var filingToastCanUndo: Bool = false
     @State private var toastDismissTask: Task<Void, Never>?
     @State private var errorMessage: String?
-    @State private var lastFiledGroupsBackup: [InboxAlbumGroup] = []
 
     public init(
         onOpenSpectrogram: ((Track) -> Void)? = nil,
@@ -719,11 +815,24 @@ public struct NewMusicInboxView: View {
         appState.preferences.inboxWatchFolders.map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
-    private var libraryRootURL: URL {
+    private var resolvedLibraryRootURL: URL? {
+        if let custom = sessionStore.customDestinationURL {
+            return custom
+        }
         if let first = appState.sources.first?.rootPath, !first.isEmpty {
             return URL(fileURLWithPath: first, isDirectory: true)
         }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music", isDirectory: true)
+        return nil
+    }
+
+    private var libraryRootURL: URL { previewLibraryRootURL }
+
+    private var previewLibraryRootURL: URL {
+        resolvedLibraryRootURL ?? URL(fileURLWithPath: InboxSessionStore.realUserHomePath(), isDirectory: true).appendingPathComponent("Music", isDirectory: true)
+    }
+
+    private var canModifyFiles: Bool {
+        appState.preferences.tagWritePolicy != .neverModifyFiles
     }
 
     private var visibleAlbumGroups: [InboxAlbumGroup] {
@@ -735,7 +844,7 @@ public struct NewMusicInboxView: View {
             if let focused = focusedGroupID, let group = visibleAlbumGroups.first(where: { $0.id == focused }) {
                 return [group]
             }
-            return visibleAlbumGroups
+            return []
         }
         return visibleAlbumGroups.filter { selectedGroupIDs.contains($0.id) }
     }
@@ -760,12 +869,22 @@ public struct NewMusicInboxView: View {
                 }
             }
 
-            if !visibleAlbumGroups.isEmpty || !watchFolderURLs.isEmpty {
+            // P1-7: only show bottom action bar when at least one album card is ready to review
+            if !visibleAlbumGroups.isEmpty {
                 Divider()
                 bottomActionBar
             }
         }
         .background(palette.background)
+        .focusedSceneValue(
+            \.inboxActions,
+            InboxFocusedActions(
+                openSpectrogram: { openSpectrogramForFocusedAlbum() },
+                inspectSelection: { inspectFocusedAlbum() },
+                fileSelection: { Task { await fileGroupsIntoLibrary(selectedGroups) } },
+                dismissSelection: { dismissFocusedAlbum() }
+            )
+        )
         .focusable()
         .onKeyPress(.upArrow) {
             moveFocus(delta: -1)
@@ -892,7 +1011,7 @@ public struct NewMusicInboxView: View {
             Button {
                 showWatchFoldersSheet = true
             } label: {
-                Label("Watch Folders...", systemImage: "gearshape")
+                Label("Watch Folders…", systemImage: "gearshape")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -903,7 +1022,7 @@ public struct NewMusicInboxView: View {
     }
 
     private var formattedWatchFoldersSummary: String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let home = InboxSessionStore.realUserHomePath()
         return watchFolderURLs
             .map { url in
                 url.path.hasPrefix(home) ? "~" + url.path.dropFirst(home.count) : url.path
@@ -939,11 +1058,21 @@ public struct NewMusicInboxView: View {
                     .foregroundStyle(palette.secondaryInk)
                     .multilineTextAlignment(.center)
 
-                Button("Choose Watch Folders...") {
+                Button("Choose Watch Folders…") {
                     chooseAndAddWatchFolders()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(SKTokens.space32)
+        } else if isScanning && visibleAlbumGroups.isEmpty && pendingArchives.isEmpty {
+            VStack(spacing: SKTokens.space12) {
+                ProgressView()
+                    .controlSize(.regular)
+                Text("Scanning watch folders…")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(SKTokens.space32)
@@ -1354,9 +1483,12 @@ public struct NewMusicInboxView: View {
 
     private var bottomActionBar: some View {
         let count = selectedGroups.count
-        let buttonTitle = count == 1
-            ? "File 1 Album into Library ⌘↩"
-            : "File \(count) Albums into Library ⌘↩"
+        let buttonTitle: String = {
+            if count == 0 { return "Select an album to file" }
+            return count == 1
+                ? "File 1 Album into Library ⌘↩"
+                : "File \(count) Albums into Library ⌘↩"
+        }()
 
         return HStack(spacing: SKTokens.space12) {
             Text("Rule:")
@@ -1370,13 +1502,20 @@ public struct NewMusicInboxView: View {
                 .truncationMode(.middle)
                 .help(appState.preferences.organizationRuleTemplate)
 
-            Button("Edit Rule...") {
+            Button("Edit Rule…") {
                 showRuleEditorSheet = true
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
 
             Spacer()
+
+            if !canModifyFiles {
+                Text("Library Only mode active")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(SKTokens.cautionColor)
+                    .help("Switch from Library Only in Settings to move files into your library.")
+            }
 
             if inboxService.undoStackCount > 0 {
                 Button("Undo ⌘Z") {
@@ -1397,7 +1536,7 @@ public struct NewMusicInboxView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.regular)
-            .disabled(selectedGroups.isEmpty || isFiling || !selectedGroups.contains(where: \.isReadyToFile))
+            .disabled(!canModifyFiles || selectedGroups.isEmpty || isFiling || !selectedGroups.contains(where: \.isReadyToFile))
         }
         .padding(.horizontal, SKTokens.space16)
         .padding(.vertical, SKTokens.space12)
@@ -1548,6 +1687,7 @@ public struct NewMusicInboxView: View {
         guard !chosen.isEmpty else { return }
         var existing = appState.preferences.inboxWatchFolders
         for url in chosen {
+            sessionStore.saveBookmark(for: url)
             let p = url.standardizedFileURL.path
             if !existing.contains(p) {
                 existing.append(p)
@@ -1558,10 +1698,11 @@ public struct NewMusicInboxView: View {
     }
 
     private func scanWatchFolders() async {
-        let folders = watchFolderURLs
-        guard !folders.isEmpty else {
+        let rawPaths = appState.preferences.inboxWatchFolders
+        guard !rawPaths.isEmpty else {
             albumGroups = []
             pendingArchives = []
+            appState.inboxWatchAlbumCount = 0
             return
         }
 
@@ -1569,10 +1710,18 @@ public struct NewMusicInboxView: View {
         errorMessage = nil
         defer { isScanning = false }
 
+        let resolved = sessionStore.resolveScopedURLs(for: rawPaths)
+        defer {
+            for handle in resolved.scopedHandles {
+                handle.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let folders = resolved.urls
+        let staged = sessionStore.extractedStagingDirs
         let pattern = OrganizationRuleEngine.toBackendPattern(appState.preferences.organizationRuleTemplate)
-        let libRoot = libraryRootURL
+        let libRoot = previewLibraryRootURL
         let existingTracks = appState.allTracks
-        let staged = extractedStagingDirs
         let service = inboxService
 
         do {
@@ -1591,6 +1740,7 @@ public struct NewMusicInboxView: View {
 
             pendingArchives = zips
             albumGroups = result.albumGroups
+            appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
             if focusedGroupID == nil || !visibleAlbumGroups.contains(where: { $0.id == focusedGroupID }) {
                 focusedGroupID = visibleAlbumGroups.first?.id
             }
@@ -1624,8 +1774,17 @@ public struct NewMusicInboxView: View {
             ) else { continue }
             for url in items where url.pathExtension.lowercased() == "zip" {
                 let sz = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+                let stem = url.deletingPathExtension().lastPathComponent
                 let lower = url.path.lowercased()
-                let source = lower.contains("qobuz") ? "Qobuz" : "Bandcamp"
+                // P1-10: label "Bandcamp" only when matching Bandcamp's naming pattern; default to "Archive"
+                let source: String
+                if lower.contains("qobuz") {
+                    source = "Qobuz"
+                } else if lower.contains("bandcamp") || stem.contains(" - ") {
+                    source = "Bandcamp"
+                } else {
+                    source = "Archive"
+                }
                 found.append(PendingInboxZipArchive(archiveURL: url, fileSizeBytes: sz, sourceLabel: source))
             }
         }
@@ -1637,16 +1796,17 @@ public struct NewMusicInboxView: View {
         errorMessage = nil
         defer { extractingArchiveID = nil }
 
-        let stagingRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SonoKeepInboxManualStaging", isDirectory: true)
+        // P1-11: extract into persistent Application Support/SonoKeep/InboxStaging
+        let stagingRoot = appState.appDataDirectory
+            .appendingPathComponent("InboxStaging", isDirectory: true)
             .appendingPathComponent(FileOrganizer.sanitizePathComponent(archive.displayName), isDirectory: true)
 
         do {
             _ = try await Task.detached(priority: .userInitiated) {
                 try PureSwiftZipExtractor.extract(archiveURL: archive.archiveURL, to: stagingRoot)
             }.value
-            if !extractedStagingDirs.contains(stagingRoot) {
-                extractedStagingDirs.append(stagingRoot)
+            if !sessionStore.extractedStagingDirs.contains(stagingRoot) {
+                sessionStore.extractedStagingDirs.append(stagingRoot)
             }
             pendingArchives.removeAll { $0.id == archive.id }
             await scanWatchFolders()
@@ -1659,9 +1819,29 @@ public struct NewMusicInboxView: View {
         let ready = groups.filter(\.isReadyToFile)
         guard !ready.isEmpty else { return }
 
-        guard appState.preferences.tagWritePolicy == .canWriteTags else {
-            errorMessage = "Library Only mode is active. Enable Safe Tag Writing in Settings to move files into your library."
+        guard canModifyFiles else {
+            errorMessage = "Library Only mode is active. Switch from Library Only in Settings to move files into your library."
             return
+        }
+
+        // P0-11: never silently fall back to sandbox container ~/Music
+        let destinationRoot: URL
+        if let existingRoot = resolvedLibraryRootURL {
+            destinationRoot = existingRoot
+        } else {
+            guard let picked = NativeFilePanels.chooseDirectories(title: "Choose Library Destination Folder").first else {
+                return
+            }
+            sessionStore.saveBookmark(for: picked)
+            sessionStore.customDestinationURL = picked
+            destinationRoot = picked
+        }
+
+        let resolvedWatch = sessionStore.resolveScopedURLs(for: appState.preferences.inboxWatchFolders)
+        let destScoped = destinationRoot.startAccessingSecurityScopedResource()
+        defer {
+            if destScoped { destinationRoot.stopAccessingSecurityScopedResource() }
+            for handle in resolvedWatch.scopedHandles { handle.stopAccessingSecurityScopedResource() }
         }
 
         isFiling = true
@@ -1669,7 +1849,6 @@ public struct NewMusicInboxView: View {
         defer { isFiling = false }
 
         let pattern = OrganizationRuleEngine.toBackendPattern(appState.preferences.organizationRuleTemplate)
-        let libRoot = libraryRootURL
         let service = inboxService
         let policy = appState.preferences.tagWritePolicy
 
@@ -1677,7 +1856,7 @@ public struct NewMusicInboxView: View {
             let transactions = try await Task.detached(priority: .userInitiated) {
                 try service.fileIntoLibrary(
                     groups: ready,
-                    libraryRoot: libRoot,
+                    libraryRoot: destinationRoot,
                     organizePattern: pattern,
                     includeSidecars: true,
                     removeEmptySourceDirs: true,
@@ -1693,10 +1872,18 @@ public struct NewMusicInboxView: View {
             }
 
             let filedIDs = Set(ready.map(\.id))
-            lastFiledGroupsBackup = ready
+            sessionStore.lastFiledGroupsBackup = ready
             albumGroups.removeAll { filedIDs.contains($0.id) }
             selectedGroupIDs.subtract(filedIDs)
             focusedGroupID = visibleAlbumGroups.first?.id
+            appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
+
+            undoManager?.registerUndo(withTarget: sessionStore) { _ in
+                Task { @MainActor in
+                    await self.undoLastFiling()
+                }
+            }
+            undoManager?.setActionName("File Albums into Library")
 
             let toastText: String
             if ready.count == 1, let only = ready.first {
@@ -1722,12 +1909,13 @@ public struct NewMusicInboxView: View {
             if !undoneTrackIDs.isEmpty {
                 await appState.removeTracksFromLibrary(undoneTrackIDs)
             }
-            if !lastFiledGroupsBackup.isEmpty {
-                albumGroups.insert(contentsOf: lastFiledGroupsBackup, at: 0)
-                lastFiledGroupsBackup = []
+            if !sessionStore.lastFiledGroupsBackup.isEmpty {
+                albumGroups.insert(contentsOf: sessionStore.lastFiledGroupsBackup, at: 0)
+                sessionStore.lastFiledGroupsBackup = []
             } else {
                 await scanWatchFolders()
             }
+            appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
             showFilingToast("Restored \(undone.count) \(undone.count == 1 ? "album" : "albums") back to Inbox.", canUndo: false)
         } catch {
             errorMessage = "Undo failed: \(error.localizedDescription)"
@@ -1809,6 +1997,7 @@ public struct NewMusicInboxView: View {
         if focusedGroupID == group.id {
             focusedGroupID = visibleAlbumGroups.first?.id
         }
+        appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
     }
 
     private func openSpectrogramForFocusedAlbum() {

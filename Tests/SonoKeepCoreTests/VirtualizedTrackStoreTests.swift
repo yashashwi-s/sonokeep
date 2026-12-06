@@ -193,12 +193,12 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         XCTAssertNil(migrated?.albumType)
 
         // Persist v4 track columns via dedicated update helpers & full upsert
-        try await db.updateSpectralAnalysis(trackID: trackID, verdict: "lossless_verified", effectiveCutoffHz: 42500.0)
+        try await db.updateSpectralAnalysis(trackID: trackID, verdict: SpectralVerdict.verifiedLossless.rawValue, effectiveCutoffHz: 42500.0)
         try await db.updateResumePosition(trackID: trackID, seconds: 142.75)
         try await db.updateAlbumType(trackID: trackID, albumType: "studio")
 
         migrated = try await db.fetchTrack(id: trackID)
-        XCTAssertEqual(migrated?.spectralVerdict, "lossless_verified")
+        XCTAssertEqual(migrated?.spectralVerdict, SpectralVerdict.verifiedLossless.rawValue)
         XCTAssertEqual(migrated?.effectiveCutoffHz ?? 0, 42500.0, accuracy: 0.01)
         XCTAssertEqual(migrated?.resumePositionSeconds ?? 0, 142.75, accuracy: 0.01)
         XCTAssertEqual(migrated?.albumType, "studio")
@@ -248,7 +248,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         let page = try await store.fetchPage(offset: 0, limit: 10)
         XCTAssertEqual(page.count, 1)
         XCTAssertEqual(page[0].id, trackID)
-        XCTAssertEqual(page[0].spectralVerdict, "lossless_verified")
+        XCTAssertEqual(page[0].spectralVerdict, SpectralVerdict.verifiedLossless.rawValue)
         XCTAssertEqual(page[0].albumType, "studio")
         XCTAssertEqual(page[0].resumePositionSeconds ?? 0, 142.75, accuracy: 0.01)
 
@@ -257,7 +257,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         // Reopen a second time to verify v4 fast-path open & idempotency
         let reopened = try LibraryDatabase(url: dbURL)
         let reopenedTrack = try await reopened.fetchTrack(id: trackID)
-        XCTAssertEqual(reopenedTrack?.spectralVerdict, "lossless_verified")
+        XCTAssertEqual(reopenedTrack?.spectralVerdict, SpectralVerdict.verifiedLossless.rawValue)
         XCTAssertEqual(reopenedTrack?.albumType, "studio")
         await reopened.close()
     }
@@ -306,7 +306,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
                 rating: (i % 6) * 20,
                 playCount: i % 30,
                 isLoved: (i % 7 == 0),
-                spectralVerdict: isHiRes ? "true_hires" : "standard",
+                spectralVerdict: isHiRes ? SpectralVerdict.verifiedHiRes.rawValue : SpectralVerdict.verifiedLossless.rawValue,
                 effectiveCutoffHz: isHiRes ? 44000.0 : 20000.0,
                 resumePositionSeconds: (i % 50 == 0) ? 45.5 : nil,
                 albumType: albumTypes[albumIdx % albumTypes.count]

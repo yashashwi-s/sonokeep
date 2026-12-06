@@ -664,6 +664,7 @@ struct SonoKeepCommands: Commands {
     let appDelegate: SonoKeepAppDelegate
     let helpNavState: HelpWindowNavigationState
     @FocusedObject private var focusedAppState: AppState?
+    @FocusedValue(\.inboxActions) private var inboxActions: InboxFocusedActions?
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepTimerFadeSeconds: Double = 5.0
 
     private var targetState: AppState {
@@ -818,12 +819,16 @@ struct SonoKeepCommands: Commands {
             }
 
             Button("Get Info") {
-                targetState.inspectorTab = .tags
-                targetState.showInspector = true
-                targetState.persistActiveLayoutEdits()
+                if let inbox = inboxActions {
+                    inbox.inspectSelection()
+                } else {
+                    targetState.inspectorTab = .tags
+                    targetState.showInspector = true
+                    targetState.persistActiveLayoutEdits()
+                }
             }
             .keyboardShortcut("i", modifiers: .command)
-            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+            .disabled(inboxActions == nil && targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
             Button(targetState.showInspector ? "Hide Inspector" : "Show Inspector") {
                 targetState.showInspector.toggle()
@@ -832,16 +837,20 @@ struct SonoKeepCommands: Commands {
             .keyboardShortcut("i", modifiers: [.command, .option])
 
             Button("Show Spectrogram") {
-                targetState.openSpectrogram()
+                if let inbox = inboxActions {
+                    inbox.openSpectrogram()
+                } else {
+                    targetState.openSpectrogram()
+                }
             }
             .keyboardShortcut("y", modifiers: .command)
-            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+            .disabled(inboxActions == nil && targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
             Button("Open Digital Booklet") {
                 _ = targetState.openBooklet()
             }
             .keyboardShortcut("b", modifiers: [.command, .option])
-            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+            .disabled(!targetState.hasBookletForCurrentSelection)
 
             Divider()
 
@@ -887,10 +896,12 @@ struct SonoKeepCommands: Commands {
                 Button("Insights") { targetState.destination = .insights(.overview) }
                     .keyboardShortcut("9", modifiers: [.command, .option])
                 Button("Devices") {
-                    let deviceID = targetState.pairedDevices.first?.id ?? UUID()
-                    targetState.destination = .device(deviceID)
+                    if let deviceID = targetState.pairedDevices.first?.id {
+                        targetState.destination = .device(deviceID)
+                    }
                 }
                 .keyboardShortcut("0", modifiers: [.command, .option])
+                .disabled(targetState.pairedDevices.isEmpty)
                 Divider()
                 Button("Folders") { targetState.destination = .folders }
                 Button("Years & Decades") { targetState.destination = .yearsAndDecades }
@@ -901,24 +912,18 @@ struct SonoKeepCommands: Commands {
                 Button("Equalizer & Effects") { targetState.destination = .eqAndDSP }
             }
 
-            Button("Export Year in Review Card…") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .insights(.yearInReview)
-                Task {
-                    let year = Calendar.current.component(.year, from: Date())
-                    let events = (try? await targetState.database.fetchPlayHistory(limit: 500_000)) ?? targetState.playHistory
-                    let report = YearInReviewService().computeReport(
-                        year: year,
-                        playEvents: events,
-                        libraryTracks: targetState.allTracks
-                    )
+            // P0-15: scope Export Card strictly to Year in Review when unlocked (never shadow view Cmd+E globally)
+            if targetState.destination == .insights(.yearInReview),
+               let readyReport = targetState.latestYearInReviewReport,
+               YearInReviewGate.isUnlocked(report: readyReport) {
+                Button("Export Year in Review Card…") {
                     targetState.activeSheet = .yearInReviewExport(
-                        report: report,
-                        bitPerfectPercent: targetState.bitPerfectPlaybackPercent
+                        report: readyReport,
+                        bitPerfectPercent: targetState.recordedBitPerfectPercentForYear(readyReport.year) ?? 0
                     )
                 }
+                .keyboardShortcut("e", modifiers: .command)
             }
-            .keyboardShortcut("e", modifiers: .command)
 
             Menu("Saved Layouts") {
                 ForEach(targetState.savedLayouts) { layout in

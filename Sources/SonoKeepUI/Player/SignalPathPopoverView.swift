@@ -221,9 +221,9 @@ internal struct SignalQualityStyle {
         switch badge {
         case .bitPerfect:
             return SignalQualityStyle(
-                label: "Bit-Perfect",
+                label: "✓ Bit-Perfect",
                 subtitle: "Unaltered lossless stream matching output sample rate at unity gain.",
-                dotColor: Color(nsColor: .systemGreen)
+                dotColor: Color.primary
             )
         case .lossless:
             return SignalQualityStyle(

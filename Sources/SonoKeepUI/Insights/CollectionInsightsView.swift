@@ -69,7 +69,7 @@ public struct ResolutionInsightBucket: Identifiable, Hashable, Sendable {
 }
 
 public enum DynamicRangeBucketKind: String, CaseIterable, Identifiable, Sendable, Hashable {
-    case drLow = "DR<=6"
+    case drLow = "DR≤6"
     case drMid = "7-9"
     case drGood = "10-12"
     case drHigh = "13+"
@@ -460,10 +460,28 @@ public struct InsightsContainerView: View {
         self.onOpenArtist = onOpenArtist
     }
 
+    private var selectedTabBinding: Binding<InsightsTab> {
+        Binding(
+            get: {
+                if case .insights(let tab) = appState.destination {
+                    return tab
+                }
+                return selectedTab
+            },
+            set: { newTab in
+                selectedTab = newTab
+                if appState.destination != .insights(newTab) {
+                    appState.destination = .insights(newTab)
+                }
+            }
+        )
+    }
+
     public var body: some View {
+        let activeTab = selectedTabBinding.wrappedValue
         VStack(spacing: 0) {
             HStack(spacing: SKTokens.space16) {
-                Picker("Insights Section", selection: $selectedTab) {
+                Picker("Insights Section", selection: selectedTabBinding) {
                     ForEach(InsightsTab.allCases) { tab in
                         Text(tab.rawValue).tag(tab)
                     }
@@ -480,7 +498,7 @@ public struct InsightsContainerView: View {
 
             Divider().overlay(palette.hairline)
 
-            switch selectedTab {
+            switch activeTab {
             case .overview:
                 CollectionInsightsView(
                     onOpenFocusFilter: onOpenFocusFilter,
@@ -492,6 +510,11 @@ public struct InsightsContainerView: View {
             }
         }
         .background(palette.background)
+        .onChange(of: appState.destination) { _, newDest in
+            if case .insights(let tab) = newDest {
+                selectedTab = tab
+            }
+        }
     }
 }
 
@@ -536,7 +559,7 @@ public struct CollectionInsightsView: View {
         let elapsedSeconds = max(0, Int(clockNow.timeIntervalSince(snapshot.computedAt)))
         let minutes = elapsedSeconds / 60
         if minutes < 1 {
-            return "Last computed 0 min ago"
+            return "Just now"
         }
         return "Last computed \(minutes) min ago"
     }
@@ -625,14 +648,16 @@ public struct CollectionInsightsView: View {
 
     private var formatCard: some View {
         let items = Array(snapshot.formatBuckets.prefix(8))
+        let formatCount = snapshot.formatBuckets.count
         return insightCard(
             title: "Format",
-            subtitle: "\(snapshot.formatBuckets.count) formats in library"
+            subtitle: "\(formatCount) \(formatCount == 1 ? "format" : "formats") in library"
         ) {
             Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
                 BarMark(
                     x: .value("Tracks", bucket.trackCount),
-                    y: .value("Format", bucket.label)
+                    y: .value("Format", bucket.label),
+                    height: .fixed(22)
                 )
                 .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index)))
                 .cornerRadius(SKTokens.artworkRadius)
@@ -643,6 +668,7 @@ public struct CollectionInsightsView: View {
                         .monospacedDigit()
                 }
             }
+            .chartYScale(range: .plotDimension(padding: 8))
             .chartXAxis(.hidden)
             .chartYAxis {
                 AxisMarks { _ in
@@ -657,7 +683,8 @@ public struct CollectionInsightsView: View {
                         .fill(Color.clear)
                         .contentShape(Rectangle())
                         .onTapGesture { location in
-                            let origin = geo[proxy.plotFrame!].origin
+                            guard let plotFrame = proxy.plotFrame else { return }
+                            let origin = geo[plotFrame].origin
                             let yPos = location.y - origin.y
                             if let label: String = proxy.value(atY: yPos),
                                let match = items.first(where: { $0.label == label }) {
@@ -694,7 +721,8 @@ public struct CollectionInsightsView: View {
                 let isPeak = bucket.kind == peakBucket?.kind && bucket.trackCount > 0
                 BarMark(
                     x: .value("Resolution", bucket.kind.displayLabel),
-                    y: .value("Tracks", bucket.trackCount)
+                    y: .value("Tracks", bucket.trackCount),
+                    width: .fixed(28)
                 )
                 .foregroundStyle(isPeak ? palette.accent : palette.chartStep(min(4, index)))
                 .cornerRadius(SKTokens.artworkRadius)
@@ -721,7 +749,8 @@ public struct CollectionInsightsView: View {
                         .fill(Color.clear)
                         .contentShape(Rectangle())
                         .onTapGesture { location in
-                            let origin = geo[proxy.plotFrame!].origin
+                            guard let plotFrame = proxy.plotFrame else { return }
+                            let origin = geo[plotFrame].origin
                             let xPos = location.x - origin.x
                             if let label: String = proxy.value(atX: xPos),
                                let kind = ResolutionBucketKind(rawValue: label) {
@@ -756,17 +785,18 @@ public struct CollectionInsightsView: View {
             Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
                 BarMark(
                     x: .value("DR Bucket", bucket.kind.displayLabel),
-                    y: .value("Tracks", bucket.trackCount)
+                    y: .value("Tracks", bucket.trackCount),
+                    width: .fixed(28)
                 )
                 .foregroundStyle(
                     bucket.kind.isCaution
                         ? SKTokens.cautionColor
-                        : (bucket.kind == .drHigh ? palette.accent : palette.chartStep(min(4, index)))
+                        : (bucket.kind == .drHigh ? palette.chartStep(0) : palette.chartStep(min(4, index + 1)))
                 )
                 .cornerRadius(SKTokens.artworkRadius)
                 .annotation(position: .top, alignment: .center, spacing: 4) {
                     if bucket.trackCount > 0 {
-                        Text("\(bucket.trackCount)")
+                        Text(bucket.kind.isCaution ? "⚠ \(bucket.trackCount)" : "\(bucket.trackCount)")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(bucket.kind.isCaution ? SKTokens.cautionColor : palette.secondaryInk)
                             .monospacedDigit()
@@ -787,7 +817,8 @@ public struct CollectionInsightsView: View {
                         .fill(Color.clear)
                         .contentShape(Rectangle())
                         .onTapGesture { location in
-                            let origin = geo[proxy.plotFrame!].origin
+                            guard let plotFrame = proxy.plotFrame else { return }
+                            let origin = geo[plotFrame].origin
                             let xPos = location.x - origin.x
                             if let label: String = proxy.value(atX: xPos),
                                let kind = DynamicRangeBucketKind(rawValue: label) {
@@ -815,10 +846,12 @@ public struct CollectionInsightsView: View {
 
     private var spectralIntegrityCard: some View {
         let segments = snapshot.integritySegments
+        let suspectCount = snapshot.suspectFileCount
+        let suspectNoun = suspectCount == 1 ? "suspect file" : "suspect files"
         return insightCard(
             title: "Spectral Integrity",
-            subtitle: snapshot.suspectFileCount > 0
-                ? "\(snapshot.suspectFileCount) suspect files detected"
+            subtitle: suspectCount > 0
+                ? "⚠ \(suspectCount) \(suspectNoun) detected"
                 : "✓ 0 suspect files"
         ) {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
@@ -839,7 +872,8 @@ public struct CollectionInsightsView: View {
                             .fill(Color.clear)
                             .contentShape(Rectangle())
                             .onTapGesture { location in
-                                let origin = geo[proxy.plotFrame!].origin
+                                guard let plotFrame = proxy.plotFrame else { return }
+                                let origin = geo[plotFrame].origin
                                 let xPos = location.x - origin.x
                                 if let pct: Double = proxy.value(atX: xPos),
                                    let hit = segments.first(where: { pct >= $0.rangeStart && pct <= $0.rangeEnd }) {
@@ -854,7 +888,7 @@ public struct CollectionInsightsView: View {
                 .accessibilityChartDescriptor(
                     SKBarChartAXDescriptor(
                         title: "Spectral integrity breakdown",
-                        summary: "\(snapshot.suspectFileCount) suspect files out of \(snapshot.totalTrackCount) tracks.",
+                        summary: "\(suspectCount) \(suspectNoun) out of \(snapshot.totalTrackCount) tracks.",
                         categoryAxisTitle: "Verdict",
                         valueAxisTitle: "Tracks",
                         valueUnitSuffix: " tracks",
@@ -873,7 +907,7 @@ public struct CollectionInsightsView: View {
                                 RoundedRectangle(cornerRadius: 2, style: .continuous)
                                     .fill(color(for: seg.kind))
                                     .frame(width: 10, height: 10)
-                                Text(seg.kind.displayLabel)
+                                Text(seg.kind == .suspect ? "⚠ \(seg.kind.displayLabel)" : seg.kind.displayLabel)
                                     .font(SKTokens.captionFont(textSize))
                                     .foregroundStyle(seg.kind == .suspect ? SKTokens.cautionColor : palette.ink)
                                 Spacer()
@@ -891,7 +925,7 @@ public struct CollectionInsightsView: View {
 
                 Spacer(minLength: 0)
 
-                if snapshot.suspectFileCount > 0 {
+                if suspectCount > 0 {
                     Button {
                         if let onReviewSuspectFiles {
                             onReviewSuspectFiles()
@@ -901,7 +935,7 @@ public struct CollectionInsightsView: View {
                         }
                     } label: {
                         HStack(spacing: SKTokens.space4) {
-                            Text("Review \(snapshot.suspectFileCount) suspect files")
+                            Text("Review \(suspectCount) \(suspectNoun)")
                                 .font(SKTokens.captionFont(textSize, weight: .semibold))
                             Image(systemName: "arrow.right")
                                 .font(.caption2.weight(.semibold))
@@ -910,7 +944,7 @@ public struct CollectionInsightsView: View {
                         .frame(minHeight: 24)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Review \(snapshot.suspectFileCount) suspect files")
+                    .accessibilityLabel("Review \(suspectCount) \(suspectNoun)")
                 }
             }
             .frame(height: 220, alignment: .topLeading)
@@ -919,9 +953,9 @@ public struct CollectionInsightsView: View {
 
     private func color(for kind: IntegritySegmentKind) -> Color {
         switch kind {
-        case .verifiedHiRes: return palette.accent
-        case .verifiedLossless: return palette.chartStep(0)
-        case .lossy: return palette.chartStep(2)
+        case .verifiedHiRes: return palette.chartStep(0)
+        case .verifiedLossless: return palette.chartStep(1)
+        case .lossy: return palette.chartStep(3)
         case .suspect: return SKTokens.cautionColor
         case .unscanned: return palette.chartStep(4)
         }
@@ -940,7 +974,8 @@ public struct CollectionInsightsView: View {
             Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
                 BarMark(
                     x: .value("GB", bucket.gigabytes),
-                    y: .value("Format", bucket.label)
+                    y: .value("Format", bucket.label),
+                    height: .fixed(22)
                 )
                 .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index)))
                 .cornerRadius(SKTokens.artworkRadius)
@@ -951,6 +986,7 @@ public struct CollectionInsightsView: View {
                         .monospacedDigit()
                 }
             }
+            .chartYScale(range: .plotDimension(padding: 8))
             .chartXAxis(.hidden)
             .chartYAxis {
                 AxisMarks { _ in
@@ -965,7 +1001,8 @@ public struct CollectionInsightsView: View {
                         .fill(Color.clear)
                         .contentShape(Rectangle())
                         .onTapGesture { location in
-                            let origin = geo[proxy.plotFrame!].origin
+                            guard let plotFrame = proxy.plotFrame else { return }
+                            let origin = geo[plotFrame].origin
                             let yPos = location.y - origin.y
                             if let label: String = proxy.value(atY: yPos),
                                let match = items.first(where: { $0.label == label }) {
@@ -1011,7 +1048,8 @@ public struct CollectionInsightsView: View {
                 let value = artistSortMode == .byPlays ? bucket.playCount : bucket.trackCount
                 BarMark(
                     x: .value(artistSortMode == .byPlays ? "Plays" : "Tracks", value),
-                    y: .value("Artist", bucket.artist)
+                    y: .value("Artist", bucket.artist),
+                    height: .fixed(20)
                 )
                 .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index / 2 + 1)))
                 .cornerRadius(SKTokens.artworkRadius)
@@ -1022,6 +1060,7 @@ public struct CollectionInsightsView: View {
                         .monospacedDigit()
                 }
             }
+            .chartYScale(range: .plotDimension(padding: 6))
             .chartXAxis(.hidden)
             .chartYAxis {
                 AxisMarks { _ in
@@ -1036,7 +1075,8 @@ public struct CollectionInsightsView: View {
                         .fill(Color.clear)
                         .contentShape(Rectangle())
                         .onTapGesture { location in
-                            let origin = geo[proxy.plotFrame!].origin
+                            guard let plotFrame = proxy.plotFrame else { return }
+                            let origin = geo[plotFrame].origin
                             let yPos = location.y - origin.y
                             if let artistName: String = proxy.value(atY: yPos) {
                                 let target = CollectionInsightsAggregator.focusFilter(forArtist: artistName)

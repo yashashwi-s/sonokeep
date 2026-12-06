@@ -60,7 +60,12 @@ final class Scale500kTests: XCTestCase {
         ]
         let moods = ["Nocturnal", "Energetic", "Contemplative", "Dramatic", "Warm", "Driving"]
         let albumTypes = ["studio", "live", "compilation", "ep", "single"]
-        let spectralVerdicts = ["lossless_verified", "true_hires", "cd_quality", "lossy_native"]
+        let spectralVerdicts = [
+            SpectralVerdict.verifiedLossless.rawValue,
+            SpectralVerdict.verifiedHiRes.rawValue,
+            SpectralVerdict.upsampled44to48.rawValue,
+            SpectralVerdict.lossy.rawValue
+        ]
 
         let baseAdded = Date(timeIntervalSince1970: 1_700_000_000)
 

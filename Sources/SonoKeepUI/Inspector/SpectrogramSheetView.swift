@@ -222,14 +222,15 @@ public struct SpectrogramSheetView: View {
     @State private var hoverReadout: String?
     @State private var localPlayheadSeconds: Double = 0
     @State private var exportNotice: String?
+    @State private var loadedWaveformPeaks: [Float] = []
 
-    // Matches SpectralIntegrityAnalyzer.renderSpectrogramImage plot margins (880 x 440)
-    private let renderWidth: Int = 880
-    private let renderHeight: Int = 440
-    private let leftMarginFrac: CGFloat = 62.0 / 880.0
-    private let rightMarginFrac: CGFloat = 48.0 / 880.0
-    private let topMarginFrac: CGFloat = 22.0 / 440.0
-    private let bottomMarginFrac: CGFloat = 24.0 / 440.0
+    // Render at 2x Retina pixel density; plot margins match SpectralIntegrityAnalyzer proportions
+    private let renderWidth: Int = 1760
+    private let renderHeight: Int = 880
+    private let leftMarginFrac: CGFloat = 62.0 / 1760.0
+    private let rightMarginFrac: CGFloat = 48.0 / 1760.0
+    private let topMarginFrac: CGFloat = 22.0 / 880.0
+    private let bottomMarginFrac: CGFloat = 24.0 / 880.0
 
     public init(
         track: Track,
@@ -313,8 +314,16 @@ public struct SpectrogramSheetView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(verdictSentence)
         .onAppear {
+            loadWaveformIfNeeded()
             if let initialResult {
-                analysisResult = initialResult
+                let desired = currentRenderOptions()
+                if initialResult.renderedOptions == desired {
+                    analysisResult = initialResult
+                } else if !initialResult.cachedFramesDb.isEmpty {
+                    analysisResult = SpectralIntegrityAnalyzer.rerenderSpectrogram(from: initialResult, options: desired)
+                } else {
+                    Task { await runAnalysis() }
+                }
             } else {
                 Task { await runAnalysis() }
             }
@@ -326,10 +335,10 @@ public struct SpectrogramSheetView: View {
             Task { await runAnalysis() }
         }
         .onChange(of: frequencyScale) { _, _ in
-            Task { await runAnalysis() }
+            rerenderOrAnalyze()
         }
         .onChange(of: spectrogramPalette) { _, _ in
-            Task { await runAnalysis() }
+            rerenderOrAnalyze()
         }
     }
 
@@ -364,7 +373,8 @@ public struct SpectrogramSheetView: View {
                 SKIntegrityLabel(
                     verdict: effectiveVerdict,
                     sampleRateHz: effectiveSampleRateHz,
-                    cutoffHz: effectiveCutoffHz
+                    cutoffHz: effectiveCutoffHz,
+                    confidence: analysisResult?.confidence
                 )
                 if let conf = analysisResult?.confidence, effectiveVerdict != .unscanned {
                     Text("· \(SpectrogramOverlayBuilder.confidenceLabel(conf))")
@@ -401,7 +411,7 @@ public struct SpectrogramSheetView: View {
 
             ZStack(alignment: .topLeading) {
                 if let cgImage = analysisResult?.spectrogramImage {
-                    Image(decorative: cgImage, scale: 1.0)
+                    Image(decorative: cgImage, scale: 2.0)
                         .resizable()
                         .interpolation(.high)
                         .frame(width: geo.size.width, height: geo.size.height)
@@ -412,7 +422,7 @@ public struct SpectrogramSheetView: View {
                             if isAnalyzing {
                                 VStack(spacing: SKTokens.space8) {
                                     ProgressView().controlSize(.small)
-                                    Text("Rendering spectrogram...")
+                                    Text("Rendering spectrogram…")
                                         .font(SKTokens.captionFont(textSize))
                                         .foregroundStyle(palette.secondaryInk)
                                 }
@@ -425,7 +435,10 @@ public struct SpectrogramSheetView: View {
                         }
                 }
 
-                // Applicable reference overlays (only lines that apply to this file's sample rate)
+                // Crisp Retina left-edge frequency tick labels in SwiftUI (zero baked-image stretching)
+                frequencyTicksLayer(in: plotRect, totalWidth: geo.size.width)
+
+                // Applicable reference overlays (crisp Retina SwiftUI labels, zero collision)
                 overlayLinesLayer(in: plotRect)
 
                 // Playhead line synced to playback
@@ -450,7 +463,7 @@ public struct SpectrogramSheetView: View {
                     )
                 }
 
-                // Explicit dB scale labels (0 to -120 dB) aligned on right edge
+                // Single crisp dB scale legend on right edge (0 to -120 dB; baked CG text disabled)
                 VStack {
                     Text("0")
                     Spacer()
@@ -459,10 +472,10 @@ public struct SpectrogramSheetView: View {
                     Text("-120")
                 }
                 .font(SKTokens.monoCaption(textSize))
-                .foregroundStyle(spectrogramPalette == .grayscaleInk ? palette.secondaryInk : Color.white.opacity(0.75))
-                .frame(width: max(30, geo.size.width * rightMarginFrac - 12), height: plotRect.height)
+                .foregroundStyle(spectrogramPalette == .grayscaleInk ? palette.secondaryInk : Color.white.opacity(0.82))
+                .frame(width: max(32, geo.size.width - plotRect.maxX - 10), height: plotRect.height, alignment: .trailing)
                 .position(
-                    x: geo.size.width - max(18, geo.size.width * rightMarginFrac * 0.42),
+                    x: geo.size.width - max(18, (geo.size.width - plotRect.maxX) * 0.45),
                     y: plotRect.midY
                 )
             }
@@ -496,40 +509,91 @@ public struct SpectrogramSheetView: View {
         .accessibilityValue("Spectrogram canvas for \(track.displayTitle), sample rate \(SpectrogramOverlayBuilder.formatKHz(effectiveSampleRateHz)), \(overlays.count) reference lines")
     }
 
+    private func frequencyTicksLayer(in plotRect: CGRect, totalWidth: CGFloat) -> some View {
+        let nyq = effectiveNyquistHz
+        let ticks: [Double] = {
+            if nyq <= 25_000 { return [0, 4_000, 8_000, 12_000, 16_000, 20_000, nyq] }
+            if nyq <= 50_000 { return [0, 8_000, 16_000, 24_000, 32_000, 40_000, nyq] }
+            return [0, 16_000, 32_000, 48_000, 64_000, 80_000, nyq]
+        }()
+        let textColor = spectrogramPalette == .grayscaleInk ? palette.secondaryInk : Color.white.opacity(0.82)
+        return ZStack(alignment: .topLeading) {
+            ForEach(ticks, id: \.self) { hz in
+                let yFrac = SpectrogramOverlayBuilder.topDownYFraction(
+                    forFrequencyHz: hz,
+                    nyquistHz: nyq,
+                    scale: frequencyScale
+                )
+                let y = plotRect.minY + CGFloat(yFrac) * plotRect.height
+                let label: String = hz <= 0 ? "0" : (Int(hz) % 1000 == 0 ? "\(Int(hz / 1000))k" : String(format: "%.1fk", hz / 1000.0))
+                Text(label)
+                    .font(SKTokens.monoCaption(textSize).monospacedDigit())
+                    .foregroundStyle(textColor)
+                    .frame(width: max(28, plotRect.minX - 6), alignment: .trailing)
+                    .position(x: max(14, (plotRect.minX - 6) * 0.5), y: y)
+            }
+        }
+    }
+
     private func overlayLinesLayer(in plotRect: CGRect) -> some View {
-        ZStack(alignment: .topLeading) {
+        // Deduplicate label vertical positions so nearby lines (e.g. 24k Nyquist & 22.05k CD ceiling) never collide.
+        var placedLabelYs: [CGFloat] = []
+        let pillBg = spectrogramPalette == .grayscaleInk ? palette.surface.opacity(0.92) : Color.black.opacity(0.76)
+
+        return ZStack(alignment: .topLeading) {
             ForEach(overlays) { line in
-                // Draw lossy reference lines (16k, 19.5k) and crisp left-edge tags cleanly in SwiftUI
-                // (Nyquist, 22.05k, 24k, and cutoff are already rendered in the CGImage; we add 16k/19.5k
-                // plus crisp accessible/interactive markers for all applicable overlays).
                 let yFrac = SpectrogramOverlayBuilder.topDownYFraction(
                     forFrequencyHz: line.frequencyHz,
                     nyquistHz: effectiveNyquistHz,
                     scale: frequencyScale
                 )
                 let y = plotRect.minY + CGFloat(yFrac) * plotRect.height
+                let rawLabelY: CGFloat = {
+                    switch line.kind {
+                    case .nyquist: return plotRect.minY + 11
+                    default: return max(plotRect.minY + 11, min(plotRect.maxY - 11, y - 9))
+                    }
+                }()
+                let adjustedLabelY: CGFloat = {
+                    var candidate = rawLabelY
+                    for prev in placedLabelYs where abs(prev - candidate) < 16 {
+                        candidate = min(plotRect.maxY - 11, prev + 16)
+                    }
+                    placedLabelYs.append(candidate)
+                    return candidate
+                }()
+
+                let lineColor: Color = {
+                    switch line.kind {
+                    case .nyquist:
+                        return spectrogramPalette == .grayscaleInk ? palette.ink.opacity(0.65) : Color.white.opacity(0.70)
+                    case .ceiling24k:
+                        return palette.secondaryInk
+                    case .ceiling2205k:
+                        return SKTokens.cautionColor
+                    case .lossy16k, .lossy195k:
+                        return SKTokens.criticalColor
+                    case .detectedCutoff:
+                        return effectiveVerdict.isSuspect ? SKTokens.criticalColor : palette.accent
+                    }
+                }()
 
                 if line.kind == .lossy16k || line.kind == .lossy195k {
                     Path { path in
                         path.move(to: CGPoint(x: plotRect.minX, y: y))
                         path.addLine(to: CGPoint(x: plotRect.maxX, y: y))
                     }
-                    .stroke(
-                        SKTokens.criticalColor.opacity(0.65),
-                        style: StrokeStyle(lineWidth: 1.0, dash: [4, 4])
-                    )
-
-                    Text("\(line.leftLabel) \(line.detailLabel)")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(SKTokens.criticalColor)
-                        .padding(.horizontal, SKTokens.space4)
-                        .background(
-                            (spectrogramPalette == .grayscaleInk ? palette.surface : Color.black.opacity(0.65))
-                                .opacity(0.85),
-                            in: RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        )
-                        .position(x: plotRect.minX + 86, y: max(plotRect.minY + 10, y - 9))
+                    .stroke(lineColor.opacity(0.65), style: StrokeStyle(lineWidth: 1.0, dash: [4, 4]))
                 }
+
+                Text("\(line.leftLabel) · \(line.detailLabel)")
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(lineColor)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(pillBg, in: RoundedRectangle(cornerRadius: 2, style: .continuous))
+                    .fixedSize()
+                    .position(x: plotRect.minX + 104, y: adjustedLabelY)
             }
         }
     }
@@ -539,26 +603,32 @@ public struct SpectrogramSheetView: View {
     private var waveformScrubBar: some View {
         HStack(spacing: SKTokens.space12) {
             GeometryReader { geo in
-                let peaks = track.waveformPeaks.isEmpty
-                    ? Array(repeating: Float(0.25), count: 64)
-                    : track.waveformPeaks
+                let peaks = !track.waveformPeaks.isEmpty ? track.waveformPeaks : loadedWaveformPeaks
                 ZStack(alignment: .leading) {
-                    Canvas { context, size in
-                        let barCount = min(peaks.count, max(24, Int(size.width / 3)))
-                        guard barCount > 0 else { return }
-                        let step = Double(peaks.count) / Double(barCount)
-                        let barW = max(1.5, size.width / CGFloat(barCount) - 1.0)
-                        for i in 0..<barCount {
-                            let idx = min(peaks.count - 1, Int(Double(i) * step))
-                            let amp = max(0.08, min(1.0, CGFloat(peaks[idx])))
-                            let h = amp * size.height * 0.85
-                            let rect = CGRect(
-                                x: CGFloat(i) * (size.width / CGFloat(barCount)),
-                                y: (size.height - h) * 0.5,
-                                width: barW,
-                                height: h
-                            )
-                            context.fill(Path(rect), with: .color(palette.chartStep(2)))
+                    if peaks.isEmpty {
+                        // P1-26: honest single hairline baseline when waveform peaks are not yet cached
+                        Rectangle()
+                            .fill(palette.hairline)
+                            .frame(height: 1)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Canvas { context, size in
+                            let barCount = min(peaks.count, max(24, Int(size.width / 3)))
+                            guard barCount > 0 else { return }
+                            let step = Double(peaks.count) / Double(barCount)
+                            let barW = max(1.5, size.width / CGFloat(barCount) - 1.0)
+                            for i in 0..<barCount {
+                                let idx = min(peaks.count - 1, Int(Double(i) * step))
+                                let amp = max(0.08, min(1.0, CGFloat(peaks[idx])))
+                                let h = amp * size.height * 0.85
+                                let rect = CGRect(
+                                    x: CGFloat(i) * (size.width / CGFloat(barCount)),
+                                    y: (size.height - h) * 0.5,
+                                    width: barW,
+                                    height: h
+                                )
+                                context.fill(Path(rect), with: .color(palette.chartStep(2)))
+                            }
                         }
                     }
 
@@ -678,12 +748,8 @@ public struct SpectrogramSheetView: View {
 
     // MARK: - Analysis, Hover & Export Logic
 
-    private func runAnalysis() async {
-        isAnalyzing = true
-        errorMessage = nil
-        defer { isAnalyzing = false }
-
-        let opts = SpectrogramRenderOptions(
+    private func currentRenderOptions() -> SpectrogramRenderOptions {
+        SpectrogramRenderOptions(
             width: renderWidth,
             height: renderHeight,
             fftSize: fftSize,
@@ -691,8 +757,42 @@ public struct SpectrogramSheetView: View {
             frequencyScale: frequencyScale,
             channelMode: channelMode,
             minDb: -120.0,
-            maxDb: 0.0
+            maxDb: 0.0,
+            drawLegendText: false,
+            drawOverlayLabels: false
         )
+    }
+
+    private func rerenderOrAnalyze() {
+        if let existing = analysisResult, !existing.cachedFramesDb.isEmpty {
+            analysisResult = SpectralIntegrityAnalyzer.rerenderSpectrogram(
+                from: existing,
+                options: currentRenderOptions()
+            )
+        } else {
+            Task { await runAnalysis() }
+        }
+    }
+
+    private func loadWaveformIfNeeded() {
+        guard track.waveformPeaks.isEmpty, loadedWaveformPeaks.isEmpty else { return }
+        let trackID = track.id
+        let db = appState.database
+        Task {
+            if let peaks = try? await db.fetchWaveform(trackID: trackID), !peaks.isEmpty {
+                await MainActor.run {
+                    loadedWaveformPeaks = peaks
+                }
+            }
+        }
+    }
+
+    private func runAnalysis() async {
+        isAnalyzing = true
+        errorMessage = nil
+        defer { isAnalyzing = false }
+
+        let opts = currentRenderOptions()
 
         do {
             let result = try await analyzer.analyze(
@@ -701,6 +801,12 @@ public struct SpectrogramSheetView: View {
                 options: opts
             )
             analysisResult = result
+            // P0-6: persist spectral verdict & detected cutoff into SQLite and AppState
+            await appState.recordSpectralAnalysisResult(
+                trackID: track.id,
+                verdict: result.verdict,
+                effectiveCutoffHz: result.effectiveCutoffHz
+            )
         } catch {
             errorMessage = "Could not render spectrogram: \(error.localizedDescription)"
         }

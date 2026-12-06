@@ -1,0 +1,1030 @@
+import AppKit
+import AudioToolbox
+import AVFoundation
+import Foundation
+import ImageIO
+import SonoKeepCore
+import SonoKeepMetadata
+import UniformTypeIdentifiers
+
+// MARK: - Portable & Folder Sync Models
+
+public enum PortableDeviceKind: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case portablePlayer
+    case sdCard
+    case usbDrive
+    case carDrive
+    case rockboxIPod
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .portablePlayer: return "Portable Player / DAP"
+        case .sdCard: return "SD Card"
+        case .usbDrive: return "USB Drive"
+        case .carDrive: return "Car Drive"
+        case .rockboxIPod: return "Rockbox iPod"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .portablePlayer: return "hifispeaker"
+        case .sdCard: return "sdcard"
+        case .usbDrive: return "externaldrive"
+        case .carDrive: return "car"
+        case .rockboxIPod: return "ipodclassic"
+        }
+    }
+
+    public var shortSubtitle: String {
+        switch self {
+        case .portablePlayer: return "DAP folder sync with playlists and cover art"
+        case .sdCard: return "FAT32-safe incremental SD card sync"
+        case .usbDrive: return "Incremental USB drive folder sync"
+        case .carDrive: return "Car head unit compatible filenames, AAC/MP3, root playlists"
+        case .rockboxIPod: return "Folder sync with /Playlists/*.m3u8 and cover.jpg for Rockbox"
+        }
+    }
+}
+
+public enum PortableTranscodeRule: Codable, Sendable, Hashable {
+    case keepOriginal
+    case transcodeLosslessToAAC(bitrateKbps: Int)
+    case transcodeHiResToALAC16_44
+    case transcodeIncompatibleToALAC
+
+    public var ruleKey: String {
+        switch self {
+        case .keepOriginal: return "keep_original"
+        case .transcodeLosslessToAAC(let kbps): return "lossless_to_aac_\(kbps)"
+        case .transcodeHiResToALAC16_44: return "hires_to_alac_16_44"
+        case .transcodeIncompatibleToALAC: return "incompatible_to_alac"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .keepOriginal: return "Keep original files"
+        case .transcodeLosslessToAAC(let kbps): return "Transcode lossless to AAC \(kbps) kbps"
+        case .transcodeHiResToALAC16_44: return "Downsample hi-res to 16/44.1 ALAC"
+        case .transcodeIncompatibleToALAC: return "Keep FLAC/ALAC/MP3/AAC, convert others to ALAC"
+        }
+    }
+
+    public static let allPresets: [PortableTranscodeRule] = [
+        .keepOriginal,
+        .transcodeHiResToALAC16_44,
+        .transcodeLosslessToAAC(bitrateKbps: 256),
+        .transcodeLosslessToAAC(bitrateKbps: 320),
+        .transcodeIncompatibleToALAC
+    ]
+}
+
+public struct PortableArtworkPolicy: Codable, Sendable, Hashable {
+    public var embedBaselineJPEG: Bool
+    public var maxDimensionPx: Int // 0 = original
+    public var writeFolderCoverJPG: Bool
+
+    public init(
+        embedBaselineJPEG: Bool = true,
+        maxDimensionPx: Int = 600,
+        writeFolderCoverJPG: Bool = true
+    ) {
+        self.embedBaselineJPEG = embedBaselineJPEG
+        self.maxDimensionPx = maxDimensionPx
+        self.writeFolderCoverJPG = writeFolderCoverJPG
+    }
+}
+
+public struct PortableSyncProfile: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var name: String
+    public var deviceKind: PortableDeviceKind
+    public var destinationPath: String
+    public var folderTemplate: String
+    public var playlistDirectory: String
+    public var fat32SafeFilenames: Bool
+    public var transcodeRule: PortableTranscodeRule
+    public var artworkPolicy: PortableArtworkPolicy
+    public var pruneRemovedSonoKeepFiles: Bool
+    public var selectedPlaylistIDs: Set<UUID>
+    public var syncEntireLibrary: Bool
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        deviceKind: PortableDeviceKind,
+        destinationPath: String,
+        folderTemplate: String = "{albumartist}/{album}/{track:02} {title}",
+        playlistDirectory: String = "Playlists",
+        fat32SafeFilenames: Bool = true,
+        transcodeRule: PortableTranscodeRule = .keepOriginal,
+        artworkPolicy: PortableArtworkPolicy = PortableArtworkPolicy(),
+        pruneRemovedSonoKeepFiles: Bool = false,
+        selectedPlaylistIDs: Set<UUID> = [],
+        syncEntireLibrary: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.deviceKind = deviceKind
+        self.destinationPath = destinationPath
+        self.folderTemplate = folderTemplate
+        self.playlistDirectory = playlistDirectory
+        self.fat32SafeFilenames = fat32SafeFilenames
+        self.transcodeRule = transcodeRule
+        self.artworkPolicy = artworkPolicy
+        self.pruneRemovedSonoKeepFiles = pruneRemovedSonoKeepFiles
+        self.selectedPlaylistIDs = selectedPlaylistIDs
+        self.syncEntireLibrary = syncEntireLibrary
+    }
+
+    public static func defaultProfile(
+        for kind: PortableDeviceKind,
+        name: String? = nil,
+        destinationURL: URL
+    ) -> PortableSyncProfile {
+        switch kind {
+        case .portablePlayer:
+            return PortableSyncProfile(
+                name: name ?? destinationURL.lastPathComponent,
+                deviceKind: .portablePlayer,
+                destinationPath: destinationURL.path,
+                folderTemplate: "Music/{albumartist}/{album}/{track:02} {title}",
+                playlistDirectory: "Playlists",
+                fat32SafeFilenames: true,
+                transcodeRule: .keepOriginal,
+                artworkPolicy: PortableArtworkPolicy(embedBaselineJPEG: true, maxDimensionPx: 1000, writeFolderCoverJPG: true),
+                pruneRemovedSonoKeepFiles: false
+            )
+        case .sdCard:
+            return PortableSyncProfile(
+                name: name ?? destinationURL.lastPathComponent,
+                deviceKind: .sdCard,
+                destinationPath: destinationURL.path,
+                folderTemplate: "Music/{albumartist}/{album}/{track:02} {title}",
+                playlistDirectory: "Playlists",
+                fat32SafeFilenames: true,
+                transcodeRule: .keepOriginal,
+                artworkPolicy: PortableArtworkPolicy(embedBaselineJPEG: true, maxDimensionPx: 600, writeFolderCoverJPG: true),
+                pruneRemovedSonoKeepFiles: false
+            )
+        case .usbDrive:
+            return PortableSyncProfile(
+                name: name ?? destinationURL.lastPathComponent,
+                deviceKind: .usbDrive,
+                destinationPath: destinationURL.path,
+                folderTemplate: "Music/{albumartist}/{album}/{track:02} {title}",
+                playlistDirectory: "Playlists",
+                fat32SafeFilenames: true,
+                transcodeRule: .keepOriginal,
+                artworkPolicy: PortableArtworkPolicy(embedBaselineJPEG: true, maxDimensionPx: 600, writeFolderCoverJPG: true),
+                pruneRemovedSonoKeepFiles: false
+            )
+        case .carDrive:
+            return PortableSyncProfile(
+                name: name ?? destinationURL.lastPathComponent,
+                deviceKind: .carDrive,
+                destinationPath: destinationURL.path,
+                folderTemplate: "{albumartist}/{album}/{track:02} {title}",
+                playlistDirectory: "",
+                fat32SafeFilenames: true,
+                transcodeRule: .transcodeLosslessToAAC(bitrateKbps: 256),
+                artworkPolicy: PortableArtworkPolicy(embedBaselineJPEG: true, maxDimensionPx: 600, writeFolderCoverJPG: false),
+                pruneRemovedSonoKeepFiles: false
+            )
+        case .rockboxIPod:
+            return PortableSyncProfile(
+                name: name ?? destinationURL.lastPathComponent,
+                deviceKind: .rockboxIPod,
+                destinationPath: destinationURL.path,
+                folderTemplate: "Music/{albumartist}/{album}/{track:02} {title}",
+                playlistDirectory: "Playlists",
+                fat32SafeFilenames: true,
+                transcodeRule: .transcodeHiResToALAC16_44,
+                artworkPolicy: PortableArtworkPolicy(embedBaselineJPEG: true, maxDimensionPx: 600, writeFolderCoverJPG: true),
+                pruneRemovedSonoKeepFiles: false
+            )
+        }
+    }
+}
+
+public struct SyncedTrackRecord: Codable, Sendable, Hashable {
+    public var trackID: UUID
+    public var relativePath: String
+    public var sourceFileSize: Int64
+    public var sourceModifiedEpoch: Double
+    public var transcodeRuleKey: String
+    public var artworkHash: String?
+    public var syncedByteSize: Int64
+
+    public init(
+        trackID: UUID,
+        relativePath: String,
+        sourceFileSize: Int64,
+        sourceModifiedEpoch: Double,
+        transcodeRuleKey: String,
+        artworkHash: String?,
+        syncedByteSize: Int64
+    ) {
+        self.trackID = trackID
+        self.relativePath = relativePath
+        self.sourceFileSize = sourceFileSize
+        self.sourceModifiedEpoch = sourceModifiedEpoch
+        self.transcodeRuleKey = transcodeRuleKey
+        self.artworkHash = artworkHash
+        self.syncedByteSize = syncedByteSize
+    }
+}
+
+public struct PortableSyncManifest: Codable, Sendable, Hashable {
+    public static let filename = ".sonokeep-sync-manifest.json"
+    public static let currentSchemaVersion = 1
+
+    public var schemaVersion: Int
+    public var profileID: UUID
+    public var deviceKind: PortableDeviceKind
+    public var lastSyncedAt: Date
+    public var entries: [String: SyncedTrackRecord]
+    public var playlistPaths: [String]
+
+    public init(
+        schemaVersion: Int = PortableSyncManifest.currentSchemaVersion,
+        profileID: UUID,
+        deviceKind: PortableDeviceKind,
+        lastSyncedAt: Date = Date(),
+        entries: [String: SyncedTrackRecord] = [:],
+        playlistPaths: [String] = []
+    ) {
+        self.schemaVersion = schemaVersion
+        self.profileID = profileID
+        self.deviceKind = deviceKind
+        self.lastSyncedAt = lastSyncedAt
+        self.entries = entries
+        self.playlistPaths = playlistPaths
+    }
+}
+
+public struct PortablePlaylistExportSpec: Sendable, Hashable {
+    public let name: String
+    public let trackIDs: [UUID]
+
+    public init(name: String, trackIDs: [UUID]) {
+        self.name = name
+        self.trackIDs = trackIDs
+    }
+}
+
+public enum PortableSyncActionKind: String, Sendable, Hashable {
+    case copyOriginal
+    case transcode
+    case skipUnchanged
+    case removeOrphan
+}
+
+public struct PortableSyncItem: Sendable, Hashable, Identifiable {
+    public var id: String { "\(action.rawValue):\(trackID?.uuidString ?? relativePath)" }
+    public let trackID: UUID?
+    public let track: Track?
+    public let action: PortableSyncActionKind
+    public let relativePath: String
+    public let estimatedBytes: Int64
+
+    public init(
+        trackID: UUID?,
+        track: Track?,
+        action: PortableSyncActionKind,
+        relativePath: String,
+        estimatedBytes: Int64
+    ) {
+        self.trackID = trackID
+        self.track = track
+        self.action = action
+        self.relativePath = relativePath
+        self.estimatedBytes = estimatedBytes
+    }
+}
+
+public struct PortableSyncPlan: Sendable {
+    public let items: [PortableSyncItem]
+    public let playlists: [PortablePlaylistExportSpec]
+    public let trackRelativePathsByID: [UUID: String]
+    public let existingManifest: PortableSyncManifest?
+    public let estimatedBytesToWrite: Int64
+    public let estimatedBytesToFree: Int64
+    public let availableVolumeBytes: Int64?
+
+    public var copyCount: Int { items.filter { $0.action == .copyOriginal }.count }
+    public var transcodeCount: Int { items.filter { $0.action == .transcode }.count }
+    public var skipCount: Int { items.filter { $0.action == .skipUnchanged }.count }
+    public var removeCount: Int { items.filter { $0.action == .removeOrphan }.count }
+
+    public var exceedsCapacity: Bool {
+        guard let avail = availableVolumeBytes else { return false }
+        return (estimatedBytesToWrite - estimatedBytesToFree) > avail
+    }
+}
+
+public struct PortableSyncReport: Sendable {
+    public let copiedCount: Int
+    public let transcodedCount: Int
+    public let skippedCount: Int
+    public let removedCount: Int
+    public let playlistsWritten: Int
+    public let bytesWritten: Int64
+    public let warnings: [String]
+    public let completedAt: Date
+}
+
+public struct RemovableVolumeInfo: Identifiable, Hashable, Sendable {
+    public var id: String { url.path }
+    public let name: String
+    public let url: URL
+    public let suggestedKind: PortableDeviceKind
+    public let totalBytes: Int64
+    public let availableBytes: Int64
+    public let hasExistingManifest: Bool
+
+    public var usedBytes: Int64 { max(0, totalBytes - availableBytes) }
+}
+
+// MARK: - Portable & Folder Sync Engine (100% Sandbox-Safe, Zero FFmpeg)
+
+public final class PortableFolderSyncEngine: Sendable {
+    public init() {}
+
+    // MARK: - Volume Detection & Safe Eject
+
+    public static func detectSuggestedDeviceKind(at url: URL) -> PortableDeviceKind {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: url.appendingPathComponent(".rockbox").path) {
+            return .rockboxIPod
+        }
+        let lower = url.lastPathComponent.lowercased()
+        if lower.contains("rockbox") || lower.contains("ipod") {
+            return .rockboxIPod
+        }
+        if lower.contains("sd") || lower.contains("card") || lower.contains("microsd") {
+            return .sdCard
+        }
+        if lower.contains("car") || lower.contains("auto") || lower.contains("tesla") {
+            return .carDrive
+        }
+        if lower.contains("dap") || lower.contains("fiio") || lower.contains("hiby") || lower.contains("walkman") || lower.contains("astell") || lower.contains("shanling") {
+            return .portablePlayer
+        }
+        return .usbDrive
+    }
+
+    public func detectMountedRemovableVolumes() -> [RemovableVolumeInfo] {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [
+            .volumeNameKey,
+            .volumeIsRemovableKey,
+            .volumeIsEjectableKey,
+            .volumeIsInternalKey,
+            .volumeTotalCapacityKey,
+            .volumeAvailableCapacityKey
+        ]
+        guard let urls = fm.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) else {
+            return []
+        }
+
+        var results: [RemovableVolumeInfo] = []
+        for url in urls {
+            guard url.path != "/" else { continue }
+            guard let vals = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+            let isRemovable = (vals.volumeIsRemovable ?? false) || (vals.volumeIsEjectable ?? false)
+            let isExternal = (vals.volumeIsInternal == false)
+            guard isRemovable || isExternal else { continue }
+
+            let name = vals.volumeName ?? url.lastPathComponent
+            let total = Int64(vals.volumeTotalCapacity ?? 0)
+            let avail = Int64(vals.volumeAvailableCapacity ?? 0)
+            let hasManifest = fm.fileExists(atPath: url.appendingPathComponent(PortableSyncManifest.filename).path)
+            let kind = Self.detectSuggestedDeviceKind(at: url)
+
+            results.append(RemovableVolumeInfo(
+                name: name,
+                url: url,
+                suggestedKind: kind,
+                totalBytes: total,
+                availableBytes: avail,
+                hasExistingManifest: hasManifest
+            ))
+        }
+        return results.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    @MainActor
+    public func ejectVolume(at url: URL) throws {
+        try NSWorkspace.shared.unmountAndEjectDevice(at: url)
+    }
+
+    // MARK: - Manifest I/O
+
+    public func readManifest(at destinationURL: URL) -> PortableSyncManifest? {
+        let url = destinationURL.appendingPathComponent(PortableSyncManifest.filename)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(PortableSyncManifest.self, from: data)
+    }
+
+    private func writeManifest(_ manifest: PortableSyncManifest, to destinationURL: URL) throws {
+        let url = destinationURL.appendingPathComponent(PortableSyncManifest.filename)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(manifest)
+        let tmp = destinationURL.appendingPathComponent(".skmanifest.tmp.\(UUID().uuidString)")
+        try data.write(to: tmp, options: .atomic)
+        if FileManager.default.fileExists(atPath: url.path) {
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+        } else {
+            try FileManager.default.moveItem(at: tmp, to: url)
+        }
+    }
+
+    // MARK: - Path & FAT32 Sanitization
+
+    public static func sanitizePathComponent(_ raw: String, fat32Safe: Bool, maxLength: Int = 110) -> String {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.isEmpty { s = "Unknown" }
+        let illegal: CharacterSet = fat32Safe
+            ? CharacterSet(charactersIn: ":/\\*?\"<>|\u{0000}")
+            : CharacterSet(charactersIn: "/:\u{0000}")
+        s = s.components(separatedBy: illegal).joined(separator: "_")
+        // Collapse repeated spaces and strip trailing dots/spaces (invalid on FAT32/exFAT)
+        while s.contains("  ") {
+            s = s.replacingOccurrences(of: "  ", with: " ")
+        }
+        if fat32Safe {
+            while s.hasSuffix(".") || s.hasSuffix(" ") {
+                s.removeLast()
+            }
+            if s.isEmpty { s = "Unknown" }
+        }
+        if s.count > maxLength {
+            s = String(s.prefix(maxLength)).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+            if s.isEmpty { s = "Track" }
+        }
+        return s
+    }
+
+    public static func shouldTranscode(track: Track, rule: PortableTranscodeRule) -> (transcode: Bool, targetExtension: String) {
+        let srcExt = URL(fileURLWithPath: track.filePath).pathExtension.lowercased()
+        let fallbackExt = srcExt.isEmpty ? track.format.rawValue : srcExt
+        let isLossless = track.isLossless || track.format.isLossless
+        switch rule {
+        case .keepOriginal:
+            return (false, fallbackExt)
+        case .transcodeLosslessToAAC:
+            return isLossless ? (true, "m4a") : (false, fallbackExt)
+        case .transcodeHiResToALAC16_44:
+            if isLossless && (track.sampleRate > 48_000 || track.bitDepth > 16) {
+                return (true, "m4a")
+            }
+            return (false, fallbackExt)
+        case .transcodeIncompatibleToALAC:
+            let widelySupported: Set<AudioFormat> = [.flac, .alac, .mp3, .aac, .wav]
+            if widelySupported.contains(track.format) {
+                return (false, fallbackExt)
+            }
+            return (true, "m4a")
+        }
+    }
+
+    public static func buildRelativePath(
+        for track: Track,
+        profile: PortableSyncProfile,
+        usedLowerPaths: inout Set<String>
+    ) -> (relativePath: String, willTranscode: Bool) {
+        let decision = shouldTranscode(track: track, rule: profile.transcodeRule)
+        let ext = decision.targetExtension
+
+        let albumArtist = track.albumArtistDisplay.isEmpty ? "Unknown Artist" : track.albumArtistDisplay
+        let album = track.album.isEmpty ? "Unknown Album" : track.album
+        let title = track.displayTitle.isEmpty ? "Untitled" : track.displayTitle
+        let trackStr = track.trackNumber.map { String(format: "%02d", $0) } ?? "00"
+        let discStr = (track.discNumber ?? 1) > 1 ? "\(track.discNumber ?? 1)-" : ""
+        let yearStr = track.year.map(String.init) ?? "0000"
+
+        var rendered = profile.folderTemplate
+        rendered = rendered.replacingOccurrences(of: "{albumartist}", with: sanitizePathComponent(albumArtist, fat32Safe: profile.fat32SafeFilenames))
+        rendered = rendered.replacingOccurrences(of: "{artist}", with: sanitizePathComponent(track.artistDisplay.isEmpty ? albumArtist : track.artistDisplay, fat32Safe: profile.fat32SafeFilenames))
+        rendered = rendered.replacingOccurrences(of: "{album}", with: sanitizePathComponent(album, fat32Safe: profile.fat32SafeFilenames))
+        rendered = rendered.replacingOccurrences(of: "{title}", with: sanitizePathComponent(title, fat32Safe: profile.fat32SafeFilenames))
+        rendered = rendered.replacingOccurrences(of: "{track:02}", with: trackStr)
+        rendered = rendered.replacingOccurrences(of: "{disc}", with: discStr)
+        rendered = rendered.replacingOccurrences(of: "{year}", with: yearStr)
+
+        let rawSegments = rendered.split(separator: "/").map { sanitizePathComponent(String($0), fat32Safe: profile.fat32SafeFilenames) }
+        var segments = rawSegments.isEmpty ? [sanitizePathComponent(title, fat32Safe: profile.fat32SafeFilenames)] : rawSegments
+
+        // Enforce <= 240 char full relative path for FAT32 / car stereos
+        var candidate = segments.joined(separator: "/") + "." + ext
+        if candidate.count > 240, let last = segments.last {
+            let overflow = candidate.count - 236
+            let trimmed = String(last.prefix(max(12, last.count - overflow)))
+            segments[segments.count - 1] = sanitizePathComponent(trimmed, fat32Safe: profile.fat32SafeFilenames)
+            candidate = segments.joined(separator: "/") + "." + ext
+        }
+
+        // Collision disambiguation (case-insensitive for FAT32/APFS)
+        if usedLowerPaths.contains(candidate.lowercased()) {
+            let base = segments.removeLast()
+            var suffix = 2
+            while true {
+                let nextName = "\(base) (\(suffix))"
+                let nextPath = (segments + [nextName]).joined(separator: "/") + "." + ext
+                if !usedLowerPaths.contains(nextPath.lowercased()) {
+                    candidate = nextPath
+                    break
+                }
+                suffix += 1
+            }
+        }
+        usedLowerPaths.insert(candidate.lowercased())
+        return (candidate, decision.transcode)
+    }
+
+    // MARK: - Dry-Run Incremental Sync Planner
+
+    public func planSync(
+        profile: PortableSyncProfile,
+        tracks: [Track],
+        playlists: [PortablePlaylistExportSpec],
+        destinationURL: URL
+    ) -> PortableSyncPlan {
+        let fm = FileManager.default
+        let existingManifest = readManifest(at: destinationURL)
+        let ruleKey = profile.transcodeRule.ruleKey
+
+        var items: [PortableSyncItem] = []
+        var usedLowerPaths = Set<String>()
+        var trackPathsByID: [UUID: String] = [:]
+        var activeTrackIDStrings = Set<String>()
+        var bytesToWrite: Int64 = 0
+        var bytesToFree: Int64 = 0
+
+        for track in tracks {
+            let key = track.id.uuidString
+            activeTrackIDStrings.insert(key)
+
+            let (relPath, willTranscode) = Self.buildRelativePath(
+                for: track,
+                profile: profile,
+                usedLowerPaths: &usedLowerPaths
+            )
+            trackPathsByID[track.id] = relPath
+
+            let sourceURL = URL(fileURLWithPath: track.filePath)
+            let attrs = try? fm.attributesOfItem(atPath: sourceURL.path)
+            let srcSize = (attrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
+            let srcMtime = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+
+            let destFileURL = destinationURL.appendingPathComponent(relPath)
+            let destExists = fm.fileExists(atPath: destFileURL.path)
+
+            if let prev = existingManifest?.entries[key],
+               prev.relativePath == relPath,
+               prev.sourceFileSize == srcSize,
+               abs(prev.sourceModifiedEpoch - srcMtime) < 1.5,
+               prev.transcodeRuleKey == ruleKey,
+               destExists {
+                items.append(PortableSyncItem(
+                    trackID: track.id,
+                    track: track,
+                    action: .skipUnchanged,
+                    relativePath: relPath,
+                    estimatedBytes: 0
+                ))
+            } else {
+                let estBytes: Int64
+                if willTranscode {
+                    switch profile.transcodeRule {
+                    case .transcodeLosslessToAAC(let kbps):
+                        estBytes = Int64(max(64_000, track.effectiveDurationSeconds * Double(kbps) * 125.0))
+                    case .transcodeHiResToALAC16_44:
+                        estBytes = Int64(max(128_000, Double(srcSize) * 0.45))
+                    default:
+                        estBytes = max(128_000, srcSize)
+                    }
+                } else {
+                    estBytes = max(0, srcSize)
+                }
+                bytesToWrite += estBytes
+                items.append(PortableSyncItem(
+                    trackID: track.id,
+                    track: track,
+                    action: willTranscode ? .transcode : .copyOriginal,
+                    relativePath: relPath,
+                    estimatedBytes: estBytes
+                ))
+            }
+        }
+
+        // Safe orphan pruning: ONLY ever consider paths explicitly recorded in our manifest
+        if profile.pruneRemovedSonoKeepFiles, let manifest = existingManifest {
+            for (key, record) in manifest.entries where !activeTrackIDStrings.contains(key) {
+                let orphanURL = destinationURL.appendingPathComponent(record.relativePath)
+                if fm.fileExists(atPath: orphanURL.path) {
+                    bytesToFree += max(0, record.syncedByteSize)
+                    items.append(PortableSyncItem(
+                        trackID: record.trackID,
+                        track: nil,
+                        action: .removeOrphan,
+                        relativePath: record.relativePath,
+                        estimatedBytes: record.syncedByteSize
+                    ))
+                }
+            }
+        }
+
+        let availBytes: Int64? = {
+            if let vals = try? destinationURL.resourceValues(forKeys: [.volumeAvailableCapacityKey]),
+               let cap = vals.volumeAvailableCapacity {
+                return Int64(cap)
+            }
+            return nil
+        }()
+
+        return PortableSyncPlan(
+            items: items,
+            playlists: playlists,
+            trackRelativePathsByID: trackPathsByID,
+            existingManifest: existingManifest,
+            estimatedBytesToWrite: bytesToWrite,
+            estimatedBytesToFree: bytesToFree,
+            availableVolumeBytes: availBytes
+        )
+    }
+
+    // MARK: - Execute Atomic Incremental Sync
+
+    public func executeSync(
+        plan: PortableSyncPlan,
+        profile: PortableSyncProfile,
+        destinationURL: URL,
+        progress: (@Sendable (Int, Int, String) -> Void)? = nil
+    ) async throws -> PortableSyncReport {
+        try await Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            try fm.createDirectory(at: destinationURL, withIntermediateDirectories: true)
+
+            var manifestEntries = plan.existingManifest?.entries ?? [:]
+            var copied = 0
+            var transcoded = 0
+            var skipped = 0
+            var removed = 0
+            var bytesWritten: Int64 = 0
+            var warnings: [String] = []
+            var writtenAlbumFolders = Set<String>()
+
+            let totalSteps = max(1, plan.items.count + plan.playlists.count)
+            var currentStep = 0
+
+            for item in plan.items {
+                currentStep += 1
+                switch item.action {
+                case .skipUnchanged:
+                    skipped += 1
+                    progress?(currentStep, totalSteps, "Up to date: \(item.relativePath)")
+
+                case .removeOrphan:
+                    let targetURL = destinationURL.appendingPathComponent(item.relativePath)
+                    if fm.fileExists(atPath: targetURL.path) {
+                        try? fm.removeItem(at: targetURL)
+                        removed += 1
+                    }
+                    if let id = item.trackID {
+                        manifestEntries.removeValue(forKey: id.uuidString)
+                    }
+                    progress?(currentStep, totalSteps, "Removed: \(item.relativePath)")
+
+                case .copyOriginal, .transcode:
+                    guard let track = item.track else { continue }
+                    let sourceURL = URL(fileURLWithPath: track.filePath)
+                    guard fm.fileExists(atPath: sourceURL.path) else {
+                        warnings.append("Missing source file: \(track.displayTitle)")
+                        continue
+                    }
+
+                    let destURL = destinationURL.appendingPathComponent(item.relativePath)
+                    let parentDir = destURL.deletingLastPathComponent()
+                    try fm.createDirectory(at: parentDir, withIntermediateDirectories: true)
+
+                    let tmpURL = parentDir.appendingPathComponent(".sksync.tmp.\(UUID().uuidString).\(destURL.pathExtension)")
+                    defer { try? fm.removeItem(at: tmpURL) }
+
+                    var actualAction = item.action
+                    if item.action == .transcode {
+                        do {
+                            try Self.transcodeSandboxNative(
+                                from: sourceURL,
+                                to: tmpURL,
+                                rule: profile.transcodeRule
+                            )
+                            transcoded += 1
+                        } catch {
+                            // Graceful fallback: copy original if native transcode isn't supported for this stream
+                            try? fm.removeItem(at: tmpURL)
+                            try fm.copyItem(at: sourceURL, to: tmpURL)
+                            actualAction = .copyOriginal
+                            copied += 1
+                            warnings.append("Copied original for \(track.displayTitle) (native transcode fallback: \(error.localizedDescription))")
+                        }
+                    } else {
+                        try fm.copyItem(at: sourceURL, to: tmpURL)
+                        copied += 1
+                    }
+
+                    if fm.fileExists(atPath: destURL.path) {
+                        _ = try fm.replaceItemAt(destURL, withItemAt: tmpURL)
+                    } else {
+                        try fm.moveItem(at: tmpURL, to: destURL)
+                    }
+
+                    let writtenSize = ((try? fm.attributesOfItem(atPath: destURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
+                    bytesWritten += writtenSize
+
+                    // Optionally write album cover.jpg once per album folder (Rockbox / DAP standard)
+                    if profile.artworkPolicy.writeFolderCoverJPG {
+                        let folderKey = parentDir.path
+                        if !writtenAlbumFolders.contains(folderKey) {
+                            writtenAlbumFolders.insert(folderKey)
+                            let coverDest = parentDir.appendingPathComponent("cover.jpg")
+                            if !fm.fileExists(atPath: coverDest.path) {
+                                Self.writeFolderCoverIfAvailable(
+                                    sourceTrackURL: sourceURL,
+                                    to: coverDest,
+                                    maxDimensionPx: profile.artworkPolicy.maxDimensionPx
+                                )
+                            }
+                        }
+                    }
+
+                    let srcAttrs = try? fm.attributesOfItem(atPath: sourceURL.path)
+                    let srcSize = (srcAttrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
+                    let srcMtime = (srcAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+
+                    manifestEntries[track.id.uuidString] = SyncedTrackRecord(
+                        trackID: track.id,
+                        relativePath: item.relativePath,
+                        sourceFileSize: srcSize,
+                        sourceModifiedEpoch: srcMtime,
+                        transcodeRuleKey: profile.transcodeRule.ruleKey,
+                        artworkHash: track.artworkHash,
+                        syncedByteSize: writtenSize
+                    )
+
+                    let verb = actualAction == .transcode ? "Transcoded" : "Copied"
+                    progress?(currentStep, totalSteps, "\(verb): \(track.displayTitle)")
+                }
+            }
+
+            // Export relative .m3u8 playlists
+            let playlistDirTrimmed = profile.playlistDirectory.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+            let playlistRootURL = playlistDirTrimmed.isEmpty
+                ? destinationURL
+                : destinationURL.appendingPathComponent(playlistDirTrimmed, isDirectory: true)
+            try fm.createDirectory(at: playlistRootURL, withIntermediateDirectories: true)
+
+            let tracksByID = Dictionary(uniqueKeysWithValues: plan.items.compactMap { item -> (UUID, Track)? in
+                guard let id = item.trackID, let track = item.track else { return nil }
+                return (id, track)
+            })
+            let prefixToRoot = playlistDirTrimmed.isEmpty ? "" : "../"
+            var writtenPlaylistPaths: [String] = []
+
+            for pl in plan.playlists {
+                currentStep += 1
+                let safeName = Self.sanitizePathComponent(pl.name, fat32Safe: profile.fat32SafeFilenames, maxLength: 80)
+                let filename = "\(safeName).m3u8"
+                let plURL = playlistRootURL.appendingPathComponent(filename)
+                let relPLPath = playlistDirTrimmed.isEmpty ? filename : "\(playlistDirTrimmed)/\(filename)"
+
+                var lines = ["#EXTM3U"]
+                for tid in pl.trackIDs {
+                    guard let trackRel = plan.trackRelativePathsByID[tid] else { continue }
+                    if let track = tracksByID[tid] {
+                        let secs = Int(track.effectiveDurationSeconds.rounded())
+                        lines.append("#EXTINF:\(secs),\(track.artistDisplay) - \(track.displayTitle)")
+                    }
+                    lines.append("\(prefixToRoot)\(trackRel)")
+                }
+                let content = lines.joined(separator: "\n") + "\n"
+                let tmpPL = playlistRootURL.appendingPathComponent(".skpl.tmp.\(UUID().uuidString)")
+                try Data(content.utf8).write(to: tmpPL, options: .atomic)
+                if fm.fileExists(atPath: plURL.path) {
+                    _ = try fm.replaceItemAt(plURL, withItemAt: tmpPL)
+                } else {
+                    try fm.moveItem(at: tmpPL, to: plURL)
+                }
+                writtenPlaylistPaths.append(relPLPath)
+                progress?(currentStep, totalSteps, "Playlist: \(pl.name)")
+            }
+
+            let updatedManifest = PortableSyncManifest(
+                profileID: profile.id,
+                deviceKind: profile.deviceKind,
+                lastSyncedAt: Date(),
+                entries: manifestEntries,
+                playlistPaths: writtenPlaylistPaths
+            )
+            try self.writeManifest(updatedManifest, to: destinationURL)
+
+            return PortableSyncReport(
+                copiedCount: copied,
+                transcodedCount: transcoded,
+                skippedCount: skipped,
+                removedCount: removed,
+                playlistsWritten: writtenPlaylistPaths.count,
+                bytesWritten: bytesWritten,
+                warnings: warnings,
+                completedAt: Date()
+            )
+        }.value
+    }
+
+    // MARK: - Sandbox-Native CoreAudio Transcoding (AAC / 16-44.1 ALAC)
+
+    private static func transcodeSandboxNative(
+        from sourceURL: URL,
+        to destinationURL: URL,
+        rule: PortableTranscodeRule
+    ) throws {
+        var inputFile: ExtAudioFileRef?
+        var status = ExtAudioFileOpenURL(sourceURL as CFURL, &inputFile)
+        guard status == noErr, let inRef = inputFile else {
+            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                NSLocalizedDescriptionKey: "Cannot open input audio (\(status))"
+            ])
+        }
+        defer { ExtAudioFileDispose(inRef) }
+
+        var srcDesc = AudioStreamBasicDescription()
+        var descSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        status = ExtAudioFileGetProperty(inRef, kExtAudioFileProperty_FileDataFormat, &descSize, &srcDesc)
+        guard status == noErr else {
+            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                NSLocalizedDescriptionKey: "Cannot read input format (\(status))"
+            ])
+        }
+
+        let channels = max(UInt32(1), min(UInt32(2), srcDesc.mChannelsPerFrame))
+        let targetSampleRate: Double
+        var outDesc = AudioStreamBasicDescription()
+
+        switch rule {
+        case .transcodeLosslessToAAC:
+            targetSampleRate = min(48_000.0, max(44_100.0, srcDesc.mSampleRate))
+            outDesc.mSampleRate = targetSampleRate
+            outDesc.mFormatID = kAudioFormatMPEG4AAC
+            outDesc.mChannelsPerFrame = channels
+        case .transcodeHiResToALAC16_44:
+            targetSampleRate = 44_100.0
+            outDesc.mSampleRate = targetSampleRate
+            outDesc.mFormatID = kAudioFormatAppleLossless
+            outDesc.mFormatFlags = kAppleLosslessFormatFlag_16BitSourceData
+            outDesc.mChannelsPerFrame = channels
+        case .transcodeIncompatibleToALAC:
+            targetSampleRate = max(44_100.0, srcDesc.mSampleRate)
+            outDesc.mSampleRate = targetSampleRate
+            outDesc.mFormatID = kAudioFormatAppleLossless
+            outDesc.mFormatFlags = kAppleLosslessFormatFlag_16BitSourceData
+            outDesc.mChannelsPerFrame = channels
+        case .keepOriginal:
+            try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+            return
+        }
+
+        var outputFile: ExtAudioFileRef?
+        status = ExtAudioFileCreateWithURL(
+            destinationURL as CFURL,
+            kAudioFileM4AType,
+            &outDesc,
+            nil,
+            AudioFileFlags.eraseFile.rawValue,
+            &outputFile
+        )
+        guard status == noErr, let outRef = outputFile else {
+            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                NSLocalizedDescriptionKey: "Cannot create M4A output (\(status))"
+            ])
+        }
+        defer { ExtAudioFileDispose(outRef) }
+
+        if case .transcodeLosslessToAAC(let kbps) = rule {
+            var converter: AudioConverterRef?
+            var convSize = UInt32(MemoryLayout<AudioConverterRef?>.size)
+            if ExtAudioFileGetProperty(outRef, kExtAudioFileProperty_AudioConverter, &convSize, &converter) == noErr,
+               let conv = converter {
+                var bitrate = UInt32(max(96, min(320, kbps)) * 1000)
+                _ = AudioConverterSetProperty(
+                    conv,
+                    kAudioConverterEncodeBitRate,
+                    UInt32(MemoryLayout<UInt32>.size),
+                    &bitrate
+                )
+            }
+        }
+
+        // Interleaved 16-bit PCM client format shared by both input reader & output writer
+        var clientDesc = AudioStreamBasicDescription(
+            mSampleRate: targetSampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
+            mBytesPerPacket: 2 * channels,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: 2 * channels,
+            mChannelsPerFrame: channels,
+            mBitsPerChannel: 16,
+            mReserved: 0
+        )
+
+        let clientSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        status = ExtAudioFileSetProperty(inRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &clientDesc)
+        guard status == noErr else {
+            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                NSLocalizedDescriptionKey: "Cannot set input client PCM format (\(status))"
+            ])
+        }
+        status = ExtAudioFileSetProperty(outRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &clientDesc)
+        guard status == noErr else {
+            throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                NSLocalizedDescriptionKey: "Cannot set output client PCM format (\(status))"
+            ])
+        }
+
+        let framesPerChunk: UInt32 = 8192
+        let byteCount = Int(framesPerChunk * clientDesc.mBytesPerFrame)
+        let rawBuffer = UnsafeMutableRawPointer.allocate(byteCount: byteCount, alignment: 16)
+        defer { rawBuffer.deallocate() }
+
+        while true {
+            var frameCount = framesPerChunk
+            var bufferList = AudioBufferList(
+                mNumberBuffers: 1,
+                mBuffers: AudioBuffer(
+                    mNumberChannels: channels,
+                    mDataByteSize: UInt32(byteCount),
+                    mData: rawBuffer
+                )
+            )
+            status = ExtAudioFileRead(inRef, &frameCount, &bufferList)
+            guard status == noErr else {
+                throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                    NSLocalizedDescriptionKey: "Audio read failed (\(status))"
+                ])
+            }
+            if frameCount == 0 { break }
+            status = ExtAudioFileWrite(outRef, frameCount, &bufferList)
+            guard status == noErr else {
+                throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                    NSLocalizedDescriptionKey: "Audio write failed (\(status))"
+                ])
+            }
+        }
+    }
+
+    private static func writeFolderCoverIfAvailable(
+        sourceTrackURL: URL,
+        to destinationCoverURL: URL,
+        maxDimensionPx: Int
+    ) {
+        let dir = sourceTrackURL.deletingLastPathComponent()
+        let candidates = ["cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png"]
+        var sourceImageData: Data?
+        for name in candidates {
+            let p = dir.appendingPathComponent(name)
+            if let data = try? Data(contentsOf: p), !data.isEmpty {
+                sourceImageData = data
+                break
+            }
+        }
+        guard let data = sourceImageData,
+              let src = CGImageSourceCreateWithData(data as CFData, nil) else { return }
+
+        let cgImage: CGImage?
+        if maxDimensionPx > 0 {
+            let opts: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxDimensionPx,
+                kCGImageSourceCreateThumbnailWithTransform: true
+            ]
+            cgImage = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
+        } else {
+            cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil)
+        }
+        guard let img = cgImage,
+              let dest = CGImageDestinationCreateWithURL(destinationCoverURL as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
+            return
+        }
+        let props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.88]
+        CGImageDestinationAddImage(dest, img, props as CFDictionary)
+        CGImageDestinationFinalize(dest)
+    }
+}

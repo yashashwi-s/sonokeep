@@ -2422,7 +2422,7 @@ private struct InspectorDetailsAndQualityTab: View {
             }
             return "Not scanned"
         }()
-        let isPlayingThisTrack = (appState.currentTrack?.id == track.id)
+        let isPlayingThisTrack = (appState.currentTrack?.id == track.id && appState.playbackStatus == .playing)
         let signalPathText: String = {
             if isPlayingThisTrack {
                 if appState.signalPath.badge == .bitPerfect || appState.signalPath.isExclusiveMode {
@@ -2516,7 +2516,6 @@ private struct InspectorDetailsAndQualityTab: View {
                         "Album Gain",
                         track.replayGainAlbumDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainAlbumPeak ?? 0) } ?? "Not set"
                     )
-                    techRow("Dynamic Range", dynamicRangeSummary(for: track))
                 }
 
                 Divider()
