@@ -1,0 +1,1139 @@
+import Accessibility
+import AppKit
+import Charts
+import Foundation
+import SwiftUI
+import SonoKeepCore
+
+// MARK: - Insights Navigation Tab (Opus Spec §1 & §7)
+
+public enum InsightsTab: String, CaseIterable, Sendable, Hashable, Identifiable {
+    case overview = "Overview"
+    case yearInReview = "Year in Review"
+
+    public var id: String { rawValue }
+}
+
+// MARK: - Collection Insights Buckets & Snapshot Models
+
+public struct FormatInsightBucket: Identifiable, Hashable, Sendable {
+    public var id: AudioFormat { format }
+    public let format: AudioFormat
+    public let label: String
+    public let trackCount: Int
+    public let totalBytes: Int64
+
+    public var gigabytes: Double {
+        Double(totalBytes) / 1_073_741_824.0
+    }
+}
+
+public enum ResolutionBucketKind: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case cd16_44 = "16/44.1"
+    case std16_48 = "16/48"
+    case hiRes24_48 = "24/48"
+    case hiRes24_96 = "24/96"
+    case hiRes24_192Plus = "24/192+"
+
+    public var id: String { rawValue }
+    public var displayLabel: String { rawValue }
+
+    public var isHiResBucket: Bool {
+        switch self {
+        case .hiRes24_48, .hiRes24_96, .hiRes24_192Plus: return true
+        case .cd16_44, .std16_48: return false
+        }
+    }
+
+    public static func classify(track: Track) -> ResolutionBucketKind {
+        if track.format.isDSD || track.sampleRate >= 176_400 {
+            return .hiRes24_192Plus
+        }
+        if track.sampleRate >= 88_200 {
+            return .hiRes24_96
+        }
+        if track.bitDepth >= 24 {
+            return .hiRes24_48
+        }
+        if track.sampleRate >= 48_000 {
+            return .std16_48
+        }
+        return .cd16_44
+    }
+}
+
+public struct ResolutionInsightBucket: Identifiable, Hashable, Sendable {
+    public var id: ResolutionBucketKind { kind }
+    public let kind: ResolutionBucketKind
+    public let trackCount: Int
+}
+
+public enum DynamicRangeBucketKind: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case drLow = "DR<=6"
+    case drMid = "7-9"
+    case drGood = "10-12"
+    case drHigh = "13+"
+
+    public var id: String { rawValue }
+    public var displayLabel: String { rawValue }
+
+    public var isCaution: Bool {
+        self == .drLow
+    }
+
+    public static func classify(dr: Int) -> DynamicRangeBucketKind {
+        if dr <= 6 { return .drLow }
+        if dr <= 9 { return .drMid }
+        if dr <= 12 { return .drGood }
+        return .drHigh
+    }
+}
+
+public struct DynamicRangeInsightBucket: Identifiable, Hashable, Sendable {
+    public var id: DynamicRangeBucketKind { kind }
+    public let kind: DynamicRangeBucketKind
+    public let trackCount: Int
+}
+
+public enum IntegritySegmentKind: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case verifiedHiRes = "Verified Hi-Res"
+    case verifiedLossless = "Lossless"
+    case lossy = "Lossy"
+    case suspect = "Suspect"
+    case unscanned = "Unscanned"
+
+    public var id: String { rawValue }
+    public var displayLabel: String { rawValue }
+}
+
+public struct IntegrityInsightSegment: Identifiable, Hashable, Sendable {
+    public var id: IntegritySegmentKind { kind }
+    public let kind: IntegritySegmentKind
+    public let trackCount: Int
+    public let percentage: Double
+    public let rangeStart: Double
+    public let rangeEnd: Double
+}
+
+public enum TopArtistSortMode: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case byPlays = "By plays"
+    case byTracks = "By tracks"
+
+    public var id: String { rawValue }
+}
+
+public struct TopArtistInsightBucket: Identifiable, Hashable, Sendable {
+    public var id: String { artist.lowercased() }
+    public let artist: String
+    public let playCount: Int
+    public let trackCount: Int
+}
+
+public struct CollectionInsightsSnapshot: Sendable, Equatable {
+    public let computedAt: Date
+    public let totalTrackCount: Int
+    public let formatBuckets: [FormatInsightBucket]
+    public let resolutionBuckets: [ResolutionInsightBucket]
+    public let dynamicRangeBuckets: [DynamicRangeInsightBucket]
+    public let measuredDRTrackCount: Int
+    public let integritySegments: [IntegrityInsightSegment]
+    public let suspectFileCount: Int
+    public let storageBuckets: [FormatInsightBucket]
+    public let totalLibraryBytes: Int64
+    public let volumeFreeBytes: Int64?
+    public let topArtistsByPlays: [TopArtistInsightBucket]
+    public let topArtistsByTracks: [TopArtistInsightBucket]
+
+    public static let empty = CollectionInsightsSnapshot(
+        computedAt: Date(),
+        totalTrackCount: 0,
+        formatBuckets: [],
+        resolutionBuckets: ResolutionBucketKind.allCases.map { ResolutionInsightBucket(kind: $0, trackCount: 0) },
+        dynamicRangeBuckets: DynamicRangeBucketKind.allCases.map { DynamicRangeInsightBucket(kind: $0, trackCount: 0) },
+        measuredDRTrackCount: 0,
+        integritySegments: [],
+        suspectFileCount: 0,
+        storageBuckets: [],
+        totalLibraryBytes: 0,
+        volumeFreeBytes: nil,
+        topArtistsByPlays: [],
+        topArtistsByTracks: []
+    )
+}
+
+// MARK: - Pure Off-Main-Actor Aggregator & FocusFilter Generator
+
+public enum CollectionInsightsAggregator {
+
+    /// Computes all 6 Collection Insights chart datasets from a track array in a single linear pass.
+    public static func compute(
+        tracks: [Track],
+        volumeFreeBytes: Int64? = nil,
+        computedAt: Date = Date()
+    ) -> CollectionInsightsSnapshot {
+        var formatCounts: [AudioFormat: (count: Int, bytes: Int64)] = [:]
+        var resolutionCounts: [ResolutionBucketKind: Int] = [:]
+        var drCounts: [DynamicRangeBucketKind: Int] = [:]
+        var measuredDRCount = 0
+        var integrityCounts: [IntegritySegmentKind: Int] = [:]
+        var suspectCount = 0
+        var totalBytes: Int64 = 0
+        var artistStats: [String: (display: String, plays: Int, tracks: Int)] = [:]
+
+        for track in tracks {
+            totalBytes += max(0, track.fileSize)
+
+            // 1 & 5. Format + Storage
+            var fEntry = formatCounts[track.format] ?? (0, 0)
+            fEntry.count += 1
+            fEntry.bytes += max(0, track.fileSize)
+            formatCounts[track.format] = fEntry
+
+            // 2. Resolution
+            let resBucket = ResolutionBucketKind.classify(track: track)
+            resolutionCounts[resBucket, default: 0] += 1
+
+            // 3. Dynamic Range
+            if let dr = track.dynamicRangeDR, dr > 0 {
+                measuredDRCount += 1
+                let drBucket = DynamicRangeBucketKind.classify(dr: dr)
+                drCounts[drBucket, default: 0] += 1
+            }
+
+            // 4. Spectral Integrity
+            let verdict = track.spectralVerdict.flatMap(SpectralVerdict.init(rawValue:)) ?? .unscanned
+            switch verdict {
+            case .verifiedHiRes:
+                integrityCounts[.verifiedHiRes, default: 0] += 1
+            case .verifiedLossless:
+                integrityCounts[.verifiedLossless, default: 0] += 1
+            case .lossy:
+                integrityCounts[.lossy, default: 0] += 1
+            case .upsampled44to48, .fakeHiRes, .fakeLossless:
+                integrityCounts[.suspect, default: 0] += 1
+                suspectCount += 1
+            case .unscanned, .inconclusive:
+                integrityCounts[.unscanned, default: 0] += 1
+            }
+
+            // 6. Top Artists
+            let artistName = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !artistName.isEmpty {
+                let key = artistName.lowercased()
+                var aEntry = artistStats[key] ?? (artistName, 0, 0)
+                aEntry.plays += max(0, track.playCount)
+                aEntry.tracks += 1
+                artistStats[key] = aEntry
+            }
+        }
+
+        let allFormatBuckets: [FormatInsightBucket] = formatCounts.map { fmt, data in
+            FormatInsightBucket(
+                format: fmt,
+                label: fmt.displayName,
+                trackCount: data.count,
+                totalBytes: data.bytes
+            )
+        }
+
+        let formatByCount = allFormatBuckets.sorted { lhs, rhs in
+            if lhs.trackCount != rhs.trackCount { return lhs.trackCount > rhs.trackCount }
+            return lhs.label < rhs.label
+        }
+
+        let storageByBytes = allFormatBuckets
+            .filter { $0.totalBytes > 0 }
+            .sorted { lhs, rhs in
+                if lhs.totalBytes != rhs.totalBytes { return lhs.totalBytes > rhs.totalBytes }
+                return lhs.label < rhs.label
+            }
+
+        let resolutionBuckets = ResolutionBucketKind.allCases.map { kind in
+            ResolutionInsightBucket(kind: kind, trackCount: resolutionCounts[kind] ?? 0)
+        }
+
+        let drBuckets = DynamicRangeBucketKind.allCases.map { kind in
+            DynamicRangeInsightBucket(kind: kind, trackCount: drCounts[kind] ?? 0)
+        }
+
+        let totalTracks = tracks.count
+        var cursor = 0.0
+        var integritySegments: [IntegrityInsightSegment] = []
+        if totalTracks > 0 {
+            for kind in IntegritySegmentKind.allCases {
+                let count = integrityCounts[kind] ?? 0
+                guard count > 0 else { continue }
+                let pct = (Double(count) / Double(totalTracks)) * 100.0
+                let end = min(100.0, cursor + pct)
+                integritySegments.append(
+                    IntegrityInsightSegment(
+                        kind: kind,
+                        trackCount: count,
+                        percentage: pct,
+                        rangeStart: cursor,
+                        rangeEnd: end
+                    )
+                )
+                cursor = end
+            }
+        }
+
+        let artistBuckets: [TopArtistInsightBucket] = artistStats.values.map {
+            TopArtistInsightBucket(artist: $0.display, playCount: $0.plays, trackCount: $0.tracks)
+        }
+
+        let topByPlays = Array(
+            artistBuckets.sorted { lhs, rhs in
+                if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
+                if lhs.trackCount != rhs.trackCount { return lhs.trackCount > rhs.trackCount }
+                return lhs.artist.localizedStandardCompare(rhs.artist) == .orderedAscending
+            }.prefix(10)
+        )
+
+        let topByTracks = Array(
+            artistBuckets.sorted { lhs, rhs in
+                if lhs.trackCount != rhs.trackCount { return lhs.trackCount > rhs.trackCount }
+                if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
+                return lhs.artist.localizedStandardCompare(rhs.artist) == .orderedAscending
+            }.prefix(10)
+        )
+
+        return CollectionInsightsSnapshot(
+            computedAt: computedAt,
+            totalTrackCount: totalTracks,
+            formatBuckets: formatByCount,
+            resolutionBuckets: resolutionBuckets,
+            dynamicRangeBuckets: drBuckets,
+            measuredDRTrackCount: measuredDRCount,
+            integritySegments: integritySegments,
+            suspectFileCount: suspectCount,
+            storageBuckets: storageByBytes,
+            totalLibraryBytes: totalBytes,
+            volumeFreeBytes: volumeFreeBytes,
+            topArtistsByPlays: topByPlays,
+            topArtistsByTracks: topByTracks
+        )
+    }
+
+    // MARK: - Bar-Click FocusFilterState Builders
+
+    public static func focusFilter(forFormat format: AudioFormat) -> (title: String, filter: FocusFilterState) {
+        var filter = FocusFilterState()
+        filter.formats = [format]
+        return ("Format: \(format.displayName)", filter)
+    }
+
+    public static func focusFilter(forResolution kind: ResolutionBucketKind) -> (title: String, filter: FocusFilterState) {
+        var filter = FocusFilterState()
+        if kind.isHiResBucket {
+            filter.onlyHiRes = true
+            filter.onlyLossless = true
+        } else {
+            filter.onlyLossless = true
+        }
+        return ("Resolution: \(kind.displayLabel)", filter)
+    }
+
+    public static func focusFilter(forDynamicRange kind: DynamicRangeBucketKind) -> (title: String, filter: FocusFilterState) {
+        var filter = FocusFilterState()
+        switch kind {
+        case .drLow:
+            filter.minDR = 0
+        case .drMid:
+            filter.minDR = 7
+        case .drGood:
+            filter.minDR = 10
+        case .drHigh:
+            filter.minDR = 13
+        }
+        return ("Dynamic Range: \(kind.displayLabel)", filter)
+    }
+
+    public static func focusFilter(forIntegrity kind: IntegritySegmentKind) -> (title: String, filter: FocusFilterState) {
+        var filter = FocusFilterState()
+        switch kind {
+        case .verifiedHiRes:
+            filter.onlyHiRes = true
+            filter.onlyLossless = true
+        case .verifiedLossless:
+            filter.onlyLossless = true
+        case .lossy:
+            filter.formats = [.mp3, .aac, .ogg, .opus, .wma]
+        case .suspect:
+            filter.onlyLossless = true
+        case .unscanned:
+            break
+        }
+        return ("Integrity: \(kind.displayLabel)", filter)
+    }
+
+    public static func focusFilter(forStorageFormat format: AudioFormat) -> (title: String, filter: FocusFilterState) {
+        var filter = FocusFilterState()
+        filter.formats = [format]
+        return ("Storage: \(format.displayName)", filter)
+    }
+
+    public static func focusFilter(forArtist artist: String) -> (title: String, filter: FocusFilterState) {
+        ("Artist: \(artist)", FocusFilterState())
+    }
+
+    /// Queries free disk capacity on the volume hosting the library path.
+    public static func queryVolumeFreeBytes(for directoryURL: URL) -> Int64? {
+        guard let values = try? directoryURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) else {
+            return nil
+        }
+        if let important = values.volumeAvailableCapacityForImportantUsage {
+            return important
+        }
+        if let available = values.volumeAvailableCapacity {
+            return Int64(available)
+        }
+        return nil
+    }
+}
+
+// MARK: - Accessibility Chart Descriptor Helper
+
+struct SKBarChartAXDescriptor: AXChartDescriptorRepresentable {
+    let title: String
+    let summary: String
+    let categoryAxisTitle: String
+    let valueAxisTitle: String
+    let valueUnitSuffix: String
+    let points: [(label: String, value: Double)]
+
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let categories = points.map(\.label)
+        let xAxis = AXCategoricalDataAxisDescriptor(
+            title: categoryAxisTitle,
+            categoryOrder: categories.isEmpty ? ["None"] : categories
+        )
+        let maxVal = max(1.0, points.map(\.value).max() ?? 1.0)
+        let suffix = valueUnitSuffix
+        let yAxis = AXNumericDataAxisDescriptor(
+            title: valueAxisTitle,
+            range: 0...maxVal,
+            gridlinePositions: []
+        ) { value in
+            if suffix == " GB" {
+                return String(format: "%.1f%@", value, suffix)
+            }
+            return "\(Int(value.rounded()))\(suffix)"
+        }
+        let series = AXDataSeriesDescriptor(
+            name: title,
+            isContinuous: false,
+            dataPoints: points.map { AXDataPoint(x: $0.label, y: $0.value) }
+        )
+        return AXChartDescriptor(
+            title: title,
+            summary: summary,
+            xAxis: xAxis,
+            yAxis: yAxis,
+            additionalAxes: [],
+            series: [series]
+        )
+    }
+}
+
+// MARK: - InsightsContainerView (Overview | Year in Review)
+
+public struct InsightsContainerView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    @State private var selectedTab: InsightsTab
+    public var onOpenFocusFilter: ((String, FocusFilterState) -> Void)?
+    public var onReviewSuspectFiles: (() -> Void)?
+    public var onOpenArtist: ((String) -> Void)?
+
+    public init(
+        initialTab: InsightsTab = .overview,
+        onOpenFocusFilter: ((String, FocusFilterState) -> Void)? = nil,
+        onReviewSuspectFiles: (() -> Void)? = nil,
+        onOpenArtist: ((String) -> Void)? = nil
+    ) {
+        _selectedTab = State(initialValue: initialTab)
+        self.onOpenFocusFilter = onOpenFocusFilter
+        self.onReviewSuspectFiles = onReviewSuspectFiles
+        self.onOpenArtist = onOpenArtist
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: SKTokens.space16) {
+                Picker("Insights Section", selection: $selectedTab) {
+                    ForEach(InsightsTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 260)
+
+                Spacer()
+            }
+            .padding(.horizontal, SKTokens.space24)
+            .padding(.vertical, SKTokens.space12)
+            .background(palette.surface)
+
+            Divider().overlay(palette.hairline)
+
+            switch selectedTab {
+            case .overview:
+                CollectionInsightsView(
+                    onOpenFocusFilter: onOpenFocusFilter,
+                    onReviewSuspectFiles: onReviewSuspectFiles,
+                    onOpenArtist: onOpenArtist
+                )
+            case .yearInReview:
+                YearInReviewView()
+            }
+        }
+        .background(palette.background)
+    }
+}
+
+// MARK: - CollectionInsightsView (Opus Spec §7)
+
+public struct CollectionInsightsView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public var onOpenFocusFilter: ((String, FocusFilterState) -> Void)?
+    public var onReviewSuspectFiles: (() -> Void)?
+    public var onOpenArtist: ((String) -> Void)?
+
+    @State private var snapshot: CollectionInsightsSnapshot = .empty
+    @State private var isComputing: Bool = false
+    @State private var artistSortMode: TopArtistSortMode = .byPlays
+    @State private var computeTask: Task<Void, Never>?
+    @State private var clockNow: Date = Date()
+
+    private let gridColumns = [
+        GridItem(.flexible(), spacing: SKTokens.space16),
+        GridItem(.flexible(), spacing: SKTokens.space16)
+    ]
+
+    public init(
+        onOpenFocusFilter: ((String, FocusFilterState) -> Void)? = nil,
+        onReviewSuspectFiles: (() -> Void)? = nil,
+        onOpenArtist: ((String) -> Void)? = nil
+    ) {
+        self.onOpenFocusFilter = onOpenFocusFilter
+        self.onReviewSuspectFiles = onReviewSuspectFiles
+        self.onOpenArtist = onOpenArtist
+    }
+
+    private var hairline: CGFloat {
+        SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
+    }
+
+    private var lastComputedLabel: String {
+        let elapsedSeconds = max(0, Int(clockNow.timeIntervalSince(snapshot.computedAt)))
+        let minutes = elapsedSeconds / 60
+        if minutes < 1 {
+            return "Last computed 0 min ago"
+        }
+        return "Last computed \(minutes) min ago"
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+            Divider().overlay(palette.hairline)
+
+            if snapshot.totalTrackCount == 0 && !isComputing {
+                VStack(spacing: SKTokens.space12) {
+                    Spacer()
+                    Text("Add tracks to your library to inspect collection metrics.")
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: gridColumns, spacing: SKTokens.space16) {
+                        formatCard
+                        resolutionCard
+                        dynamicRangeCard
+                        spectralIntegrityCard
+                        storageCard
+                        topArtistsCard
+                    }
+                    .padding(SKTokens.space24)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(palette.background)
+        .onAppear {
+            triggerRecompute()
+        }
+        .onDisappear {
+            computeTask?.cancel()
+        }
+        .onChange(of: appState.allTracks.count) { _, _ in
+            triggerRecompute()
+        }
+    }
+
+    // MARK: - Header
+
+    private var headerBar: some View {
+        HStack(spacing: SKTokens.space12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Collection Insights")
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                Text("\(snapshot.totalTrackCount) tracks · click any bar to open a filtered tab")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .monospacedDigit()
+            }
+
+            Spacer()
+
+            if isComputing {
+                ProgressView()
+                    .controlSize(.small)
+            }
+
+            Text(lastComputedLabel)
+                .font(SKTokens.monoCaption(textSize))
+                .foregroundStyle(palette.tertiaryInk)
+                .monospacedDigit()
+
+            Button("Recompute") {
+                triggerRecompute()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .frame(minHeight: 24)
+            .disabled(isComputing)
+        }
+        .padding(.horizontal, SKTokens.space24)
+        .padding(.vertical, SKTokens.space12)
+        .background(palette.surface)
+    }
+
+    // MARK: - Card 1: Format
+
+    private var formatCard: some View {
+        let items = Array(snapshot.formatBuckets.prefix(8))
+        return insightCard(
+            title: "Format",
+            subtitle: "\(snapshot.formatBuckets.count) formats in library"
+        ) {
+            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+                BarMark(
+                    x: .value("Tracks", bucket.trackCount),
+                    y: .value("Format", bucket.label)
+                )
+                .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index)))
+                .cornerRadius(SKTokens.artworkRadius)
+                .annotation(position: .trailing, alignment: .leading, spacing: 4) {
+                    Text("\(bucket.trackCount)")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .monospacedDigit()
+                }
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis {
+                AxisMarks { _ in
+                    AxisValueLabel()
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.ink)
+                }
+            }
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            let origin = geo[proxy.plotFrame!].origin
+                            let yPos = location.y - origin.y
+                            if let label: String = proxy.value(atY: yPos),
+                               let match = items.first(where: { $0.label == label }) {
+                                let target = CollectionInsightsAggregator.focusFilter(forFormat: match.format)
+                                dispatchFocusFilter(title: target.title, filter: target.filter)
+                            }
+                        }
+                }
+            }
+            .frame(height: 220)
+            .accessibilityChartDescriptor(
+                SKBarChartAXDescriptor(
+                    title: "Format distribution",
+                    summary: items.first.map { "Top format: \($0.label) with \($0.trackCount) tracks." } ?? "No tracks.",
+                    categoryAxisTitle: "Format",
+                    valueAxisTitle: "Tracks",
+                    valueUnitSuffix: " tracks",
+                    points: items.map { ($0.label, Double($0.trackCount)) }
+                )
+            )
+        }
+    }
+
+    // MARK: - Card 2: Resolution
+
+    private var resolutionCard: some View {
+        let items = snapshot.resolutionBuckets
+        let peakBucket = items.max(by: { $0.trackCount < $1.trackCount })
+        return insightCard(
+            title: "Resolution",
+            subtitle: "Bit depth and sample rate"
+        ) {
+            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+                let isPeak = bucket.kind == peakBucket?.kind && bucket.trackCount > 0
+                BarMark(
+                    x: .value("Resolution", bucket.kind.displayLabel),
+                    y: .value("Tracks", bucket.trackCount)
+                )
+                .foregroundStyle(isPeak ? palette.accent : palette.chartStep(min(4, index)))
+                .cornerRadius(SKTokens.artworkRadius)
+                .annotation(position: .top, alignment: .center, spacing: 4) {
+                    if bucket.trackCount > 0 {
+                        Text("\(bucket.trackCount)")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .monospacedDigit()
+                    }
+                }
+            }
+            .chartYAxis(.hidden)
+            .chartXAxis {
+                AxisMarks { _ in
+                    AxisValueLabel()
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.ink)
+                }
+            }
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            let origin = geo[proxy.plotFrame!].origin
+                            let xPos = location.x - origin.x
+                            if let label: String = proxy.value(atX: xPos),
+                               let kind = ResolutionBucketKind(rawValue: label) {
+                                let target = CollectionInsightsAggregator.focusFilter(forResolution: kind)
+                                dispatchFocusFilter(title: target.title, filter: target.filter)
+                            }
+                        }
+                }
+            }
+            .frame(height: 220)
+            .accessibilityChartDescriptor(
+                SKBarChartAXDescriptor(
+                    title: "Resolution breakdown",
+                    summary: peakBucket.map { "Most common resolution: \($0.kind.displayLabel) with \($0.trackCount) tracks." } ?? "No tracks.",
+                    categoryAxisTitle: "Resolution",
+                    valueAxisTitle: "Tracks",
+                    valueUnitSuffix: " tracks",
+                    points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
+                )
+            )
+        }
+    }
+
+    // MARK: - Card 3: Dynamic Range
+
+    private var dynamicRangeCard: some View {
+        let items = snapshot.dynamicRangeBuckets
+        return insightCard(
+            title: "Dynamic Range",
+            subtitle: "\(snapshot.measuredDRTrackCount) tracks measured"
+        ) {
+            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+                BarMark(
+                    x: .value("DR Bucket", bucket.kind.displayLabel),
+                    y: .value("Tracks", bucket.trackCount)
+                )
+                .foregroundStyle(
+                    bucket.kind.isCaution
+                        ? SKTokens.cautionColor
+                        : (bucket.kind == .drHigh ? palette.accent : palette.chartStep(min(4, index)))
+                )
+                .cornerRadius(SKTokens.artworkRadius)
+                .annotation(position: .top, alignment: .center, spacing: 4) {
+                    if bucket.trackCount > 0 {
+                        Text("\(bucket.trackCount)")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(bucket.kind.isCaution ? SKTokens.cautionColor : palette.secondaryInk)
+                            .monospacedDigit()
+                    }
+                }
+            }
+            .chartYAxis(.hidden)
+            .chartXAxis {
+                AxisMarks { _ in
+                    AxisValueLabel()
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.ink)
+                }
+            }
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            let origin = geo[proxy.plotFrame!].origin
+                            let xPos = location.x - origin.x
+                            if let label: String = proxy.value(atX: xPos),
+                               let kind = DynamicRangeBucketKind(rawValue: label) {
+                                let target = CollectionInsightsAggregator.focusFilter(forDynamicRange: kind)
+                                dispatchFocusFilter(title: target.title, filter: target.filter)
+                            }
+                        }
+                }
+            }
+            .frame(height: 220)
+            .accessibilityChartDescriptor(
+                SKBarChartAXDescriptor(
+                    title: "Dynamic Range histogram",
+                    summary: "Dynamic range distribution across \(snapshot.measuredDRTrackCount) measured tracks.",
+                    categoryAxisTitle: "DR Bucket",
+                    valueAxisTitle: "Tracks",
+                    valueUnitSuffix: " tracks",
+                    points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
+                )
+            )
+        }
+    }
+
+    // MARK: - Card 4: Spectral Integrity (100% stacked horizontal bar + Review N suspect files)
+
+    private var spectralIntegrityCard: some View {
+        let segments = snapshot.integritySegments
+        return insightCard(
+            title: "Spectral Integrity",
+            subtitle: snapshot.suspectFileCount > 0
+                ? "\(snapshot.suspectFileCount) suspect files detected"
+                : "✓ 0 suspect files"
+        ) {
+            VStack(alignment: .leading, spacing: SKTokens.space12) {
+                Chart(segments) { seg in
+                    BarMark(
+                        xStart: .value("Start", seg.rangeStart),
+                        xEnd: .value("End", seg.rangeEnd),
+                        y: .value("Category", "Integrity")
+                    )
+                    .foregroundStyle(color(for: seg.kind))
+                }
+                .chartXScale(domain: 0...100)
+                .chartXAxis(.hidden)
+                .chartYAxis(.hidden)
+                .chartOverlay { proxy in
+                    GeometryReader { geo in
+                        Rectangle()
+                            .fill(Color.clear)
+                            .contentShape(Rectangle())
+                            .onTapGesture { location in
+                                let origin = geo[proxy.plotFrame!].origin
+                                let xPos = location.x - origin.x
+                                if let pct: Double = proxy.value(atX: xPos),
+                                   let hit = segments.first(where: { pct >= $0.rangeStart && pct <= $0.rangeEnd }) {
+                                    let target = CollectionInsightsAggregator.focusFilter(forIntegrity: hit.kind)
+                                    dispatchFocusFilter(title: target.title, filter: target.filter)
+                                }
+                            }
+                    }
+                }
+                .frame(height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+                .accessibilityChartDescriptor(
+                    SKBarChartAXDescriptor(
+                        title: "Spectral integrity breakdown",
+                        summary: "\(snapshot.suspectFileCount) suspect files out of \(snapshot.totalTrackCount) tracks.",
+                        categoryAxisTitle: "Verdict",
+                        valueAxisTitle: "Tracks",
+                        valueUnitSuffix: " tracks",
+                        points: segments.map { ($0.kind.displayLabel, Double($0.trackCount)) }
+                    )
+                )
+
+                // Clickable counts breakdown
+                VStack(alignment: .leading, spacing: SKTokens.space8) {
+                    ForEach(segments) { seg in
+                        Button {
+                            let target = CollectionInsightsAggregator.focusFilter(forIntegrity: seg.kind)
+                            dispatchFocusFilter(title: target.title, filter: target.filter)
+                        } label: {
+                            HStack(spacing: SKTokens.space8) {
+                                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                    .fill(color(for: seg.kind))
+                                    .frame(width: 10, height: 10)
+                                Text(seg.kind.displayLabel)
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(seg.kind == .suspect ? SKTokens.cautionColor : palette.ink)
+                                Spacer()
+                                Text(String(format: "%d (%.0f%%)", seg.trackCount, seg.percentage))
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .monospacedDigit()
+                            }
+                            .frame(minHeight: 20)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                if snapshot.suspectFileCount > 0 {
+                    Button {
+                        if let onReviewSuspectFiles {
+                            onReviewSuspectFiles()
+                        } else {
+                            let target = CollectionInsightsAggregator.focusFilter(forIntegrity: .suspect)
+                            dispatchFocusFilter(title: target.title, filter: target.filter)
+                        }
+                    } label: {
+                        HStack(spacing: SKTokens.space4) {
+                            Text("Review \(snapshot.suspectFileCount) suspect files")
+                                .font(SKTokens.captionFont(textSize, weight: .semibold))
+                            Image(systemName: "arrow.right")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(SKTokens.cautionColor)
+                        .frame(minHeight: 24)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Review \(snapshot.suspectFileCount) suspect files")
+                }
+            }
+            .frame(height: 220, alignment: .topLeading)
+        }
+    }
+
+    private func color(for kind: IntegritySegmentKind) -> Color {
+        switch kind {
+        case .verifiedHiRes: return palette.accent
+        case .verifiedLossless: return palette.chartStep(0)
+        case .lossy: return palette.chartStep(2)
+        case .suspect: return SKTokens.cautionColor
+        case .unscanned: return palette.chartStep(4)
+        }
+    }
+
+    // MARK: - Card 5: Storage
+
+    private var storageCard: some View {
+        let items = Array(snapshot.storageBuckets.prefix(6))
+        let totalText = WorkbenchFormatters.byteCount(snapshot.totalLibraryBytes)
+        let freeText = snapshot.volumeFreeBytes.map { " · \(WorkbenchFormatters.byteCount($0)) free" } ?? ""
+        return insightCard(
+            title: "Storage",
+            subtitle: "\(totalText) total\(freeText)"
+        ) {
+            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+                BarMark(
+                    x: .value("GB", bucket.gigabytes),
+                    y: .value("Format", bucket.label)
+                )
+                .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index)))
+                .cornerRadius(SKTokens.artworkRadius)
+                .annotation(position: .trailing, alignment: .leading, spacing: 4) {
+                    Text(String(format: "%.1f GB", bucket.gigabytes))
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .monospacedDigit()
+                }
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis {
+                AxisMarks { _ in
+                    AxisValueLabel()
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.ink)
+                }
+            }
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            let origin = geo[proxy.plotFrame!].origin
+                            let yPos = location.y - origin.y
+                            if let label: String = proxy.value(atY: yPos),
+                               let match = items.first(where: { $0.label == label }) {
+                                let target = CollectionInsightsAggregator.focusFilter(forStorageFormat: match.format)
+                                dispatchFocusFilter(title: target.title, filter: target.filter)
+                            }
+                        }
+                }
+            }
+            .frame(height: 220)
+            .accessibilityChartDescriptor(
+                SKBarChartAXDescriptor(
+                    title: "Storage by format",
+                    summary: "Total library size \(totalText)\(freeText).",
+                    categoryAxisTitle: "Format",
+                    valueAxisTitle: "Size (GB)",
+                    valueUnitSuffix: " GB",
+                    points: items.map { ($0.label, $0.gigabytes) }
+                )
+            )
+        }
+    }
+
+    // MARK: - Card 6: Top Artists (By plays / By tracks toggle, top 10)
+
+    private var topArtistsCard: some View {
+        let items = artistSortMode == .byPlays ? snapshot.topArtistsByPlays : snapshot.topArtistsByTracks
+        return insightCard(
+            title: "Top Artists",
+            subtitle: "Top \(items.count) in library",
+            trailing: {
+                Picker("Sort", selection: $artistSortMode) {
+                    ForEach(TopArtistSortMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 164)
+            }
+        ) {
+            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+                let value = artistSortMode == .byPlays ? bucket.playCount : bucket.trackCount
+                BarMark(
+                    x: .value(artistSortMode == .byPlays ? "Plays" : "Tracks", value),
+                    y: .value("Artist", bucket.artist)
+                )
+                .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index / 2 + 1)))
+                .cornerRadius(SKTokens.artworkRadius)
+                .annotation(position: .trailing, alignment: .leading, spacing: 4) {
+                    Text("\(value)")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .monospacedDigit()
+                }
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis {
+                AxisMarks { _ in
+                    AxisValueLabel()
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.ink)
+                }
+            }
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            let origin = geo[proxy.plotFrame!].origin
+                            let yPos = location.y - origin.y
+                            if let artistName: String = proxy.value(atY: yPos) {
+                                let target = CollectionInsightsAggregator.focusFilter(forArtist: artistName)
+                                onOpenArtist?(artistName)
+                                dispatchFocusFilter(title: target.title, filter: target.filter)
+                            }
+                        }
+                }
+            }
+            .frame(height: 220)
+            .accessibilityChartDescriptor(
+                SKBarChartAXDescriptor(
+                    title: "Top artists \(artistSortMode.rawValue.lowercased())",
+                    summary: items.first.map { "Top artist: \($0.artist)." } ?? "No artists.",
+                    categoryAxisTitle: "Artist",
+                    valueAxisTitle: artistSortMode == .byPlays ? "Plays" : "Tracks",
+                    valueUnitSuffix: artistSortMode == .byPlays ? " plays" : " tracks",
+                    points: items.map { ($0.artist, Double(artistSortMode == .byPlays ? $0.playCount : $0.trackCount)) }
+                )
+            )
+        }
+    }
+
+    // MARK: - Shared Hairline Card Wrapper
+
+    private func insightCard<Content: View>(
+        title: String,
+        subtitle: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        insightCard(title: title, subtitle: subtitle, trailing: { EmptyView() }, content: content)
+    }
+
+    private func insightCard<Trailing: View, Content: View>(
+        title: String,
+        subtitle: String,
+        @ViewBuilder trailing: () -> Trailing,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: SKTokens.space12) {
+            HStack(alignment: .top, spacing: SKTokens.space8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title.uppercased())
+                        .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                        .foregroundStyle(palette.secondaryInk)
+                    Text(subtitle)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .monospacedDigit()
+                }
+                Spacer()
+                trailing()
+            }
+
+            content()
+        }
+        .padding(SKTokens.space16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .stroke(palette.hairline, lineWidth: hairline)
+        )
+    }
+
+    // MARK: - Actions & Off-Main-Actor Compute
+
+    private func dispatchFocusFilter(title: String, filter: FocusFilterState) {
+        if let onOpenFocusFilter {
+            onOpenFocusFilter(title, filter)
+        } else {
+            appState.openNewTab(destination: .allTracks, title: title)
+            appState.focusFilter = filter
+            appState.showFocusBar = filter.isActive
+        }
+    }
+
+    private func triggerRecompute() {
+        computeTask?.cancel()
+        isComputing = true
+        let tracks = appState.allTracks
+        let volumeURL: URL = appState.sources.first.map { URL(fileURLWithPath: $0.rootPath) } ?? appState.appDataDirectory
+
+        computeTask = Task.detached(priority: .userInitiated) {
+            let freeBytes = CollectionInsightsAggregator.queryVolumeFreeBytes(for: volumeURL)
+            let computed = CollectionInsightsAggregator.compute(
+                tracks: tracks,
+                volumeFreeBytes: freeBytes,
+                computedAt: Date()
+            )
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                self.snapshot = computed
+                self.clockNow = computed.computedAt
+                self.isComputing = false
+            }
+        }
+    }
+}
