@@ -77,20 +77,6 @@ jobs:
           plutil -lint dist/SonoKeep.app/Contents/Resources/PrivacyInfo.xcprivacy
           xmllint --noout dist/SonoKeep.app/Contents/Resources/SonoKeep.sdef
 
-      - name: Archive release bundle artifact
-        run: |
-          ditto -c -k --sequesterRsrc --keepParent dist/SonoKeep.app dist/SonoKeep-macOS-universal.zip
-          shasum -a 256 dist/SonoKeep-macOS-universal.zip > dist/SonoKeep-macOS-universal.zip.sha256
-
-      - name: Upload app artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: SonoKeep-macOS-universal
-          path: |
-            dist/SonoKeep-macOS-universal.zip
-            dist/SonoKeep-macOS-universal.zip.sha256
-          retention-days: 14
-
   website-verify:
     name: Website SEO, Contrast & Hygiene Gate
     runs-on: ubuntu-latest

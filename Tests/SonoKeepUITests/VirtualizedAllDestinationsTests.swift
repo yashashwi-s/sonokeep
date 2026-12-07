@@ -153,7 +153,7 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         let seedWAV = tmpDir.appendingPathComponent("seed.wav")
         var wavData = Data()
         let sampleRate: UInt32 = 44100
-        let frameCount = 2205
+        let frameCount = 44_100 * 60 // 60 s so playback cannot auto-advance during slow CI awaits
         let dataBytes = UInt32(frameCount * 4)
         func le16(_ v: UInt16) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)] }
         func le32(_ v: UInt32) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)] }
@@ -190,7 +190,7 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
                 format: .wav,
                 sampleRate: 44_100,
                 bitDepth: 16,
-                durationSeconds: 0.05,
+                durationSeconds: 60,
                 isLossless: true,
                 title: String(format: "Cold Song %03d", i),
                 artists: ["Artist \(i % 10)"],
