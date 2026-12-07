@@ -160,6 +160,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public private(set) var isHydratingLargeLibrary: Bool = false
     @Published public private(set) var virtualizedRowCount: Int = 0
     private var largeLibraryHydrationTask: Task<Void, Never>?
+    private var hydrationGeneration: UInt64 = 0
+
+    /// P0-A: True ONLY when the catalog genuinely has 0 tracks (never true on 10k+ virtualized libraries before hydration).
+    public var shouldShowEmptyLibrary: Bool {
+        libraryStats.totalTracks == 0 && allTracks.isEmpty
+    }
     @Published public private(set) var virtualizedQueryRevision: Int = 0
     @Published public var allTracks: [Track] = []
     @Published public var displayedTracks: [Track] = []
@@ -1322,6 +1328,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if stats.totalTracks > virtualizationThreshold {
                 // Virtualized large-library mode: keep launch instant and RAM low on All Tracks / Recently Added / Source.
                 // Non-virtualized views (Albums, Artists, Radio, Insights, Devices, etc.) hydrate on demand cleanly (P0-1).
+                hydrationGeneration &+= 1
                 largeLibraryHydrationTask?.cancel()
                 largeLibraryHydrationTask = nil
                 self.isHydratingLargeLibrary = false
@@ -1358,9 +1365,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard !upserted.isEmpty else { return }
         virtualizedTrackStore.invalidate()
-        if isVirtualizedLibraryMode {
+        // P0-B: Only skip patching in-memory arrays when unhydrated (`allTracks.isEmpty`).
+        // Once a virtualized library is hydrated, keep `allTracks` & `tracksByID` strictly in sync with edits!
+        if isVirtualizedLibraryMode && allTracks.isEmpty {
             for track in upserted where currentTrack?.id == track.id {
                 currentTrack = track
+            }
+            for track in upserted where tracksByID[track.id] != nil {
+                tracksByID[track.id] = track
             }
             if let refreshedStats {
                 self.libraryStats = refreshedStats
@@ -1417,7 +1429,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard !deletedIDs.isEmpty else { return }
         virtualizedTrackStore.invalidate()
-        if isVirtualizedLibraryMode {
+        // P0-B: Only skip patching in-memory arrays when unhydrated (`allTracks.isEmpty`).
+        if isVirtualizedLibraryMode && allTracks.isEmpty {
+            for id in deletedIDs {
+                tracksByID.removeValue(forKey: id)
+            }
             selectedTrackIDs.subtract(deletedIDs)
             if let currentID = currentTrack?.id, deletedIDs.contains(currentID) {
                 currentTrack = nil
@@ -4953,6 +4969,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// non-virtualized browse view, smart playlist, Column Browser selection, or v2 tool (Radio, Insights, Duplicates, Devices, Workbench).
     public func ensureAllTracksHydratedIfNeeded() async {
         if let primary = primaryState {
+            defer {
+                self.largeLibraryHydrationTask = nil
+                self.isHydratingLargeLibrary = false
+            }
             await primary.ensureAllTracksHydratedIfNeeded()
             return
         }
@@ -4961,16 +4981,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             isHydratingLargeLibrary = false
             return
         }
+        // P2-2: Guard state cleanup with a monotonic generation token so a cancelled hydration task never clears a newer one.
+        hydrationGeneration &+= 1
+        let gen = hydrationGeneration
         isHydratingLargeLibrary = true
         defer {
-            isHydratingLargeLibrary = false
-            largeLibraryHydrationTask = nil
+            if self.hydrationGeneration == gen {
+                self.isHydratingLargeLibrary = false
+                self.largeLibraryHydrationTask = nil
+            }
         }
         let db = database
         let currentSort = sortSpec
         do {
             let tracks = try await db.fetchAllTracks(sort: currentSort, limit: nil, offset: 0)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, self.hydrationGeneration == gen else { return }
             var dict: [UUID: Track] = [:]
             dict.reserveCapacity(tracks.count)
             for t in tracks { dict[t.id] = t }

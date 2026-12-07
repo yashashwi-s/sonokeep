@@ -1609,6 +1609,18 @@ public struct TagWorkbenchView: View {
                         try FileOrganizer.undoMoves(toUndo, policy: policy)
                     }.value
                 }
+                // P2-3: Replace the pending "(in progress)" marker with a clean rolled-back record.
+                let rolledBackTx = TagEditTransaction(
+                    id: txID,
+                    operationName: "Rename / Move Files (rolled back)",
+                    snapshots: snapshots,
+                    fileMoves: [],
+                    isRestored: true,
+                    writePolicyAtCommit: policy,
+                    modifiedFilesOnDisk: false
+                )
+                try? await appState.database.saveTagTransaction(rolledBackTx)
+                appState.tagTransactions = (try? await appState.database.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
                 throw error
             }
         } catch {

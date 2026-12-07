@@ -49,13 +49,13 @@ public enum SKTokens {
         public let accent: Color
         public let preferredColorScheme: ColorScheme?
 
-        /// WCAG AA accent text ink for small labels on light vs dark surfaces (P1-5).
+        /// WCAG AA accent text ink for small labels on light vs dark surfaces (P1-5 / P1-B).
         public var accentText: Color {
             switch preset {
             case .braunPaper:
-                return Color(red: 184.0 / 255.0, green: 67.0 / 255.0, blue: 15.0 / 255.0) // #B8430F (~5.3:1 on #F3F1EC)
+                return Color(red: 184.0 / 255.0, green: 67.0 / 255.0, blue: 15.0 / 255.0) // #B8430F (4.84:1 on #F3F1EC)
             case .braunGraphite:
-                return Color(red: 240.0 / 255.0, green: 106.0 / 255.0, blue: 50.0 / 255.0) // #F06A32 (~5.6:1 on #1B1B1A)
+                return Color(red: 240.0 / 255.0, green: 106.0 / 255.0, blue: 50.0 / 255.0) // #F06A32 (5.59:1 on #1B1B1A)
             case .studio, .studioMono:
                 return accent
             }
@@ -89,7 +89,7 @@ public enum SKTokens {
         switch preset {
         case .braunPaper:
             let ink = Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 26.0 / 255.0)
-            // P1-5: Slightly deeper Braun terracotta-orange on Paper (#C2430E) hits >= 4.9:1 with white text AND >= 4.6:1 on warm paper.
+            // P1-5: Deeper Braun terracotta-orange (#C2430E) hits 5.12:1 with white text and 4.53:1 on warm paper.
             let paperAccent = Color(red: 194.0 / 255.0, green: 67.0 / 255.0, blue: 14.0 / 255.0)
             return Palette(
                 preset: .braunPaper,
@@ -104,6 +104,8 @@ public enum SKTokens {
             )
         case .braunGraphite:
             let ink = Color(red: 237.0 / 255.0, green: 235.0 / 255.0, blue: 230.0 / 255.0)
+            // P1-B: Use #C2430E for prominent filled buttons (5.12:1 white-on-orange WCAG AA); use palette.accentText (#F06A32, 5.59:1) for text links.
+            let graphiteAccent = Color(red: 194.0 / 255.0, green: 67.0 / 255.0, blue: 14.0 / 255.0)
             return Palette(
                 preset: .braunGraphite,
                 background: Color(red: 27.0 / 255.0, green: 27.0 / 255.0, blue: 26.0 / 255.0),
@@ -112,7 +114,7 @@ public enum SKTokens {
                 secondaryInk: ink.opacity(increaseContrast ? 0.84 : 0.72),
                 tertiaryInk: ink.opacity(increaseContrast ? 0.72 : 0.60),
                 hairline: ink.opacity(increaseContrast ? 0.34 : 0.18),
-                accent: braunSignalOrange,
+                accent: graphiteAccent,
                 preferredColorScheme: .dark
             )
         case .studio:

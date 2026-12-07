@@ -504,6 +504,7 @@ public struct DuplicateQualityMatrixView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+            .tint(palette.accent)
             .controlSize(.regular)
             .disabled(count == 0 || isTrashing)
         }

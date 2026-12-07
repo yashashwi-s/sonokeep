@@ -1101,7 +1101,7 @@ public struct DevicesSyncHubView: View {
                         }
                     } else if let plan = currentPortablePlan {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Plan: \(plan.copyCount) copy · \(plan.transcodeCount) transcode · \(plan.skipCount) unchanged\(plan.removeCount > 0 ? " · \(plan.removeCount) remove" : "")")
+                            Text("Plan: \(plan.copyCount) \(plan.copyCount == 1 ? "copy" : "copies") · \(plan.transcodeCount) transcode · \(plan.skipCount) unchanged\(plan.removeCount > 0 ? " · \(plan.removeCount) remove" : "")")
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(plan.exceedsCapacity ? SKTokens.criticalColor : palette.ink)
                                 .monospacedDigit()

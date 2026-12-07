@@ -1922,6 +1922,16 @@ public struct NewMusicInboxView: View {
 
     private func undoLastFiling() async {
         errorMessage = nil
+        // P1-A: Re-acquire security-scoped bookmarks for watch folders and library destination root
+        // so sandboxed Undo works even after an app relaunch.
+        let resolvedWatch = sessionStore.resolveScopedURLs(for: appState.preferences.inboxWatchFolders)
+        let destRoot = resolvedLibraryRootURL
+        let destScoped = destRoot?.startAccessingSecurityScopedResource() ?? false
+        defer {
+            if destScoped, let destRoot { destRoot.stopAccessingSecurityScopedResource() }
+            for handle in resolvedWatch.scopedHandles { handle.stopAccessingSecurityScopedResource() }
+        }
+
         let service = inboxService
         let policy = appState.preferences.tagWritePolicy
         do {

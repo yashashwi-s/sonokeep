@@ -301,12 +301,18 @@ public enum FileOrganizer {
         }
         let tmpSibling = dstURL.deletingLastPathComponent()
             .appendingPathComponent(".sktmp.\(UUID().uuidString).\(dstURL.pathExtension)")
+        var movedToDestination = false
         do {
             try fm.copyItem(at: srcURL, to: tmpSibling)
             try fm.moveItem(at: tmpSibling, to: dstURL)
+            movedToDestination = true
             try fm.removeItem(at: srcURL)
         } catch {
             try? fm.removeItem(at: tmpSibling)
+            // P2-5: If deleting the source failed after placing dstURL, remove the orphaned copy before rethrowing.
+            if movedToDestination {
+                try? fm.removeItem(at: dstURL)
+            }
             throw error
         }
     }

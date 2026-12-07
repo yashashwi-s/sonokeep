@@ -991,7 +991,24 @@ extension LibraryDatabase {
             case .genre:
                 results.append(try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true))
             case .albumArtist:
-                results.append(try queryStrings("SELECT DISTINCT album_artists_json FROM tracks\(whereClause);", isJSONArray: true))
+                // P2-1: Match albumArtistDisplay (joined array) so Column Browser filtering matches exactly.
+                let stmt = try prepare("SELECT DISTINCT album_artists_json FROM tracks\(whereClause);")
+                defer { sqlite3_finalize(stmt) }
+                if let sid = sourceID { Self.bindText(stmt, 1, sid.uuidString) }
+                var set = Set<String>()
+                let decoder = JSONDecoder()
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    guard let cStr = sqlite3_column_text(stmt, 0) else { continue }
+                    let raw = String(cString: cStr)
+                    if let data = raw.data(using: .utf8),
+                       let arr = try? decoder.decode([String].self, from: data) {
+                        let joined = arr.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty }
+                            .joined(separator: "; ")
+                        if !joined.isEmpty { set.insert(joined) }
+                    }
+                }
+                results.append(set.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
             case .artist:
                 results.append(try queryStrings("SELECT DISTINCT artists_json FROM tracks\(whereClause);", isJSONArray: true))
             case .album:
@@ -1001,7 +1018,7 @@ extension LibraryDatabase {
             case .work:
                 results.append(try queryStrings("SELECT DISTINCT work FROM tracks\(whereClause);"))
             case .conductor:
-                results.append(try queryStrings("SELECT DISTINCT conductor FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT conductors_json FROM tracks\(whereClause);", isJSONArray: true))
             case .year:
                 let vals = try queryStrings("SELECT DISTINCT CAST(year AS TEXT) FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
                 results.append(vals.sorted(by: >))
@@ -1012,7 +1029,14 @@ extension LibraryDatabase {
                 let rawFmts = try queryStrings("SELECT DISTINCT format FROM tracks\(whereClause);")
                 results.append(rawFmts.map { AudioFormat(rawValue: $0)?.displayName ?? $0.uppercased() }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
             case .hiRes:
-                let rawHiRes = try queryStrings("SELECT DISTINCT CASE WHEN is_hires = 1 THEN 'Hi-Res' WHEN is_lossless = 1 THEN 'Lossless' ELSE 'Lossy' END FROM tracks\(whereClause);")
+                let rawHiRes = try queryStrings("""
+                SELECT DISTINCT CASE
+                    WHEN lower(format) IN ('dsf', 'dff') THEN 'DSD'
+                    WHEN is_hires = 1 OR (is_lossless = 1 AND (sample_rate > 48000 OR bit_depth > 16)) THEN 'Hi-Res'
+                    WHEN is_lossless = 1 THEN 'CD Lossless'
+                    ELSE 'Lossy'
+                END FROM tracks\(whereClause);
+                """)
                 results.append(rawHiRes)
             case .recordLabel:
                 results.append(try queryStrings("SELECT DISTINCT record_label FROM tracks\(whereClause);"))

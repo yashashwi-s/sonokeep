@@ -44,7 +44,10 @@ if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
     export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 fi
 
-SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || echo "15.0")"
+if ! SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null)" || [ -z "$SDK_VER" ]; then
+    echo "ERROR: Could not determine macOS SDK version via xcrun --sdk macosx --show-sdk-version" >&2
+    exit 1
+fi
 echo "==> Building ${APP_NAME} ($CONFIG, archs=${ARCHS}, build=${BUILD_NUMBER}, mas=${SONOKEEP_MAC_APP_STORE}, sdk=${SDK_VER})..."
 cd "$ROOT_DIR"
 SONOKEEP_MAC_APP_STORE="$SONOKEEP_MAC_APP_STORE" swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} \

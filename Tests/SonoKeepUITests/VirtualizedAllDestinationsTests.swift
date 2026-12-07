@@ -67,8 +67,10 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         await appState.reloadTracksFromDatabase()
         XCTAssertTrue(appState.isVirtualizedLibraryMode, "Library > threshold must enter virtualized mode.")
         XCTAssertTrue(appState.allTracks.isEmpty, "Virtualized launch must not eagerly hydrate allTracks on All Tracks.")
+        XCTAssertFalse(appState.shouldShowEmptyLibrary, "P0-A: Virtualized library with 250 tracks must NEVER show empty-library view.")
         await waitUntil { appState.virtualizedRowCount == 250 }
         XCTAssertEqual(appState.virtualizedRowCount, 250)
+        XCTAssertEqual(appState.effectiveDisplayedTrackCount, 250)
 
         // 2. Column Browser distinct SQL facets work BEFORE full hydration
         let facets = try await appState.database.fetchDistinctBrowserFacets(
@@ -109,5 +111,31 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         appState.recomputeDisplayedTracks()
         await waitUntil { !appState.displayedTracks.isEmpty }
         XCTAssertGreaterThan(appState.displayedTracks.count, 70, "Column Browser selection must return Jazz tracks, not 0.")
+
+        // 7. P0-B: After hydration in virtualized mode, edits and deletes MUST patch allTracks & tracksByID
+        // so consecutive edits never silently revert earlier changes.
+        let targetID = seeded[0].id
+        guard var editA = appState.tracksByID[targetID] else {
+            return XCTFail("Expected hydrated tracksByID to contain target track.")
+        }
+        editA.title = "Edited Title A"
+        try await appState.database.upsertTracks([editA])
+        appState.applyUpsertedTracks([editA])
+        XCTAssertEqual(appState.tracksByID[targetID]?.title, "Edited Title A", "P0-B: First edit must patch hydrated tracksByID.")
+        XCTAssertEqual(appState.allTracks.first(where: { $0.id == targetID })?.title, "Edited Title A", "P0-B: First edit must patch hydrated allTracks.")
+
+        guard var editB = appState.tracksByID[targetID] else {
+            return XCTFail("Expected hydrated tracksByID to still contain target track before second edit.")
+        }
+        editB.genres = ["Ambient"]
+        try await appState.database.upsertTracks([editB])
+        appState.applyUpsertedTracks([editB])
+        XCTAssertEqual(appState.tracksByID[targetID]?.title, "Edited Title A", "P0-B: Second edit must preserve earlier title edit.")
+        XCTAssertEqual(appState.tracksByID[targetID]?.genres, ["Ambient"], "P0-B: Second edit must apply genre edit.")
+
+        try await appState.database.deleteTracks(ids: [targetID])
+        appState.applyDeletedTrackIDs([targetID])
+        XCTAssertNil(appState.tracksByID[targetID], "P0-B: Deleted track must be removed from hydrated tracksByID.")
+        XCTAssertNil(appState.allTracks.first(where: { $0.id == targetID }), "P0-B: Deleted track must be removed from hydrated allTracks.")
     }
 }

@@ -1482,6 +1482,34 @@ public final class NewMusicInboxService: @unchecked Sendable {
     /// Undoes the most recent "File into Library" batch in this session, moving every track and sidecar
     /// back to its original watch/staging location in reverse order.
     @discardableResult
+    /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk
+    /// and collecting any remaining per-file failures instead of wedging the undo stack on the first error.
+    private static func undoMovesResiliently(
+        _ moves: [FileMoveRecord],
+        policy: TagWritePolicy
+    ) -> [Error] {
+        let fm = FileManager.default
+        var errors: [Error] = []
+        for move in moves.reversed() {
+            let dstExists = fm.fileExists(atPath: move.destinationPath)
+            let srcExists = fm.fileExists(atPath: move.sourcePath)
+            if !dstExists && srcExists {
+                // Already reverted on disk during an earlier partial undo attempt.
+                continue
+            }
+            if !dstExists && !srcExists {
+                // Both ends gone (user moved/deleted externally); do not wedge the remaining moves.
+                continue
+            }
+            do {
+                _ = try FileOrganizer.undoMoves([move], policy: policy)
+            } catch {
+                errors.append(error)
+            }
+        }
+        return errors
+    }
+
     public func undoLastFiling(policy: TagWritePolicy = .canWriteTags) throws -> [InboxFilingTransaction] {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation("Refused to undo inbox filing while in read-only mode")
@@ -1494,25 +1522,42 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
 
         var undoneBatch: [InboxFilingTransaction] = []
+        var collectedErrors: [Error] = []
         for tx in batch.reversed() {
+            var txErrors: [Error] = []
             if !tx.sidecarMoves.isEmpty {
-                _ = try FileOrganizer.undoMoves(tx.sidecarMoves, policy: policy)
+                txErrors.append(contentsOf: Self.undoMovesResiliently(tx.sidecarMoves, policy: policy))
             }
             if !tx.trackMoves.isEmpty {
-                _ = try FileOrganizer.undoMoves(tx.trackMoves, policy: policy)
+                txErrors.append(contentsOf: Self.undoMovesResiliently(tx.trackMoves, policy: policy))
             }
-            var marked = tx
-            marked.isUndone = true
-            undoneBatch.append(marked)
+            collectedErrors.append(contentsOf: txErrors)
+            if txErrors.isEmpty {
+                var marked = tx
+                marked.isUndone = true
+                undoneBatch.append(marked)
+            }
         }
 
         let undoneIDs = Set(undoneBatch.map(\.id))
+        let allSucceeded = collectedErrors.isEmpty
         stateLock.withLock { state in
-            _ = state.batches.popLast()
+            if allSucceeded {
+                _ = state.batches.popLast()
+            } else if !undoneIDs.isEmpty, var lastBatch = state.batches.popLast() {
+                lastBatch.removeAll { undoneIDs.contains($0.id) }
+                if !lastBatch.isEmpty {
+                    state.batches.append(lastBatch)
+                }
+            }
             for idx in state.allTransactions.indices where undoneIDs.contains(state.allTransactions[idx].id) {
                 state.allTransactions[idx].isUndone = true
             }
             self.persistJournalLocked(state)
+        }
+
+        if let firstError = collectedErrors.first {
+            throw firstError
         }
 
         return undoneBatch.reversed()

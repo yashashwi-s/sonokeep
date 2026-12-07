@@ -176,7 +176,7 @@ public struct MainWindowView: View {
         .environment(\.skPalette, palette)
         .environment(\.skTextSize, textSize)
         .preferredColorScheme(palette.preferredColorScheme)
-        .tint(palette.preset == .studio ? nil : palette.accent)
+        .tint(palette.preset == .studio ? nil : palette.accentText)
         .toolbar(id: "sonokeep-main") {
             MainToolbarContent(
                 appState: appState,
@@ -492,8 +492,32 @@ public struct MainWindowView: View {
 
     @ViewBuilder
     private var mainContentArea: some View {
-        if appState.allTracks.isEmpty && !appState.isScanning && appState.destination.isLibraryOrBrowseDestination {
+        let needsHydrationLoading: Bool = {
+            guard appState.isVirtualizedLibraryMode,
+                  appState.allTracks.isEmpty,
+                  appState.libraryStats.totalTracks > 0,
+                  !appState.supportsVirtualizedTableForCurrentDestination else {
+                return false
+            }
+            if case .manualPlaylist = appState.destination { return false }
+            if case .inbox = appState.destination { return false }
+            return true
+        }()
+
+        if appState.shouldShowEmptyLibrary && !appState.isScanning && appState.destination.isLibraryOrBrowseDestination {
             LibraryEmptyStateView()
+        } else if needsHydrationLoading {
+            VStack(spacing: SKTokens.space12) {
+                ProgressView()
+                    .controlSize(.regular)
+                Text("Loading library (\(appState.libraryStats.totalTracks.formatted()) tracks)…")
+                    .font(SKTokens.bodyFont(appState.preferences.textSize))
+                    .foregroundStyle(resolvedPalette.secondaryInk)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task(id: appState.destination) {
+                await appState.ensureAllTracksHydratedIfNeeded()
+            }
         } else {
             switch appState.destination {
             case .allTracks, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
@@ -508,7 +532,7 @@ public struct MainWindowView: View {
                             pendingRevealTrackID: pendingRevealTrackID,
                             onRevealCompleted: { pendingRevealTrackID = nil }
                         )
-                        if appState.displayedTracks.isEmpty && !appState.isScanning {
+                        if appState.effectiveDisplayedTrackCount == 0 && !appState.isScanning && !appState.isHydratingLargeLibrary {
                             emptyTrackTableOverlay
                         }
                     }
@@ -749,6 +773,7 @@ public struct MainWindowView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(SKTokens.palette(for: appState.preferences.themePreset).accent)
                     .controlSize(.small)
                     .disabled(appState.selectedTracks.isEmpty || isReadOnly)
                     .help(isReadOnly ? "Turn on Safe Tag Writing in Settings ▸ General." : "Move selected tracks into \(targetSource.name)")

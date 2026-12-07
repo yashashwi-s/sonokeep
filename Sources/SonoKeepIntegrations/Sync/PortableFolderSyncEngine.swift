@@ -815,6 +815,7 @@ public final class PortableFolderSyncEngine: Sendable {
 
             let totalSteps = max(1, plan.items.count + plan.playlists.count)
             var currentStep = 0
+            var filesSinceManifestCheckpoint = 0
 
             // P0-C: Execute removals first, then writes/skips.
             let sortedItems = plan.items.sorted { lhs, rhs in
@@ -981,6 +982,21 @@ public final class PortableFolderSyncEngine: Sendable {
 
                         let verb = item.action == .transcode ? "Transcoded" : "Copied"
                         progress?(currentStep, totalSteps, "\(verb): \(track.displayTitle)")
+
+                        // P2-6: Checkpoint manifest every 25 synced files so a crash or drive pull mid-sync preserves progress.
+                        filesSinceManifestCheckpoint += 1
+                        if filesSinceManifestCheckpoint >= 25 {
+                            filesSinceManifestCheckpoint = 0
+                            let checkpointManifest = PortableSyncManifest(
+                                profileID: profile.id,
+                                deviceKind: profile.deviceKind,
+                                lastSyncedAt: Date(),
+                                entries: manifestEntries,
+                                playlistPaths: writtenPlaylistPaths,
+                                coverPaths: Array(managedCoverPaths).sorted()
+                            )
+                            try? self.writeManifest(checkpointManifest, to: destinationURL)
+                        }
                     } catch {
                         // P1-18: Continue past per-file failures instead of aborting the entire sync without saving manifest.
                         warnings.append("Failed to sync \(track.displayTitle): \(error.localizedDescription)")

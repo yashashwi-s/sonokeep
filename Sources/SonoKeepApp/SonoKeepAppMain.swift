@@ -723,7 +723,7 @@ struct SonoKeepCommands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
 
-            if appState.allTracks.isEmpty {
+            if appState.shouldShowEmptyLibrary {
                 Button("Load Sample Library") {
                     Task { await appState.loadDemoLibrary() }
                 }

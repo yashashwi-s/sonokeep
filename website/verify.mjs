@@ -153,9 +153,11 @@ const referencedLocalAssets = new Set();
 for (const page of HTML_PAGES) {
   const html = fs.readFileSync(path.join(__dirname, page.file), "utf8");
 
-  // Zero external scripts or stylesheets
+  // Zero external scripts or stylesheets; require first-party Vercel Web Analytics & Speed Insights
   assert.equal(/<script\b[^>]*\bsrc=["']https?:\/\//i.test(html), false, `External script CDN tag in ${page.file}`);
   assert.equal(/<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']https?:\/\//i.test(html), false, `External CSS CDN tag in ${page.file}`);
+  assert.equal(html.includes('src="/_vercel/insights/script.js"'), true, `Missing first-party Vercel Web Analytics script in ${page.file}`);
+  assert.equal(html.includes('src="/_vercel/speed-insights/script.js"'), true, `Missing first-party Vercel Speed Insights script in ${page.file}`);
 
   // Apple Smart App Banner required on all 13 indexable HTML pages
   assert.equal(html.includes(SMART_BANNER), true, `Missing Apple Smart App Banner in ${page.file}`);
@@ -212,12 +214,12 @@ for (const page of HTML_PAGES) {
     seenIds.add(idm[1]);
   }
 
-  // Collect local asset paths
+  // Collect local asset paths (excluding Vercel edge-injected /_vercel/* endpoints)
   const assetRx = /\b(?:src|href)="(\/[^"#?]+)"/g;
   let am;
   while ((am = assetRx.exec(html)) !== null) {
     const p = am[1];
-    if (/\.(css|js|svg|png|jpg|jpeg|webp|webmanifest|xml|txt)$/i.test(p)) {
+    if (!p.startsWith("/_vercel/") && /\.(css|js|svg|png|jpg|jpeg|webp|webmanifest|xml|txt)$/i.test(p)) {
       referencedLocalAssets.add(p);
     }
   }

@@ -676,7 +676,7 @@ private struct InspectorTagsEditorTab: View {
                                         .font(.caption)
                                 }
                                 .buttonStyle(.plain)
-                                .foregroundStyle(palette.accent)
+                                .foregroundStyle(palette.accentText)
                                 .disabled(newCustomKey.trimmingCharacters(in: .whitespaces).isEmpty)
                             }
                             .padding(.top, 2)
@@ -781,7 +781,7 @@ private struct InspectorTagsEditorTab: View {
         HStack(spacing: 6) {
             Image(systemName: "pencil.circle.fill")
                 .font(.caption)
-                .foregroundStyle(palette.accent)
+                .foregroundStyle(palette.accentText)
             VStack(alignment: .leading, spacing: 1) {
                 Text(hasPendingSelectionChange ? "Unsaved edits held" : "Unsaved edits")
                     .font(.caption.weight(.semibold))
@@ -2557,7 +2557,7 @@ private struct InspectorDetailsAndQualityTab: View {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: track.filePath)])
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(palette.accent)
+                        .foregroundStyle(palette.accentText)
                         .font(.caption2)
                         .disabled(track.isOffline)
                     }
@@ -2587,7 +2587,7 @@ private struct InspectorDetailsAndQualityTab: View {
                                 }
                             }
                             .buttonStyle(.plain)
-                            .foregroundStyle(palette.accent)
+                            .foregroundStyle(palette.accentText)
                             .font(.caption2)
                             .disabled(isComputingHash || track.isOffline)
                         }
