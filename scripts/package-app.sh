@@ -51,7 +51,6 @@ fi
 echo "==> Building ${APP_NAME} ($CONFIG, archs=${ARCHS}, build=${BUILD_NUMBER}, mas=${SONOKEEP_MAC_APP_STORE}, sdk=${SDK_VER})..."
 cd "$ROOT_DIR"
 SONOKEEP_MAC_APP_STORE="$SONOKEEP_MAC_APP_STORE" swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} \
-    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$SDK_VER" \
     --product SonoKeepApp
 
 BIN_DIR="$(SONOKEEP_MAC_APP_STORE="$SONOKEEP_MAC_APP_STORE" swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)"
@@ -67,6 +66,12 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
 cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
+
+# Ensure every slice reports the active Xcode macOS SDK version (required by App Store Connect)
+if ! vtool -show-build "$MACOS_DIR/$APP_NAME" 2>/dev/null | grep -q "sdk ${SDK_VER}"; then
+    echo "==> Updating Mach-O LC_BUILD_VERSION to macos minos=14.0 sdk=${SDK_VER}..."
+    vtool -set-build-version macos 14.0 "$SDK_VER" -replace -output "$MACOS_DIR/$APP_NAME" "$MACOS_DIR/$APP_NAME"
+fi
 
 # Strip local/debug symbols on release builds for a leaner, faster executable
 if [ "$CONFIG" = "release" ]; then
