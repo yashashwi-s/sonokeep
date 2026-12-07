@@ -47,9 +47,9 @@ public struct InspectorDrawerView: View {
     public init() {}
 
     private var inspectedTracks: [Track] {
-        let selected = appState.selectedTracks
-        if !selected.isEmpty {
-            return selected
+        // Audit #1: Never fall back to currentTrack while the user has rows selected (e.g. while resolving virtualized selection).
+        if !appState.selectedTrackIDs.isEmpty {
+            return appState.selectedTracks
         }
         if let current = appState.currentTrack {
             return [current]
@@ -58,7 +58,7 @@ public struct InspectorDrawerView: View {
     }
 
     private var isShowingNowPlayingFallback: Bool {
-        appState.selectedTracks.isEmpty && appState.currentTrack != nil
+        appState.selectedTrackIDs.isEmpty && appState.currentTrack != nil
     }
 
     private var primaryTrack: Track? {
@@ -2537,11 +2537,11 @@ private struct InspectorDetailsAndQualityTab: View {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
                     techRow(
                         "Track Gain",
-                        track.replayGainTrackDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainTrackPeak ?? 0) } ?? "Not set"
+                        track.replayGainTrackDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainTrackPeak ?? 0) } ?? "Not scanned"
                     )
                     techRow(
                         "Album Gain",
-                        track.replayGainAlbumDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainAlbumPeak ?? 0) } ?? "Not set"
+                        track.replayGainAlbumDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainAlbumPeak ?? 0) } ?? "Not scanned"
                     )
                 }
 
@@ -2688,7 +2688,7 @@ private struct InspectorDetailsAndQualityTab: View {
         if let plr = track.peakToLoudnessRatio {
             return String(format: "PLR %.1f dB", plr)
         }
-        return "Not set"
+        return "Not scanned"
     }
 
     private func techRow(_ label: String, _ value: String) -> some View {

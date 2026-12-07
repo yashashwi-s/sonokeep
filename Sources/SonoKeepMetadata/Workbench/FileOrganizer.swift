@@ -205,12 +205,18 @@ public enum FileOrganizer {
                     try fm.createDirectory(at: dstURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 }
 
-                // Case-only rename on APFS requires a two-step temporary rename
+                // Case-only rename on APFS requires a two-step temporary rename.
+                // Move back to srcURL if the second rename fails so the file is never left hidden.
                 if srcURL.path.lowercased() == dstURL.path.lowercased() {
                     let intermediate = srcURL.deletingLastPathComponent()
                         .appendingPathComponent(".\(srcURL.lastPathComponent).mb-case-\(UUID().uuidString)")
                     try fm.moveItem(at: srcURL, to: intermediate)
-                    try fm.moveItem(at: intermediate, to: dstURL)
+                    do {
+                        try fm.moveItem(at: intermediate, to: dstURL)
+                    } catch {
+                        try? fm.moveItem(at: intermediate, to: srcURL)
+                        throw error
+                    }
                 } else {
                     try Self.moveItemSafely(from: srcURL, to: dstURL, fileManager: fm)
                 }
@@ -273,7 +279,12 @@ public enum FileOrganizer {
                 let intermediate = currentURL.deletingLastPathComponent()
                     .appendingPathComponent(".\(currentURL.lastPathComponent).mb-undo-\(UUID().uuidString)")
                 try fm.moveItem(at: currentURL, to: intermediate)
-                try fm.moveItem(at: intermediate, to: originalURL)
+                do {
+                    try fm.moveItem(at: intermediate, to: originalURL)
+                } catch {
+                    try? fm.moveItem(at: intermediate, to: currentURL)
+                    throw error
+                }
             } else {
                 try Self.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
             }

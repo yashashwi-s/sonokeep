@@ -12,14 +12,14 @@ Thank you for your interest in contributing to SonoKeep.
 
 ## Local Development Setup
 
-Requirements: macOS 15.0+, Apple Silicon (`arm64`), Xcode 16+, and Node.js 20+ (only for `website/verify.mjs`).
+Requirements: macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel), Xcode 16+, and Node.js 20+ (only for `website/verify.mjs`).
 
 ```bash
 # Build all SwiftPM modules
 swift build
 
 # Run full unit & integration test suite
-swift test --skip Scale200kBenchmarkTests
+swift test --skip Scale200kBenchmarkTests --skip Scale500kTests
 
 # Optional: run the 200,000-track SQLite WAL scale benchmark
 swift test -c release --filter Scale200kBenchmarkTests
@@ -37,7 +37,7 @@ node website/verify.mjs
 1. Fork the repository and create a focused branch from `main`.
 2. Add or update unit/integration tests in `Tests/SonoKeep*Tests` covering your change.
 3. If your change adds or modifies a UI surface, menu command, shortcut, or policy gate, update [docs/APP_INTERACTION_GRAPH.md](docs/APP_INTERACTION_GRAPH.md) and `ShortcutCatalog` in `Sources/SonoKeepUI/Support/SonoKeepHelpView.swift` as needed.
-4. Confirm `swift test --skip Scale200kBenchmarkTests` passes with zero warnings and zero failures.
+4. Confirm `swift test --skip Scale200kBenchmarkTests --skip Scale500kTests` passes with zero failures.
 5. If modifying `website/`, confirm `node website/verify.mjs` passes all checks.
 6. Open a pull request describing what changed, why, and how you tested it.
 

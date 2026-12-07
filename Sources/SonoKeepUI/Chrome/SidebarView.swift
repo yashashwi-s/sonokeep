@@ -840,9 +840,13 @@ private struct ManualPlaylistSidebarRow: View {
     @State private var isDropTargeted = false
 
     var body: some View {
-        Label(playlist.name, systemImage: "music.note.list")
-            .lineLimit(1)
-            .listItemTint(.monochrome)
+        HStack(spacing: 8) {
+            Image(systemName: "music.note.list")
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+            Text(playlist.name)
+                .lineLimit(1)
+        }
             .overlay(
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: isDropTargeted ? 1.5 : 0)
@@ -854,8 +858,10 @@ private struct ManualPlaylistSidebarRow: View {
             .contextMenu {
                 Button("Play") { onPlay() }
                 Button("Play Next") {
-                    let tracks = playlist.trackIDs.compactMap { appState.tracksByID[$0] }
-                    appState.playNext(tracks)
+                    Task {
+                        let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
+                        if !tracks.isEmpty { appState.playNext(tracks) }
+                    }
                 }
                 Divider()
                 Button("Rename…") { onRename() }

@@ -309,8 +309,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in
                     await appState.ensureBootstrapped()
                     if let imported = try? PlaylistFileIO.importPlaylist(from: url) {
-                        let byPath = Dictionary(appState.allTracks.map { ($0.filePath.lowercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
-                        let matchedIDs = imported.entries.compactMap { byPath[$0.filePath.lowercased()] }
+                        let matchedIDs = await appState.matchTrackIDsForImportedPlaylist(imported)
                         await appState.createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
                     }
                 }
@@ -1181,9 +1180,9 @@ struct SonoKeepCommands: Commands {
     }
 
     private func rateSelection(_ rating: Int) {
-        let selected = targetState.selectedTracks
-        if !selected.isEmpty {
-            let ids = selected.map(\.id)
+        // Audit #1: Never fall back to currentTrack while a row selection exists (even before virtualized hydration).
+        if !targetState.selectedTrackIDs.isEmpty {
+            let ids = Array(targetState.selectedTrackIDs)
             Task {
                 await targetState.setTracksRating(trackIDs: ids, rating: rating)
             }
@@ -1195,11 +1194,12 @@ struct SonoKeepCommands: Commands {
     }
 
     private func toggleLoveSelection() {
-        let selected = targetState.selectedTracks
-        if !selected.isEmpty {
-            let newState = !selected.allSatisfy(\.isLoved)
-            let ids = selected.map(\.id)
+        // Audit #1: Never fall back to currentTrack while a row selection exists.
+        if !targetState.selectedTrackIDs.isEmpty {
+            let ids = Array(targetState.selectedTrackIDs)
             Task {
+                let resolved = await targetState.resolveFullTracks(ids: ids)
+                let newState = !resolved.isEmpty ? !resolved.allSatisfy(\.isLoved) : true
                 await targetState.setTracksLoved(trackIDs: ids, isLoved: newState)
             }
         } else if let current = targetState.currentTrack {

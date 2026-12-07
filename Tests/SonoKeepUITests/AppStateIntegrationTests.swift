@@ -1100,14 +1100,23 @@ final class AppStateIntegrationTests: XCTestCase {
 
         let staleTemp1 = managedDir.appendingPathComponent("orphaned.sktmp")
         let staleTemp2 = managedDir.appendingPathComponent(".01 Track.wav.sk-tmp-\(UUID().uuidString).sktmp")
+        let freshTemp = managedDir.appendingPathComponent(".in-flight.sk-tmp-\(UUID().uuidString).sktmp")
         try Data("orphan".utf8).write(to: staleTemp1)
         try Data("orphan2".utf8).write(to: staleTemp2)
+        try Data("fresh".utf8).write(to: freshTemp)
 
         let appDataDir = tempDir.appendingPathComponent("AppData", isDirectory: true)
         let snapshotsDir = appDataDir.appendingPathComponent("TagSnapshots", isDirectory: true)
         try FileManager.default.createDirectory(at: snapshotsDir, withIntermediateDirectories: true)
         let snapTemp = snapshotsDir.appendingPathComponent(".manifest.sk-tmp-\(UUID().uuidString).sktmp")
         try Data("snap-orphan".utf8).write(to: snapTemp)
+
+        // Audit #5: Backdate stale orphan temp files past the 1-hour safety threshold so background
+        // startup sweeping cleans them while leaving brand-new in-flight temp files untouched.
+        let twoHoursAgo = Date().addingTimeInterval(-7200)
+        for stale in [staleTemp1, staleTemp2, snapTemp] {
+            try FileManager.default.setAttributes([.modificationDate: twoHoursAgo], ofItemAtPath: stale.path)
+        }
 
         // Simulate a mid-batch disk edit where SafeTagWriter persisted transaction.json BEFORE app crashed
         // (never reaching SQLite save after the batch!)
@@ -1132,9 +1141,19 @@ final class AppStateIntegrationTests: XCTestCase {
         let relaunched = AppState(appDataDirectory: appDataDir, inMemory: false)
         await relaunched.bootstrap()
 
-        XCTAssertFalse(FileManager.default.fileExists(atPath: staleTemp1.path), "Bootstrap must sweep .sktmp in managed directory")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: staleTemp2.path), "Bootstrap must sweep atomic temp in managed directory")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: snapTemp.path), "Bootstrap must sweep atomic temp in TagSnapshots")
+        // Audit #5: Temp-file sweeping runs asynchronously at background priority after bootstrap returns.
+        let sweepDeadline = Date().addingTimeInterval(3.0)
+        while Date() < sweepDeadline &&
+              (FileManager.default.fileExists(atPath: staleTemp1.path) ||
+               FileManager.default.fileExists(atPath: staleTemp2.path) ||
+               FileManager.default.fileExists(atPath: snapTemp.path)) {
+            try? await Task.sleep(nanoseconds: 30_000_000)
+        }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staleTemp1.path), "Bootstrap must sweep stale .sktmp in managed directory")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staleTemp2.path), "Bootstrap must sweep stale atomic temp in managed directory")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: snapTemp.path), "Bootstrap must sweep stale atomic temp in TagSnapshots")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: freshTemp.path), "Bootstrap must not sweep fresh (<1h) in-flight temp files")
         XCTAssertTrue(FileManager.default.fileExists(atPath: wavURL.path), "Bootstrap must never delete user audio files")
 
         let recoveredTx = try XCTUnwrap(

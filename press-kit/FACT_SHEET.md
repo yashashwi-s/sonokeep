@@ -6,20 +6,20 @@
 - **Tagline:** Native macOS local music library manager and bit-perfect CoreAudio player.
 - **Category:** Music / Audio (macOS)
 - **Developer:** Yashashwi Singhania (`https://yashashwi.me`)
-- **Launch Price:** Free on the Mac App Store (no subscriptions, no desktop feature paywalls)
+- **Launch Price:** Coming Free to the Mac App Store (no subscriptions, no desktop feature paywalls)
 - **Minimum OS:** macOS 14.0 Sonoma or later (Universal: Apple Silicon `arm64` & Intel `x86_64`, `minos 14.0` on both slices)
 - **License:** Apache-2.0 (open source; trademark rights to the SonoKeep name and icon are reserved)
 - **Bundle Identifier:** `audio.sonokeep.mac`
-- **Shipped Build:** `1.0 (2)`
+- **Release Build:** `1.0.0 (3)`
 
 ## Technical Architecture
 
 - **Stack:** Native Swift, AppKit (`NSTableView`), SwiftUI, CoreAudio HAL, and on-disk SQLite WAL with FTS5 full-text search.
-- **App Size (Universal Build `1.0 (2)`):** `28 MB` installed `.app` bundle (`28,856 KiB` Universal binary with `Assets.car` + `AppIcon.icns`), `12 MB` (`12.3 MB`) `.pkg` / `.zip` download, with zero third-party SwiftPM packages (links only Apple system frameworks and system `libsqlite3`) and zero external binaries.
+- **App Size (Universal Build `1.0.0 (3)`):** `41 MB` installed `.app` bundle, `17 MB` `.pkg` download, with zero third-party SwiftPM packages (links only Apple system frameworks and system `libsqlite3`) and zero external binaries.
 - **Sandbox & Security:** Runs under macOS App Sandbox with 4 minimal entitlements (`app-sandbox`, `files.user-selected.read-write`, `files.bookmarks.app-scope`, `network.client`).
-- **200,000-Track On-Disk SQLite WAL + FTS5 Benchmarks (Real `429.6 MiB` DB, Apple M2 8 GB, Release MAS Build `1.0 (2)`):**
-  - **Apple Silicon (`arm64`):** `2.4 ms` cold DB open + stats (`0.66 s` median cold app launch on M2), `0.95 s` (`948 ms`) full 200k track-list load (`fetchAllTracks`), `0.14 to 0.42 ms` targeted/scoped FTS5 queries, `50 to 69 ms` broad genre/label searches (`65 to 68 ms` warm median across 12 mixed broad+scoped queries; `~719 ms` worst-case 200k-row match), `304 MiB` steady physical footprint with all 200k tracks resident (`693 MiB` steady RSS, `852 MiB` peak RSS during load burst).
-  - **Intel (`x86_64` under Rosetta on M2):** `45.8 ms` cold DB open + stats, `1.51 s` (`1,509 ms`) full 200k track-list load (`fetchAllTracks`), `0.19 to 1.26 ms` targeted/scoped FTS5 queries, `79 to 110 ms` broad genre/label searches (`101 to 105 ms` warm median; `~1,193 ms` worst-case 200k-row match), `359 MiB` steady physical footprint with all 200k tracks resident (`212 MiB` steady RSS, `514 MiB` peak RSS).
+- **Large-Library Benchmarks (On-Disk SQLite WAL + FTS5, Apple M2 8 GB):**
+  - **Virtualized Catalog Store (500,000 tracks on disk):** `20.1 ms` cold DB open + stats, `0.55 ms` median broad FTS5 search, `18.8 MiB` steady catalog-store footprint in virtualized All Tracks mode (lazy page cache, 0 idle sockets).
+  - **Full-Library Hydrated Browse Views (200,000 tracks loaded in RAM for Albums / Artists / Radio):** `0.95 s` full load on Apple Silicon (`1.51 s` Intel Rosetta), `304 MiB` steady physical footprint on Apple Silicon (`359 MiB` under Rosetta).
   - **Idle network sockets:** `0`.
 
 ## Key Capabilities
@@ -30,9 +30,9 @@
 - **Library Curation:** Multi-pane Column Browser, dedicated Classical Works and Movements view (Composer, Work, Conductor, Movement), single-file and multi-file CUE sheets, Tag Workbench with Action Groups, Library Health & Relinker, Acoustic Duplicate Finder, open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo), Smart Playlists, Virtual Tags, and Swinsian 3 / Apple Music XML import.
 - **macOS Craft:** Menu Bar Mini Player, Floating Mini Player (`⌥⌘M`), Command Palette (`⌘K`), customizable native toolbar, multi-tab browsing, Finder drag-and-drop, Spotlight integration, AppleScript (`SonoKeep.sdef`), Shortcuts App Intents, `sonokeep://` URLs, VoiceOver support, Reduce Motion support, and Light/Dark appearance.
 
-## Supported Formats (Mac App Store Edition: 8 Native Formats + Playlists & CUE)
+## Supported Formats (Mac App Store Edition: 12 Built-In Formats + Playlists & CUE)
 
-- **8 Native Formats (Zero External Binaries):** FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF.
+- **12 Built-In Formats (Zero External Binaries):** FLAC, ALAC, MP3, AAC, M4A, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and Monkey's Audio (APE).
 - **Zero External Binaries:** The Mac App Store edition does not bundle or run FFmpeg, `fpcalc`, or Discord IPC.
 - **Playlists & Disc Sheets:** M3U, M3U8, PLS, XSPF, single-file and multi-file CUE sheets.
 

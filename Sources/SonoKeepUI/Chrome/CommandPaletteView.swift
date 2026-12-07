@@ -292,6 +292,25 @@ public struct CommandPaletteView: View {
         }
 
         let allTracksSnapshot = appState.allTracks
+        // Audit #1: When in virtualized mode with unhydrated `allTracks`, query SQLite directly so Command Palette finds tracks!
+        if appState.isVirtualizedLibraryMode && allTracksSnapshot.isEmpty {
+            entries = Array(scoredCommands.prefix(40))
+            let baseCommands = scoredCommands
+            let queryCopy = trimmed
+            let db = appState.database
+            let vtags = appState.virtualTags
+            trackSearchTask = Task.detached(priority: .userInitiated) {
+                let matched = (try? await db.searchTracks(query: queryCopy, virtualTags: vtags, limit: 12)) ?? []
+                let trackMatches = matched.enumerated().map { (idx, t) in (track: t, score: max(1, 200 - idx)) }
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    guard query.trimmingCharacters(in: .whitespacesAndNewlines) == queryCopy else { return }
+                    entries = mergeEntries(commands: baseCommands, trackMatches: trackMatches)
+                }
+            }
+            return
+        }
+
         // Fast synchronous path for small libraries (<= 4,000 tracks)
         if allTracksSnapshot.count <= 4_000 {
             let trackMatches = Self.fastSearchTracks(allTracksSnapshot, query: trimmed, limit: 12)

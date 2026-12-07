@@ -4,8 +4,8 @@ import SonoKeepCore
 import SonoKeepMetadata
 @testable import SonoKeepAudio
 
-/// Comprehensive end-to-end verification of SonoKeep's 5 built-in native sandbox codecs:
-/// Opus (.opus), Ogg Vorbis (.ogg), WavPack (.wv), Monkey's Audio (.ape), and WMA (.wma).
+/// Comprehensive end-to-end verification of SonoKeep's 4 built-in native sandbox codecs:
+/// Opus (.opus), Ogg Vorbis (.ogg), WavPack (.wv), and Monkey's Audio (.ape).
 ///
 /// Fixture creation uses `/opt/homebrew/bin/ffmpeg` ONLY as an offline test-fixture encoder
 /// (never invoked by SonoKeep's decoders, scanners, fingerprinter, or CoreAudio converter).
@@ -55,6 +55,22 @@ final class NativeSandboxCodecsTests: XCTestCase {
             XCTFail("Test fixture ffmpeg failed (\(proc.terminationStatus)): \(msg)")
             throw NSError(domain: "TestFFmpeg", code: Int(proc.terminationStatus))
         }
+    }
+
+    private func ffmpegSupportsEncoder(_ encoderName: String) -> Bool {
+        guard let ffmpeg = try? Self.locateTestFFmpeg() else { return false }
+        let proc = Process()
+        proc.executableURL = ffmpeg
+        proc.arguments = ["-hide_banner", "-encoders"]
+        let outPipe = Pipe()
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = outPipe
+        proc.standardError = FileHandle.nullDevice
+        guard (try? proc.run()) != nil else { return false }
+        let data = (try? outPipe.fileHandleForReading.readToEnd()) ?? Data()
+        proc.waitUntilExit()
+        let text = String(decoding: data, as: UTF8.self)
+        return text.contains(" \(encoderName) ")
     }
 
     /// Writes an uncompressed 16-bit or 24-bit signed PCM WAV file and returns exact expected Float32 interleaved samples.
@@ -697,62 +713,107 @@ final class NativeSandboxCodecsTests: XCTestCase {
         try await verifyMetadataScannersAndCoreAudioConvert(url: apeURL, format: .ape, expectedRate: 44100, expectedChannels: 2)
     }
 
-    // MARK: - 5. Native WMA (.wma) — WMAv1 & WMAv2
+    // MARK: - 5. Surround 5.1 Ogg Vorbis Channel Ordering (#7)
 
-    func testNativeWMAv1AndWMAv2DecodeSeekAndScanners() async throws {
-        let refWAV = tempDir.appendingPathComponent("wma_src.wav")
-        let wma2URL = tempDir.appendingPathComponent("tone_v2.wma")
-        let wma1URL = tempDir.appendingPathComponent("tone_v1.wma")
-        _ = try writePCMReferenceWAV(
-            to: refWAV, sampleRate: 44100, channels: 2, bitDepth: 16,
-            durationSeconds: 2.0, leftFreqHz: 440.0, rightFreqHz: 660.0
-        )
-        try runFFmpeg(["-i", refWAV.path, "-c:a", "wmav2", "-b:a", "192k", wma2URL.path])
-        try runFFmpeg(["-i", refWAV.path, "-c:a", "wmav1", "-b:a", "128k", wma1URL.path])
+    func testSurround51VorbisReordersToSMPTEChannels() throws {
+        // Build a 6-channel 5.1 WAV in SMPTE/WAVE order (L, R, C, LFE, Ls, Rs) with a distinct tone per channel,
+        // encode to 5.1 Ogg Vorbis (which stores Vorbis order L, C, R, Ls, Rs, LFE), then verify NativeSandboxAudioReader
+        // returns SMPTE order [L=220, R=330, C=440, LFE=80, Ls=550, Rs=660] Hz!
+        let sampleRate = 48_000
+        let totalFrames = sampleRate // 1.0s
+        let chFreqs: [Double] = [220.0, 330.0, 440.0, 80.0, 550.0, 660.0]
+        let wavURL = tempDir.appendingPathComponent("surround51_smpte.wav")
+        let oggURL = tempDir.appendingPathComponent("surround51_vorbis.ogg")
 
-        for (label, url) in [("WMAv2", wma2URL), ("WMAv1", wma1URL)] {
-            let decoder = try AudioDecoderFactory.open(url: url)
-            defer { decoder.close() }
-            assertSandboxRuntimeInvariant(decoder: decoder)
+        // Write 6-ch 16-bit PCM WAV (WAVEFORMATEX)
+        var pcm = Data(capacity: totalFrames * 6 * 2)
+        for f in 0..<totalFrames {
+            let t = Double(f) / Double(sampleRate)
+            for freq in chFreqs {
+                let s = Int16(max(-32767, min(32767, Int((sin(2.0 * .pi * freq * t) * 0.45 * 32767.0).rounded()))))
+                var le = s.littleEndian
+                withUnsafeBytes(of: &le) { pcm.append(contentsOf: $0) }
+            }
+        }
+        var wav = Data()
+        wav.append(contentsOf: "RIFF".utf8)
+        appendLE32(&wav, UInt32(36 + pcm.count))
+        wav.append(contentsOf: "WAVEfmt ".utf8)
+        appendLE32(&wav, 16)
+        appendLE16(&wav, 1) // PCM
+        appendLE16(&wav, 6) // 6ch
+        appendLE32(&wav, UInt32(sampleRate))
+        appendLE32(&wav, UInt32(sampleRate * 6 * 2))
+        appendLE16(&wav, 12)
+        appendLE16(&wav, 16)
+        wav.append(contentsOf: "data".utf8)
+        appendLE32(&wav, UInt32(pcm.count))
+        wav.append(pcm)
+        try wav.write(to: wavURL)
 
-            XCTAssertEqual(decoder.format.channels, 2)
-            XCTAssertEqual(decoder.format.sampleRate, 44_100, accuracy: 0.5)
-            XCTAssertEqual(decoder.format.durationSeconds, 2.0, accuracy: 0.25)
+        // 1. Deterministic verification of Vorbis I -> SMPTE/ITU channel remapping for all surround layouts
+        //    used by AudioPlaybackEngine (3ch, 4ch quad pass-through, 5ch, 6ch 5.1, 7ch 6.1, 8ch 7.1).
+        do {
+            // 3ch: Vorbis [L, C, R] -> SMPTE [L, R, C]
+            var buf3: [Float] = [1, 2, 3,  10, 20, 30]
+            buf3.withUnsafeMutableBufferPointer { NativeSandboxAudioReader.reorderVorbisToSMPTEInPlace($0.baseAddress!, channels: 3, frames: 2) }
+            XCTAssertEqual(buf3, [1, 3, 2,  10, 30, 20])
 
-            let fullPCM = try decodeAll(decoder: decoder)
-            let decodedFrames = fullPCM.count / 2
-            XCTAssertGreaterThan(decodedFrames, 80_000, "\(label): expected ~88200 decoded frames")
+            // 4ch quad: Vorbis [FL, FR, RL, RR] -> unchanged [FL, FR, RL, RR]
+            var buf4: [Float] = [1, 2, 3, 4]
+            buf4.withUnsafeMutableBufferPointer { NativeSandboxAudioReader.reorderVorbisToSMPTEInPlace($0.baseAddress!, channels: 4, frames: 1) }
+            XCTAssertEqual(buf4, [1, 2, 3, 4])
 
-            let rmsL = computeRMS(fullPCM, channel: 0, totalChannels: 2)
-            let rmsR = computeRMS(fullPCM, channel: 1, totalChannels: 2)
-            let freqL = dominantFrequencyHz(fullPCM, channel: 0, totalChannels: 2, sampleRate: 44100)
-            let freqR = dominantFrequencyHz(fullPCM, channel: 1, totalChannels: 2, sampleRate: 44100)
+            // 5ch: Vorbis [L, C, R, Ls, Rs] -> SMPTE [L, R, C, Ls, Rs]
+            var buf5: [Float] = [1, 2, 3, 4, 5]
+            buf5.withUnsafeMutableBufferPointer { NativeSandboxAudioReader.reorderVorbisToSMPTEInPlace($0.baseAddress!, channels: 5, frames: 1) }
+            XCTAssertEqual(buf5, [1, 3, 2, 4, 5])
 
-            XCTAssertGreaterThan(rmsL, 0.20, "\(label): non-silent L RMS")
-            XCTAssertGreaterThan(rmsR, 0.20, "\(label): non-silent R RMS")
-            XCTAssertEqual(freqL, 440.0, accuracy: 5.0, "\(label): L dominant frequency")
-            XCTAssertEqual(freqR, 660.0, accuracy: 5.0, "\(label): R dominant frequency")
+            // 6ch (5.1): Vorbis [L, C, R, Ls, Rs, LFE] -> SMPTE [L, R, C, LFE, Ls, Rs]
+            var buf6: [Float] = [1, 2, 3, 4, 5, 6,  11, 12, 13, 14, 15, 16]
+            buf6.withUnsafeMutableBufferPointer { NativeSandboxAudioReader.reorderVorbisToSMPTEInPlace($0.baseAddress!, channels: 6, frames: 2) }
+            XCTAssertEqual(buf6, [1, 3, 2, 6, 4, 5,  11, 13, 12, 16, 14, 15])
 
-            // Mid-track seek at 1.0s
-            let seekFrame: Int64 = 44_100
-            try decoder.seek(toFrame: seekFrame)
-            let afterSeek = try readFixedFrames(decoder: decoder, frames: 8192)
-            XCTAssertEqual(afterSeek.count, 8192 * 2)
-            let seekRMS = computeRMS(afterSeek, channel: 0, totalChannels: 2)
-            let seekFreqL = dominantFrequencyHz(afterSeek, channel: 0, totalChannels: 2, sampleRate: 44100, startFrame: 0, windowFrames: 8192)
-            XCTAssertGreaterThan(seekRMS, 0.15, "\(label): seeked audio must be non-silent")
-            XCTAssertEqual(seekFreqL, 440.0, accuracy: 6.0, "\(label): seeked audio must preserve 440 Hz tone")
+            // 7ch (6.1): Vorbis [L, C, R, SL, SR, RC, LFE] -> SMPTE [L, R, C, LFE, Ls, Rs, Cs]
+            var buf7: [Float] = [1, 2, 3, 4, 5, 6, 7]
+            buf7.withUnsafeMutableBufferPointer { NativeSandboxAudioReader.reorderVorbisToSMPTEInPlace($0.baseAddress!, channels: 7, frames: 1) }
+            XCTAssertEqual(buf7, [1, 3, 2, 7, 4, 5, 6])
 
-            print(String(format: "[METRIC] %@: sr=%.0f ch=%d frames=%d rmsL=%.4f freqL=%.1fHz freqR=%.1fHz seekFreqL=%.1fHz",
-                         label, decoder.format.sampleRate, decoder.format.channels, decodedFrames, rmsL, freqL, freqR, seekFreqL))
+            // 8ch (7.1): Vorbis [L, C, R, SL, SR, RL, RR, LFE] -> SMPTE [L, R, C, LFE, Ls, Rs, Lrs, Rrs]
+            var buf8: [Float] = [1, 2, 3, 4, 5, 6, 7, 8]
+            buf8.withUnsafeMutableBufferPointer { NativeSandboxAudioReader.reorderVorbisToSMPTEInPlace($0.baseAddress!, channels: 8, frames: 1) }
+            XCTAssertEqual(buf8, [1, 3, 2, 8, 4, 5, 6, 7])
         }
 
-        try await verifyMetadataScannersAndCoreAudioConvert(url: wma2URL, format: .wma, expectedRate: 44100, expectedChannels: 2)
+        // 2. End-to-end 5.1 Ogg Vorbis decode check when ffmpeg has libvorbis compiled in
+        //    (ffmpeg's built-in experimental 'vorbis' encoder only supports 2 channels).
+        guard ffmpegSupportsEncoder("libvorbis") else { return }
+
+        try runFFmpeg([
+            "-i", wavURL.path,
+            "-af", "channelmap=channel_layout=5.1",
+            "-c:a", "libvorbis", "-q:a", "6",
+            oggURL.path
+        ])
+
+        let decoder = try AudioDecoderFactory.open(url: oggURL, format: .ogg)
+        defer { decoder.close() }
+        assertSandboxRuntimeInvariant(decoder: decoder)
+        XCTAssertEqual(decoder.format.channels, 6)
+
+        let decoded = try decodeAll(decoder: decoder)
+        XCTAssertGreaterThan(decoded.count / 6, 40_000)
+
+        // Verify each SMPTE channel index carries its exact frequency (not swapped L/C/R/LFE!)
+        for (chIdx, expectedHz) in chFreqs.enumerated() {
+            let gotHz = dominantFrequencyHz(decoded, channel: chIdx, totalChannels: 6, sampleRate: Double(sampleRate), startFrame: 8192, windowFrames: 16384)
+            XCTAssertEqual(gotHz, expectedHz, accuracy: 8.0, "5.1 Vorbis SMPTE channel \(chIdx) frequency mismatch (got \(gotHz) Hz, expected \(expectedHz) Hz)")
+        }
     }
 
-    // MARK: - 6. Zero Crashes on Corrupt, Truncated & Random Files (All 5 Codecs)
+    // MARK: - 6. Zero Crashes on Corrupt, Truncated & Random Files (All 4 Built-in Sandbox Codecs)
 
-    func testCorruptAndTruncatedFilesNeverCrashAcrossAllFiveCodecs() throws {
+    func testCorruptAndTruncatedFilesNeverCrashAcrossAllFourCodecs() throws {
         // Generate valid seed files to create realistic truncated variants
         let seedWAV = tempDir.appendingPathComponent("seed.wav")
         let (_, seedInt16) = try writePCMReferenceWAV(
@@ -764,13 +825,11 @@ final class NativeSandboxCodecsTests: XCTestCase {
         let validOgg = tempDir.appendingPathComponent("valid.ogg")
         let validWv = tempDir.appendingPathComponent("valid.wv")
         let validApe = tempDir.appendingPathComponent("valid.ape")
-        let validWma = tempDir.appendingPathComponent("valid.wma")
 
         try runFFmpeg(["-i", seedWAV.path, "-ar", "48000", "-c:a", "libopus", validOpus.path])
         try runFFmpeg(["-i", seedWAV.path, "-c:a", "vorbis", "-strict", "-2", validOgg.path])
         try runFFmpeg(["-i", seedWAV.path, "-c:a", "wavpack", validWv.path])
         try encodeAPEv399Fast(interleavedPCM: seedInt16, channels: 2, sampleRate: 44100, blocksPerFrame: 11025).write(to: validApe)
-        try runFFmpeg(["-i", seedWAV.path, "-c:a", "wmav2", validWma.path])
 
         // Deterministic pseudo-random garbage payload (8 KB)
         var rngState: UInt64 = 0xDEADBEEFCAFEBABE
@@ -784,8 +843,7 @@ final class NativeSandboxCodecsTests: XCTestCase {
             (.opus, "opus", validOpus),
             (.ogg, "ogg", validOgg),
             (.wavpack, "wv", validWv),
-            (.ape, "ape", validApe),
-            (.wma, "wma", validWma)
+            (.ape, "ape", validApe)
         ]
 
         for (fmt, ext, validURL) in codecs {

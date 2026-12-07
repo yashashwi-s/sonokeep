@@ -182,8 +182,15 @@ private struct GeneralSettingsTab: View {
                                 isReindexingSpotlight = true
                                 defer { isReindexingSpotlight = false }
                                 do {
-                                    try await appState.spotlightIndexer.indexTracks(appState.allTracks)
-                                    appState.showToast("Spotlight Updated", detail: "Indexed \(appState.allTracks.count) tracks")
+                                    // Audit #1: Fetch from SQLite when virtualized so Reindex Now never indexes 0 tracks.
+                                    let tracksToIndex: [Track]
+                                    if appState.allTracks.isEmpty && appState.isVirtualizedLibraryMode {
+                                        tracksToIndex = try await appState.database.fetchAllTracks(limit: nil, offset: 0)
+                                    } else {
+                                        tracksToIndex = appState.allTracks
+                                    }
+                                    try await appState.spotlightIndexer.indexTracks(tracksToIndex)
+                                    appState.showToast("Spotlight Updated", detail: "Indexed \(tracksToIndex.count) tracks")
                                 } catch {
                                     appState.showToast("Spotlight Error", detail: error.localizedDescription, isError: true)
                                 }

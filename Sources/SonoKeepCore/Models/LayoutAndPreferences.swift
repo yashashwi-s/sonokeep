@@ -39,17 +39,17 @@ public struct TableColumnConfig: Codable, Sendable, Hashable, Identifiable {
 
     public static let defaults: [TableColumnConfig] = [
         TableColumnConfig(id: "trackNumber", title: "#", width: 34, isVisible: true),
-        TableColumnConfig(id: "title", title: "Title", width: 168, isVisible: true),
-        TableColumnConfig(id: "artist", title: "Artist", width: 118, isVisible: true),
-        TableColumnConfig(id: "album", title: "Album", width: 128, isVisible: true),
+        TableColumnConfig(id: "title", title: "Title", width: 236, isVisible: true),
+        TableColumnConfig(id: "artist", title: "Artist", width: 132, isVisible: true),
+        TableColumnConfig(id: "album", title: "Album", width: 138, isVisible: true),
         TableColumnConfig(id: "albumArtist", title: "Album Artist", width: 140, isVisible: false),
-        TableColumnConfig(id: "genre", title: "Genre", width: 84, isVisible: true),
+        TableColumnConfig(id: "genre", title: "Genre", width: 88, isVisible: true),
         TableColumnConfig(id: "year", title: "Year", width: 48, isVisible: true),
         TableColumnConfig(id: "duration", title: "Time", width: 52, isVisible: true),
         TableColumnConfig(id: "format", title: "Format", width: 98, isVisible: true),
         TableColumnConfig(id: "integrity", title: "Integrity", width: 132, isVisible: false),
         TableColumnConfig(id: "rating", title: "Rating", width: 88, isVisible: true),
-        TableColumnConfig(id: "playCount", title: "Plays", width: 50, isVisible: true),
+        TableColumnConfig(id: "playCount", title: "Plays", width: 50, isVisible: false),
         TableColumnConfig(id: "composer", title: "Composer", width: 140, isVisible: false),
         TableColumnConfig(id: "work", title: "Work", width: 170, isVisible: false),
         TableColumnConfig(id: "movement", title: "Movement", width: 150, isVisible: false),
@@ -282,8 +282,8 @@ public enum SKThemePreset: String, Codable, Sendable, CaseIterable, Hashable, Id
 
     public var displayName: String {
         switch self {
-        case .braunPaper: return "Braun Paper"
-        case .braunGraphite: return "Braun Graphite"
+        case .braunPaper: return "Paper"
+        case .braunGraphite: return "Graphite"
         case .studio: return "Studio"
         case .studioMono: return "Studio Mono"
         }

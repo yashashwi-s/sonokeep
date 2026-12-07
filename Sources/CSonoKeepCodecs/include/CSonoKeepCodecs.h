@@ -31,7 +31,6 @@ typedef struct {
 typedef struct SKVorbisDecoder SKVorbisDecoder;
 typedef struct SKWavPackDecoder SKWavPackDecoder;
 typedef struct SKAPEDecoder SKAPEDecoder;
-typedef struct SKWMADecoder SKWMADecoder;
 
 /* Ogg Vorbis I (.ogg) */
 SKVorbisDecoder *sk_vorbis_open_file(const char *path, SKCodecInfo *out_info, SKCodecError *out_err);
@@ -50,12 +49,6 @@ SKAPEDecoder *sk_ape_open_file(const char *path, SKCodecInfo *out_info, SKCodecE
 int64_t sk_ape_read_f32(SKAPEDecoder *dec, float *interleaved_out, int64_t max_frames, SKCodecError *out_err);
 SKCodecError sk_ape_seek(SKAPEDecoder *dec, int64_t target_frame);
 void sk_ape_close(SKAPEDecoder *dec);
-
-/* Windows Media Audio (.wma — ASF + WMAv1/WMAv2) */
-SKWMADecoder *sk_wma_open_file(const char *path, SKCodecInfo *out_info, SKCodecError *out_err);
-int64_t sk_wma_read_f32(SKWMADecoder *dec, float *interleaved_out, int64_t max_frames, SKCodecError *out_err);
-SKCodecError sk_wma_seek(SKWMADecoder *dec, int64_t target_frame);
-void sk_wma_close(SKWMADecoder *dec);
 
 #ifdef __cplusplus
 }

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SonoKeep: The Mac Library for Music You Own</title>
-  <meta name="description" content="SonoKeep is a native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local music library manager and bit-perfect CoreAudio USB DAC player. 13 built-in formats, 500,000-track scale, fake-lossless spectrogram, read-only by default, offline by default.">
+  <meta name="description" content="Native macOS local music library manager and bit-perfect USB DAC player. 12 built-in formats, fake-lossless spectrogram, read-only and offline by default.">
   <meta name="apple-itunes-app" content="app-id=6843581481">
   <link rel="canonical" href="https://sonokeep.com/">
   <meta name="robots" content="index, follow">
@@ -16,7 +16,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/">
   <meta property="og:title" content="SonoKeep: The Mac Library for Music You Own">
-  <meta property="og:description" content="Native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local library manager and bit-perfect CoreAudio player. 13 built-in formats, 500,000-track scale, fake-lossless spectrogram, read-only and offline by default.">
+  <meta property="og:description" content="Native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local library manager and bit-perfect CoreAudio player. 12 built-in formats, 500,000-track scale, fake-lossless spectrogram, read-only and offline by default.">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -67,7 +67,7 @@
           "https://sonokeep.com/assets/screenshot-light.png",
           "https://sonokeep.com/assets/screenshot-dark.png"
         ],
-        "description": "Native macOS 14 Sonoma+ Universal (Apple Silicon and Intel) local music library manager and bit-perfect CoreAudio USB DAC player with 13 built-in formats, 500,000-track scale, fake-lossless spectrogram, Exclusive Hog Mode, DoP v1.1 DSD64/128, and Safe Tag Writing.",
+        "description": "Native macOS 14 Sonoma+ Universal (Apple Silicon and Intel) local music library manager and bit-perfect CoreAudio USB DAC player with 12 built-in formats, 500,000-track scale, fake-lossless spectrogram, Exclusive Hog Mode, DoP v1.1 DSD64/128, and Safe Tag Writing.",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
           "@type": "Offer",
@@ -102,7 +102,7 @@
             "name": "Which audio formats does SonoKeep play on the Mac App Store?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "The Mac App Store edition plays 13 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE, and WMA. It does not bundle or run FFmpeg, fpcalc, or Discord IPC."
+              "text": "The Mac App Store edition plays 12 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and APE. It does not bundle or run FFmpeg, fpcalc, or Discord IPC."
             }
           },
           {
@@ -118,7 +118,7 @@
             "name": "How fast is SonoKeep on a 500,000-track library?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold library open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the catalog store holds steady at 18.8 MiB physical memory. The Universal app is 41 MB installed (17 MB download)."
+              "text": "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold catalog open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the virtualized All Tracks catalog store holds steady at 18.8 MiB physical memory (opening hydrated browse views like Albums uses around 304 MiB at 200,000 tracks). The Universal app is 41 MB installed (17 MB download)."
             }
           },
           {
@@ -197,10 +197,10 @@
       <div class="wrap">
         <img class="hero-icon" src="/assets/sonokeep-icon-128.png" width="64" height="64" alt="SonoKeep app icon">
         <h1 id="hero-title">The Mac library for music you own.</h1>
-        <p class="hero-lead">Native macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) local library manager and bit-perfect CoreAudio player. 13 built-in formats, read-only by default, offline by default.</p>
+        <p class="hero-lead">Manage large local music libraries and stream bit-perfect audio to USB DACs. 12 built-in formats, fake-lossless spectrogram, read-only and offline by default.</p>
 
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#availability">Coming Free to the Mac App Store</a>
+          <a class="btn btn-primary" href="https://github.com/yashashwi-s/sonokeep">Explore on GitHub (Apache-2.0)</a>
           <a class="text-link" href="/compare">
             <span>Compare players</span>
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -209,13 +209,19 @@
           </a>
         </div>
 
-        <p class="hero-meta">macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) &middot; 41 MB installed (17 MB download) &middot; Zero telemetry</p>
+        <p class="hero-meta">Coming Free to the Mac App Store &middot; macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel) &middot; 41 MB installed (17 MB download) &middot; Zero telemetry</p>
       </div>
 
       <div class="wrap-wide">
         <div class="hero-shot">
-          <img class="shot-light" src="/assets/screenshot-light.png?v=2" width="2908" height="1814" alt="SonoKeep native macOS desktop window in Light appearance showing the Column Browser and track list" fetchpriority="high">
-          <img class="shot-dark" src="/assets/screenshot-dark.png?v=2" width="2908" height="1814" alt="SonoKeep native macOS desktop window in Dark appearance showing the Column Browser and track list" loading="lazy">
+          <picture class="shot-light">
+            <source srcset="/assets/screenshot-light.avif?v=2" type="image/avif">
+            <img src="/assets/screenshot-light.png?v=2" width="2908" height="1814" alt="SonoKeep native macOS desktop window in Light appearance showing the Column Browser and track list" fetchpriority="high">
+          </picture>
+          <picture class="shot-dark">
+            <source srcset="/assets/screenshot-dark.avif?v=2" type="image/avif">
+            <img class="shot-dark" src="/assets/screenshot-dark.png?v=2" width="2908" height="1814" alt="SonoKeep native macOS desktop window in Dark appearance showing the Column Browser and track list" loading="lazy">
+          </picture>
         </div>
       </div>
     </section>
@@ -277,7 +283,7 @@
           </div>
           <div class="spec-cell">
             <span class="spec-value">41 MB</span>
-            <span class="spec-label">Universal app (17 MB download), 13 built-in formats, 0 external binaries</span>
+            <span class="spec-label">Universal app (17 MB download), 12 built-in formats, 0 external binaries</span>
           </div>
         </div>
       </div>
@@ -297,9 +303,9 @@
 
           <div class="split-col">
             <h2>Supported formats</h2>
-            <p>The Mac App Store edition decodes 13 built-in lossless, lossy, and DSD formats in-process inside the sandbox with zero external binaries.</p>
+            <p>The Mac App Store edition decodes 12 built-in lossless, lossy, and DSD formats in-process inside the sandbox with zero external binaries.</p>
             <ul class="format-list">
-              <li><strong>13 built-in formats:</strong> <span class="mono">FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE, WMA</span></li>
+              <li><strong>12 built-in formats:</strong> <span class="mono">FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE</span></li>
               <li><strong>Zero external binaries:</strong> Does not bundle or run FFmpeg, <span class="mono">fpcalc</span>, or Discord IPC.</li>
             </ul>
           </div>
@@ -322,7 +328,7 @@
 
           <details class="faq-item">
             <summary>Which audio formats does SonoKeep play on the Mac App Store?</summary>
-            <div class="faq-body">The Mac App Store edition plays 13 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE, and WMA. It does not bundle or run FFmpeg, fpcalc, or Discord IPC.</div>
+            <div class="faq-body">The Mac App Store edition plays 12 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and APE. It does not bundle or run FFmpeg, fpcalc, or Discord IPC.</div>
           </details>
 
           <details class="faq-item">
@@ -332,7 +338,7 @@
 
           <details class="faq-item">
             <summary>How fast is SonoKeep on a 500,000-track library?</summary>
-            <div class="faq-body">Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold library open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the catalog store holds steady at 18.8 MiB physical memory. The Universal app is 41 MB installed (17 MB download).</div>
+            <div class="faq-body">Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold catalog open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the virtualized All Tracks catalog store holds steady at 18.8 MiB physical memory (opening hydrated browse views like Albums uses around 304 MiB at 200,000 tracks). The Universal app is 41 MB installed (17 MB download).</div>
           </details>
 
           <details class="faq-item">

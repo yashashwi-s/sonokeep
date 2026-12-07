@@ -516,6 +516,83 @@ extension LibraryDatabase {
         return Self.columnInt(stmt, 0)
     }
 
+    /// Audit #1: Fetches ordered track IDs matching the active virtualized table query, source, and sort spec
+    /// so playback queues the full visible context without hydrating every `Track` struct into RAM.
+    public func fetchOrderedTrackIDs(
+        query: String = "",
+        sourceID: UUID? = nil,
+        sort: TrackSortSpec = TrackSortSpec(),
+        onlineOnly: Bool = true,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
+        limit: Int? = nil
+    ) throws -> [UUID] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let orderBy = Self.orderByClause(for: sort)
+        if trimmed.isEmpty {
+            var clauses: [String] = []
+            if sourceID != nil {
+                clauses.append("t.source_id = ?")
+            }
+            if onlineOnly {
+                clauses.append("t.is_offline = 0")
+            }
+            let whereSQL = clauses.isEmpty ? "" : "WHERE " + clauses.joined(separator: " AND ")
+            let limitSQL = limit.map { " LIMIT \($0)" } ?? ""
+            let sql = "SELECT t.id FROM tracks t \(whereSQL) ORDER BY \(orderBy)\(limitSQL);"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            if let sourceID {
+                Self.bindText(stmt, 1, sourceID.uuidString)
+            }
+            var ids: [UUID] = []
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
+                    ids.append(uuid)
+                }
+            }
+            return ids
+        }
+
+        let parsed = SearchQueryParser.parse(trimmed)
+        let matched = try searchTracks(parsedQuery: parsed, virtualTags: virtualTags, sort: sort, limit: limit)
+        return matched.compactMap { track in
+            if let sourceID, track.sourceID != sourceID { return nil }
+            if onlineOnly && track.isOffline { return nil }
+            return track.id
+        }
+    }
+
+    /// Audit #1: Resolves lowercased file paths to track IDs directly in SQLite so `.m3u8` imports
+    /// work accurately in virtualized mode even when `allTracks` is empty.
+    public func fetchTrackIDsByLowercasedPaths(_ lowercasedPaths: [String]) throws -> [String: UUID] {
+        let unique = Array(Set(lowercasedPaths.filter { !$0.isEmpty }))
+        guard !unique.isEmpty else { return [:] }
+        var result: [String: UUID] = [:]
+        result.reserveCapacity(unique.count)
+        let chunkSize = 400
+        var offset = 0
+        while offset < unique.count {
+            let chunk = Array(unique[offset..<min(offset + chunkSize, unique.count)])
+            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
+            let sql = "SELECT id, file_path FROM tracks WHERE LOWER(file_path) IN (\(placeholders));"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            for (idx, path) in chunk.enumerated() {
+                Self.bindText(stmt, Int32(idx + 1), path)
+            }
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
+                    let key = Self.columnString(stmt, 1).lowercased()
+                    if result[key] == nil {
+                        result[key] = uuid
+                    }
+                }
+            }
+            offset += chunkSize
+        }
+        return result
+    }
+
     /// Queries distinct values indexed in `track_multi_values` for a given field (`artist`, `genre`, `composer`, etc.).
     public func fetchIndexedMultiValues(field: String) throws -> [String] {
         let stmt = try prepare("""

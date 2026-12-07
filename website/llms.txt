@@ -1,6 +1,6 @@
 # SonoKeep
 
-> SonoKeep is a native macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel) local music library manager and bit-perfect CoreAudio USB DAC player built for listeners who own their audio files. Free on the Mac App Store, open source under Apache-2.0, 13 built-in formats decoded inside the sandbox with zero external binaries, read-only by default, and offline by default.
+> SonoKeep is a native macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel) local music library manager and bit-perfect CoreAudio USB DAC player built for listeners who own their audio files. Free on the Mac App Store, open source under Apache-2.0, 12 built-in formats decoded inside the sandbox with zero external binaries, read-only by default, and offline by default.
 
 ## Overview & Architecture
 
@@ -17,7 +17,7 @@
 - Automatic hardware sample-rate switching per track up to 384 kHz PCM
 - Native DSD64 (2.8224 MHz on 176.4 kHz PCM carrier) and DSD128 (5.6448 MHz on 352.8 kHz PCM carrier) over DoP v1.1 (`0x05`/`0xFA` markers) from `.dsf` and `.dff` files
 - Optional 64-bit float 10-band Parametric EQ and ReplayGain 2.0 (automatically and transparently switches DSD to 64-bit float PCM when active so DoP markers are never corrupted)
-- Mac App Store edition plays 13 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE, WMA
+- Mac App Store edition plays 12 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE
 - Does not bundle or run FFmpeg, `fpcalc`, or Discord IPC
 - Gapless playback, background-decoded waveform scrubbing, A-B Loop, sleep timer, resume playback for long sets and classical works, and single/multi-file CUE sheet playback and editing
 
@@ -28,7 +28,7 @@
 - New Music Inbox: watch download folders, stage pure-Swift Bandcamp/Qobuz `.zip` archives, preview live folder organization rules (`{albumartist}/{year} - {album}/{disc}{track:02} {title}`), and file albums in one tracked move with rollback undo
 - Spectral integrity & duplicates: in-process FFT spectrogram (`⌘Y`, Grayscale Ink and Magma, Linear/Log, 2048/4096/8192) detecting 44.1 to 48 kHz upsamples and lossy transcodes; quality-aware duplicate matrix where verified genuine lossless always outranks upsampled hi-res
 - Opt-in AccurateRip rip verification and offline EAC/XLD `.log` parsing inside Library Health (zero CD ripping UI)
-- Curation, themes & migration: multi-pane Column Browser with live type-to-filter (`⇧⌘B`), Command Palette (`⌘K`), clickable collapsible sidebar (`⌥⌘S`), Classical Works and Movements with grouping-aware track numbering, Digital Booklets (`⌥⌘B`), Album Types & On This Day shelf, 4 themes (Braun Paper, Braun Graphite, Studio, Studio Mono), 4 layouts, text scaling (`⌘=`/`⌘-`), open-source DR14-compatible Dynamic Range scoring (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital), and direct migration from MusicBee, foobar2000 (`.fpl` / `foo_playcount`), Swinsian 3, and incremental Apple Music re-import (manual artwork never overwritten)
+- Curation, themes & migration: multi-pane Column Browser with live type-to-filter (`⇧⌘B`), Command Palette (`⌘K`), clickable collapsible sidebar (`⌥⌘S`), Classical Works and Movements with grouping-aware track numbering, Digital Booklets (`⌥⌘B`), Album Types & On This Day shelf, 4 themes (Paper, Graphite, Studio, Studio Mono), 4 layouts, text scaling (`⌘=`/`⌘-`), open-source DR14-compatible Dynamic Range scoring (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital), and direct migration from MusicBee, foobar2000 (`.fpl` / `foo_playcount`), Swinsian 3, and incremental Apple Music re-import (manual artwork never overwritten)
 - Verified 500,000-track benchmarks on Apple M2 (8 GB) in the Release build (`VirtualizedTrackStore`, SQLite WAL + FTS5):
   - Cold library open: 20.1 ms
   - Broad search latency: 0.55 ms median (2.28 ms p95)
@@ -53,10 +53,10 @@
 
 ## Core Pages
 
-- [Home](https://sonokeep.com/): Overview, 500k benchmarks, 13 built-in formats, and Mac App Store availability
-- [Features](https://sonokeep.com/features): CoreAudio HAL, DoP v1.1, 13 built-in formats, New Music Inbox, Spectrogram, Year in Review, Sonic Radio, Portable Sync, Safe Tag Writing rollback, Classical Works, and CUE sheets
+- [Home](https://sonokeep.com/): Overview, 500k benchmarks, 12 built-in formats, and Mac App Store availability
+- [Features](https://sonokeep.com/features): CoreAudio HAL, DoP v1.1, 12 built-in formats, New Music Inbox, Spectrogram, Year in Review, Sonic Radio, Portable Sync, Safe Tag Writing rollback, Classical Works, and CUE sheets
 - [Compare](https://sonokeep.com/compare): Side-by-side comparison of SonoKeep against Apple Music, Swinsian 3, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody Haven, Petrichor, and Tonal
-- [FAQ](https://sonokeep.com/faq): Direct answers on USB DAC playback, 13 built-in formats, 500k performance, tag safety, Portable Sync, pricing, Intel/Apple Silicon support, and privacy
+- [FAQ](https://sonokeep.com/faq): Direct answers on USB DAC playback, 12 built-in formats, 500k performance, tag safety, Portable Sync, pricing, Intel/Apple Silicon support, and privacy
 - [Support](https://sonokeep.com/support): macOS keyboard shortcuts, USB DAC and Portable Sync troubleshooting, 13-format reference, local diagnostics export, and developer contact
 - [Privacy](https://sonokeep.com/privacy): Offline-by-default guarantees and transparent opt-in network feature disclosures including AccurateRip
 - [Changelog](https://sonokeep.com/changelog): Release notes and version history (v2.0.0 and v1.0.0)

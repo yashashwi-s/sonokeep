@@ -107,6 +107,8 @@ for (const rel of TEXT_FILES) {
   assert.equal(/\b14\s*MB\b|\b6\.2\s*MB\b/i.test(content), false, `Stale 14 MB / 6.2 MB app size found in ${rel}`);
   assert.equal(/8\s+native\s+formats\s+only|not\s+played\s+in\s+the\s+App\s+Store\s+build/i.test(content), false, `Stale v1 8-format exclusion claim found in ${rel}`);
   assert.equal(/optional\s+local\s+FFmpeg/i.test(content), false, `Stale optional local FFmpeg claim found in ${rel}`);
+  assert.equal(/13\s+built-in\s+formats/i.test(content), false, `Stale 13 built-in formats claim found in ${rel}`);
+  assert.equal(/Braun\s+(Paper|Graphite)/i.test(content), false, `Trademarked Braun theme name found in ${rel}`);
 }
 pass(`Zero em/en dashes, Fadeo, "free forever", aggregateRating, or stale macOS 13 / size / FFmpeg claims across all ${TEXT_FILES.length} text files`);
 
@@ -215,11 +217,11 @@ for (const page of HTML_PAGES) {
   }
 
   // Collect local asset paths (excluding Vercel edge-injected /_vercel/* endpoints)
-  const assetRx = /\b(?:src|href)="(\/[^"#?]+)"/g;
+  const assetRx = /\b(?:src|srcset|href)="(\/[^"#?]+)"/g;
   let am;
   while ((am = assetRx.exec(html)) !== null) {
     const p = am[1];
-    if (!p.startsWith("/_vercel/") && /\.(css|js|svg|png|jpg|jpeg|webp|webmanifest|xml|txt)$/i.test(p)) {
+    if (!p.startsWith("/_vercel/") && /\.(css|js|svg|png|jpg|jpeg|webp|avif|webmanifest|xml|txt)$/i.test(p)) {
       referencedLocalAssets.add(p);
     }
   }
@@ -291,20 +293,21 @@ assert.equal(/<script\b[^>]*\bsrc=["']https?:\/\//i.test(notFoundHtml), false, "
 assertFooterCrossLinks(notFoundHtml, "404.html");
 pass("404.html verified: noindex, excludes Smart App Banner, zero external scripts, standardized footer cross-links");
 
-// 8. Homepage dual-theme screenshots, lazy dark shot, macOS 14 Universal copy, 13 built-in formats, 41 MB/17 MB, honest 500k numbers, and sentence-case headings
+// 8. Homepage dual-theme screenshots, lazy dark shot, macOS 14 Universal copy, 12 built-in formats, 41 MB/17 MB, honest 500k numbers, and sentence-case headings
 const indexHtml = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+assert.equal(indexHtml.includes("/assets/screenshot-light.avif"), true, "index.html missing screenshot-light.avif");
 assert.equal(indexHtml.includes("/assets/screenshot-light.png"), true, "index.html missing screenshot-light.png");
 assert.equal(/class="shot-dark"[^>]*loading="lazy"/i.test(indexHtml), true, 'index.html missing loading="lazy" on .shot-dark');
 assert.equal(indexHtml.includes("The Mac library for music you own."), true, "index.html missing expected hero H1");
 assert.equal(indexHtml.includes("macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel)"), true, "index.html missing macOS 14 Sonoma+ Universal copy");
 assert.equal(indexHtml.includes("41 MB installed (17 MB download)"), true, "index.html missing 41 MB installed (17 MB download) size copy");
-assert.equal(indexHtml.includes("13 built-in formats"), true, "index.html missing 13 built-in formats copy");
+assert.equal(indexHtml.includes("12 built-in formats"), true, "index.html missing 12 built-in formats copy");
 assert.equal(indexHtml.includes("20.1 ms"), true, "index.html missing 20.1 ms cold open 500k metric");
 assert.equal(indexHtml.includes("0.55 ms"), true, "index.html missing 0.55 ms median broad search 500k metric");
 assert.equal(indexHtml.includes("18.8 MiB"), true, "index.html missing 18.8 MiB steady footprint 500k metric");
 assert.equal(indexHtml.includes("Mac App Store (free)"), true, "index.html missing sentence-case Mac App Store (free)");
 assert.equal(indexHtml.includes("Supported formats"), true, "index.html missing sentence-case Supported formats");
-pass("Homepage hero headline, macOS 14 Sonoma+ Universal copy, 13 built-in formats, 41 MB/17 MB size, honest 500k metrics, lazy dark screenshot, and sentence-case headings verified");
+pass("Homepage hero headline, AVIF+PNG dual-theme shots, macOS 14 Sonoma+ Universal copy, 12 built-in formats, 41 MB/17 MB size, honest 500k metrics, and sentence-case headings verified");
 
 // 9. Privacy, FAQ, Support, Changelog, Press Kit, and llms.txt checks
 const privacyHtml = fs.readFileSync(path.join(__dirname, "privacy.html"), "utf8");
@@ -325,7 +328,7 @@ for (const term of [
 }
 
 const faqHtml = fs.readFileSync(path.join(__dirname, "faq.html"), "utf8");
-for (const term of ["offline by default", "Last.fm", "ListenBrainz", "output picker", "Universal binary", "macOS 14.0 Sonoma", "13 built-in formats", "41 MB installed", "20.1 ms", "18.8 MiB"]) {
+for (const term of ["offline by default", "Last.fm", "ListenBrainz", "output picker", "Universal binary", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB installed", "20.1 ms", "18.8 MiB"]) {
   assert.equal(faqHtml.toLowerCase().includes(term.toLowerCase()), true, `faq.html missing required disclosure: ${term}`);
 }
 
@@ -345,7 +348,7 @@ for (const key of requiredShortcuts) {
 }
 
 const changelogHtml = fs.readFileSync(path.join(__dirname, "changelog.html"), "utf8");
-for (const term of ["2.0.0", "13 built-in formats", "New Music Inbox", "Spectrogram", "Portable", "500,000", "1.0.0", "macOS 14", "8 native formats", "28 MB", "12 MB", "0.95 s", "304 MiB", "Hog Mode", "DoP v1.1", ".sktagbak", "⌘K", "collapsible sidebar", "Grouping-aware", "Report a Bug"]) {
+for (const term of ["1.0.0", "12 built-in formats", "New Music Inbox", "Spectrogram", "Portable", "500,000", "macOS 14", "41 MB", "17 MB", "0.95 s", "304 MiB", "Hog Mode", "DoP v1.1", ".sktagbak", "⌘K", "collapsible sidebar", "Grouping-aware", "Report a Bug"]) {
   assert.equal(changelogHtml.toLowerCase().includes(term.toLowerCase()), true, `changelog.html missing release note item: ${term}`);
 }
 
@@ -356,7 +359,7 @@ for (const term of [
   "/assets/screenshot-light.png",
   "Apache-2.0",
   "macOS 14.0 Sonoma",
-  "13 built-in formats",
+  "12 built-in formats",
   "41 MB installed (17 MB download)",
   "20.1 ms",
   "18.8 MiB",
@@ -370,7 +373,7 @@ const llmsTxt = fs.readFileSync(path.join(__dirname, "llms.txt"), "utf8");
 for (const page of HTML_PAGES) {
   assert.equal(llmsTxt.includes(page.canonical), true, `llms.txt missing canonical URL ${page.canonical}`);
 }
-for (const term of ["Yashashwi Singhania", "https://yashashwi.me", "support@sonokeep.com", "Apache-2.0", "macOS 14.0 Sonoma", "13 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
+for (const term of ["Yashashwi Singhania", "https://yashashwi.me", "support@sonokeep.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
   assert.equal(llmsTxt.includes(term), true, `llms.txt missing required detail: ${term}`);
 }
 pass("privacy.html, faq.html, support.html (24 shortcuts + local diagnostics), changelog.html, press-kit.html, and llms.txt verified");

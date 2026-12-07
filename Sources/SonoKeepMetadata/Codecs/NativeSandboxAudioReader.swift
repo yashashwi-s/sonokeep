@@ -3,9 +3,9 @@ import AudioToolbox
 import CSonoKeepCodecs
 import SonoKeepCore
 
-/// Unified in-process PCM Float32 decoder for SonoKeep's 5 built-in sandbox-native codecs:
+/// Unified in-process PCM Float32 decoder for SonoKeep's 4 built-in sandbox-native codecs:
 /// Ogg Opus (CoreAudio `kAudioFormatOpus`), Ogg Vorbis (`sk_vorbis`), WavPack (`sk_wavpack`),
-/// Monkey's Audio APE (`sk_ape`), and Windows Media Audio WMAv1/WMAv2 (`sk_wma`).
+/// and Monkey's Audio APE (`sk_ape`).
 ///
 /// Runs 100% in-process with zero `Process()` calls and zero FFmpeg dependency.
 public final class NativeSandboxAudioReader: @unchecked Sendable {
@@ -28,10 +28,9 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         case vorbis(OpaquePointer)
         case wavpack(OpaquePointer)
         case ape(OpaquePointer)
-        case wma(OpaquePointer)
     }
 
-    public static let supportedFormats: Set<AudioFormat> = [.opus, .ogg, .wavpack, .ape, .wma]
+    public static let supportedFormats: Set<AudioFormat> = [.opus, .ogg, .wavpack, .ape]
 
     public static func supports(_ format: AudioFormat) -> Bool {
         supportedFormats.contains(format)
@@ -107,15 +106,6 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
             self.backend = .ape(ptr)
             self.format = Self.makeFormatInfo(from: info, fallbackCodec: "Monkey's Audio", decoderName: "SonoKeep Native APE")
 
-        case .wma:
-            var info = SKCodecInfo()
-            var err = SK_CODEC_OK
-            guard let ptr = url.path.withCString({ sk_wma_open_file($0, &info, &err) }) else {
-                throw Self.mapCError(err, codec: "WMA", fileName: url.lastPathComponent)
-            }
-            self.backend = .wma(ptr)
-            self.format = Self.makeFormatInfo(from: info, fallbackCodec: "WMA", decoderName: "SonoKeep Native WMA")
-
         default:
             throw SonoKeepError.unsupportedFormat("Unsupported native sandbox codec: \(resolved.displayName)")
         }
@@ -161,7 +151,11 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         case .vorbis(let ptr):
             var err = SK_CODEC_OK
             let read = sk_vorbis_read_f32(ptr, interleavedBuffer, Int64(maxFrames), &err)
-            return try handleCReadResult(read, err: err, codec: "Ogg Vorbis")
+            let count = try handleCReadResult(read, err: err, codec: "Ogg Vorbis")
+            if count > 0, format.channels >= 3 {
+                Self.reorderVorbisToSMPTEInPlace(interleavedBuffer, channels: format.channels, frames: count)
+            }
+            return count
 
         case .wavpack(let ptr):
             var err = SK_CODEC_OK
@@ -172,11 +166,6 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
             var err = SK_CODEC_OK
             let read = sk_ape_read_f32(ptr, interleavedBuffer, Int64(maxFrames), &err)
             return try handleCReadResult(read, err: err, codec: "Monkey's Audio")
-
-        case .wma(let ptr):
-            var err = SK_CODEC_OK
-            let read = sk_wma_read_f32(ptr, interleavedBuffer, Int64(maxFrames), &err)
-            return try handleCReadResult(read, err: err, codec: "WMA")
         }
     }
 
@@ -205,10 +194,6 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         case .ape(let ptr):
             let status = sk_ape_seek(ptr, clamped)
             try handleCSeekStatus(status, targetFrame: clamped, codec: "Monkey's Audio")
-
-        case .wma(let ptr):
-            let status = sk_wma_seek(ptr, clamped)
-            try handleCSeekStatus(status, targetFrame: clamped, codec: "WMA")
         }
     }
 
@@ -229,8 +214,88 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
             sk_wavpack_close(ptr)
         case .ape(let ptr):
             sk_ape_close(ptr)
-        case .wma(let ptr):
-            sk_wma_close(ptr)
+        }
+    }
+
+    /// Reorders Vorbis I / Ogg Opus surround channels in-place into SMPTE / Apple / WAVE channel order
+    /// expected by `AudioPlaybackEngine` and CoreAudio (`3ch: L,R,C`, `5ch: L,R,C,Ls,Rs`,
+    /// `6ch: L,R,C,LFE,Ls,Rs`, `7ch: L,R,C,LFE,Ls,Rs,Cs`, `8ch: L,R,C,LFE,Ls,Rs,Lrs,Rrs`).
+    public static func reorderVorbisToSMPTEInPlace(
+        _ buffer: UnsafeMutablePointer<Float>,
+        channels: Int,
+        frames: Int
+    ) {
+        guard frames > 0 else { return }
+        switch channels {
+        case 3:
+            // Vorbis [L, C, R] -> SMPTE [L, R, C]
+            for f in 0..<frames {
+                let b = f * 3
+                let c = buffer[b + 1]
+                buffer[b + 1] = buffer[b + 2]
+                buffer[b + 2] = c
+            }
+        case 5:
+            // Vorbis [L, C, R, Ls, Rs] -> SMPTE [L, R, C, Ls, Rs]
+            for f in 0..<frames {
+                let b = f * 5
+                let c = buffer[b + 1]
+                buffer[b + 1] = buffer[b + 2]
+                buffer[b + 2] = c
+            }
+        case 6:
+            // Vorbis [L, C, R, Ls, Rs, LFE] -> SMPTE [L, R, C, LFE, Ls, Rs]
+            for f in 0..<frames {
+                let b = f * 6
+                let c = buffer[b + 1]
+                let r = buffer[b + 2]
+                let ls = buffer[b + 3]
+                let rs = buffer[b + 4]
+                let lfe = buffer[b + 5]
+                buffer[b + 1] = r
+                buffer[b + 2] = c
+                buffer[b + 3] = lfe
+                buffer[b + 4] = ls
+                buffer[b + 5] = rs
+            }
+        case 7:
+            // Vorbis [L, C, R, SL, SR, RC, LFE] -> SMPTE [L, R, C, LFE, Ls, Rs, Cs]
+            for f in 0..<frames {
+                let b = f * 7
+                let c = buffer[b + 1]
+                let r = buffer[b + 2]
+                let sl = buffer[b + 3]
+                let sr = buffer[b + 4]
+                let rc = buffer[b + 5]
+                let lfe = buffer[b + 6]
+                buffer[b + 1] = r
+                buffer[b + 2] = c
+                buffer[b + 3] = lfe
+                buffer[b + 4] = sl
+                buffer[b + 5] = sr
+                buffer[b + 6] = rc
+            }
+        case 8:
+            // Vorbis [L, C, R, SL, SR, RL, RR, LFE] -> SMPTE [L, R, C, LFE, Ls, Rs, Lrs, Rrs]
+            for f in 0..<frames {
+                let b = f * 8
+                let c = buffer[b + 1]
+                let r = buffer[b + 2]
+                let sl = buffer[b + 3]
+                let sr = buffer[b + 4]
+                let rl = buffer[b + 5]
+                let rr = buffer[b + 6]
+                let lfe = buffer[b + 7]
+                buffer[b + 1] = r
+                buffer[b + 2] = c
+                buffer[b + 3] = lfe
+                buffer[b + 4] = sl
+                buffer[b + 5] = sr
+                buffer[b + 6] = rl
+                buffer[b + 7] = rr
+            }
+        default:
+            break
         }
     }
 

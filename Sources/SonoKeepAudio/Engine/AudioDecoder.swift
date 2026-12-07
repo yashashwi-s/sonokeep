@@ -1200,13 +1200,29 @@ public enum AudioDecoderFactory {
             }
             #endif
 
-        case .ogg, .opus, .wavpack, .ape, .wma:
+        case .ogg, .opus, .wavpack, .ape:
             return try NativeCodecStreamDecoder(
                 url: url,
                 format: resolved,
                 startSeconds: startSeconds,
                 endSeconds: endSeconds
             )
+
+        case .wma:
+            #if MAC_APP_STORE
+            throw SonoKeepError.unsupportedFormat("WMA playback is not included in this build (\(url.lastPathComponent)).")
+            #else
+            return try FFmpegPipeDecoder(
+                url: url,
+                hintSampleRate: hintSampleRate,
+                hintChannels: hintChannels,
+                hintBitDepth: hintBitDepth,
+                hintDurationSeconds: hintDurationSeconds,
+                hintCodecName: hintCodecName,
+                startSeconds: startSeconds,
+                endSeconds: endSeconds
+            )
+            #endif
 
         case .unknown:
             if let native = try? ExtAudioFileDecoder(url: url, startSeconds: startSeconds, endSeconds: endSeconds) {

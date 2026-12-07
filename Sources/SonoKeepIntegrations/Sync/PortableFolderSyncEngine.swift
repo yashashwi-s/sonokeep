@@ -443,12 +443,43 @@ public final class PortableFolderSyncEngine: Sendable {
 
     // MARK: - Manifest I/O
 
+    /// Validates that a manifest-supplied relative path cannot escape `destinationURL` (no leading `/`, `~`, or `..`).
+    public static func isSafeRelativePath(_ relPath: String, inside destinationURL: URL) -> Bool {
+        let trimmed = relPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !trimmed.hasPrefix("/"),
+              !trimmed.hasPrefix("~"),
+              !trimmed.contains("\\"),
+              !trimmed.contains("\0") else {
+            return false
+        }
+        let parts = trimmed.split(separator: "/")
+        guard !parts.isEmpty else { return false }
+        for part in parts {
+            if part == "." || part == ".." { return false }
+        }
+        let rootStd = destinationURL.standardizedFileURL.path
+        let candidateStd = destinationURL.appendingPathComponent(trimmed).standardizedFileURL.path
+        return candidateStd.hasPrefix(rootStd + "/")
+    }
+
     public func readManifest(at destinationURL: URL) -> PortableSyncManifest? {
         let url = destinationURL.appendingPathComponent(PortableSyncManifest.filename)
         guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(PortableSyncManifest.self, from: data)
+        guard var manifest = try? decoder.decode(PortableSyncManifest.self, from: data) else { return nil }
+        // Reject any crafted/malicious manifest paths that attempt traversal outside destinationURL.
+        manifest.entries = manifest.entries.filter { _, rec in
+            Self.isSafeRelativePath(rec.relativePath, inside: destinationURL)
+        }
+        manifest.playlistPaths = manifest.playlistPaths.filter {
+            Self.isSafeRelativePath($0, inside: destinationURL)
+        }
+        manifest.coverPaths = manifest.coverPaths.filter {
+            Self.isSafeRelativePath($0, inside: destinationURL)
+        }
+        return manifest
     }
 
     private func writeManifest(_ manifest: PortableSyncManifest, to destinationURL: URL) throws {
@@ -839,6 +870,11 @@ public final class PortableFolderSyncEngine: Sendable {
                     progress?(currentStep, totalSteps, "Up to date: \(item.relativePath)")
 
                 case .removeOrphan:
+                    guard Self.isSafeRelativePath(item.relativePath, inside: destinationURL) else {
+                        warnings.append("Ignored unsafe manifest path: \(item.relativePath)")
+                        if let id = item.trackID { manifestEntries.removeValue(forKey: id.uuidString) }
+                        continue
+                    }
                     let normRel = item.relativePath.precomposedStringWithCanonicalMapping.lowercased()
                     // Double-check P0-C: never delete a path that an active track in this plan targets.
                     if !plannedActiveLowerPaths.contains(normRel) {
@@ -929,7 +965,8 @@ public final class PortableFolderSyncEngine: Sendable {
                         }
 
                         // P2-2: Now that the new file is safely on disk, remove the superseded old managed path (if any).
-                        if let oldRel = pendingOldManagedRelPath {
+                        if let oldRel = pendingOldManagedRelPath,
+                           Self.isSafeRelativePath(oldRel, inside: destinationURL) {
                             let oldNorm = oldRel.precomposedStringWithCanonicalMapping.lowercased()
                             if oldNorm != effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased() {
                                 let oldURL = destinationURL.appendingPathComponent(oldRel)
@@ -1095,6 +1132,9 @@ public final class PortableFolderSyncEngine: Sendable {
                     }
                     if failedPlaylistLowerPaths.contains(staleLower) {
                         keptPlaylists.append(stalePL)
+                        continue
+                    }
+                    guard Self.isSafeRelativePath(stalePL, inside: destinationURL) else {
                         continue
                     }
                     let staleURL = destinationURL.appendingPathComponent(stalePL)

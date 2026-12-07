@@ -115,9 +115,18 @@ a.author-link {
   transition: color 180ms var(--ease);
 }
 
+main a.author-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 a.author-link:hover {
   color: var(--accent);
   text-decoration: none;
+}
+
+main a.author-link:hover {
+  text-decoration: underline;
 }
 
 :focus-visible {
@@ -470,6 +479,13 @@ p a.btn-secondary:hover {
 .shot-light,
 .shot-dark {
   width: 100%;
+}
+
+.shot-light img,
+.shot-dark img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 /* Sections */

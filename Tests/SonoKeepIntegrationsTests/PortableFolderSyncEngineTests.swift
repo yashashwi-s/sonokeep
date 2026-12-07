@@ -538,4 +538,52 @@ final class PortableFolderSyncEngineTests: XCTestCase {
             "P2-3: Case-only playlist rename must not delete the playlist file on case-insensitive volumes."
         )
     }
+
+    func testMaliciousManifestPathTraversalNeverDeletesOutsideDestination() async throws {
+        let parentDir = try makeTempDir("traversal")
+        defer { try? FileManager.default.removeItem(at: parentDir) }
+        let dstDir = parentDir.appendingPathComponent("DAP", isDirectory: true)
+        try FileManager.default.createDirectory(at: dstDir, withIntermediateDirectories: true)
+
+        let outsideSecret = parentDir.appendingPathComponent("do-not-delete.flac")
+        try Data("PRECIOUS".utf8).write(to: outsideSecret)
+
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("../do-not-delete.flac", inside: dstDir))
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("/etc/passwd", inside: dstDir))
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("Artist/../../do-not-delete.flac", inside: dstDir))
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("..\\do-not-delete.flac", inside: dstDir))
+        XCTAssertTrue(PortableFolderSyncEngine.isSafeRelativePath("Artist/Album/01 Track.flac", inside: dstDir))
+
+        // Plant a tampered manifest on the portable drive attempting to delete ../do-not-delete.flac
+        let evilTrackID = UUID()
+        let tampered = PortableSyncManifest(
+            profileID: UUID(),
+            deviceKind: .portablePlayer,
+            entries: [
+                evilTrackID.uuidString: SyncedTrackRecord(
+                    trackID: evilTrackID,
+                    relativePath: "../do-not-delete.flac",
+                    sourceFileSize: 8,
+                    sourceModifiedEpoch: 0,
+                    transcodeRuleKey: "keep_original",
+                    artworkHash: nil,
+                    syncedByteSize: 8
+                )
+            ],
+            playlistPaths: ["../do-not-delete.flac"],
+            coverPaths: ["../do-not-delete.flac"]
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let tamperedData = try encoder.encode(tampered)
+        try tamperedData.write(to: dstDir.appendingPathComponent(PortableSyncManifest.filename))
+
+        var profile = PortableSyncProfile.defaultProfile(for: .portablePlayer, destinationURL: dstDir)
+        profile.pruneRemovedSonoKeepFiles = true
+        let engine = PortableFolderSyncEngine()
+        let plan = engine.planSync(profile: profile, tracks: [], playlists: [], destinationURL: dstDir)
+        XCTAssertEqual(plan.removeCount, 0, "Tampered traversal paths must be filtered out of the manifest")
+        _ = try await engine.executeSync(plan: plan, profile: profile, destinationURL: dstDir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outsideSecret.path), "Path traversal in manifest must never delete files outside destination")
+    }
 }

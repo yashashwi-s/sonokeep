@@ -447,4 +447,89 @@ final class MetadataSafetyFixesTests: XCTestCase {
         XCTAssertEqual(SafeTagWriter.reconcilingReleaseDateWithEditedYear(both, previous: previous).releaseDate, "1980-02-02")
         XCTAssertEqual(SafeTagWriter.reconcilingReleaseDateWithEditedYear(previous, previous: previous), previous)
     }
+
+    // MARK: - Audit #2: Case-Swap Intermediate Recovery & Never Swept
+
+    func testTempSweeperNeverDeletesCaseSwapIntermediatesAndRecoversOrphanedSong() throws {
+        let dir = tempDir.appendingPathComponent("case_swap_recovery", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let uuid = UUID().uuidString
+        // Verify none of the case-swap markers match isAtomicTempFileName
+        XCTAssertFalse(SafeTagWriter.isAtomicTempFileName(".Song.flac.sk-undo-\(uuid).sktmp"))
+        XCTAssertFalse(SafeTagWriter.isAtomicTempFileName(".Song.flac.sk-case-swap-\(uuid)"))
+        XCTAssertFalse(SafeTagWriter.isAtomicTempFileName(".Song.flac.mb-case-\(uuid)"))
+        XCTAssertFalse(SafeTagWriter.isAtomicTempFileName(".Song.flac.mb-undo-\(uuid)"))
+        XCTAssertTrue(SafeTagWriter.isAtomicTempFileName(".Song.flac.sk-tmp-\(uuid).sktmp"))
+
+        // Simulate a crash mid case-only rename leaving only the hidden intermediate on disk
+        let orphaned = dir.appendingPathComponent(".My Track.wav.sk-case-swap-\(uuid)")
+        try TestAudioFixtures.writeSineWAV(to: orphaned, durationSeconds: 0.2)
+        let originalHash = try MetadataIO.computeFileSHA256(at: orphaned)
+
+        // Also place a genuine leftover atomic temp file that SHOULD be swept
+        let genuineTmp = dir.appendingPathComponent(".temp.wav.sk-tmp-\(uuid).sktmp")
+        try Data("garbage".utf8).write(to: genuineTmp)
+
+        let removed = SafeTagWriter.sweepLeftoverTempFiles(in: [dir], minimumAgeSeconds: 0)
+        XCTAssertEqual(removed, 1, "Only genuine atomic temp files should be removed")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: genuineTmp.path))
+
+        let recovered = dir.appendingPathComponent("My Track.wav")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recovered.path), "Orphaned case-swap file must be recovered, never deleted")
+        XCTAssertEqual(try MetadataIO.computeFileSHA256(at: recovered), originalHash)
+    }
+
+    // MARK: - Audit #3: Corrupt .sktagbak Must Throw and Leave Audio Untouched
+
+    func testCorruptSktagbakSnapshotThrowsAndLeavesAudioUntouched() throws {
+        let audioURL = tempDir.appendingPathComponent("precious.wav")
+        try TestAudioFixtures.writeSineWAV(to: audioURL, durationSeconds: 0.3)
+        let (origTrack, _) = try MetadataIO.readTrack(at: audioURL)
+
+        let snapsDir = tempDir.appendingPathComponent("corrupt_snaps", isDirectory: true)
+        let writer = SafeTagWriter(snapshotDirectory: snapsDir, backupMode: .tagRegionOnly)
+
+        var edited = origTrack
+        edited.title = "Updated Title"
+        let tx = try writer.writeTracks([edited], policy: .canWriteTags, operationName: "Edit Title")
+        let postEditHash = try MetadataIO.computeFileSHA256(at: audioURL)
+
+        // Corrupt the .sktagbak file on disk (simulating bitrot or unknown newer schema)
+        guard let backupPath = tx.snapshots.first?.rawTagBackupPath else {
+            return XCTFail("Expected .sktagbak backup path")
+        }
+        try Data("SKTB\u{99}\u{99}corrupted_payload".utf8).write(to: URL(fileURLWithPath: backupPath))
+
+        XCTAssertThrowsError(try writer.restoreTransaction(tx, policy: .canWriteTags))
+        XCTAssertEqual(
+            try MetadataIO.computeFileSHA256(at: audioURL),
+            postEditHash,
+            "Corrupt .sktagbak must NEVER overwrite the user's audio file!"
+        )
+    }
+
+    // MARK: - Audit #8: WAL Replay Recovers Mid-Batch Snapshots
+
+    func testBatchWriteWALMergesIntoLoadedTransactionOnCrashRecovery() throws {
+        let snapsDir = tempDir.appendingPathComponent("wal_snaps", isDirectory: true)
+        let writer = SafeTagWriter(snapshotDirectory: snapsDir, backupMode: .tagRegionOnly)
+        let txID = UUID()
+        let baseTx = TagEditTransaction(id: txID, operationName: "Large Batch", snapshots: [])
+        try writer.persistTransactionManifest(baseTx)
+
+        // Simulate 2 files appended to snapshots.wal.jsonl before a crash
+        let snap1 = TagSnapshot(transactionID: txID, trackID: UUID(), filePath: "/tmp/a.wav", operationName: "Large Batch", previousTrack: Track(filePath: "/tmp/a.wav", title: "A"))
+        let snap2 = TagSnapshot(transactionID: txID, trackID: UUID(), filePath: "/tmp/b.wav", operationName: "Large Batch", previousTrack: Track(filePath: "/tmp/b.wav", title: "B"))
+        let walURL = writer.transactionWALURL(for: txID)
+        let enc = JSONEncoder()
+        var walData = try enc.encode(snap1)
+        walData.append(0x0A)
+        walData.append(try enc.encode(snap2))
+        walData.append(0x0A)
+        try walData.write(to: walURL)
+
+        let recovered = writer.loadPersistedTransaction(id: txID)
+        XCTAssertEqual(recovered?.snapshots.count, 2, "Crash recovery must merge WAL snapshots into transaction.json")
+    }
 }

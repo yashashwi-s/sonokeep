@@ -32,7 +32,7 @@ case "$ARCHS" in
 esac
 
 APP_NAME="SonoKeep"
-BUILD_NUMBER="${BUILD_NUMBER:-2}"
+BUILD_NUMBER="${BUILD_NUMBER:-3}"
 SONOKEEP_MAC_APP_STORE="${SONOKEEP_MAC_APP_STORE:-0}"
 export SONOKEEP_MAC_APP_STORE
 APP_BUNDLE="$ROOT_DIR/dist/${APP_NAME}.app"
@@ -98,6 +98,16 @@ if [ -n "$APPINTENTS_METADATA" ] && [ -d "$APPINTENTS_METADATA" ]; then
     echo "==> Copying AppIntents metadata from $APPINTENTS_METADATA..."
     rm -rf "$RESOURCES_DIR/Metadata.appintents"
     cp -R "$APPINTENTS_METADATA" "$RESOURCES_DIR/Metadata.appintents"
+elif [ "$CONFIG" = "release" ] && [ "$ARCHS" = "universal" ]; then
+    # Universal xcbuild release builds always emit Metadata.appintents via appintentsmetadataprocessor
+    FALLBACK_INTENTS="$(find "$ROOT_DIR/.build" -maxdepth 5 -type d -name "Metadata.appintents" -print -quit 2>/dev/null || true)"
+    if [ -n "$FALLBACK_INTENTS" ] && [ -d "$FALLBACK_INTENTS" ]; then
+        echo "==> Copying AppIntents metadata from $FALLBACK_INTENTS..."
+        rm -rf "$RESOURCES_DIR/Metadata.appintents"
+        cp -R "$FALLBACK_INTENTS" "$RESOURCES_DIR/Metadata.appintents"
+    else
+        echo "WARNING: Metadata.appintents was not emitted by SwiftPM (Shortcuts actions may require Xcode app target)." >&2
+    fi
 fi
 
 # Copy AppleScript scripting definition and App Store Privacy Manifest into Contents/Resources
@@ -567,7 +577,6 @@ AUDIO_DOC_EXTENSIONS="$(cat <<'EXTS'
                 <string>opus</string>
                 <string>wv</string>
                 <string>ape</string>
-                <string>wma</string>
                 <string>dsf</string>
                 <string>dff</string>
 EXTS
@@ -597,7 +606,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0</string>
+    <string>1.0.0</string>
     <key>CFBundleVersion</key>
     <string>${BUILD_NUMBER}</string>
     <key>CFBundleSupportedPlatforms</key>
@@ -618,6 +627,19 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <string>Copyright © 2026 Yashashwi Singhania. All rights reserved.</string>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>accuraterip.com</key>
+            <dict>
+                <key>NSIncludesSubdomains</key>
+                <true/>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <true/>
+            </dict>
+        </dict>
+    </dict>
     <key>NSAppleScriptEnabled</key>
     <true/>
     <key>OSAScriptingDefinition</key>

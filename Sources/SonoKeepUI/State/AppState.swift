@@ -236,7 +236,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
     @Published public var showFocusBar: Bool = false
-    @Published public var selectedTrackIDs: Set<UUID> = []
+    @Published public var selectedTrackIDs: Set<UUID> = [] {
+        didSet {
+            if selectedTrackIDs != oldValue {
+                refreshResolvedSelectedTracksIfNeeded()
+            }
+        }
+    }
+    /// Audit #1: Bounded cache of resolved full `Track` records for queued, current, and selected rows
+    /// that survives `reloadTracksFromDatabase()` in virtualized 10k+ library mode.
+    private var resolvedTrackCache: [UUID: Track] = [:]
+    @Published public private(set) var resolvedSelectedTracks: [Track] = []
+    private var selectionResolutionTask: Task<Void, Never>?
     @Published public var columnBrowserSelections: [BrowserPaneField: Set<String>] = [:] {
         didSet {
             syncActiveTab()
@@ -298,17 +309,77 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         supportsVirtualizedTableForCurrentDestination ? virtualizedRowCount : displayedTracks.count
     }
 
+    private func cacheResolvedTrack(_ track: Track) {
+        if resolvedTrackCache.count > 2_500 {
+            let keepIDs = Set(queueTrackIDs)
+                .union(selectedTrackIDs)
+                .union(currentTrack.map { [$0.id] } ?? [])
+            resolvedTrackCache = resolvedTrackCache.filter { keepIDs.contains($0.key) }
+        }
+        resolvedTrackCache[track.id] = track
+    }
+
+    private func cacheResolvedTracks(_ tracks: [Track]) {
+        for t in tracks { cacheResolvedTrack(t) }
+    }
+
+    private func refreshResolvedSelectedTracksIfNeeded() {
+        selectionResolutionTask?.cancel()
+        guard !selectedTrackIDs.isEmpty else {
+            if !resolvedSelectedTracks.isEmpty { resolvedSelectedTracks = [] }
+            return
+        }
+        guard isVirtualizedLibraryMode && displayedTracks.isEmpty else {
+            if !resolvedSelectedTracks.isEmpty { resolvedSelectedTracks = [] }
+            return
+        }
+        let targetIDs = Array(selectedTrackIDs)
+        // Immediately satisfy any already-cached IDs synchronously
+        let immediate = targetIDs.compactMap { tracksByID[$0] ?? resolvedTrackCache[$0] }
+        if immediate.count == targetIDs.count {
+            resolvedSelectedTracks = immediate
+            return
+        }
+        let db = self.database
+        selectionResolutionTask = Task { [weak self] in
+            let fetched = (try? await db.fetchTracks(ids: targetIDs)) ?? []
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.selectedTrackIDs == Set(targetIDs) else { return }
+                self.cacheResolvedTracks(fetched)
+                self.resolvedSelectedTracks = fetched
+            }
+        }
+    }
+
     public func resolveFullTrack(id: UUID) async -> Track? {
-        if let cached = tracksByID[id] { return cached }
-        return try? await database.fetchTrack(id: id)
+        if let cached = tracksByID[id] ?? resolvedTrackCache[id] { return cached }
+        if let fetched = try? await database.fetchTrack(id: id) {
+            cacheResolvedTrack(fetched)
+            return fetched
+        }
+        return nil
     }
 
     public func resolveFullTracks(ids: [UUID]) async -> [Track] {
         guard !ids.isEmpty else { return [] }
-        if !isVirtualizedLibraryMode {
+        if !isVirtualizedLibraryMode && !tracksByID.isEmpty {
             return ids.compactMap { tracksByID[$0] }
         }
-        return (try? await database.fetchTracks(ids: ids)) ?? []
+        var found: [UUID: Track] = [:]
+        var missing: [UUID] = []
+        for id in ids {
+            if let cached = tracksByID[id] ?? resolvedTrackCache[id] {
+                found[id] = cached
+            } else {
+                missing.append(id)
+            }
+        }
+        if !missing.isEmpty, let fetched = try? await database.fetchTracks(ids: missing) {
+            cacheResolvedTracks(fetched)
+            for t in fetched { found[t.id] = t }
+        }
+        return ids.compactMap { found[$0] }
     }
 
     public var hasActiveError: Bool {
@@ -1105,19 +1176,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.sources = try await database.fetchSources()
             await resolveSecurityScopedBookmarksForSources()
 
-            // Startup temp-file sweeper: safely removes leftover .sktmp / atomic-write temp files
-            // inside managed library directories and the snapshot directory without touching user audio files.
-            let startupManagedDirs = self.sources.compactMap { source -> URL? in
-                guard source.isOnline else { return nil }
-                return URL(fileURLWithPath: source.rootPath, isDirectory: true)
-            }
-            let startupWriter = self.safeTagWriter
-            let holdingRoot = self.appDataDirectory.appendingPathComponent("TrashUndoHolding", isDirectory: true)
-            _ = await Task.detached(priority: .utility) {
-                startupWriter.sweepLeftoverTempFiles(managedDirectories: startupManagedDirs)
-                // P1-11: Purge prior-session duplicate TrashUndoHolding copies on startup so disk space never leaks.
-                try? FileManager.default.removeItem(at: holdingRoot)
-            }.value
             #if !MAC_APP_STORE
             _ = ExternalFFmpegBookmarkStore.shared.restoreBookmarkIfPresent()
             #endif
@@ -1136,6 +1194,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             // Yield to allow SwiftUI/AppKit to render the primary window before non-critical startup work
             await Task.yield()
+
+            // Audit #5: Run temp-file sweep & case-swap recovery AFTER first paint at background priority
+            // with a 1-hour minimum age so startup never blocks walking a NAS or large spinning drive.
+            let startupManagedDirs = self.sources.compactMap { source -> URL? in
+                guard source.isOnline else { return nil }
+                return URL(fileURLWithPath: source.rootPath, isDirectory: true)
+            }
+            let startupWriter = self.safeTagWriter
+            let holdingRoot = self.appDataDirectory.appendingPathComponent("TrashUndoHolding", isDirectory: true)
+            Task.detached(priority: .background) {
+                startupWriter.sweepLeftoverTempFiles(managedDirectories: startupManagedDirs, minimumAgeSeconds: 3600)
+                try? FileManager.default.removeItem(at: holdingRoot)
+            }
 
             if !hasAppliedLaunchOverrides {
                 hasAppliedLaunchOverrides = true
@@ -1336,8 +1407,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if !self.allTracks.isEmpty { self.allTracks = [] }
                 if !self.tracksByID.isEmpty { self.tracksByID = [:] }
                 if !self.displayedTracks.isEmpty { self.displayedTracks = [] }
+                // Audit #1: Retain resolvedTrackCache entries for active playback, queue, and selection across reloads.
+                let retainIDs = Set(queueTrackIDs)
+                    .union(selectedTrackIDs)
+                    .union(currentTrack.map { [$0.id] } ?? [])
+                self.resolvedTrackCache = self.resolvedTrackCache.filter { retainIDs.contains($0.key) }
+                if let ct = self.currentTrack { self.resolvedTrackCache[ct.id] = ct }
                 self.libraryDataRevision &+= 1
                 recomputeDisplayedTracks()
+                refreshResolvedSelectedTracksIfNeeded()
                 return
             }
 
@@ -1368,11 +1446,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // P0-B: Only skip patching in-memory arrays when unhydrated (`allTracks.isEmpty`).
         // Once a virtualized library is hydrated, keep `allTracks` & `tracksByID` strictly in sync with edits!
         if isVirtualizedLibraryMode && allTracks.isEmpty {
-            for track in upserted where currentTrack?.id == track.id {
-                currentTrack = track
-            }
-            for track in upserted where tracksByID[track.id] != nil {
-                tracksByID[track.id] = track
+            for track in upserted {
+                if currentTrack?.id == track.id {
+                    currentTrack = track
+                }
+                if tracksByID[track.id] != nil {
+                    tracksByID[track.id] = track
+                }
+                if resolvedTrackCache[track.id] != nil || selectedTrackIDs.contains(track.id) || queueTrackIDs.contains(track.id) {
+                    cacheResolvedTrack(track)
+                }
+                if let idx = resolvedSelectedTracks.firstIndex(where: { $0.id == track.id }) {
+                    resolvedSelectedTracks[idx] = track
+                }
             }
             if let refreshedStats {
                 self.libraryStats = refreshedStats
@@ -1433,7 +1519,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if isVirtualizedLibraryMode && allTracks.isEmpty {
             for id in deletedIDs {
                 tracksByID.removeValue(forKey: id)
+                resolvedTrackCache.removeValue(forKey: id)
             }
+            resolvedSelectedTracks.removeAll { deletedIDs.contains($0.id) }
             selectedTrackIDs.subtract(deletedIDs)
             if let currentID = currentTrack?.id, deletedIDs.contains(currentID) {
                 currentTrack = nil
@@ -1447,7 +1535,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         for id in deletedIDs {
             tracksByID.removeValue(forKey: id)
+            resolvedTrackCache.removeValue(forKey: id)
         }
+        resolvedSelectedTracks.removeAll { deletedIDs.contains($0.id) }
         allTracks.removeAll { deletedIDs.contains($0.id) }
         selectedTrackIDs.subtract(deletedIDs)
         if let currentID = currentTrack?.id, deletedIDs.contains(currentID) {
@@ -2005,7 +2095,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - Selection & Memoized Projections
     public var selectedTracks: [Track] {
         guard !selectedTrackIDs.isEmpty else { return [] }
-        return displayedTracks.filter { selectedTrackIDs.contains($0.id) }
+        if !displayedTracks.isEmpty {
+            let fromDisplayed = displayedTracks.filter { selectedTrackIDs.contains($0.id) }
+            if !fromDisplayed.isEmpty { return fromDisplayed }
+        }
+        if !resolvedSelectedTracks.isEmpty {
+            return resolvedSelectedTracks.filter { selectedTrackIDs.contains($0.id) }
+        }
+        return selectedTrackIDs.compactMap { tracksByID[$0] ?? resolvedTrackCache[$0] }
     }
 
     public var albums: [AlbumSummary] {
@@ -2067,6 +2164,40 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     // MARK: - Playback & Queue Control
+    public func playTrackFromVirtualizedTable(
+        id: UUID,
+        sort: TrackSortSpec,
+        query: String,
+        sourceID: UUID?
+    ) async {
+        if let primary = primaryState {
+            await primary.playTrackFromVirtualizedTable(id: id, sort: sort, query: query, sourceID: sourceID)
+            return
+        }
+        guard let track = await resolveFullTrack(id: id) else { return }
+        guard !track.isOffline else {
+            showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+            return
+        }
+        activeAutoDJSeed = nil
+        autoDJTopUpTask?.cancel()
+        cacheResolvedTrack(track)
+        let orderedIDs = (try? await database.fetchOrderedTrackIDs(
+            query: query,
+            sourceID: sourceID,
+            sort: sort,
+            onlineOnly: true,
+            virtualTags: virtualTags
+        )) ?? [id]
+        let queueIDs = orderedIDs.isEmpty ? [id] : orderedIDs
+        let startIndex = queueIDs.firstIndex(of: id) ?? 0
+        var metaMap = tracksByID
+        metaMap[track.id] = track
+        queueManager.replaceQueue(queueIDs, startAt: startIndex, tracksByID: metaMap)
+        syncQueueSnapshot()
+        await startPlaybackOfCurrentQueueTrack()
+    }
+
     public func playTrack(_ track: Track, inContext contextTracks: [Track]? = nil) async {
         if let primary = primaryState {
             await primary.playTrack(track, inContext: contextTracks ?? displayedTracks)
@@ -2078,12 +2209,30 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         activeAutoDJSeed = nil
         autoDJTopUpTask?.cancel()
+        cacheResolvedTrack(track)
         let context = contextTracks ?? displayedTracks
-        let ids = context.filter { !$0.isOffline }.map(\.id)
-        if let idx = ids.firstIndex(of: track.id) {
-            queueManager.replaceQueue(ids, startAt: idx, tracksByID: tracksByID)
+        if context.isEmpty && isVirtualizedLibraryMode {
+            let orderedIDs = (try? await database.fetchOrderedTrackIDs(
+                query: searchQuery,
+                sourceID: virtualizedActiveSourceID,
+                sort: virtualizedActiveSortSpec,
+                onlineOnly: true,
+                virtualTags: virtualTags
+            )) ?? [track.id]
+            let queueIDs = orderedIDs.isEmpty ? [track.id] : orderedIDs
+            let startIndex = queueIDs.firstIndex(of: track.id) ?? 0
+            var metaMap = tracksByID
+            metaMap[track.id] = track
+            queueManager.replaceQueue(queueIDs, startAt: startIndex, tracksByID: metaMap)
         } else {
-            queueManager.replaceQueue([track.id], startAt: 0, tracksByID: tracksByID)
+            let ids = context.filter { !$0.isOffline }.map(\.id)
+            var metaMap = tracksByID
+            metaMap[track.id] = track
+            if let idx = ids.firstIndex(of: track.id) {
+                queueManager.replaceQueue(ids, startAt: idx, tracksByID: metaMap)
+            } else {
+                queueManager.replaceQueue([track.id], startAt: 0, tracksByID: metaMap)
+            }
         }
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack()
@@ -2104,8 +2253,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             activeAutoDJSeed = nil
             autoDJTopUpTask?.cancel()
         }
+        cacheResolvedTracks(online)
         let clamped = max(0, min(index, online.count - 1))
-        queueManager.replaceQueue(online.map(\.id), startAt: clamped, tracksByID: tracksByID)
+        var metaMap = tracksByID
+        for t in online { metaMap[t.id] = t }
+        queueManager.replaceQueue(online.map(\.id), startAt: clamped, tracksByID: metaMap)
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack()
     }
@@ -2331,7 +2483,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let prevDuration = max(durationSeconds, previousTrack.effectiveDurationSeconds)
             await persistResumePositionIfNeeded(for: previousTrack, elapsedSeconds: prevElapsed, durationSeconds: prevDuration)
         }
-        guard let tid = queueManager.currentTrackID, let track = tracksByID[tid] else { return }
+        guard let tid = queueManager.currentTrackID,
+              let track = await resolveFullTrack(id: tid) else { return }
         self.currentTrack = track
         self.scrobbleTrackedTrackID = track.id
         self.hasScrobbledCurrentPlay = false
@@ -2506,8 +2659,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         case .off:
             nextID = queueManager.upcomingTrackIDs.first
         }
-        if let nextID, let nextTrack = tracksByID[nextID], !nextTrack.isOffline {
-            playbackEngine.preloadNext(track: nextTrack)
+        if let nextID {
+            if let nextTrack = tracksByID[nextID] ?? resolvedTrackCache[nextID] {
+                if !nextTrack.isOffline {
+                    playbackEngine.preloadNext(track: nextTrack)
+                } else {
+                    playbackEngine.preloadNext(track: nil)
+                }
+            } else {
+                Task { [weak self] in
+                    guard let self, let resolved = await self.resolveFullTrack(id: nextID) else { return }
+                    guard !resolved.isOffline, !self.stopAfterCurrent else { return }
+                    self.playbackEngine.preloadNext(track: resolved)
+                }
+            }
         } else {
             playbackEngine.preloadNext(track: nil)
         }
@@ -2787,26 +2952,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private func setTracksRatingInternal(trackIDs: [UUID], rating: Int, undoManager: UndoManager?) async {
         guard !trackIDs.isEmpty else { return }
         let clamped = max(0, min(100, rating))
-        let previousRatings: [(UUID, Int)] = trackIDs.compactMap { id in
-            guard let existing = tracksByID[id] else { return nil }
-            return (id, existing.rating)
-        }
-        guard !previousRatings.isEmpty else { return }
+        // Audit #1: Resolve tracks from SQLite when virtualized so rating ALWAYS persists to DB.
+        let resolved = await resolveFullTracks(ids: trackIDs)
+        guard !resolved.isEmpty else { return }
+        let previousRatings: [(UUID, Int)] = resolved.map { ($0.id, $0.rating) }
+        let resolvedIDs = resolved.map(\.id)
         do {
-            try await database.setTracksRating(trackIDs: trackIDs, rating: clamped)
+            try await database.setTracksRating(trackIDs: resolvedIDs, rating: clamped)
         } catch {
             showToast("Rating Failed", detail: error.localizedDescription, isError: true)
             return
         }
         var patched: [Track] = []
-        patched.reserveCapacity(previousRatings.count)
-        for (id, _) in previousRatings {
-            if var t = tracksByID[id] {
-                t.rating = clamped
-                patched.append(t)
-            }
+        patched.reserveCapacity(resolved.count)
+        for var t in resolved {
+            t.rating = clamped
+            patched.append(t)
         }
-        guard !patched.isEmpty else { return }
+        cacheResolvedTracks(patched)
         applyUpsertedTracks(patched)
 
         if let undoManager {
@@ -2849,12 +3012,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         var patched: [Track] = []
         for (id, value) in pairs {
             try? await database.setTracksRating(trackIDs: [id], rating: value)
-            if var t = tracksByID[id] {
+            if var t = await resolveFullTrack(id: id) {
                 t.rating = value
                 patched.append(t)
             }
         }
         if !patched.isEmpty {
+            cacheResolvedTracks(patched)
             applyUpsertedTracks(patched)
         }
     }
@@ -2874,26 +3038,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private func setTracksLovedInternal(trackIDs: [UUID], isLoved: Bool, undoManager: UndoManager?) async {
         guard !trackIDs.isEmpty else { return }
-        let previousLoved: [(UUID, Bool)] = trackIDs.compactMap { id in
-            guard let existing = tracksByID[id] else { return nil }
-            return (id, existing.isLoved)
-        }
-        guard !previousLoved.isEmpty else { return }
+        let resolved = await resolveFullTracks(ids: trackIDs)
+        guard !resolved.isEmpty else { return }
+        let previousLoved: [(UUID, Bool)] = resolved.map { ($0.id, $0.isLoved) }
+        let resolvedIDs = resolved.map(\.id)
         do {
-            try await database.setTracksLoved(trackIDs: trackIDs, isLoved: isLoved)
+            try await database.setTracksLoved(trackIDs: resolvedIDs, isLoved: isLoved)
         } catch {
             showToast("Update Failed", detail: error.localizedDescription, isError: true)
             return
         }
         var patched: [Track] = []
-        patched.reserveCapacity(previousLoved.count)
-        for (id, _) in previousLoved {
-            if var t = tracksByID[id] {
-                t.isLoved = isLoved
-                patched.append(t)
-            }
+        patched.reserveCapacity(resolved.count)
+        for var t in resolved {
+            t.isLoved = isLoved
+            patched.append(t)
         }
-        guard !patched.isEmpty else { return }
+        cacheResolvedTracks(patched)
         applyUpsertedTracks(patched)
         if let undoManager {
             let nextLoved = previousLoved.map { ($0.0, isLoved) }
@@ -2908,12 +3069,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var patched: [Track] = []
                 for (id, value) in previous {
                     try? await target.database.setTracksLoved(trackIDs: [id], isLoved: value)
-                    if var t = target.tracksByID[id] {
+                    if var t = await target.resolveFullTrack(id: id) {
                         t.isLoved = value
                         patched.append(t)
                     }
                 }
                 if !patched.isEmpty {
+                    target.cacheResolvedTracks(patched)
                     target.applyUpsertedTracks(patched)
                 }
             }
@@ -4643,11 +4805,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         for plURL in playlistFiles {
             if let imported = try? PlaylistFileIO.importPlaylist(from: plURL) {
-                let byPath = Dictionary(allTracks.map { ($0.filePath.lowercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
-                let matchedIDs = imported.entries.compactMap { byPath[$0.filePath.lowercased()] }
+                let matchedIDs = await matchTrackIDsForImportedPlaylist(imported)
                 await createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
             }
         }
+    }
+
+    /// Audit #1: Matches imported playlist entries against `allTracks` or directly against SQLite when virtualized.
+    public func matchTrackIDsForImportedPlaylist(_ imported: ImportedPlaylist) async -> [UUID] {
+        if !allTracks.isEmpty {
+            let byPath = Dictionary(allTracks.map { ($0.filePath.lowercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
+            return imported.entries.compactMap { byPath[$0.filePath.lowercased()] }
+        }
+        let lowerPaths = imported.entries.map { $0.filePath.lowercased() }
+        let byPath = (try? await database.fetchTrackIDsByLowercasedPaths(lowerPaths)) ?? [:]
+        return imported.entries.compactMap { byPath[$0.filePath.lowercased()] }
     }
 
     public func addTracks(_ ids: [UUID], toManualPlaylist playlistID: UUID) async {

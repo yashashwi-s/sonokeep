@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import SonoKeepCore
+@testable import SonoKeepMetadata
 @testable import SonoKeepUI
 
 /// P0-1 regression test: verifies that libraries exceeding `virtualizationThreshold` (> 10k default; tested here
@@ -137,5 +138,122 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         appState.applyDeletedTrackIDs([targetID])
         XCTAssertNil(appState.tracksByID[targetID], "P0-B: Deleted track must be removed from hydrated tracksByID.")
         XCTAssertNil(appState.allTracks.first(where: { $0.id == targetID }), "P0-B: Deleted track must be removed from hydrated allTracks.")
+    }
+
+    /// Audit #1 regression test: verifies playback, full-context queueing, nextTrack across reloads,
+    /// rating/love persistence without mutating currentTrack, SQL Command Palette search, and .m3u8 import
+    /// on a cold virtualized library (> threshold) BEFORE ever visiting Albums.
+    func testVirtualizedColdPlaybackQueueReloadRatingSearchAndM3U8Import() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sk_virt_play_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // Write a tiny valid 0.05s PCM WAV once and hard-link / copy 250 real files so playbackEngine can open them
+        let seedWAV = tmpDir.appendingPathComponent("seed.wav")
+        var wavData = Data()
+        let sampleRate: UInt32 = 44100
+        let frameCount = 2205
+        let dataBytes = UInt32(frameCount * 4)
+        func le16(_ v: UInt16) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)] }
+        func le32(_ v: UInt32) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)] }
+        wavData.append(contentsOf: "RIFF".utf8)
+        wavData.append(contentsOf: le32(36 + dataBytes))
+        wavData.append(contentsOf: "WAVEfmt ".utf8)
+        wavData.append(contentsOf: le32(16) + le16(1) + le16(2) + le32(sampleRate) + le32(sampleRate * 4) + le16(4) + le16(16))
+        wavData.append(contentsOf: "data".utf8)
+        wavData.append(contentsOf: le32(dataBytes))
+        wavData.append(Data(count: Int(dataBytes)))
+        try wavData.write(to: seedWAV)
+
+        let appState = AppState(appDataDirectory: tmpDir)
+        appState.virtualizationThreshold = 100
+        let source = LibrarySource(name: "Cold Archive", rootPath: tmpDir.path)
+        try await appState.database.upsertSource(source)
+
+        var seeded: [Track] = []
+        seeded.reserveCapacity(250)
+        for i in 0..<250 {
+            let fileURL = tmpDir.appendingPathComponent(String(format: "track_%03d.wav", i))
+            try FileManager.default.linkItem(at: seedWAV, to: fileURL)
+            let t = Track(
+                id: UUID(),
+                sourceID: source.id,
+                filePath: fileURL.path,
+                fileSize: Int64(wavData.count),
+                format: .wav,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                durationSeconds: 0.05,
+                isLossless: true,
+                title: String(format: "Cold Song %03d", i),
+                artists: ["Artist \(i % 10)"],
+                album: String(format: "Album %02d", i / 10),
+                albumArtists: ["Artist \(i % 10)"],
+                genres: ["Jazz"],
+                trackNumber: (i % 10) + 1,
+                year: 2020
+            )
+            seeded.append(t)
+        }
+        try await appState.database.upsertTracks(seeded)
+        appState.sources = try await appState.database.fetchSources()
+
+        // Cold reload on All Tracks — NEVER visit Albums!
+        appState.destination = .allTracks
+        appState.sortSpec = TrackSortSpec(field: "title", ascending: true)
+        await appState.reloadTracksFromDatabase()
+        XCTAssertTrue(appState.isVirtualizedLibraryMode)
+        XCTAssertTrue(appState.allTracks.isEmpty)
+        XCTAssertTrue(appState.tracksByID.isEmpty)
+
+        // 1. Play row 0 via playTrackFromVirtualizedTable -> currentTrack is row 0 and queue has ALL 250 tracks
+        let ordered = try await appState.database.fetchOrderedTrackIDs(
+            query: "",
+            sourceID: nil,
+            sort: appState.sortSpec,
+            onlineOnly: true
+        )
+        XCTAssertEqual(ordered.count, 250)
+        await appState.playTrackFromVirtualizedTable(
+            id: ordered[0],
+            sort: appState.sortSpec,
+            query: "",
+            sourceID: nil
+        )
+        XCTAssertEqual(appState.currentTrack?.id, ordered[0], "Audit #1: Playing row 0 in virtualized mode must set currentTrack.")
+        XCTAssertEqual(appState.queueTrackIDs.count, 250, "Audit #1: Queue must contain all 250 ordered tracks, not 1.")
+
+        // 2. Full reload while playing must NOT break nextTrack()!
+        await appState.reloadTracksFromDatabase()
+        XCTAssertTrue(appState.allTracks.isEmpty)
+        await appState.nextTrack()
+        XCTAssertEqual(appState.currentTrack?.id, ordered[1], "Audit #1: nextTrack() must play row 1 even after reloadTracksFromDatabase().")
+
+        // 3. Rating a selected row persists to SQLite and NEVER changes currentTrack (ordered[1])
+        let row5ID = ordered[5]
+        appState.selectedTrackIDs = [row5ID]
+        await waitUntil { !appState.selectedTracks.isEmpty }
+        XCTAssertEqual(appState.selectedTracks.first?.id, row5ID)
+        await appState.setTracksRating(trackIDs: [row5ID], rating: 80)
+        let fetchedRow5 = try await appState.database.fetchTrack(id: row5ID)
+        let fetchedPlaying = try await appState.database.fetchTrack(id: ordered[1])
+        XCTAssertEqual(fetchedRow5?.rating, 80, "Audit #1: Rating in virtualized mode must persist to SQLite.")
+        XCTAssertEqual(fetchedPlaying?.rating, 0, "Audit #1: Rating selected track must never mutate currently playing track.")
+
+        // 4. SQL search (used by Command Palette in virtualized mode) finds Cold Song 142
+        let found = try await appState.database.searchTracks(query: "Cold Song 142", limit: 12)
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(found.first?.title, "Cold Song 142")
+
+        // 5. .m3u8 import matches tracks via SQLite even while allTracks is empty
+        let m3uURL = tmpDir.appendingPathComponent("cold_import.m3u8")
+        let m3uContent = "#EXTM3U\n\(seeded[10].filePath)\n\(seeded[20].filePath)\n\(seeded[30].filePath)\n"
+        try m3uContent.write(to: m3uURL, atomically: true, encoding: .utf8)
+        let imported = try PlaylistFileIO.importPlaylist(from: m3uURL)
+        let matched = await appState.matchTrackIDsForImportedPlaylist(imported)
+        XCTAssertEqual(matched, [seeded[10].id, seeded[20].id, seeded[30].id], "Audit #1: .m3u8 import must match entries in virtualized mode.")
+
+        appState.playbackEngine.stop()
     }
 }

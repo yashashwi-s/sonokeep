@@ -64,7 +64,7 @@ final class FoundationsFixesTests: XCTestCase {
         final class ProgressCapture: @unchecked Sendable {
             var progressSnapshotCounts: [Int] = []
             var sawPreLoopManifestOnDisk = false
-            var capturedMidBatchManifest: Data?
+            var recoveredMidBatchTx: TagEditTransaction?
         }
         let capture = ProgressCapture()
 
@@ -80,17 +80,16 @@ final class FoundationsFixesTests: XCTestCase {
                     capture.sawPreLoopManifestOnDisk = FileManager.default.fileExists(atPath: manifestURL.path)
                 }
                 if tx.snapshots.count == 2 {
-                    // Capture the exact on-disk manifest right before file 2 is mutated (simulating mid-batch crash)
-                    capture.capturedMidBatchManifest = try? Data(contentsOf: manifestURL)
+                    // Simulate mid-batch crash recovery from on-disk transaction.json + O(1) snapshots.wal.jsonl
+                    capture.recoveredMidBatchTx = writer.loadPersistedTransaction(id: txID)
                 }
             }
         )
 
         XCTAssertTrue(capture.sawPreLoopManifestOnDisk, "Transaction manifest must be persisted to disk BEFORE the batch write loop starts")
-        XCTAssertEqual(capture.progressSnapshotCounts, [0, 1, 2, 3], "Manifest must update durably pre-batch and for every single file")
+        XCTAssertEqual(capture.progressSnapshotCounts, [0, 1, 2, 3], "Manifest + WAL must update durably pre-batch and for every single file")
 
-        let midBatchData = try XCTUnwrap(capture.capturedMidBatchManifest)
-        let recoveredMidBatch = try JSONDecoder().decode(TagEditTransaction.self, from: midBatchData)
+        let recoveredMidBatch = try XCTUnwrap(capture.recoveredMidBatchTx)
         XCTAssertEqual(recoveredMidBatch.id, txID)
         XCTAssertEqual(recoveredMidBatch.snapshots.count, 2)
         XCTAssertFalse(recoveredMidBatch.isRestored)
@@ -137,18 +136,20 @@ final class FoundationsFixesTests: XCTestCase {
         try Data("{}".utf8).write(to: txManifest)
 
         // Leftover atomic temp files across all SonoKeep temp patterns MUST be swept
+        // (Note: .sk-undo- / .sk-case-swap- intermediates are protected by Stop-Ship #2 and recovered rather than deleted!)
         let leftoverTempFiles: [URL] = [
             albumDir.appendingPathComponent("partial.sktmp"),
             albumDir.appendingPathComponent(".01 So What.wav.sk-tmp-\(UUID().uuidString).sktmp"),
             albumDir.appendingPathComponent(".01 So What.wav.sk-tmp-\(UUID().uuidString)"),
             albumDir.appendingPathComponent(".01 So What.wav.sk-restore-\(UUID().uuidString)"),
-            albumDir.appendingPathComponent(".01 So What.wav.sk-undo-\(UUID().uuidString)"),
             albumDir.appendingPathComponent(".01 So What.flac.tmp-\(UUID().uuidString)"),
             txDir.appendingPathComponent(".transaction.json.sk-tmp-\(UUID().uuidString).sktmp")
         ]
         for url in leftoverTempFiles {
             try Data("leftover atomic temp".utf8).write(to: url)
         }
+        let caseSwapProtected = albumDir.appendingPathComponent(".02 Orphaned.wav.sk-undo-\(UUID().uuidString)")
+        try Data("live-song-bytes".utf8).write(to: caseSwapProtected)
 
         let writer = SafeTagWriter(snapshotDirectory: snapDir)
         let removed = writer.sweepLeftoverTempFiles(managedDirectories: [managedDir])
@@ -157,6 +158,9 @@ final class FoundationsFixesTests: XCTestCase {
         for url in leftoverTempFiles {
             XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "Expected temp file \(url.lastPathComponent) to be swept")
         }
+        let recoveredCaseSwap = albumDir.appendingPathComponent("02 Orphaned.wav")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recoveredCaseSwap.path), "Case-swap intermediate must be recovered rather than deleted")
+        XCTAssertEqual(try Data(contentsOf: recoveredCaseSwap), Data("live-song-bytes".utf8))
 
         // User audio files and valid rollback snapshots must remain 100% intact
         XCTAssertEqual(try MetadataIO.computeFileSHA256(at: audioFile), audioHash)

@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes are applied to the latest `main` branch and the most recent tagged release of SonoKeep for macOS 15+ (Apple Silicon).
+Security fixes are applied to the latest `main` branch and the most recent tagged release of SonoKeep for macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel).
 
 ## Reporting a Vulnerability
 

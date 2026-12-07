@@ -948,8 +948,6 @@ public struct DuplicateQualityMatrixView: View {
         statusBanner = nil
         defer { isTrashing = false }
 
-        var previousKeptTracks: [Track] = []
-        var updatedKeptTracks: [Track] = []
         var removedTracks: [Track] = []
         var urlsToRecycle: [URL] = []
         var seenPaths: Set<String> = []
@@ -960,12 +958,6 @@ public struct DuplicateQualityMatrixView: View {
             let keepID = activeKeepTrackID(for: cluster)
             guard let keptTrack = cluster.copies.first(where: { $0.track.id == keepID })?.track else { continue }
             let duplicates = cluster.copies.map(\.track).filter { $0.id != keepID }
-
-            if mergePlayStatsIntoKept && !duplicates.isEmpty {
-                previousKeptTracks.append(keptTrack)
-                let merged = DuplicateFinder.mergePlayStats(into: keptTrack, from: duplicates)
-                updatedKeptTracks.append(merged)
-            }
 
             for dup in duplicates {
                 removedTracks.append(dup)
@@ -1012,13 +1004,31 @@ public struct DuplicateQualityMatrixView: View {
             }
         }
 
+        let recycledOrigPaths = Set(succeededPairs.map { $0.originalURL.path })
+        let recycledURLSet = Set(urlsToRecycle.map(\.path))
+        let actuallyRemovedTracks = removedTracks.filter { !recycledURLSet.contains($0.filePath) || recycledOrigPaths.contains($0.filePath) }
+        let actuallyRemovedIDs = Set(actuallyRemovedTracks.map(\.id))
+
+        // Only merge play counts from duplicates that were ACTUALLY moved to Trash so retries never double-count.
+        var previousKeptTracks: [Track] = []
+        var updatedKeptTracks: [Track] = []
+        if mergePlayStatsIntoKept {
+            for cluster in targetClusters {
+                let keepID = activeKeepTrackID(for: cluster)
+                guard let keptTrack = cluster.copies.first(where: { $0.track.id == keepID })?.track else { continue }
+                let succeededDuplicates = cluster.copies.map(\.track).filter { $0.id != keepID && actuallyRemovedIDs.contains($0.id) }
+                if !succeededDuplicates.isEmpty {
+                    previousKeptTracks.append(keptTrack)
+                    updatedKeptTracks.append(DuplicateFinder.mergePlayStats(into: keptTrack, from: succeededDuplicates))
+                }
+            }
+        }
+
         if !updatedKeptTracks.isEmpty {
             try? await appState.database.upsertTracks(updatedKeptTracks)
         }
 
-        let recycledOrigPaths = Set(succeededPairs.map { $0.originalURL.path })
-        let actuallyRemovedTracks = removedTracks.filter { !urlsToRecycle.contains(URL(fileURLWithPath: $0.filePath)) || recycledOrigPaths.contains($0.filePath) }
-        let removeIDs = Set(actuallyRemovedTracks.map(\.id))
+        let removeIDs = actuallyRemovedIDs
         if !removeIDs.isEmpty {
             await appState.removeTracksFromLibrary(removeIDs)
         } else if !updatedKeptTracks.isEmpty {

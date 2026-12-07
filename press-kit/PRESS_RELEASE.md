@@ -1,22 +1,22 @@
-# SonoKeep 1.0 Brings Native Bit-Perfect Playback and Fast 200,000-Track Library Management to macOS
+# SonoKeep 1.0 Brings Native Bit-Perfect Playback, 12 Built-In Formats, and Large-Library Management to macOS
 
 **FOR IMMEDIATE RELEASE**
 
-**SonoKeep 1.0** launches on macOS as a Free native music library manager and bit-perfect CoreAudio player built for listeners who own local audio collections.
+**SonoKeep 1.0** comes to macOS as a Free native music library manager and bit-perfect CoreAudio player built for listeners who own local audio collections.
 
-Written in Swift, AppKit, SwiftUI, CoreAudio HAL, and SQLite FTS5 with zero third-party SwiftPM packages and zero external binaries, SonoKeep ships as a Universal binary (`arm64` Apple Silicon + `x86_64` Intel) for macOS 14.0 Sonoma or later. At `28 MB` installed (`12 MB` download), it combines hardware-level USB DAC playback with non-destructive library stewardship for large FLAC, ALAC, WAV, AIFF, and DSD collections.
+Written in Swift, AppKit, SwiftUI, CoreAudio HAL, and SQLite FTS5 with zero third-party SwiftPM packages and zero external binaries, SonoKeep ships as a Universal binary (`arm64` Apple Silicon + `x86_64` Intel) for macOS 14.0 Sonoma or later. At `41 MB` installed (`17 MB` download), it combines hardware-level USB DAC playback with non-destructive library stewardship for large FLAC, ALAC, WAV, AIFF, DSD, Ogg Vorbis, Opus, WavPack, and APE collections.
 
 ### Bit-Perfect Audio Without Guesswork
 
 macOS routes standard audio through the system mixer, which resamples tracks to a single output rate. SonoKeep talks directly to CoreAudio HAL to acquire Exclusive Hog Mode on external USB DACs and switch hardware sample rates automatically per track. Listeners can inspect every active stage from source file to hardware output in the live Signal Path popover.
 
-The Mac App Store edition decodes 8 formats natively out of the box with zero external binaries (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, and DFF) and does not bundle or run FFmpeg, `fpcalc`, or Discord IPC. For DSD64 and DSD128 libraries, SonoKeep packs 1-bit audio into DoP v1.1 frames and transparently switches to 64-bit float PCM processing whenever EQ or ReplayGain is enabled.
+The Mac App Store edition decodes 12 built-in formats natively out of the box with zero external binaries (FLAC, ALAC, MP3, AAC, M4A, WAV, AIFF, DSD/DSF/DFF, Ogg Vorbis, Opus, WavPack, and Monkey's Audio APE) and does not bundle or run FFmpeg, `fpcalc`, or Discord IPC. For DSD64 and DSD128 libraries, SonoKeep packs 1-bit audio into DoP v1.1 frames and transparently switches to 64-bit float PCM processing whenever EQ or ReplayGain is enabled.
 
 When listeners want sound shaping, SonoKeep provides lock-free real-time DSP including a 10-band graphic and parametric equalizer, AutoEQ headphone profile import, Bauer crossfeed, ReplayGain 2.0 with a soft-knee limiter, and sample-accurate A-B looping.
 
 ### Engineered for Large Archival Libraries
 
-SonoKeep stores catalog metadata in an on-disk SQLite WAL database with FTS5 full-text search and renders track lists in a virtualized AppKit `NSTableView`. Measured on an Apple M2 (8 GB) with a real on-disk `429.6 MiB` 200,000-track database in the Release Mac App Store build (`1.0 (2)`), the `28 MB` Universal app (`12 MB` download) opens the catalog in `2.4 ms` (`0.66 s` median cold app launch), loads all 200,000 tracks in `0.95 s` on Apple Silicon (`1.51 s` under Intel Rosetta), runs targeted scoped FTS5 searches in `0.14 to 0.42 ms` (`0.19 to 1.26 ms` Rosetta) and broad genre/label searches in `50 to 69 ms` (`65 to 68 ms` warm median across 12 mixed queries; `79 to 110 ms` and `101 to 105 ms` median under Rosetta; `~719 ms` worst-case 200k-row match on M2, `~1,193 ms` Rosetta), and holds all 200,000 tracks resident in `304 MiB` steady physical footprint (`693 MiB` steady RSS, `852 MiB` peak RSS; `359 MiB` footprint under Rosetta) with `0` idle network sockets.
+SonoKeep stores catalog metadata in an on-disk SQLite WAL database with FTS5 full-text search and renders track lists in a virtualized AppKit `NSTableView`. Measured on an Apple M2 (8 GB), the virtualized catalog store opens a 500,000-track database in `20.1 ms` with `0.55 ms` median broad FTS5 search and `18.8 MiB` steady catalog-store RAM in All Tracks mode; when hydrating a full 200,000-track collection into browse views (Albums, Artists, Radio), SonoKeep loads in `0.95 s` on Apple Silicon (`1.51 s` under Intel Rosetta) and holds the hydrated catalog in `304 MiB` steady physical footprint (`359 MiB` under Rosetta) with `0` idle network sockets.
 
 To protect archival drives and NAS mounts, SonoKeep indexes existing folders in place and opens in Read-Only Default (Library Only) mode. It never copies, moves, or modifies audio files unless the user explicitly enables Safe Tag Writing, which performs atomic writes backed by compact `.sktagbak` rollback snapshots. Edits to CUE sub-tracks always stay library-only so shared album audio files remain untouched.
 
@@ -30,7 +30,7 @@ SonoKeep runs offline by default with zero accounts, zero analytics, zero teleme
 
 ### Pricing and Availability
 
-SonoKeep 1.0 for macOS is Free on the Mac App Store with no subscriptions and no desktop feature paywalls. The source code is available under the Apache-2.0 license on GitHub. A separate paid iOS companion app is planned for portable listening.
+SonoKeep 1.0 for macOS is coming Free to the Mac App Store with no subscriptions and no desktop feature paywalls. The source code is available under the Apache-2.0 license on GitHub. A separate paid iOS companion app is planned for portable listening.
 
 - **Website:** `https://sonokeep.com`
 - **Support:** `https://sonokeep.com/support`
