@@ -262,6 +262,7 @@ public struct SidebarView: View {
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: isExpanded.wrappedValue)
                     .accessibilityHidden(true)
             }
+            .padding(.trailing, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }

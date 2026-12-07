@@ -124,7 +124,10 @@ final class V2ScreenshotCaptureTests: XCTestCase {
 
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
+        app.finishLaunching()
+        NSRunningApplication.current.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
         app.activate(ignoringOtherApps: true)
+        try await Task.sleep(nanoseconds: 150_000_000)
 
         func capture<V: View>(
             _ view: V,
@@ -150,7 +153,7 @@ final class V2ScreenshotCaptureTests: XCTestCase {
 
             let window = AlwaysActiveCaptureWindow(
                 contentRect: NSRect(x: 0, y: 0, width: width, height: height),
-                styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
@@ -159,13 +162,23 @@ final class V2ScreenshotCaptureTests: XCTestCase {
             window.isOpaque = true
             window.backgroundColor = NSColor(activePalette.background)
             window.contentView = hosting
+            window.center()
+            NSRunningApplication.current.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+            app.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+            NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: app)
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+            NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: window)
             window.layoutIfNeeded()
             hosting.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
             try await Task.sleep(nanoseconds: 80_000_000)
 
             try await Task.sleep(nanoseconds: settleMs * 1_000_000)
+            NSRunningApplication.current.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+            app.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
             window.layoutIfNeeded()
             hosting.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
