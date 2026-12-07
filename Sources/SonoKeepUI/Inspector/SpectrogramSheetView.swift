@@ -324,17 +324,17 @@ public struct SpectrogramSheetView: View {
                 } else if !initialResult.cachedFramesDb.isEmpty {
                     analysisResult = SpectralIntegrityAnalyzer.rerenderSpectrogram(from: initialResult, options: desired)
                 } else {
-                    Task { await runAnalysis() }
+                    _ = Task<Void, Never> { await runAnalysis() }
                 }
             } else {
-                Task { await runAnalysis() }
+                _ = Task<Void, Never> { await runAnalysis() }
             }
         }
         .onChange(of: channelMode) { _, _ in
-            Task { await runAnalysis() }
+            _ = Task<Void, Never> { await runAnalysis() }
         }
         .onChange(of: fftSize) { _, _ in
-            Task { await runAnalysis() }
+            _ = Task<Void, Never> { await runAnalysis() }
         }
         .onChange(of: frequencyScale) { _, _ in
             rerenderOrAnalyze()
