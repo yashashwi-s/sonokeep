@@ -354,7 +354,10 @@ public struct AudioDevicePickerView: View {
                     set: { val in
                         var s = settingsBinding.wrappedValue
                         s.bitPerfectEnabled = val
-                        if !val { s.dsdOverPCM = false }
+                        if !val {
+                            s.dsdOverPCM = false
+                            s.exclusiveModeEnabled = false
+                        }
                         settingsBinding.wrappedValue = s
                     }
                 ))
@@ -366,6 +369,7 @@ public struct AudioDevicePickerView: View {
                     set: { val in
                         var s = settingsBinding.wrappedValue
                         s.exclusiveModeEnabled = val
+                        if val { s.bitPerfectEnabled = true }
                         settingsBinding.wrappedValue = s
                     }
                 )) {

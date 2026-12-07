@@ -1,15 +1,15 @@
 # SonoKeep
 
-> SonoKeep is a native macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel) local music library manager and bit-perfect CoreAudio USB DAC player built for listeners who own their audio files. Free on the Mac App Store, open source under Apache-2.0, 12 built-in formats decoded inside the sandbox with zero external binaries, read-only by default, and offline by default.
+> SonoKeep is a native macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel) local music library manager and bit-perfect CoreAudio USB DAC player built for listeners who own their audio files. Coming free to the Mac App Store, open source under Apache-2.0, 12 built-in formats decoded inside the sandbox with zero external binaries, read-only by default, and offline by default.
 
 ## Overview & Architecture
 
 - Platform: macOS 14.0 Sonoma or later (Universal binary: arm64 Apple Silicon and x86_64 Intel)
 - Implementation: Native Swift with zero third-party SwiftPM packages, zero Electron wrappers, and zero external binaries
 - Footprint: 41 MB installed Universal .app bundle (17 MB download)
-- Pricing: Free on the Mac App Store (no subscriptions or desktop paywalls); Portable and Folder Sync included; iPhone and Android companion sync coming soon
+- Pricing: Coming free to the Mac App Store (no subscriptions); Portable and Folder Sync included; iPhone and Android companion sync coming soon
 - License: Open source under Apache-2.0 (https://github.com/yashashwi-s/sonokeep)
-- Version: 2.0.0 (December 2026)
+- Version: 1.0.0 (December 2026)
 
 ## Audio Engine & Supported Formats
 
@@ -26,7 +26,7 @@
 - Read-only by default: folders open in Library Only mode so external drives and archival folders stay untouched
 - Opt-in Safe Tag Writing: captures atomic `.sktagbak` rollback snapshots before writing tags back to disk
 - New Music Inbox: watch download folders, stage pure-Swift Bandcamp/Qobuz `.zip` archives, preview live folder organization rules (`{albumartist}/{year} - {album}/{disc}{track:02} {title}`), and file albums in one tracked move with rollback undo
-- Spectral integrity & duplicates: in-process FFT spectrogram (`⌘Y`, Grayscale Ink and Magma, Linear/Log, 2048/4096/8192) detecting 44.1 to 48 kHz upsamples and lossy transcodes; quality-aware duplicate matrix where verified genuine lossless always outranks upsampled hi-res
+- Spectral integrity & duplicates: in-process FFT spectrogram (`⇧⌘Y`, Grayscale Ink and Magma, Linear/Log, 2048/4096/8192) detecting 44.1 to 48 kHz upsamples and lossy transcodes; quality-aware duplicate matrix where verified genuine lossless always outranks upsampled hi-res
 - Opt-in AccurateRip rip verification and offline EAC/XLD `.log` parsing inside Library Health (zero CD ripping UI)
 - Curation, themes & migration: multi-pane Column Browser with live type-to-filter (`⇧⌘B`), Command Palette (`⌘K`), clickable collapsible sidebar (`⌥⌘S`), Classical Works and Movements with grouping-aware track numbering, Digital Booklets (`⌥⌘B`), Album Types & On This Day shelf, 4 themes (Paper, Graphite, Studio, Studio Mono), 4 layouts, text scaling (`⌘=`/`⌘-`), open-source DR14-compatible Dynamic Range scoring (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital), and direct migration from MusicBee, foobar2000 (`.fpl` / `foo_playcount`), Swinsian 3, and incremental Apple Music re-import (manual artwork never overwritten)
 - Verified 500,000-track benchmarks on Apple M2 (8 GB) in the Release build (`VirtualizedTrackStore`, SQLite WAL + FTS5):
@@ -59,13 +59,13 @@
 - [FAQ](https://sonokeep.com/faq): Direct answers on USB DAC playback, 12 built-in formats, 500k performance, tag safety, Portable Sync, pricing, Intel/Apple Silicon support, and privacy
 - [Support](https://sonokeep.com/support): macOS keyboard shortcuts, USB DAC and Portable Sync troubleshooting, 13-format reference, local diagnostics export, and developer contact
 - [Privacy](https://sonokeep.com/privacy): Offline-by-default guarantees and transparent opt-in network feature disclosures including AccurateRip
-- [Changelog](https://sonokeep.com/changelog): Release notes and version history (v2.0.0 and v1.0.0)
+- [Changelog](https://sonokeep.com/changelog): Release notes and version history (v1.0.0)
 - [Press Kit](https://sonokeep.com/press-kit): Official 1024px app icon, Dark/Light Retina screenshots, verified v2 fact sheet, and press contact
 
 ## Technical Guides
 
 - [Bit-Perfect Audio Playback on Mac](https://sonokeep.com/guides/bit-perfect-mac): CoreAudio HAL, automatic sample-rate switching, DSP bypass, and verifying your USB DAC signal path
-- [CoreAudio Exclusive Hog Mode Explained](https://sonokeep.com/guides/hog-mode-explained): How `kAudioDevicePropertyHogMode` works, crash-safe kernel release, and USB DAC vs built-in speakers
+- [CoreAudio Exclusive Hog Mode Explained](https://sonokeep.com/guides/hog-mode-explained): How `kAudioDevicePropertyHogMode` works, crash-safe coreaudiod release, and USB DAC vs built-in speakers
 - [Playing DSD64 and DSD128 over DoP v1.1 on Mac](https://sonokeep.com/guides/dsd-dop-mac): `.dsf` vs `.dff`, `0x05`/`0xFA` markers, 176.4/352.8 kHz PCM carriers, and transparent 64-bit float PCM fallback for EQ/ReplayGain
 - [MusicBee Alternatives for Mac in 2026](https://sonokeep.com/guides/musicbee-alternatives-mac): Honest breakdown of SonoKeep, Swinsian 3, Foobar2000 Mac, Petrichor, Colibri, Doppler, Roon, and Audirvana
 - [SonoKeep vs Swinsian 3, Doppler, and Colibri](https://sonokeep.com/guides/sonokeep-vs-swinsian-doppler-colibri): Verified pricing, exclusive USB DAC output, DSD playback, tag rollback safety, and when each player wins
@@ -73,6 +73,6 @@
 ## Author & Product Family
 
 - Author: Yashashwi Singhania (https://yashashwi.me)
-- Contact: support@sonokeep.com
+- Contact: yashashwisinghania@gmail.com
 - Source Code: https://github.com/yashashwi-s/sonokeep
 - Also by Yashashwi: Arras (https://tryarras.tech), Brimdrop (https://brimdrop.vercel.app)

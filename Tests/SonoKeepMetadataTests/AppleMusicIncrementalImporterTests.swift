@@ -271,4 +271,68 @@ final class AppleMusicIncrementalImporterTests: XCTestCase {
         XCTAssertEqual(secondPass.mergedTracks[0].playCount, 9)
         XCTAssertEqual(store.loadState()?.lastImportTrackCount, 2)
     }
+
+    func testIncrementalMergePreservesHistoricalDateAddedPlaySkipAndRating() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sk_am_dateadded_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let xmlURL = dir.appendingPathComponent("Library.xml")
+
+        // Simulated track already scanned from disk today (recent dateAdded, 0 plays/skips/rating)
+        let scannedToday = Date()
+        let historicalAdded = ISO8601DateFormatter().date(from: "2011-05-14T18:30:00Z")!
+        let existing = Track(
+            filePath: "/Users/alex/Music/Classic.flac",
+            fileSize: 20_000_000,
+            dateAdded: scannedToday,
+            dateModified: scannedToday,
+            format: .flac,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            durationSeconds: 240,
+            isLossless: true,
+            title: "Classic",
+            artists: ["Old Band"],
+            album: "Archive",
+            rating: 0,
+            playCount: 0,
+            skipCount: 0
+        )
+
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+          <key>Tracks</key>
+          <dict>
+            <key>101</key>
+            <dict>
+              <key>Track ID</key><integer>101</integer>
+              <key>Name</key><string>Classic</string>
+              <key>Artist</key><string>Old Band</string>
+              <key>Album</key><string>Archive</string>
+              <key>Rating</key><integer>80</integer>
+              <key>Play Count</key><integer>42</integer>
+              <key>Skip Count</key><integer>3</integer>
+              <key>Date Added</key><date>2011-05-14T18:30:00Z</date>
+              <key>Location</key><string>file:///Users/alex/Music/Classic.flac</string>
+            </dict>
+          </dict>
+        </dict>
+        </plist>
+        """
+        try xml.write(to: xmlURL, atomically: true, encoding: .utf8)
+
+        let outcome = try AppleMusicIncrementalImporter.reimportChanges(
+            from: xmlURL,
+            existingTracks: [existing]
+        )
+        XCTAssertEqual(outcome.mergedTracks.count, 1)
+        let merged = outcome.mergedTracks[0]
+        XCTAssertEqual(merged.rating, 80)
+        XCTAssertEqual(merged.playCount, 42)
+        XCTAssertEqual(merged.skipCount, 3)
+        XCTAssertEqual(merged.dateAdded.timeIntervalSince1970, historicalAdded.timeIntervalSince1970, accuracy: 1.0)
+    }
 }

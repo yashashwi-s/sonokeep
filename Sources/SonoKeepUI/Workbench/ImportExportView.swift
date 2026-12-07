@@ -751,6 +751,7 @@ public struct ImportExportView: View {
                 merged.skipCount = max(merged.skipCount, imported.skipCount)
                 merged.rating = imported.rating > 0 ? imported.rating : merged.rating
                 merged.isLoved = merged.isLoved || imported.isLoved
+                merged.dateAdded = min(merged.dateAdded, imported.dateAdded)
                 if let impLast = imported.lastPlayed {
                     if let curLast = merged.lastPlayed {
                         merged.lastPlayed = max(curLast, impLast)

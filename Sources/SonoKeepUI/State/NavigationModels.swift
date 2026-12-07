@@ -27,6 +27,7 @@ public enum SidebarDestination: Hashable, Sendable {
     // Listen & Devices (v2)
     case radio
     case insights(InsightsTab)
+    case devices
     case device(UUID)
 
     // Queue
@@ -51,7 +52,7 @@ public enum SidebarDestination: Hashable, Sendable {
         case .recentlyAdded: return "Recently Added"
         case .radio: return "Radio"
         case .insights(let tab): return tab == .yearInReview ? "Year in Review" : "Insights"
-        case .device: return "Devices"
+        case .devices, .device: return "Devices"
         case .tagWorkbench: return "Tag Workbench"
         case .libraryHealth: return "Library Health"
         case .duplicateFinder: return "Duplicates"

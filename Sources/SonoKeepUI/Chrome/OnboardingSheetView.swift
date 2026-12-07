@@ -73,7 +73,7 @@ public struct OnboardingSheetView: View {
             HStack(spacing: 14) {
                 stepTab(index: 0, title: "1. Folders")
                 stepTab(index: 1, title: "2. File Safety")
-                stepTab(index: 2, title: "3. Import")
+                stepTab(index: 2, title: "3. Bring your library")
             }
         }
         .padding(.horizontal, 20)
@@ -241,26 +241,58 @@ public struct OnboardingSheetView: View {
         }
     }
 
-    // MARK: - Step 3: Optional Music.app / iTunes Import
+    // MARK: - Step 3: Bring your library (Apple Music, MusicBee, foobar2000, Swinsian)
 
     private var step3ImportLibrary: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Import from Music or iTunes (Optional)")
+                Text("Bring your library (Optional)")
                     .font(.system(size: 13, weight: .semibold))
-                Text("In Music, choose File ▸ Library ▸ Export Library, then select the file here.")
+                Text("Keep your ratings, play counts, skip counts, Date Added, and playlists from another player.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
 
-            HStack(spacing: 10) {
-                Button("Import Library.xml…") {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                Button {
                     pickAndImportITunesXML()
+                } label: {
+                    Label("Apple Music / iTunes", systemImage: "music.note")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
                 .disabled(isImportingITunes)
 
-                if isImportingITunes {
+                Button {
+                    launchImportWizard(for: .musicBee)
+                } label: {
+                    Label("MusicBee", systemImage: "arrow.down.doc")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isImportingITunes)
+
+                Button {
+                    launchImportWizard(for: .foobar2000)
+                } label: {
+                    Label("foobar2000", systemImage: "waveform")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isImportingITunes)
+
+                Button {
+                    launchImportWizard(for: .swinsian)
+                } label: {
+                    Label("Swinsian 3", systemImage: "square.stack.3d.up")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isImportingITunes)
+            }
+
+            if isImportingITunes {
+                HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
                     Text("Importing…")
@@ -324,16 +356,10 @@ public struct OnboardingSheetView: View {
 
     private var footerBar: some View {
         HStack(spacing: 10) {
-            Button("Not Now") {
-                dismissForSession()
-            }
-            .keyboardShortcut(.cancelAction)
-
-            Button("Skip Setup") {
+            Button("Skip for Now") {
                 completeOnboarding()
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .keyboardShortcut(.cancelAction)
 
             Spacer()
 
@@ -455,6 +481,7 @@ public struct OnboardingSheetView: View {
                             merged.skipCount = max(existing.skipCount, imported.skipCount)
                             merged.rating = imported.rating > 0 ? imported.rating : existing.rating
                             merged.isLoved = existing.isLoved || imported.isLoved
+                            merged.dateAdded = min(existing.dateAdded, imported.dateAdded)
                             if let last = imported.lastPlayed {
                                 merged.lastPlayed = max(existing.lastPlayed ?? .distantPast, last)
                             }
@@ -504,9 +531,15 @@ public struct OnboardingSheetView: View {
         }
     }
 
-    private func dismissForSession() {
-        appState.activeSheet = nil
+    private func launchImportWizard(for source: ImportSourceKind) {
+        appState.preferences.tagWritePolicy = chosenPolicy
+        appState.preferences.writeRatingsAndPlayCountsToTags = (chosenPolicy == .canWriteTags) && writeStatsToTags
+        appState.preferences.hasCompletedOnboarding = true
+        appState.savePreferences()
         dismiss()
+        DispatchQueue.main.async {
+            appState.activeSheet = .importWizard(step: .source, source: source, fileURL: nil)
+        }
     }
 
     private func completeOnboarding() {

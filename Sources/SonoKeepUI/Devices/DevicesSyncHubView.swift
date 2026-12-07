@@ -824,12 +824,20 @@ public struct DevicesSyncHubView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 480)
 
-            Button("Choose Sync Folder or Drive…") {
-                choosePortableSyncFolder()
+            HStack(spacing: SKTokens.space12) {
+                Button("Choose Sync Folder or Drive…") {
+                    choosePortableSyncFolder()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.accent)
+                .controlSize(.regular)
+
+                Button("Add Device…") {
+                    showAddDeviceSheet = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(palette.accent)
-            .controlSize(.regular)
         }
         .padding(SKTokens.space32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

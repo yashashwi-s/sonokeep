@@ -6,7 +6,7 @@
 - **Tagline:** Native macOS local music library manager and bit-perfect CoreAudio player.
 - **Category:** Music / Audio (macOS)
 - **Developer:** Yashashwi Singhania (`https://yashashwi.me`)
-- **Launch Price:** Coming Free to the Mac App Store (no subscriptions, no desktop feature paywalls)
+- **Launch Price:** Coming Free to the Mac App Store (no subscriptions)
 - **Minimum OS:** macOS 14.0 Sonoma or later (Universal: Apple Silicon `arm64` & Intel `x86_64`, `minos 14.0` on both slices)
 - **License:** Apache-2.0 (open source; trademark rights to the SonoKeep name and icon are reserved)
 - **Bundle Identifier:** `audio.sonokeep.mac`
@@ -48,4 +48,4 @@
 - **Support:** `https://sonokeep.com/support`
 - **Privacy Policy:** `https://sonokeep.com/privacy`
 - **GitHub:** `https://github.com/yashashwi-s/sonokeep`
-- **Contact:** `support@sonokeep.com` / `https://yashashwi.me`
+- **Contact:** `yashashwisinghania@gmail.com` / `https://yashashwi.me`

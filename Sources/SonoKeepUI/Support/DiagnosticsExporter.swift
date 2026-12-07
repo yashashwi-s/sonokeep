@@ -87,7 +87,7 @@ public struct DiagnosticsSnapshot: Sendable, Equatable {
 }
 
 public enum DiagnosticsExporter {
-    public static let bugReportEmailURL = URL(string: "mailto:support@sonokeep.com?subject=SonoKeep%20Bug%20Report")!
+    public static let bugReportEmailURL = URL(string: "mailto:yashashwisinghania@gmail.com?subject=SonoKeep%20Bug%20Report")!
     public static let githubIssuesURL = URL(string: "https://github.com/yashashwi-s/sonokeep/issues/new/choose")!
 
     public static func defaultFilename(for date: Date = Date()) -> String {
@@ -400,7 +400,7 @@ public struct ReportBugSheetView: View {
                     HStack {
                         Image(systemName: "envelope")
                             .frame(width: 18)
-                        Text("Email support@sonokeep.com")
+                        Text("Email yashashwisinghania@gmail.com")
                         Spacer()
                     }
                     .frame(maxWidth: .infinity)

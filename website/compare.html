@@ -158,18 +158,20 @@
       <div class="wrap-wide">
         <div class="section-header reveal">
           <h2 id="matrix-h2">Feature matrix</h2>
-          <p class="table-meta">Last verified: December 6, 2026. Scroll horizontally to compare all 12 players.</p>
+          <p class="table-meta">Last verified: December 7, 2026. Scroll horizontally to compare all 14 players.</p>
         </div>
 
         <div class="table-scroll reveal" tabindex="0" role="region" aria-label="Feature matrix, scrolls horizontally">
           <table class="data-table compare-table">
-            <caption>Technical comparison of SonoKeep against Apple Music, Swinsian 3, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody Haven, Petrichor, and Tonal (last verified December 6, 2026)</caption>
+            <caption>Technical comparison of SonoKeep against Apple Music, Swinsian 3, Fidelia 2, Pine Player, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody Haven, Petrichor, and Tonal (last verified December 7, 2026)</caption>
             <thead>
               <tr>
                 <th scope="col">Capability</th>
                 <th scope="col" class="col-sonokeep">SonoKeep</th>
                 <th scope="col">Apple Music</th>
                 <th scope="col">Swinsian 3</th>
+                <th scope="col">Fidelia 2</th>
+                <th scope="col">Pine Player</th>
                 <th scope="col">Roon</th>
                 <th scope="col">Audirvana</th>
                 <th scope="col">Foobar2000 Mac</th>
@@ -187,14 +189,16 @@
                 <td class="col-sonokeep">macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel)</td>
                 <td>macOS / iOS / Win</td>
                 <td>macOS (Intel &amp; AS)</td>
+                <td>macOS 14+ (App Store) + iOS</td>
+                <td>macOS (App Store)</td>
                 <td>macOS / Win / Linux</td>
                 <td>macOS / Windows</td>
                 <td>macOS</td>
                 <td>Windows only</td>
                 <td>macOS &amp; iOS</td>
-                <td>macOS (App Store)</td>
+                <td>macOS 10.13+ (App Store)</td>
                 <td>macOS / iOS / iPadOS / CarPlay (App Store)</td>
-                <td>macOS (Open Source, MIT)</td>
+                <td>macOS (MIT app; proprietary CrescendoKit engine)</td>
                 <td>macOS (App Store)</td>
               </tr>
               <tr>
@@ -202,13 +206,15 @@
                 <td class="col-sonokeep">Free Mac App Store (iPhone &amp; Android companion sync coming soon)</td>
                 <td>Free app; paid streaming</td>
                 <td>$34.95 one-time license</td>
+                <td>Free trial + $99.99 unlock (optional Network IAP)</td>
+                <td>Free</td>
                 <td>Subscription or Lifetime</td>
                 <td>Subscription (Studio) or one-time (Origin)</td>
                 <td>Free</td>
                 <td>Free</td>
                 <td>$30 one-time (Mac) + separate iOS app</td>
                 <td>$19.99 one-time</td>
-                <td>$8.99 one-time (Mac)</td>
+                <td>$6.99 one-time (Mac, US store)</td>
                 <td>Free (donationware)</td>
                 <td>Free up to 20 discs, ~$99.99 full unlock</td>
               </tr>
@@ -216,15 +222,17 @@
                 <th scope="row">Exclusive USB DAC Mode</th>
                 <td class="col-sonokeep">Yes (CoreAudio HAL Hog)</td>
                 <td>No</td>
-                <td>Yes (Exclusive/Hog Mode)</td>
+                <td>Not documented by vendor (checked Dec 2026)</td>
+                <td>Yes (Hog Mode)</td>
+                <td>Yes (Exclusive Mode)</td>
                 <td>Yes (CoreAudio / RAAT)</td>
                 <td>Yes (Direct Mode)</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
                 <td>Yes (WASAPI / ASIO)</td>
-                <td>No</td>
-                <td>Yes (Direct/Bit-Perfect)</td>
-                <td>Not documented</td>
-                <td>No (AVFoundation/SFBAudioEngine)</td>
+                <td>Not documented by vendor</td>
+                <td>Yes (Direct/Bit-Perfect + AirPlay 2)</td>
+                <td>Not documented by vendor</td>
+                <td>No (AVFoundation / CrescendoKit)</td>
                 <td>Yes (bit-perfect DAC output)</td>
               </tr>
               <tr>
@@ -234,18 +242,22 @@
                 <td>Yes</td>
                 <td>Yes</td>
                 <td>Yes</td>
-                <td>Not documented</td>
-                <td>Yes (exclusive)</td>
-                <td>No</td>
                 <td>Yes</td>
-                <td>Not documented</td>
-                <td>No</td>
+                <td>Yes</td>
+                <td>Not documented by vendor</td>
+                <td>Yes (exclusive)</td>
+                <td>Not documented by vendor</td>
+                <td>Yes</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
                 <td>Yes</td>
               </tr>
               <tr>
                 <th scope="row">FLAC &amp; Hi-Res PCM</th>
                 <td class="col-sonokeep">Up to 384 kHz PCM and DSD128 DoP</td>
                 <td>No FLAC (ALAC only)</td>
+                <td>Yes</td>
+                <td>Yes</td>
                 <td>Yes</td>
                 <td>Yes</td>
                 <td>Yes</td>
@@ -262,11 +274,13 @@
                 <td class="col-sonokeep">Native DoP v1.1</td>
                 <td>No</td>
                 <td>Yes (DSF)</td>
+                <td>Yes (DSF/DFF)</td>
+                <td>Yes (DSF/DFF/SACD ISO)</td>
                 <td>Yes (DoP &amp; Native)</td>
                 <td>Yes (DoP &amp; Native)</td>
                 <td>Limited on Mac port</td>
                 <td>Via plugin / PCM</td>
-                <td>No</td>
+                <td>Not documented by vendor</td>
                 <td>Yes (DSF/DFF)</td>
                 <td>Yes (DSF/DFF/SACD ISO)</td>
                 <td>Yes (DSF/DFF)</td>
@@ -277,11 +291,13 @@
                 <td class="col-sonokeep">Built-in (sandbox-native, no FFmpeg)</td>
                 <td>No</td>
                 <td>Built-in</td>
+                <td>Built-in</td>
+                <td>Built-in</td>
                 <td>Built-in / FFmpeg</td>
                 <td>Built-in</td>
                 <td>Built-in</td>
                 <td>Built-in</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
                 <td>Built-in</td>
                 <td>Built-in (WV/APE)</td>
                 <td>Built-in (40+ extensions)</td>
@@ -292,6 +308,8 @@
                 <td class="col-sonokeep">Yes (live type-to-filter)</td>
                 <td>Basic 3-column</td>
                 <td>Yes (classic macOS)</td>
+                <td>Library + filter views</td>
+                <td>Playlist-focused</td>
                 <td>Focus filter UI</td>
                 <td>Basic filter bar</td>
                 <td>Basic Mac layout</td>
@@ -304,16 +322,18 @@
               </tr>
               <tr>
                 <th scope="row">Read-Only Default + Rollback</th>
-                <td class="col-sonokeep">Library Only + .sktagbak snapshots; atomic Inbox undo</td>
+                <td class="col-sonokeep">Library Only + compact rollback backups; atomic Inbox undo</td>
                 <td>Rewrites tags on edit</td>
                 <td>Direct file writes</td>
+                <td>Direct tag edits</td>
+                <td>Playback-focused</td>
                 <td>Non-destructive DB edits</td>
                 <td>Direct tag edits</td>
                 <td>Direct tag edits</td>
                 <td>Direct tag edits</td>
                 <td>Direct tag edits</td>
                 <td>Read-only playback (no tag editor)</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
                 <td>Strictly read-only (no tag editor)</td>
                 <td>Repacks into .tonal container</td>
               </tr>
@@ -322,6 +342,8 @@
                 <td class="col-sonokeep">Dedicated Classical view</td>
                 <td>Basic Work/Movement</td>
                 <td>Tag columns</td>
+                <td>Basic tags</td>
+                <td>Basic tags</td>
                 <td>Deep classical metadata</td>
                 <td>Basic tags</td>
                 <td>Manual formatting</td>
@@ -336,6 +358,8 @@
                 <th scope="row">Streaming (Qobuz / Tidal)</th>
                 <td class="col-sonokeep">No (local library only)</td>
                 <td>Apple Music only</td>
+                <td>No</td>
+                <td>No (local + network)</td>
                 <td>No</td>
                 <td>Yes (Qobuz / Tidal)</td>
                 <td>Studio edition only</td>
@@ -352,6 +376,8 @@
                 <td class="col-sonokeep">Offline by default, no account</td>
                 <td>Apple ID centered</td>
                 <td>Offline, license file</td>
+                <td>Offline (App Store)</td>
+                <td>100% offline (App Store)</td>
                 <td>Account &amp; cloud check</td>
                 <td>Account required</td>
                 <td>100% offline</td>
@@ -359,72 +385,81 @@
                 <td>Offline, license key</td>
                 <td>100% offline</td>
                 <td>Offline (App Store)</td>
-                <td>100% offline, open source</td>
+                <td>100% offline</td>
                 <td>Offline playback (web metadata editor)</td>
               </tr>
               <tr>
                 <th scope="row">Portable / DAP Sync</th>
                 <td class="col-sonokeep">Yes (DAP, SD, USB, car, Rockbox; iPhone &amp; Android coming soon)</td>
                 <td>Apple devices</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
+                <td>iOS companion app</td>
+                <td>Not documented by vendor</td>
                 <td>Roon ARC (mobile)</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
                 <td>Yes (USB / Android / DAP)</td>
                 <td>iPhone (Doppler Transfer)</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
                 <td>iCloud / Apple devices</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
               </tr>
               <tr>
                 <th scope="row">Fake-Lossless Spectrogram</th>
                 <td class="col-sonokeep">Yes (built-in FFT spectrogram)</td>
                 <td>No</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
                 <td>Via plugin</td>
-                <td>No</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
               </tr>
               <tr>
                 <th scope="row">Watch Folder &amp; Auto-Organize</th>
                 <td class="col-sonokeep">Yes (Inbox, rule-based, atomic undo)</td>
                 <td>Auto-import folder</td>
                 <td>Watch folders</td>
+                <td>Library folders</td>
+                <td>Not documented by vendor</td>
                 <td>Watch folders</td>
                 <td>Watch folders</td>
                 <td>Watch folders</td>
                 <td>Yes (Inbox &amp; Auto-Organize)</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
                 <td>No</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
                 <td>Folder watch</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
               </tr>
               <tr>
                 <th scope="row">Library Migration</th>
                 <td class="col-sonokeep">MusicBee, foobar2000, Swinsian, Apple Music</td>
                 <td>iTunes / XML</td>
                 <td>iTunes / Music XML</td>
+                <td>iTunes / Music library</td>
+                <td>Not documented by vendor</td>
                 <td>iTunes XML</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
                 <td>iTunes / WMP</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
+                <td>Not documented by vendor</td>
               </tr>
             </tbody>
           </table>
         </div>
+        <p class="table-meta">Vendor sources checked Dec 2026: <a href="https://swinsian.com/">Swinsian</a> &middot; <a href="https://apps.apple.com/us/app/fidelia/id416135376?mt=12">Fidelia 2</a> &middot; <a href="https://apps.apple.com/us/app/pine-player/id1112075769?mt=12">Pine Player</a> &middot; <a href="https://brushedtype.co/doppler/">Doppler</a> &middot; <a href="https://colibri-lossless.com/">Colibri</a> &middot; <a href="https://apps.apple.com/app/id6754305219">Melody Haven</a> &middot; <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a> &middot; <a href="https://roon.app/">Roon</a> &middot; <a href="https://audirvana.com/">Audirvana</a> &middot; <a href="https://www.foobar2000.org/mac">foobar2000 Mac</a> &middot; <a href="https://getmusicbee.com/">MusicBee</a>.</p>
       </div>
     </section>
 
@@ -442,7 +477,15 @@
           </article>
           <article class="three-item">
             <h3>Swinsian 3</h3>
-            <p>A mature native macOS library player ($34.95 one-time) with Exclusive/Hog Mode, auto sample-rate switching, DSF support, and older macOS version support.</p>
+            <p>A mature native macOS library player ($34.95 one-time) with classic AppKit browsing, auto sample-rate switching, DSF support, and older macOS version support.</p>
+          </article>
+          <article class="three-item">
+            <h3>Fidelia 2</h3>
+            <p>A Mac App Store audiophile player ($99.99 unlock) with Hog Mode, AU plugin hosting, DSD playback, and an iPhone companion app.</p>
+          </article>
+          <article class="three-item">
+            <h3>Pine Player</h3>
+            <p>A free Mac App Store playlist player with Exclusive Mode, auto sample-rate switching, and SACD ISO / DSD support for minimal playback without a library database.</p>
           </article>
           <article class="three-item">
             <h3>Audirvana</h3>
@@ -454,15 +497,15 @@
           </article>
           <article class="three-item">
             <h3>Colibri</h3>
-            <p>A focused, 100% offline Mac App Store player ($19.99 one-time) for listeners who want playlist-centric Direct/Bit-Perfect USB DAC output, auto sample-rate switching, DSD, and built-in extended codecs without a library database.</p>
+            <p>A focused, 100% offline Mac App Store player ($19.99 one-time, macOS 10.13+) for listeners who want playlist-centric Direct/Bit-Perfect USB DAC output, AirPlay 2 multi-room, auto sample-rate switching, DSD, and built-in extended codecs without a library database.</p>
           </article>
           <article class="three-item">
             <h3>Melody Haven</h3>
-            <p>Strong multi-device Apple ecosystem reach across macOS, iOS, iPadOS, and CarPlay ($8.99 on Mac), with playback from local folders, iCloud, NAS, ZIP/RAR archives, and SACD ISO files.</p>
+            <p>Strong multi-device Apple ecosystem reach across macOS, iOS, iPadOS, and CarPlay ($6.99 on Mac, US store), with playback from local folders, iCloud, NAS, ZIP/RAR archives, and SACD ISO files.</p>
           </article>
           <article class="three-item">
             <h3>Petrichor</h3>
-            <p>A free, MIT-licensed open-source macOS player offering strictly read-only playback across 40+ file extensions (including DSD), folder views, and built-in internet radio.</p>
+            <p>A free macOS player (MIT-licensed app shell with proprietary CrescendoKit audio engine) offering strictly read-only playback across 40+ file extensions (including DSD), folder views, and built-in internet radio.</p>
           </article>
           <article class="three-item">
             <h3>Tonal</h3>
@@ -503,7 +546,6 @@
           <a href="/guides/bit-perfect-mac">Guides</a>
           <a href="/faq">FAQ</a>
           <a href="/changelog">Changelog</a>
-          <a href="/press-kit">Press Kit</a>
           <a href="/support">Support</a>
           <a href="/privacy">Privacy</a>
           <a href="https://github.com/yashashwi-s/sonokeep">GitHub</a>
@@ -513,7 +555,6 @@
         <span>Also by Yashashwi:</span>
         <a href="https://tryarras.tech">Arras</a>
         <a href="https://brimdrop.vercel.app">Brimdrop</a>
-        <a href="https://yashashwi.me">yashashwi.me</a>
       </div>
     </div>
   </footer>

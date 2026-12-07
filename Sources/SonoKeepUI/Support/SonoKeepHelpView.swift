@@ -125,6 +125,7 @@ public enum ShortcutCatalog {
         ShortcutEntry(category: "Table & Tools", action: "Play Selected Track", keys: "Return"),
         ShortcutEntry(category: "Table & Tools", action: "Inline Edit Selected Track", keys: "⌥Return"),
         ShortcutEntry(category: "Table & Tools", action: "Quick Look Preview", keys: "⌘Y"),
+        ShortcutEntry(category: "Table & Tools", action: "Show Spectrogram", keys: "⇧⌘Y"),
         ShortcutEntry(category: "Table & Tools", action: "Tag Workbench", keys: "⇧⌘T"),
         ShortcutEntry(category: "Table & Tools", action: "Library Health Report", keys: "⇧⌘H"),
 
@@ -319,7 +320,7 @@ public struct SonoKeepHelpView: View {
 
         case .tagWritePolicy:
             helpSection("Library Only (Default)", body: "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are stored exclusively in SonoKeep's local SQLite catalog.")
-            helpSection("Safe Tag Writing (Opt-In)", body: "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. Every write is atomic and captures a compact .sktagbak rollback snapshot before touching the file.")
+            helpSection("Safe Tag Writing (Opt-In)", body: "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. Every write is atomic and captures a compact rollback snapshot before touching the file.")
             helpSection("Undo & Snapshots", body: "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag transactions at any time in Tag Workbench ▸ Snapshots.")
 
         case .cueSheets:

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CoreAudio Exclusive Hog Mode on macOS Explained | SonoKeep</title>
-  <meta name="description" content="What CoreAudio Exclusive Hog Mode (kAudioDevicePropertyHogMode) does on macOS, why kernel ownership release is crash-safe, and when to use it with a USB DAC.">
+  <meta name="description" content="What CoreAudio Exclusive Hog Mode (kAudioDevicePropertyHogMode) does on macOS, why coreaudiod ownership release is crash-safe, and when to use it with a USB DAC.">
   <meta name="apple-itunes-app" content="app-id=6843581481">
   <link rel="canonical" href="https://sonokeep.com/guides/hog-mode-explained">
   <meta name="robots" content="index, follow">
@@ -16,14 +16,14 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/guides/hog-mode-explained">
   <meta property="og:title" content="CoreAudio Exclusive Hog Mode on macOS Explained">
-  <meta property="og:description" content="Understand kAudioDevicePropertyHogMode on macOS: exclusive USB DAC ownership, crash-safe kernel release, and differences between USB DACs and built-in speakers.">
+  <meta property="og:description" content="Understand kAudioDevicePropertyHogMode on macOS: exclusive USB DAC ownership, crash-safe coreaudiod release, and differences between USB DACs and built-in speakers.">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="SonoKeep for Mac app icon and overview">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="CoreAudio Exclusive Hog Mode on macOS Explained">
-  <meta name="twitter:description" content="How kAudioDevicePropertyHogMode gives a Mac music player exclusive USB DAC access with crash-safe kernel release.">
+  <meta name="twitter:description" content="How kAudioDevicePropertyHogMode gives a Mac music player exclusive USB DAC access with crash-safe coreaudiod release.">
   <meta name="twitter:image" content="https://sonokeep.com/assets/og-card.png">
   <meta name="twitter:image:alt" content="SonoKeep for Mac app icon and overview">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -240,7 +240,6 @@
           <a href="/guides/bit-perfect-mac">Guides</a>
           <a href="/faq">FAQ</a>
           <a href="/changelog">Changelog</a>
-          <a href="/press-kit">Press Kit</a>
           <a href="/support">Support</a>
           <a href="/privacy">Privacy</a>
           <a href="https://github.com/yashashwi-s/sonokeep">GitHub</a>
@@ -250,7 +249,6 @@
         <span>Also by Yashashwi:</span>
         <a href="https://tryarras.tech">Arras</a>
         <a href="https://brimdrop.vercel.app">Brimdrop</a>
-        <a href="https://yashashwi.me">yashashwi.me</a>
       </div>
     </div>
   </footer>

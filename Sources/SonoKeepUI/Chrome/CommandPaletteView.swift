@@ -448,23 +448,23 @@ public struct CommandPaletteView: View {
             })
         }
 
-        if !appState.pairedDevices.isEmpty {
-            list.append(ResolvedEntry(
-                item: CommandPaletteItem(
-                    id: "view-devices",
-                    title: "Go to Devices",
-                    subtitle: "Portable players, SD cards, USB, car drives, and Rockbox sync",
-                    category: "View",
-                    systemImage: "externaldrive",
-                    shortcutHint: "⌥⌘0"
-                ),
-                score: 0
-            ) {
-                if let deviceID = appState.pairedDevices.first?.id {
-                    appState.destination = .device(deviceID)
-                }
-            })
-        }
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "view-devices",
+                title: "Go to Devices",
+                subtitle: "Portable players, SD cards, USB, car drives, and Rockbox sync",
+                category: "View",
+                systemImage: "externaldrive",
+                shortcutHint: "⌥⌘0"
+            ),
+            score: 0
+        ) {
+            if let deviceID = appState.pairedDevices.first(where: { !$0.kind.isComingSoon })?.id {
+                appState.destination = .device(deviceID)
+            } else {
+                appState.destination = .devices
+            }
+        })
 
         // P1-29: context-scoped v2 shortcuts in Command Palette with shortcutHint (Opus §10)
         list.append(ResolvedEntry(
@@ -558,7 +558,7 @@ public struct CommandPaletteView: View {
                 subtitle: "Inspect spectral cutoff and integrity verdict",
                 category: "Inspect",
                 systemImage: "waveform.path.ecg",
-                shortcutHint: "⌘Y"
+                shortcutHint: "⇧⌘Y"
             ),
             score: 0
         ) {

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SonoKeep Changelog: Release Notes &amp; Version History</title>
-  <meta name="description" content="Official SonoKeep release notes. Version 2.0.0 brings 12 built-in sandbox-native formats, 500,000-track virtualized scale, New Music Inbox, fake-lossless Spectrogram, Year in Review, Sonic Radio, and Portable Sync.">
+  <meta name="description" content="Official SonoKeep release notes. Version 1.0.0 brings 12 built-in sandbox-native formats, 500,000-track virtualized scale, New Music Inbox, fake-lossless Spectrogram, Year in Review, Sonic Radio, and Portable Sync.">
   <meta name="apple-itunes-app" content="app-id=6843581481">
   <link rel="canonical" href="https://sonokeep.com/changelog">
   <meta name="robots" content="index, follow">
@@ -16,7 +16,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/changelog">
   <meta property="og:title" content="SonoKeep Changelog: Release Notes &amp; Version History">
-  <meta property="og:description" content="Version 2.0.0 and 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel).">
+  <meta property="og:description" content="Version 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel).">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -61,7 +61,7 @@
         "name": "SonoKeep",
         "url": "https://sonokeep.com/",
         "applicationCategory": "MultimediaApplication",
-        "softwareVersion": "2.0.0",
+        "softwareVersion": "1.0.0",
         "operatingSystem": "macOS 14.0 or later",
         "author": { "@id": "https://sonokeep.com/#author" },
         "offers": {
@@ -164,7 +164,7 @@
 
           <h3>12 Built-In Sandbox-Native Formats &amp; Large-Library Scale</h3>
           <ul>
-            <li><strong>12 built-in formats inside the Mac App Store sandbox:</strong> Zero-dependency in-process decoders for FLAC, ALAC, MP3, AAC, M4A, WAV, AIFF, DSD (DSF/DFF via DoP v1.1), Ogg Vorbis (including 5.1/7.1 surround channel mapping), Opus, WavPack, and Monkey's Audio (APE), with zero FFmpeg, <code>fpcalc</code>, or external binaries.</li>
+            <li><strong>12 built-in formats inside the Mac App Store sandbox:</strong> Zero-dependency in-process decoders for FLAC, ALAC, MP3, AAC (M4A), WAV, AIFF, DSD (DSF/DFF via DoP v1.1), Ogg Vorbis (including 5.1/7.1 surround channel mapping), Opus, WavPack, and Monkey's Audio (APE), with zero FFmpeg, <code>fpcalc</code>, or external binaries.</li>
             <li><strong>500,000-track virtualized catalog:</strong> Schema v4 and <code>VirtualizedTrackStore</code> open a 500,000-track SQLite WAL + FTS5 catalog in <code>20.1 ms</code>, run broad search in <code>0.55 ms</code> median (<code>2.28 ms</code> p95), and hold the virtualized All Tracks catalog store at <code>18.8 MiB</code> steady physical memory (Apple Silicon Release); hydrated full-library browse views (Albums, Artists, Radio) measure <code>0.95 s</code> load and <code>304 MiB</code> steady physical footprint at 200,000 tracks.</li>
             <li><strong>macOS 14 Sonoma+ Universal binary:</strong> Ships at <code>41 MB</code> installed (<code>17 MB</code> download) with zero third-party SwiftPM packages and zero idle network sockets.</li>
           </ul>
@@ -179,7 +179,7 @@
           <h3>Inbox, Spectral Integrity &amp; Duplicates</h3>
           <ul>
             <li><strong>New Music Inbox:</strong> Watch download folders, stage pure-Swift Bandcamp and Qobuz <code>.zip</code> archives (ZIP64 + zip-bomb guards), preview live folder organization rules (<code>{albumartist}/{year} - {album}/{disc}{track:02} {title}</code>), and file albums in one tracked move with durable rollback undo.</li>
-            <li><strong>Fake-lossless Spectrogram (<kbd>⌘Y</kbd>) &amp; Quality-Aware Duplicate Matrix:</strong> In-process FFT spectrogram (Grayscale Ink and Magma, Linear/Log, 2048/4096/8192) flags 44.1 to 48 kHz upsamples and lossy transcodes. Duplicate ranking ensures verified genuine lossless always beats upsampled hi-res.</li>
+            <li><strong>Fake-lossless Spectrogram (<kbd>⇧⌘Y</kbd>) &amp; Quality-Aware Duplicate Matrix:</strong> In-process FFT spectrogram (Grayscale Ink and Magma, Linear/Log, 2048/4096/8192) flags 44.1 to 48 kHz upsamples and lossy transcodes. Duplicate ranking ensures verified genuine lossless always beats upsampled hi-res.</li>
             <li><strong>Opt-in AccurateRip &amp; offline EAC/XLD <code>.log</code> parsing:</strong> Verify existing lossless rips inside Library Health without adding CD ripping clutter.</li>
           </ul>
 
@@ -190,12 +190,7 @@
             <li><strong>On-device Sonic Radio:</strong> Local 24-dim acoustic vectors engage at 10,000+ analyzed tracks, with honest Metadata Mix fallback for smaller libraries.</li>
             <li><strong>Migration from 4 players:</strong> Direct import from MusicBee, foobar2000 (<code>.fpl</code> and <code>foo_playcount</code>), Swinsian 3, and incremental Apple Music re-import that never overwrites custom artwork.</li>
             <li><strong>Portable and Folder Sync:</strong> Sync to portable players (DAPs), SD cards, USB drives, car drives, and Rockbox iPods with per-device sandbox-native AAC/ALAC transcoding, FAT32-safe filenames, relative <code>.m3u8</code> playlists, and manifest-tracked incremental updates. iPhone and Android companion sync are coming soon.</li>
-            <li><strong>Navigation, themes &amp; craft:</strong> Paper, Graphite, Studio, and Studio Mono themes, 4 layouts, text size scaling (<kbd>⌘=</kbd>/<kbd>⌘-</kbd>), Command Palette (<kbd>⌘K</kbd>), clickable collapsible sidebar (<kbd>⌥⌘S</kbd>), Grouping-aware Classical track numbering, Column Browser live type-to-filter, Digital Booklets (<kbd>⌥⌘B</kbd>), Resume Playback, Album Types, On This Day shelf, and local Report a Bug diagnostics.</li>
-          </ul>
-        </article>
-      </div>
-    </section>
-            <li><strong>Multi-pane Column Browser &amp; Library Import:</strong> Instant cascading filters (<kbd>⇧⌘B</kbd>), Tag Workbench (<kbd>⇧⌘T</kbd>), Library Health (<kbd>⇧⌘H</kbd>), open-source DR14-compatible Dynamic Range scoring, and direct import from Swinsian 3 and Apple Music.</li>
+            <li><strong>Navigation, themes &amp; craft:</strong> Paper, Graphite, Studio, and Studio Mono themes, 4 layouts, text size scaling (<kbd>⌘=</kbd>/<kbd>⌘-</kbd>), Command Palette (<kbd>⌘K</kbd>), clickable collapsible sidebar (<kbd>⌥⌘S</kbd>), Grouping-aware Classical track numbering, multi-pane Column Browser with live type-to-filter (<kbd>⇧⌘B</kbd>), Tag Workbench (<kbd>⇧⌘T</kbd>), Library Health (<kbd>⇧⌘H</kbd>), open-source DR14-compatible Dynamic Range scoring, Digital Booklets (<kbd>⌥⌘B</kbd>), Resume Playback, Album Types, On This Day shelf, and local Report a Bug diagnostics.</li>
           </ul>
 
           <h3>Privacy &amp; Diagnostics</h3>
@@ -218,7 +213,6 @@
           <a href="/guides/bit-perfect-mac">Guides</a>
           <a href="/faq">FAQ</a>
           <a href="/changelog">Changelog</a>
-          <a href="/press-kit">Press Kit</a>
           <a href="/support">Support</a>
           <a href="/privacy">Privacy</a>
           <a href="https://github.com/yashashwi-s/sonokeep">GitHub</a>
@@ -228,7 +222,6 @@
         <span>Also by Yashashwi:</span>
         <a href="https://tryarras.tech">Arras</a>
         <a href="https://brimdrop.vercel.app">Brimdrop</a>
-        <a href="https://yashashwi.me">yashashwi.me</a>
       </div>
     </div>
   </footer>

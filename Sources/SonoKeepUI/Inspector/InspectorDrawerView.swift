@@ -314,12 +314,18 @@ public struct InspectorDrawerView: View {
 
             if appState.preferences.tagWritePolicy != .canWriteTags {
                 HStack(spacing: 6) {
-                    Image(systemName: "lock")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text("Library Only")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: "lock.fill")
+                            .font(.caption2)
+                        Text("Files won't change")
+                            .font(.caption.weight(.medium))
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color.primary.opacity(0.06), in: Capsule())
+                    .help("Library Only mode: edits are saved in SonoKeep's library database and never modify audio files on disk.")
+
                     Spacer()
                     Button("Allow Writing…") {
                         showEnableTagWriteConfirm = true
@@ -327,7 +333,7 @@ public struct InspectorDrawerView: View {
                     .buttonStyle(.plain)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(palette.accentText)
-                    .help("Switch to Safe Tag Writing (creates .sktagbak rollback snapshots before every edit)")
+                    .help("Switch to Safe Tag Writing (saves a compact rollback backup before every file edit)")
                 }
                 .alert("Enable Safe Tag Writing?", isPresented: $showEnableTagWriteConfirm) {
                     Button("Enable Safe Tag Writing") {
@@ -336,7 +342,7 @@ public struct InspectorDrawerView: View {
                     }
                     Button("Keep Library Only", role: .cancel) {}
                 } message: {
-                    Text("SonoKeep will write tag and artwork edits to your audio files and automatically save atomic .sktagbak rollback snapshots before every change. You can switch back to Library Only anytime in Settings.")
+                    Text("SonoKeep will write tag and artwork edits to your audio files and automatically save an atomic rollback backup before every change. You can switch back to Library Only anytime in Settings.")
                 }
             }
 
@@ -374,6 +380,8 @@ private struct InspectorTagsEditorTab: View {
     // Hold currently edited tracks while unsaved edits exist so selection changes or track advances never discard work
     @State private var heldTracks: [Track] = []
     @State private var hasPendingSelectionChange: Bool = false
+    @AppStorage("inspector.libraryOnlyCoachMarkDismissed") private var libraryOnlyCoachMarkDismissed: Bool = false
+    @State private var showLibraryOnlyCoachMark: Bool = false
 
     // Track dirty fields so <Multiple Values> fields are NEVER overwritten unless explicitly edited
     @State private var dirtyFields: Set<String> = []
@@ -691,6 +699,44 @@ private struct InspectorTagsEditorTab: View {
             Divider()
 
             VStack(spacing: 6) {
+                if showLibraryOnlyCoachMark && appState.preferences.tagWritePolicy != .canWriteTags {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Saved to Library Only")
+                            .font(.caption.weight(.semibold))
+                        Text("Your audio files on disk were not modified. Turn on Safe Tag Writing if you also want edits written into your files.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 6) {
+                            Button("Enable Safe Tag Writing") {
+                                appState.preferences.tagWritePolicy = .canWriteTags
+                                appState.savePreferences()
+                                libraryOnlyCoachMarkDismissed = true
+                                showLibraryOnlyCoachMark = false
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+
+                            Button("Got It") {
+                                libraryOnlyCoachMarkDismissed = true
+                                showLibraryOnlyCoachMark = false
+                            }
+                            .buttonStyle(.plain)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                    )
+                }
+
+                let isWritingToFiles = appState.preferences.tagWritePolicy == .canWriteTags
+                let saveDestination = isWritingToFiles ? "Files" : "Library"
                 Button {
                     Task { await applyEdits() }
                 } label: {
@@ -699,8 +745,8 @@ private struct InspectorTagsEditorTab: View {
                             .frame(maxWidth: .infinity)
                     } else {
                         Text(dirtyFields.isEmpty
-                             ? "Apply Changes"
-                             : (dirtyFields.count == 1 ? "Apply 1 Change" : "Apply \(dirtyFields.count) Changes"))
+                             ? "Save to \(saveDestination)"
+                             : (dirtyFields.count == 1 ? "Save 1 Change to \(saveDestination)" : "Save \(dirtyFields.count) Changes to \(saveDestination)"))
                             .frame(maxWidth: .infinity)
                     }
                 }
@@ -1114,6 +1160,9 @@ private struct InspectorTagsEditorTab: View {
 
         let ok = await appState.commitTagEdits(updatedTracks: payload.tracks, operationName: payload.operationName)
         if ok {
+            if appState.preferences.tagWritePolicy != .canWriteTags && !libraryOnlyCoachMarkDismissed {
+                showLibraryOnlyCoachMark = true
+            }
             dirtyFields.removeAll()
             removedCustomKeys.removeAll()
             let refreshedIncoming = tracks.map { appState.tracksByID[$0.id] ?? $0 }
@@ -2491,11 +2540,11 @@ private struct InspectorDetailsAndQualityTab: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .help("Inspect frequency spectrogram (⌘Y)")
+                    .help("Inspect frequency spectrogram (⇧⌘Y)")
 
                     Spacer()
 
-                    Text("⌘Y")
+                    Text("⇧⌘Y")
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.tertiaryInk)
                 }

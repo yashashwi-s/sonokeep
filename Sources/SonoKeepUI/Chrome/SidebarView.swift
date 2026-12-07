@@ -13,11 +13,11 @@ public struct SidebarView: View {
 
     @AppStorage("sidebar.library.expanded") private var libraryExpanded = true
     @AppStorage("sidebar.listen.expanded") private var listenExpanded = true
-    @AppStorage("sidebar.browse.expanded") private var browseExpanded = true
+    @AppStorage("sidebar.browse.expanded") private var browseExpanded = false
     @AppStorage("sidebar.playlists.expanded") private var playlistsExpanded = true
     @AppStorage("sidebar.smartPlaylists.expanded") private var smartPlaylistsExpanded = true
     @AppStorage("sidebar.devices.expanded") private var devicesExpanded = true
-    @AppStorage("sidebar.tools.expanded") private var toolsExpanded = true
+    @AppStorage("sidebar.tools.expanded") private var toolsExpanded = false
     @AppStorage("sidebar.tools.more.expanded") private var moreToolsExpanded = false
     @AppStorage("sidebar.sources.expanded") private var sourcesExpanded = true
 
@@ -117,9 +117,7 @@ public struct SidebarView: View {
             browseSection
             playlistsSection
             smartPlaylistsSection
-            if !livePortableDevices.isEmpty {
-                devicesSection
-            }
+            devicesSection
             toolsSection
             sourcesSection
         }
@@ -320,8 +318,12 @@ public struct SidebarView: View {
     private var devicesSection: some View {
         Section {
             if devicesExpanded {
-                ForEach(livePortableDevices) { device in
-                    sidebarRow(.device(device.id), title: device.name, icon: device.kind.systemImage)
+                if livePortableDevices.isEmpty {
+                    sidebarRow(.devices, title: "Portable & Folder Sync", icon: "externaldrive")
+                } else {
+                    ForEach(livePortableDevices) { device in
+                        sidebarRow(.device(device.id), title: device.name, icon: device.kind.systemImage)
+                    }
                 }
             }
         } header: {

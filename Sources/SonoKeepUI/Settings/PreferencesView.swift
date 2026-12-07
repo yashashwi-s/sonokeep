@@ -505,7 +505,7 @@ private struct SourcesSettingsTab: View {
                     .onSubmit { scheduleSourceSave(immediate: true) }
                 }
 
-                Toggle("Watch Folder Live (FSEvents)", isOn: Binding(
+                Toggle("Watch Folder Automatically", isOn: Binding(
                     get: { draftSource?.watchEnabled ?? true },
                     set: {
                         draftSource?.watchEnabled = $0
@@ -523,7 +523,7 @@ private struct SourcesSettingsTab: View {
             }
 
             Section("Scan Filters") {
-                TextField("Include Globs", text: $includePatternsText, prompt: Text("Blank = all files"))
+                TextField("File Patterns", text: $includePatternsText, prompt: Text("Blank = all audio files"))
                     .font(.caption.monospaced())
                     .onChange(of: includePatternsText) { _, _ in scheduleSourceSave(immediate: false) }
                     .onSubmit { scheduleSourceSave(immediate: true) }
@@ -910,7 +910,7 @@ private struct AudioSettingsTab: View {
                         .foregroundStyle(.red)
                 }
 
-                Text("Optional. SonoKeep does not bundle FFmpeg. Choose a user-installed ffmpeg binary (such as /opt/homebrew/bin/ffmpeg) to persist a security-scoped bookmark for extra formats (Ogg, Opus, WavPack, APE, WMA) and optional conversions.")
+                Text("Optional. All 12 built-in formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) decode natively in-process without FFmpeg. Choose a user-installed ffmpeg binary (such as /opt/homebrew/bin/ffmpeg) only if you need legacy formats like WMA or external format conversions.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1563,7 +1563,7 @@ private struct LibraryAndBackupsSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("SQLite Library Database") {
+            Section("Library Database") {
                 LabeledContent("Database Path") {
                     HStack(spacing: 8) {
                         Text(dbFileURL?.path ?? "In-Memory Database")

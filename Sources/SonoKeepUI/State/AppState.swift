@@ -1866,7 +1866,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         var base: [Track]
         switch destination {
         case .allTracks, .albums, .artists, .genres, .classical, .folders,
-             .yearsAndDecades, .hiResAndFormats, .radio, .insights, .device,
+             .yearsAndDecades, .hiResAndFormats, .radio, .insights, .devices, .device,
              .tagWorkbench, .libraryHealth, .duplicateFinder, .genreCleanup,
              .virtualTags, .cueAndConverter, .importExport, .eqAndDSP, .playQueue:
             base = allTracks

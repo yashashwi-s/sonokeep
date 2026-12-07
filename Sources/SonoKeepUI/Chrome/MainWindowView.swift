@@ -592,6 +592,14 @@ public struct MainWindowView: View {
                         appState.destination = .artists
                     }
                 )
+            case .devices:
+                DevicesSyncHubView(
+                    selectedDeviceID: appState.pairedDevices.first(where: { !$0.kind.isComingSoon })?.id,
+                    pairedDevices: appState.pairedDevices,
+                    onPairedDevicesChanged: { updated in
+                        appState.updatePairedDevices(updated)
+                    }
+                )
             case .device(let deviceID):
                 DevicesSyncHubView(
                     selectedDeviceID: deviceID,

@@ -789,6 +789,16 @@ public enum AppleMusicIncrementalImporter {
             }
 
             let targetLoved = existing.isLoved || incoming.isLoved
+            let targetDateAdded: Date
+            switch options.playCountMergeMode {
+            case .takeMaximum:
+                // Preserve the earliest historical library acquisition date across imports.
+                targetDateAdded = min(existing.dateAdded, incoming.dateAdded)
+            case .preferIncoming:
+                targetDateAdded = incoming.dateAdded
+            case .preserveLocal:
+                targetDateAdded = existing.dateAdded
+            }
 
             // Apply incoming metadata tags if policy == .preferIncoming
             if options.conflictPolicy == .preferIncoming {
@@ -801,11 +811,13 @@ public enum AppleMusicIncrementalImporter {
                 if let c = incoming.comment { existing.comment = c }
             }
 
+            let dateAddedChanged = abs(existing.dateAdded.timeIntervalSince(targetDateAdded)) > 1.0
             let statsChanged = (existing.rating != targetRating)
                 || (existing.playCount != targetPlayCount)
                 || (existing.skipCount != targetSkipCount)
                 || (existing.lastPlayed != targetLastPlayed)
                 || (existing.isLoved != targetLoved)
+                || dateAddedChanged
 
             if statsChanged || artworkOverwritten {
                 let change = IncrementalTrackRatingPlayChange(
@@ -831,6 +843,7 @@ public enum AppleMusicIncrementalImporter {
                 existing.skipCount = targetSkipCount
                 existing.lastPlayed = targetLastPlayed
                 existing.isLoved = targetLoved
+                existing.dateAdded = targetDateAdded
             }
 
             if existing != original {

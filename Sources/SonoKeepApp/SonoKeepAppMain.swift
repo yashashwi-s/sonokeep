@@ -387,6 +387,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 case "devices":
                     if let deviceID = appState.pairedDevices.first(where: { !$0.kind.isComingSoon })?.id {
                         appState.destination = .device(deviceID)
+                    } else {
+                        appState.destination = .devices
                     }
                 case "alltracks":
                     appState.destination = .allTracks
@@ -722,6 +724,25 @@ struct SonoKeepCommands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
 
+            Menu("Import Library…") {
+                Button("Apple Music / iTunes…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.activeSheet = .importWizard(step: .source, source: .appleMusic, fileURL: nil)
+                }
+                Button("MusicBee…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.activeSheet = .importWizard(step: .source, source: .musicBee, fileURL: nil)
+                }
+                Button("foobar2000…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.activeSheet = .importWizard(step: .source, source: .foobar2000, fileURL: nil)
+                }
+                Button("Swinsian 3…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.activeSheet = .importWizard(step: .source, source: .swinsian, fileURL: nil)
+                }
+            }
+
             if appState.shouldShowEmptyLibrary {
                 Button("Load Sample Library") {
                     Task { await appState.loadDemoLibrary() }
@@ -844,7 +865,7 @@ struct SonoKeepCommands: Commands {
                     targetState.openSpectrogram()
                 }
             }
-            .keyboardShortcut("y", modifiers: .command)
+            .keyboardShortcut("y", modifiers: [.command, .shift])
             .disabled(inboxActions == nil && targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
             Button("Open Digital Booklet") {
@@ -897,12 +918,13 @@ struct SonoKeepCommands: Commands {
                 Button("Insights") { targetState.destination = .insights(.overview) }
                     .keyboardShortcut("9", modifiers: [.command, .option])
                 Button("Devices") {
-                    if let deviceID = targetState.pairedDevices.first?.id {
+                    if let deviceID = targetState.pairedDevices.first(where: { !$0.kind.isComingSoon })?.id {
                         targetState.destination = .device(deviceID)
+                    } else {
+                        targetState.destination = .devices
                     }
                 }
                 .keyboardShortcut("0", modifiers: [.command, .option])
-                .disabled(targetState.pairedDevices.isEmpty)
                 Divider()
                 Button("Folders") { targetState.destination = .folders }
                 Button("Years & Decades") { targetState.destination = .yearsAndDecades }

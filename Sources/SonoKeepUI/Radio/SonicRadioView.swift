@@ -25,7 +25,7 @@ public struct SonicRadioModePresentation: Equatable, Sendable {
         case .sonic(let analyzed, let total):
             let formattedAnalyzed = Self.formatCount(analyzed)
             let formattedTotal = Self.formatCount(total)
-            self.popoverLine1 = "Matching tracks on this Mac with 24-dim acoustic vectors (\(formattedAnalyzed) of \(formattedTotal) analyzed)."
+            self.popoverLine1 = "Matching tracks on this Mac with on-device audio fingerprints (\(formattedAnalyzed) of \(formattedTotal) analyzed)."
             self.popoverLine2 = "Transitions follow timbre, energy, and tempo with zero network calls."
             self.showsAnalyzeAction = analyzed < total
         case .metadata(let reason, let analyzed, let total):

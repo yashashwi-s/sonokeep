@@ -561,12 +561,15 @@ public struct AudioOutputPopoverView: View {
 
         return VStack(alignment: .leading, spacing: SKTokens.space8) {
             HStack(spacing: SKTokens.space12) {
-                Toggle("Bit-perfect", isOn: Binding(
+                Toggle("Bit-Perfect Mode", isOn: Binding(
                     get: { current.bitPerfectEnabled },
                     set: { enabled in
                         var updated = current
                         updated.bitPerfectEnabled = enabled
-                        if !enabled { updated.dsdOverPCM = false }
+                        if !enabled {
+                            updated.dsdOverPCM = false
+                            updated.exclusiveModeEnabled = false
+                        }
                         appState.updatePerDeviceSettings(updated)
                     }
                 ))
@@ -575,7 +578,7 @@ public struct AudioOutputPopoverView: View {
                 .foregroundStyle(palette.ink)
 
                 if device.supportsHogMode {
-                    Toggle("Exclusive", isOn: Binding(
+                    Toggle("Exclusive / Hog Mode", isOn: Binding(
                         get: { current.exclusiveModeEnabled },
                         set: { enabled in
                             var updated = current
