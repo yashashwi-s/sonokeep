@@ -440,11 +440,25 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         let ordered1200 = try await store.orderedTrackIDs(matching: Set(expected1200), sort: sortDesc)
         XCTAssertEqual(ordered1200, expected1200)
 
-        // Row-index resolution (Shift-click across uncached pages)
+        // Row-index resolution (Shift-click across uncached pages) runs direct SQLite range query without thrashing LRU cache
         store.invalidate()
         let shiftRange = IndexSet(integersIn: 1_500..<2_100)
         let fromIndexes = try await store.trackIDs(atRowIndexes: shiftRange, sort: sortDesc)
         XCTAssertEqual(fromIndexes, expected600)
+        XCTAssertEqual(store.cachedPageCount, 0, "Direct range trackIDs(atRowIndexes:) must not thrash the bounded LRU page cache.")
+
+        // Disjoint multi-range IndexSet (Cmd-click + Shift-click) resolves in ascending screen order
+        var disjoint = IndexSet(integersIn: 10..<20)
+        disjoint.insert(integersIn: 1_500..<1_515)
+        disjoint.insert(integersIn: 9_990..<10_001)
+        let partA = try await store.fetchPage(offset: 10, limit: 10, sort: sortDesc).map(\.id)
+        let partB = try await store.fetchPage(offset: 1_500, limit: 15, sort: sortDesc).map(\.id)
+        let partC = try await store.fetchPage(offset: 9_990, limit: 11, sort: sortDesc).map(\.id)
+        let expectedDisjoint = partA + partB + partC
+        store.invalidate()
+        let resolvedDisjoint = try await store.trackIDs(atRowIndexes: disjoint, sort: sortDesc)
+        XCTAssertEqual(resolvedDisjoint, expectedDisjoint)
+        XCTAssertEqual(store.cachedPageCount, 0)
 
         // Broad FTS query ("Jazz" has ~3,334 hits > broadQuerySortThreshold=1,000) matches on-screen order
         let jazzScreen = try await store.fetchPage(offset: 0, limit: 600, sort: sortDesc, query: "Jazz").map(\.id)
@@ -452,6 +466,125 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         store.invalidate()
         let orderedJazz600 = try await store.orderedTrackIDs(matching: Set(jazzScreen), sort: sortDesc, query: "Jazz")
         XCTAssertEqual(orderedJazz600, jazzScreen)
+
+        // Queue builder (orderedTrackIDs(query:)) must match screen order for broad FTS, selective FTS, and SQL filter!
+        let jazzQueue = try await store.orderedTrackIDs(query: "Jazz", sort: sortDesc, onlineOnly: true, limit: 600)
+        XCTAssertEqual(jazzQueue, jazzScreen, "Broad FTS queue order must match on-screen table order.")
+
+        let selectiveQuery = "album:\"Set 0042\""
+        let selectiveScreen = try await store.fetchPage(offset: 0, limit: 50, sort: sortDesc, query: selectiveQuery).map(\.id)
+        let selectiveQueue = try await store.orderedTrackIDs(query: selectiveQuery, sort: sortDesc, onlineOnly: true)
+        XCTAssertEqual(selectiveQueue, selectiveScreen, "Selective FTS queue order must match on-screen table order.")
+
+        let sqlFilterQuery = "year:>=2010"
+        let sqlFilterScreen = try await store.fetchPage(offset: 0, limit: 200, sort: sortDesc, query: sqlFilterQuery).map(\.id)
+        let sqlFilterQueue = try await store.orderedTrackIDs(query: sqlFilterQuery, sort: sortDesc, onlineOnly: true, limit: 200)
+        XCTAssertEqual(sqlFilterQueue, sqlFilterScreen, "Pure SQL filter queue order must match on-screen table order.")
+
+        await db.close()
+    }
+
+    func testBug3And4_ExactFallbackTieBreakersAndBroadFTSSQLitePostFilterParity() async throws {
+        let dir = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let dbURL = dir.appendingPathComponent("tie-and-broad-fts.sqlite")
+        let db = try LibraryDatabase(url: dbURL)
+
+        let fixedDate = Date(timeIntervalSince1970: 1_700_000_000)
+        var tracks: [Track] = []
+        // Seed 1,200 tracks with identical Format, Genre, Year, Date Added, and Rating so sort keys tie completely!
+        // Include a "Jazzy" track whose title contains "Jazz" as a substring (matched by Swift substring check,
+        // NOT by exact FTS5 token `jazz` when broad FTS triggers!).
+        for i in 0..<1_200 {
+            tracks.append(Track(
+                id: UUID(),
+                filePath: "/Music/Tie/track_\(i).flac",
+                fileSize: 10_000_000,
+                dateAdded: fixedDate,
+                dateModified: fixedDate,
+                format: .flac,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                durationSeconds: 200,
+                isLossless: true,
+                title: "SameTitle",
+                artists: ["SameArtist"],
+                album: "SameAlbum",
+                albumArtists: ["SameArtist"],
+                genres: ["Jazz"],
+                trackNumber: 1,
+                discNumber: 1,
+                year: 2000,
+                rating: 80
+            ))
+        }
+        let jazzySubstringTrack = Track(
+            id: UUID(),
+            filePath: "/Music/Tie/jazzy_only.flac",
+            fileSize: 10_000_000,
+            dateAdded: fixedDate,
+            dateModified: fixedDate,
+            format: .flac,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            durationSeconds: 200,
+            isLossless: true,
+            title: "Jazzy Vibes",
+            artists: ["Fusion Band"],
+            album: "Smooth",
+            albumArtists: ["Fusion Band"],
+            genres: ["Fusion"],
+            trackNumber: 1,
+            discNumber: 1,
+            year: 2000,
+            rating: 80
+        )
+        tracks.append(jazzySubstringTrack)
+        try await db.upsertTracks(tracks)
+
+        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 4, broadQuerySortThreshold: 1_000)
+
+        // Bug #3: Exact-fallback query (negation `-nonexistent`) with tied sort fields must produce identical
+        // order across screen (`fetchPage`), selection (`orderedTrackIDs(matching:)`), and queue (`orderedTrackIDs(query:)`).
+        let exactFallbackQuery = "-nonexistent"
+        for field in ["format", "genre", "year", "dateAdded", "rating"] {
+            let sort = TrackSortSpec(field: field, ascending: true)
+            store.invalidate()
+            let screenIDs = try await store.fetchPage(offset: 0, limit: 100, sort: sort, query: exactFallbackQuery).map(\.id)
+            XCTAssertEqual(screenIDs.count, 100)
+            let selectionIDs = try await store.orderedTrackIDs(matching: Set(screenIDs), sort: sort, query: exactFallbackQuery)
+            XCTAssertEqual(selectionIDs, screenIDs, "Exact-fallback selection tie-break mismatch for sort field '\(field)'.")
+            let queueIDs = try await store.orderedTrackIDs(query: exactFallbackQuery, sort: sort, onlineOnly: true, limit: 100)
+            XCTAssertEqual(queueIDs, screenIDs, "Exact-fallback queue tie-break mismatch for sort field '\(field)'.")
+        }
+
+        // Bug #4: Broad FTS5 post-filter uses SQLite `tracks_fts MATCH ?` with exact match string screen used.
+        // "Jazz" has 1,200 exact token hits (> threshold 1,000), so screen uses exact FTS match (`jazz`),
+        // which excludes `jazzySubstringTrack` ("Jazzy Vibes"). `orderedTrackIDs(matching:)` must also exclude it!
+        store.invalidate()
+        let broadScreenFirst = try await store.fetchPage(offset: 0, limit: 250, sort: TrackSortSpec(field: "title", ascending: false), query: "Jazz").map(\.id)
+        XCTAssertEqual(broadScreenFirst.count, 250)
+        XCTAssertFalse(broadScreenFirst.contains(jazzySubstringTrack.id))
+
+        var candidateSet = Set(broadScreenFirst.prefix(20))
+        candidateSet.insert(jazzySubstringTrack.id)
+        let broadOrdered = try await store.orderedTrackIDs(
+            matching: candidateSet,
+            sort: TrackSortSpec(field: "title", ascending: false),
+            query: "Jazz"
+        )
+        XCTAssertFalse(
+            broadOrdered.contains(jazzySubstringTrack.id),
+            "Broad FTS5 SQLite post-filter must match the exact FTS5 query string used on screen and exclude substring-only 'Jazzy'."
+        )
+        XCTAssertEqual(broadOrdered, Array(broadScreenFirst.prefix(20)))
+
+        // And broad FTS queue order must match screen pages identically!
+        let broadQueue = try await store.orderedTrackIDs(query: "Jazz", sort: TrackSortSpec(field: "title", ascending: false), onlineOnly: true)
+        XCTAssertEqual(broadQueue.count, 1_200)
+        XCTAssertEqual(Array(broadQueue.prefix(250)), broadScreenFirst)
+        XCTAssertFalse(broadQueue.contains(jazzySubstringTrack.id))
 
         await db.close()
     }

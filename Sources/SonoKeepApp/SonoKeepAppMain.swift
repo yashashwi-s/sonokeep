@@ -259,6 +259,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleIncomingURLs(_ urls: [URL]) {
         guard let appState else { return }
+        var skippedWMACount = 0
         for url in urls {
             if let scheme = url.scheme?.lowercased(), URLSchemeRouter.supportedSchemes.contains(scheme) {
                 Task { @MainActor in
@@ -282,15 +283,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             guard url.isFileURL else { continue }
             let ext = url.pathExtension.lowercased()
             if AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext) {
-                Task { @MainActor in
-                    await appState.ensureBootstrapped()
-                    appState.showToast(
-                        "WMA Not Supported",
-                        detail: AudioFormat.macAppStoreSkippedWMAMessage(count: 1)
-                            ?? "WMA playback is not supported in the Mac App Store build.",
-                        durationSeconds: 6.0
-                    )
-                }
+                skippedWMACount += 1
             } else if AudioFormat.isSupportedInCurrentBuild(fileExtension: ext) {
                 Task { @MainActor in
                     await appState.ensureBootstrapped()
@@ -324,6 +317,18 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                         await appState.createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
                     }
                 }
+            }
+        }
+        if skippedWMACount > 0 {
+            let count = skippedWMACount
+            Task { @MainActor in
+                await appState.ensureBootstrapped()
+                appState.showToast(
+                    count == 1 ? "WMA Not Supported" : "WMA Files Skipped",
+                    detail: AudioFormat.macAppStoreSkippedWMAMessage(count: count)
+                        ?? "WMA playback is not supported in the Mac App Store build.",
+                    durationSeconds: 6.0
+                )
             }
         }
     }
@@ -1213,35 +1218,16 @@ struct SonoKeepCommands: Commands {
     }
 
     private func rateSelection(_ rating: Int) {
-        // Audit #1: Never fall back to currentTrack while a row selection exists (even before virtualized hydration).
-        if !targetState.selectedTrackIDs.isEmpty {
-            let selectedSet = targetState.selectedTrackIDs
-            Task {
-                let ids = await targetState.resolveOrderedTrackIDs(matching: selectedSet)
-                guard !ids.isEmpty else { return }
-                await targetState.setTracksRating(trackIDs: ids, rating: rating)
-            }
-        } else if let current = targetState.currentTrack {
-            Task {
-                await targetState.setTracksRating(trackIDs: [current.id], rating: rating)
-            }
+        let state = targetState
+        Task {
+            await state.rateCurrentSelection(rating)
         }
     }
 
     private func toggleLoveSelection() {
-        // Audit #1: Never fall back to currentTrack while a row selection exists.
-        if !targetState.selectedTrackIDs.isEmpty {
-            let selectedSet = targetState.selectedTrackIDs
-            Task {
-                let resolved = await targetState.resolveOrderedTracks(matching: selectedSet)
-                guard !resolved.isEmpty else { return }
-                let newState = !resolved.allSatisfy(\.isLoved)
-                await targetState.setTracksLoved(trackIDs: resolved.map(\.id), isLoved: newState)
-            }
-        } else if let current = targetState.currentTrack {
-            Task {
-                await targetState.setTracksLoved(trackIDs: [current.id], isLoved: !current.isLoved)
-            }
+        let state = targetState
+        Task {
+            await state.toggleLoveCurrentSelection()
         }
     }
 }

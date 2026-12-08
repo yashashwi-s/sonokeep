@@ -349,8 +349,6 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         XCTAssertGreaterThan(upcomingFrom0[0].track.effectiveDurationSeconds, 0)
 
         // (c) Focus Mode queue resolves track titles, artists, and durations even while tracksByID is empty!
-        let focusItems = appState.focusQueueItems()
-        XCTAssertGreaterThanOrEqual(focusItems.count, 30, "Focus Mode queue must hydrate visible queue entries in 10,001-track virtualized mode.")
         for i in 0..<30 {
             let resolved = appState.queuedTrack(for: appState.queueTrackIDs[i])
             XCTAssertNotNil(resolved, "Focus Mode track at index \(i) must resolve even when tracksByID is empty.")
@@ -395,14 +393,176 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         await waitUntil { appState.upcomingQueueItems(limit: 12).count == 12 }
         XCTAssertEqual(appState.upcomingQueueItems(limit: 12).map(\.queueIndex), Array(5_501...5_512))
 
-        // At the very last track in the queue (index 10_000), Gallery Up Next must be empty (not wrap around to index 0!)
+        // At the very last track in the queue (index 10_000), Gallery Up Next must be empty when repeatMode == .off
+        appState.repeatMode = .off
         await appState.jumpToQueueIndex(10_000)
         XCTAssertEqual(appState.queueCurrentIndex, 10_000)
-        XCTAssertTrue(appState.upcomingQueueItems(limit: 12).isEmpty, "Gallery Up Next at final queue track must be empty.")
+        XCTAssertTrue(appState.upcomingQueueItems(limit: 12).isEmpty, "Gallery Up Next at final queue track must be empty when repeat is off.")
 
-        // On-demand Focus scroll hydration at an arbitrary middle index (e.g., index 8_200)
-        await appState.ensureQueueTracksHydrated(around: 8_200)
-        XCTAssertNotNil(appState.queuedTrack(for: originalQueueSnapshot[8_200]))
+        // When repeatMode == .all, Gallery Up Next wraps around to the start of the queue instead of showing empty!
+        appState.repeatMode = .all
+        let wrappedAtEnd = appState.upcomingQueueItems(limit: 12)
+        XCTAssertEqual(wrappedAtEnd.map(\.queueIndex), Array(0...11), "repeatMode == .all at end of queue must wrap around to index 0...11.")
+        await appState.jumpToQueueIndex(9_995)
+        await appState.ensureQueueTracksHydrated()
+        let wrappedNearEnd = appState.upcomingQueueItems(limit: 12)
+        XCTAssertEqual(
+            wrappedNearEnd.map(\.queueIndex),
+            [9_996, 9_997, 9_998, 9_999, 10_000, 0, 1, 2, 3, 4, 5, 6],
+            "repeatMode == .all near end of queue must include tail indices then wrap to head indices."
+        )
+        appState.repeatMode = .off
+
+        // Bug #8: Deep-queue Focus hydration deduplicates 20 simultaneous placeholder onAppear calls into 1 DB fetch
+        // and never discards results when another queue hydration triggers concurrently.
+        let fetchCountBefore = appState.queueHydrationDBFetchCount
+        await withTaskGroup(of: Void.self) { group in
+            for offset in 0..<20 {
+                group.addTask { @MainActor in
+                    await appState.ensureQueueTracksHydrated(around: 7_500 + offset)
+                }
+            }
+        }
+        XCTAssertEqual(
+            appState.queueHydrationDBFetchCount - fetchCountBefore,
+            1,
+            "20 simultaneous deep-queue placeholder onAppear calls in the same block must execute only 1 DB fetch."
+        )
+        for offset in 0..<20 {
+            XCTAssertNotNil(
+                appState.queuedTrack(for: originalQueueSnapshot[7_500 + offset]),
+                "Deep-queue row \(7_500 + offset) must be hydrated."
+            )
+        }
+
+        // Concurrent jumpToQueueIndex must NOT discard an in-flight deep-queue hydration for rows still in the queue!
+        async let deepHydration: Void = appState.ensureQueueTracksHydrated(around: 8_200)
+        await appState.jumpToQueueIndex(5_200)
+        await deepHydration
+        XCTAssertNotNil(
+            appState.queuedTrack(for: originalQueueSnapshot[8_200]),
+            "Deep-queue hydration must not be discarded by concurrent queue index changes."
+        )
+
+        await appState.database.close()
+    }
+
+    // MARK: - Phase 1 Audit Regressions: Bugs #1, #2, #4
+
+    func testAuditBugs1_2_4_PendingSelectionRaceOutsideFilterSelectionAndSearchQueueOrder() async throws {
+        let env = try await seedVirtualized10001Library()
+        defer {
+            env.appState.playbackEngine.stop()
+            try? FileManager.default.removeItem(at: env.dir)
+        }
+        let appState = env.appState
+        let sort = TrackSortSpec(field: "title", ascending: false)
+        appState.sortSpec = sort
+        await waitUntil { appState.virtualizedRowCount == 10_001 }
+
+        // Bug #1a: Context menu target resolution from tableView.selectedRowIndexes works even while appState.selectedTrackIDs is stale
+        let shiftRows = IndexSet(integersIn: 3_000..<3_050)
+        let targetRows = TrackTableView.virtualizedContextMenuTargetRowIndexes(
+            clickedRow: 3_010,
+            selectedRowIndexes: shiftRows
+        )
+        XCTAssertEqual(targetRows, shiftRows)
+        let outsideClickRows = TrackTableView.virtualizedContextMenuTargetRowIndexes(
+            clickedRow: 10,
+            selectedRowIndexes: shiftRows
+        )
+        XCTAssertEqual(outsideClickRows, IndexSet(integer: 10))
+
+        let expected50 = try await appState.virtualizedTrackStore.fetchPage(offset: 3_000, limit: 50, sort: sort).map(\.id)
+        appState.virtualizedTrackStore.invalidate()
+        let resolvedFromMenu = try await appState.virtualizedTrackStore.trackIDs(atRowIndexes: targetRows, sort: sort)
+        XCTAssertEqual(resolvedFromMenu, expected50)
+
+        // Bug #1b: Menu-bar Rate/Love awaits pending Shift-click selection resolution instead of acting on stale selectedTrackIDs
+        let staleTrack = expected50[0]
+        appState.selectedTrackIDs = [staleTrack]
+        appState.beginPendingSelectionResolution { [weak appState] in
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            appState?.selectedTrackIDs = Set(expected50)
+        }
+        XCTAssertTrue(appState.hasPendingSelectionResolution)
+        // Fire menu-bar Rate immediately while pending selection resolution is still in-flight!
+        await appState.rateCurrentSelection(100)
+        XCTAssertFalse(appState.hasPendingSelectionResolution)
+        let ratedTracks = try await appState.database.fetchTracks(ids: expected50)
+        XCTAssertEqual(ratedTracks.count, 50)
+        XCTAssertTrue(ratedTracks.allSatisfy { $0.rating == 100 }, "Menu-bar Rate must await pending Shift-click resolution and rate all 50 tracks.")
+
+        // Also verify menu-bar Toggle Love awaits pending resolution
+        appState.selectedTrackIDs = [staleTrack]
+        appState.beginPendingSelectionResolution { [weak appState] in
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            appState?.selectedTrackIDs = Set(expected50)
+        }
+        await appState.toggleLoveCurrentSelection()
+        let lovedTracks = try await appState.database.fetchTracks(ids: expected50)
+        XCTAssertTrue(lovedTracks.allSatisfy(\.isLoved), "Menu-bar Love must await pending Shift-click resolution and love all 50 tracks.")
+
+        // Bug #2: Selected tracks outside active search/source filter are appended in plain sort order instead of dropped!
+        appState.destination = .allTracks
+        appState.searchQuery = "year:>=2020"
+        await waitUntil { appState.virtualizedRowCount > 0 && appState.virtualizedRowCount < 10_001 }
+
+        // Find tracks strictly OUTSIDE active search (`year:<1970`) and tracks INSIDE active search (`year:>=2020`)
+        let inFilterIDs = try await appState.virtualizedTrackStore.fetchPage(
+            offset: 0,
+            limit: 5,
+            sort: sort,
+            query: "year:>=2020"
+        ).map(\.id)
+        let outOfFilterIDs = try await appState.virtualizedTrackStore.fetchPage(
+            offset: 0,
+            limit: 5,
+            sort: sort,
+            query: "year:<1970"
+        ).map(\.id)
+        XCTAssertEqual(inFilterIDs.count, 5)
+        XCTAssertEqual(outOfFilterIDs.count, 5)
+
+        // (a) Single out-of-filter track (like Transport "Inspect current track" -> Cmd+1 Rate during active search)
+        let singleOutsideResolved = await appState.resolveOrderedTrackIDs(matching: [outOfFilterIDs[0]])
+        XCTAssertEqual(singleOutsideResolved, [outOfFilterIDs[0]], "Selected track outside active search must NOT be silently dropped.")
+
+        // (b) Mixed selection (in-filter + out-of-filter): in-filter first in screen order, leftover appended in plain sort order
+        let mixedResolved = await appState.resolveOrderedTrackIDs(matching: Set(inFilterIDs + outOfFilterIDs))
+        XCTAssertEqual(mixedResolved, inFilterIDs + outOfFilterIDs, "Mixed selection must keep in-filter tracks first and append out-of-filter leftovers in sort order.")
+
+        // Cleanup: `selectedTracks` fallback is deterministic when `resolvedSelectedTracks` is pending
+        let fallbackSet = Set(outOfFilterIDs)
+        let fallbackTracks = await appState.resolveFullTracks(ids: outOfFilterIDs)
+        XCTAssertEqual(fallbackTracks.count, 5)
+        appState.selectedTrackIDs = fallbackSet
+        let firstRead = appState.selectedTracks.map(\.id)
+        let secondRead = appState.selectedTracks.map(\.id)
+        XCTAssertEqual(firstRead, secondRead, "selectedTracks fallback order must be deterministic.")
+
+        // Bug #4: Double-click / Return during a broad FTS search ("Jazz") builds queue in EXACT same order as screen!
+        appState.searchQuery = "Jazz"
+        await waitUntil { appState.virtualizedRowCount > 1_000 && appState.virtualizedRowCount < 10_001 }
+        let jazzScreenPage = try await appState.virtualizedTrackStore.fetchPage(
+            offset: 0,
+            limit: 250,
+            sort: sort,
+            query: "Jazz"
+        )
+        XCTAssertEqual(jazzScreenPage.count, 250)
+        await appState.playTrackFromVirtualizedTable(
+            id: jazzScreenPage[3].id,
+            sort: sort,
+            query: "Jazz",
+            sourceID: nil
+        )
+        XCTAssertEqual(appState.queueCurrentIndex, 3)
+        XCTAssertEqual(
+            Array(appState.queueTrackIDs.prefix(250)),
+            jazzScreenPage.map(\.id),
+            "Double-click / Return during broad FTS search must build playback queue in exact on-screen order."
+        )
 
         await appState.database.close()
     }

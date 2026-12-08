@@ -221,4 +221,69 @@ final class MacAppStoreWMAScanTests: XCTestCase {
             "Expected inbox scan warning for skipped WMA file, got: \(result.warnings)"
         )
     }
+
+    // MARK: - Phase 1 Audit Bugs #6 & #7: TrackTableView WMA drop acceptance & Playlist drop WMA toast
+
+    func testBug6_TrackTableAcceptsWMADropInMacAppStoreSoSkippedNoticeCanAppear() throws {
+        let dropDir = tempDir.appendingPathComponent("TrackTableDrop", isDirectory: true)
+        try FileManager.default.createDirectory(at: dropDir, withIntermediateDirectories: true)
+        let wmaURL = dropDir.appendingPathComponent("01 Legacy.wma")
+        let txtURL = dropDir.appendingPathComponent("notes.txt")
+        let wavURL = dropDir.appendingPathComponent("02 Supported.wav")
+        try Data("fake-wma".utf8).write(to: wmaURL)
+        try Data("hello".utf8).write(to: txtURL)
+        try writeMinimalWAV(to: wavURL)
+
+        XCTAssertTrue(
+            TrackTableView.isImportableFileOrFolder(wmaURL, isMacAppStore: true),
+            "TrackTableView must accept .wma drops in MAS builds so importDroppedURLs can show the WMA skipped notice."
+        )
+        XCTAssertTrue(TrackTableView.isImportableFileOrFolder(wavURL, isMacAppStore: true))
+        XCTAssertFalse(TrackTableView.isImportableFileOrFolder(txtURL, isMacAppStore: true))
+        XCTAssertTrue(TrackTableView.isImportableFileOrFolder(wmaURL, isMacAppStore: false))
+    }
+
+    func testBug7_ImportDroppedURLsIntoPlaylistShowsWMANoticeWhenWMAFilesAreSkipped() async throws {
+        let appState = AppState(
+            appDataDirectory: tempDir.appendingPathComponent("AppData-PlaylistDropWMA", isDirectory: true),
+            inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await appState.bootstrap()
+        await appState.createManualPlaylist(name: "Drop Target")
+        let playlist = try XCTUnwrap(appState.manualPlaylists.first(where: { $0.name == "Drop Target" }))
+
+        let dropDir = tempDir.appendingPathComponent("PlaylistDropFiles", isDirectory: true)
+        try FileManager.default.createDirectory(at: dropDir, withIntermediateDirectories: true)
+        let wavURL = dropDir.appendingPathComponent("01 Good.wav")
+        let wma1 = dropDir.appendingPathComponent("02 SkipOne.wma")
+        let wma2 = dropDir.appendingPathComponent("03 SkipTwo.WMA")
+        try writeMinimalWAV(to: wavURL)
+        try Data("fake-wma-1".utf8).write(to: wma1)
+        try Data("fake-wma-2".utf8).write(to: wma2)
+
+        // 1. Mixed drop (1 WAV + 2 WMAs) onto a manual playlist: imports WAV into playlist AND shows plural WMA notice!
+        await appState.importDroppedURLs([wavURL, wma1, wma2], targetPlaylistID: playlist.id, isMacAppStore: true)
+        let updatedPlaylist = try XCTUnwrap(appState.manualPlaylists.first(where: { $0.id == playlist.id }))
+        XCTAssertEqual(updatedPlaylist.trackIDs.count, 1)
+        let mixedToastDetail = try XCTUnwrap(appState.toast?.detail)
+        XCTAssertTrue(
+            mixedToastDetail.contains("Skipped 2 WMA files. WMA playback is not supported in the Mac App Store build."),
+            "Dropping mixed WAV+WMA onto a playlist must still show the WMA skipped notice. Got: \(mixedToastDetail)"
+        )
+
+        // 2. WMA-only drop onto a manual playlist: shows singular WMA notice
+        await appState.importDroppedURLs([wma1], targetPlaylistID: playlist.id, isMacAppStore: true)
+        let wmaOnlyDetail = try XCTUnwrap(appState.toast?.detail)
+        XCTAssertTrue(
+            wmaOnlyDetail.contains("Skipped 1 WMA file. WMA playback is not supported in the Mac App Store build."),
+            "Dropping only WMA onto a playlist must show the WMA skipped notice. Got: \(wmaOnlyDetail)"
+        )
+
+        // 3. Aggregated multi-file Finder-open message verification (N WMA files -> single plural message)
+        XCTAssertEqual(
+            AudioFormat.macAppStoreSkippedWMAMessage(count: 3),
+            "Skipped 3 WMA files. WMA playback is not supported in the Mac App Store build."
+        )
+    }
 }

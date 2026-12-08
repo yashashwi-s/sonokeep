@@ -339,6 +339,110 @@ extension LibraryDatabase {
         return try searchTrackIDs(query: parsedQuery, sourceID: sourceID, virtualTags: virtualTags).count
     }
 
+    /// Unified query-branching plan shared by `fetchTrackRowSummaryPage`,
+    /// `fetchOrderedTrackIDs(matching:)`, `fetchOrderedTrackIDs(query:)`, and
+    /// `fetchTrackIDs(atRowRanges:)` so screen, selection, and playback queue order
+    /// stay 100% identical across empty, pure SQL filter, selective FTS, broad FTS,
+    /// and exact-fallback queries.
+    internal enum TrackQueryPlan {
+        case emptyQuery(orderBy: String)
+        case pureSQLFilter(clauses: [String], binds: [(OpaquePointer, Int32) -> Void], orderBy: String)
+        case selectiveFTS(rowIDs: [Int64], filterClauses: [String], filterBinds: [(OpaquePointer, Int32) -> Void], orderBy: String)
+        case broadFTS(
+            ftsMatch: String,
+            probedRowIDs: [Int64]?,
+            sqlHints: [SearchSQLPrefilter],
+            filterClauses: [String],
+            filterBinds: [(OpaquePointer, Int32) -> Void]
+        )
+        case emptyResult
+        case exactFallback(parsedQuery: SearchQuery, orderBy: String)
+    }
+
+    internal func resolveTrackQueryPlan(
+        parsedQuery: SearchQuery,
+        sort: TrackSortSpec,
+        sourceID: UUID?,
+        knownBroadFTSMatch: String? = nil,
+        broadThreshold: Int = 1_000
+    ) -> TrackQueryPlan {
+        let indexedOrder = Self.indexedOrderByClause(for: sort)
+
+        // 1. Empty search query -> direct indexed sort scan
+        if parsedQuery.isEmpty {
+            return .emptyQuery(orderBy: indexedOrder)
+        }
+
+        let ftsQuery = parsedQuery.containsCJKTextTerms ? nil : parsedQuery.ftsMatchQuery()
+        let exactFTSQuery = parsedQuery.containsCJKTextTerms ? nil : parsedQuery.ftsExactMatchQuery()
+        let sqlHints = parsedQuery.sqlPrefilters()
+
+        // 2. Pure FTS5 + SQL prefilter fast path
+        if parsedQuery.isPureFTSAndSQLFilterable {
+            let (filterClauses, filterBinds) = Self.buildSQLFilterClauses(hints: sqlHints, sourceID: sourceID)
+
+            if let ftsQuery {
+                // 2a. Already identified as a broad FTS5 query
+                if let broadMatch = knownBroadFTSMatch {
+                    return .broadFTS(
+                        ftsMatch: broadMatch,
+                        probedRowIDs: nil,
+                        sqlHints: sqlHints,
+                        filterClauses: filterClauses,
+                        filterBinds: filterBinds
+                    )
+                }
+
+                // 2b. Exact-first lazy FTS5 probe
+                if let exactFTSQuery, exactFTSQuery != ftsQuery,
+                   let exactRowIDs = try? probeFTSRowIDs(ftsMatch: exactFTSQuery, maxProbe: broadThreshold),
+                   exactRowIDs.count > broadThreshold {
+                    return .broadFTS(
+                        ftsMatch: exactFTSQuery,
+                        probedRowIDs: exactRowIDs,
+                        sqlHints: sqlHints,
+                        filterClauses: filterClauses,
+                        filterBinds: filterBinds
+                    )
+                }
+
+                // 2c. Full prefix FTS5 probe
+                if let prefixRowIDs = try? probeFTSRowIDs(ftsMatch: ftsQuery, maxProbe: broadThreshold) {
+                    if prefixRowIDs.isEmpty {
+                        if !parsedQuery.mayMissPrefixFTS {
+                            return .emptyResult
+                        }
+                        // Fall through to exact fallback for mid-word substrings / source names
+                    } else if prefixRowIDs.count > broadThreshold {
+                        return .broadFTS(
+                            ftsMatch: ftsQuery,
+                            probedRowIDs: prefixRowIDs,
+                            sqlHints: sqlHints,
+                            filterClauses: filterClauses,
+                            filterBinds: filterBinds
+                        )
+                    } else {
+                        return .selectiveFTS(
+                            rowIDs: prefixRowIDs,
+                            filterClauses: filterClauses,
+                            filterBinds: filterBinds,
+                            orderBy: indexedOrder
+                        )
+                    }
+                }
+            } else if !filterClauses.isEmpty {
+                return .pureSQLFilter(
+                    clauses: filterClauses,
+                    binds: filterBinds,
+                    orderBy: indexedOrder
+                )
+            }
+        }
+
+        // 3. Exact fallback (regex, negation, virtual tags, CJK, mid-word substrings)
+        return .exactFallback(parsedQuery: parsedQuery, orderBy: Self.orderByClause(for: sort))
+    }
+
     /// Fetches a single lightweight `TrackRowSummary` page without ever materializing the full library.
     ///
     /// - Empty query: direct covering/sort-index scan with two-stage `rowid` offset skipping (`< 2 ms` at 500k).
@@ -361,10 +465,16 @@ extension LibraryDatabase {
         let safeLimit = max(0, limit)
         guard safeLimit > 0 else { return ([], nil, nil, nil) }
 
-        let orderBy = Self.indexedOrderByClause(for: sort)
+        let plan = resolveTrackQueryPlan(
+            parsedQuery: parsedQuery,
+            sort: sort,
+            sourceID: sourceID,
+            knownBroadFTSMatch: knownBroadFTSMatch,
+            broadThreshold: broadThreshold
+        )
 
-        // 1. Empty search query -> direct indexed scan (O(log N + K) with zero temp B-tree)
-        if parsedQuery.isEmpty {
+        switch plan {
+        case .emptyQuery(let orderBy):
             let rowsWithIDs: [(rowID: Int64, summary: TrackRowSummary)]
             if safeOffset == 0 {
                 var sql = "SELECT \(Self.trackRowSummarySelectColumnsSQL) FROM tracks t"
@@ -407,183 +517,114 @@ extension LibraryDatabase {
                 rowsWithIDs = try fetchTrackRowSummariesByRowIDs(rowIDs)
             }
             return (rowsWithIDs.map(\.summary), rowsWithIDs.last?.rowID, nil, nil)
-        }
 
-        let ftsQuery = parsedQuery.containsCJKTextTerms ? nil : parsedQuery.ftsMatchQuery()
-        let exactFTSQuery = parsedQuery.containsCJKTextTerms ? nil : parsedQuery.ftsExactMatchQuery()
-        let sqlHints = parsedQuery.sqlPrefilters()
-
-        // 2. Pure FTS5 + SQL prefilter fast path
-        if parsedQuery.isPureFTSAndSQLFilterable {
-            let (filterClauses, filterBinds) = Self.buildSQLFilterClauses(hints: sqlHints, sourceID: sourceID)
-
-            if let ftsQuery {
-                // 2a. Already identified as a broad FTS5 query (e.g. scrolling pages 1, 2, 3...)
-                if let broadMatch = knownBroadFTSMatch {
-                    if let fastHiRes = try tryExecuteBroadFTSCoveringHiResPage(
-                        ftsMatch: broadMatch,
-                        hints: sqlHints,
-                        sourceID: sourceID,
-                        offset: safeOffset,
-                        limit: safeLimit,
-                        afterFTSRowID: afterFTSRowID
-                    ) {
-                        return fastHiRes
-                    }
-                    return try executeBroadFTSPage(
-                        ftsMatch: broadMatch,
-                        offset: safeOffset,
+        case .broadFTS(let ftsMatch, let probedRowIDs, let sqlHints, let filterClauses, let filterBinds):
+            if let probedRowIDs {
+                if filterClauses.isEmpty && safeOffset + safeLimit <= probedRowIDs.count {
+                    let sliceIDs = Array(probedRowIDs[safeOffset..<(safeOffset + safeLimit)])
+                    let rowsWithIDs = try fetchTrackRowSummariesByRowIDs(sliceIDs)
+                    return (rowsWithIDs.map(\.summary), rowsWithIDs.last?.rowID, ftsMatch, nil)
+                }
+                if let fastHiRes = try tryExecuteBroadFTSCoveringHiResPage(
+                    ftsMatch: ftsMatch,
+                    hints: sqlHints,
+                    sourceID: sourceID,
+                    offset: safeOffset,
+                    limit: safeLimit,
+                    afterFTSRowID: afterFTSRowID
+                ) {
+                    return fastHiRes
+                }
+                if !filterClauses.isEmpty && safeOffset == 0 {
+                    return try executeBroadFTSPageReusingProbe(
+                        ftsMatch: ftsMatch,
+                        probedRowIDs: probedRowIDs,
                         limit: safeLimit,
                         filterClauses: filterClauses,
-                        filterBinds: filterBinds,
-                        afterFTSRowID: afterFTSRowID
+                        filterBinds: filterBinds
                     )
                 }
-
-                // 2b. Exact-first lazy FTS5 probe:
-                // Exact tokens stream directly from SQLite FTS5 B-tree posting lists without materializing
-                // multi-hundred-thousand-row prefix merge buffers (fts5SetupPrefixIter).
-                // If exact matches exceed broadThreshold, we immediately know it's a broad query and reuse
-                // the probed rowids directly on page 0 (single FTS pass, < 3 ms at 500k tracks!).
-                if let exactFTSQuery, exactFTSQuery != ftsQuery,
-                   let exactRowIDs = try? probeFTSRowIDs(ftsMatch: exactFTSQuery, maxProbe: broadThreshold),
-                   exactRowIDs.count > broadThreshold {
-                    if filterClauses.isEmpty && safeOffset + safeLimit <= exactRowIDs.count {
-                        let sliceIDs = Array(exactRowIDs[safeOffset..<(safeOffset + safeLimit)])
-                        let rowsWithIDs = try fetchTrackRowSummariesByRowIDs(sliceIDs)
-                        return (rowsWithIDs.map(\.summary), rowsWithIDs.last?.rowID, exactFTSQuery, nil)
-                    }
-                    if let fastHiRes = try tryExecuteBroadFTSCoveringHiResPage(
-                        ftsMatch: exactFTSQuery,
-                        hints: sqlHints,
-                        sourceID: sourceID,
-                        offset: safeOffset,
-                        limit: safeLimit,
-                        afterFTSRowID: afterFTSRowID
-                    ) {
-                        return fastHiRes
-                    }
-                    if !filterClauses.isEmpty && safeOffset == 0 {
-                        return try executeBroadFTSPageReusingProbe(
-                            ftsMatch: exactFTSQuery,
-                            probedRowIDs: exactRowIDs,
-                            limit: safeLimit,
-                            filterClauses: filterClauses,
-                            filterBinds: filterBinds
-                        )
-                    }
-                    return try executeBroadFTSPage(
-                        ftsMatch: exactFTSQuery,
-                        offset: safeOffset,
-                        limit: safeLimit,
-                        filterClauses: filterClauses,
-                        filterBinds: filterBinds,
-                        afterFTSRowID: afterFTSRowID
-                    )
-                }
-
-                // 2c. Full prefix FTS5 probe (selective queries or short/partial prefixes like "qu", "zep", "ensem")
-                if let prefixRowIDs = try? probeFTSRowIDs(ftsMatch: ftsQuery, maxProbe: broadThreshold) {
-                    if prefixRowIDs.isEmpty {
-                        if !parsedQuery.mayMissPrefixFTS {
-                            return ([], nil, nil, 0)
-                        }
-                        return try fetchExactFallbackSummaryPage(
-                            offset: safeOffset,
-                            limit: safeLimit,
-                            sort: sort,
-                            parsedQuery: parsedQuery,
-                            sourceID: sourceID,
-                            virtualTags: virtualTags
-                        )
-                    }
-
-                    if prefixRowIDs.count > broadThreshold {
-                        // Broad prefix match (e.g. 2-3 char prefix hitting prefix='2 3' index)
-                        if filterClauses.isEmpty && safeOffset + safeLimit <= prefixRowIDs.count {
-                            let sliceIDs = Array(prefixRowIDs[safeOffset..<(safeOffset + safeLimit)])
-                            let rowsWithIDs = try fetchTrackRowSummariesByRowIDs(sliceIDs)
-                            return (rowsWithIDs.map(\.summary), rowsWithIDs.last?.rowID, ftsQuery, nil)
-                        }
-                        if !filterClauses.isEmpty && safeOffset == 0 {
-                            return try executeBroadFTSPageReusingProbe(
-                                ftsMatch: ftsQuery,
-                                probedRowIDs: prefixRowIDs,
-                                limit: safeLimit,
-                                filterClauses: filterClauses,
-                                filterBinds: filterBinds
-                            )
-                        }
-                        return try executeBroadFTSPage(
-                            ftsMatch: ftsQuery,
-                            offset: safeOffset,
-                            limit: safeLimit,
-                            filterClauses: filterClauses,
-                            filterBinds: filterBinds,
-                            afterFTSRowID: afterFTSRowID
-                        )
-                    }
-
-                    // Selective FTS5 query (<= broadThreshold hits): reuse probed rowids directly with exact SQLite ORDER BY!
-                    let exactCount: Int? = filterClauses.isEmpty ? prefixRowIDs.count : nil
-                    let placeholders = Array(repeating: "?", count: prefixRowIDs.count).joined(separator: ", ")
-                    var clauses = ["t.rowid IN (\(placeholders))"]
-                    clauses.append(contentsOf: filterClauses)
-                    let sql = """
-                    SELECT \(Self.trackRowSummarySelectColumnsSQL)
-                    FROM tracks t
-                    WHERE \(clauses.joined(separator: " AND "))
-                    ORDER BY \(orderBy)
-                    LIMIT ? OFFSET ?;
-                    """
-                    let stmt = try prepare(sql)
-                    defer { sqlite3_finalize(stmt) }
-                    var bindIdx: Int32 = 1
-                    for rid in prefixRowIDs {
-                        sqlite3_bind_int64(stmt, bindIdx, rid)
-                        bindIdx += 1
-                    }
-                    for bind in filterBinds {
-                        bind(stmt, bindIdx)
-                        bindIdx += 1
-                    }
-                    sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
-                    sqlite3_bind_int64(stmt, bindIdx + 1, Int64(safeOffset))
-                    let rowsWithIDs = try Self.stepSummaryRows(stmt, reserveCapacity: safeLimit, handle: try requireHandle())
-                    return (rowsWithIDs.map(\.summary), rowsWithIDs.last?.rowID, nil, exactCount)
-                }
-            } else if !filterClauses.isEmpty {
-                // Pure SQL filter query (no FTS5): walk sort index directly with early LIMIT exit
-                let sql = """
-                SELECT \(Self.trackRowSummarySelectColumnsSQL)
-                FROM tracks t
-                WHERE \(filterClauses.joined(separator: " AND "))
-                ORDER BY \(orderBy)
-                LIMIT ? OFFSET ?;
-                """
-                let stmt = try prepare(sql)
-                defer { sqlite3_finalize(stmt) }
-                var bindIdx: Int32 = 1
-                for bind in filterBinds {
-                    bind(stmt, bindIdx)
-                    bindIdx += 1
-                }
-                sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
-                sqlite3_bind_int64(stmt, bindIdx + 1, Int64(safeOffset))
-                let rowsWithIDs = try Self.stepSummaryRows(stmt, reserveCapacity: safeLimit, handle: try requireHandle())
-                return (rowsWithIDs.map(\.summary), rowsWithIDs.last?.rowID, nil, nil)
+            } else if let fastHiRes = try tryExecuteBroadFTSCoveringHiResPage(
+                ftsMatch: ftsMatch,
+                hints: sqlHints,
+                sourceID: sourceID,
+                offset: safeOffset,
+                limit: safeLimit,
+                afterFTSRowID: afterFTSRowID
+            ) {
+                return fastHiRes
             }
-        }
+            return try executeBroadFTSPage(
+                ftsMatch: ftsMatch,
+                offset: safeOffset,
+                limit: safeLimit,
+                filterClauses: filterClauses,
+                filterBinds: filterBinds,
+                afterFTSRowID: afterFTSRowID
+            )
 
-        // 3. Exact fallback for complex queries (regex, negation, virtual tags, CJK, mid-word substrings)
-        return try fetchExactFallbackSummaryPage(
-            offset: safeOffset,
-            limit: safeLimit,
-            sort: sort,
-            parsedQuery: parsedQuery,
-            sourceID: sourceID,
-            virtualTags: virtualTags
-        )
+        case .selectiveFTS(let prefixRowIDs, let filterClauses, let filterBinds, let orderBy):
+            // Selective FTS5 query (<= broadThreshold hits): reuse probed rowids directly with exact SQLite ORDER BY!
+            let exactCount: Int? = filterClauses.isEmpty ? prefixRowIDs.count : nil
+            let placeholders = Array(repeating: "?", count: prefixRowIDs.count).joined(separator: ", ")
+            var clauses = ["t.rowid IN (\(placeholders))"]
+            clauses.append(contentsOf: filterClauses)
+            let sql = """
+            SELECT \(Self.trackRowSummarySelectColumnsSQL)
+            FROM tracks t
+            WHERE \(clauses.joined(separator: " AND "))
+            ORDER BY \(orderBy)
+            LIMIT ? OFFSET ?;
+            """
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            var bindIdx: Int32 = 1
+            for rid in prefixRowIDs {
+                sqlite3_bind_int64(stmt, bindIdx, rid)
+                bindIdx += 1
+            }
+            for bind in filterBinds {
+                bind(stmt, bindIdx)
+                bindIdx += 1
+            }
+            sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
+            sqlite3_bind_int64(stmt, bindIdx + 1, Int64(safeOffset))
+            let rowsWithIDs = try Self.stepSummaryRows(stmt, reserveCapacity: safeLimit, handle: try requireHandle())
+            return (rowsWithIDs.map(\.summary), rowsWithIDs.last?.rowID, nil, exactCount)
+
+        case .pureSQLFilter(let filterClauses, let filterBinds, let orderBy):
+            let sql = """
+            SELECT \(Self.trackRowSummarySelectColumnsSQL)
+            FROM tracks t
+            WHERE \(filterClauses.joined(separator: " AND "))
+            ORDER BY \(orderBy)
+            LIMIT ? OFFSET ?;
+            """
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            var bindIdx: Int32 = 1
+            for bind in filterBinds {
+                bind(stmt, bindIdx)
+                bindIdx += 1
+            }
+            sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
+            sqlite3_bind_int64(stmt, bindIdx + 1, Int64(safeOffset))
+            let rowsWithIDs = try Self.stepSummaryRows(stmt, reserveCapacity: safeLimit, handle: try requireHandle())
+            return (rowsWithIDs.map(\.summary), rowsWithIDs.last?.rowID, nil, nil)
+
+        case .emptyResult:
+            return ([], nil, nil, 0)
+
+        case .exactFallback(let parsedQuery, _):
+            return try fetchExactFallbackSummaryPage(
+                offset: safeOffset,
+                limit: safeLimit,
+                sort: sort,
+                parsedQuery: parsedQuery,
+                sourceID: sourceID,
+                virtualTags: virtualTags
+            )
+        }
     }
 
     /// Two-stage covering-index fast path for broad FTS5 + `hires:true` queries:
@@ -824,9 +865,10 @@ extension LibraryDatabase {
     /// Resolves an arbitrary subset of track IDs (`ids`) into exact on-screen order matching
     /// `fetchTrackRowSummaryPage` for the given `sort`, `query`, and `sourceID`.
     ///
-    /// Uses a single global SQLite `ORDER BY` (via a savepoint-scoped temporary table when `ids.count > 500`)
-    /// so selections of any size — including 600+ uncached Shift-clicked rows — preserve exact screen order
-    /// without ever hitting SQLite's bind-variable limit.
+    /// Uses the shared `resolveTrackQueryPlan` helper and a single global SQLite `ORDER BY`
+    /// (via a savepoint-scoped temporary table when `ids.count > 500`) so selections of any size —
+    /// including 600+ uncached Shift-clicked rows — preserve exact screen order without ever hitting
+    /// SQLite's bind-variable limit.
     public func fetchOrderedTrackIDs(
         matching ids: Set<UUID>,
         sort: TrackSortSpec = TrackSortSpec(),
@@ -838,9 +880,17 @@ extension LibraryDatabase {
     ) throws -> [UUID] {
         guard !ids.isEmpty else { return [] }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsed = SearchQueryParser.parse(trimmed)
+        let plan = resolveTrackQueryPlan(
+            parsedQuery: parsed,
+            sort: sort,
+            sourceID: sourceID,
+            knownBroadFTSMatch: knownBroadFTSMatch,
+            broadThreshold: broadThreshold
+        )
 
-        // 1. Empty query -> direct indexed sort order (identical to fetchTrackRowSummaryPage)
-        if trimmed.isEmpty {
+        switch plan {
+        case .emptyQuery(let orderBy):
             var extraClauses: [String] = []
             var extraBinds: [(OpaquePointer, Int32) -> Void] = []
             if let sourceID {
@@ -852,108 +902,367 @@ extension LibraryDatabase {
                 matching: ids,
                 extraClauses: extraClauses,
                 extraBinds: extraBinds,
-                orderBy: Self.indexedOrderByClause(for: sort)
+                orderBy: orderBy
             )
+
+        case .pureSQLFilter(let filterClauses, let filterBinds, let orderBy):
+            return try queryOrderedTrackIDs(
+                matching: ids,
+                extraClauses: filterClauses,
+                extraBinds: filterBinds,
+                orderBy: orderBy
+            )
+
+        case .selectiveFTS(let rowIDs, let filterClauses, let filterBinds, let orderBy):
+            let allowedRowIDs = Set(rowIDs)
+            let orderedPairs = try queryOrderedRowAndTrackIDs(
+                matching: ids,
+                extraClauses: filterClauses,
+                extraBinds: filterBinds,
+                orderBy: orderBy
+            )
+            return orderedPairs.compactMap { allowedRowIDs.contains($0.rowID) ? $0.id : nil }
+
+        case .broadFTS(let ftsMatch, _, _, let filterClauses, let filterBinds):
+            // Broad FTS5 pages stream in ascending rowid order; filter in SQLite using the EXACT
+            // FTS5 match string the screen used rather than Swift substring matching.
+            var clauses = ["t.rowid IN (SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ?)"]
+            var binds: [(OpaquePointer, Int32) -> Void] = [
+                { stmt, idx in Self.bindText(stmt, idx, ftsMatch) }
+            ]
+            clauses.append(contentsOf: filterClauses)
+            binds.append(contentsOf: filterBinds)
+            return try queryOrderedTrackIDs(
+                matching: ids,
+                extraClauses: clauses,
+                extraBinds: binds,
+                orderBy: "t.rowid ASC"
+            )
+
+        case .emptyResult:
+            return []
+
+        case .exactFallback(let parsedQuery, let orderBy):
+            var extraClauses: [String] = []
+            var extraBinds: [(OpaquePointer, Int32) -> Void] = []
+            if let sourceID {
+                extraClauses.append("t.source_id = ?")
+                let sid = sourceID.uuidString
+                extraBinds.append { stmt, idx in Self.bindText(stmt, idx, sid) }
+            }
+            let candidates = try queryOrderedTracks(
+                matching: ids,
+                extraClauses: extraClauses,
+                extraBinds: extraBinds,
+                orderBy: orderBy
+            )
+            let sourceNameMap: [UUID: String] = parsedQuery.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
+            let needsVirtualTags = parsedQuery.referencesVirtualTags
+            let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
+                ? virtualTags.compactMap { try? VirtualTagEngine.shared.compile($0) }
+                : []
+            return candidates.compactMap { track in
+                var vtags: [String: String] = [:]
+                if needsVirtualTags {
+                    vtags.reserveCapacity(compiledVirtualTags.count)
+                    for compiled in compiledVirtualTags {
+                        vtags[compiled.key] = compiled.evaluate(for: track)
+                    }
+                }
+                let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
+                return parsedQuery.matches(track: track, virtualTags: vtags, sourceName: srcName) ? track.id : nil
+            }
+        }
+    }
+
+    /// Resolves one or more contiguous 0-based on-screen row ranges into track IDs in ascending
+    /// screen order using one `SELECT t.id ... LIMIT ? OFFSET ?` per contiguous range without
+    /// hydrating `TrackRowSummary` rows or thrashing the bounded page cache.
+    internal func fetchTrackIDs(
+        atRowRanges ranges: [Range<Int>],
+        sort: TrackSortSpec = TrackSortSpec(),
+        query: String = "",
+        sourceID: UUID? = nil,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
+        knownBroadFTSMatch: String? = nil,
+        broadThreshold: Int = 1_000
+    ) throws -> (ids: [UUID], broadFTSMatch: String?) {
+        let validRanges = ranges.filter { $0.lowerBound >= 0 && !$0.isEmpty }
+        guard !validRanges.isEmpty else { return ([], nil) }
+
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsed = SearchQueryParser.parse(trimmed)
+        let plan = resolveTrackQueryPlan(
+            parsedQuery: parsed,
+            sort: sort,
+            sourceID: sourceID,
+            knownBroadFTSMatch: knownBroadFTSMatch,
+            broadThreshold: broadThreshold
+        )
+
+        let totalRequested = validRanges.reduce(0) { $0 + $1.count }
+        let handle = try requireHandle()
+        func stepUUIDs(_ stmt: OpaquePointer, reserve: Int) throws -> [UUID] {
+            var out: [UUID] = []
+            out.reserveCapacity(min(reserve, 4096))
+            while true {
+                let rc = sqlite3_step(stmt)
+                if rc == SQLITE_ROW {
+                    if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
+                        out.append(uuid)
+                    }
+                } else if rc == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("Range track IDs query failed (code \(rc)): \(Self.errorMessage(handle))")
+                }
+            }
+            return out
         }
 
-        let parsed = SearchQueryParser.parse(trimmed)
-        let ftsQuery = parsed.containsCJKTextTerms ? nil : parsed.ftsMatchQuery()
-        let exactFTSQuery = parsed.containsCJKTextTerms ? nil : parsed.ftsExactMatchQuery()
-        let sqlHints = parsed.sqlPrefilters()
-
-        // 2. Pure FTS5 + SQL prefilter fast path (matches fetchTrackRowSummaryPage ordering exactly)
-        if parsed.isPureFTSAndSQLFilterable {
-            let (filterClauses, filterBinds) = Self.buildSQLFilterClauses(hints: sqlHints, sourceID: sourceID)
-
-            if let ftsQuery {
-                var isBroadFTS = (knownBroadFTSMatch != nil)
-                var selectiveRowIDs: Set<Int64>? = nil
-                var fellThroughToExact = false
-
-                if !isBroadFTS {
-                    if let exactFTSQuery, exactFTSQuery != ftsQuery,
-                       let exactRowIDs = try? probeFTSRowIDs(ftsMatch: exactFTSQuery, maxProbe: broadThreshold),
-                       exactRowIDs.count > broadThreshold {
-                        isBroadFTS = true
-                    } else if let prefixRowIDs = try? probeFTSRowIDs(ftsMatch: ftsQuery, maxProbe: broadThreshold) {
-                        if prefixRowIDs.isEmpty {
-                            if !parsed.mayMissPrefixFTS {
-                                return []
-                            }
-                            fellThroughToExact = true
-                        } else if prefixRowIDs.count > broadThreshold {
-                            isBroadFTS = true
-                        } else {
-                            selectiveRowIDs = Set(prefixRowIDs)
-                        }
-                    } else {
-                        fellThroughToExact = true
-                    }
+        switch plan {
+        case .emptyQuery(let orderBy):
+            var result: [UUID] = []
+            result.reserveCapacity(totalRequested)
+            var sql = "SELECT t.id FROM tracks t"
+            if sourceID != nil {
+                sql += " WHERE t.source_id = ?"
+            }
+            sql += " ORDER BY \(orderBy) LIMIT ? OFFSET ?;"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            for range in validRanges {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                var bindIdx: Int32 = 1
+                if let sourceID {
+                    Self.bindText(stmt, bindIdx, sourceID.uuidString)
+                    bindIdx += 1
                 }
+                sqlite3_bind_int64(stmt, bindIdx, Int64(range.count))
+                sqlite3_bind_int64(stmt, bindIdx + 1, Int64(range.lowerBound))
+                result.append(contentsOf: try stepUUIDs(stmt, reserve: range.count))
+            }
+            return (result, nil)
 
-                if isBroadFTS {
-                    // Broad FTS5 pages stream in ascending rowid order; evaluate exact query match over only `ids`.
-                    let candidates = try queryOrderedTracks(
-                        matching: ids,
-                        extraClauses: filterClauses,
-                        extraBinds: filterBinds,
-                        orderBy: "t.rowid ASC"
-                    )
-                    let sourceNameMap: [UUID: String] = parsed.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
-                    return candidates.compactMap { track in
-                        let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
-                        return parsed.matches(track: track, virtualTags: [:], sourceName: srcName) ? track.id : nil
-                    }
+        case .pureSQLFilter(let filterClauses, let filterBinds, let orderBy):
+            var result: [UUID] = []
+            result.reserveCapacity(totalRequested)
+            let sql = "SELECT t.id FROM tracks t WHERE \(filterClauses.joined(separator: " AND ")) ORDER BY \(orderBy) LIMIT ? OFFSET ?;"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            for range in validRanges {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                var bindIdx: Int32 = 1
+                for bind in filterBinds {
+                    bind(stmt, bindIdx)
+                    bindIdx += 1
                 }
+                sqlite3_bind_int64(stmt, bindIdx, Int64(range.count))
+                sqlite3_bind_int64(stmt, bindIdx + 1, Int64(range.lowerBound))
+                result.append(contentsOf: try stepUUIDs(stmt, reserve: range.count))
+            }
+            return (result, nil)
 
-                if !fellThroughToExact, let allowedRowIDs = selectiveRowIDs {
-                    let orderedPairs = try queryOrderedRowAndTrackIDs(
-                        matching: ids,
-                        extraClauses: filterClauses,
-                        extraBinds: filterBinds,
-                        orderBy: Self.indexedOrderByClause(for: sort)
-                    )
-                    return orderedPairs.compactMap { allowedRowIDs.contains($0.rowID) ? $0.id : nil }
-                }
-            } else if !filterClauses.isEmpty {
-                return try queryOrderedTrackIDs(
-                    matching: ids,
+        case .selectiveFTS(let rowIDs, let filterClauses, let filterBinds, let orderBy):
+            var result: [UUID] = []
+            result.reserveCapacity(totalRequested)
+            for range in validRanges {
+                let ids = try queryTrackIDsInRowIDSet(
+                    rowIDs,
                     extraClauses: filterClauses,
                     extraBinds: filterBinds,
-                    orderBy: Self.indexedOrderByClause(for: sort)
+                    orderBy: orderBy,
+                    limit: range.count,
+                    offset: range.lowerBound
                 )
+                result.append(contentsOf: ids)
             }
-        }
+            return (result, nil)
 
-        // 3. Exact fallback (regex, negation, virtual tags, CJK, mid-word substrings) matches fetchExactFallbackSummaryPage
-        var extraClauses: [String] = []
-        var extraBinds: [(OpaquePointer, Int32) -> Void] = []
-        if let sourceID {
-            extraClauses.append("t.source_id = ?")
-            let sid = sourceID.uuidString
-            extraBinds.append { stmt, idx in Self.bindText(stmt, idx, sid) }
-        }
-        let candidates = try queryOrderedTracks(
-            matching: ids,
-            extraClauses: extraClauses,
-            extraBinds: extraBinds,
-            orderBy: Self.orderByClause(for: sort)
-        )
-        let sourceNameMap: [UUID: String] = parsed.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
-        let needsVirtualTags = parsed.referencesVirtualTags
-        let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
-            ? virtualTags.compactMap { try? VirtualTagEngine.shared.compile($0) }
-            : []
-        return candidates.compactMap { track in
-            var vtags: [String: String] = [:]
-            if needsVirtualTags {
-                vtags.reserveCapacity(compiledVirtualTags.count)
-                for compiled in compiledVirtualTags {
-                    vtags[compiled.key] = compiled.evaluate(for: track)
+        case .broadFTS(let ftsMatch, _, _, let filterClauses, let filterBinds):
+            var result: [UUID] = []
+            result.reserveCapacity(totalRequested)
+            var clauses = ["tracks_fts MATCH ?"]
+            var binds: [(OpaquePointer, Int32) -> Void] = [
+                { stmt, idx in Self.bindText(stmt, idx, ftsMatch) }
+            ]
+            clauses.append(contentsOf: filterClauses)
+            binds.append(contentsOf: filterBinds)
+            let sql = """
+            SELECT t.id
+            FROM tracks_fts f
+            CROSS JOIN tracks t ON t.rowid = f.rowid
+            WHERE \(clauses.joined(separator: " AND "))
+            LIMIT ? OFFSET ?;
+            """
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            for range in validRanges {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                var bindIdx: Int32 = 1
+                for bind in binds {
+                    bind(stmt, bindIdx)
+                    bindIdx += 1
+                }
+                sqlite3_bind_int64(stmt, bindIdx, Int64(range.count))
+                sqlite3_bind_int64(stmt, bindIdx + 1, Int64(range.lowerBound))
+                result.append(contentsOf: try stepUUIDs(stmt, reserve: range.count))
+            }
+            return (result, ftsMatch)
+
+        case .emptyResult:
+            return ([], nil)
+
+        case .exactFallback(let parsedQuery, _):
+            let maxUpperBound = validRanges.map(\.upperBound).max() ?? 0
+            let matched = try searchTracks(
+                parsedQuery: parsedQuery,
+                virtualTags: virtualTags,
+                sort: sort,
+                limit: sourceID == nil ? maxUpperBound : nil
+            )
+            let filtered: [Track]
+            if let sourceID {
+                filtered = matched.filter { $0.sourceID == sourceID }
+            } else {
+                filtered = matched
+            }
+            var result: [UUID] = []
+            result.reserveCapacity(totalRequested)
+            for range in validRanges {
+                guard range.lowerBound < filtered.count else { continue }
+                let end = min(range.upperBound, filtered.count)
+                for idx in range.lowerBound..<end {
+                    result.append(filtered[idx].id)
                 }
             }
-            let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
-            return parsed.matches(track: track, virtualTags: vtags, sourceName: srcName) ? track.id : nil
+            return (result, nil)
+        }
+    }
+
+    internal func queryTrackIDsInRowIDSet(
+        _ rowIDs: [Int64],
+        extraClauses: [String],
+        extraBinds: [(OpaquePointer, Int32) -> Void],
+        orderBy: String,
+        limit: Int?,
+        offset: Int?
+    ) throws -> [UUID] {
+        guard !rowIDs.isEmpty else { return [] }
+        let handle = try requireHandle()
+        func stepUUIDs(_ stmt: OpaquePointer) throws -> [UUID] {
+            var results: [UUID] = []
+            results.reserveCapacity(min(limit ?? rowIDs.count, 4096))
+            while true {
+                let rc = sqlite3_step(stmt)
+                if rc == SQLITE_ROW {
+                    if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
+                        results.append(uuid)
+                    }
+                } else if rc == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("RowID-scoped track IDs query failed (code \(rc)): \(Self.errorMessage(handle))")
+                }
+            }
+            return results
+        }
+
+        let limitClause: String
+        switch (limit, offset) {
+        case (let l?, let o?):
+            _ = (l, o)
+            limitClause = " LIMIT ? OFFSET ?"
+        case (let l?, nil):
+            _ = l
+            limitClause = " LIMIT ?"
+        default:
+            limitClause = ""
+        }
+
+        if rowIDs.count <= 900 {
+            let placeholders = Array(repeating: "?", count: rowIDs.count).joined(separator: ", ")
+            var clauses = ["t.rowid IN (\(placeholders))"]
+            clauses.append(contentsOf: extraClauses)
+            let sql = "SELECT t.id FROM tracks t WHERE \(clauses.joined(separator: " AND ")) ORDER BY \(orderBy)\(limitClause);"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            var bindIdx: Int32 = 1
+            for rid in rowIDs {
+                sqlite3_bind_int64(stmt, bindIdx, rid)
+                bindIdx += 1
+            }
+            for bind in extraBinds {
+                bind(stmt, bindIdx)
+                bindIdx += 1
+            }
+            if let limit {
+                sqlite3_bind_int64(stmt, bindIdx, Int64(limit))
+                bindIdx += 1
+                if let offset {
+                    sqlite3_bind_int64(stmt, bindIdx, Int64(offset))
+                }
+            }
+            return try stepUUIDs(stmt)
+        }
+
+        try Self.executeRaw(handle, sql: "SAVEPOINT sk_fts_rowids;")
+        do {
+            try Self.executeRaw(
+                handle,
+                sql: "CREATE TEMP TABLE IF NOT EXISTS temp_fts_rowids (rid INTEGER PRIMARY KEY) WITHOUT ROWID;"
+            )
+            try Self.executeRaw(handle, sql: "DELETE FROM temp_fts_rowids;")
+
+            let batchSize = 450
+            var pos = 0
+            while pos < rowIDs.count {
+                let end = min(pos + batchSize, rowIDs.count)
+                let slice = rowIDs[pos..<end]
+                let placeholders = Array(repeating: "(?)", count: slice.count).joined(separator: ", ")
+                let ins = try prepare("INSERT OR IGNORE INTO temp_fts_rowids (rid) VALUES \(placeholders);")
+                defer { sqlite3_finalize(ins) }
+                for (i, rid) in slice.enumerated() {
+                    sqlite3_bind_int64(ins, Int32(i + 1), rid)
+                }
+                guard sqlite3_step(ins) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError("Failed populating temp_fts_rowids: \(Self.errorMessage(handle))")
+                }
+                pos = end
+            }
+
+            let whereSQL = extraClauses.isEmpty ? "" : " WHERE \(extraClauses.joined(separator: " AND "))"
+            let sql = """
+            SELECT t.id
+            FROM temp_fts_rowids r
+            JOIN tracks t ON t.rowid = r.rid\(whereSQL)
+            ORDER BY \(orderBy)\(limitClause);
+            """
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            var bindIdx: Int32 = 1
+            for bind in extraBinds {
+                bind(stmt, bindIdx)
+                bindIdx += 1
+            }
+            if let limit {
+                sqlite3_bind_int64(stmt, bindIdx, Int64(limit))
+                bindIdx += 1
+                if let offset {
+                    sqlite3_bind_int64(stmt, bindIdx, Int64(offset))
+                }
+            }
+            let result = try stepUUIDs(stmt)
+            try Self.executeRaw(handle, sql: "DELETE FROM temp_fts_rowids;")
+            try Self.executeRaw(handle, sql: "RELEASE SAVEPOINT sk_fts_rowids;")
+            return result
+        } catch {
+            try? Self.executeRaw(handle, sql: "ROLLBACK TO SAVEPOINT sk_fts_rowids;")
+            try? Self.executeRaw(handle, sql: "RELEASE SAVEPOINT sk_fts_rowids;")
+            throw error
         }
     }
 
@@ -1422,8 +1731,35 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         )
     }
 
+    /// Resolves all matching track IDs in exact on-screen order for `(query, sort, sourceID)`,
+    /// reusing any cached broad-FTS match metadata so playback queues match the table row-for-row.
+    public func orderedTrackIDs(
+        query: String = "",
+        sourceID: UUID? = nil,
+        sort: TrackSortSpec = TrackSortSpec(),
+        onlineOnly: Bool = true,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
+        limit: Int? = nil
+    ) async throws -> [UUID] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cKey = CountKey(query: trimmed, sourceID: sourceID)
+        let knownBroadMatch = lock.withLock { $0.metadata[cKey]?.broadFTSMatch }
+        return try await database.fetchOrderedTrackIDs(
+            query: trimmed,
+            sourceID: sourceID,
+            sort: sort,
+            onlineOnly: onlineOnly,
+            virtualTags: virtualTags,
+            limit: limit,
+            knownBroadFTSMatch: knownBroadMatch,
+            broadThreshold: broadQuerySortThreshold
+        )
+    }
+
     /// Resolves an arbitrary `IndexSet` of 0-based on-screen row indices into track IDs in ascending
-    /// screen order, reading cached pages synchronously and loading any uncached pages on demand.
+    /// screen order. Reads synchronously from the LRU cache when all requested rows are already cached;
+    /// otherwise executes one lightweight `SELECT t.id ... LIMIT ? OFFSET ?` per contiguous range
+    /// without thrashing the bounded page cache.
     public func trackIDs(
         atRowIndexes rowIndexes: IndexSet,
         sort: TrackSortSpec = TrackSortSpec(),
@@ -1432,29 +1768,60 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
     ) async throws -> [UUID] {
         guard !rowIndexes.isEmpty else { return [] }
-        let qKey = QueryKey(query: query, sort: sort, sourceID: sourceID)
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let qKey = QueryKey(query: trimmed, sort: sort, sourceID: sourceID)
+        let cKey = CountKey(query: trimmed, sourceID: sourceID)
 
-        var rowsByPage: [Int: [Int]] = [:]
-        var pageOrder: [Int] = []
-        for row in rowIndexes where row >= 0 {
-            let pIdx = row / pageSize
-            if rowsByPage[pIdx] == nil {
-                pageOrder.append(pIdx)
-            }
-            rowsByPage[pIdx, default: []].append(row % pageSize)
-        }
-
-        var result: [UUID] = []
-        result.reserveCapacity(rowIndexes.count)
-        for pIdx in pageOrder {
-            let pageRows = try await loadOrFetchPage(pageIndex: pIdx, queryKey: qKey, virtualTags: virtualTags)
-            if let locals = rowsByPage[pIdx] {
-                for localIdx in locals where localIdx < pageRows.count {
-                    result.append(pageRows[localIdx].id)
+        // Fast path: if every requested row is already resident in the bounded page cache, return synchronously.
+        let cachedAttempt = lock.withLock { state -> (ids: [UUID]?, generation: UInt64, knownBroadMatch: String?) in
+            var ids: [UUID] = []
+            ids.reserveCapacity(rowIndexes.count)
+            for row in rowIndexes where row >= 0 {
+                let pKey = PageKey(queryKey: qKey, pageIndex: row / pageSize)
+                let localIdx = row % pageSize
+                guard let entry = state.pages[pKey], localIdx < entry.rows.count else {
+                    return (nil, state.generation, state.metadata[cKey]?.broadFTSMatch)
                 }
+                ids.append(entry.rows[localIdx].id)
+            }
+            return (ids, state.generation, state.metadata[cKey]?.broadFTSMatch)
+        }
+        if let cachedIDs = cachedAttempt.ids {
+            return cachedIDs
+        }
+
+        let ranges = rowIndexes.rangeView.compactMap { range -> Range<Int>? in
+            let lo = max(0, range.lowerBound)
+            let hi = max(0, range.upperBound)
+            return lo < hi ? (lo..<hi) : nil
+        }
+        guard !ranges.isEmpty else { return [] }
+
+        let fetched = try await database.fetchTrackIDs(
+            atRowRanges: ranges,
+            sort: sort,
+            query: trimmed,
+            sourceID: sourceID,
+            virtualTags: virtualTags,
+            knownBroadFTSMatch: cachedAttempt.knownBroadMatch,
+            broadThreshold: broadQuerySortThreshold
+        )
+
+        if !trimmed.isEmpty, let broadMatch = fetched.broadFTSMatch {
+            lock.withLock { state in
+                guard state.generation == cachedAttempt.generation else { return }
+                state.tick &+= 1
+                var meta = state.metadata[cKey] ?? QueryMetadata(totalCount: nil, broadFTSMatch: nil, accessTick: state.tick)
+                if meta.broadFTSMatch == nil {
+                    meta.broadFTSMatch = broadMatch
+                }
+                meta.accessTick = state.tick
+                state.metadata[cKey] = meta
+                trimMetadataIfNeeded(&state)
             }
         }
-        return result
+
+        return fetched.ids
     }
 
     // MARK: - Internal LRU Page Loader

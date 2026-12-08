@@ -163,7 +163,7 @@ final class SessionViewStateRestoreTests: XCTestCase {
         session1.showInspector = true
         session1.sortSpec = TrackSortSpec(field: "title", ascending: false)
 
-        await session1.flushPendingSessionViewState()
+        session1.flushPendingSessionViewStateSynchronously()
         session1.database.closeSynchronously()
 
         let session2 = AppState(
@@ -200,10 +200,11 @@ final class SessionViewStateRestoreTests: XCTestCase {
         session1.sources = try await session1.database.fetchSources()
         session1.destination = .source(source.id)
 
-        await session1.flushPendingSessionViewState()
+        session1.flushPendingSessionViewStateSynchronously()
         session1.database.closeSynchronously()
 
-        // While drive is online, relaunch restores .source(source.id) and tab title "External SSD".
+        // While drive is online in DB, relaunch restores .source(source.id) and tab title "External SSD"
+        // without blocking MainActor on synchronous filesystem stat calls.
         let sessionOnline = AppState(
             appDataDirectory: appDataDir,
             inMemory: false,
@@ -213,10 +214,12 @@ final class SessionViewStateRestoreTests: XCTestCase {
         XCTAssertEqual(sessionOnline.destination, .source(source.id))
         let onlineTab = try XCTUnwrap(sessionOnline.tabs.first(where: { $0.id == sessionOnline.activeTabID }))
         XCTAssertEqual(onlineTab.title, "External SSD")
-        sessionOnline.database.closeSynchronously()
 
-        // Simulate drive unplugged / folder gone before next launch.
-        try FileManager.default.removeItem(at: sourceDir)
+        // Simulate source marked offline in DB (e.g. unmounted external drive or disconnected NAS).
+        var offlineSource = source
+        offlineSource.isOnline = false
+        try await sessionOnline.database.upsertSource(offlineSource)
+        sessionOnline.database.closeSynchronously()
 
         let sessionOffline = AppState(
             appDataDirectory: appDataDir,
@@ -249,7 +252,7 @@ final class SessionViewStateRestoreTests: XCTestCase {
             session1.manualPlaylists = try await session1.database.fetchManualPlaylists()
             session1.destination = .manualPlaylist(playlist.id)
 
-            await session1.flushPendingSessionViewState()
+            session1.flushPendingSessionViewStateSynchronously()
             try await session1.database.deleteManualPlaylist(id: playlist.id)
             session1.database.closeSynchronously()
 
@@ -269,7 +272,7 @@ final class SessionViewStateRestoreTests: XCTestCase {
             try await session2.database.upsertSmartPlaylist(smart)
             session2.smartPlaylists = try await session2.database.fetchSmartPlaylists()
             session2.destination = .smartPlaylist(smart.id)
-            await session2.flushPendingSessionViewState()
+            session2.flushPendingSessionViewStateSynchronously()
             try await session2.database.deleteSmartPlaylist(id: smart.id)
             session2.database.closeSynchronously()
 
@@ -300,13 +303,27 @@ final class SessionViewStateRestoreTests: XCTestCase {
         primary.destination = .genres
         primary.showColumnBrowser = false
         primary.showInspector = true
-        await primary.flushPendingSessionViewState()
+        primary.flushPendingSessionViewStateSynchronously()
 
         let secondary = primary.makeSecondaryBrowserState()
         secondary.destination = .classical
         secondary.showColumnBrowser = true
         secondary.showInspector = false
+        // Bug #5: Focus and Gallery presets must take effect locally in secondary windows without overwriting primary!
         secondary.applyLayoutPreset(.focus)
+        XCTAssertEqual(secondary.preferences.activeLayoutPreset, .focus)
+        XCTAssertNotEqual(primary.preferences.activeLayoutPreset, .focus)
+
+        secondary.applyLayoutPreset(.gallery)
+        XCTAssertEqual(secondary.preferences.activeLayoutPreset, .gallery)
+        XCTAssertEqual(secondary.destination, .albums)
+        XCTAssertNotEqual(primary.preferences.activeLayoutPreset, .gallery)
+
+        // Updating primary preferences must not clobber the secondary window's local layout preset
+        primary.preferences.textSize = .large
+        XCTAssertEqual(secondary.preferences.activeLayoutPreset, .gallery)
+        XCTAssertEqual(secondary.preferences.textSize, .large)
+
         try await Task.sleep(nanoseconds: 250_000_000)
 
         primary.database.closeSynchronously()
@@ -322,5 +339,7 @@ final class SessionViewStateRestoreTests: XCTestCase {
         XCTAssertEqual(relaunched.destination, .genres)
         XCTAssertEqual(relaunched.showColumnBrowser, false)
         XCTAssertEqual(relaunched.showInspector, true)
+        XCTAssertNotEqual(relaunched.preferences.activeLayoutPreset, .gallery)
+        XCTAssertNotEqual(relaunched.preferences.activeLayoutPreset, .focus)
     }
 }

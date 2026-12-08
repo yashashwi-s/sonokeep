@@ -518,47 +518,159 @@ extension LibraryDatabase {
 
     /// Audit #1: Fetches ordered track IDs matching the active virtualized table query, source, and sort spec
     /// so playback queues the full visible context without hydrating every `Track` struct into RAM.
+    /// Uses the shared `resolveTrackQueryPlan` helper so queue order matches on-screen table order across
+    /// empty, pure SQL filter, selective FTS, broad FTS, and exact-fallback queries.
     public func fetchOrderedTrackIDs(
         query: String = "",
         sourceID: UUID? = nil,
         sort: TrackSortSpec = TrackSortSpec(),
         onlineOnly: Bool = true,
         virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
-        limit: Int? = nil
+        limit: Int? = nil,
+        knownBroadFTSMatch: String? = nil,
+        broadThreshold: Int = 1_000
     ) throws -> [UUID] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            let orderBy = Self.indexedOrderByClause(for: sort)
-            var clauses: [String] = []
-            if sourceID != nil {
-                clauses.append("t.source_id = ?")
-            }
-            if onlineOnly {
-                clauses.append("t.is_offline = 0")
-            }
-            let whereSQL = clauses.isEmpty ? "" : "WHERE " + clauses.joined(separator: " AND ")
-            let limitSQL = limit.map { " LIMIT \($0)" } ?? ""
-            let sql = "SELECT t.id FROM tracks t \(whereSQL) ORDER BY \(orderBy)\(limitSQL);"
-            let stmt = try prepare(sql)
-            defer { sqlite3_finalize(stmt) }
-            if let sourceID {
-                Self.bindText(stmt, 1, sourceID.uuidString)
-            }
+        let parsed = SearchQueryParser.parse(trimmed)
+        let plan = resolveTrackQueryPlan(
+            parsedQuery: parsed,
+            sort: sort,
+            sourceID: sourceID,
+            knownBroadFTSMatch: knownBroadFTSMatch,
+            broadThreshold: broadThreshold
+        )
+        let safeLimit = limit.map { max(0, $0) }
+        if safeLimit == 0 { return [] }
+
+        func stepUUIDs(_ stmt: OpaquePointer) throws -> [UUID] {
+            let handle = try requireHandle()
             var ids: [UUID] = []
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
-                    ids.append(uuid)
+            if let safeLimit {
+                ids.reserveCapacity(min(safeLimit, 1024))
+            }
+            while true {
+                let rc = sqlite3_step(stmt)
+                if rc == SQLITE_ROW {
+                    if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
+                        ids.append(uuid)
+                    }
+                } else if rc == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("Ordered track IDs query failed (code \(rc)): \(Self.errorMessage(handle))")
                 }
             }
             return ids
         }
 
-        let parsed = SearchQueryParser.parse(trimmed)
-        let matched = try searchTracks(parsedQuery: parsed, virtualTags: virtualTags, sort: sort, limit: limit)
-        return matched.compactMap { track in
-            if let sourceID, track.sourceID != sourceID { return nil }
-            if onlineOnly && track.isOffline { return nil }
-            return track.id
+        switch plan {
+        case .emptyQuery(let orderBy):
+            var clauses: [String] = []
+            var binds: [(OpaquePointer, Int32) -> Void] = []
+            if let sourceID {
+                clauses.append("t.source_id = ?")
+                let sid = sourceID.uuidString
+                binds.append { stmt, idx in Self.bindText(stmt, idx, sid) }
+            }
+            if onlineOnly {
+                clauses.append("t.is_offline = 0")
+            }
+            let whereSQL = clauses.isEmpty ? "" : "WHERE " + clauses.joined(separator: " AND ")
+            let limitSQL = safeLimit != nil ? " LIMIT ?" : ""
+            let sql = "SELECT t.id FROM tracks t \(whereSQL) ORDER BY \(orderBy)\(limitSQL);"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            var bindIdx: Int32 = 1
+            for bind in binds {
+                bind(stmt, bindIdx)
+                bindIdx += 1
+            }
+            if let safeLimit {
+                sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
+            }
+            return try stepUUIDs(stmt)
+
+        case .pureSQLFilter(let filterClauses, let filterBinds, let orderBy):
+            var clauses = filterClauses
+            if onlineOnly {
+                clauses.append("t.is_offline = 0")
+            }
+            let limitSQL = safeLimit != nil ? " LIMIT ?" : ""
+            let sql = "SELECT t.id FROM tracks t WHERE \(clauses.joined(separator: " AND ")) ORDER BY \(orderBy)\(limitSQL);"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            var bindIdx: Int32 = 1
+            for bind in filterBinds {
+                bind(stmt, bindIdx)
+                bindIdx += 1
+            }
+            if let safeLimit {
+                sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
+            }
+            return try stepUUIDs(stmt)
+
+        case .selectiveFTS(let rowIDs, let filterClauses, let filterBinds, let orderBy):
+            var extraClauses = filterClauses
+            if onlineOnly {
+                extraClauses.append("t.is_offline = 0")
+            }
+            return try queryTrackIDsInRowIDSet(
+                rowIDs,
+                extraClauses: extraClauses,
+                extraBinds: filterBinds,
+                orderBy: orderBy,
+                limit: safeLimit,
+                offset: nil
+            )
+
+        case .broadFTS(let ftsMatch, _, _, let filterClauses, let filterBinds):
+            var clauses = ["tracks_fts MATCH ?"]
+            var binds: [(OpaquePointer, Int32) -> Void] = [
+                { stmt, idx in Self.bindText(stmt, idx, ftsMatch) }
+            ]
+            clauses.append(contentsOf: filterClauses)
+            binds.append(contentsOf: filterBinds)
+            if onlineOnly {
+                clauses.append("t.is_offline = 0")
+            }
+            let limitSQL = safeLimit != nil ? " LIMIT ?" : ""
+            let sql = """
+            SELECT t.id
+            FROM tracks_fts f
+            CROSS JOIN tracks t ON t.rowid = f.rowid
+            WHERE \(clauses.joined(separator: " AND "))\(limitSQL);
+            """
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            var bindIdx: Int32 = 1
+            for bind in binds {
+                bind(stmt, bindIdx)
+                bindIdx += 1
+            }
+            if let safeLimit {
+                sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
+            }
+            return try stepUUIDs(stmt)
+
+        case .emptyResult:
+            return []
+
+        case .exactFallback(let parsedQuery, _):
+            let matched = try searchTracks(
+                parsedQuery: parsedQuery,
+                virtualTags: virtualTags,
+                sort: sort,
+                limit: (sourceID == nil && !onlineOnly) ? safeLimit : nil
+            )
+            let filtered = matched.compactMap { track -> UUID? in
+                if let sourceID, track.sourceID != sourceID { return nil }
+                if onlineOnly && track.isOffline { return nil }
+                return track.id
+            }
+            if let safeLimit, filtered.count > safeLimit {
+                return Array(filtered.prefix(safeLimit))
+            }
+            return filtered
         }
     }
 
@@ -2157,62 +2269,64 @@ extension LibraryDatabase {
 
     internal static func orderByClause(for sort: TrackSortSpec) -> String {
         let dir = sort.ascending ? "ASC" : "DESC"
+        let primary: String
         switch sort.field {
         case "title":
-            return "t.effective_sort_title COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC"
+            primary = "t.effective_sort_title COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC"
         case "artist":
-            return "t.effective_sort_artist COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC"
+            primary = "t.effective_sort_artist COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC"
         case "album":
-            return "t.effective_sort_album COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album_artist COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC, t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
+            primary = "t.effective_sort_album COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album_artist COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC, t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
         case "albumArtist", "album_artist":
-            return "t.effective_sort_album_artist COLLATE MAC_LOCALIZED \(dir), COALESCE(t.year, 0) ASC, t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC"
+            primary = "t.effective_sort_album_artist COLLATE MAC_LOCALIZED \(dir), COALESCE(t.year, 0) ASC, t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC"
         case "genre":
-            return "t.genre_display COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album_artist COLLATE MAC_LOCALIZED ASC, t.effective_sort_album COLLATE MAC_LOCALIZED ASC"
+            primary = "t.genre_display COLLATE MAC_LOCALIZED \(dir), t.effective_sort_album_artist COLLATE MAC_LOCALIZED ASC, t.effective_sort_album COLLATE MAC_LOCALIZED ASC"
         case "composer":
-            return "t.effective_sort_composer COLLATE MAC_LOCALIZED \(dir), COALESCE(t.work, '') COLLATE MAC_LOCALIZED ASC, COALESCE(t.movement_number, 999999) ASC, COALESCE(t.track_number, 999999) ASC"
+            primary = "t.effective_sort_composer COLLATE MAC_LOCALIZED \(dir), COALESCE(t.work, '') COLLATE MAC_LOCALIZED ASC, COALESCE(t.movement_number, 999999) ASC, COALESCE(t.track_number, 999999) ASC"
         case "work":
-            return "COALESCE(t.work, '') COLLATE MAC_LOCALIZED \(dir), COALESCE(t.movement_number, 999999) ASC"
+            primary = "COALESCE(t.work, '') COLLATE MAC_LOCALIZED \(dir), COALESCE(t.movement_number, 999999) ASC"
         case "movement":
-            return "COALESCE(t.movement, '') COLLATE MAC_LOCALIZED \(dir)"
+            primary = "COALESCE(t.movement, '') COLLATE MAC_LOCALIZED \(dir)"
         case "conductor":
-            return "t.conductors_json COLLATE MAC_LOCALIZED \(dir)"
+            primary = "t.conductors_json COLLATE MAC_LOCALIZED \(dir)"
         case "trackNumber", "track_number":
-            return "COALESCE(t.disc_number, 1) \(dir), COALESCE(t.track_number, 999999) \(dir)"
+            primary = "COALESCE(t.disc_number, 1) \(dir), COALESCE(t.track_number, 999999) \(dir)"
         case "year":
-            return "COALESCE(t.year, 0) \(dir), t.effective_sort_album COLLATE MAC_LOCALIZED ASC"
+            primary = "COALESCE(t.year, 0) \(dir), t.effective_sort_album COLLATE MAC_LOCALIZED ASC"
         case "duration":
-            return "t.duration_seconds \(dir)"
+            primary = "t.duration_seconds \(dir)"
         case "format":
-            return "t.format \(dir), t.sample_rate \(dir), t.bit_depth \(dir)"
+            primary = "t.format \(dir), t.sample_rate \(dir), t.bit_depth \(dir)"
         case "bitrate":
-            return "t.bitrate_kbps \(dir)"
+            primary = "t.bitrate_kbps \(dir)"
         case "sampleRate", "sample_rate":
-            return "t.sample_rate \(dir), t.bit_depth \(dir)"
+            primary = "t.sample_rate \(dir), t.bit_depth \(dir)"
         case "bitDepth", "bit_depth":
-            return "t.bit_depth \(dir)"
+            primary = "t.bit_depth \(dir)"
         case "rating":
-            return "t.rating \(dir), t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
+            primary = "t.rating \(dir), t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
         case "playCount", "play_count":
-            return "t.play_count \(dir), t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
+            primary = "t.play_count \(dir), t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
         case "skipCount", "skip_count":
-            return "t.skip_count \(dir)"
+            primary = "t.skip_count \(dir)"
         case "dateAdded", "date_added":
-            return "t.date_added \(dir)"
+            primary = "t.date_added \(dir)"
         case "dateModified", "date_modified":
-            return "t.date_modified \(dir)"
+            primary = "t.date_modified \(dir)"
         case "lastPlayed", "last_played":
-            return "COALESCE(t.last_played, 0) \(dir)"
+            primary = "COALESCE(t.last_played, 0) \(dir)"
         case "replayGain", "replaygain":
-            return "COALESCE(t.replaygain_track_db, -999.0) \(dir)"
+            primary = "COALESCE(t.replaygain_track_db, -999.0) \(dir)"
         case "dynamicRange", "dynamic_range", "dr":
-            return "COALESCE(t.dynamic_range_dr, -1) \(dir)"
+            primary = "COALESCE(t.dynamic_range_dr, -1) \(dir)"
         case "peakToLoudnessRatio", "plr":
-            return "COALESCE(t.peak_to_loudness_ratio, -1.0) \(dir)"
+            primary = "COALESCE(t.peak_to_loudness_ratio, -1.0) \(dir)"
         case "filePath", "path":
-            return "t.file_path COLLATE MAC_LOCALIZED \(dir)"
+            primary = "t.file_path COLLATE MAC_LOCALIZED \(dir)"
         default:
-            return "t.effective_sort_album COLLATE MAC_LOCALIZED \(dir), COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC, t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
+            primary = "t.effective_sort_album COLLATE MAC_LOCALIZED \(dir), COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 999999) ASC, t.effective_sort_title COLLATE MAC_LOCALIZED ASC"
         }
+        return "\(primary), t.rowid ASC"
     }
 
     // MARK: - Track Row Binding & Hydration
