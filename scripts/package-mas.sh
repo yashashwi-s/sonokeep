@@ -98,7 +98,7 @@ chmod -R a+rX "$APP_BUNDLE"
 chmod 644 "$APP_BUNDLE/Contents/embedded.provisionprofile"
 xattr -cr "$APP_BUNDLE" 2>/dev/null || true
 
-MERGED_ENTITLEMENTS="$(mktemp /tmp/sonokeep-mas-entitlements.XXXXXX.plist)"
+MERGED_ENTITLEMENTS="$(mktemp /tmp/sonokeep-mas-entitlements.XXXXXX)"
 trap 'rm -f "$MERGED_ENTITLEMENTS"' EXIT
 cp "$ENTITLEMENTS" "$MERGED_ENTITLEMENTS"
 /usr/libexec/PlistBuddy -c "Delete :com.apple.application-identifier" "$MERGED_ENTITLEMENTS" 2>/dev/null || true
