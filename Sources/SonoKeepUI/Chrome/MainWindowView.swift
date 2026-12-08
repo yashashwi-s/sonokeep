@@ -549,6 +549,7 @@ public struct MainWindowView: View {
                   !appState.supportsVirtualizedTableForCurrentDestination else {
                 return false
             }
+            if case .albums = appState.destination { return false }
             if case .manualPlaylist = appState.destination { return false }
             if case .inbox = appState.destination { return false }
             return true
