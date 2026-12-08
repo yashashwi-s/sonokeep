@@ -99,7 +99,7 @@ export const COMPARE_ROWS: CompareRow[] = [
     values: {
       sonokeep: "Yes (CoreAudio HAL Hog)",
       "apple-music": "No",
-      swinsian: "Not documented by vendor (checked Dec 2026)",
+      swinsian: "Not documented",
       fidelia: "Yes (Hog Mode)",
       pine: "Yes (Exclusive Mode)",
       roon: "Yes (CoreAudio / RAAT)",

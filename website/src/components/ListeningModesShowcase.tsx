@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, type KeyboardEvent } from "react";
+import { useThemeDarkMedia } from "@/lib/useThemeDarkMedia";
 
 type ModeId = "albums" | "songs" | "classical" | "dacs";
 
@@ -58,6 +59,7 @@ const COLUMN_DATA: Record<
 export function ListeningModesShowcase() {
   const [activeMode, setActiveMode] = useState<ModeId>("albums");
   const [selectedGenre, setSelectedGenre] = useState<GenreKey>("Jazz");
+  const darkMedia = useThemeDarkMedia();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
@@ -143,29 +145,26 @@ export function ListeningModesShowcase() {
               </p>
             </div>
             <div className="mode-shot">
-              <picture className="shot-light">
+              <picture>
                 <source
-                  srcSet="/assets/screenshot-light-1000.webp"
+                  media={darkMedia}
+                  srcSet="/assets/screenshot-dark-1000.webp?v=5"
+                  type="image/webp"
+                />
+                <source
+                  media={darkMedia}
+                  srcSet="/assets/screenshot-dark.png?v=5"
+                  type="image/png"
+                />
+                <source
+                  srcSet="/assets/screenshot-light-1000.webp?v=5"
                   type="image/webp"
                 />
                 <img
-                  src="/assets/screenshot-light.png"
+                  src="/assets/screenshot-light.png?v=5"
                   width={2908}
                   height={1814}
-                  alt="SonoKeep album gallery view in Light appearance"
-                  loading="lazy"
-                />
-              </picture>
-              <picture className="shot-dark">
-                <source
-                  srcSet="/assets/screenshot-dark-1000.webp"
-                  type="image/webp"
-                />
-                <img
-                  src="/assets/screenshot-dark.png"
-                  width={2908}
-                  height={1814}
-                  alt="SonoKeep album gallery view in Dark appearance"
+                  alt="SonoKeep album gallery view"
                   loading="lazy"
                 />
               </picture>
@@ -179,7 +178,7 @@ export function ListeningModesShowcase() {
             aria-labelledby="tab-songs"
             data-active={activeMode === "songs" ? "true" : "false"}
             aria-hidden={activeMode === "songs" ? undefined : "true"}
-            tabIndex={activeMode === "songs" ? 0 : -1}
+            tabIndex={-1}
           >
             <div className="mode-copy">
               <h3>Dense song tables and Column Browser</h3>
@@ -197,8 +196,10 @@ export function ListeningModesShowcase() {
                 <span>{colState.summary}</span>
               </div>
               <div className="cb-demo">
-                <div className="cb-col">
-                  <span className="cb-col-head">Genre</span>
+                <div className="cb-col" role="group" aria-label="Genre">
+                  <span className="cb-col-head" aria-hidden="true">
+                    Genre
+                  </span>
                   {(["Jazz", "Electronic", "Acoustic"] as GenreKey[]).map(
                     (genre) => (
                       <button
@@ -208,6 +209,7 @@ export function ListeningModesShowcase() {
                         data-selected={
                           selectedGenre === genre ? "true" : "false"
                         }
+                        aria-pressed={selectedGenre === genre}
                         tabIndex={activeMode === "songs" ? 0 : -1}
                         onClick={() => setSelectedGenre(genre)}
                       >

@@ -13,7 +13,7 @@ assert.ok(
 );
 
 const HTML_PAGES = [
-  { file: "index.html", canonical: "https://sonokeep.com/", altCanonical: "https://sonokeep.com", subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 7 },
+  { file: "index.html", canonical: "https://sonokeep.com/", subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 7 },
   { file: "features.html", canonical: "https://sonokeep.com/features", subpage: true, isGuide: false, hasFaq: false },
   { file: "compare.html", canonical: "https://sonokeep.com/compare", subpage: true, isGuide: false, hasFaq: false },
   { file: "faq.html", canonical: "https://sonokeep.com/faq", subpage: true, isGuide: false, hasFaq: true, expectedFaqCount: 12 },
@@ -138,7 +138,7 @@ for (const item of allChecked) {
   assert.equal(content.includes("\u2013"), false, `En dash found in ${label}`);
   assert.equal(/fadeo/i.test(content), false, `Fadeo reference found in ${label}`);
   assert.equal(/free\s+forever/i.test(content), false, `Forbidden "free forever" phrasing found in ${label}`);
-  assert.equal(/\b(seamless(?:ly)?|powerful|elevate[ds]?|reimagined)\b/i.test(content), false, `Forbidden AI-slop word found in ${label}`);
+  assert.equal(/\b(seamless(?:ly)?|powerful|elevate[ds]?|reimagined|effortless(?:ly)?)\b/i.test(content), false, `Forbidden AI-slop word found in ${label}`);
   assert.equal(/aggregateRating/i.test(content), false, `Forbidden aggregateRating found in ${label}`);
   assert.equal(/macOS\s*13|Ventura/i.test(content), false, `Stale macOS 13 / Ventura reference found in ${label}`);
   assert.equal(/\b14\s*MB\b|\b6\.2\s*MB\b/i.test(content), false, `Stale 14 MB / 6.2 MB app size found in ${label}`);
@@ -163,8 +163,8 @@ assert.equal(/@media\s*\(prefers-color-scheme:\s*dark\)/i.test(css), true, "Miss
 assert.equal(css.includes(':root[data-theme="dark"]'), true, "Missing [data-theme=dark] override");
 assert.equal(css.includes("--bg: #faf9f6;"), true, "Missing crisp gallery paper #faf9f6");
 assert.equal(css.includes("--bg: #101113;"), true, "Missing anodized graphite #101113");
-assert.equal(css.includes("--accent: #c54314;"), true, "Missing WCAG AA light accent #c54314");
-assert.equal(css.includes("--accent-hover: #a83810;"), true, "Missing light accent hover #a83810");
+assert.equal(css.includes("--accent: #b83e12;"), true, "Missing WCAG AA light accent #b83e12");
+assert.equal(css.includes("--accent-hover: #96310d;"), true, "Missing light accent hover #96310d");
 assert.equal(css.includes("--accent: #ef622e;"), true, "Missing WCAG AA dark accent #ef622e");
 assert.equal(css.includes("--accent-hover: #f57343;"), true, "Missing dark accent hover #f57343");
 assert.equal(css.includes("--accent-ink: #18191b;"), true, "Missing dark button ink #18191b");
@@ -240,10 +240,10 @@ for (const page of HTML_PAGES) {
   assert.ok(descMatch && descMatch[1].trim().length >= 80, `Missing or short meta description in ${page.file}`);
 
   const canonMatch = /<link\s+rel="canonical"\s+href="([^"]+)"/i.exec(html);
-  const canonOk =
-    canonMatch &&
-    (canonMatch[1] === page.canonical || (page.altCanonical && canonMatch[1] === page.altCanonical));
-  assert.ok(canonOk, `Canonical mismatch in ${page.file}: ${canonMatch?.[1]}`);
+  assert.equal(canonMatch?.[1], page.canonical, `Canonical mismatch in ${page.file}: ${canonMatch?.[1]}`);
+
+  const ogUrlMatch = /<meta\s+property="og:url"\s+content="([^"]+)"/i.exec(html);
+  assert.equal(ogUrlMatch?.[1], page.canonical, `og:url mismatch in ${page.file}: ${ogUrlMatch?.[1]}`);
 
   for (const prop of ["og:title", "og:description", "og:url", "og:image"]) {
     assert.ok(new RegExp(`<meta\\s+property="${prop}"\\s+content="[^"]+"`, "i").test(html), `Missing ${prop} in ${page.file}`);
@@ -264,7 +264,7 @@ for (const page of HTML_PAGES) {
   }
 
   // Collect local asset paths
-  const assetRx = /\b(?:src|href)="(\/[^"#?]+)"/g;
+  const assetRx = /\b(?:src|href)="(\/[^"#?]+)(?:[?#][^"]*)?"/g;
   let am;
   while ((am = assetRx.exec(html)) !== null) {
     const p = am[1];
@@ -328,9 +328,11 @@ for (const page of HTML_PAGES) {
 }
 pass("All 13 indexable HTML pages passed Smart App Banner, dual theme-color, SEO, JSON-LD, Article/BreadcrumbList, footer cross-links, and 1:1 FAQ checks");
 
-// 6. Verify 404.html (noindex, excludes Smart App Banner, has footer cross-links)
+// 6. Verify 404.html (single noindex meta, excludes Smart App Banner, has footer cross-links)
 const notFoundHtml = fs.readFileSync(path.join(OUT_DIR, "404.html"), "utf8");
-assert.equal(/<meta\s+name="robots"\s+content="noindex,\s*follow"\s*\/?>/i.test(notFoundHtml), true, "404.html missing noindex, follow");
+const notFoundRobotsMatches = notFoundHtml.match(/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/gi) || [];
+assert.equal(notFoundRobotsMatches.length, 1, `Expected exactly 1 robots meta tag in 404.html, got ${notFoundRobotsMatches.length}`);
+assert.equal(/noindex/i.test(notFoundRobotsMatches[0]), true, "404.html robots meta must include noindex");
 assert.equal(notFoundHtml.includes("apple-itunes-app"), false, "404.html must exclude Apple Smart App Banner");
 assert.equal(/<script\b[^>]*\bsrc=["']https?:\/\//i.test(notFoundHtml), false, "External script in 404.html");
 assertFooterCrossLinks(notFoundHtml, "404.html");
@@ -459,6 +461,8 @@ pass("compare.html (all 17 players, Trove App Store link, sticky 200px SonoKeep,
 
 // 10. Verify vercel.json, robots.txt, sitemap.xml (all 13 URLs), site.webmanifest, and all referenced local assets in out/
 const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, "vercel.json"), "utf8"));
+assert.equal(vercel.framework, "nextjs", "vercel.json must specify framework: nextjs");
+assert.equal(vercel.outputDirectory, "out", "vercel.json must specify outputDirectory: out");
 assert.equal(vercel.cleanUrls, true, "vercel.json must keep cleanUrls: true");
 assert.equal(vercel.trailingSlash, false, "vercel.json must keep trailingSlash: false");
 const headerSources = new Set((vercel.headers || []).map((h) => h.source));
@@ -475,7 +479,8 @@ assert.equal(locMatches.length, HTML_PAGES.length, `Expected ${HTML_PAGES.length
 for (const page of HTML_PAGES) {
   assert.ok(sitemap.includes(`<loc>${page.canonical}</loc>`), `sitemap.xml missing URL ${page.canonical}`);
 }
-assert.ok(sitemap.includes("<lastmod>2026-12-06</lastmod>"), "sitemap.xml missing <lastmod>2026-12-06</lastmod>");
+assert.ok(sitemap.includes("<lastmod>2026-12-08</lastmod>"), "sitemap.xml missing <lastmod>2026-12-08</lastmod>");
+assert.equal(sitemap.includes("<lastmod>2026-12-06</lastmod>"), false, "sitemap.xml still contains stale 2026-12-06 lastmod");
 assert.ok(sitemap.includes("<image:image>"), "sitemap.xml missing image:image tags");
 
 const manifest = JSON.parse(fs.readFileSync(path.join(OUT_DIR, "site.webmanifest"), "utf8"));

@@ -131,8 +131,8 @@ export default function FourWayComparisonGuidePage() {
                   <td className="col-sonokeep">
                     Yes (CoreAudio HAL Hog Mode)
                   </td>
-                  <td>Not documented by vendor (checked Dec 2026)</td>
-                  <td>Not documented by vendor</td>
+                  <td>Not documented</td>
+                  <td>Not documented</td>
                   <td>Yes (Direct/Bit-Perfect + AirPlay 2)</td>
                 </tr>
                 <tr>
@@ -141,14 +141,14 @@ export default function FourWayComparisonGuidePage() {
                     Yes (per track, up to 384 kHz PCM)
                   </td>
                   <td>Yes</td>
-                  <td>Not documented by vendor</td>
+                  <td>Not documented</td>
                   <td>Yes</td>
                 </tr>
                 <tr>
                   <th scope="row">DSD64 / DSD128</th>
                   <td className="col-sonokeep">Native DoP v1.1 (DSF &amp; DFF)</td>
                   <td>Yes (DSF)</td>
-                  <td>Not documented by vendor</td>
+                  <td>Not documented</td>
                   <td>Yes (DSF &amp; DFF)</td>
                 </tr>
                 <tr>

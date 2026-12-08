@@ -42,8 +42,7 @@ export default function HomePage() {
             </h2>
             <p>
               Measured on an Apple M2 (8 GB) Release build against a
-              500,000-track catalog. 41 MB Universal app (17 MB download), 12
-              built-in formats.
+              500,000-track catalog.
             </p>
           </div>
 
@@ -69,25 +68,19 @@ export default function HomePage() {
               <h3>Supported formats</h3>
               <p>
                 12 built-in formats decoded in-process inside the Mac App Store
-                sandbox, with zero external binaries.
+                sandbox, with zero external binaries:
               </p>
-              <ul className="format-list">
-                <li>
-                  <strong>Formats:</strong>{" "}
-                  <span className="mono">
-                    FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus,
-                    WavPack, APE
-                  </span>
-                </li>
-              </ul>
+              <p className="format-line mono">
+                FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus,
+                WavPack, APE
+              </p>
             </div>
 
             <div className="split-col" id="availability">
               <h3>Mac App Store (free)</h3>
               <p>
                 Coming free for macOS 14 Sonoma+ Universal (Apple Silicon &amp;
-                Intel), 41 MB installed (17 MB download). Apache-2.0 source on{" "}
-                <a href={GITHUB_URL}>GitHub</a>.
+                Intel). Apache-2.0 source on <a href={GITHUB_URL}>GitHub</a>.
               </p>
               <p>
                 Sync to DAPs, SD cards, USB drives, car drives, and Rockbox

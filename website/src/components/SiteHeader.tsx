@@ -43,61 +43,62 @@ export function SiteHeader() {
   }, [drawerOpen]);
 
   return (
-    <>
-      <header className="site-header" data-scrolled={scrolled ? "true" : "false"}>
-        <div className="wrap header-inner">
-          <Link className="brand" href="/" aria-label="SonoKeep home">
-            <img
-              className="brand-icon"
-              src="/assets/sonokeep-icon-128.png"
-              width={26}
-              height={26}
-              alt=""
-            />
-            <span>SonoKeep</span>
-          </Link>
+    <header
+      className="site-header"
+      data-scrolled={scrolled || drawerOpen ? "true" : "false"}
+    >
+      <div className="wrap header-inner">
+        <Link className="brand" href="/" aria-label="SonoKeep home">
+          <img
+            className="brand-icon"
+            src="/assets/sonokeep-icon-128.png"
+            width={26}
+            height={26}
+            alt=""
+          />
+          <span>SonoKeep</span>
+        </Link>
 
-          <nav className="nav-links" aria-label="Primary">
-            {PRIMARY_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={pathname === item.href ? "page" : undefined}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="header-controls">
-            <ThemeToggle />
-            <button
-              className="icon-btn menu-toggle"
-              type="button"
-              id="mobile-menu-toggle"
-              aria-expanded={drawerOpen ? "true" : "false"}
-              aria-controls="mobile-drawer"
-              aria-label="Toggle navigation menu"
-              onClick={() => setDrawerOpen((prev) => !prev)}
+        <nav className="nav-links" aria-label="Primary">
+          {PRIMARY_LINKS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={pathname === item.href ? "page" : undefined}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </button>
-          </div>
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="header-controls">
+          <ThemeToggle />
+          <button
+            className="icon-btn menu-toggle"
+            type="button"
+            id="mobile-menu-toggle"
+            aria-expanded={drawerOpen ? "true" : "false"}
+            aria-controls="mobile-drawer"
+            aria-label="Toggle navigation menu"
+            onClick={() => setDrawerOpen((prev) => !prev)}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
         </div>
-      </header>
+      </div>
 
       <nav
         className="mobile-drawer"
@@ -118,6 +119,6 @@ export function SiteHeader() {
           ))}
         </div>
       </nav>
-    </>
+    </header>
   );
 }

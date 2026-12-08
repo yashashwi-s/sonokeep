@@ -27,6 +27,10 @@ export function CompareMatrix() {
     return groups.includes(preset);
   }
 
+  const visibleCount = COMPARE_PLAYERS.filter((p) =>
+    isPlayerVisible(p.id, p.groups)
+  ).length;
+
   return (
     <>
       <div className="wrap">
@@ -39,7 +43,6 @@ export function CompareMatrix() {
                   key={item.id}
                   type="button"
                   className="seg-item"
-                  aria-selected={active ? "true" : "false"}
                   aria-pressed={active ? "true" : "false"}
                   onClick={() => {
                     setFocusedRival("");
@@ -72,6 +75,9 @@ export function CompareMatrix() {
             </select>
           </label>
         </div>
+        <p className="sr-only" aria-live="polite">
+          Showing {visibleCount} of {COMPARE_PLAYERS.length} players
+        </p>
       </div>
 
       <div className="wrap-wide">

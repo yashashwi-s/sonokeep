@@ -1,12 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata = buildPageMetadata({
+export const metadata: Metadata = {
   title: "Page Not Found | SonoKeep",
   description: "The requested SonoKeep page could not be found.",
-  path: "/404",
-  indexable: false,
-});
+};
 
 export default function NotFoundPage() {
   return (

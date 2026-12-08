@@ -88,7 +88,7 @@ export default function PressKitPage() {
               <div className="cta-row">
                 <a
                   className="btn btn-secondary"
-                  href="/assets/screenshot-dark.png"
+                  href="/assets/screenshot-dark.png?v=5"
                 >
                   Download Dark PNG
                 </a>
@@ -104,7 +104,7 @@ export default function PressKitPage() {
               <div className="cta-row">
                 <a
                   className="btn btn-secondary"
-                  href="/assets/screenshot-light.png"
+                  href="/assets/screenshot-light.png?v=5"
                 >
                   Download Light PNG
                 </a>
@@ -303,7 +303,7 @@ export default function PressKitPage() {
                   className="btn btn-primary"
                   href={`mailto:${SUPPORT_EMAIL}`}
                 >
-                  Email {SUPPORT_EMAIL}
+                  Email support
                 </a>
               </div>
             </div>

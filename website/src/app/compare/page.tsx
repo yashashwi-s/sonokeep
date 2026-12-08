@@ -51,7 +51,7 @@ export default function ComparePage() {
           </p>
           <nav className="jump-rail" aria-label="Comparison sections">
             <a href="#matrix-h2">Feature matrix</a>
-            <a href="#tradeoffs-h2">Where each alternative wins</a>
+            <a href="#tradeoffs-h2">Who each player is best for</a>
             <Link href="/guides/sonokeep-vs-swinsian-doppler-colibri">
               Detailed comparisons
             </Link>
@@ -98,7 +98,7 @@ export default function ComparePage() {
       >
         <div className="wrap">
           <div className="section-header">
-            <h2 id="tradeoffs-h2">Where each alternative wins</h2>
+            <h2 id="tradeoffs-h2">Who each player is best for</h2>
             <p>
               If your listening setup relies on one of the capabilities below,
               choose the tool built for it.

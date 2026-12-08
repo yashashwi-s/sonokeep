@@ -201,8 +201,8 @@ export default function MusicBeeAlternativesGuidePage() {
             <h2>6. Doppler ($30 one-time Mac + separate iOS app)</h2>
             <p>
               <strong>Best match for:</strong> Listeners who care most about a
-              clean album-focused UI and effortless iPhone syncing for FLAC,
-              ALAC, and WAV files.
+              clean album-focused UI and simple Wi-Fi and USB iPhone syncing for
+              FLAC, ALAC, and WAV files.
             </p>
             <ul>
               <li>

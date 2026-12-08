@@ -215,7 +215,7 @@ export default function SupportPage() {
                   className="btn btn-primary"
                   href={`mailto:${SUPPORT_EMAIL}`}
                 >
-                  Email {SUPPORT_EMAIL}
+                  Email support
                 </a>
               </div>
               <p>
