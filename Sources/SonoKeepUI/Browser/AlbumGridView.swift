@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepIntegrations
 
@@ -24,6 +25,7 @@ public struct AlbumGridView: View {
 
     private struct AlbumQueryKey: Equatable {
         let token: TrackCollectionToken
+        let artworkRevision: Int
         let filter: AlbumQualityFilter
         let sort: AlbumSortOption
         let selectedTypes: Set<AlbumType>
@@ -41,6 +43,7 @@ public struct AlbumGridView: View {
     @State private var presentTypeCounts: [AlbumTypeCount] = []
     @State private var anniversaries: [OnThisDayAnniversary] = []
     @State private var currentColumnCount: Int = 4
+    @State private var coverPreviewModel: CoverMatchPreviewModel?
     @FocusState private var isGridFocused: Bool
 
     private static var todayDateKey: String {
@@ -78,7 +81,8 @@ public struct AlbumGridView: View {
 
     private var queryKey: AlbumQueryKey {
         AlbumQueryKey(
-            token: TrackCollectionToken(tracks: appState.displayedTracks, revisionHint: appState.tagTransactions.count),
+            token: TrackCollectionToken(tracks: appState.displayedTracks, revisionHint: appState.displayedTracksRevision),
+            artworkRevision: appState.artworkCacheRevision,
             filter: qualityFilter,
             sort: sortOption,
             selectedTypes: selectedAlbumTypes
@@ -127,6 +131,12 @@ public struct AlbumGridView: View {
                                     AlbumInlineDetailPanel(
                                         album: selectedAlbum,
                                         tracks: tracksForAlbum(selectedAlbum),
+                                        onFindCover: {
+                                            openCoverFinder(for: selectedAlbum, pickLocalFirst: false)
+                                        },
+                                        onChooseCover: {
+                                            openCoverFinder(for: selectedAlbum, pickLocalFirst: true)
+                                        },
                                         onClose: {
                                             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
                                                 selectedAlbumID = nil
@@ -218,6 +228,39 @@ public struct AlbumGridView: View {
         }
         .onChange(of: appState.pendingAlbumSelection) { _, _ in
             applyPendingAlbumSelectionIfNeeded()
+        }
+        .sheet(item: $coverPreviewModel) { model in
+            CoverMatchPreviewSheet(model: model)
+                .environmentObject(appState)
+        }
+    }
+
+    private func openCoverFinder(for album: AlbumSummary, pickLocalFirst: Bool) {
+        let tracks = tracksForAlbum(album)
+        let req = CoverTargetResolver.request(for: album, tracks: tracks)
+        if pickLocalFirst {
+            guard let imgURL = NativeFilePanels.chooseFile(
+                title: "Choose Cover Art Image",
+                allowedContentTypes: [.jpeg, .png, .webP]
+            ) else { return }
+            let model = CoverMatchPreviewModel(
+                requests: [req],
+                musicBrainzClient: appState.musicBrainzClient,
+                coverArtClient: appState.coverArtClient,
+                autoSearchOnAppear: false
+            )
+            if model.addLocalImage(url: imgURL) {
+                coverPreviewModel = model
+            } else if let err = model.errorMessage {
+                appState.showToast("Invalid Image", detail: err, isError: true)
+            }
+        } else {
+            coverPreviewModel = CoverMatchPreviewModel(
+                requests: [req],
+                musicBrainzClient: appState.musicBrainzClient,
+                coverArtClient: appState.coverArtClient,
+                autoSearchOnAppear: true
+            )
         }
     }
 
@@ -522,6 +565,12 @@ public struct AlbumGridView: View {
             onAutoDJ: {
                 Task { await appState.startAutoDJ(seed: .album(album: album.album, albumArtist: album.albumArtist)) }
             },
+            onFindCover: {
+                openCoverFinder(for: album, pickLocalFirst: false)
+            },
+            onChooseCover: {
+                openCoverFinder(for: album, pickLocalFirst: true)
+            },
             onOpenWorkbench: {
                 appState.selectedTrackIDs = Set(album.trackIDs)
                 appState.destination = .tagWorkbench
@@ -582,6 +631,8 @@ private struct AlbumGridCard: View {
     let onQueue: () -> Void
     let onPlayNext: () -> Void
     let onAutoDJ: () -> Void
+    let onFindCover: () -> Void
+    let onChooseCover: () -> Void
     let onOpenWorkbench: () -> Void
 
     @Environment(\.skPalette) private var palette
@@ -694,6 +745,9 @@ private struct AlbumGridCard: View {
             Button("Add to Queue", action: onQueue)
             Button("Start Auto-DJ Album Radio", action: onAutoDJ)
             Divider()
+            Button("Find Cover…", action: onFindCover)
+            Button("Choose Cover…", action: onChooseCover)
+            Divider()
             Button("Open Tracks in Tag Workbench", action: onOpenWorkbench)
         }
         .accessibilityElement(children: .combine)
@@ -708,8 +762,14 @@ private struct AlbumInlineDetailPanel: View {
     @EnvironmentObject private var appState: AppState
     let album: AlbumSummary
     let tracks: [Track]
+    let onFindCover: () -> Void
+    let onChooseCover: () -> Void
     let onClose: () -> Void
     @State private var hasBooklet: Bool = false
+
+    private var isMissingCover: Bool {
+        album.artworkHash == nil || album.artworkHash?.isEmpty == true
+    }
 
     private var albumDirectoryURL: URL? {
         guard let path = tracks.first(where: { !$0.filePath.isEmpty })?.filePath else { return nil }
@@ -732,12 +792,31 @@ private struct AlbumInlineDetailPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 14) {
-                CachedArtworkView(
-                    hash: album.artworkHash,
-                    fallbackPath: tracks.first?.filePath,
-                    size: 104,
-                    cornerRadius: 4
-                )
+                ZStack(alignment: .bottom) {
+                    CachedArtworkView(
+                        hash: album.artworkHash,
+                        fallbackPath: tracks.first?.filePath,
+                        size: 104,
+                        cornerRadius: 4
+                    )
+
+                    if isMissingCover {
+                        Button(action: onFindCover) {
+                            Label("Find Cover", systemImage: "photo.badge.plus")
+                                .font(.system(size: 10, weight: .medium))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(.regularMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 6)
+                        .help("Find cover art for \(album.album)")
+                    }
+                }
+                .contextMenu {
+                    Button("Find Cover…", action: onFindCover)
+                    Button("Choose Cover…", action: onChooseCover)
+                }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(album.album)
@@ -823,6 +902,16 @@ private struct AlbumInlineDetailPanel: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+
+                        Menu {
+                            Button("Find Cover…", action: onFindCover)
+                            Button("Choose Cover…", action: onChooseCover)
+                        } label: {
+                            Label(isMissingCover ? "Find Cover…" : "Cover", systemImage: "photo")
+                        }
+                        .menuStyle(.borderedButton)
+                        .controlSize(.small)
+                        .help(isMissingCover ? "Find or choose cover art for this album" : "Replace cover art for this album")
 
                         Button {
                             appState.selectedTrackIDs = Set(tracks.map(\.id))

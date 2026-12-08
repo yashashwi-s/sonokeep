@@ -1593,6 +1593,7 @@ private struct InspectorArtworkTab: View {
             Task { await loadArtworks() }
         }
         .onChange(of: primaryTrack.artworkHash) { _, _ in Task { await loadArtworks() } }
+        .onChange(of: appState.artworkCacheRevision) { _, _ in Task { await loadArtworks() } }
     }
 
     private var resolutionMetaBar: some View {
@@ -1654,19 +1655,24 @@ private struct InspectorArtworkTab: View {
             }.value
         }
 
-        if !extracted.contains(where: { $0.kind == .frontCover }),
-           let hash = primaryTrack.artworkHash,
+        if let hash = primaryTrack.artworkHash, !hash.isEmpty,
            let cached = try? await appState.database.fetchArtwork(hash: hash) {
-            extracted.insert(
-                EmbeddedArtwork(
-                    kind: .frontCover,
-                    mimeType: cached.mimeType,
-                    width: cached.width,
-                    height: cached.height,
-                    data: cached.data
-                ),
-                at: 0
+            let cachedArt = EmbeddedArtwork(
+                kind: .frontCover,
+                mimeType: cached.mimeType,
+                width: cached.width,
+                height: cached.height,
+                data: cached.data
             )
+            if let existingFrontIdx = extracted.firstIndex(where: { $0.kind == .frontCover }) {
+                let existingHash = ArtworkManager.inspectImage(extracted[existingFrontIdx].data)?.sha256
+                if existingHash != hash {
+                    // Prefer library-cached cover override (e.g., applied in read-only mode) over stale disk cover.
+                    extracted[existingFrontIdx] = cachedArt
+                }
+            } else {
+                extracted.insert(cachedArt, at: 0)
+            }
         }
 
         allArtworks = extracted
