@@ -176,8 +176,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var smartPlaylists: [SmartPlaylist] = []
     @Published public var virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
     @Published public var tagActionGroups: [TagActionGroup] = TagActionGroup.builtIns
-    @Published public var savedLayouts: [SavedLayout] = SavedLayout.builtIns
-    @Published public var activeLayout: SavedLayout = SavedLayout.builtIns[0]
+    @Published public var savedLayouts: [WorkspaceLayout] = WorkspaceLayout.builtIns
+    @Published public var activeLayout: WorkspaceLayout = WorkspaceLayout.canonicalBuiltIn(for: .songs)
     @Published public var preferences: AppPreferences = AppPreferences()
     @Published public var libraryStats: LibraryStats = LibraryStats()
     @Published public var tagTransactions: [TagEditTransaction] = []
@@ -295,36 +295,78 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
     }
-    @Published public var showInspector: Bool = false {
+    private var isSyncingRightPanel: Bool = false
+    @Published public var rightPanel: RightPanelMode = .none {
         didSet {
-            if showInspector != oldValue {
-                scheduleSessionViewStatePersistence()
+            guard rightPanel != oldValue else { return }
+            if rightPanel != .none {
+                lastNonNoneRightPanel = rightPanel
             }
+            if !isSyncingRightPanel {
+                isSyncingRightPanel = true
+                let nextShowInspector = (rightPanel == .artworkInspector)
+                if showInspector != nextShowInspector {
+                    showInspector = nextShowInspector
+                }
+                isSyncingRightPanel = false
+            }
+            scheduleSessionViewStatePersistence()
         }
     }
+    @Published public var lastNonNoneRightPanel: RightPanelMode = .artworkInspector
+    @Published public var showInspector: Bool = false {
+        didSet {
+            guard showInspector != oldValue else { return }
+            if !isSyncingRightPanel {
+                isSyncingRightPanel = true
+                if showInspector {
+                    rightPanel = .artworkInspector
+                } else if rightPanel == .artworkInspector {
+                    rightPanel = .none
+                }
+                isSyncingRightPanel = false
+            }
+            scheduleSessionViewStatePersistence()
+        }
+    }
+    @Published public var isColumnConfigSheetPresented: Bool = false
+    @Published public var isManageLayoutsSheetPresented: Bool = false
+    @Published public var isSidebarCustomizationSheetPresented: Bool = false
+    @Published public var hasUnsavedInspectorChanges: Bool = false
+    public var inspectorUnsavedTransitionHandler: ((@escaping @MainActor () -> Void) -> Void)? = nil
+    public var pendingInspectorGuardedAction: (@MainActor () -> Void)? = nil
+
     public struct NowPlayingReturnSnapshot: Equatable, Sendable {
+        public let activeLayoutID: UUID
         public let activeLayoutPreset: SKLayoutPreset
         public let destination: SidebarDestination
         public let showColumnBrowser: Bool
         public let showInspector: Bool
+        public let rightPanel: RightPanelMode
         public let selectedTrackIDs: Set<UUID>
 
         public init(
+            activeLayoutID: UUID = WorkspaceLayout.songsID,
             activeLayoutPreset: SKLayoutPreset,
             destination: SidebarDestination,
             showColumnBrowser: Bool,
             showInspector: Bool,
+            rightPanel: RightPanelMode? = nil,
             selectedTrackIDs: Set<UUID>
         ) {
+            self.activeLayoutID = activeLayoutID
             self.activeLayoutPreset = activeLayoutPreset
             self.destination = destination
             self.showColumnBrowser = showColumnBrowser
             self.showInspector = showInspector
+            self.rightPanel = rightPanel ?? (showInspector ? .artworkInspector : .none)
             self.selectedTrackIDs = selectedTrackIDs
         }
     }
     @Published public private(set) var nowPlayingReturnSnapshot: NowPlayingReturnSnapshot? = nil
-    public var isInNowPlaying: Bool { preferences.activeLayoutPreset == .focus }
+    @Published public private(set) var isInNowPlayingMode: Bool = false
+    public var isInNowPlaying: Bool { isInNowPlayingMode || preferences.activeLayoutPreset == .focus }
+    public var effectiveActiveLayoutID: UUID { isInNowPlaying ? WorkspaceLayout.nowPlayingID : activeLayout.id }
     @Published public var inspectorTab: InspectorTab = .tags
     @Published public var workbenchTab: WorkbenchToolTab = .findReplace
 
@@ -1093,6 +1135,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private var searchDebounceTask: Task<Void, Never>?
     private var sessionStatePersistTask: Task<Void, Never>?
+    private var preferencesPersistTask: Task<Void, Never>?
+    private var activeLayoutPersistTask: Task<Void, Never>?
     private var watcherTask: Task<Void, Never>?
     private var backupTask: Task<Void, Never>?
     private var autoDJTopUpTask: Task<Void, Never>?
@@ -1350,9 +1394,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.headphoneProfiles = primary.headphoneProfiles
         self.isScanning = primary.isScanning
         self.scanStatusText = primary.scanStatusText
-        self.showColumnBrowser = primary.activeLayout.showColumnBrowser
-        self.showInspector = primary.activeLayout.showInspector
-        self.sortSpec = TrackSortSpec(field: primary.activeLayout.sortColumnID, ascending: primary.activeLayout.sortAscending)
+        self.showColumnBrowser = primary.showColumnBrowser
+        self.lastNonNoneRightPanel = primary.lastNonNoneRightPanel
+        self.rightPanel = primary.rightPanel
+        self.showInspector = primary.showInspector
+        self.sortSpec = primary.sortSpec
         self.isSyncingFromPrimary = false
 
         bindToPrimary(primary)
@@ -1447,6 +1493,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 var merged = val
                 merged.activeLayoutPreset = self.preferences.activeLayoutPreset
+                merged.activeLayoutID = self.preferences.activeLayoutID
                 self.preferences = merged
             }
             .store(in: &cancellables)
@@ -1643,40 +1690,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             var loadedLayouts = try await database.fetchSavedLayouts()
             if loadedLayouts.isEmpty {
-                loadedLayouts = SavedLayout.builtIns
+                loadedLayouts = WorkspaceLayout.builtIns
             }
 
-            // One-shot migration: hide inspector by default on unmodified built-in browser layouts
-            // without touching user-customized or custom layouts.
             if !loadedPrefs.hasMigratedBuiltInInspectorDefaults {
-                let targetBuiltInIDs: Set<UUID> = [
-                    SavedLayout.builtIns[0].id, // Standard Browser
-                    SavedLayout.builtIns[1].id  // Classical Collector
-                ]
-                let builtInsByID = Dictionary(uniqueKeysWithValues: SavedLayout.builtIns.map { ($0.id, $0) })
-                for idx in loadedLayouts.indices {
-                    var layout = loadedLayouts[idx]
-                    guard layout.isBuiltIn,
-                          targetBuiltInIDs.contains(layout.id),
-                          layout.showInspector == true,
-                          let canonical = builtInsByID[layout.id] else {
-                        continue
-                    }
-                    // Only migrate if the user hasn't customized this built-in layout
-                    let isUnmodified = layout.name == canonical.name
-                        && layout.showColumnBrowser == canonical.showColumnBrowser
-                        && layout.columnBrowserPanes == canonical.columnBrowserPanes
-                        && layout.defaultViewMode == canonical.defaultViewMode
-                        && layout.groupByField == canonical.groupByField
-                        && layout.sortColumnID == canonical.sortColumnID
-                        && layout.sortAscending == canonical.sortAscending
-                        && layout.columns == canonical.columns
-                    if isUnmodified {
-                        layout.showInspector = false
-                        loadedLayouts[idx] = layout
-                        try? await database.upsertSavedLayout(layout)
-                    }
-                }
                 loadedPrefs.hasMigratedBuiltInInspectorDefaults = true
                 try? await database.savePreferences(loadedPrefs)
             }
@@ -1717,12 +1734,44 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
 
-            self.preferences = loadedPrefs
+            // Never reopen trapped inside Now Playing (.focus / ...0206) even if upgrading from a Build 4 DB
+            var sanitizedPrefs = loadedPrefs
+            if sanitizedPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID || sanitizedPrefs.activeLayoutPreset == .focus {
+                let fallbackID = (sanitizedPrefs.activeLayoutID != WorkspaceLayout.nowPlayingID
+                    && loadedLayouts.contains(where: { $0.id == sanitizedPrefs.activeLayoutID }))
+                    ? sanitizedPrefs.activeLayoutID
+                    : WorkspaceLayout.songsID
+                sanitizedPrefs.activeLayoutID = fallbackID
+                if let resolved = loadedLayouts.first(where: { $0.id == fallbackID }), let kind = resolved.builtInKind {
+                    sanitizedPrefs.activeLayoutPreset = kind.legacyPreset
+                } else {
+                    sanitizedPrefs.activeLayoutPreset = .browser
+                }
+            } else if sanitizedPrefs.lastDestinationKey == nil
+                && sanitizedPrefs.lastShowColumnBrowser == nil
+                && sanitizedPrefs.lastShowInspector == nil
+                && sanitizedPrefs.lastSortSpec == nil
+                && sanitizedPrefs.activeLayoutID == WorkspaceLayout.songsID
+            {
+                // Backwards-compatible upgrade from 1.0.0 where only activeLayoutPreset was set
+                switch sanitizedPrefs.activeLayoutPreset {
+                case .gallery:
+                    sanitizedPrefs.activeLayoutID = WorkspaceLayout.albumsID
+                case .classic:
+                    sanitizedPrefs.activeLayoutID = WorkspaceLayout.classicID
+                case .browser, .focus:
+                    break
+                }
+            }
+
+            self.preferences = sanitizedPrefs
             self.savedLayouts = loadedLayouts
-            if let match = self.savedLayouts.first(where: { $0.id == loadedPrefs.activeLayoutID }) {
-                applyLayout(match, persist: false)
-            } else if let first = self.savedLayouts.first {
-                applyLayout(first, persist: false)
+            if let match = self.savedLayouts.first(where: { $0.id == sanitizedPrefs.activeLayoutID && $0.builtInKind != .nowPlaying }) {
+                applyLayout(match, persist: false, recordUndo: false)
+            } else if let songs = self.savedLayouts.first(where: { $0.id == WorkspaceLayout.songsID }) {
+                applyLayout(songs, persist: false, recordUndo: false)
+            } else if let first = self.savedLayouts.first(where: { $0.builtInKind != .nowPlaying }) {
+                applyLayout(first, persist: false, recordUndo: false)
             }
 
             let loadedVTags = try await database.fetchVirtualTags()
@@ -1744,7 +1793,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             loadPersistedPairedDevices()
 
             if launchOverrides.scanFolderPath == nil && !launchOverrides.loadDemoLibrary {
-                restoreSessionViewState(from: loadedPrefs)
+                restoreSessionViewState(from: sanitizedPrefs)
             }
 
             refreshInboxWatchBadgeInBackground()
@@ -6727,67 +6776,606 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         recomputeDisplayedTracks()
     }
 
-    public func applyLayout(_ layout: SavedLayout, persist: Bool = true) {
+    // MARK: - Unified Workspace Layouts & Customisation
+
+    private func registerCustomisationUndo(
+        actionName: String,
+        _ handler: @escaping @MainActor (AppState) -> Void
+    ) {
+        guard let um = undoManager else { return }
+        let needsExplicitGroup = !um.groupsByEvent
+        if needsExplicitGroup { um.beginUndoGrouping() }
+        um.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated {
+                handler(target)
+            }
+        }
+        um.setActionName(actionName)
+        if needsExplicitGroup { um.endUndoGrouping() }
+    }
+
+    public func runGuardingUnsavedInspectorChanges(_ action: @escaping @MainActor () -> Void) {
+        if rightPanel == .artworkInspector && hasUnsavedInspectorChanges {
+            if let handler = inspectorUnsavedTransitionHandler {
+                handler(action)
+            } else {
+                pendingInspectorGuardedAction = action
+            }
+            return
+        }
+        action()
+    }
+
+    public func resolvePendingInspectorGuardedAction(proceed: Bool) {
+        let action = pendingInspectorGuardedAction
+        pendingInspectorGuardedAction = nil
+        if proceed {
+            hasUnsavedInspectorChanges = false
+            action?()
+        }
+    }
+
+    public func applyLayout(
+        _ layout: WorkspaceLayout,
+        persist: Bool = true,
+        recordUndo: Bool = true
+    ) {
+        if persist && layout.id != effectiveActiveLayoutID {
+            runGuardingUnsavedInspectorChanges { [weak self] in
+                self?.commitApplyLayout(layout, persist: persist, recordUndo: recordUndo)
+            }
+            return
+        }
+        commitApplyLayout(layout, persist: persist, recordUndo: recordUndo)
+    }
+
+    public func applyBuiltInLayout(
+        _ kind: BuiltInLayoutKind,
+        persist: Bool = true,
+        recordUndo: Bool = true
+    ) {
+        let target = savedLayouts.first(where: { $0.id == kind.canonicalID || $0.builtInKind == kind })
+            ?? WorkspaceLayout.canonicalBuiltIn(for: kind)
+        applyLayout(target, persist: persist, recordUndo: recordUndo)
+    }
+
+    private func commitApplyLayout(
+        _ layout: WorkspaceLayout,
+        persist: Bool,
+        recordUndo: Bool
+    ) {
+        if layout.builtInKind == .nowPlaying || layout.presentationMode == .nowPlaying {
+            let prevWasNowPlaying = isInNowPlaying
+            if recordUndo && !prevWasNowPlaying {
+                registerCustomisationUndo(actionName: "Switch Layout") { target in
+                    target.exitNowPlaying()
+                }
+            }
+            enterNowPlaying()
+            return
+        }
+
+        let prevLayout = activeLayout
+        let prevWasNowPlaying = isInNowPlaying
+        let prevDest = destination
+        let prevColBrowser = showColumnBrowser
+        let prevRightPanel = rightPanel
+        let prevSort = sortSpec
+
+        isInNowPlayingMode = false
+        nowPlayingReturnSnapshot = nil
+
         self.activeLayout = layout
         self.showColumnBrowser = layout.showColumnBrowser
-        self.showInspector = layout.showInspector
-        self.sortSpec = TrackSortSpec(field: layout.sortColumnID, ascending: layout.sortAscending)
-        switch layout.defaultViewMode {
-        case "albums": destination = .albums
-        case "artists": destination = .artists
-        case "classical": destination = .classical
-        case "workbench": destination = .tagWorkbench
-        default: if case .tagWorkbench = destination { destination = .allTracks }
+        self.rightPanel = layout.rightPanel
+        if let tab = InspectorTab(rawValue: layout.inspectorTabRawValue) {
+            self.inspectorTab = tab
         }
+        self.sortSpec = TrackSortSpec(field: layout.sortColumnID, ascending: layout.sortAscending)
+
+        switch layout.primaryDestination {
+        case .albums:
+            destination = .albums
+        case .artists:
+            destination = .artists
+        case .classical:
+            destination = .classical
+        case .tagWorkbench:
+            destination = .tagWorkbench
+        case .allTracks:
+            if layout.builtInKind == .classic {
+                if case .albums = destination { destination = .allTracks }
+                if case .tagWorkbench = destination { destination = .allTracks }
+            } else if !destination.supportsColumnBrowser {
+                destination = .allTracks
+            }
+        case .preserveCurrent:
+            break
+        }
+
+        preferences.activeLayoutID = layout.id
+        preferences.activeLayoutPreset = layout.builtInKind?.legacyPreset
+            ?? (layout.presentationMode == .gallery ? .gallery : .browser)
+
         if persist && !isSecondaryWindow {
-            preferences.activeLayoutID = layout.id
             savePreferences()
+        }
+
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Switch Layout") { target in
+                if prevWasNowPlaying {
+                    target.enterNowPlaying()
+                } else {
+                    target.commitApplyLayout(prevLayout, persist: persist, recordUndo: true)
+                    target.destination = prevDest
+                    target.showColumnBrowser = prevColBrowser
+                    target.rightPanel = prevRightPanel
+                    target.sortSpec = prevSort
+                }
+            }
         }
     }
 
     public func persistActiveLayoutEdits() {
         // M10: Entering Now Playing (.focus) or restoring session state must never overwrite
-        // the user's saved layout inspector/column-browser configuration.
-        guard !isInNowPlaying, !isRestoringSessionState else { return }
+        // the user's saved non-Now-Playing layout configuration.
+        guard !isRestoringSessionState else { return }
+        if isInNowPlaying {
+            guard !isSecondaryWindow else { return }
+            let nowPlayingPanel = rightPanel
+            Task {
+                var npLayout = self.savedLayouts.first(where: { $0.id == WorkspaceLayout.nowPlayingID })
+                    ?? WorkspaceLayout.canonicalBuiltIn(for: .nowPlaying)
+                guard npLayout.rightPanel != nowPlayingPanel else { return }
+                npLayout.rightPanel = nowPlayingPanel
+                try? await database.upsertSavedLayout(npLayout)
+                let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+                self.savedLayouts = fetched
+            }
+            return
+        }
         var layout = activeLayout
         layout.showColumnBrowser = showColumnBrowser
-        layout.showInspector = showInspector
+        layout.rightPanel = rightPanel
+        layout.inspectorTabRawValue = inspectorTab.rawValue
         layout.sortColumnID = sortSpec.field
         layout.sortAscending = sortSpec.ascending
         self.activeLayout = layout
+        if let idx = savedLayouts.firstIndex(where: { $0.id == layout.id }) {
+            savedLayouts[idx] = layout
+        }
         guard !isSecondaryWindow else { return }
-        Task {
-            try? await database.upsertSavedLayout(layout)
-            self.savedLayouts = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        activeLayoutPersistTask?.cancel()
+        activeLayoutPersistTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            try? await self.database.upsertSavedLayout(layout)
+            guard !Task.isCancelled else { return }
+            if let fetched = try? await self.database.fetchSavedLayouts(), !Task.isCancelled {
+                self.savedLayouts = fetched
+            }
         }
     }
 
-    public func saveCurrentAsLayout(name: String) async {
+    private func buildSnapshotLayout(named name: String, id: UUID = UUID(), sortOrder: Int = 100) -> WorkspaceLayout {
         var layout = activeLayout
-        layout.id = UUID()
+        layout.id = id
         layout.name = name
-        layout.isBuiltIn = false
+        layout.builtInKind = nil
+        layout.sortOrder = sortOrder
+        layout.showSidebar = !isInNowPlaying
         layout.showColumnBrowser = showColumnBrowser
-        layout.showInspector = showInspector
+        layout.rightPanel = rightPanel
+        layout.inspectorTabRawValue = inspectorTab.rawValue
         layout.sortColumnID = sortSpec.field
         layout.sortAscending = sortSpec.ascending
         switch destination {
-        case .albums: layout.defaultViewMode = "albums"
-        case .artists: layout.defaultViewMode = "artists"
-        case .classical: layout.defaultViewMode = "classical"
-        case .tagWorkbench: layout.defaultViewMode = "workbench"
-        default: layout.defaultViewMode = "tracks"
+        case .albums:
+            layout.primaryDestination = .albums
+            layout.presentationMode = .gallery
+        case .artists:
+            layout.primaryDestination = .artists
+            layout.presentationMode = .standard
+        case .classical:
+            layout.primaryDestination = .classical
+            layout.presentationMode = .standard
+        case .tagWorkbench:
+            layout.primaryDestination = .tagWorkbench
+            layout.presentationMode = .standard
+        default:
+            layout.primaryDestination = .allTracks
+            layout.presentationMode = .standard
         }
+        return layout
+    }
+
+    @discardableResult
+    public func saveCurrentAsLayout(name: String, recordUndo: Bool = true) async -> WorkspaceLayout? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let prevActive = activeLayout
+        let layout = buildSnapshotLayout(named: trimmed)
         try? await database.upsertSavedLayout(layout)
         let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
         self.savedLayouts = fetched
         if let primary = primaryState {
             primary.savedLayouts = fetched
         }
+        self.isInNowPlayingMode = false
+        self.nowPlayingReturnSnapshot = nil
         self.activeLayout = layout
-        preferences.activeLayoutID = layout.id
+        self.preferences.activeLayoutID = layout.id
+        self.preferences.activeLayoutPreset = (layout.presentationMode == .gallery) ? .gallery : .browser
+        if !isSecondaryWindow {
+            savePreferences()
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Save Layout") { target in
+                Task {
+                    _ = await target.deleteLayout(id: layout.id, recordUndo: false)
+                    target.applyLayout(prevActive, persist: !target.isSecondaryWindow, recordUndo: false)
+                }
+            }
+        }
+        showToast("Layout Saved", detail: trimmed)
+        return layout
+    }
+
+    public func updateLayout(id: UUID, recordUndo: Bool = true) async {
+        guard let existing = savedLayouts.first(where: { $0.id == id }), !existing.isBuiltIn else { return }
+        let updated = buildSnapshotLayout(named: existing.name, id: existing.id, sortOrder: existing.sortOrder)
+        try? await database.upsertSavedLayout(updated)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if activeLayout.id == updated.id {
+            self.activeLayout = updated
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Update Layout") { target in
+                Task {
+                    try? await target.database.upsertSavedLayout(existing)
+                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
+                    target.savedLayouts = reloaded
+                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
+                    if target.activeLayout.id == existing.id {
+                        target.applyLayout(existing, persist: false, recordUndo: false)
+                    }
+                }
+            }
+        }
+        showToast("Layout Updated", detail: existing.name)
+    }
+
+    public func renameLayout(id: UUID, to newName: String, recordUndo: Bool = true) async {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let existing = savedLayouts.first(where: { $0.id == id }),
+              !existing.isBuiltIn else {
+            return
+        }
+        let previousName = existing.name
+        guard trimmed != previousName else { return }
+        var updated = existing
+        updated.name = trimmed
+        try? await database.upsertSavedLayout(updated)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if activeLayout.id == updated.id {
+            self.activeLayout = updated
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Rename Layout") { target in
+                Task { await target.renameLayout(id: id, to: previousName, recordUndo: true) }
+            }
+        }
+        showToast("Layout Renamed", detail: trimmed)
+    }
+
+    @discardableResult
+    public func duplicateLayout(id: UUID, recordUndo: Bool = true) async -> WorkspaceLayout? {
+        guard let source = savedLayouts.first(where: { $0.id == id }) else { return nil }
+        var copy = source
+        copy.id = UUID()
+        copy.name = "\(source.name) Copy"
+        copy.builtInKind = nil
+        copy.sortOrder = 100
+        if copy.presentationMode == .nowPlaying {
+            copy.presentationMode = .standard
+            copy.showSidebar = true
+        }
+        try? await database.upsertSavedLayout(copy)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Duplicate Layout") { target in
+                Task { _ = await target.deleteLayout(id: copy.id, recordUndo: false) }
+            }
+        }
+        showToast("Layout Duplicated", detail: copy.name)
+        return copy
+    }
+
+    @discardableResult
+    public func deleteLayout(id: UUID, recordUndo: Bool = true) async -> Bool {
+        guard let existing = savedLayouts.first(where: { $0.id == id }),
+              !existing.isBuiltIn else {
+            return false
+        }
+        let wasActive = (activeLayout.id == id)
+        try? await database.deleteSavedLayout(id: id)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if wasActive {
+            applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Delete Layout") { target in
+                Task {
+                    try? await target.database.upsertSavedLayout(existing)
+                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
+                    target.savedLayouts = reloaded
+                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
+                    if wasActive {
+                        target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
+                    }
+                }
+            }
+        }
+        showToast("Layout Deleted", detail: existing.name)
+        return true
+    }
+
+    public func resetBuiltInLayout(id: UUID, recordUndo: Bool = true) async {
+        guard let existing = savedLayouts.first(where: { $0.id == id }),
+              let kind = existing.builtInKind else {
+            return
+        }
+        let canonical = WorkspaceLayout.canonicalBuiltIn(for: kind)
+        try? await database.upsertSavedLayout(canonical)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if activeLayout.id == canonical.id {
+            applyLayout(canonical, persist: !isSecondaryWindow, recordUndo: false)
+        } else if kind == .nowPlaying && isInNowPlaying {
+            rightPanel = canonical.rightPanel
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Reset Layout") { target in
+                Task {
+                    try? await target.database.upsertSavedLayout(existing)
+                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
+                    target.savedLayouts = reloaded
+                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
+                    if target.activeLayout.id == existing.id {
+                        target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
+                    }
+                }
+            }
+        }
+        showToast("Layout Reset", detail: canonical.name)
+    }
+
+    // MARK: - Undoable Customisation Setters
+
+    public func setRightPanel(_ mode: RightPanelMode, recordUndo: Bool = true) {
+        guard mode != rightPanel else { return }
+        if rightPanel == .artworkInspector && mode != .artworkInspector {
+            runGuardingUnsavedInspectorChanges { [weak self] in
+                self?.commitRightPanelChange(mode, recordUndo: recordUndo)
+            }
+            return
+        }
+        commitRightPanelChange(mode, recordUndo: recordUndo)
+    }
+
+    private func commitRightPanelChange(_ mode: RightPanelMode, recordUndo: Bool) {
+        let previous = rightPanel
+        guard mode != previous else { return }
+        rightPanel = mode
+        persistActiveLayoutEdits()
+        if recordUndo {
+            registerCustomisationUndo(actionName: mode == .none ? "Hide Right Panel" : "Show \(mode.shortDisplayName)") { target in
+                target.setRightPanel(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func toggleRightPanel() {
+        if rightPanel == .none {
+            setRightPanel(lastNonNoneRightPanel == .none ? .artworkInspector : lastNonNoneRightPanel)
+        } else {
+            setRightPanel(.none)
+        }
+    }
+
+    public func setThemePreset(_ preset: SKThemePreset, recordUndo: Bool = true) {
+        let previous = preferences.themePreset
+        guard preset != previous else { return }
+        preferences.themePreset = preset
         savePreferences()
-        showToast("Layout Saved", detail: name)
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Change Surface") { target in
+                target.setThemePreset(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func setAccentColor(_ accent: SKAccentColor, recordUndo: Bool = true) {
+        let previous = preferences.accentColor
+        guard accent != previous else { return }
+        preferences.accentColor = accent
+        savePreferences()
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Change Accent Color") { target in
+                target.setAccentColor(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func setTextSize(_ size: SKTextSize, recordUndo: Bool = true) {
+        let previous = preferences.textSize
+        guard size != previous else { return }
+        preferences.textSize = size
+        savePreferences()
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Change Text Size") { target in
+                target.setTextSize(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func setRowDensity(_ density: SKRowDensity, recordUndo: Bool = true) {
+        let previous = preferences.rowDensity
+        guard density != previous else { return }
+        preferences.rowDensity = density
+        savePreferences()
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Change Row Density") { target in
+                target.setRowDensity(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func resetAppearanceToDefault(recordUndo: Bool = true) {
+        let prevTheme = preferences.themePreset
+        let prevAccent = preferences.accentColor
+        let prevText = preferences.textSize
+        let prevDensity = preferences.rowDensity
+        guard prevTheme != .studio || prevAccent != .system || prevText != .standard || prevDensity != .standard else { return }
+
+        preferences.themePreset = .studio
+        preferences.accentColor = .system
+        preferences.textSize = .standard
+        preferences.rowDensity = .standard
+        savePreferences()
+
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Reset Appearance") { target in
+                let curTheme = target.preferences.themePreset
+                let curAccent = target.preferences.accentColor
+                let curText = target.preferences.textSize
+                let curDensity = target.preferences.rowDensity
+                target.preferences.themePreset = prevTheme
+                target.preferences.accentColor = prevAccent
+                target.preferences.textSize = prevText
+                target.preferences.rowDensity = prevDensity
+                target.savePreferences()
+                target.registerCustomisationUndo(actionName: "Reset Appearance") { redoTarget in
+                    redoTarget.preferences.themePreset = curTheme
+                    redoTarget.preferences.accentColor = curAccent
+                    redoTarget.preferences.textSize = curText
+                    redoTarget.preferences.rowDensity = curDensity
+                    redoTarget.savePreferences()
+                }
+            }
+        }
+    }
+
+    public func updateSidebarConfig(
+        _ next: SidebarCustomization,
+        actionName: String = "Customize Sidebar",
+        recordUndo: Bool = true
+    ) {
+        var normalized = next
+        normalized.normalize()
+        let previous = preferences.sidebarConfig
+        guard normalized != previous else { return }
+        preferences.sidebarConfig = normalized
+        savePreferences()
+        if recordUndo {
+            registerCustomisationUndo(actionName: actionName) { target in
+                target.updateSidebarConfig(previous, actionName: actionName, recordUndo: true)
+            }
+        }
+    }
+
+    @discardableResult
+    public func setSidebarItemVisible(_ item: SidebarItemID, visible: Bool, recordUndo: Bool = true) -> Bool {
+        var next = preferences.sidebarConfig
+        guard next.setItemVisible(item, visible: visible) else { return false }
+        updateSidebarConfig(next, actionName: visible ? "Show Sidebar Item" : "Hide Sidebar Item", recordUndo: recordUndo)
+        return true
+    }
+
+    @discardableResult
+    public func setSidebarSectionVisible(_ section: SidebarSectionID, visible: Bool, recordUndo: Bool = true) -> Bool {
+        var next = preferences.sidebarConfig
+        guard next.setSectionVisible(section, visible: visible) else { return false }
+        updateSidebarConfig(next, actionName: visible ? "Show Sidebar Section" : "Hide Sidebar Section", recordUndo: recordUndo)
+        return true
+    }
+
+    public func moveSidebarSections(fromOffsets source: IndexSet, toOffset destination: Int, recordUndo: Bool = true) {
+        var next = preferences.sidebarConfig
+        next.moveSections(fromOffsets: source, toOffset: destination)
+        updateSidebarConfig(next, actionName: "Reorder Sidebar Sections", recordUndo: recordUndo)
+    }
+
+    public func moveSidebarItems(in section: SidebarSectionID, fromOffsets source: IndexSet, toOffset destination: Int, recordUndo: Bool = true) {
+        var next = preferences.sidebarConfig
+        next.moveItems(in: section, fromOffsets: source, toOffset: destination)
+        updateSidebarConfig(next, actionName: "Reorder Sidebar Items", recordUndo: recordUndo)
+    }
+
+    public func resetSidebarToDefault(recordUndo: Bool = true) {
+        updateSidebarConfig(.default, actionName: "Reset Sidebar", recordUndo: recordUndo)
+    }
+
+    public func updateActiveLayoutColumns(
+        _ columns: [TableColumnConfig],
+        actionName: String = "Configure Columns",
+        recordUndo: Bool = true
+    ) {
+        // Guardrail: at least one column must remain visible and widths clamped to 40...480 pt
+        var sanitized = columns.map { col -> TableColumnConfig in
+            var c = col
+            c.width = max(40, min(480, c.width.rounded()))
+            return c
+        }
+        if !sanitized.contains(where: \.isVisible), !sanitized.isEmpty {
+            sanitized[0].isVisible = true
+        }
+        let previous = activeLayout.columns
+        guard sanitized != previous else { return }
+        activeLayout.columns = sanitized
+        persistActiveLayoutEdits()
+        if recordUndo {
+            registerCustomisationUndo(actionName: actionName) { target in
+                target.updateActiveLayoutColumns(previous, actionName: actionName, recordUndo: true)
+            }
+        }
+    }
+
+    public func resetActiveLayoutColumnsToDefault(recordUndo: Bool = true) {
+        var defaults = TableColumnConfig.defaults
+        let defaultIDs = Set(defaults.map(\.id))
+        for vtag in virtualTags {
+            let colID = "virtual:\(vtag.key)"
+            if !defaultIDs.contains(colID) {
+                defaults.append(TableColumnConfig(
+                    id: colID,
+                    title: vtag.displayName,
+                    width: 110,
+                    isVisible: false,
+                    isVirtualTag: true
+                ))
+            }
+        }
+        updateActiveLayoutColumns(defaults, actionName: "Reset Columns", recordUndo: recordUndo)
     }
 
     // MARK: - Custom EQ & Headphone Profile Persistence
@@ -6969,22 +7557,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             loadedPrefs.lastSortSpec != nil
 
         if !hasExplicitSessionState {
-            // Backwards-compatible upgrade from 1.0.0: restore saved SKLayoutPreset defaults if non-default.
-            switch loadedPrefs.activeLayoutPreset {
-            case .classic:
-                showColumnBrowser = false
-                showInspector = true
-                if case .albums = destination { destination = .allTracks }
-            case .browser:
-                break
-            case .gallery:
-                destination = .albums
-                showColumnBrowser = false
-                showInspector = false
-            case .focus:
-                showColumnBrowser = false
-                showInspector = false
-            }
+            // Backwards-compatible upgrade from 1.0.0: layout was already resolved in bootstrap().
             syncActiveTab()
             return
         }
@@ -7005,7 +7578,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showColumnBrowser = savedColumnBrowser
         }
         if let savedInspector = loadedPrefs.lastShowInspector {
-            showInspector = savedInspector
+            if savedInspector {
+                rightPanel = .artworkInspector
+            } else if rightPanel == .artworkInspector {
+                rightPanel = .none
+            }
         }
         if let savedSort = loadedPrefs.lastSortSpec {
             sortSpec = savedSort
@@ -7035,16 +7612,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private func makeDiskSafePreferences(_ source: AppPreferences) -> AppPreferences {
         var diskPrefs = source
-        // M10: Never persist transient Now Playing (.focus) as the relaunch preset or overwrite
-        // the user's real prior destination/layout toggles when quitting inside Now Playing.
-        if diskPrefs.activeLayoutPreset == .focus {
+        // M10 & v1.1: Never persist transient Now Playing (.focus / ...0206) as the relaunch layout
+        // or overwrite the user's real prior destination/layout toggles when quitting inside Now Playing.
+        if isInNowPlaying || diskPrefs.activeLayoutPreset == .focus || diskPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
             if let snapshot = nowPlayingReturnSnapshot {
-                diskPrefs.activeLayoutPreset = snapshot.activeLayoutPreset
+                let safeID = (snapshot.activeLayoutID == WorkspaceLayout.nowPlayingID)
+                    ? WorkspaceLayout.songsID
+                    : snapshot.activeLayoutID
+                diskPrefs.activeLayoutID = safeID
+                diskPrefs.activeLayoutPreset = (snapshot.activeLayoutPreset == .focus) ? .browser : snapshot.activeLayoutPreset
                 diskPrefs.lastDestinationKey = snapshot.destination.persistenceKey
                 diskPrefs.lastShowColumnBrowser = snapshot.showColumnBrowser
                 diskPrefs.lastShowInspector = snapshot.showInspector
             } else {
-                diskPrefs.activeLayoutPreset = .browser
+                let fallbackID = (activeLayout.id == WorkspaceLayout.nowPlayingID)
+                    ? WorkspaceLayout.songsID
+                    : activeLayout.id
+                diskPrefs.activeLayoutID = fallbackID
+                let fallbackPreset = activeLayout.builtInKind?.legacyPreset
+                diskPrefs.activeLayoutPreset = (fallbackPreset == nil || fallbackPreset == .focus) ? .browser : fallbackPreset!
             }
         }
         if !isUsingInMemoryDatabase {
@@ -7113,6 +7699,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard !isSecondaryWindow, !isRestoringSessionState, hasCompletedBootstrap else { return }
         sessionStatePersistTask?.cancel()
         sessionStatePersistTask = nil
+        preferencesPersistTask?.cancel()
+        preferencesPersistTask = nil
         _ = syncSessionViewStateIntoPreferences()
         let prefsToPersist = makeDiskSafePreferences(preferences)
         let db = database
@@ -7132,12 +7720,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             merged.lastShowInspector = primary.preferences.lastShowInspector
             merged.lastSortSpec = primary.preferences.lastSortSpec
             merged.activeLayoutPreset = primary.preferences.activeLayoutPreset
+            merged.activeLayoutID = primary.preferences.activeLayoutID
             primary.preferences = merged
             primary.savePreferences()
             return
         }
         sessionStatePersistTask?.cancel()
         sessionStatePersistTask = nil
+        preferencesPersistTask?.cancel()
         _ = syncSessionViewStateIntoPreferences()
         if !isUsingInMemoryDatabase {
             let pairs: [(String, String)] = [
@@ -7156,9 +7746,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
         let prefsToPersist = makeDiskSafePreferences(preferences)
-        Task {
-            try? await database.savePreferences(prefsToPersist)
-            await applyPreferencesToEngines()
+        preferencesPersistTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            try? await self.database.savePreferences(prefsToPersist)
+            guard !Task.isCancelled else { return }
+            await self.applyPreferencesToEngines()
         }
     }
 
@@ -7328,27 +7920,48 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - SonoKeep v2 Helpers (Layouts, Text Size, Resume, Spectrogram, Radio, Booklet, Devices)
 
     public func enterNowPlaying() {
-        guard preferences.activeLayoutPreset != .focus else { return }
+        guard !isInNowPlaying else { return }
+        runGuardingUnsavedInspectorChanges { [weak self] in
+            self?.commitEnterNowPlaying()
+        }
+    }
+
+    private func commitEnterNowPlaying() {
+        guard !isInNowPlaying else { return }
         nowPlayingReturnSnapshot = NowPlayingReturnSnapshot(
+            activeLayoutID: activeLayout.id,
             activeLayoutPreset: preferences.activeLayoutPreset,
             destination: destination,
             showColumnBrowser: showColumnBrowser,
             showInspector: showInspector,
+            rightPanel: rightPanel,
             selectedTrackIDs: selectedTrackIDs
         )
-        applyLayoutPresetInternal(.focus)
+        isInNowPlayingMode = true
+        preferences.activeLayoutPreset = .focus
+        showColumnBrowser = false
+        let npLayout = savedLayouts.first(where: { $0.id == WorkspaceLayout.nowPlayingID })
+            ?? WorkspaceLayout.canonicalBuiltIn(for: .nowPlaying)
+        rightPanel = (npLayout.rightPanel == .artworkInspector) ? .queue : npLayout.rightPanel
     }
 
     public func exitNowPlaying() {
         if let snapshot = nowPlayingReturnSnapshot {
             nowPlayingReturnSnapshot = nil
+            isInNowPlayingMode = false
             do {
                 isRestoringSessionState = true
                 defer { isRestoringSessionState = false }
-                preferences.activeLayoutPreset = snapshot.activeLayoutPreset
+                if let prior = savedLayouts.first(where: { $0.id == snapshot.activeLayoutID }) {
+                    activeLayout = prior
+                }
+                preferences.activeLayoutID = (snapshot.activeLayoutID == WorkspaceLayout.nowPlayingID)
+                    ? WorkspaceLayout.songsID
+                    : snapshot.activeLayoutID
+                preferences.activeLayoutPreset = (snapshot.activeLayoutPreset == .focus) ? .browser : snapshot.activeLayoutPreset
                 destination = snapshot.destination
                 showColumnBrowser = snapshot.showColumnBrowser
-                showInspector = snapshot.showInspector
+                rightPanel = snapshot.rightPanel
                 selectedTrackIDs = snapshot.selectedTrackIDs
             }
             if !isSecondaryWindow {
@@ -7357,8 +7970,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             return
         }
-        if preferences.activeLayoutPreset == .focus {
-            applyLayoutPreset(.browser)
+        if isInNowPlaying {
+            isInNowPlayingMode = false
+            applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
         }
     }
 
@@ -7367,45 +7981,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             enterNowPlaying()
             return
         }
-        nowPlayingReturnSnapshot = nil
-        applyLayoutPresetInternal(preset)
-    }
-
-    private func applyLayoutPresetInternal(_ preset: SKLayoutPreset) {
-        preferences.activeLayoutPreset = preset
-        switch preset {
-        case .classic:
-            showColumnBrowser = false
-            showInspector = true
-            if case .albums = destination { destination = .allTracks }
-        case .browser:
-            showColumnBrowser = true
-            if !destination.supportsColumnBrowser { destination = .allTracks }
-        case .gallery:
-            destination = .albums
-            showColumnBrowser = false
-            showInspector = false
-        case .focus:
-            showColumnBrowser = false
-            showInspector = false
-        }
-        if !isSecondaryWindow {
-            savePreferences()
-        }
+        applyBuiltInLayout(BuiltInLayoutKind(legacyPreset: preset), persist: true, recordUndo: true)
     }
 
     public func increaseTextSize() {
         let next = preferences.textSize.nextLarger
         guard next != preferences.textSize else { return }
-        preferences.textSize = next
-        savePreferences()
+        setTextSize(next)
     }
 
     public func decreaseTextSize() {
         let next = preferences.textSize.nextSmaller
         guard next != preferences.textSize else { return }
-        preferences.textSize = next
-        savePreferences()
+        setTextSize(next)
     }
 
     public func openSpectrogram(for track: Track? = nil) {

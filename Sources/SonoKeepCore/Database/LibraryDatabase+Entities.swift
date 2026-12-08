@@ -1004,23 +1004,27 @@ extension LibraryDatabase {
 
     // MARK: - Saved Layouts & App Preferences
 
-    public func upsertSavedLayout(_ layout: SavedLayout) throws {
+    public func upsertSavedLayout(_ layout: WorkspaceLayout) throws {
         let handle = try requireHandle()
         let jsonData = try JSONEncoder().encode(layout)
         let json = String(data: jsonData, encoding: .utf8) ?? "{}"
         let stmt = try prepare("""
-        INSERT INTO saved_layouts (id, name, layout_json, is_built_in)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO saved_layouts (id, name, layout_json, is_built_in, sort_order, built_in_kind)
+        VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
             layout_json = excluded.layout_json,
-            is_built_in = excluded.is_built_in;
+            is_built_in = excluded.is_built_in,
+            sort_order = excluded.sort_order,
+            built_in_kind = excluded.built_in_kind;
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, layout.id.uuidString)
         Self.bindText(stmt, 2, layout.name)
         Self.bindText(stmt, 3, json)
         sqlite3_bind_int(stmt, 4, layout.isBuiltIn ? 1 : 0)
+        sqlite3_bind_int(stmt, 5, Int32(layout.sortOrder))
+        Self.bindOptionalText(stmt, 6, layout.builtInKind?.rawValue)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
@@ -1036,14 +1040,17 @@ extension LibraryDatabase {
         }
     }
 
-    public func fetchSavedLayouts() throws -> [SavedLayout] {
-        let stmt = try prepare("SELECT layout_json FROM saved_layouts ORDER BY is_built_in DESC, name COLLATE MAC_LOCALIZED ASC;")
+    public func fetchSavedLayouts() throws -> [WorkspaceLayout] {
+        let stmt = try prepare("""
+        SELECT layout_json FROM saved_layouts
+        ORDER BY is_built_in DESC, sort_order ASC, name COLLATE MAC_LOCALIZED ASC;
+        """)
         defer { sqlite3_finalize(stmt) }
         let decoder = JSONDecoder()
-        var layouts: [SavedLayout] = []
+        var layouts: [WorkspaceLayout] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             if let data = Self.columnString(stmt, 0).data(using: .utf8),
-               let decoded = try? decoder.decode(SavedLayout.self, from: data) {
+               let decoded = try? decoder.decode(WorkspaceLayout.self, from: data) {
                 layouts.append(decoded)
             }
         }

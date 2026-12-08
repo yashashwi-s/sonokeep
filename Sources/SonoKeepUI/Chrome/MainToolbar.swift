@@ -31,9 +31,6 @@ public struct SearchScopeToken: Identifiable, Sendable {
 /// Eliminates secondary custom toolbars and lets AppKit manage compression/overflow cleanly.
 public struct MainToolbarContent: CustomizableToolbarContent {
     @ObservedObject var appState: AppState
-    @Binding var showSaveLayoutPopover: Bool
-    @Binding var newLayoutName: String
-    let onCommitSaveLayout: () -> Void
 
     private static let groupByOptions: [(String, String?)] = [
         ("None", nil),
@@ -45,16 +42,8 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         ("Year", "year")
     ]
 
-    public init(
-        appState: AppState,
-        showSaveLayoutPopover: Binding<Bool>,
-        newLayoutName: Binding<String>,
-        onCommitSaveLayout: @escaping () -> Void
-    ) {
+    public init(appState: AppState) {
         self.appState = appState
-        self._showSaveLayoutPopover = showSaveLayoutPopover
-        self._newLayoutName = newLayoutName
-        self.onCommitSaveLayout = onCommitSaveLayout
     }
 
     public var body: some CustomizableToolbarContent {
@@ -68,7 +57,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
             }
         }
 
-        // Default Item 1: View menu (Group By, Layouts, Show Column Browser, Filter Bar, Inspector)
+        // Default Item 1: View menu (Group By, Layouts, Row Density, Right Panel, Columns, Column Browser, Filter Bar)
         ToolbarItem(id: "view-menu", placement: .primaryAction) {
             Menu {
                 if appState.destination.supportsColumnBrowser {
@@ -81,18 +70,28 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     layoutMenuItems
                 }
 
+                Menu("Row Density") {
+                    rowDensityMenuItems
+                }
+
+                Menu("Right Panel") {
+                    rightPanelMenuItems
+                }
+
                 Divider()
 
                 if appState.destination.supportsColumnBrowser {
                     Toggle("Show Column Browser", isOn: columnBrowserBinding)
+                    Button("Configure Columns…") {
+                        appState.isColumnConfigSheetPresented = true
+                    }
                 }
 
                 Toggle("Show Filter Bar", isOn: $appState.showFocusBar)
-                Toggle("Show Inspector", isOn: inspectorBinding)
             } label: {
                 Label("View", systemImage: "rectangle.3.group")
             }
-            .help("View Options, Grouping & Layouts")
+            .help("View Options, Grouping, Density & Layouts")
         }
 
         // Default Item 2: Column Browser toggle (always present to avoid toolbar reflow; disabled when unsupported)
@@ -109,13 +108,13 @@ public struct MainToolbarContent: CustomizableToolbarContent {
             )
         }
 
-        // Default Item 3: Native Inspector toggle
+        // Default Item 3: Unified Right Panel toggle (Queue / Lyrics / Inspector)
         ToolbarItem(id: "inspector", placement: .primaryAction) {
-            Toggle(isOn: inspectorBinding) {
-                Label("Inspector", systemImage: "sidebar.trailing")
+            Toggle(isOn: rightPanelToggleBinding) {
+                Label("Right Panel", systemImage: "sidebar.trailing")
             }
             .toggleStyle(.button)
-            .help("Toggle Inspector (⌥⌘I)")
+            .help("Toggle Right Panel (⌥⌘I)")
         }
     }
 
@@ -131,12 +130,16 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         )
     }
 
-    private var inspectorBinding: Binding<Bool> {
+    private var rightPanelToggleBinding: Binding<Bool> {
         Binding(
-            get: { appState.showInspector },
+            get: { appState.rightPanel != .none },
             set: { newValue in
-                appState.showInspector = newValue
-                appState.persistActiveLayoutEdits()
+                if newValue {
+                    let target = appState.lastNonNoneRightPanel == .none ? .artworkInspector : appState.lastNonNoneRightPanel
+                    appState.setRightPanel(target)
+                } else {
+                    appState.setRightPanel(.none)
+                }
             }
         )
     }
@@ -159,64 +162,95 @@ public struct MainToolbarContent: CustomizableToolbarContent {
     }
 
     @ViewBuilder
-    private var layoutMenuItems: some View {
-        Section("Workspace Mode") {
-            ForEach(SKLayoutPreset.allCases) { preset in
-                Button {
-                    appState.applyLayoutPreset(preset)
-                } label: {
-                    if appState.preferences.activeLayoutPreset == preset {
-                        Label(preset.displayName, systemImage: "checkmark")
-                    } else {
-                        Text(preset.displayName)
-                    }
-                }
-            }
-        }
-        Divider()
+    private var rowDensityMenuItems: some View {
         Picker(
-            "Layouts",
-            selection: Binding<UUID>(
-                get: { appState.activeLayout.id },
-                set: { selectedID in
-                    if let layout = appState.savedLayouts.first(where: { $0.id == selectedID }) {
-                        appState.applyLayout(layout)
-                    }
-                }
+            "Row Density",
+            selection: Binding<SKRowDensity>(
+                get: { appState.preferences.rowDensity },
+                set: { appState.setRowDensity($0) }
             )
         ) {
-            ForEach(appState.savedLayouts) { layout in
-                Text(layout.name).tag(layout.id)
+            ForEach(SKRowDensity.allCases) { density in
+                Text(density.displayName).tag(density)
             }
         }
         .pickerStyle(.inline)
         .labelsHidden()
+    }
+
+    @ViewBuilder
+    private var rightPanelMenuItems: some View {
+        Picker(
+            "Right Panel",
+            selection: Binding<RightPanelMode>(
+                get: { appState.rightPanel },
+                set: { appState.setRightPanel($0) }
+            )
+        ) {
+            ForEach(RightPanelMode.allCases) { mode in
+                Text(mode.displayName).tag(mode)
+            }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+    }
+
+    @ViewBuilder
+    private var layoutMenuItems: some View {
+        let builtIns = appState.savedLayouts.filter(\.isBuiltIn)
+        let customLayouts = appState.savedLayouts.filter { !$0.isBuiltIn }
+        let activeID = appState.effectiveActiveLayoutID
+
+        ForEach(builtIns) { layout in
+            Button {
+                appState.applyLayout(layout)
+            } label: {
+                if activeID == layout.id {
+                    Label(layout.name, systemImage: "checkmark")
+                } else {
+                    Text(layout.name)
+                }
+            }
+        }
+
+        if !customLayouts.isEmpty {
+            Divider()
+            ForEach(customLayouts) { layout in
+                Button {
+                    appState.applyLayout(layout)
+                } label: {
+                    if activeID == layout.id {
+                        Label(layout.name, systemImage: "checkmark")
+                    } else {
+                        Text(layout.name)
+                    }
+                }
+            }
+        }
+
         Divider()
+
         Button("Save Current Layout…") {
             appState.activeSheet = .saveLayout
         }
-    }
 
-    private var saveLayoutPopoverContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Save Layout")
-                .font(.headline)
-            Text("Saves visible columns, widths, sort order, column browser panes, and inspector visibility.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextField("Layout Name", text: $newLayoutName)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { onCommitSaveLayout() }
-            HStack {
-                Spacer()
-                Button("Cancel") { showSaveLayoutPopover = false }
-                Button("Save") { onCommitSaveLayout() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(newLayoutName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        if !appState.isInNowPlaying && !appState.activeLayout.isBuiltIn {
+            Button("Update “\(appState.activeLayout.name)”") {
+                let id = appState.activeLayout.id
+                Task { await appState.updateLayout(id: id) }
             }
         }
-        .padding(16)
-        .frame(width: 280)
+
+        if !appState.isInNowPlaying && appState.activeLayout.isBuiltIn && appState.activeLayout.isModifiedFromDefault {
+            Button("Reset “\(appState.activeLayout.name)” to Default") {
+                let id = appState.activeLayout.id
+                Task { await appState.resetBuiltInLayout(id: id) }
+            }
+        }
+
+        Button("Manage Layouts…") {
+            appState.isManageLayoutsSheetPresented = true
+        }
     }
 }
 

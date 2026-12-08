@@ -19,8 +19,6 @@ public struct MainWindowView: View {
     @State private var selectedPromoteSourceID: UUID?
     @State private var pendingRevealTrackID: UUID? = nil
 
-    @State private var showSaveLayoutPopover: Bool = false
-    @State private var newLayoutName: String = ""
     @State private var showSearchSyntaxSheet: Bool = false
     @FocusState private var isSearchFocused: Bool
 
@@ -57,13 +55,29 @@ public struct MainWindowView: View {
     private var resolvedPalette: SKTokens.Palette {
         SKTokens.palette(
             for: appState.preferences.themePreset,
+            accent: appState.preferences.accentColor,
             increaseContrast: colorSchemeContrast == .increased
+        )
+    }
+
+    private var rightPanelPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { appState.rightPanel != .none },
+            set: { isPresented in
+                if !isPresented {
+                    appState.setRightPanel(.none)
+                } else if appState.rightPanel == .none {
+                    let target = appState.lastNonNoneRightPanel == .none ? .artworkInspector : appState.lastNonNoneRightPanel
+                    appState.setRightPanel(target)
+                }
+            }
         )
     }
 
     public var body: some View {
         let palette = resolvedPalette
         let textSize = appState.preferences.textSize
+        let rowDensity = appState.preferences.rowDensity
 
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView()
@@ -88,16 +102,16 @@ public struct MainWindowView: View {
                     .background(Color.orange.opacity(0.10))
                     Divider()
                 }
-                if appState.tabs.count > 1 && appState.preferences.activeLayoutPreset != .focus {
+                if appState.tabs.count > 1 && !appState.isInNowPlaying {
                     workspaceTabBar
                 }
-                if isFilterBarVisible && appState.preferences.activeLayoutPreset != .focus {
+                if isFilterBarVisible && !appState.isInNowPlaying {
                     FilterBar(
                         availableDecades: availableDecades,
                         availableGenres: availableGenres
                     )
                 }
-                if appState.preferences.activeLayoutPreset == .focus {
+                if appState.isInNowPlaying {
                     FocusModeWorkspaceView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -112,8 +126,8 @@ public struct MainWindowView: View {
             .navigationSubtitle(navigationSubtitleText)
             .hiddenWindowToolbarBackground()
         }
-        .inspectorCompat(isPresented: $appState.showInspector, minWidth: 260, idealWidth: 300, maxWidth: 400) {
-            InspectorDrawerView()
+        .inspectorCompat(isPresented: rightPanelPresentedBinding, minWidth: 270, idealWidth: 310, maxWidth: 420) {
+            RightSidePanelView()
                 .padding(.bottom, Self.transportHeight)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -175,15 +189,11 @@ public struct MainWindowView: View {
         }
         .environment(\.skPalette, palette)
         .environment(\.skTextSize, textSize)
+        .environment(\.skRowDensity, rowDensity)
         .preferredColorScheme(palette.preferredColorScheme)
         .tint(palette.buttonTint)
         .toolbar(id: "sonokeep-main") {
-            MainToolbarContent(
-                appState: appState,
-                showSaveLayoutPopover: $showSaveLayoutPopover,
-                newLayoutName: $newLayoutName,
-                onCommitSaveLayout: commitSaveLayout
-            )
+            MainToolbarContent(appState: appState)
         }
         .searchable(text: $appState.searchQuery, placement: .toolbar, prompt: "Search")
         .searchSuggestions {
@@ -222,15 +232,15 @@ public struct MainWindowView: View {
         .writingToolsDisabledIfAvailable()
         .onAppear {
             appState.undoManager = undoManager
-            if appState.preferences.activeLayoutPreset == .focus {
+            if appState.isInNowPlaying {
                 columnVisibility = .detailOnly
             }
         }
         .onChange(of: undoManager) { _, newManager in
             appState.undoManager = newManager
         }
-        .onChange(of: appState.preferences.activeLayoutPreset) { _, newPreset in
-            let nextVisibility: NavigationSplitViewVisibility = (newPreset == .focus) ? .detailOnly : .all
+        .onChange(of: appState.isInNowPlaying) { _, inNowPlaying in
+            let nextVisibility: NavigationSplitViewVisibility = inNowPlaying ? .detailOnly : .all
             if reduceMotion {
                 columnVisibility = nextVisibility
             } else {
@@ -242,13 +252,13 @@ public struct MainWindowView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: appState.isCommandPalettePresented)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
         .frame(minWidth: 900, minHeight: 580)
-        .onChange(of: appState.showInspector) { _, _ in
+        .onChange(of: appState.rightPanel) { _, _ in
             appState.persistActiveLayoutEdits()
         }
         .onExitCommand {
             if appState.isCommandPalettePresented {
                 appState.isCommandPalettePresented = false
-            } else if appState.preferences.activeLayoutPreset == .focus {
+            } else if appState.isInNowPlaying {
                 appState.exitNowPlaying()
             } else if hasQuery || appState.focusFilter.isActive || hasActiveColumnFilters {
                 if hasQuery { appState.searchQuery = "" }
@@ -290,6 +300,30 @@ public struct MainWindowView: View {
         }
         .sheet(isPresented: $showSearchSyntaxSheet) {
             SearchSyntaxCheatSheetView()
+        }
+        .sheet(isPresented: $appState.isColumnConfigSheetPresented) {
+            ColumnConfigSheet()
+                .environmentObject(appState)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, textSize)
+                .environment(\.skRowDensity, rowDensity)
+                .preferredColorScheme(palette.preferredColorScheme)
+        }
+        .sheet(isPresented: $appState.isManageLayoutsSheetPresented) {
+            ManageLayoutsSheet()
+                .environmentObject(appState)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, textSize)
+                .environment(\.skRowDensity, rowDensity)
+                .preferredColorScheme(palette.preferredColorScheme)
+        }
+        .sheet(isPresented: $appState.isSidebarCustomizationSheetPresented) {
+            SidebarCustomizationSheet()
+                .environmentObject(appState)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, textSize)
+                .environment(\.skRowDensity, rowDensity)
+                .preferredColorScheme(palette.preferredColorScheme)
         }
         .task(id: focusFacetSignature) {
             guard isFilterBarVisible else { return }
@@ -461,15 +495,6 @@ public struct MainWindowView: View {
         return appState.searchQuery + token
     }
 
-    private func commitSaveLayout() {
-        let name = newLayoutName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        showSaveLayoutPopover = false
-        Task {
-            await appState.saveCurrentAsLayout(name: name)
-        }
-    }
-
     // MARK: - Native macOS Style Workspace Tab Bar (Safari / Finder Equal-Width Strip)
 
     private var workspaceTabBar: some View {
@@ -573,16 +598,7 @@ public struct MainWindowView: View {
                     }
                 )
             case .albums:
-                if appState.preferences.activeLayoutPreset == .gallery {
-                    HSplitView {
-                        AlbumGridView()
-                            .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
-                        GalleryNowPlayingPanel()
-                            .frame(minWidth: 260, idealWidth: 310, maxWidth: 380, maxHeight: .infinity)
-                    }
-                } else {
-                    AlbumGridView()
-                }
+                AlbumGridView()
             case .artists:
                 ArtistsView()
             case .genres:
@@ -806,7 +822,7 @@ public struct MainWindowView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(SKTokens.palette(for: appState.preferences.themePreset).buttonTint)
+                    .tint(resolvedPalette.buttonTint)
                     .controlSize(.small)
                     .disabled(appState.selectedTracks.isEmpty || isReadOnly)
                     .help(isReadOnly ? "Turn on Safe Tag Writing in Settings ▸ General." : "Move selected tracks into \(targetSource.name)")
@@ -904,118 +920,7 @@ public struct MainWindowView: View {
     }
 }
 
-// MARK: - v2 Layout Companion Views (Gallery Now Playing & Focus Mode, Opus Spec §2)
-
-private struct GalleryNowPlayingPanel: View {
-    @EnvironmentObject private var appState: AppState
-    @Environment(\.skPalette) private var palette
-    @Environment(\.skTextSize) private var textSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: SKTokens.space16) {
-            HStack {
-                Text("Now Playing")
-                    .font(SKTokens.captionFont(textSize, weight: .semibold))
-                    .foregroundStyle(palette.secondaryInk)
-                Spacer()
-                if let track = appState.currentTrack {
-                    SKIntegrityLabel(
-                        verdict: SpectralVerdict.resolved(from: track.spectralVerdict),
-                        sampleRateHz: Double(track.sampleRate),
-                        cutoffHz: track.effectiveCutoffHz
-                    )
-                }
-            }
-
-            if let track = appState.currentTrack {
-                CachedArtworkView(
-                    hash: track.artworkHash,
-                    fallbackPath: track.filePath,
-                    size: 240,
-                    cornerRadius: SKTokens.artworkRadius
-                )
-                .frame(maxWidth: .infinity, alignment: .center)
-
-                VStack(alignment: .leading, spacing: SKTokens.space4) {
-                    Text(track.displayTitle)
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                        .lineLimit(2)
-                    Text(track.artistDisplay)
-                        .font(SKTokens.bodyFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
-                    if !track.album.isEmpty {
-                        Text(track.album)
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .lineLimit(1)
-                    }
-                }
-
-                HStack(spacing: SKTokens.space8) {
-                    Text("\(track.format.displayName) · \(track.bitDepth > 0 ? "\(track.bitDepth)/" : "")\(String(format: "%.1f kHz", Double(track.sampleRate) / 1000.0))")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                    Spacer()
-                    Button("Spectrogram") {
-                        appState.openSpectrogram(for: track)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            } else {
-                Spacer()
-                Text("Select an album or play a track.")
-                    .font(SKTokens.bodyFont(textSize))
-                    .foregroundStyle(palette.tertiaryInk)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                Spacer()
-            }
-
-            Divider()
-
-            Text("Up Next")
-                .font(SKTokens.captionFont(textSize, weight: .semibold))
-                .foregroundStyle(palette.secondaryInk)
-
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: SKTokens.space4) {
-                    let upcoming = appState.upcomingQueueItems(limit: 12)
-                    if upcoming.isEmpty {
-                        Text("No upcoming tracks.")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .padding(.vertical, SKTokens.space4)
-                    } else {
-                        ForEach(upcoming) { entry in
-                            Button {
-                                Task { await appState.jumpToQueueIndex(entry.queueIndex) }
-                            } label: {
-                                HStack(spacing: SKTokens.space8) {
-                                    Text(entry.track.displayTitle)
-                                        .font(SKTokens.captionFont(textSize))
-                                        .foregroundStyle(palette.ink)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 4)
-                                    Text(SonoKeepFormatters.duration(entry.track.effectiveDurationSeconds))
-                                        .font(SKTokens.monoCaption(textSize))
-                                        .foregroundStyle(palette.tertiaryInk)
-                                        .monospacedDigit()
-                                }
-                                .padding(.vertical, 3)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(SKTokens.space16)
-        .background(palette.surface)
-    }
-}
+// MARK: - Now Playing Focus Mode & Lyrics Engine
 
 public enum NowPlayingLyricsEngine {
     /// Parses standard `.lrc` synced lyrics into chronologically ordered lines,
@@ -1048,52 +953,17 @@ public enum NowPlayingLyricsEngine {
 }
 
 private struct FocusModeWorkspaceView: View {
-    private enum SidePanelMode: String, CaseIterable, Identifiable {
-        case queue = "Queue"
-        case lyrics = "Lyrics"
-        var id: String { rawValue }
-    }
-
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
-    @State private var sidePanelMode: SidePanelMode = .queue
     @State private var showAudioDetailsPopover: Bool = false
-    @State private var syncedLines: [SyncedLyricLine] = []
-    @State private var plainLyrics: String = ""
-    @State private var loadedLyricsTrackID: UUID? = nil
-
-    private struct LyricsLoadKey: Equatable {
-        let trackID: UUID?
-        let syncedLRC: String?
-        let plain: String?
-    }
-
-    private var lyricsLoadKey: LyricsLoadKey {
-        LyricsLoadKey(
-            trackID: appState.currentTrack?.id,
-            syncedLRC: appState.currentTrack?.lyricsSyncedLRC,
-            plain: appState.currentTrack?.lyricsPlain
-        )
-    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            mainNowPlayingCanvas
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Divider()
-
-            sideColumn
-                .frame(width: 340)
-                .background(palette.surface)
-        }
-        .background(palette.background)
-        .task(id: lyricsLoadKey) {
-            await loadLyricsForCurrentTrack()
-        }
+        mainNowPlayingCanvas
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.background)
     }
 
     // MARK: - Main Now Playing Canvas
@@ -1316,193 +1186,6 @@ private struct FocusModeWorkspaceView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
-    }
-
-    // MARK: - Side Column (Queue / Lyrics Segmented Toggle)
-
-    private var sideColumn: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: SKTokens.space8) {
-                Picker("Now Playing Panel", selection: $sidePanelMode) {
-                    ForEach(SidePanelMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(maxWidth: 168)
-
-                Spacer(minLength: 4)
-
-                if sidePanelMode == .queue {
-                    Text("\(appState.queueTrackIDs.count) \(appState.queueTrackIDs.count == 1 ? "track" : "tracks")")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .monospacedDigit()
-                } else if !syncedLines.isEmpty {
-                    Text("Synced")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                } else if !plainLyrics.isEmpty {
-                    Text("Plain")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                }
-            }
-            .padding(.horizontal, SKTokens.space16)
-            .padding(.vertical, SKTokens.space12)
-
-            Divider()
-
-            switch sidePanelMode {
-            case .queue:
-                queueListContent
-            case .lyrics:
-                lyricsContent
-            }
-        }
-    }
-
-    private var queueListContent: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: SKTokens.space4) {
-                if appState.queueTrackIDs.isEmpty {
-                    Text("Queue is empty.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.tertiaryInk)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, SKTokens.space32)
-                } else {
-                    ForEach(appState.queueTrackIDs.indices, id: \.self) { idx in
-                        let tid = appState.queueTrackIDs[idx]
-                        if let item = appState.queuedTrack(for: tid) {
-                            let isCurrent = (idx == appState.queueCurrentIndex)
-                            Button {
-                                Task { await appState.jumpToQueueIndex(idx) }
-                            } label: {
-                                HStack(spacing: SKTokens.space8) {
-                                    if isCurrent {
-                                        Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundStyle(palette.accentText)
-                                            .frame(width: 24, alignment: .trailing)
-                                    } else {
-                                        Text("\(idx + 1)")
-                                            .font(SKTokens.monoCaption(textSize))
-                                            .foregroundStyle(palette.tertiaryInk)
-                                            .monospacedDigit()
-                                            .frame(width: 24, alignment: .trailing)
-                                    }
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(item.displayTitle)
-                                            .font(SKTokens.bodyFont(textSize, weight: isCurrent ? .semibold : .regular))
-                                            .foregroundStyle(isCurrent ? palette.accentText : palette.ink)
-                                            .lineLimit(1)
-                                        Text(item.artistDisplay)
-                                            .font(SKTokens.captionFont(textSize))
-                                            .foregroundStyle(palette.secondaryInk)
-                                            .lineLimit(1)
-                                    }
-                                    Spacer()
-                                    Text(SonoKeepFormatters.duration(item.effectiveDurationSeconds))
-                                        .font(SKTokens.monoCaption(textSize))
-                                        .foregroundStyle(palette.tertiaryInk)
-                                        .monospacedDigit()
-                                }
-                                .padding(.horizontal, SKTokens.space16)
-                                .padding(.vertical, 5)
-                                .background(
-                                    isCurrent ? palette.accent.opacity(0.08) : Color.clear
-                                )
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Color.clear
-                                .frame(height: 36)
-                                .onAppear {
-                                    Task { await appState.ensureQueueTracksHydrated(around: idx) }
-                                }
-                        }
-                    }
-                }
-            }
-            .padding(.vertical, SKTokens.space8)
-        }
-    }
-
-    @ViewBuilder
-    private var lyricsContent: some View {
-        if appState.currentTrack == nil {
-            VStack(spacing: SKTokens.space8) {
-                Text("No track playing.")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.tertiaryInk)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if !syncedLines.isEmpty {
-            NowPlayingSyncedLyricsView(
-                progress: appState.playbackProgress,
-                lines: syncedLines,
-                onSeek: { timestamp in
-                    appState.seek(to: timestamp)
-                }
-            )
-        } else if !plainLyrics.isEmpty {
-            ScrollView {
-                Text(plainLyrics)
-                    .font(SKTokens.bodyFont(textSize))
-                    .foregroundStyle(palette.ink)
-                    .lineSpacing(6)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(SKTokens.space16)
-            }
-        } else {
-            VStack(spacing: SKTokens.space8) {
-                Image(systemName: "text.quote")
-                    .font(.system(size: 20, weight: .light))
-                    .foregroundStyle(palette.tertiaryInk)
-                Text("No lyrics available for this track.")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.tertiaryInk)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(SKTokens.space24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func loadLyricsForCurrentTrack() async {
-        guard let track = appState.currentTrack else {
-            syncedLines = []
-            plainLyrics = ""
-            loadedLyricsTrackID = nil
-            return
-        }
-        // Seed immediately from in-memory track fields if present
-        if let inlineSynced = track.lyricsSyncedLRC, !inlineSynced.isEmpty {
-            syncedLines = NowPlayingLyricsEngine.parseSyncedLRC(inlineSynced)
-        } else {
-            syncedLines = []
-        }
-        if let inlinePlain = track.lyricsPlain, !inlinePlain.isEmpty {
-            plainLyrics = inlinePlain
-        } else {
-            plainLyrics = ""
-        }
-
-        let targetID = track.id
-        let loaded = await appState.loadLyrics(for: track)
-        guard !Task.isCancelled, appState.currentTrack?.id == targetID else { return }
-        loadedLyricsTrackID = targetID
-        if let lrc = loaded.syncedLRC, !lrc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            syncedLines = NowPlayingLyricsEngine.parseSyncedLRC(lrc)
-        } else {
-            syncedLines = []
-        }
-        plainLyrics = loaded.plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 }
 

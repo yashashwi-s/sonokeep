@@ -437,6 +437,7 @@ private struct ColumnBrowserPane: View {
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @Environment(\.skRowDensity) private var rowDensity
 
     @State private var anchorValue: String?
     @State private var filterText: String = ""
@@ -755,7 +756,7 @@ private struct ColumnBrowserPane: View {
             Spacer(minLength: 2)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .padding(.vertical, CGFloat(rowDensity.browserRowVerticalPadding))
         .background(
             isAllSelected ? selectedRowFill : Color.clear,
             in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
@@ -791,7 +792,7 @@ private struct ColumnBrowserPane: View {
             Spacer(minLength: 2)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .padding(.vertical, CGFloat(rowDensity.browserRowVerticalPadding))
         .background(
             isSelected ? selectedRowFill : Color.clear,
             in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
