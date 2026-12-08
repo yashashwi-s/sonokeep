@@ -773,6 +773,7 @@ public actor LibraryDatabase {
             if isUpgradingFromPreV5 {
                 try backfillV5UserEditedFieldsAndLegacyGuard(handle)
             }
+            try migrateSavedLayoutsToUnifiedV5(handle, isUpgradingFromPreV5: isUpgradingFromPreV5)
 
             try executeRaw(handle, sql: """
             CREATE INDEX IF NOT EXISTS idx_tracks_dynamic_range ON tracks(dynamic_range_dr);
@@ -980,6 +981,308 @@ public actor LibraryDatabase {
             bindText(us, 2, trackID)
             guard sqlite3_step(us) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+        }
+    }
+
+    /// Zero-loss v4 -> v5 migration for `saved_layouts` and `app_preferences` into the unified `WorkspaceLayout` schema.
+    /// Safe to run idempotently on both pre-v5 databases and v5 databases seeded with legacy 1.0.x built-ins.
+    private static func migrateSavedLayoutsToUnifiedV5(
+        _ handle: OpaquePointer,
+        isUpgradingFromPreV5: Bool
+    ) throws {
+        guard tableExists(handle, name: "saved_layouts") else { return }
+
+        struct RawLayoutRow {
+            let id: String
+            let name: String
+            let json: String
+            let isBuiltIn: Bool
+            let sortOrder: Int
+            let builtInKind: String?
+        }
+
+        var rows: [RawLayoutRow] = []
+        do {
+            var stmt: OpaquePointer?
+            let sql = "SELECT id, name, layout_json, is_built_in, sort_order, built_in_kind FROM saved_layouts;"
+            guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let s = stmt else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+            defer { sqlite3_finalize(s) }
+            while sqlite3_step(s) == SQLITE_ROW {
+                rows.append(RawLayoutRow(
+                    id: columnString(s, 0),
+                    name: columnString(s, 1),
+                    json: columnString(s, 2),
+                    isBuiltIn: columnInt(s, 3) != 0,
+                    sortOrder: columnInt(s, 4),
+                    builtInKind: columnOptionalString(s, 5)
+                ))
+            }
+        }
+
+        // Brand-new database: seedBuiltIns will insert the 4 canonical WorkspaceLayouts.
+        guard !rows.isEmpty else { return }
+
+        let validBuiltInKinds = Set(BuiltInLayoutKind.allCases.map(\.rawValue))
+        let hasLegacyBuiltInRow = rows.contains { row in
+            if row.isBuiltIn {
+                guard let kind = row.builtInKind, validBuiltInKinds.contains(kind) else {
+                    return true
+                }
+            }
+            if row.isBuiltIn && (
+                row.id.caseInsensitiveCompare(WorkspaceLayout.legacyClassicalCollectorID.uuidString) == .orderedSame ||
+                row.id.caseInsensitiveCompare(WorkspaceLayout.legacyTagWorkbenchID.uuidString) == .orderedSame
+            ) {
+                return true
+            }
+            return false
+        }
+
+        guard isUpgradingFromPreV5 || hasLegacyBuiltInRow else { return }
+
+        // Read existing app_preferences if present so we preserve active legacy layouts and reconcile presets.
+        var existingPrefsData: Data?
+        if tableExists(handle, name: "app_preferences") {
+            var pStmt: OpaquePointer?
+            if sqlite3_prepare_v2(handle, "SELECT value_json FROM app_preferences WHERE key = 'app_preferences' LIMIT 1;", -1, &pStmt, nil) == SQLITE_OK,
+               let ps = pStmt {
+                defer { sqlite3_finalize(ps) }
+                if sqlite3_step(ps) == SQLITE_ROW {
+                    existingPrefsData = columnString(ps, 0).data(using: .utf8)
+                }
+            }
+        }
+
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
+        var storedPrefs: AppPreferences? = existingPrefsData.flatMap { try? decoder.decode(AppPreferences.self, from: $0) }
+        if storedPrefs == nil, let data = existingPrefsData,
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            var fallback = AppPreferences()
+            if let idStr = obj["activeLayoutID"] as? String, let uuid = UUID(uuidString: idStr) {
+                fallback.activeLayoutID = uuid
+            }
+            if let presetStr = obj["activeLayoutPreset"] as? String, let preset = SKLayoutPreset(rawValue: presetStr) {
+                fallback.activeLayoutPreset = preset
+            }
+            if let themeStr = obj["themePreset"] as? String, let theme = SKThemePreset(rawValue: themeStr) {
+                fallback.themePreset = theme
+                fallback.accentColor = SKAccentColor.defaultAccent(for: theme)
+            }
+            storedPrefs = fallback
+        }
+        let activeIDBeforeMigration = storedPrefs?.activeLayoutID
+
+        var updStmt: OpaquePointer?
+        let updSQL = """
+        UPDATE saved_layouts
+        SET name = ?, layout_json = ?, is_built_in = ?, sort_order = ?, built_in_kind = ?
+        WHERE id = ?;
+        """
+        guard sqlite3_prepare_v2(handle, updSQL, -1, &updStmt, nil) == SQLITE_OK, let us = updStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(us) }
+
+        var delStmt: OpaquePointer?
+        let delSQL = "DELETE FROM saved_layouts WHERE id = ?;"
+        guard sqlite3_prepare_v2(handle, delSQL, -1, &delStmt, nil) == SQLITE_OK, let ds = delStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(ds) }
+
+        var survivingNonNowPlayingIDs = Set<UUID>()
+        var survivingByID: [UUID: WorkspaceLayout] = [:]
+
+        func persistUpdatedRow(_ layout: WorkspaceLayout) throws {
+            let json = String(data: try encoder.encode(layout), encoding: .utf8) ?? "{}"
+            sqlite3_reset(us)
+            sqlite3_clear_bindings(us)
+            bindText(us, 1, layout.name)
+            bindText(us, 2, json)
+            sqlite3_bind_int(us, 3, layout.isBuiltIn ? 1 : 0)
+            sqlite3_bind_int(us, 4, Int32(layout.sortOrder))
+            bindOptionalText(us, 5, layout.builtInKind?.rawValue)
+            bindText(us, 6, layout.id.uuidString)
+            guard sqlite3_step(us) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+        }
+
+        for row in rows {
+            guard let data = row.json.data(using: .utf8),
+                  var layout = try? decoder.decode(WorkspaceLayout.self, from: data) else {
+                continue
+            }
+
+            if layout.id == WorkspaceLayout.songsID {
+                layout.builtInKind = .songs
+                layout.name = "Songs"
+                layout.sortOrder = BuiltInLayoutKind.songs.defaultSortOrder
+                layout.presentationMode = .standard
+                layout.showSidebar = true
+                if layout.primaryDestination == .preserveCurrent {
+                    layout.primaryDestination = .allTracks
+                }
+                try persistUpdatedRow(layout)
+                survivingNonNowPlayingIDs.insert(layout.id)
+                survivingByID[layout.id] = layout
+            } else if layout.id == WorkspaceLayout.albumsID {
+                layout.builtInKind = .albums
+                layout.name = "Albums"
+                layout.sortOrder = BuiltInLayoutKind.albums.defaultSortOrder
+                layout.presentationMode = .gallery
+                layout.primaryDestination = .albums
+                layout.showSidebar = true
+                // Upgrade unmodified legacy Album Gallery (which had showInspector == false) to default Queue right panel
+                if layout.rightPanel == .none {
+                    layout.rightPanel = .queue
+                }
+                try persistUpdatedRow(layout)
+                survivingNonNowPlayingIDs.insert(layout.id)
+                survivingByID[layout.id] = layout
+            } else if layout.id == WorkspaceLayout.legacyClassicalCollectorID ||
+                      layout.id == WorkspaceLayout.legacyTagWorkbenchID {
+                if row.isBuiltIn {
+                    let wasActive = (activeIDBeforeMigration == layout.id)
+                    let wasModified = layout.isModifiedFromLegacyBuiltInDefault()
+                    if wasActive || wasModified {
+                        // Zero-loss conversion to user-owned layout (now renameable & deletable)
+                        layout.builtInKind = nil
+                        layout.sortOrder = max(100, row.sortOrder)
+                        layout.presentationMode = .standard
+                        layout.showSidebar = true
+                        try persistUpdatedRow(layout)
+                        survivingNonNowPlayingIDs.insert(layout.id)
+                        survivingByID[layout.id] = layout
+                    } else {
+                        sqlite3_reset(ds)
+                        sqlite3_clear_bindings(ds)
+                        bindText(ds, 1, row.id)
+                        guard sqlite3_step(ds) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(errorMessage(handle))
+                        }
+                    }
+                } else {
+                    layout.builtInKind = nil
+                    layout.sortOrder = max(100, row.sortOrder)
+                    layout.showSidebar = true
+                    try persistUpdatedRow(layout)
+                    survivingNonNowPlayingIDs.insert(layout.id)
+                    survivingByID[layout.id] = layout
+                }
+            } else if layout.id == WorkspaceLayout.classicID {
+                layout.builtInKind = .classic
+                layout.name = "Classic"
+                layout.sortOrder = BuiltInLayoutKind.classic.defaultSortOrder
+                layout.presentationMode = .standard
+                layout.showSidebar = true
+                try persistUpdatedRow(layout)
+                survivingNonNowPlayingIDs.insert(layout.id)
+                survivingByID[layout.id] = layout
+            } else if layout.id == WorkspaceLayout.nowPlayingID {
+                layout.builtInKind = .nowPlaying
+                layout.name = "Now Playing"
+                layout.sortOrder = BuiltInLayoutKind.nowPlaying.defaultSortOrder
+                layout.presentationMode = .nowPlaying
+                layout.showSidebar = false
+                try persistUpdatedRow(layout)
+                survivingByID[layout.id] = layout
+            } else {
+                // User-created layout: preserve 100% of fields and upgrade JSON schema in place
+                layout.builtInKind = nil
+                layout.sortOrder = max(100, row.sortOrder)
+                layout.showSidebar = (layout.presentationMode != .nowPlaying)
+                try persistUpdatedRow(layout)
+                if layout.presentationMode != .nowPlaying {
+                    survivingNonNowPlayingIDs.insert(layout.id)
+                }
+                survivingByID[layout.id] = layout
+            }
+        }
+
+        // Seed any missing canonical built-ins inside the same transaction
+        var insStmt: OpaquePointer?
+        let insSQL = """
+        INSERT OR IGNORE INTO saved_layouts (id, name, layout_json, is_built_in, sort_order, built_in_kind)
+        VALUES (?, ?, ?, ?, ?, ?);
+        """
+        guard sqlite3_prepare_v2(handle, insSQL, -1, &insStmt, nil) == SQLITE_OK, let isStmt = insStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(isStmt) }
+
+        for builtIn in WorkspaceLayout.builtIns {
+            let json = String(data: try encoder.encode(builtIn), encoding: .utf8) ?? "{}"
+            sqlite3_reset(isStmt)
+            sqlite3_clear_bindings(isStmt)
+            bindText(isStmt, 1, builtIn.id.uuidString)
+            bindText(isStmt, 2, builtIn.name)
+            bindText(isStmt, 3, json)
+            sqlite3_bind_int(isStmt, 4, 1)
+            sqlite3_bind_int(isStmt, 5, Int32(builtIn.sortOrder))
+            bindOptionalText(isStmt, 6, builtIn.builtInKind?.rawValue)
+            guard sqlite3_step(isStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+            if builtIn.builtInKind != .nowPlaying {
+                survivingNonNowPlayingIDs.insert(builtIn.id)
+            }
+            if survivingByID[builtIn.id] == nil {
+                survivingByID[builtIn.id] = builtIn
+            }
+        }
+
+        // Reconcile AppPreferences activeLayoutID & activeLayoutPreset
+        if var prefs = storedPrefs {
+            var prefsChanged = false
+            if prefs.activeLayoutPreset == .focus || prefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
+                // Never reopen trapped on an empty Now Playing screen when upgrading from Build 4
+                let targetID = (prefs.activeLayoutID != WorkspaceLayout.nowPlayingID && survivingNonNowPlayingIDs.contains(prefs.activeLayoutID))
+                    ? prefs.activeLayoutID
+                    : WorkspaceLayout.songsID
+                prefs.activeLayoutID = targetID
+                if let resolved = survivingByID[targetID], let kind = resolved.builtInKind {
+                    prefs.activeLayoutPreset = kind.legacyPreset
+                } else {
+                    prefs.activeLayoutPreset = .browser
+                }
+                prefsChanged = true
+            } else if prefs.activeLayoutPreset == .gallery && prefs.activeLayoutID == WorkspaceLayout.songsID {
+                prefs.activeLayoutID = WorkspaceLayout.albumsID
+                prefsChanged = true
+            } else if prefs.activeLayoutPreset == .classic && prefs.activeLayoutID == WorkspaceLayout.songsID {
+                prefs.activeLayoutID = WorkspaceLayout.classicID
+                prefsChanged = true
+            } else if !survivingNonNowPlayingIDs.contains(prefs.activeLayoutID) {
+                prefs.activeLayoutID = WorkspaceLayout.songsID
+                prefs.activeLayoutPreset = .browser
+                prefsChanged = true
+            }
+
+            if prefsChanged || isUpgradingFromPreV5 {
+                let encodedPrefs = String(data: try encoder.encode(prefs), encoding: .utf8) ?? "{}"
+                var savePrefsStmt: OpaquePointer?
+                let savePrefsSQL = """
+                INSERT INTO app_preferences (key, value_json, updated_at)
+                VALUES ('app_preferences', ?, ?)
+                ON CONFLICT(key) DO UPDATE SET
+                    value_json = excluded.value_json,
+                    updated_at = excluded.updated_at;
+                """
+                guard sqlite3_prepare_v2(handle, savePrefsSQL, -1, &savePrefsStmt, nil) == SQLITE_OK,
+                      let sp = savePrefsStmt else {
+                    throw SonoKeepError.databaseError(errorMessage(handle))
+                }
+                defer { sqlite3_finalize(sp) }
+                bindText(sp, 1, encodedPrefs)
+                sqlite3_bind_double(sp, 2, Date().timeIntervalSince1970)
+                guard sqlite3_step(sp) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(errorMessage(handle))
+                }
             }
         }
     }
@@ -1203,17 +1506,16 @@ public actor LibraryDatabase {
         defer { sqlite3_finalize(ls) }
 
         let encoder = JSONEncoder()
-        for (idx, layout) in SavedLayout.builtIns.enumerated() {
+        for layout in WorkspaceLayout.builtIns {
             sqlite3_reset(ls)
             sqlite3_clear_bindings(ls)
             let json = String(data: try encoder.encode(layout), encoding: .utf8) ?? "{}"
-            let builtInKind: String? = layout.isBuiltIn ? layout.defaultViewMode : nil
             bindText(ls, 1, layout.id.uuidString)
             bindText(ls, 2, layout.name)
             bindText(ls, 3, json)
             sqlite3_bind_int(ls, 4, layout.isBuiltIn ? 1 : 0)
-            sqlite3_bind_int(ls, 5, Int32(idx))
-            bindOptionalText(ls, 6, builtInKind)
+            sqlite3_bind_int(ls, 5, Int32(layout.sortOrder))
+            bindOptionalText(ls, 6, layout.builtInKind?.rawValue)
             guard sqlite3_step(ls) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(errorMessage(handle))
             }

@@ -10,20 +10,19 @@ import SonoKeepIntegrations
 public struct TrackTableView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skTextSize) private var textSize
+    @Environment(\.skRowDensity) private var rowDensity
     @Environment(\.skPalette) private var palette
     private let customTracks: [Track]?
     private let pendingRevealTrackID: UUID?
     private let onRevealCompleted: (() -> Void)?
 
     /// C3: Returns the WCAG AA playing-row accent color (`palette.accentText`) for text and indicators
-    /// on Braun Paper, Braun Graphite, and Studio Mono, falling back to system `.controlAccentColor` on Studio.
+    /// on Braun Paper, Braun Graphite, Studio Mono, and any curated accent, falling back to system `.controlAccentColor` on Studio + System accent.
     public static func playingRowAccentColor(for palette: SKTokens.Palette) -> NSColor {
-        switch palette.preset {
-        case .braunPaper, .braunGraphite, .studioMono:
-            return NSColor(palette.accentText)
-        case .studio:
+        if palette.accentColor == .system && palette.preset == .studio {
             return NSColor.controlAccentColor
         }
+        return NSColor(palette.accentText)
     }
 
     public init(
@@ -174,6 +173,7 @@ public struct TrackTableView: View {
             playbackStatus: appState.playbackStatus,
             virtualTags: appState.virtualTags,
             textSize: textSize,
+            rowDensity: rowDensity,
             palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted
@@ -1085,6 +1085,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
     let playbackStatus: PlaybackStatus
     let virtualTags: [VirtualTagDefinition]
     let textSize: SKTextSize
+    let rowDensity: SKRowDensity
     let palette: SKTokens.Palette
     let pendingRevealTrackID: UUID?
     let onRevealCompleted: (() -> Void)?
@@ -1114,7 +1115,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.allowsColumnReordering = true
         tableView.allowsColumnResizing = true
         tableView.allowsColumnSelection = false
-        tableView.rowHeight = CGFloat(textSize.tableRowHeight)
+        tableView.rowHeight = CGFloat(rowDensity.tableRowHeight(for: textSize))
         tableView.intercellSpacing = NSSize(width: 6, height: 1)
         tableView.columnAutoresizingStyle = .noColumnAutoresizing
         tableView.gridStyleMask = []
@@ -1205,6 +1206,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             playbackStatus: playbackStatus,
             virtualTags: virtualTags,
             textSize: textSize,
+            rowDensity: rowDensity,
             palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted
@@ -1241,6 +1243,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             playbackStatus: playbackStatus,
             virtualTags: virtualTags,
             textSize: textSize,
+            rowDensity: rowDensity,
             palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted
@@ -1285,6 +1288,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var virtualTags: [VirtualTagDefinition] = []
         private var virtualTagByKey: [String: VirtualTagDefinition] = [:]
         private var currentTextSize: SKTextSize = .standard
+        private var currentRowDensity: SKRowDensity = .standard
         private var currentPalette: SKTokens.Palette = SKTokens.palette(for: .studio)
 
         private var isSyncingSelection = false
@@ -1425,6 +1429,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             playbackStatus newStatus: PlaybackStatus,
             virtualTags newVirtualTags: [VirtualTagDefinition],
             textSize newTextSize: SKTextSize,
+            rowDensity newRowDensity: SKRowDensity = .standard,
             palette newPalette: SKTokens.Palette,
             pendingRevealTrackID externalPendingRevealTrackID: UUID?,
             onRevealCompleted: (() -> Void)?
@@ -1433,12 +1438,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             let isInitialLoad = (lastTracksCount == -1)
             let editingNow = isInlineEditing || tableView.editedRow != -1
-            let textSizeChanged = (newTextSize != currentTextSize)
-            let paletteChanged = (newPalette.preset != currentPalette.preset)
+            let rowMetricChanged = (newTextSize != currentTextSize) || (newRowDensity != currentRowDensity)
+            let paletteChanged = (newPalette.preset != currentPalette.preset) || (newPalette.accentColor != currentPalette.accentColor)
             currentTextSize = newTextSize
+            currentRowDensity = newRowDensity
             currentPalette = newPalette
-            if textSizeChanged && !editingNow {
-                tableView.rowHeight = CGFloat(newTextSize.tableRowHeight)
+            if rowMetricChanged && !editingNow {
+                tableView.rowHeight = CGFloat(newRowDensity.tableRowHeight(for: newTextSize))
                 tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<max(1, tableView.numberOfRows)))
                 tableView.reloadData()
             } else if paletteChanged && !editingNow {
@@ -2059,7 +2065,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            let base = CGFloat(currentTextSize.tableRowHeight)
+            let base = CGFloat(currentRowDensity.tableRowHeight(for: currentTextSize))
             if isVirtualizedMode { return base }
             guard rows.indices.contains(row) else { return base }
             if case .groupHeader = rows[row] {
@@ -2480,8 +2486,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 reordered.append(oldCfg)
             }
             lastColumns = reordered
-            appState.activeLayout.columns = reordered
-            appState.persistActiveLayoutEdits()
+            appState.updateActiveLayoutColumns(reordered, actionName: "Reorder Columns")
         }
 
         func tableViewColumnDidResize(_ notification: Notification) {
@@ -2957,6 +2962,19 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     menu.addItem(item)
                 }
             }
+
+            menu.addItem(.separator())
+            let configureItem = NSMenuItem(
+                title: "Configure Columns…",
+                action: #selector(openConfigureColumnsSheet(_:)),
+                keyEquivalent: ""
+            )
+            configureItem.target = self
+            menu.addItem(configureItem)
+        }
+
+        @objc private func openConfigureColumnsSheet(_ sender: NSMenuItem) {
+            appState.isColumnConfigSheetPresented = true
         }
 
         @objc private func toggleColumnFromMenu(_ sender: NSMenuItem) {
@@ -2971,8 +2989,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 inserted.isVisible = true
                 cols.append(inserted)
             }
-            appState.activeLayout.columns = cols
-            appState.persistActiveLayoutEdits()
+            appState.updateActiveLayoutColumns(cols, actionName: "Toggle Column")
         }
 
         // MARK: - Unified Row Context Menu (Normal + 10,000+ Virtualized)

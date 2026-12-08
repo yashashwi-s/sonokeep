@@ -7,7 +7,7 @@ import SonoKeepMetadata
 import SonoKeepAudio
 import SonoKeepIntegrations
 
-/// Native macOS 5-tab System Settings-style Preferences window for SonoKeep.
+/// Native macOS 6-tab System Settings-style Preferences window for SonoKeep.
 public struct PreferencesView: View {
     @EnvironmentObject private var appState: AppState
 
@@ -20,6 +20,13 @@ public struct PreferencesView: View {
                 .frame(minHeight: 380, idealHeight: 440)
                 .tabItem {
                     Label("General", systemImage: "gearshape")
+                }
+
+            AppearanceSettingsTab()
+                .environmentObject(appState)
+                .frame(minHeight: 460, idealHeight: 540)
+                .tabItem {
+                    Label("Appearance", systemImage: "paintbrush")
                 }
 
             SourcesSettingsTab()
@@ -50,7 +57,7 @@ public struct PreferencesView: View {
                     Label("Library & Backups", systemImage: "externaldrive")
                 }
         }
-        .frame(width: 660)
+        .frame(width: 680)
     }
 }
 
@@ -62,37 +69,6 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Appearance") {
-                Picker("Theme", selection: Binding(
-                    get: { appState.preferences.themePreset },
-                    set: { preset in
-                        appState.preferences.themePreset = preset
-                        appState.savePreferences()
-                    }
-                )) {
-                    ForEach(SKThemePreset.allCases) { preset in
-                        Text(preset.displayName).tag(preset)
-                    }
-                }
-
-                Picker("Text Size", selection: Binding(
-                    get: { appState.preferences.textSize },
-                    set: { size in
-                        appState.preferences.textSize = size
-                        appState.savePreferences()
-                    }
-                )) {
-                    ForEach(SKTextSize.allCases) { size in
-                        Text(size.displayName).tag(size)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                Text("Scales track table, sidebar, column browser, and inspector text. Shortcuts: Bigger Text (⌘=) and Smaller Text (⌘-).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
             Section("Playback") {
                 Picker("Remember position for tracks longer than", selection: Binding(
                     get: { appState.preferences.resumeThresholdMinutes },
@@ -248,7 +224,351 @@ private struct GeneralSettingsTab: View {
     }
 }
 
-// MARK: - Tab 2: Sources
+// MARK: - Tab 2: Appearance & Customise
+
+private struct AppearanceSettingsTab: View {
+    @EnvironmentObject private var appState: AppState
+
+    @State private var showSidebarSheet: Bool = false
+    @State private var showColumnsSheet: Bool = false
+    @State private var showManageLayoutsSheet: Bool = false
+    @State private var showSaveLayoutPrompt: Bool = false
+    @State private var saveLayoutNameDraft: String = ""
+    @State private var renamingLayout: WorkspaceLayout? = nil
+    @State private var renameLayoutDraft: String = ""
+    @State private var layoutPendingDelete: WorkspaceLayout? = nil
+
+    private var sidebarConfig: SidebarCustomization {
+        appState.preferences.sidebarConfig
+    }
+
+    private var builtInLayouts: [WorkspaceLayout] {
+        appState.savedLayouts.filter(\.isBuiltIn)
+    }
+
+    private var savedUserLayouts: [WorkspaceLayout] {
+        appState.savedLayouts.filter { !$0.isBuiltIn }
+    }
+
+    var body: some View {
+        Form {
+            Section("Appearance") {
+                Picker("Surface", selection: Binding(
+                    get: { appState.preferences.themePreset },
+                    set: { appState.setThemePreset($0) }
+                )) {
+                    ForEach(SKThemePreset.allCases) { preset in
+                        Text(preset.displayName).tag(preset)
+                    }
+                }
+
+                LabeledContent("Accent") {
+                    HStack(spacing: 10) {
+                        ForEach(SKAccentColor.allCases) { accent in
+                            accentSwatchButton(accent)
+                        }
+                    }
+                }
+
+                Picker("Text Size", selection: Binding(
+                    get: { appState.preferences.textSize },
+                    set: { appState.setTextSize($0) }
+                )) {
+                    ForEach(SKTextSize.allCases) { size in
+                        Text(size.displayName).tag(size)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Picker("Row Density", selection: Binding(
+                    get: { appState.preferences.rowDensity },
+                    set: { appState.setRowDensity($0) }
+                )) {
+                    ForEach(SKRowDensity.allCases) { density in
+                        Text(density.displayName).tag(density)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                HStack {
+                    Text("Scales track table, column browser, sidebar, and queue row cadence independently of text size.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Reset to Default") {
+                        appState.resetAppearanceToDefault()
+                    }
+                    .controlSize(.small)
+                    .disabled(
+                        appState.preferences.themePreset == .studio
+                        && appState.preferences.accentColor == .system
+                        && appState.preferences.textSize == .standard
+                        && appState.preferences.rowDensity == .standard
+                    )
+                }
+            }
+
+            Section("Sidebar") {
+                let orderedSections = sidebarConfig.orderedSections()
+                ForEach(orderedSections) { section in
+                    HStack(spacing: 10) {
+                        Toggle(section.displayName, isOn: Binding(
+                            get: { sidebarConfig.isSectionVisible(section) },
+                            set: { _ = appState.setSidebarSectionVisible(section, visible: $0) }
+                        ))
+                        .toggleStyle(.checkbox)
+                        .disabled(!sidebarConfig.canHideSection(section))
+
+                        Spacer(minLength: 8)
+
+                        Text(sectionItemSummary(for: section))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Button("Customize Sidebar…") {
+                        showSidebarSheet = true
+                    }
+                    Spacer()
+                    Button("Reset Sidebar to Default") {
+                        appState.resetSidebarToDefault()
+                    }
+                    .controlSize(.small)
+                    .disabled(sidebarConfig.isDefault)
+                }
+            }
+
+            Section("Layouts") {
+                ForEach(builtInLayouts) { layout in
+                    let isActive = (appState.effectiveActiveLayoutID == layout.id)
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(layout.name)
+                                    .fontWeight(isActive ? .semibold : .regular)
+                                if let kind = layout.builtInKind {
+                                    Text("⌃⌘\(kind.shortcutDigit)")
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                }
+                                if layout.isModifiedFromDefault {
+                                    Text("Modified")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Text(layout.summaryDescription)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Button("Apply") {
+                            appState.applyLayout(layout)
+                        }
+                        .controlSize(.small)
+                        .disabled(isActive)
+
+                        Button("Reset") {
+                            Task { await appState.resetBuiltInLayout(id: layout.id) }
+                        }
+                        .controlSize(.small)
+                        .disabled(!layout.isModifiedFromDefault)
+                    }
+                }
+
+                if !savedUserLayouts.isEmpty {
+                    ForEach(savedUserLayouts) { layout in
+                        let isActive = (appState.effectiveActiveLayoutID == layout.id)
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(layout.name)
+                                    .fontWeight(isActive ? .semibold : .regular)
+                                Text(layout.summaryDescription)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Button("Apply") {
+                                appState.applyLayout(layout)
+                            }
+                            .controlSize(.small)
+                            .disabled(isActive)
+
+                            Button("Rename…") {
+                                renameLayoutDraft = layout.name
+                                renamingLayout = layout
+                            }
+                            .controlSize(.small)
+
+                            Button(role: .destructive) {
+                                layoutPendingDelete = layout
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                            .controlSize(.small)
+                            .help("Delete Layout")
+                        }
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Button("Save Current Layout…") {
+                        saveLayoutNameDraft = ""
+                        showSaveLayoutPrompt = true
+                    }
+                    Button("Manage Layouts…") {
+                        showManageLayoutsSheet = true
+                    }
+                    Spacer()
+                }
+            }
+
+            Section("Table Columns") {
+                HStack(spacing: 10) {
+                    Text("Columns are stored per layout (active: \(appState.activeLayout.name)).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Configure Columns…") {
+                        showColumnsSheet = true
+                    }
+                    Button("Reset to Default") {
+                        appState.resetActiveLayoutColumnsToDefault()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .sheet(isPresented: $showSidebarSheet) {
+            SidebarCustomizationSheet()
+                .environmentObject(appState)
+        }
+        .sheet(isPresented: $showColumnsSheet) {
+            ColumnConfigSheet()
+                .environmentObject(appState)
+        }
+        .sheet(isPresented: $showManageLayoutsSheet) {
+            ManageLayoutsSheet()
+                .environmentObject(appState)
+        }
+        .sheet(isPresented: $showSaveLayoutPrompt) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Save Current Layout")
+                    .font(.headline)
+                TextField("Layout name", text: $saveLayoutNameDraft)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { showSaveLayoutPrompt = false }
+                    Button("Save") {
+                        let name = saveLayoutNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        showSaveLayoutPrompt = false
+                        if !name.isEmpty {
+                            Task { _ = await appState.saveCurrentAsLayout(name: name) }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(saveLayoutNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding(18)
+            .frame(width: 320)
+        }
+        .sheet(item: $renamingLayout) { layout in
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Rename Layout")
+                    .font(.headline)
+                TextField("Layout name", text: $renameLayoutDraft)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { renamingLayout = nil }
+                    Button("Rename") {
+                        let name = renameLayoutDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        renamingLayout = nil
+                        if !name.isEmpty {
+                            Task { await appState.renameLayout(id: layout.id, to: name) }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(renameLayoutDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding(18)
+            .frame(width: 320)
+        }
+        .confirmationDialog(
+            "Delete Layout “\(layoutPendingDelete?.name ?? "")”?",
+            isPresented: Binding(
+                get: { layoutPendingDelete != nil },
+                set: { if !$0 { layoutPendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let layout = layoutPendingDelete {
+                Button("Delete Layout", role: .destructive) {
+                    layoutPendingDelete = nil
+                    Task { _ = await appState.deleteLayout(id: layout.id) }
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                layoutPendingDelete = nil
+            }
+        } message: {
+            Text("If this layout is active, SonoKeep will switch back to Songs.")
+        }
+    }
+
+    private func accentSwatchButton(_ accent: SKAccentColor) -> some View {
+        let isSelected = (appState.preferences.accentColor == accent)
+        let fill = SKTokens.accentFillColor(for: accent)
+        return Button {
+            appState.setAccentColor(accent)
+        } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle()
+                        .fill(fill)
+                        .frame(width: 20, height: 20)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.primary.opacity(isSelected ? 0.55 : 0.18), lineWidth: isSelected ? 1.5 : 0.5)
+                        )
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Color.white)
+                    }
+                }
+                Text(accent.displayName)
+                    .font(.caption2)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(accent.displayName) accent")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func sectionItemSummary(for section: SidebarSectionID) -> String {
+        let items = sidebarConfig.visibleItems(in: section)
+        if section.defaultItems.isEmpty {
+            return "Dynamic user items"
+        }
+        if items.isEmpty {
+            return "All items hidden"
+        }
+        return items.prefix(3).map(\.displayName).joined(separator: ", ") + (items.count > 3 ? "…" : "")
+    }
+}
+
+// MARK: - Tab 3: Sources
 
 private struct SourcesSettingsTab: View {
     @EnvironmentObject private var appState: AppState
