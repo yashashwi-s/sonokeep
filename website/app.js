@@ -7,9 +7,8 @@ const cur=()=>{const a=r.getAttribute("data-theme");return a==="dark"||a==="ligh
 const sync=()=>{
   const t=cur(),d=t==="dark",ex=r.getAttribute("data-theme");
   $("[data-theme-toggle]").forEach(e=>e.setAttribute("aria-pressed",d?"true":"false"));
-  $("[data-theme-choice]").forEach(e=>e.setAttribute("aria-checked",e.dataset.themeChoice===t?"true":"false"));
   $('meta[name="theme-color"]').forEach(m=>m.setAttribute("content",(ex?d:(m.getAttribute("media")||"").includes("dark"))?"#111214":"#ffffff"));
-  [[".shot-dark",d],[".shot-light",!d]].forEach(([q,on])=>{
+  [[".hero-shot .shot-dark img",d],[".hero-shot .shot-light img",!d]].forEach(([q,on])=>{
     const e=document.querySelector(q);
     if(e)on?(e.removeAttribute("loading"),e.setAttribute("fetchpriority","high")):(e.setAttribute("loading","lazy"),e.removeAttribute("fetchpriority"));
   });
@@ -18,7 +17,6 @@ const setTheme=n=>{r.setAttribute("data-theme",n);try{localStorage.setItem(K,n);
 
 document.addEventListener("DOMContentLoaded",()=>{
   $("[data-theme-toggle]").forEach(e=>e.addEventListener("click",()=>setTheme(cur()==="dark"?"light":"dark")));
-  $("[data-theme-choice]").forEach(e=>e.addEventListener("click",()=>setTheme(e.dataset.themeChoice)));
   if(dq&&dq.addEventListener)dq.addEventListener("change",sync);
   sync();
   const sc=()=>r.classList.toggle("is-scrolled",scrollY>8);

@@ -129,7 +129,7 @@ assert.equal(css.includes("--accent-hover: #a83810;"), true, "Missing light acce
 assert.equal(css.includes("--accent: #ef622e;"), true, "Missing WCAG AA dark accent #ef622e");
 assert.equal(css.includes("--accent-hover: #f57343;"), true, "Missing dark accent hover #f57343");
 assert.equal(css.includes("--accent-ink: #18191b;"), true, "Missing dark button ink #18191b");
-assert.equal(css.includes("--ink-subtle: #6b6e75;"), true, "Missing light muted contrast token #6b6e75");
+assert.equal(css.includes("--ink-subtle: #5f626a;"), true, "Missing light muted contrast token #5f626a");
 assert.equal(css.includes("--ink-subtle: #8b8e96;"), true, "Missing dark muted contrast token #8b8e96");
 assert.equal(css.includes(".compare-table th.col-sonokeep"), true, "Missing .compare-table th.col-sonokeep contrast rule");
 assert.equal(/\.btn\s*\{[^}]*text-decoration:\s*none;/s.test(css), true, "Missing text-decoration: none on .btn");
