@@ -52,8 +52,31 @@ public final class ArtworkImageCache {
         rawDataCache.object(forKey: hash as NSString) as Data?
     }
 
+    private static let allBucketSizes: [Int] = [96, 192, 384, 640]
+
     public func store(hash: String, data: Data) {
         rawDataCache.setObject(data as NSData, forKey: hash as NSString, cost: data.count)
+    }
+
+    /// Evicts cached thumbnails, raw bytes, and inflight decodes for a single artwork hash.
+    public func invalidate(hash: String) {
+        guard !hash.isEmpty else { return }
+        invalidate(hashes: [hash])
+    }
+
+    /// Evicts cached thumbnails, raw bytes, and inflight decodes for a set of artwork hashes.
+    public func invalidate(hashes: Set<String>) {
+        guard !hashes.isEmpty else { return }
+        for hash in hashes where !hash.isEmpty {
+            rawDataCache.removeObject(forKey: hash as NSString)
+            for bucket in Self.allBucketSizes {
+                let key = "\(hash)@\(bucket)"
+                thumbnailCache.removeObject(forKey: key as NSString)
+                if let inflight = inflightEntries.removeValue(forKey: key) {
+                    inflight.task.cancel()
+                }
+            }
+        }
     }
 
     public func clear() {
@@ -236,6 +259,7 @@ public struct CachedArtworkView: View {
     private struct LoadKey: Equatable {
         let hash: String?
         let bucketPx: Int
+        let revision: Int
     }
 
     public init(hash: String?, fallbackPath: String? = nil, size: CGFloat, cornerRadius: CGFloat = 3) {
@@ -248,7 +272,8 @@ public struct CachedArtworkView: View {
     private var loadKey: LoadKey {
         LoadKey(
             hash: hash,
-            bucketPx: ArtworkImageCache.bucketPixelSize(Int((size * 2).rounded()))
+            bucketPx: ArtworkImageCache.bucketPixelSize(Int((size * 2).rounded())),
+            revision: appState.artworkCacheRevision
         )
     }
 

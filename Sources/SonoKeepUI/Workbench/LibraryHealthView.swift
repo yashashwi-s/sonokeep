@@ -35,6 +35,7 @@ public struct LibraryHealthView: View {
 
     @State private var statusBanner: String?
     @State private var errorBanner: String?
+    @State private var coverPreviewModel: CoverMatchPreviewModel?
 
     public init() {}
 
@@ -54,7 +55,7 @@ public struct LibraryHealthView: View {
         appState.preferences.tagWritePolicy == .neverModifyFiles
     }
 
-    private let artworkPolicyNotice = "Turn on Safe Tag Writing in Settings ▸ General to embed artwork into audio files."
+    private let readOnlyArtworkNotice = CoverArtWorkflowNotice.readOnlySaved
 
     public var body: some View {
         HSplitView {
@@ -76,6 +77,15 @@ public struct LibraryHealthView: View {
             if relinkSearchFolders.isEmpty, let firstRoot = appState.sources.first?.rootPath {
                 relinkSearchFolders = [URL(fileURLWithPath: firstRoot)]
             }
+        }
+        .sheet(item: $coverPreviewModel) { model in
+            CoverMatchPreviewSheet(model: model) {
+                appState.runHealthScan()
+                if isLibraryOnly {
+                    statusBanner = CoverArtWorkflowNotice.readOnlySaved
+                }
+            }
+            .environmentObject(appState)
         }
     }
 
@@ -245,18 +255,19 @@ public struct LibraryHealthView: View {
             VStack(spacing: 8) {
                 if isLibraryOnly && (kind == .missingArtwork || kind == .lowResArtwork) {
                     HStack(spacing: 8) {
-                        Image(systemName: "lock")
+                        Image(systemName: "lock.shield")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text(artworkPolicyNotice)
+                        Text(readOnlyArtworkNotice)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
                         SonoKeepSettingsLink {
-                            Text("Settings…")
+                            Text("Enable File Embedding…")
                         }
                         .buttonStyle(.link)
                         .font(.caption)
+                        .help("Turn on Safe Tag Writing in Settings ▸ General to also embed covers into audio files.")
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
@@ -450,54 +461,64 @@ public struct LibraryHealthView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .disabled(isBusy || isLibraryOnly)
-                .help(isLibraryOnly ? artworkPolicyNotice : "Copy front cover from sibling album tracks")
+                .disabled(isBusy)
+                .help(isLibraryOnly
+                      ? "Copy front cover from sibling album tracks into SonoKeep only (files stay untouched)"
+                      : "Copy front cover from sibling album tracks and embed into audio files")
             } else {
                 Button {
-                    Task { await fetchArtworkFromCAA(for: issue) }
+                    openCoverPreview(for: issue, pickLocalFirst: false)
                 } label: {
                     if isBusy {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text("Fetch Cover")
+                        Text("Find Cover…")
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .disabled(isBusy || isLibraryOnly)
-                .help(isLibraryOnly ? artworkPolicyNotice : "Fetch cover art from Cover Art Archive")
+                .disabled(isBusy)
+                .help(isLibraryOnly
+                      ? "Search Cover Art Archive and preview matches before saving in SonoKeep only"
+                      : "Search Cover Art Archive and preview matches before embedding into audio files")
 
-                Button("Embed File…") {
-                    Task { await embedLocalImage(for: issue) }
+                Button(isLibraryOnly ? "Choose Image…" : "Embed File…") {
+                    openCoverPreview(for: issue, pickLocalFirst: true)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(isBusy || isLibraryOnly)
-                .help(isLibraryOnly ? artworkPolicyNotice : "Choose an image file to embed into these tracks")
+                .disabled(isBusy)
+                .help(isLibraryOnly
+                      ? "Choose and preview a local image to save in SonoKeep only"
+                      : "Choose and preview a local image file to embed into these tracks")
             }
 
         case .lowResArtwork:
             Button {
-                Task { await fetchArtworkFromCAA(for: issue) }
+                openCoverPreview(for: issue, pickLocalFirst: false)
             } label: {
                 if isBusy {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text("Fetch Cover")
+                    Text("Find Cover…")
                 }
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
-            .disabled(isBusy || isLibraryOnly)
-            .help(isLibraryOnly ? artworkPolicyNotice : "Fetch higher-resolution cover from Cover Art Archive")
+            .disabled(isBusy)
+            .help(isLibraryOnly
+                  ? "Search Cover Art Archive for a higher-resolution cover (saved in SonoKeep only)"
+                  : "Search Cover Art Archive for a higher-resolution cover to embed into audio files")
 
-            Button("Replace…") {
-                Task { await embedLocalImage(for: issue) }
+            Button(isLibraryOnly ? "Replace Image…" : "Replace File…") {
+                openCoverPreview(for: issue, pickLocalFirst: true)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .disabled(isBusy || isLibraryOnly)
-            .help(isLibraryOnly ? artworkPolicyNotice : "Replace low-resolution cover with a local image file")
+            .disabled(isBusy)
+            .help(isLibraryOnly
+                  ? "Choose and preview a higher-resolution local image to save in SonoKeep only"
+                  : "Replace low-resolution cover with a local image file")
 
         case .movedOrMissingFiles:
             Button("Open Relinker") {
@@ -748,10 +769,6 @@ public struct LibraryHealthView: View {
     }
 
     private func copySiblingArtwork(for issue: LibraryHealthIssue) async {
-        guard !isLibraryOnly else {
-            errorBanner = artworkPolicyNotice
-            return
-        }
         busyIssueID = issue.id
         errorBanner = nil
         statusBanner = nil
@@ -777,12 +794,9 @@ public struct LibraryHealthView: View {
             } else {
                 var loaded: EmbeddedArtwork?
                 let donorURL = URL(fileURLWithPath: donorPath)
-                if let embedded = try? MetadataIO.extractArtworks(from: donorURL),
-                   let front = embedded.first(where: { $0.kind == .frontCover }) ?? embedded.first {
-                    loaded = front
-                } else if let donorTrack = tracksByPath[donorPath]?.first,
-                          let hash = donorTrack.artworkHash,
-                          let dbArt = try? await appState.database.fetchArtwork(hash: hash) {
+                if let donorTrack = tracksByPath[donorPath]?.first,
+                   let hash = donorTrack.artworkHash,
+                   let dbArt = try? await appState.database.fetchArtwork(hash: hash) {
                     loaded = EmbeddedArtwork(
                         kind: .frontCover,
                         mimeType: dbArt.mimeType,
@@ -790,6 +804,9 @@ public struct LibraryHealthView: View {
                         height: dbArt.height,
                         data: dbArt.data
                     )
+                } else if let embedded = try? MetadataIO.extractArtworks(from: donorURL),
+                          let front = embedded.first(where: { $0.kind == .frontCover }) ?? embedded.first {
+                    loaded = front
                 }
                 if let loaded {
                     donorArtCache[donorPath] = loaded
@@ -826,149 +843,76 @@ public struct LibraryHealthView: View {
             artworksByTrackID: artworksByTrackID
         )
         if ok {
+            let latestTx = appState.tagTransactions.first
             appState.runHealthScan()
-            statusBanner = "Copied sibling front cover onto \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")."
-        }
-    }
-
-    private func fetchArtworkFromCAA(for issue: LibraryHealthIssue) async {
-        guard !isLibraryOnly else {
-            errorBanner = artworkPolicyNotice
-            return
-        }
-        busyIssueID = issue.id
-        errorBanner = nil
-        statusBanner = nil
-        defer { busyIssueID = nil }
-
-        let targetTracks = issue.trackIDs.compactMap { appState.tracksByID[$0] }
-        let groupedByAlbum = Dictionary(grouping: targetTracks) { track in
-            "\(track.albumArtistDisplay.lowercased())|\(track.album.lowercased())"
-        }
-
-        var updatedTracks: [Track] = []
-        var artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:]
-
-        for (_, albumTracks) in groupedByAlbum {
-            guard let rep = albumTracks.first else { continue }
-            var releaseMBID = rep.musicBrainzReleaseID
-            if releaseMBID == nil || releaseMBID?.isEmpty == true {
-                let releases = (try? await appState.musicBrainzClient.searchReleases(
-                    album: rep.album.isEmpty ? nil : rep.album,
-                    artist: rep.albumArtistDisplay.isEmpty ? nil : rep.albumArtistDisplay,
-                    limit: 5
-                )) ?? []
-                releaseMBID = releases.first?.id
-            }
-            guard let mbid = releaseMBID, !mbid.isEmpty else { continue }
-
-            guard let manifest = try? await appState.coverArtClient.fetchManifest(releaseMBID: mbid),
-                  let front = manifest.frontCover ?? manifest.images.first,
-                  let downloaded = try? await appState.coverArtClient.downloadImage(from: front, preferredSize: .thumbnail1200),
-                  let info = ArtworkManager.inspectImage(downloaded.data) else {
-                continue
-            }
-
-            try? await appState.database.saveArtwork(
-                hash: info.sha256,
-                mimeType: info.mimeType,
-                width: info.width,
-                height: info.height,
-                data: downloaded.data
-            )
-            appState.artworkCache.store(hash: info.sha256, data: downloaded.data)
-
-            for orig in albumTracks {
-                var t = orig
-                t.artworkHash = info.sha256
-                t.artworkWidth = info.width
-                t.artworkHeight = info.height
-                t.hasFrontCover = true
-                if t.musicBrainzReleaseID == nil {
-                    t.musicBrainzReleaseID = mbid
+            if isLibraryOnly {
+                statusBanner = "Copied sibling front cover onto \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks"). \(CoverArtWorkflowNotice.readOnlySaved)"
+                if let latestTx {
+                    appState.showToast(
+                        "Cover Updated",
+                        detail: CoverArtWorkflowNotice.readOnlySaved,
+                        actionTitle: "Undo",
+                        durationSeconds: 6.0
+                    ) {
+                        Task { @MainActor in
+                            await appState.restoreTagTransaction(latestTx)
+                            appState.runHealthScan()
+                        }
+                    }
                 }
-                updatedTracks.append(t)
-                artworksByTrackID[t.id] = [downloaded]
+            } else {
+                statusBanner = "Copied sibling front cover onto \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")."
+                if let latestTx {
+                    appState.showToast(
+                        "Cover Embedded",
+                        detail: "Copied sibling cover onto \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")",
+                        actionTitle: "Undo",
+                        durationSeconds: 6.0
+                    ) {
+                        Task { @MainActor in
+                            await appState.restoreTagTransaction(latestTx)
+                            appState.runHealthScan()
+                        }
+                    }
+                }
             }
-        }
-
-        guard !updatedTracks.isEmpty else {
-            errorBanner = "Cover Art Archive returned no covers for these albums."
-            return
-        }
-
-        let ok = await appState.commitTagEdits(
-            updatedTracks: updatedTracks,
-            operationName: "Fetch Cover Art Archive (\(updatedTracks.count))",
-            artworksByTrackID: artworksByTrackID
-        )
-        if ok {
-            appState.runHealthScan()
-            statusBanner = "Applied Cover Art Archive cover to \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")."
         }
     }
 
-    private func embedLocalImage(for issue: LibraryHealthIssue) async {
-        guard !isLibraryOnly else {
-            errorBanner = artworkPolicyNotice
-            return
-        }
-        guard let imgURL = NativeFilePanels.chooseFile(
-            title: "Choose Cover Art Image",
-            allowedContentTypes: [.jpeg, .png, .webP]
-        ) else { return }
-
-        busyIssueID = issue.id
+    private func openCoverPreview(for issue: LibraryHealthIssue, pickLocalFirst: Bool) {
         errorBanner = nil
         statusBanner = nil
-        defer { busyIssueID = nil }
+        let targetTracks = issue.trackIDs.compactMap { appState.tracksByID[$0] }
+        let requests = CoverTargetResolver.buildLookupRequests(for: targetTracks)
+        guard !requests.isEmpty else {
+            errorBanner = "No matching tracks found for this artwork issue."
+            return
+        }
 
-        do {
-            let data = try Data(contentsOf: imgURL)
-            guard let info = ArtworkManager.inspectImage(data) else {
-                errorBanner = "Selected file is not a valid image."
+        if pickLocalFirst {
+            guard let imgURL = NativeFilePanels.chooseFile(
+                title: "Choose Cover Art Image",
+                allowedContentTypes: [.jpeg, .png, .webP]
+            ) else { return }
+
+            let model = CoverMatchPreviewModel(
+                requests: requests,
+                musicBrainzClient: appState.musicBrainzClient,
+                coverArtClient: appState.coverArtClient,
+                autoSearchOnAppear: false
+            )
+            guard model.addLocalImage(url: imgURL) else {
+                errorBanner = model.errorMessage ?? "Selected file is not a valid image."
                 return
             }
-            let art = EmbeddedArtwork(
-                kind: .frontCover,
-                mimeType: info.mimeType,
-                width: info.width,
-                height: info.height,
-                data: data
+            coverPreviewModel = model
+        } else {
+            coverPreviewModel = CoverMatchPreviewModel(
+                requests: requests,
+                musicBrainzClient: appState.musicBrainzClient,
+                coverArtClient: appState.coverArtClient,
+                autoSearchOnAppear: true
             )
-            try await appState.database.saveArtwork(
-                hash: info.sha256,
-                mimeType: info.mimeType,
-                width: info.width,
-                height: info.height,
-                data: data
-            )
-            appState.artworkCache.store(hash: info.sha256, data: data)
-
-            var updatedTracks: [Track] = []
-            var artworksMap: [UUID: [EmbeddedArtwork]] = [:]
-            for tid in issue.trackIDs {
-                if var t = appState.tracksByID[tid] {
-                    t.artworkHash = info.sha256
-                    t.artworkWidth = info.width
-                    t.artworkHeight = info.height
-                    t.hasFrontCover = true
-                    updatedTracks.append(t)
-                    artworksMap[t.id] = [art]
-                }
-            }
-
-            let ok = await appState.commitTagEdits(
-                updatedTracks: updatedTracks,
-                operationName: "Embed Local Cover Art (\(updatedTracks.count))",
-                artworksByTrackID: artworksMap
-            )
-            if ok {
-                appState.runHealthScan()
-                statusBanner = "Applied \(imgURL.lastPathComponent) (\(info.width)×\(info.height) px) to \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")."
-            }
-        } catch {
-            errorBanner = "Failed to read image: \(error.localizedDescription)"
         }
     }
 

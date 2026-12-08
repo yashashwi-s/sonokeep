@@ -104,9 +104,19 @@ public enum LibraryHealthScanner {
         for track in tracks {
             let hasArt = track.hasFrontCover || track.artworkHash != nil || track.artworkWidth > 0
             if !hasArt {
-                let albumKey = "\(track.albumArtistDisplay.lowercased())|\(track.album.lowercased())"
-                let siblings = (!track.album.isEmpty ? (byAlbum[albumKey] ?? []) : []) + (byDirectory[track.directoryPath] ?? [])
-                let siblingHasArt = siblings.contains { $0.id != track.id && ($0.hasFrontCover || $0.artworkHash != nil) }
+                let trimmedAlbum = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+                let siblingHasArt: Bool
+                if trimmedAlbum.isEmpty {
+                    // Never borrow another track's cover for untagged / empty-album singles.
+                    siblingHasArt = false
+                } else {
+                    let albumKey = "\(track.albumArtistDisplay.lowercased())|\(track.album.lowercased())"
+                    let dirPeers = (byDirectory[track.directoryPath] ?? []).filter {
+                        !$0.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    }
+                    let siblings = (byAlbum[albumKey] ?? []) + dirPeers
+                    siblingHasArt = siblings.contains { $0.id != track.id && ($0.hasFrontCover || $0.artworkHash != nil) }
+                }
                 if siblingHasArt {
                     missingArtWithSibling.append(track.id)
                 } else {
@@ -416,8 +426,14 @@ public enum LibraryHealthScanner {
 
         var map: [UUID: String] = [:]
         for track in tracks where targetSet.contains(track.id) {
+            let trimmedAlbum = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Never copy another single's cover onto an untagged / empty-album track.
+            guard !trimmedAlbum.isEmpty else { continue }
             let key = "\(track.albumArtistDisplay.lowercased())|\(track.album.lowercased())"
-            let peers = (!track.album.isEmpty ? (byAlbum[key] ?? []) : []) + (byDir[track.directoryPath] ?? [])
+            let dirPeers = (byDir[track.directoryPath] ?? []).filter {
+                !$0.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            let peers = (byAlbum[key] ?? []) + dirPeers
             if let donor = peers.first(where: { $0.id != track.id && ($0.hasFrontCover || $0.artworkHash != nil) }) {
                 map[track.id] = donor.filePath
             }

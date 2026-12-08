@@ -308,6 +308,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - Isolated High-Frequency & Bounded Cache Subsystems
     public let playbackProgress: PlaybackProgressState
     public let artworkCache: ArtworkImageCache
+    @Published public var artworkCacheRevision: Int = 0
     public let reviewPromptManager: ReviewPromptManager
 
     public var nonSampleTrackCount: Int {
@@ -1119,7 +1120,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public init(
         appDataDirectory: URL? = nil,
         inMemory: Bool = false,
-        launchOverrides: LaunchOverrides? = nil
+        launchOverrides: LaunchOverrides? = nil,
+        httpClient: (any HTTPClientProtocol)? = nil
     ) {
         let resolvedOverrides: LaunchOverrides
         if let launchOverrides {
@@ -1181,7 +1183,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.autoDJEngine = AutoDJEngine()
         self.smartPlaylistEvaluator = SmartPlaylistEvaluator()
 
-        let http = URLSessionHTTPClient()
+        let http: any HTTPClientProtocol = httpClient ?? URLSessionHTTPClient()
         self.musicBrainzClient = MusicBrainzClient(httpClient: http)
         self.discogsClient = DiscogsClient(httpClient: http)
         self.coverArtClient = CoverArtArchiveClient(httpClient: http)
@@ -1287,6 +1289,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.preferences = primary.preferences
         self.libraryStats = primary.libraryStats
         self.tagTransactions = primary.tagTransactions
+        self.artworkCacheRevision = primary.artworkCacheRevision
         self.playHistory = primary.playHistory
         self.scrobbleQueue = primary.scrobbleQueue
         self.currentTrack = primary.currentTrack
@@ -1424,6 +1427,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         primary.$tagTransactions
             .dropFirst()
             .sink { [weak self] val in self?.tagTransactions = val }
+            .store(in: &cancellables)
+
+        primary.$artworkCacheRevision
+            .dropFirst()
+            .sink { [weak self] val in self?.artworkCacheRevision = val }
             .store(in: &cancellables)
 
         primary.$playHistory
@@ -4855,18 +4863,187 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return result.success
     }
 
+    /// Applies a confirmed cover candidate to the scoped tracks.
+    /// In read-only mode (`tagWritePolicy == .neverModifyFiles`), saves strictly inside SQLite (`artwork_cache` + `tracks.artwork_hash`),
+    /// NEVER modifies audio files on disk, invalidates `ArtworkImageCache`, and records an undoable transaction with toast Undo + UndoManager support.
+    @discardableResult
+    public func applyCoverCandidate(
+        _ candidate: CoverMatchCandidate,
+        scope: CoverTargetScope,
+        embedIntoFiles: Bool? = nil,
+        operationName: String? = nil
+    ) async -> TagEditTransaction? {
+        let initiatingUndo = self.undoManager
+        if let primary = primaryState {
+            let result = await primary.applyCoverCandidateInternal(
+                candidate,
+                scope: scope,
+                embedIntoFiles: embedIntoFiles,
+                operationName: operationName,
+                suppressToast: true,
+                undoManager: initiatingUndo
+            )
+            if let tx = result.transaction {
+                showToast(
+                    result.toastTitle,
+                    detail: result.toastDetail,
+                    actionTitle: "Undo",
+                    durationSeconds: 6.0
+                ) { [weak self] in
+                    Task { @MainActor in
+                        await self?.restoreTagTransaction(tx)
+                    }
+                }
+            } else if let err = result.errorMessage {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return result.transaction
+        }
+        let result = await applyCoverCandidateInternal(
+            candidate,
+            scope: scope,
+            embedIntoFiles: embedIntoFiles,
+            operationName: operationName,
+            suppressToast: false,
+            undoManager: initiatingUndo
+        )
+        return result.transaction
+    }
+
+    private func applyCoverCandidateInternal(
+        _ candidate: CoverMatchCandidate,
+        scope: CoverTargetScope,
+        embedIntoFiles: Bool?,
+        operationName: String?,
+        suppressToast: Bool,
+        undoManager: UndoManager?
+    ) async -> (transaction: TagEditTransaction?, toastTitle: String, toastDetail: String, errorMessage: String?) {
+        let targetIDs = CoverTargetResolver.resolveTrackIDs(for: scope, in: allTracks)
+        guard !targetIDs.isEmpty else {
+            let err = "No matching tracks found for this cover."
+            if !suppressToast {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return (nil, "", "", err)
+        }
+        guard let info = ArtworkManager.inspectImage(candidate.imageData) else {
+            let err = "Selected cover is not a valid image."
+            if !suppressToast {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return (nil, "", "", err)
+        }
+
+        // Security invariant: never touch audio files on disk while in read-only mode.
+        let shouldEmbedOnDisk = (preferences.tagWritePolicy == .canWriteTags) && (embedIntoFiles ?? true)
+
+        do {
+            try await database.saveArtwork(
+                hash: info.sha256,
+                mimeType: info.mimeType,
+                width: info.width,
+                height: info.height,
+                data: candidate.imageData
+            )
+        } catch {
+            let err = "Failed to save cover in SonoKeep cache: \(error.localizedDescription)"
+            if !suppressToast {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return (nil, "", "", err)
+        }
+
+        let embeddedArt = EmbeddedArtwork(
+            kind: .frontCover,
+            mimeType: info.mimeType,
+            width: info.width,
+            height: info.height,
+            data: candidate.imageData
+        )
+        var updatedTracks: [Track] = []
+        var artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:]
+        updatedTracks.reserveCapacity(targetIDs.count)
+
+        for tid in targetIDs {
+            guard var track = tracksByID[tid] else { continue }
+            track.artworkHash = info.sha256
+            track.artworkWidth = info.width
+            track.artworkHeight = info.height
+            track.hasFrontCover = true
+            updatedTracks.append(track)
+            artworksByTrackID[tid] = [embeddedArt]
+        }
+
+        guard !updatedTracks.isEmpty else {
+            return (nil, "", "", "No target tracks available.")
+        }
+
+        let resolvedOpName = operationName ?? "Set Cover Art (\(updatedTracks.count))"
+        let commit = await commitTagEditsInternal(
+            updatedTracks: updatedTracks,
+            operationName: resolvedOpName,
+            artworksByTrackID: artworksByTrackID,
+            fileMoves: [],
+            forceLibraryOnly: !shouldEmbedOnDisk,
+            suppressToast: true,
+            undoManager: undoManager
+        )
+        guard commit.success, let tx = commit.transaction else {
+            if !suppressToast, let err = commit.errorMessage {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return (nil, "", "", commit.errorMessage)
+        }
+
+        let toastTitle = shouldEmbedOnDisk ? "Cover Embedded" : "Cover Updated"
+        let toastDetail = shouldEmbedOnDisk
+            ? "Updated \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")"
+            : CoverArtWorkflowNotice.readOnlySaved
+
+        if !suppressToast {
+            showToast(
+                toastTitle,
+                detail: toastDetail,
+                actionTitle: "Undo",
+                durationSeconds: 6.0
+            ) { [weak self] in
+                Task { @MainActor in
+                    await self?.restoreTagTransaction(tx)
+                }
+            }
+        }
+        return (tx, toastTitle, toastDetail, nil)
+    }
+
     private func commitTagEditsInternal(
         updatedTracks: [Track],
         operationName: String,
         artworksByTrackID: [UUID: [EmbeddedArtwork]],
         fileMoves: [FileMoveRecord],
+        forceLibraryOnly: Bool = false,
         suppressToast: Bool,
         undoManager: UndoManager?
-    ) async -> (success: Bool, detail: String, errorMessage: String?) {
-        guard !updatedTracks.isEmpty else { return (false, "", nil) }
+    ) async -> (success: Bool, detail: String, errorMessage: String?, transaction: TagEditTransaction?) {
+        guard !updatedTracks.isEmpty else { return (false, "", nil, nil) }
         let txID = UUID()
         var snapshots: [TagSnapshot] = []
-        let policy = preferences.tagWritePolicy
+        let policy: TagWritePolicy = forceLibraryOnly ? .neverModifyFiles : preferences.tagWritePolicy
+
+        // Track artwork hashes touched by this commit so ArtworkImageCache invalidates cleanly.
+        var artworkDidChange = false
+        var affectedArtworkHashes: Set<String> = []
+        for updated in updatedTracks {
+            let prev = tracksByID[updated.id]
+            if prev?.artworkHash != updated.artworkHash || prev?.hasFrontCover != updated.hasFrontCover {
+                artworkDidChange = true
+                if let oldHash = prev?.artworkHash, !oldHash.isEmpty {
+                    affectedArtworkHashes.insert(oldHash)
+                }
+                if let newHash = updated.artworkHash, !newHash.isEmpty {
+                    affectedArtworkHashes.insert(newHash)
+                }
+            }
+        }
 
         // CUE sub-tracks share one backing audio file on disk; always keep their edits library-only.
         let diskEligibleTracks = updatedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
@@ -4945,7 +5122,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if !suppressToast {
                     showToast("Tag Write Failed", detail: error.localizedDescription, isError: true)
                 }
-                return (false, "", error.localizedDescription)
+                return (false, "", error.localizedDescription, nil)
             }
             for updated in cueLibraryOnlyTracks {
                 if let prev = tracksByID[updated.id] {
@@ -4993,6 +5170,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(updatedTracks)
             }
+            if artworkDidChange {
+                artworkCache.invalidate(hashes: affectedArtworkHashes)
+                for updated in updatedTracks {
+                    if let hash = updated.artworkHash, !hash.isEmpty,
+                       let arts = artworksByTrackID[updated.id],
+                       let front = arts.first(where: { $0.kind == .frontCover }) ?? arts.first {
+                        artworkCache.store(hash: hash, data: front.data)
+                    }
+                }
+                artworkCacheRevision &+= 1
+            }
             self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
             if updatedTracks.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
@@ -5000,12 +5188,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             } else {
                 await reloadTracksFromDatabase()
             }
+            if artworkDidChange,
+               let currentID = currentTrack?.id,
+               updatedTracks.contains(where: { $0.id == currentID }) {
+                updateExternalNowPlaying()
+            }
             if let undoManager {
                 registerTagCommitUndo(
                     transaction: transaction,
                     redoTracks: updatedTracks,
                     operationName: operationName,
                     artworksByTrackID: artworksByTrackID,
+                    forceLibraryOnly: forceLibraryOnly,
                     on: undoManager
                 )
             }
@@ -5018,12 +5212,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if !suppressToast {
                 showToast(operationName, detail: detail)
             }
-            return (true, detail, nil)
+            return (true, detail, nil, transaction)
         } catch {
             if !suppressToast {
                 showToast("Save Failed", detail: error.localizedDescription, isError: true)
             }
-            return (false, "", error.localizedDescription)
+            return (false, "", error.localizedDescription, nil)
         }
     }
 
@@ -5032,6 +5226,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         redoTracks: [Track],
         operationName: String,
         artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        forceLibraryOnly: Bool = false,
         on undoManager: UndoManager
     ) {
         undoManager.registerUndo(withTarget: self) { target in
@@ -5040,6 +5235,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 redoTracks: redoTracks,
                 operationName: operationName,
                 artworksByTrackID: artworksByTrackID,
+                forceLibraryOnly: forceLibraryOnly,
                 on: undoManager
             )
             Task { @MainActor in
@@ -5054,6 +5250,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         redoTracks: [Track],
         operationName: String,
         artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        forceLibraryOnly: Bool = false,
         on undoManager: UndoManager
     ) {
         undoManager.registerUndo(withTarget: self) { target in
@@ -5062,6 +5259,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 redoTracks: redoTracks,
                 operationName: operationName,
                 artworksByTrackID: artworksByTrackID,
+                forceLibraryOnly: forceLibraryOnly,
                 on: undoManager
             )
             Task { @MainActor in
@@ -5070,6 +5268,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     operationName: operationName,
                     artworksByTrackID: artworksByTrackID,
                     fileMoves: [],
+                    forceLibraryOnly: forceLibraryOnly,
                     suppressToast: false,
                     undoManager: nil
                 )
@@ -5127,11 +5326,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     return merged
                 }
             }
+
+            var artworkDidChange = false
+            var affectedArtworkHashes: Set<String> = []
+            for track in restored {
+                let current = tracksByID[track.id]
+                if current?.artworkHash != track.artworkHash || current?.hasFrontCover != track.hasFrontCover {
+                    artworkDidChange = true
+                    if let curHash = current?.artworkHash, !curHash.isEmpty {
+                        affectedArtworkHashes.insert(curHash)
+                    }
+                    if let oldHash = track.artworkHash, !oldHash.isEmpty {
+                        affectedArtworkHashes.insert(oldHash)
+                    }
+                }
+            }
+
             try await database.upsertTracks(restored)
             try await database.markTagTransactionRestored(id: transaction.id)
             safeTagWriter.markTransactionRestored(transaction.id)
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(restored)
+            }
+            if artworkDidChange {
+                artworkCache.invalidate(hashes: affectedArtworkHashes)
+                artworkCacheRevision &+= 1
             }
             self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
             if restored.count <= 500 {
@@ -5139,6 +5358,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 applyUpsertedTracks(restored, refreshedStats: stats)
             } else {
                 await reloadTracksFromDatabase()
+            }
+            if artworkDidChange,
+               let currentID = currentTrack?.id,
+               restored.contains(where: { $0.id == currentID }) {
+                updateExternalNowPlaying()
             }
             showToast("Snapshot Restored", detail: "Reverted \"\(transaction.operationName)\" (\(restored.count) tracks)")
         } catch {

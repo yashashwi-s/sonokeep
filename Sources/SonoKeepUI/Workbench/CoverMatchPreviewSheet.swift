@@ -1,0 +1,432 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+import SonoKeepMetadata
+
+/// Native candidate preview sheet shown before applying any fetched or local cover image.
+public struct CoverMatchPreviewSheet: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.skPalette) private var palette
+    @ObservedObject public var model: CoverMatchPreviewModel
+    public var onApplied: (() -> Void)?
+
+    public init(
+        model: CoverMatchPreviewModel,
+        onApplied: (() -> Void)? = nil
+    ) {
+        self.model = model
+        self.onApplied = onApplied
+    }
+
+    private var isLibraryOnly: Bool {
+        appState.preferences.tagWritePolicy == .neverModifyFiles
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+            Divider()
+            searchControlsBar
+            Divider()
+
+            if let error = model.errorMessage {
+                WorkbenchNoticeBar(message: error, isError: true) {
+                    model.errorMessage = nil
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+            }
+            if let status = model.statusMessage {
+                WorkbenchNoticeBar(message: status, isError: false) {
+                    model.statusMessage = nil
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+            }
+
+            contentArea
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+            footerBar
+        }
+        .frame(minWidth: 660, idealWidth: 740, minHeight: 500, idealHeight: 560)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .task(id: model.id) {
+            if model.autoSearchOnAppear && model.candidates.isEmpty && !model.isSearching {
+                await model.searchOnlineCandidates()
+            }
+        }
+    }
+
+    // MARK: - Header
+
+    private var headerBar: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Find Cover Art")
+                    .font(.headline)
+
+                if let req = model.activeRequest {
+                    Text("\(req.displayTitle) · \(req.displayArtist) · \(req.targetTrackCount) \(req.targetTrackCount == 1 ? "track" : "tracks")")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer()
+
+            if model.requests.count > 1 {
+                HStack(spacing: 6) {
+                    Text("Target:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Picker("Target Album", selection: Binding(
+                        get: { model.activeRequestIndex },
+                        set: { newIdx in
+                            model.selectRequest(at: newIdx)
+                            Task { await model.searchOnlineCandidates() }
+                        }
+                    )) {
+                        ForEach(Array(model.requests.enumerated()), id: \.element.id) { idx, req in
+                            let appliedMark = model.appliedRequestIDs.contains(req.id) ? "✓ " : ""
+                            Text("\(appliedMark)\(req.displayTitle) — \(req.displayArtist) (\(req.targetTrackCount))")
+                                .tag(idx)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: 260)
+
+                    Text("\(model.appliedRequestIDs.count)/\(model.requests.count)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    // MARK: - Search & Local Image Controls
+
+    private var searchControlsBar: some View {
+        HStack(spacing: 8) {
+            TextField("Album or title", text: $model.searchAlbumQuery)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .onSubmit {
+                    Task { await model.searchOnlineCandidates() }
+                }
+
+            TextField("Artist", text: $model.searchArtistQuery)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .onSubmit {
+                    Task { await model.searchOnlineCandidates() }
+                }
+
+            Button {
+                Task { await model.searchOnlineCandidates() }
+            } label: {
+                if model.isSearching {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Label("Search", systemImage: "magnifyingglass")
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(model.isSearching)
+
+            Button {
+                chooseLocalImage()
+            } label: {
+                Label("Choose Image…", systemImage: "photo")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Preview a local JPEG, PNG, or WebP image file before applying")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+    }
+
+    // MARK: - Candidate Grid & Selected Detail Preview
+
+    private var contentArea: some View {
+        Group {
+            if model.isSearching && model.candidates.isEmpty {
+                VStack(spacing: 10) {
+                    ProgressView()
+                        .controlSize(.regular)
+                    Text("Searching Cover Art Archive & MusicBrainz…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.candidates.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.tertiary)
+                    Text("No cover candidates to preview yet.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Search Cover Art Archive above or choose a local image file to preview.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                    Button("Choose Local Image…") {
+                        chooseLocalImage()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 0) {
+                    ScrollView {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 138, maximum: 170), spacing: 12, alignment: .top)],
+                            spacing: 12
+                        ) {
+                            ForEach(model.candidates) { candidate in
+                                candidateCard(candidate)
+                            }
+                        }
+                        .padding(14)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    Divider()
+
+                    selectedPreviewPane
+                        .frame(width: 236)
+                        .frame(maxHeight: .infinity)
+                        .background(Color(nsColor: .controlBackgroundColor).opacity(0.35))
+                }
+            }
+        }
+    }
+
+    private func candidateCard(_ candidate: CoverMatchCandidate) -> some View {
+        let isSelected = model.selectedCandidateID == candidate.id
+        return Button {
+            model.selectedCandidateID = candidate.id
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack(alignment: .bottomTrailing) {
+                    if let nsImage = NSImage(data: candidate.imageData) {
+                        Image(nsImage: nsImage)
+                            .resizable()
+                            .aspectRatio(1, contentMode: .fill)
+                            .frame(height: 132)
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    } else {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.25))
+                            .frame(height: 132)
+                    }
+
+                    Text(candidate.dimensionsLabel)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .padding(5)
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(isSelected ? palette.accent : Color.primary.opacity(0.1), lineWidth: isSelected ? 2 : 0.5)
+                )
+
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(candidate.albumTitle.isEmpty ? "Untitled" : candidate.albumTitle)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(candidate.artistName.isEmpty ? "Unknown Artist" : candidate.artistName)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(candidate.source.rawValue)
+                            .lineLimit(1)
+                        if let year = candidate.year {
+                            Text("· \(String(year))")
+                                .monospacedDigit()
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(6)
+            .background(
+                isSelected ? palette.accent.opacity(0.1) : Color(nsColor: .controlBackgroundColor).opacity(0.4),
+                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(isSelected ? palette.accent : Color(nsColor: .separatorColor).opacity(0.5), lineWidth: isSelected ? 1.5 : 0.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(candidate.albumTitle), \(candidate.dimensionsLabel), \(candidate.source.displayBadge)")
+    }
+
+    private var selectedPreviewPane: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if let selected = model.selectedCandidate {
+                    if let nsImage = NSImage(data: selected.imageData) {
+                        Image(nsImage: nsImage)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 196)
+                            .background(Color(nsColor: .textBackgroundColor))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            )
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(selected.albumTitle.isEmpty ? "Untitled" : selected.albumTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(2)
+                        if !selected.artistName.isEmpty {
+                            Text(selected.artistName)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        metaRow("Resolution", "\(selected.dimensionsLabel) px")
+                        metaRow("Source", selected.source.displayBadge)
+                        metaRow("Format", "\(selected.formatLabel) · \(WorkbenchFormatters.byteCount(Int64(selected.imageData.count)))")
+                        if let year = selected.year {
+                            metaRow("Year", String(year))
+                        }
+                        if let note = selected.note, !note.isEmpty {
+                            metaRow(selected.source == .localFile ? "File" : "Region", note)
+                        }
+                    }
+                } else {
+                    Text("Select a candidate cover on the left to inspect its dimensions and source before applying.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 24)
+                }
+            }
+            .padding(14)
+        }
+    }
+
+    private func metaRow(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+            Text(value)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+        }
+    }
+
+    // MARK: - Footer
+
+    private var footerBar: some View {
+        HStack(alignment: .center, spacing: 12) {
+            if isLibraryOnly {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.shield")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(CoverArtWorkflowNotice.readOnlySaved)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Toggle("Embed cover into audio files", isOn: $model.embedIntoFilesWhenAllowed)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
+                        .font(.caption)
+                    Text(model.embedIntoFilesWhenAllowed
+                         ? "Saves in SonoKeep and embeds into audio files."
+                         : CoverArtWorkflowNotice.readOnlySaved)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            Button(model.requests.count > 1 && !model.appliedRequestIDs.isEmpty ? "Done" : "Cancel") {
+                dismiss()
+            }
+            .keyboardShortcut(.cancelAction)
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+
+            Button {
+                Task {
+                    let ok = await model.applySelectedCandidate(using: appState)
+                    if ok {
+                        onApplied?()
+                        if model.requests.count <= 1 {
+                            dismiss()
+                        } else if let nextIdx = model.requests.indices.first(where: { !model.appliedRequestIDs.contains(model.requests[$0].id) }) {
+                            model.selectRequest(at: nextIdx)
+                            await model.searchOnlineCandidates()
+                        }
+                    }
+                }
+            } label: {
+                if model.isApplying {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Text(applyButtonTitle)
+                }
+            }
+            .keyboardShortcut(.defaultAction)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
+            .disabled(model.selectedCandidate == nil || model.isApplying)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var applyButtonTitle: String {
+        if !isLibraryOnly && model.embedIntoFilesWhenAllowed {
+            return "Apply & Embed Cover"
+        }
+        return "Apply Cover"
+    }
+
+    private func chooseLocalImage() {
+        guard let imgURL = NativeFilePanels.chooseFile(
+            title: "Choose Cover Art Image",
+            allowedContentTypes: [.jpeg, .png, .webP]
+        ) else { return }
+        _ = model.addLocalImage(url: imgURL)
+    }
+}
