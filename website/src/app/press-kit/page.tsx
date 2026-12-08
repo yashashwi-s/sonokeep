@@ -13,11 +13,11 @@ import {
 export const metadata = buildPageMetadata({
   title: "SonoKeep Press Kit: App Icon, Screenshots & Fact Sheet",
   description:
-    "Official SonoKeep press kit for journalists and reviewers: 1024px app icon, Light and Dark macOS screenshots, verified fact sheet, boilerplate copy, Apache-2.0 source link, and press contact.",
+    "Official SonoKeep 1.1 press kit for journalists and reviewers: 1024px app icon, 1200x630 social card, Light and Dark macOS screenshots, verified fact sheet, boilerplate copy, Apache-2.0 source link, and press contact.",
   ogDescription:
-    "Download official SonoKeep brand assets, review verified technical facts and benchmarks, and reach press contact yashashwisinghania@gmail.com.",
+    "Download official SonoKeep 1.1 brand assets, review verified technical facts and benchmarks, and reach press contact yashashwisinghania@gmail.com.",
   twitterDescription:
-    "Official SonoKeep icon, screenshots, verified fact sheet, and boilerplate descriptions for press and reviewers.",
+    "Official SonoKeep 1.1 icon, screenshots, social card, verified fact sheet, and boilerplate descriptions for press and reviewers.",
   path: "/press-kit",
 });
 
@@ -25,6 +25,7 @@ const jsonLd = buildJsonLdGraph({
   path: "/press-kit",
   pageName: "SonoKeep Press Kit: App Icon, Screenshots & Fact Sheet",
   dateModified: "2026-12-08",
+  softwareVersion: "1.1.0",
   includeSoftwareMedia: true,
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
@@ -46,7 +47,7 @@ export default function PressKitPage() {
           </nav>
           <h1 id="press-h1">SonoKeep Press Kit.</h1>
           <p className="lead">
-            Direct links to high-resolution app artwork, verified
+            Direct links to high-resolution app artwork, verified 1.1.0
             specifications, ready-to-quote descriptions, open-source repository,
             and press contact details.
           </p>
@@ -63,8 +64,8 @@ export default function PressKitPage() {
             </p>
           </div>
 
-          <div className="three-grid">
-            <article className="three-item">
+          <div className="feature-grid">
+            <article className="feature-item">
               <h3>App Icon (1024 x 1024 PNG)</h3>
               <p>
                 Full-resolution macOS squircle icon with transparent background.
@@ -79,7 +80,20 @@ export default function PressKitPage() {
               </div>
             </article>
 
-            <article className="three-item">
+            <article className="feature-item">
+              <h3>Social Card (1200 x 630 PNG)</h3>
+              <p>
+                Editorial Open Graph and social preview card featuring the
+                SonoKeep 1.1 headline and Gallery screenshot.
+              </p>
+              <div className="cta-row">
+                <a className="btn btn-secondary" href="/assets/og-image.png">
+                  Download Social Card PNG
+                </a>
+              </div>
+            </article>
+
+            <article className="feature-item">
               <h3>Dark Appearance Hero (2908 x 1814 PNG)</h3>
               <p>
                 Retina macOS desktop window in Dark appearance showing the
@@ -95,7 +109,7 @@ export default function PressKitPage() {
               </div>
             </article>
 
-            <article className="three-item">
+            <article className="feature-item">
               <h3>Light Appearance Hero (2908 x 1814 PNG)</h3>
               <p>
                 Retina macOS desktop window in Light appearance showing the
@@ -123,8 +137,7 @@ export default function PressKitPage() {
           <div className="section-header">
             <h2 id="facts-h2">Verified fact sheet</h2>
             <p>
-              All metrics below were verified directly against SonoKeep 1.0.0
-              release builds as of December 6, 2026.
+              Verified specifications for SonoKeep 1.1.0 as of December 8, 2026.
             </p>
           </div>
 
@@ -137,6 +150,7 @@ export default function PressKitPage() {
             <table className="data-table">
               <caption>
                 Verified product specifications and benchmarks for SonoKeep
+                1.1.0
               </caption>
               <thead>
                 <tr>
@@ -146,8 +160,12 @@ export default function PressKitPage() {
               </thead>
               <tbody>
                 <tr>
-                  <th scope="row">Product Name</th>
-                  <td>SonoKeep</td>
+                  <th scope="row">Product Name &amp; Version</th>
+                  <td>SonoKeep 1.1.0</td>
+                </tr>
+                <tr>
+                  <th scope="row">Headline</th>
+                  <td>Your music library, back on your Mac.</td>
                 </tr>
                 <tr>
                   <th scope="row">Developer</th>
@@ -174,8 +192,19 @@ export default function PressKitPage() {
                 <tr>
                   <th scope="row">Pricing &amp; Distribution</th>
                   <td>
-                    Coming Free to the Mac App Store (Portable &amp; Folder Sync
-                    included; iPhone and Android companion sync coming soon)
+                    Free. No subscription, no account. Every feature in 1.1 is
+                    free, including all 5 accents (System, Vermilion, Slate
+                    Blue, Forest, Graphite). Portable &amp; Folder Sync included
+                    for DAPs, SD cards, USB drives, car drives, and Rockbox
+                    iPods.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">What&apos;s Next</th>
+                  <td>
+                    iPhone sync. Take your albums and playlists with you,
+                    without a streaming subscription. It is not in SonoKeep yet.
+                    I will give a date when it works.
                   </td>
                 </tr>
                 <tr>
@@ -194,12 +223,23 @@ export default function PressKitPage() {
                   </td>
                 </tr>
                 <tr>
+                  <th scope="row">Layouts &amp; Customisation</th>
+                  <td>
+                    Show, hide, and reorder sidebar items (Folders visible by
+                    default); Compact, Standard, and Comfortable row density;
+                    per-layout columns; right side panel (Queue, Lyrics,
+                    Artwork/Inspector, None); named layouts (Save, Rename,
+                    Duplicate, Delete, Reset; <code>^⌘1</code> to{" "}
+                    <code>^⌘4</code> for the 4 built-ins)
+                  </td>
+                </tr>
+                <tr>
                   <th scope="row">Audio Engine</th>
                   <td>
-                    CoreAudio HAL, Exclusive Hog Mode, automatic per-track
-                    sample-rate switching (up to 384 kHz PCM), native DSD64/128
-                    via DoP v1.1, optional 64-bit float 10-band Parametric EQ
-                    &amp; ReplayGain 2.0
+                    CoreAudio HAL, Exclusive Mode for USB DACs, automatic
+                    per-track sample-rate switching (up to 384 kHz PCM), native
+                    DSD64/128 via DoP v1.1, parametric EQ, headphone profiles,
+                    and ReplayGain 2.0
                   </td>
                 </tr>
                 <tr>
@@ -219,16 +259,18 @@ export default function PressKitPage() {
                     Virtualized SQLite WAL + FTS5 catalog (
                     <code>VirtualizedTrackStore</code> headless benchmark): 20.1
                     ms cold library open, 0.55 ms median broad search (2.28 ms
-                    p95), and 18.8 MiB steady catalog store physical memory.
+                    p95), and 18.8 MiB steady catalog store physical memory,
+                    with 50k/200k SQLite-backed Album scaling.
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">File Safety &amp; Privacy</th>
                   <td>
-                    Read-only Library Only mode by default; opt-in Safe Tag
-                    Writing with atomic <code>.sktagbak</code> rollback
-                    snapshots; offline by default with zero telemetry, zero
-                    accounts, and zero idle sockets
+                    Read-only by default; edited tags and covers stay in
+                    SonoKeep through rescans and file changes; opt-in Safe Tag
+                    Writing saves a <code>.sktagbak</code> backup first so every
+                    edit is undoable; offline by default with zero telemetry,
+                    zero accounts, and zero idle sockets
                   </td>
                 </tr>
               </tbody>
@@ -253,31 +295,36 @@ export default function PressKitPage() {
 
           <div className="split-grid">
             <div className="split-col">
-              <h3>Short description (one sentence)</h3>
+              <h3>Short description</h3>
               <div className="quote-box">
-                Your music library, back on your Mac: SonoKeep is a free,
-                open-source (Apache-2.0) native macOS 14 Sonoma+ Universal music
-                player and library manager for album listeners, song-list
-                browsers, switchers, and large local collections.
+                Your music library, back on your Mac. Play the music you own, as
+                a wall of albums or a fast song list. Bring your playlists,
+                ratings and play counts from the app you use now. No
+                subscription, and your files stay untouched unless you say so.
               </div>
             </div>
 
             <div className="split-col">
               <h3>Long description</h3>
               <div className="quote-box">
-                Built in native Swift with zero third-party SwiftPM packages and
-                zero external binaries, SonoKeep brings bit-perfect CoreAudio
-                HAL playback (Exclusive Hog Mode, automatic hardware sample-rate
-                switching up to 384 kHz PCM, and native DSD64/128 via DoP v1.1),
-                12 built-in formats decoded inside the sandbox (FLAC, ALAC, MP3,
-                AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE), and a
-                virtualized SQLite WAL and FTS5 catalog that opens 500,000
-                tracks in 20.1 ms at 18.8 MiB steady catalog store memory.
-                Folders open in read-only Library Only mode by default, with
-                opt-in Safe Tag Writing (.sktagbak rollback), New Music Inbox,
-                in-process fake-lossless spectrogram checks, private local Year
-                in Review, on-device Sonic Radio, Portable Sync, Classical
-                Works, CUE sheets, and zero accounts or telemetry.
+                SonoKeep 1.1 is a free, open-source (Apache-2.0) native macOS
+                14.0 Sonoma+ Universal music player and library manager for the
+                music you already own: CDs you ripped, albums you bought, files
+                you have kept for years. Tell SonoKeep where your music is and
+                start playing while it finds the rest, or import playlists,
+                ratings, play counts and Date Added from Apple Music, MusicBee,
+                foobar2000 and Swinsian 3. Choose what&apos;s in the sidebar,
+                how dense the list is, which columns you see and what sits
+                beside your music, save it as a layout, and switch any time.
+                SonoKeep reads your folders where they are and does not change
+                them; edited tags and covers stay in SonoKeep through rescans,
+                and Safe Tag Writing saves a .sktagbak backup first so every
+                edit is undoable. Exclusive Mode for USB DACs, automatic
+                sample-rate switching, DSD64/128, parametric EQ and headphone
+                profiles are ready when you want them, with 12 built-in formats
+                and a 500,000-track SQLite catalog. Free. No subscription, no
+                account. Every feature in 1.1 is free, including all 5 accents.
+                It&apos;s your music. Keep it.
               </div>
             </div>
           </div>
@@ -313,7 +360,7 @@ export default function PressKitPage() {
               <p>
                 Inspect the full Apache-2.0 source code on{" "}
                 <a href={GITHUB_URL}>GitHub</a>, read the{" "}
-                <Link href="/changelog">1.0.0 Changelog</Link>, or review our{" "}
+                <Link href="/changelog">1.1.0 Changelog</Link>, or review our{" "}
                 <Link href="/privacy">Privacy Policy</Link>.
               </p>
             </div>

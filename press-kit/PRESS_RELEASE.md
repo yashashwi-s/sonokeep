@@ -1,38 +1,47 @@
-# SonoKeep 1.0 Brings Native Bit-Perfect Playback, 12 Built-In Formats, and Large-Library Management to macOS
+# SonoKeep 1.1: Your Music Library, Back on Your Mac
 
 **FOR IMMEDIATE RELEASE**
 
-**SonoKeep 1.0** comes to macOS as a Free native music library manager and bit-perfect CoreAudio player built for listeners who own local audio collections.
+**SonoKeep 1.1.0** is a free, native macOS music player and library manager for the music you already own. Play the music you own, as a wall of albums or a fast song list. Bring your playlists, ratings and play counts from the app you use now. No subscription, and your files stay untouched unless you say so.
 
-Written in Swift, AppKit, SwiftUI, CoreAudio HAL, and SQLite FTS5 with zero third-party SwiftPM packages and zero external binaries, SonoKeep ships as a Universal binary (`arm64` Apple Silicon + `x86_64` Intel) for macOS 14.0 Sonoma or later. At `41 MB` installed (`17 MB` download), it combines hardware-level USB DAC playback with non-destructive library stewardship for large FLAC, ALAC, WAV, AIFF, DSD, Ogg Vorbis, Opus, WavPack, and APE collections.
+Built in native Swift, AppKit, SwiftUI, CoreAudio HAL, and SQLite FTS5 with zero third-party SwiftPM packages and zero external binaries, SonoKeep ships as a Universal binary (`arm64` Apple Silicon + `x86_64` Intel) for macOS 14.0 Sonoma or later at `41 MB` installed (`17 MB` download).
 
-### Bit-Perfect Audio Without Guesswork
+### A Home for the Music You Already Have
 
-macOS routes standard audio through the system mixer, which resamples tracks to a single output rate. SonoKeep talks directly to CoreAudio HAL to acquire Exclusive Hog Mode on external USB DACs and switch hardware sample rates automatically per track. Listeners can inspect every active stage from source file to hardware output in the live Signal Path popover.
+CDs you ripped, albums you bought, files you have kept for years. All in one place, on your own Mac.
 
-The Mac App Store edition decodes 12 built-in formats natively out of the box with zero external binaries (FLAC, ALAC, MP3, AAC, M4A, WAV, AIFF, DSD/DSF/DFF, Ogg Vorbis, Opus, WavPack, and Monkey's Audio APE) and does not bundle or run FFmpeg, `fpcalc`, or Discord IPC. For DSD64 and DSD128 libraries, SonoKeep packs 1-bit audio into DoP v1.1 frames and transparently switches to 64-bit float PCM processing whenever EQ or ReplayGain is enabled.
+Tell SonoKeep where your music is. You can start playing while it finds the rest. SonoKeep 1.1 introduces a clean one-screen setup with an Albums/Songs picker and opens where you left off.
 
-When listeners want sound shaping, SonoKeep provides lock-free real-time DSP including a 10-band graphic and parametric equalizer, AutoEQ headphone profile import, Bauer crossfeed, ReplayGain 2.0 with a soft-knee limiter, and sample-accurate A-B looping.
+Import playlists, ratings, play counts and Date Added from Apple Music, MusicBee, foobar2000 and Swinsian 3. What carries over depends on what your old app can share.
 
-### Engineered for Large Archival Libraries
+### Albums or Songs. Your Call. Make It Yours.
 
-SonoKeep stores catalog metadata in an on-disk SQLite WAL database with FTS5 full-text search and renders track lists in a virtualized AppKit `NSTableView`. Measured on an Apple M2 (8 GB), the virtualized catalog store opens a 500,000-track database in `20.1 ms` with `0.55 ms` median broad FTS5 search and `18.8 MiB` steady catalog-store RAM in All Tracks mode; when hydrating a full 200,000-track collection into browse views (Albums, Artists, Radio), SonoKeep loads in `0.95 s` on Apple Silicon (`1.51 s` under Intel Rosetta) and holds the hydrated catalog in `304 MiB` steady physical footprint (`359 MiB` under Rosetta) with `0` idle network sockets.
+Flip through covers, narrow things down by genre and artist, or type a few letters and jump to the song. SonoKeep 1.1 adds keyboard arrow navigation in the Album Grid and SQLite-backed Album scaling across 50,000 and 200,000-track libraries, alongside its virtualized 500,000-track catalog (`20.1 ms` cold open, `0.55 ms` median search, `18.8 MiB` catalog-store RAM on Apple M2 8 GB).
 
-To protect archival drives and NAS mounts, SonoKeep indexes existing folders in place and opens in Read-Only Default (Library Only) mode. It never copies, moves, or modifies audio files unless the user explicitly enables Safe Tag Writing, which performs atomic writes backed by compact `.sktagbak` rollback snapshots. Edits to CUE sub-tracks always stay library-only so shared album audio files remain untouched.
+Choose what's in the sidebar, how dense the list is, which columns you see and what sits beside your music. Save it as a layout and switch any time. In 1.1, you can show, hide, and reorder sidebar items (Folders is visible by default), pick Compact, Standard, or Comfortable row density, configure columns per layout, set the right side panel to Queue, Lyrics, Artwork/Inspector, or None, and Save, Rename, Duplicate, Delete, or Reset named layouts (`^⌘1` to `^⌘4` for the 4 built-ins).
 
-Library tools include a multi-pane Column Browser, a dedicated Classical Works and Movements view (Composer, Work, Conductor, Movement), single-file and multi-file CUE sheet playback, Tag Workbench with batch Action Groups, Library Health & Relinker, Acoustic Duplicate Finder, an open-source DR14-compatible Dynamic Range scanner (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and without using the trademarked DR logo), Smart Playlists, Virtual Tags, and built-in import from Swinsian 3 and Apple Music XML.
+### Find the Missing Covers. Your Files Stay Yours.
 
-### Native macOS Integration and Offline-First Privacy
+See the matches before you choose one. In read-only mode, covers are saved in SonoKeep and not in your files.
 
-SonoKeep fits standard macOS desktop habits with a `⌘K` Command Palette, multi-tab browsing, a customizable toolbar, Menu Bar and Floating Mini Players, Finder drag-and-drop, Spotlight integration, AppleScript (`SonoKeep.sdef`), Shortcuts App Intents, VoiceOver support, Reduce Motion support, and Light and Dark appearance modes.
+SonoKeep reads your folders where they are and does not change them. Edited tags and covers stay in SonoKeep through rescans and file changes. If you choose to write tags, it saves a `.sktagbak` backup first so you can undo the edit.
 
-SonoKeep runs offline by default with zero accounts, zero analytics, zero telemetry, and zero idle network sockets. Optional Last.fm and ListenBrainz scrobbling, manual MusicBrainz/Discogs/Cover Art Archive/LRCLIB lookups, and local-network audio renderer discovery stay inactive unless explicitly invoked by the listener.
+### Serious Sound When You Want It
 
-### Pricing and Availability
+Exclusive Mode for USB DACs, automatic sample-rate switching, DSD64/128, parametric EQ and headphone profiles. Leave them alone and it just plays.
 
-SonoKeep 1.0 for macOS is coming Free to the Mac App Store with no subscriptions. The source code is available under the Apache-2.0 license on GitHub. A separate paid iOS companion app is planned for portable listening.
+The Mac App Store edition decodes 12 built-in formats in-process inside the sandbox with zero external binaries (FLAC, ALAC, MP3, AAC, M4A, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and APE). Additional tools include New Music Inbox with tracked undo, an in-process FFT spectrogram (`⇧⌘Y`) to spot upsamples and lossy transcodes, Classical Works and Movements, single and multi-file CUE sheets, private local Year in Review, on-device Sonic Radio, and Portable Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
+
+### What's Next & Price
+
+iPhone sync. Take your albums and playlists with you, without a streaming subscription. It is not in SonoKeep yet. I will give a date when it works.
+
+Free. No subscription, no account. Every feature in 1.1 is free, including all 5 accents (System, Vermilion, Slate Blue, Forest, and Graphite). Source code is available under Apache-2.0 on GitHub.
+
+It's your music. Keep it.
 
 - **Website:** `https://sonokeep.com`
+- **Changelog:** `https://sonokeep.com/changelog`
 - **Support:** `https://sonokeep.com/support`
 - **Privacy Policy:** `https://sonokeep.com/privacy`
 - **GitHub:** `https://github.com/yashashwi-s/sonokeep`
@@ -42,4 +51,4 @@ SonoKeep 1.0 for macOS is coming Free to the Mac App Store with no subscriptions
 Yashashwi Singhania
 Email: `yashashwisinghania@gmail.com`
 Website: `https://yashashwi.me`
-Press assets (1024x1024 app icon, screenshots, and fact sheet): `press-kit/`
+Press assets (1024x1024 app icon, screenshots, and 1.1 fact sheet): `press-kit/`

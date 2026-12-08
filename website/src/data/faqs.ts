@@ -5,7 +5,7 @@ export const HOME_FAQS: FaqEntry[] = [
     question:
       "Can I browse by albums, song lists, or folders, and import from Apple Music or MusicBee?",
     answer:
-      "Yes. SonoKeep lets you switch between artwork-first album grids, dense song tables with a multi-pane Column Browser, your own folder tree, and Classical Works. You can also import playlists, ratings, play counts, skip counts, and Date Added from Apple Music, MusicBee, foobar2000, and Swinsian 3.",
+      "Yes. SonoKeep lets you browse as a wall of albums or a fast song list with a multi-pane Column Browser, your own folder tree (visible in the sidebar by default), and Classical Works. You can customize sidebar items, row density, columns, and the right side panel, save named layouts, and import playlists, ratings, play counts, and Date Added from Apple Music, MusicBee, foobar2000, and Swinsian 3. What carries over depends on what your old app can share.",
   },
   {
     question: "Which audio formats does SonoKeep play on the Mac App Store?",
@@ -15,22 +15,22 @@ export const HOME_FAQS: FaqEntry[] = [
   {
     question: "Does SonoKeep modify or reorganize my music folders?",
     answer:
-      "Not unless you ask. Folders open in read-only Library Only mode by default. Opt-in Safe Tag Writing captures atomic .sktagbak rollback snapshots before editing tags, and the optional New Music Inbox files new downloads by your own rule as a tracked move with rollback undo.",
+      "Not unless you say so. SonoKeep reads your folders where they are in read-only mode by default, and any edited tags or covers stay in SonoKeep through rescans and file changes. If you choose to write tags with Safe Tag Writing, it saves a .sktagbak backup first so you can undo the edit. The optional New Music Inbox files new downloads by your own rule as a tracked move with rollback undo.",
   },
   {
     question: "How does SonoKeep achieve bit-perfect USB DAC playback?",
     answer:
-      "SonoKeep talks directly to CoreAudio HAL with Exclusive Hog Mode and automatic hardware sample-rate switching per track. With DSP bypassed, PCM and DSD64/128 (via DoP v1.1) stream untouched without macOS mixer resampling.",
+      "SonoKeep talks directly to CoreAudio HAL with Exclusive Mode and automatic hardware sample-rate switching per track. With DSP bypassed, PCM and DSD64/128 (via DoP v1.1) stream untouched without macOS mixer resampling. Leave those controls alone and it just plays.",
   },
   {
     question: "How fast is SonoKeep on a 500,000-track library?",
     answer:
-      "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track library: cold catalog open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the All Tracks catalog list holds steady at 18.8 MiB physical memory (opening album browse views uses around 304 MiB at 200,000 tracks). The Universal app is 41 MB installed (17 MB download).",
+      "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track library: cold catalog open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the All Tracks catalog list holds steady at 18.8 MiB physical memory, with SQLite-backed album queries scaling cleanly across 50,000 and 200,000-track libraries. The Universal app is 41 MB installed (17 MB download).",
   },
   {
-    question: "Is SonoKeep free?",
+    question: "Is SonoKeep free, and what about iPhone sync?",
     answer:
-      "Yes. SonoKeep is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon and Intel), including Portable and Folder Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone and Android companion sync are coming soon.",
+      "Free. No subscription, no account. Every feature in 1.1 is free, including all 5 accents (System, Vermilion, Slate Blue, Forest, Graphite) and Portable Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone sync is what's next: take your albums and playlists with you, without a streaming subscription. It is not in SonoKeep yet. I will give a date when it works.",
   },
   {
     question: "Does SonoKeep collect data or need an account?",
@@ -81,23 +81,23 @@ export const FAQ_SECTIONS: {
       {
         question: "How fast is SonoKeep on a 500,000-track library?",
         answer:
-          "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold library open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the catalog store holds steady at 18.8 MiB physical memory. The Universal app is 41 MB installed (17 MB download).",
+          "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold library open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the catalog store holds steady at 18.8 MiB physical memory, with SQLite-backed album scaling across 50,000 and 200,000-track libraries. The Universal app is 41 MB installed (17 MB download).",
       },
       {
         question: "Does SonoKeep copy or reorganize my music folders?",
         answer:
-          "Not unless you ask. SonoKeep indexes your existing folder hierarchy in place in Library Only mode by default. When you want to file new downloads, the optional New Music Inbox moves albums by your own folder rule as a tracked move with rollback undo.",
+          "Not unless you say so. SonoKeep reads your folders where they are in read-only mode by default, and you can start playing while it finds the rest. When you want to file new downloads, the optional New Music Inbox moves albums by your own folder rule as a tracked move with rollback undo.",
       },
       {
-        question: "How does Safe Tag Writing protect my files?",
+        question: "How does read-only mode and Safe Tag Writing protect my files?",
         answer:
-          "Tag writing is opt-in. Once you enable Safe Tag Writing, SonoKeep captures atomic .sktagbak rollback snapshots before modifying tags so you can undo batch tag edits cleanly.",
+          "In read-only mode, your audio files are never touched, and edited tags and covers stay in SonoKeep through rescans and file changes. If you choose to write tags to disk with Safe Tag Writing, SonoKeep saves an atomic .sktagbak backup first so every edit is undoable.",
       },
       {
         question:
-          "Does SonoKeep support album grids, song lists, Classical Works, CUE sheets, and library import?",
+          "Can I customize the sidebar, columns, row density, and layouts?",
         answer:
-          "Yes. SonoKeep lets you browse by artwork-first album grids, dense song lists with a multi-pane Column Browser, your folder tree, a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, and single or multi-file CUE sheets. It also includes built-in import from Apple Music (incremental re-import that never overwrites custom artwork), MusicBee, foobar2000 (.fpl and foo_playcount), and Swinsian 3, plus an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).",
+          "Yes. In SonoKeep 1.1 you can show, hide, and reorder sidebar items (with Folders visible by default), pick Compact, Standard, or Comfortable row density, choose per-layout columns, set the right side panel to Queue, Lyrics, Artwork/Inspector, or None, and save, rename, duplicate, delete, or reset named layouts (or jump between the 4 built-ins with ^⌘1 to ^⌘4). You also get Classical Works, single or multi-file CUE sheets, library import from Apple Music, MusicBee, foobar2000 (.fpl and foo_playcount), and Swinsian 3, plus an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).",
       },
     ],
   },
@@ -106,9 +106,9 @@ export const FAQ_SECTIONS: {
     heading: "Pricing, hardware, and privacy",
     items: [
       {
-        question: "What is the pricing for macOS, portable sync, and mobile?",
+        question: "What is the pricing for macOS, accents, portable sync, and iPhone sync?",
         answer:
-          "SonoKeep for macOS is coming free to the Mac App Store with no subscriptions. Every playback, library, tagging, and sync feature is free, including Portable and Folder Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone and Android companion sync are coming soon.",
+          "Free. No subscription, no account. Every feature in 1.1 is free on the Mac App Store, including all 5 accents (System, Vermilion, Slate Blue, Forest, Graphite) and Portable Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone sync is what's next: take your albums and playlists with you, without a streaming subscription. It is not in SonoKeep yet. I will give a date when it works.",
       },
       {
         question: "Which Macs and macOS versions does SonoKeep support?",

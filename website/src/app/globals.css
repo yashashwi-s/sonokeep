@@ -1121,7 +1121,8 @@ button.btn-primary:hover {
   border-top: 1px solid var(--border);
 }
 
-.three-item h3 {
+.three-item h3,
+.three-item .story-col-heading {
   font-size: var(--text-body);
   font-weight: 650;
   letter-spacing: -0.015em;
@@ -1598,6 +1599,30 @@ button.btn-primary:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.closing-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18px 32px;
+}
+
+.closing-inner h2 {
+  font-size: var(--text-heading);
+  font-weight: 640;
+  line-height: 1.12;
+  letter-spacing: -0.032em;
+  color: var(--ink);
+  margin: 0;
+}
+
+.closing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
 }
 
 /* ==========================================================================

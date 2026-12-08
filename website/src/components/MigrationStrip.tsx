@@ -2,43 +2,41 @@ export function MigrationStrip() {
   return (
     <section
       className="section"
-      id="migration"
-      aria-labelledby="migration-title"
+      id="story-details"
+      aria-labelledby="make-it-yours-title"
     >
       <div className="wrap">
         <div className="editorial-row">
           <div className="editorial-lead">
-            <h2 id="migration-title">
-              Keep years of playlists and play history.
-            </h2>
+            <h2 id="make-it-yours-title">Make it yours.</h2>
           </div>
           <div className="editorial-body">
             <p>
-              Bring over playlists, ratings, play counts, skip counts, and Date
-              Added.
+              Choose what&apos;s in the sidebar, how dense the list is, which
+              columns you see and what sits beside your music. Save it as a
+              layout and switch any time.
             </p>
             <ul className="ledger">
               <li>
-                <strong>Apple Music</strong>
+                <strong>Sidebar &amp; density</strong>
                 <span>
-                  Incremental re-import keeps custom artwork untouched.
+                  Show, hide, and reorder sidebar items (Folders visible by
+                  default), and pick Compact, Standard, or Comfortable rows.
                 </span>
               </li>
               <li>
-                <strong>MusicBee</strong>
-                <span>Direct library migration to Mac.</span>
-              </li>
-              <li>
-                <strong>foobar2000</strong>
+                <strong>Columns &amp; side panel</strong>
                 <span>
-                  Imports <span className="mono">.fpl</span> playlists and{" "}
-                  <span className="mono">foo_playcount</span>.
+                  Set columns per layout and keep Queue, Lyrics,
+                  Artwork/Inspector, or None beside your music.
                 </span>
               </li>
               <li>
-                <strong>Swinsian 3</strong>
+                <strong>Named layouts</strong>
                 <span>
-                  Carries over playlists, ratings, counts, and Date Added.
+                  Save, rename, duplicate, delete, or reset layouts, or jump
+                  between the 4 built-ins with <kbd>^⌘1</kbd> to{" "}
+                  <kbd>^⌘4</kbd>.
                 </span>
               </li>
             </ul>
@@ -47,26 +45,56 @@ export function MigrationStrip() {
 
         <div className="editorial-row">
           <div className="editorial-lead">
-            <h2>Your folders stay untouched until you ask.</h2>
+            <h2>Find the missing covers.</h2>
           </div>
           <div className="editorial-body">
             <p>
-              Folders open read-only by default. Opt into Safe Tag Writing for{" "}
-              <span className="mono">.sktagbak</span> rollback snapshots, or New
-              Music Inbox with one-step undo.
+              See the matches before you choose one. In read-only mode, covers
+              are saved in SonoKeep and not in your files.
+            </p>
+          </div>
+        </div>
+
+        <div className="editorial-row">
+          <div className="editorial-lead">
+            <h2>Your files stay yours.</h2>
+          </div>
+          <div className="editorial-body">
+            <p>
+              SonoKeep reads your folders where they are and does not change
+              them. If you choose to write tags, it saves a backup first so you
+              can undo the edit.
             </p>
             <ul className="ledger">
               <li>
-                <strong>FFT spectrogram</strong>
+                <strong>Read-only edits stay put</strong>
                 <span>
-                  Inspect any track to catch upsamples and lossy transcodes.
+                  Edited tags and covers stay in SonoKeep through rescans and
+                  file changes.
                 </span>
               </li>
               <li>
-                <strong>Duplicate matrix</strong>
-                <span>Verified lossless always outranks upsamples.</span>
+                <strong>Safe Tag Writing</strong>
+                <span>
+                  Opt in when you want to write to disk;{" "}
+                  <span className="mono">.sktagbak</span> backups let you undo
+                  any edit cleanly.
+                </span>
               </li>
             </ul>
+          </div>
+        </div>
+
+        <div className="editorial-row">
+          <div className="editorial-lead">
+            <h2>Serious sound when you want it.</h2>
+          </div>
+          <div className="editorial-body">
+            <p>
+              Exclusive Mode for USB DACs, automatic sample-rate switching,
+              DSD64/128, parametric EQ and headphone profiles. Leave them alone
+              and it just plays.
+            </p>
           </div>
         </div>
       </div>

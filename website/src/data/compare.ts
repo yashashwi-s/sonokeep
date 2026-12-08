@@ -75,7 +75,7 @@ export const COMPARE_ROWS: CompareRow[] = [
   {
     capability: "Pricing",
     values: {
-      sonokeep: "Free Mac App Store (iPhone & Android companion sync coming soon)",
+      sonokeep: "Free. Every feature in 1.1 is free, including all 5 accents (iPhone sync not yet in SonoKeep)",
       "apple-music": "Free app; paid streaming",
       swinsian: "$34.95 one-time license",
       fidelia: "Free trial + $99.99 unlock (optional Network IAP)",
@@ -229,7 +229,7 @@ export const COMPARE_ROWS: CompareRow[] = [
   {
     capability: "Read-Only Default + Rollback",
     values: {
-      sonokeep: "Library Only + compact rollback backups; atomic Inbox undo",
+      sonokeep: "Read-only edits persist through rescans; Safe Tag Writing saves .sktagbak backups first",
       "apple-music": "Rewrites tags on edit",
       swinsian: "Direct file writes",
       fidelia: "Direct tag edits",
@@ -317,7 +317,7 @@ export const COMPARE_ROWS: CompareRow[] = [
   {
     capability: "Portable / DAP Sync",
     values: {
-      sonokeep: "Yes (DAP, SD, USB, car, Rockbox; iPhone & Android coming soon)",
+      sonokeep: "Yes (DAP, SD, USB, car, Rockbox; iPhone sync is what's next, not in SonoKeep yet)",
       "apple-music": "Apple devices",
       swinsian: "Not documented",
       fidelia: "iOS companion app",
@@ -517,6 +517,6 @@ export const PLAYER_TRADEOFFS: { name: string; summary: string }[] = [
   {
     name: "SonoKeep",
     summary:
-      "Best if you want a free, read-only-by-default library coming to the Mac App Store that imports from Apple Music, MusicBee, foobar2000, or Swinsian and works across album grids, song lists, folders, and USB DACs.",
+      "Best if you want a free, read-only-by-default library for Mac with customizable sidebar, density, columns, and named layouts, imports from Apple Music, MusicBee, foobar2000, or Swinsian 3, and USB DAC bit-perfect playback.",
   },
 ];

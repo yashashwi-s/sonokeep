@@ -91,8 +91,12 @@ export function ListeningModesShowcase() {
       <div className="wrap">
         <div className="modes-head">
           <div className="section-header">
-            <h2 id="modes-title">Listen the way your collection works.</h2>
-            <p>Switch views in one click without forcing a single layout.</p>
+            <h2 id="modes-title">Albums or songs. Your call.</h2>
+            <p>
+              Flip through covers, narrow things down by genre and artist, or
+              type a few letters and jump to the song. SonoKeep opens where you
+              left off.
+            </p>
           </div>
           <div
             className="segmented"
@@ -141,7 +145,8 @@ export function ListeningModesShowcase() {
                 Type, resume long live sets, and open liner-note booklets.
               </p>
               <p className="mode-note">
-                4 themes &middot; 4 layouts &middot; 4 text sizes
+                5 free accents &middot; Named layouts &middot; Custom sidebar
+                and columns
               </p>
             </div>
             <div className="mode-shot">
