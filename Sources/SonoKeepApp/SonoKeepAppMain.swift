@@ -492,82 +492,60 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
 
         guard abLoopKeyMonitor == nil else { return }
         abLoopKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            let keyCode = event.keyCode
-            let chars = event.characters
-
-            let isSpacebar = (keyCode == 49 && flags.isEmpty)
-            let isCmdVolume = (flags == .command && (keyCode == 125 || keyCode == 126))
-            let isABLoopKey = (event.modifierFlags.intersection([.command, .option, .control]).isEmpty
-                && (chars == "[" || chars == "]" || chars == "\\"))
-
-            guard isSpacebar || isCmdVolume || isABLoopKey else {
-                return event
-            }
-            if (isSpacebar || isABLoopKey) && event.isARepeat {
-                return nil
-            }
-
             let handled = MainActor.assumeIsolated { () -> Bool in
                 guard let self, let appState = self.appState else { return false }
-                if self.isRecordingHotkey { return false }
-                if NSApp.modalWindow != nil { return false }
-                guard let keyWindow = NSApp.keyWindow else { return false }
-                if keyWindow is NSPanel { return false }
-                if !keyWindow.sheets.isEmpty { return false }
-                if !self.isBrowserWindow(keyWindow) { return false }
-                if let responder = keyWindow.firstResponder {
-                    if responder is NSText || responder is NSTextField || responder is NSSearchField {
-                        return false
+                let keyWindow = NSApp.keyWindow
+                let isBlocked: Bool = {
+                    if self.isRecordingHotkey { return true }
+                    if NSApp.modalWindow != nil { return true }
+                    guard let keyWindow else { return true }
+                    if keyWindow is NSPanel { return true }
+                    if !keyWindow.sheets.isEmpty { return true }
+                    if !self.isBrowserWindow(keyWindow) { return true }
+                    if appState.activeSheet != nil || appState.isCommandPalettePresented { return true }
+                    for tracked in self.trackedWindowStates.allObjects {
+                        if tracked.activeSheet != nil || tracked.isCommandPalettePresented {
+                            return true
+                        }
                     }
-                    if isSpacebar && (
-                        responder is NSButton
-                        || responder is NSPopUpButton
-                        || responder is NSSegmentedControl
-                        || responder is NSSlider
-                    ) {
-                        return false
-                    }
-                }
-                if appState.activeSheet != nil || appState.isCommandPalettePresented { return false }
-                for tracked in self.trackedWindowStates.allObjects {
-                    if tracked.activeSheet != nil || tracked.isCommandPalettePresented {
-                        return false
-                    }
-                }
+                    return false
+                }()
 
-                if isSpacebar {
+                let action = SKGlobalKeyMonitorPolicy.evaluateKeyDown(
+                    keyCode: event.keyCode,
+                    characters: event.characters,
+                    modifierFlags: event.modifierFlags,
+                    isARepeat: event.isARepeat,
+                    firstResponder: keyWindow?.firstResponder,
+                    keyWindow: keyWindow,
+                    hasCurrentTrack: appState.currentTrack != nil,
+                    isBlockedByModalOrSheetOrRecorder: isBlocked
+                )
+
+                switch action {
+                case .passThrough:
+                    return false
+                case .swallowRepeat:
+                    return true
+                case .togglePlayPause:
                     appState.togglePlayPause()
                     return true
-                }
-
-                if isCmdVolume {
-                    switch keyCode {
-                    case 126: // ⌘↑ Volume Up (+5%)
-                        if appState.isMuted { appState.isMuted = false }
-                        appState.volume = min(1.0, max(0.0, appState.volume + 0.05))
-                        return true
-                    case 125: // ⌘↓ Volume Down (-5%)
-                        appState.volume = min(1.0, max(0.0, appState.volume - 0.05))
-                        return true
-                    default:
-                        return false
-                    }
-                }
-
-                guard appState.currentTrack != nil else { return false }
-                switch chars {
-                case "[":
+                case .volumeUp:
+                    if appState.isMuted { appState.isMuted = false }
+                    appState.volume = min(1.0, max(0.0, appState.volume + 0.05))
+                    return true
+                case .volumeDown:
+                    appState.volume = min(1.0, max(0.0, appState.volume - 0.05))
+                    return true
+                case .setLoopPointA:
                     appState.setLoopPointA()
                     return true
-                case "]":
+                case .setLoopPointB:
                     appState.setLoopPointB()
                     return true
-                case "\\":
+                case .clearABLoop:
                     appState.clearABLoop()
                     return true
-                default:
-                    return false
                 }
             }
             return handled ? nil : event
@@ -996,6 +974,18 @@ struct SonoKeepCommands: Commands {
             .keyboardShortcut(.leftArrow, modifiers: .command)
             .disabled(appState.currentTrack == nil)
 
+            Button("Seek Forward (10s)") {
+                appState.seekRelative(by: 10)
+            }
+            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            .disabled(appState.currentTrack == nil)
+
+            Button("Seek Backward (10s)") {
+                appState.seekRelative(by: -10)
+            }
+            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            .disabled(appState.currentTrack == nil)
+
             Button("Restart Track") {
                 Task { await appState.restartCurrentTrack() }
             }
@@ -1135,6 +1125,20 @@ struct SonoKeepCommands: Commands {
         }
 
         CommandGroup(after: .windowArrangement) {
+            Button("Next Tab") {
+                _ = targetState.cycleTab(delta: 1)
+            }
+            .keyboardShortcut("]", modifiers: [.command, .shift])
+            .disabled(!appDelegate.isKeyWindowTrackedBrowser || targetState.tabs.count < 2)
+
+            Button("Previous Tab") {
+                _ = targetState.cycleTab(delta: -1)
+            }
+            .keyboardShortcut("[", modifiers: [.command, .shift])
+            .disabled(!appDelegate.isKeyWindowTrackedBrowser || targetState.tabs.count < 2)
+
+            Divider()
+
             Button("Mini Player") {
                 appState.toggleMiniPlayer()
             }

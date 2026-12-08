@@ -176,7 +176,7 @@ public struct StartingViewPickerSheet: View {
     @State private var hoveredChoice: StartingViewChoice? = nil
     @State private var capturedSnapshot: StartingViewPreviewSnapshot? = nil
     @State private var hasRefreshedInitialSnapshot: Bool = false
-    @FocusState private var isPickerFocused: Bool
+    @FocusState private var focusedChoice: StartingViewChoice?
 
     public init() {}
 
@@ -234,19 +234,18 @@ public struct StartingViewPickerSheet: View {
         }
         .frame(minWidth: 700, idealWidth: 740, minHeight: 470, idealHeight: 500)
         .background(palette.background)
-        .focusable()
-        .focused($isPickerFocused)
-        .focusEffectDisabledIfAvailable()
         .onKeyPressIfAvailable(.leftArrow) {
             selectedChoice = .albums
+            focusedChoice = .albums
             return .handled
         }
         .onKeyPressIfAvailable(.rightArrow) {
             selectedChoice = .songs
+            focusedChoice = .songs
             return .handled
         }
         .onAppear {
-            isPickerFocused = true
+            focusedChoice = selectedChoice
             if capturedSnapshot == nil && !appState.allTracks.isEmpty {
                 captureSnapshot(from: appState.allTracks)
             }
@@ -305,57 +304,60 @@ public struct StartingViewPickerSheet: View {
             : (isHovered ? palette.ink.opacity(0.28) : palette.hairline)
         let borderWidth: CGFloat = isSelected ? 1.5 : hairline
 
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: SKTokens.space8) {
-                Image(systemName: systemImage)
-                    .font(SKTokens.bodyFont(textSize, weight: .medium))
-                    .foregroundStyle(isSelected ? palette.accentText : palette.secondaryInk)
-                Text(title)
-                    .font(.system(size: textSize.bodyFontSize + 1, weight: .semibold))
-                    .foregroundStyle(palette.ink)
-                Text(countLabel)
-                    .font(SKTokens.monoCaption(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                Spacer(minLength: 4)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: textSize.bodyFontSize + 2, weight: .regular))
-                    .foregroundStyle(isSelected ? palette.accent : palette.tertiaryInk)
-            }
-            .padding(.horizontal, SKTokens.space16)
-            .padding(.vertical, SKTokens.space12)
-
-            Divider()
-
-            preview()
-                .frame(maxWidth: .infinity, minHeight: 224, maxHeight: 224, alignment: .topLeading)
-                .background(palette.background.opacity(0.55))
-
-            Divider()
-
-            Text(caption)
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.secondaryInk)
-                .lineLimit(2)
+        return Button {
+            selectedChoice = choice
+            focusedChoice = choice
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: SKTokens.space8) {
+                    Image(systemName: systemImage)
+                        .font(SKTokens.bodyFont(textSize, weight: .medium))
+                        .foregroundStyle(isSelected ? palette.accentText : palette.secondaryInk)
+                    Text(title)
+                        .font(.system(size: textSize.bodyFontSize + 1, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Text(countLabel)
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                    Spacer(minLength: 4)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: textSize.bodyFontSize + 2, weight: .regular))
+                        .foregroundStyle(isSelected ? palette.accent : palette.tertiaryInk)
+                }
                 .padding(.horizontal, SKTokens.space16)
                 .padding(.vertical, SKTokens.space12)
+
+                Divider()
+
+                preview()
+                    .frame(maxWidth: .infinity, minHeight: 224, maxHeight: 224, alignment: .topLeading)
+                    .background(palette.background.opacity(0.55))
+
+                Divider()
+
+                Text(caption)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(2)
+                    .padding(.horizontal, SKTokens.space16)
+                    .padding(.vertical, SKTokens.space12)
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                    .stroke(borderColor, lineWidth: borderWidth)
+            )
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
-                .stroke(borderColor, lineWidth: borderWidth)
-        )
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .focused($focusedChoice, equals: choice)
         .onHover { inside in
             hoveredChoice = inside ? choice : (hoveredChoice == choice ? nil : hoveredChoice)
         }
-        .onTapGesture {
-            selectedChoice = choice
-        }
-        .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(countLabel). \(caption)")
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: - Real Library Albums Preview
@@ -488,7 +490,7 @@ public struct StartingViewPickerSheet: View {
                 appState.applyStartingViewChoice(selectedChoice)
             }
             .buttonStyle(.borderedProminent)
-            .tint(palette.preset == .studio ? nil : palette.accent)
+            .tint(palette.buttonTint)
             .keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, SKTokens.space24)
