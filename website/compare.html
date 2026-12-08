@@ -150,7 +150,7 @@
           <span>Compare</span>
         </nav>
         <h1 id="compare-h1">How SonoKeep compares to other local music players.</h1>
-        <p class="lead">No single player fits every setup. Here is a factual comparison of 17 players across Apple Music, Swinsian 3, Fidelia 2, Pine Player, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody Haven, Petrichor, Tonal, Vespertine, Trove, and Sonora HiFi.</p>
+        <p class="lead">No single player fits every setup. How SonoKeep compares with 16 other players: Apple Music, Swinsian 3, Fidelia 2, Pine Player, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody Haven, Petrichor, Tonal, Vespertine, Trove, and Sonora HiFi.</p>
       </div>
     </section>
 
@@ -203,7 +203,7 @@
                 <td>macOS / iOS / iPadOS / CarPlay (App Store)</td>
                 <td>macOS (MIT app; proprietary CrescendoKit engine)</td>
                 <td>macOS (App Store)</td>
-                <td>macOS 14.4+ (Apple Silicon &amp; Intel, direct download)</td>
+                <td>macOS 14.4+ (Apple Silicon; Intel untested, direct download)</td>
                 <td>macOS 14+ / iOS 17+ / iPadOS / watchOS (App Store)</td>
                 <td>macOS 14+ (Apple Silicon only)</td>
               </tr>
@@ -223,8 +223,8 @@
                 <td>$6.99 one-time (Mac, US store)</td>
                 <td>Free (donationware)</td>
                 <td>Free up to 20 discs, ~$99.99 full unlock</td>
-                <td>Free (open source, GPL-3.0)</td>
-                <td>Free core; $9.99 one-time Pro unlock</td>
+                <td>Free (open source, GPL-3.0-or-later)</td>
+                <td>Free core; $9.99 or $24.99 one-time Pro (US)</td>
                 <td>14-day trial; €7.99/mo, €59.99/yr, or €249 lifetime (+ VAT)</td>
               </tr>
               <tr>
@@ -236,15 +236,15 @@
                 <td>Yes (Exclusive Mode)</td>
                 <td>Yes (CoreAudio / RAAT)</td>
                 <td>Yes (Direct Mode)</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Yes (WASAPI / ASIO)</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Yes (Direct/Bit-Perfect + AirPlay 2)</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>No (AVFoundation / CrescendoKit)</td>
                 <td>Yes (bit-perfect DAC output)</td>
                 <td>Yes (CoreAudio Exclusive/Hog + Integer Mode)</td>
-                <td>No (does not claim bit-perfect or Hog Mode)</td>
+                <td>Not documented</td>
                 <td>Yes (CoreAudio Exclusive Mode)</td>
               </tr>
               <tr>
@@ -256,14 +256,14 @@
                 <td>Yes</td>
                 <td>Yes</td>
                 <td>Yes</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Yes (exclusive)</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Yes</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
                 <td>Yes</td>
-                <td>Yes (up to 768 kHz PCM)</td>
+                <td>Yes (tested to 768 kHz PCM)</td>
                 <td>Not documented</td>
                 <td>Yes</td>
               </tr>
@@ -298,14 +298,14 @@
                 <td>Yes (DoP &amp; Native)</td>
                 <td>Limited on Mac port</td>
                 <td>Via plugin / PCM</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Yes (DSF/DFF)</td>
                 <td>Yes (DSF/DFF/SACD ISO)</td>
                 <td>Yes (DSF/DFF)</td>
                 <td>Yes (DSF/SACD ISO)</td>
                 <td>Yes (DSD64 to DSD512, DSF/DFF/SACD ISO, DoP/PCM)</td>
-                <td>Yes (DSF/DFF decoded to 24-bit PCM)</td>
-                <td>Yes (DSF/DFF via DoP; PCM fallback)</td>
+                <td>Yes (DSF/DFF, built-in decoder)</td>
+                <td>Yes (DSF/DFF)</td>
               </tr>
               <tr>
                 <th scope="row">Ogg, Opus, WV, APE</th>
@@ -318,7 +318,7 @@
                 <td>Built-in</td>
                 <td>Built-in</td>
                 <td>Built-in</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Built-in</td>
                 <td>Built-in (WV/APE)</td>
                 <td>Built-in (40+ extensions)</td>
@@ -343,9 +343,9 @@
                 <td>Standard library views</td>
                 <td>Folder + library views</td>
                 <td>Album/disc centric</td>
+                <td>Album grid &amp; song views (no column browser documented)</td>
                 <td>Not documented</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
+                <td>Album grid &amp; song views (no column browser documented)</td>
               </tr>
               <tr>
                 <th scope="row">Read-Only Default + Rollback</th>
@@ -360,11 +360,11 @@
                 <td>Direct tag edits</td>
                 <td>Direct tag edits</td>
                 <td>Read-only playback (no tag editor)</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Strictly read-only (no tag editor)</td>
                 <td>Repacks into .tonal container</td>
                 <td>Tag editor with automatic backup &amp; one-step revert</td>
-                <td>Direct tag edits (rollback not documented)</td>
+                <td>Pro: writes tags to files (backup not documented)</td>
                 <td>Tag editor with automatic backup &amp; restore</td>
               </tr>
               <tr>
@@ -383,9 +383,9 @@
                 <td>Basic tags</td>
                 <td>Basic tags</td>
                 <td>Strong classical metadata (web Tonal Editor)</td>
+                <td>Album grid &amp; song views (no column browser documented)</td>
                 <td>Not documented</td>
-                <td>Not documented</td>
-                <td>Not documented</td>
+                <td>Album grid &amp; song views (no column browser documented)</td>
               </tr>
               <tr>
                 <th scope="row">Streaming (Qobuz / Tidal)</th>
@@ -423,47 +423,47 @@
                 <td>Offline (App Store)</td>
                 <td>100% offline</td>
                 <td>Offline playback (web metadata editor)</td>
-                <td>100% offline, no account</td>
+                <td>No account or telemetry; online only for updates and opt-in lookups</td>
                 <td>Offline, no account</td>
-                <td>Offline playback; periodic online license check</td>
+                <td>Offline playback; monthly online license check, no account</td>
               </tr>
               <tr>
                 <th scope="row">Portable / DAP Sync</th>
                 <td class="col-sonokeep">Yes (DAP, SD, USB, car, Rockbox; iPhone &amp; Android coming soon)</td>
                 <td>Apple devices</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>iOS companion app</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Roon ARC (mobile)</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
                 <td>Yes (USB / Android / DAP)</td>
                 <td>iPhone (Doppler Transfer)</td>
-                <td>Not documented by vendor</td>
-                <td>iCloud / Apple devices</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
                 <td>Not documented</td>
-                <td>iPhone / iPad / Apple Watch (Wi-Fi &amp; Watch transfer)</td>
-                <td>iPhone &amp; iPad companion (Sonora Connect)</td>
+                <td>iCloud / Apple devices</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Pro: send songs to Apple Watch (no device-to-device sync)</td>
+                <td>iPhone &amp; iPad companion (Sonora Connect, sold separately)</td>
               </tr>
               <tr>
                 <th scope="row">Fake-Lossless Spectrogram</th>
                 <td class="col-sonokeep">Yes (built-in FFT spectrogram)</td>
                 <td>No</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
                 <td>Via plugin</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Yes (built-in fake hi-res analysis &amp; spectrogram)</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Yes (built-in lossy-origin and upsampling analysis)</td>
                 <td>Not documented</td>
                 <td>Not documented</td>
               </tr>
@@ -473,16 +473,16 @@
                 <td>Auto-import folder</td>
                 <td>Watch folders</td>
                 <td>Library folders</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Watch folders</td>
                 <td>Watch folders</td>
                 <td>Watch folders</td>
                 <td>Yes (Inbox &amp; Auto-Organize)</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>No</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Folder watch</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>Not documented</td>
                 <td>Not documented</td>
                 <td>Watch folders (auto-organize not documented)</td>
@@ -493,16 +493,16 @@
                 <td>iTunes / XML</td>
                 <td>iTunes / Music XML</td>
                 <td>iTunes / Music library</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
                 <td>iTunes XML</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
                 <td>iTunes / WMP</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
-                <td>Not documented by vendor</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
+                <td>Not documented</td>
                 <td>Apple Music &amp; M3U playlists/play counts</td>
                 <td>Not documented</td>
                 <td>Not documented</td>
@@ -510,7 +510,7 @@
             </tbody>
           </table>
         </div>
-        <p class="table-meta">Vendor sources checked Dec 2026: <a href="https://swinsian.com/">Swinsian</a> &middot; <a href="https://apps.apple.com/us/app/fidelia/id416135376?mt=12">Fidelia 2</a> &middot; <a href="https://apps.apple.com/us/app/pine-player/id1112075769?mt=12">Pine Player</a> &middot; <a href="https://brushedtype.co/doppler/">Doppler</a> &middot; <a href="https://colibri-lossless.com/">Colibri</a> &middot; <a href="https://apps.apple.com/app/id6754305219">Melody Haven</a> &middot; <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a> &middot; <a href="https://roon.app/">Roon</a> &middot; <a href="https://audirvana.com/">Audirvana</a> &middot; <a href="https://www.foobar2000.org/mac">foobar2000 Mac</a> &middot; <a href="https://getmusicbee.com/">MusicBee</a> &middot; <a href="https://vespertineapp.com/">Vespertine</a> (<a href="https://github.com/vespertineapp/Vespertine">GitHub</a>) &middot; <a href="https://www.troveplayer.com/">Trove</a> (<a href="https://apps.apple.com/app/trove-local-music-player/id6503929007">App Store</a>) &middot; <a href="https://sonora-hifi.com/">Sonora HiFi</a>.</p>
+        <p class="table-meta">Vendor sources checked Dec 2026: <a href="https://swinsian.com/">Swinsian</a> &middot; <a href="https://apps.apple.com/us/app/fidelia/id416135376?mt=12">Fidelia 2</a> &middot; <a href="https://apps.apple.com/us/app/pine-player/id1112075769?mt=12">Pine Player</a> &middot; <a href="https://brushedtype.co/doppler/">Doppler</a> &middot; <a href="https://colibri-lossless.com/">Colibri</a> &middot; <a href="https://apps.apple.com/app/id6754305219">Melody Haven</a> &middot; <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a> &middot; <a href="https://roon.app/">Roon</a> &middot; <a href="https://audirvana.com/">Audirvana</a> &middot; <a href="https://www.foobar2000.org/mac">foobar2000 Mac</a> &middot; <a href="https://getmusicbee.com/">MusicBee</a> &middot; <a href="https://vespertineapp.com/">Vespertine</a> (<a href="https://github.com/vespertineapp/Vespertine">GitHub</a>) &middot; <a href="https://www.troveplayer.com/">Trove</a> (<a href="https://apps.apple.com/app/id6795033590">App Store</a>) &middot; <a href="https://sonora-hifi.com/">Sonora HiFi</a>.</p>
       </div>
     </section>
 
@@ -544,7 +544,7 @@
           </article>
           <article class="three-item">
             <h3>Doppler</h3>
-            <p>Stands out for its clean macOS and iOS interface plus straightforward Wi-Fi and USB iPhone syncing via Doppler Transfer for FLAC, ALAC, and WAV collections.</p>
+            <p>Best for a clean macOS and iOS interface with straightforward Wi-Fi and USB iPhone syncing via Doppler Transfer for FLAC, ALAC, and WAV collections.</p>
           </article>
           <article class="three-item">
             <h3>Colibri</h3>
@@ -568,27 +568,27 @@
           </article>
           <article class="three-item">
             <h3>MusicBee</h3>
-            <p>The benchmark for free local library curation on Windows with deep plugin customization. SonoKeep imports MusicBee libraries directly and brings that library-first discipline natively to macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel).</p>
+            <p>Best for free local library curation on Windows with deep plugin customization. SonoKeep imports MusicBee libraries directly and brings that library-first discipline natively to macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel).</p>
           </article>
           <article class="three-item">
             <h3>Apple Music</h3>
-            <p>Unbeatable for streaming catalog convenience, Dolby Atmos mixes, and iCloud Library sync across Apple devices, even though it skips FLAC and exclusive USB DAC Hog mode.</p>
+            <p>Best for streaming catalog convenience, Dolby Atmos mixes, and iCloud Library sync across Apple devices, even though it skips FLAC and exclusive USB DAC Hog mode.</p>
           </article>
           <article class="three-item">
             <h3>Vespertine</h3>
-            <p>Free, open-source (GPL-3.0) macOS 14.4+ player for hi-res stereo and multichannel surround libraries, with Exclusive/Hog and Integer Mode up to 768 kHz PCM, DSD64 to DSD512, SACD/DVD-Video disc images, room correction, fake hi-res analysis, and SMB/NFS/WebDAV shares.</p>
+            <p>Best if you want a free, open-source player for multichannel surround and SACD or DVD-Video disc images, with room correction.</p>
           </article>
           <article class="three-item">
             <h3>Trove</h3>
-            <p>Native SwiftUI player across macOS 14+, iOS 17+, iPadOS, and Apple Watch (free core, $9.99 one-time Pro unlock) for listeners who want one offline-first app across Apple devices plus optional SMB, WebDAV, Google Drive, or MEGA access.</p>
+            <p>Best if you want one app on iPhone, iPad, Mac, and Apple Watch, including Watch playback without your phone.</p>
           </article>
           <article class="three-item">
             <h3>Sonora HiFi</h3>
-            <p>Apple Silicon macOS 14+ player (14-day trial; €7.99/mo, €59.99/yr, or €249 lifetime + VAT) with CoreAudio Exclusive Mode, automatic sample-rate switching, DoP DSD, an analog Hi-Fi Tower interface with VU meters, and iPhone/iPad control via Sonora Connect.</p>
+            <p>Best if you want an analog hi-fi look with VU meters and an iPhone/iPad companion for remote control and listening away from the Mac (sold separately), on Apple Silicon, with a subscription or €249 lifetime license.</p>
           </article>
           <article class="three-item">
             <h3>SonoKeep</h3>
-            <p>Your music library, back on your Mac: free on the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel). Browse by albums, song lists, folders, or Classical works, import from Apple Music, MusicBee, foobar2000, or Swinsian, and get 12 built-in formats, bit-perfect CoreAudio HAL output, 500,000-track scale, fake-lossless spectrogram checks, Portable Sync, read-only default safety, and zero accounts.</p>
+            <p>Best if you want a free, read-only-by-default library coming to the Mac App Store that imports from Apple Music, MusicBee, foobar2000, or Swinsian and works across album grids, song lists, folders, and USB DACs.</p>
           </article>
         </div>
 

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const HTML_PAGES = [
-  { file: "index.html", canonical: "https://sonokeep.com/", subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 6 },
+  { file: "index.html", canonical: "https://sonokeep.com/", subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 7 },
   { file: "features.html", canonical: "https://sonokeep.com/features", subpage: true, isGuide: false, hasFaq: false },
   { file: "compare.html", canonical: "https://sonokeep.com/compare", subpage: true, isGuide: false, hasFaq: false },
   { file: "faq.html", canonical: "https://sonokeep.com/faq", subpage: true, isGuide: false, hasFaq: true, expectedFaqCount: 12 },

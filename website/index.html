@@ -126,15 +126,23 @@
             "name": "How fast is SonoKeep on a 500,000-track library?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold catalog open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the virtualized All Tracks catalog store holds steady at 18.8 MiB physical memory (opening hydrated browse views like Albums uses around 304 MiB at 200,000 tracks). The Universal app is 41 MB installed (17 MB download)."
+              "text": "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track library: cold catalog open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the All Tracks catalog list holds steady at 18.8 MiB physical memory (opening album browse views uses around 304 MiB at 200,000 tracks). The Universal app is 41 MB installed (17 MB download)."
             }
           },
           {
             "@type": "Question",
-            "name": "What is the pricing, and does SonoKeep collect telemetry or require an account?",
+            "name": "Is SonoKeep free?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "SonoKeep for macOS is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon and Intel), including Portable and Folder Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods, with iPhone and Android companion sync coming soon. It is offline by default with no account, zero telemetry, zero third-party packages, and zero idle network sockets; network calls happen only when you manually trigger metadata, artwork, lyrics, or opt-in AccurateRip lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings."
+              "text": "Yes. SonoKeep is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon and Intel), including Portable and Folder Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone and Android companion sync are coming soon."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does SonoKeep collect data or need an account?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. SonoKeep is offline by default with no account, zero telemetry, zero third-party packages, and zero idle network sockets. It goes online only when you manually trigger metadata, artwork, lyrics, or opt-in AccurateRip lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings."
             }
           }
         ]
@@ -197,7 +205,7 @@
       <div class="wrap">
         <img class="hero-icon" src="/assets/sonokeep-icon-128.png" width="64" height="64" alt="SonoKeep app icon">
         <h1 id="hero-title">Your music library, back on your Mac.</h1>
-        <p class="hero-lead">Point SonoKeep at your music folder and press play. Browse by album covers, dense song lists, folders, or Classical works, bring over your library from Apple Music, MusicBee, foobar2000, or Swinsian, and send bit-perfect audio to USB DACs while keeping your files untouched by default.</p>
+        <p class="hero-lead">Point SonoKeep at your music folder and press play. Browse by album covers, song lists, folders, or Classical works. Bring your library over from Apple Music, MusicBee, foobar2000, or Swinsian. Your files stay untouched unless you choose to edit tags.</p>
 
         <div class="hero-actions">
           <span class="btn btn-primary" aria-disabled="true">Coming soon to the Mac App Store</span>
@@ -235,14 +243,14 @@
     <section class="section" aria-labelledby="pillars-title">
       <div class="wrap">
         <div class="section-header reveal">
-          <h2 id="pillars-title">Listen your way, from 50 albums to 500,000 tracks.</h2>
+          <h2 id="pillars-title">From 50 albums to 500,000 tracks.</h2>
           <p>Start with one folder on day one, or manage decades of lossless rips without cloud lockers, subscriptions, or a single forced layout.</p>
         </div>
 
         <div class="feature-grid reveal">
           <article class="feature-item">
             <h3>Albums, song lists, or folders</h3>
-            <p>Pick the view that fits how you listen. Browse full-artwork album grids, filter dense track tables with the multi-pane Column Browser, open your folder tree, or switch to Classical Works and CUE sheets.</p>
+            <p>Pick the view that fits how you listen. Browse full-artwork album grids, filter dense track tables with the multi-pane Column Browser, open your folder tree, or switch to the Classical view by composer and work.</p>
           </article>
 
           <article class="feature-item">
@@ -256,8 +264,8 @@
           </article>
 
           <article class="feature-item">
-            <h3>Bit-perfect DACs and 500k scale</h3>
-            <p>Send untouched audio to USB DACs with Exclusive Hog Mode, per-track sample-rate switching, DSD64/128, 10-band Parametric EQ, and AutoEQ profiles. Opens a 500,000-track catalog in <span class="mono">20.1 ms</span> and filters in <span class="mono">0.55 ms</span> median.</p>
+            <h3>Bit-perfect USB DAC playback</h3>
+            <p>Send untouched audio to your DAC with Exclusive Mode and per-track sample-rate switching, including DSD64/128. A 10-band EQ and AutoEQ headphone profiles are there when you want them.</p>
           </article>
         </div>
 
@@ -277,7 +285,7 @@
         <div class="spec-strip reveal">
           <div class="spec-cell">
             <span class="spec-value">20.1 ms</span>
-            <span class="spec-label">cold catalog open on 500,000 tracks (Apple M2 Release headless store benchmark)</span>
+            <span class="spec-label">to open a 500,000-track library (Apple M2)</span>
           </div>
           <div class="spec-cell">
             <span class="spec-value">0.55 ms</span>
@@ -285,7 +293,7 @@
           </div>
           <div class="spec-cell">
             <span class="spec-value">18.8 MiB</span>
-            <span class="spec-label">steady virtualized catalog store memory at 500,000 tracks</span>
+            <span class="spec-label">memory for the full track list at 500,000 tracks</span>
           </div>
           <div class="spec-cell">
             <span class="spec-value">41 MB</span>
@@ -349,12 +357,17 @@
 
           <details class="faq-item">
             <summary>How fast is SonoKeep on a 500,000-track library?</summary>
-            <div class="faq-body">Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold catalog open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the virtualized All Tracks catalog store holds steady at 18.8 MiB physical memory (opening hydrated browse views like Albums uses around 304 MiB at 200,000 tracks). The Universal app is 41 MB installed (17 MB download).</div>
+            <div class="faq-body">Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track library: cold catalog open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the All Tracks catalog list holds steady at 18.8 MiB physical memory (opening album browse views uses around 304 MiB at 200,000 tracks). The Universal app is 41 MB installed (17 MB download).</div>
           </details>
 
           <details class="faq-item">
-            <summary>What is the pricing, and does SonoKeep collect telemetry or require an account?</summary>
-            <div class="faq-body">SonoKeep for macOS is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon and Intel), including Portable and Folder Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods, with iPhone and Android companion sync coming soon. It is offline by default with no account, zero telemetry, zero third-party packages, and zero idle network sockets; network calls happen only when you manually trigger metadata, artwork, lyrics, or opt-in AccurateRip lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings.</div>
+            <summary>Is SonoKeep free?</summary>
+            <div class="faq-body">Yes. SonoKeep is coming free to the Mac App Store for macOS 14.0 Sonoma or later (Universal: Apple Silicon and Intel), including Portable and Folder Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone and Android companion sync are coming soon.</div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Does SonoKeep collect data or need an account?</summary>
+            <div class="faq-body">No. SonoKeep is offline by default with no account, zero telemetry, zero third-party packages, and zero idle network sockets. It goes online only when you manually trigger metadata, artwork, lyrics, or opt-in AccurateRip lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings.</div>
           </details>
         </div>
 
