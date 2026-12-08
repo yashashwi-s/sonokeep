@@ -894,12 +894,13 @@ public struct TagWorkbenchView: View {
             }
             isApplying = true
             defer { isApplying = false }
-            let ok = await appState.commitTagEdits(
+            _ = await appState.requestTagEditCommit(
                 updatedTracks: toSave,
                 operationName: res.preview.operationName
-            )
-            if ok {
-                clearPreview()
+            ) { ok in
+                if ok {
+                    clearPreview()
+                }
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -1912,7 +1913,7 @@ public struct TagWorkbenchView: View {
             }
         }
 
-        _ = await appState.commitTagEdits(
+        _ = await appState.requestTagEditCommit(
             updatedTracks: updated,
             operationName: "Write ReplayGain & DR Tags (\(updated.count))"
         )
@@ -2125,12 +2126,13 @@ public struct TagWorkbenchView: View {
         isApplying = true
         defer { isApplying = false }
 
-        let ok = await appState.commitTagEdits(
+        _ = await appState.requestTagEditCommit(
             updatedTracks: toSave,
             operationName: preview.operationName
-        )
-        if ok {
-            clearPreview()
+        ) { ok in
+            if ok {
+                clearPreview()
+            }
         }
     }
 

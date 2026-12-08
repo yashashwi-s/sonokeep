@@ -3,397 +3,508 @@ import SwiftUI
 import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepMetadata
+import SonoKeepIntegrations
+
+// MARK: - Testable One-Screen Setup Model & Copy
+
+public enum OnboardingSetupChoice: String, CaseIterable, Identifiable, Sendable {
+    case appleMusic
+    case anotherPlayer
+    case folder
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .appleMusic: return "Apple Music"
+        case .anotherPlayer: return "Another player"
+        case .folder: return "A folder"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .appleMusic:
+            return "Import local songs, playlists, ratings, and play counts."
+        case .anotherPlayer:
+            return "MusicBee, foobar2000, Swinsian 3, or Apple Music XML."
+        case .folder:
+            return "Pick a folder on your Mac or external drive. Files are indexed in place."
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .appleMusic: return "music.note"
+        case .anotherPlayer: return "arrow.down.doc"
+        case .folder: return "folder"
+        }
+    }
+}
+
+public enum OnboardingSetupCopy {
+    public static let title = "Where's your music now?"
+    public static let appleMusicNotice = "Subscription downloads and copy-protected songs can't be played here."
+    public static let readOnlyFooterLine = "Your music files stay read-only unless you choose to write tags."
+    public static let hasFileSafetyStep = false
+    public static let stepCount = 1
+}
+
+// MARK: - One-Screen Setup View
 
 public struct OnboardingSheetView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
 
-    @State private var step: Int = 0
-    @State private var demoLoaded: Bool = false
-    @State private var isLoadingDemo: Bool = false
+    @State private var isCheckingAppleMusic: Bool = false
+    @State private var isApplyingAppleMusicImport: Bool = false
+    @State private var pendingAppleMusicResult: AppleMusicDirectImportResult?
+    @State private var appleMusicCompletedSummary: String?
+    @State private var appleMusicError: String?
+
     @State private var isAddingFolders: Bool = false
-
-    @State private var chosenPolicy: TagWritePolicy = .neverModifyFiles
-    @State private var writeStatsToTags: Bool = false
-
-    @State private var isImportingITunes: Bool = false
-    @State private var iTunesImportSummary: String?
-    @State private var iTunesImportError: String?
-    @State private var iTunesWarnings: [String] = []
+    @State private var isLoadingDemo: Bool = false
 
     public init() {}
 
-    public var body: some View {
-        VStack(spacing: 0) {
-            headerSection
-            Divider()
+    private var hairline: CGFloat {
+        SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
+    }
 
-            ScrollView {
-                Group {
-                    switch step {
-                    case 0: step1MusicFolders
-                    case 1: step2FileSafety
-                    default: step3ImportLibrary
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(20)
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: SKTokens.space16) {
+                headerSection
+                choicesList
+                readOnlyFooterNotice
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(SKTokens.space24)
+
+            Spacer(minLength: 0)
 
             Divider()
             footerBar
         }
-        .frame(minWidth: 540, idealWidth: 560, minHeight: 420, idealHeight: 440)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .onAppear {
-            chosenPolicy = appState.preferences.tagWritePolicy
-            writeStatsToTags = appState.preferences.writeRatingsAndPlayCountsToTags
-            demoLoaded = !appState.allTracks.isEmpty && appState.sources.contains(where: {
-                $0.name.localizedCaseInsensitiveContains("Sample") || $0.name.localizedCaseInsensitiveContains("Demo")
-            })
-        }
+        .frame(minWidth: 500, idealWidth: 530, minHeight: 380)
+        .background(palette.background)
     }
 
     // MARK: - Header
 
     private var headerSection: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(spacing: SKTokens.space12) {
             if let appIcon = NSApp?.applicationIconImage {
                 Image(nsImage: appIcon)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 22, height: 22)
+                    .frame(width: 28, height: 28)
             }
-            Text("SonoKeep · Library Setup")
-                .font(.system(size: 14, weight: .semibold))
-
+            Text(OnboardingSetupCopy.title)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(palette.ink)
             Spacer()
-
-            HStack(spacing: 14) {
-                stepTab(index: 0, title: "1. Folders")
-                stepTab(index: 1, title: "2. File Safety")
-                stepTab(index: 2, title: "3. Bring your library")
-            }
         }
-        .padding(.horizontal, 20)
-        .frame(height: 44)
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    private func stepTab(index: Int, title: String) -> some View {
-        let isActive = step == index
-        return Button {
-            step = index
-        } label: {
-            Text(title)
-                .font(Font.subheadline.weight(isActive ? .semibold : .regular))
-                .foregroundStyle(isActive ? Color.primary : Color.secondary)
+    // MARK: - Three Choices
+
+    private var choicesList: some View {
+        VStack(spacing: 0) {
+            appleMusicRow
+            Divider()
+            anotherPlayerRow
+            Divider()
+            folderRow
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isActive ? .isSelected : [])
+        .background(palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .stroke(palette.hairline, lineWidth: hairline)
+        )
     }
 
-    // MARK: - Step 1: Music Folders
+    private var appleMusicRow: some View {
+        VStack(alignment: .leading, spacing: SKTokens.space8) {
+            HStack(alignment: .top, spacing: SKTokens.space12) {
+                Image(systemName: OnboardingSetupChoice.appleMusic.systemImage)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 22, height: 22)
+                    .padding(.top, 1)
 
-    private var step1MusicFolders: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Music Folders")
-                    .font(.system(size: 13, weight: .semibold))
-                Text("Folders are indexed in place. Files are never moved or copied.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(OnboardingSetupChoice.appleMusic.title)
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Text(OnboardingSetupChoice.appleMusic.subtitle)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(OnboardingSetupCopy.appleMusicNotice)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: SKTokens.space8)
+
+                if isCheckingAppleMusic || isApplyingAppleMusicImport {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Button("Import") {
+                        inspectAppleMusicLibrary()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .disabled(isAddingFolders || isLoadingDemo)
+                }
             }
 
-            HStack(spacing: 10) {
-                Button("Add Music Folder…") {
-                    pickMusicFolders()
+            if let pending = pendingAppleMusicResult {
+                appleMusicPreviewPanel(pending)
+            }
+
+            if let summary = appleMusicCompletedSummary {
+                Text(summary)
+                    .font(SKTokens.captionFont(textSize).monospacedDigit())
+                    .foregroundStyle(palette.ink)
+                    .padding(.leading, 34)
+            }
+
+            if let err = appleMusicError {
+                VStack(alignment: .leading, spacing: SKTokens.space8) {
+                    Text(err)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(SKTokens.criticalColor)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button("Choose Library.xml…") {
+                        pickAppleMusicXMLFallback()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .padding(.leading, 34)
+            }
+        }
+        .padding(SKTokens.space16)
+    }
+
+    private func appleMusicPreviewPanel(_ preview: AppleMusicDirectImportResult) -> some View {
+        VStack(alignment: .leading, spacing: SKTokens.space8) {
+            Text(preview.breakdown.plainSummary)
+                .font(SKTokens.captionFont(textSize).monospacedDigit())
+                .foregroundStyle(palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: SKTokens.space8) {
+                if preview.breakdown.playableLocalCount > 0 {
+                    let needsAccess = preview.needsSandboxFolderAccess()
+                    let count = preview.breakdown.playableLocalCount
+                    let buttonTitle = needsAccess
+                        ? "Grant Folder Access & Import (\(count.formatted()))"
+                        : "Import \(count.formatted()) Local \(count == 1 ? "Song" : "Songs")"
+
+                    Button(buttonTitle) {
+                        Task { await commitAppleMusicImport(preview) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(isApplyingAppleMusicImport)
+                }
+
+                Button(preview.usedXMLFallback ? "Pick Another Library.xml…" : "Use Library.xml instead…") {
+                    pickAppleMusicXMLFallback()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isApplyingAppleMusicImport)
+            }
+        }
+        .padding(.leading, 34)
+        .padding(.top, 2)
+    }
+
+    private var anotherPlayerRow: some View {
+        HStack(alignment: .center, spacing: SKTokens.space12) {
+            Image(systemName: OnboardingSetupChoice.anotherPlayer.systemImage)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(palette.secondaryInk)
+                .frame(width: 22, height: 22)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(OnboardingSetupChoice.anotherPlayer.title)
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                Text(OnboardingSetupChoice.anotherPlayer.subtitle)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: SKTokens.space8)
+
+            Button("Open Importer") {
+                launchAnotherPlayerImporter()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .disabled(isCheckingAppleMusic || isApplyingAppleMusicImport || isAddingFolders || isLoadingDemo)
+        }
+        .padding(SKTokens.space16)
+    }
+
+    private var folderRow: some View {
+        HStack(alignment: .center, spacing: SKTokens.space12) {
+            Image(systemName: OnboardingSetupChoice.folder.systemImage)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(palette.secondaryInk)
+                .frame(width: 22, height: 22)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(OnboardingSetupChoice.folder.title)
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                Text(OnboardingSetupChoice.folder.subtitle)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: SKTokens.space8)
+
+            if isAddingFolders {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Button("Choose Folder…") {
+                    pickMusicFolderAndScan()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
-                .disabled(isAddingFolders)
-
-                if demoLoaded {
-                    Button("Play Sample") {
-                        playSampleAndFinish()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-
-                    Text("Sample Library ready")
-                        .font(Font.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Button("Load Sample Library") {
-                        loadDemo()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .disabled(isLoadingDemo)
-                }
-
-                if isAddingFolders || isLoadingDemo {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-            }
-
-            if !appState.sources.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Configured Sources (\(appState.sources.count))")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary)
-
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(Array(appState.sources.enumerated()), id: \.element.id) { idx, source in
-                                HStack(spacing: 8) {
-                                    Image(systemName: "folder")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                    Text(source.name)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .lineLimit(1)
-                                    Text(source.rootPath)
-                                        .font(.system(size: 11, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Spacer()
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-
-                                if idx < appState.sources.count - 1 {
-                                    Divider()
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxHeight: 130)
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-                    )
-                }
-            } else {
-                Spacer(minLength: 0)
+                .disabled(isCheckingAppleMusic || isApplyingAppleMusicImport || isLoadingDemo)
             }
         }
+        .padding(SKTokens.space16)
     }
 
-    // MARK: - Step 2: File Safety
+    // MARK: - Quiet Read-Only Reassurance Line
 
-    private var step2FileSafety: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("File Safety")
-                    .font(.system(size: 13, weight: .semibold))
-                Text("Choose whether SonoKeep may write metadata changes to audio files.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
-
-            Picker("Tag Write Policy", selection: $chosenPolicy) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Library Only")
-                        .font(Font.callout.weight(.medium))
-                    Text("Store tag edits, ratings, and play counts in SonoKeep only. Audio files stay untouched.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                .tag(TagWritePolicy.neverModifyFiles)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Safe Tag Writing")
-                        .font(Font.callout.weight(.medium))
-                    Text("Write tag edits back to your audio files, saving a backup snapshot first so you can undo.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                .tag(TagWritePolicy.canWriteTags)
-            }
-            .pickerStyle(.radioGroup)
-            .labelsHidden()
-            .onChange(of: chosenPolicy) { newValue in
-                if newValue == .neverModifyFiles {
-                    writeStatsToTags = false
-                }
-            }
-
-            Divider()
-
-            Toggle(isOn: $writeStatsToTags) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Write ratings and play counts to file tags")
-                        .font(.system(size: 12))
-                    Text("Save star ratings and play counts inside your audio files when Safe Tag Writing is on.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .toggleStyle(.checkbox)
-            .disabled(chosenPolicy != .canWriteTags)
-            .opacity(chosenPolicy == .canWriteTags ? 1.0 : 0.5)
-        }
-    }
-
-    // MARK: - Step 3: Bring your library (Apple Music, MusicBee, foobar2000, Swinsian)
-
-    private var step3ImportLibrary: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Bring your library (Optional)")
-                    .font(.system(size: 13, weight: .semibold))
-                Text("Keep your ratings, play counts, skip counts, Date Added, and playlists from another player.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
-
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                Button {
-                    pickAndImportITunesXML()
-                } label: {
-                    Label("Apple Music / iTunes", systemImage: "music.note")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isImportingITunes)
-
-                Button {
-                    launchImportWizard(for: .musicBee)
-                } label: {
-                    Label("MusicBee", systemImage: "arrow.down.doc")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isImportingITunes)
-
-                Button {
-                    launchImportWizard(for: .foobar2000)
-                } label: {
-                    Label("foobar2000", systemImage: "waveform")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isImportingITunes)
-
-                Button {
-                    launchImportWizard(for: .swinsian)
-                } label: {
-                    Label("Swinsian 3", systemImage: "square.stack.3d.up")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isImportingITunes)
-            }
-
-            if isImportingITunes {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Importing…")
-                        .font(Font.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if let summary = iTunesImportSummary {
-                Text(summary)
-                    .font(Font.subheadline.monospacedDigit())
-                    .foregroundStyle(.primary)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
-                    )
-            }
-
-            if let err = iTunesImportError {
-                Text(err)
-                    .font(Font.subheadline)
-                    .foregroundStyle(.red)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(Color.red.opacity(0.35), lineWidth: 0.5)
-                    )
-            }
-
-            if !iTunesWarnings.isEmpty {
-                DisclosureGroup("\(iTunesWarnings.count) import \(iTunesWarnings.count == 1 ? "notice" : "notices")") {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(iTunesWarnings.prefix(20).enumerated()), id: \.offset) { _, warning in
-                                Text("• \(warning)")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 70)
-                }
-                .font(Font.subheadline)
-            }
-
-            Spacer(minLength: 0)
-
-            Text("You can change these options anytime in Settings.")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-        }
+    private var readOnlyFooterNotice: some View {
+        Text(OnboardingSetupCopy.readOnlyFooterLine)
+            .font(SKTokens.captionFont(textSize))
+            .foregroundStyle(palette.secondaryInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Footer
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
-            Button("Skip for Now") {
-                completeOnboarding()
+        HStack(spacing: SKTokens.space12) {
+            Button(isLoadingDemo ? "Loading Sample Library…" : "Try Sample Library") {
+                loadDemoAndFinish()
             }
-            .keyboardShortcut(.cancelAction)
+            .buttonStyle(.plain)
+            .font(SKTokens.captionFont(textSize, weight: .medium))
+            .foregroundStyle(palette.secondaryInk)
+            .disabled(isLoadingDemo || isAddingFolders || isApplyingAppleMusicImport)
 
             Spacer()
 
-            if step > 0 {
-                Button("Back") {
-                    step -= 1
-                }
+            Button(appleMusicCompletedSummary != nil ? "Done" : "Not Now") {
+                completeOnboarding()
             }
-
-            if step < 2 {
-                Button("Continue") {
-                    step += 1
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-            } else {
-                Button("Done") {
-                    completeOnboarding()
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-            }
+            .keyboardShortcut(.cancelAction)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, SKTokens.space24)
         .frame(height: 48)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
     }
 
     // MARK: - Actions
 
-    private func pickMusicFolders() {
+    private func inspectAppleMusicLibrary() {
+        isCheckingAppleMusic = true
+        appleMusicError = nil
+        appleMusicCompletedSummary = nil
+        pendingAppleMusicResult = nil
+        let defaultSourceID = appState.sources.first?.id
+
+        Task {
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try AppleMusicDirectLibraryImporter.inspectDirect(sourceID: defaultSourceID)
+                }.value
+                pendingAppleMusicResult = result
+            } catch {
+                appleMusicError = "Couldn't read Apple Music directly (\(error.localizedDescription)). You can import an exported Library.xml file instead."
+            }
+            isCheckingAppleMusic = false
+        }
+    }
+
+    private func pickAppleMusicXMLFallback() {
         let panel = NSOpenPanel()
-        panel.title = "Select Music Folders"
-        panel.message = "Choose one or more folders containing your audio library."
+        panel.title = "Select Apple Music Library.xml"
+        panel.message = "In Apple Music, choose File ▸ Library ▸ Export Library… to save Library.xml."
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.xml, .propertyList]
+
+        guard panel.runModal() == .OK, let xmlURL = panel.url else { return }
+
+        isCheckingAppleMusic = true
+        appleMusicError = nil
+        appleMusicCompletedSummary = nil
+        pendingAppleMusicResult = nil
+        let defaultSourceID = appState.sources.first?.id
+
+        Task {
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try AppleMusicDirectLibraryImporter.importFromXML(from: xmlURL, sourceID: defaultSourceID)
+                }.value
+                pendingAppleMusicResult = result
+            } catch {
+                appleMusicError = error.localizedDescription
+            }
+            isCheckingAppleMusic = false
+        }
+    }
+
+    private func commitAppleMusicImport(_ preview: AppleMusicDirectImportResult) async {
+        isApplyingAppleMusicImport = true
+        appleMusicError = nil
+        defer { isApplyingAppleMusicImport = false }
+
+        var resolvedSourceID = appState.sources.first?.id
+
+        // In macOS App Sandbox, ITLibrary provides metadata/playlists over XPC, while reading audio files
+        // on disk requires a user-selected folder grant via NSOpenPanel on the common parent folder.
+        if preview.needsSandboxFolderAccess() {
+            let panel = NSOpenPanel()
+            panel.title = "Grant Music Folder Access"
+            panel.message = "Choose your music folder so SonoKeep can read and play your local audio files."
+            panel.prompt = "Grant Access"
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            if let parent = preview.commonParentFolderURL {
+                panel.directoryURL = parent
+            }
+            guard panel.runModal() == .OK, let grantedURL = panel.url else {
+                return
+            }
+            await appState.addSource(url: grantedURL)
+            let normalizedGranted = grantedURL.path.precomposedStringWithCanonicalMapping
+            if let matchingSource = appState.sources.first(where: {
+                $0.rootPath.precomposedStringWithCanonicalMapping == normalizedGranted
+            }) {
+                resolvedSourceID = matchingSource.id
+            }
+        }
+
+        do {
+            let imported = preview.importResult
+            let existingByPath = Dictionary(
+                appState.allTracks.map { ($0.filePath.lowercased(), $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+
+            var idRemap: [UUID: UUID] = [:]
+            idRemap.reserveCapacity(imported.tracks.count)
+            var importedByPath: [String: UUID] = [:]
+            var tracksToUpsert: [Track] = []
+            tracksToUpsert.reserveCapacity(imported.tracks.count)
+            var mergedExistingCount = 0
+            var addedNewCount = 0
+
+            for rawTrack in imported.tracks {
+                var track = rawTrack
+                if track.sourceID == nil {
+                    track.sourceID = resolvedSourceID
+                }
+                let pathKey = track.filePath.lowercased()
+                if let existing = existingByPath[pathKey] {
+                    idRemap[track.id] = existing.id
+                    if importedByPath[pathKey] == nil {
+                        importedByPath[pathKey] = existing.id
+                        var merged = existing
+                        merged.playCount = max(existing.playCount, track.playCount)
+                        merged.skipCount = max(existing.skipCount, track.skipCount)
+                        merged.rating = track.rating > 0 ? track.rating : existing.rating
+                        merged.isLoved = existing.isLoved || track.isLoved
+                        merged.dateAdded = min(existing.dateAdded, track.dateAdded)
+                        if let last = track.lastPlayed {
+                            merged.lastPlayed = max(existing.lastPlayed ?? .distantPast, last)
+                        }
+                        tracksToUpsert.append(merged)
+                        mergedExistingCount += 1
+                    }
+                } else if let priorNewID = importedByPath[pathKey] {
+                    idRemap[track.id] = priorNewID
+                } else {
+                    importedByPath[pathKey] = track.id
+                    idRemap[track.id] = track.id
+                    tracksToUpsert.append(track)
+                    addedNewCount += 1
+                }
+            }
+
+            if !tracksToUpsert.isEmpty {
+                try await appState.database.upsertTracks(tracksToUpsert)
+            }
+            for folder in imported.folders {
+                try await appState.database.upsertPlaylistFolder(folder)
+            }
+            for playlist in imported.manualPlaylists {
+                var remapped = playlist
+                remapped.trackIDs = playlist.trackIDs.map { idRemap[$0] ?? $0 }
+                try await appState.database.upsertManualPlaylist(remapped)
+            }
+            for smart in imported.smartPlaylists {
+                try await appState.database.upsertSmartPlaylist(smart)
+            }
+
+            appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
+            appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+            appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
+            await appState.reloadTracksFromDatabase()
+
+            let trackDetail = mergedExistingCount > 0
+                ? "\(addedNewCount.formatted()) added, \(mergedExistingCount.formatted()) merged"
+                : "\(addedNewCount.formatted()) songs"
+            appleMusicCompletedSummary = "Imported \(trackDetail), \(imported.manualPlaylists.count) playlists, \(imported.folders.count) folders."
+            pendingAppleMusicResult = nil
+
+            appState.preferences.hasCompletedOnboarding = true
+            appState.savePreferences()
+            appState.showToast("Apple Music Imported", detail: trackDetail)
+            completeOnboarding()
+        } catch {
+            appleMusicError = error.localizedDescription
+        }
+    }
+
+    private func launchAnotherPlayerImporter() {
+        appState.preferences.hasCompletedOnboarding = true
+        appState.savePreferences()
+        dismiss()
+        DispatchQueue.main.async {
+            appState.activeSheet = .importWizard(step: .source, source: .musicBee, fileURL: nil)
+        }
+    }
+
+    private func pickMusicFolderAndScan() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Music Folder"
+        panel.message = "Choose a folder containing your music library. Files stay in place."
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
@@ -405,146 +516,24 @@ public struct OnboardingSheetView: View {
             for url in urls {
                 await appState.addSource(url: url)
             }
-            if !appState.sources.isEmpty {
-                appState.preferences.hasCompletedOnboarding = true
-                appState.savePreferences()
-            }
+            appState.preferences.hasCompletedOnboarding = true
+            appState.savePreferences()
             isAddingFolders = false
+            appState.activeSheet = nil
+            dismiss()
         }
     }
 
-    private func loadDemo() {
+    private func loadDemoAndFinish() {
         isLoadingDemo = true
         Task {
             await appState.loadDemoLibrary()
             isLoadingDemo = false
-            demoLoaded = !appState.allTracks.isEmpty
-            if demoLoaded {
-                appState.preferences.hasCompletedOnboarding = true
-                appState.savePreferences()
-            }
-        }
-    }
-
-    private func playSampleAndFinish() {
-        let firstTrack = appState.allTracks.first(where: { !$0.isOffline })
-        completeOnboarding()
-        if let firstTrack {
-            Task { await appState.playTrack(firstTrack, inContext: appState.allTracks) }
-        }
-    }
-
-    private func pickAndImportITunesXML() {
-        let panel = NSOpenPanel()
-        panel.title = "Select Music.app / iTunes Library.xml"
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.xml, .propertyList]
-
-        guard panel.runModal() == .OK, let xmlURL = panel.url else { return }
-        isImportingITunes = true
-        iTunesImportError = nil
-        iTunesImportSummary = nil
-        iTunesWarnings = []
-
-        let defaultSourceID = appState.sources.first?.id
-        Task {
-            do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    try ITunesLibraryImporter.importLibrary(from: xmlURL, sourceID: defaultSourceID)
-                }.value
-
-                // Deduplicate against existing library tracks by case-insensitive filePath.
-                // Using `uniquingKeysWith` safely handles CUE virtual tracks that share a single filePath.
-                let existingByPath = Dictionary(
-                    appState.allTracks.map { ($0.filePath.lowercased(), $0) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-
-                var idRemap: [UUID: UUID] = [:]
-                idRemap.reserveCapacity(result.tracks.count)
-                var importedByPath: [String: UUID] = [:]
-                var tracksToUpsert: [Track] = []
-                tracksToUpsert.reserveCapacity(result.tracks.count)
-                var mergedExistingCount = 0
-                var addedNewCount = 0
-
-                for imported in result.tracks {
-                    let pathKey = imported.filePath.lowercased()
-                    if let existing = existingByPath[pathKey] {
-                        idRemap[imported.id] = existing.id
-                        if importedByPath[pathKey] == nil {
-                            importedByPath[pathKey] = existing.id
-                            var merged = existing
-                            merged.playCount = max(existing.playCount, imported.playCount)
-                            merged.skipCount = max(existing.skipCount, imported.skipCount)
-                            merged.rating = imported.rating > 0 ? imported.rating : existing.rating
-                            merged.isLoved = existing.isLoved || imported.isLoved
-                            merged.dateAdded = min(existing.dateAdded, imported.dateAdded)
-                            if let last = imported.lastPlayed {
-                                merged.lastPlayed = max(existing.lastPlayed ?? .distantPast, last)
-                            }
-                            tracksToUpsert.append(merged)
-                            mergedExistingCount += 1
-                        }
-                    } else if let priorNewID = importedByPath[pathKey] {
-                        idRemap[imported.id] = priorNewID
-                    } else {
-                        importedByPath[pathKey] = imported.id
-                        idRemap[imported.id] = imported.id
-                        tracksToUpsert.append(imported)
-                        addedNewCount += 1
-                    }
-                }
-
-                if !tracksToUpsert.isEmpty {
-                    try await appState.database.upsertTracks(tracksToUpsert)
-                }
-                for folder in result.folders {
-                    try await appState.database.upsertPlaylistFolder(folder)
-                }
-                for playlist in result.manualPlaylists {
-                    var remapped = playlist
-                    remapped.trackIDs = playlist.trackIDs.map { idRemap[$0] ?? $0 }
-                    try await appState.database.upsertManualPlaylist(remapped)
-                }
-                for smart in result.smartPlaylists {
-                    try await appState.database.upsertSmartPlaylist(smart)
-                }
-
-                appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
-                appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
-                appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
-                await appState.reloadTracksFromDatabase()
-
-                iTunesWarnings = result.warnings
-                let trackDetail = mergedExistingCount > 0
-                    ? "\(addedNewCount.formatted()) added, \(mergedExistingCount.formatted()) merged"
-                    : "\(addedNewCount.formatted()) tracks"
-                iTunesImportSummary = "Imported \(trackDetail), \(result.manualPlaylists.count) playlists, \(result.smartPlaylists.count) smart playlists, \(result.folders.count) folders."
-                appState.showToast("Library.xml Imported", detail: trackDetail)
-            } catch {
-                iTunesImportError = error.localizedDescription
-            }
-            isImportingITunes = false
-        }
-    }
-
-    private func launchImportWizard(for source: ImportSourceKind) {
-        appState.preferences.tagWritePolicy = chosenPolicy
-        appState.preferences.writeRatingsAndPlayCountsToTags = (chosenPolicy == .canWriteTags) && writeStatsToTags
-        appState.preferences.hasCompletedOnboarding = true
-        appState.savePreferences()
-        dismiss()
-        DispatchQueue.main.async {
-            appState.activeSheet = .importWizard(step: .source, source: source, fileURL: nil)
+            completeOnboarding()
         }
     }
 
     private func completeOnboarding() {
-        appState.preferences.tagWritePolicy = chosenPolicy
-        appState.preferences.writeRatingsAndPlayCountsToTags = (chosenPolicy == .canWriteTags) && writeStatsToTags
         appState.preferences.hasCompletedOnboarding = true
         appState.savePreferences()
         appState.activeSheet = nil

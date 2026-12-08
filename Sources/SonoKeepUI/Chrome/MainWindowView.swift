@@ -267,6 +267,13 @@ public struct MainWindowView: View {
                 .environment(\.skTextSize, textSize)
                 .preferredColorScheme(palette.preferredColorScheme)
         }
+        .sheet(item: $appState.pendingFirstTagEditPrompt) { prompt in
+            FirstTagEditPolicyPromptSheet(prompt: prompt)
+                .environmentObject(appState)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, textSize)
+                .preferredColorScheme(palette.preferredColorScheme)
+        }
         .sheet(isPresented: $showSearchSyntaxSheet) {
             SearchSyntaxCheatSheetView()
         }

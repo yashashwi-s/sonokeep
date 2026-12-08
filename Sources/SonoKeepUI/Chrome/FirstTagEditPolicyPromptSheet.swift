@@ -1,0 +1,120 @@
+import SwiftUI
+import SonoKeepCore
+
+public enum FirstTagEditPolicyChoice: Sendable, Hashable {
+    case keepInSonoKeepOnly
+    case turnOnSafeTagWriting
+    case cancel
+}
+
+public enum TagEditCommitOutcome: Sendable, Equatable {
+    case committed(Bool)
+    case awaitingPolicyChoice
+}
+
+public struct PendingFirstTagEditPrompt: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let updatedTracks: [Track]
+    public let operationName: String
+    public let artworksByTrackID: [UUID: [EmbeddedArtwork]]
+    public let fileMoves: [FileMoveRecord]
+
+    public init(
+        id: UUID = UUID(),
+        updatedTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
+        fileMoves: [FileMoveRecord] = []
+    ) {
+        self.id = id
+        self.updatedTracks = updatedTracks
+        self.operationName = operationName
+        self.artworksByTrackID = artworksByTrackID
+        self.fileMoves = fileMoves
+    }
+}
+
+public enum FirstTagEditPromptCopy {
+    public static let title = "Save tags in SonoKeep, or write to files?"
+    public static let message = "Your library is currently read-only. Keep edits inside SonoKeep only, or turn on Safe Tag Writing to update the files with automatic undo backups?"
+    public static let backupNote = "Safe Tag Writing writes atomically and saves a .sktagbak rollback backup before changing any file. You can switch back anytime in Settings."
+    public static let keepInSonoKeepLabel = "Keep in SonoKeep Only"
+    public static let turnOnSafeTagWritingLabel = "Turn On Safe Tag Writing"
+}
+
+public struct FirstTagEditPolicyPromptSheet: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    public let prompt: PendingFirstTagEditPrompt
+    @State private var isResolving: Bool = false
+
+    public init(prompt: PendingFirstTagEditPrompt) {
+        self.prompt = prompt
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: SKTokens.space16) {
+            HStack(alignment: .top, spacing: SKTokens.space12) {
+                Image(systemName: "tag")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(palette.secondaryInk)
+                    .padding(.top, 2)
+
+                VStack(alignment: .leading, spacing: SKTokens.space8) {
+                    Text(FirstTagEditPromptCopy.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+
+                    Text(FirstTagEditPromptCopy.message)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(FirstTagEditPromptCopy.backupNote)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Divider()
+
+            HStack(spacing: SKTokens.space8) {
+                Button("Cancel") {
+                    resolve(.cancel)
+                }
+                .keyboardShortcut(.cancelAction)
+                .disabled(isResolving)
+
+                Spacer()
+
+                Button(FirstTagEditPromptCopy.keepInSonoKeepLabel) {
+                    resolve(.keepInSonoKeepOnly)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isResolving)
+
+                Button(FirstTagEditPromptCopy.turnOnSafeTagWritingLabel) {
+                    resolve(.turnOnSafeTagWriting)
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isResolving)
+            }
+        }
+        .padding(SKTokens.space24)
+        .frame(width: 470)
+        .background(palette.background)
+    }
+
+    private func resolve(_ choice: FirstTagEditPolicyChoice) {
+        guard !isResolving else { return }
+        isResolving = true
+        Task {
+            _ = await appState.resolveFirstTagEditPrompt(choice: choice)
+            isResolving = false
+        }
+    }
+}
