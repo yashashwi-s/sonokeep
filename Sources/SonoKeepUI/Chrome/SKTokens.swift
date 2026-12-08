@@ -24,7 +24,23 @@ public enum SKTokens {
     }
 
     // MARK: - Status Colors (No green; normal/good states use ink + check glyph)
-    public static let criticalColor = Color(nsColor: .systemRed)
+    // C5: Adaptive WCAG AA critical red — #B91C1C (>5.7:1 on Paper / Light Studio) on light, #FF736B (>6.4:1 on Graphite / >4.8:1 on Dark Studio) on dark.
+    public static let criticalColorLightNS = NSColor(srgbRed: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0, alpha: 1.0)
+    public static let criticalColorDarkNS = NSColor(srgbRed: 255.0 / 255.0, green: 115.0 / 255.0, blue: 107.0 / 255.0, alpha: 1.0)
+    public static let criticalNSColor = NSColor(name: nil) { appearance in
+        let match = appearance.bestMatch(from: [
+            .darkAqua, .aqua,
+            .vibrantDark, .vibrantLight,
+            .accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua
+        ])
+        switch match {
+        case .darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua:
+            return SKTokens.criticalColorDarkNS
+        default:
+            return SKTokens.criticalColorLightNS
+        }
+    }
+    public static let criticalColor = Color(nsColor: criticalNSColor)
     // Distinct ochre-amber hue so caution never collides with Braun signal orange (#E2561D).
     public static let cautionColor = Color(red: 196.0 / 255.0, green: 138.0 / 255.0, blue: 16.0 / 255.0)
     // WCAG AA text-contrast caution variants (P1-9): #8A5A00 (~5.6:1 on Braun Paper #F9F8F4) and #E5AE32 (~8.9:1 on dark).
@@ -49,6 +65,18 @@ public enum SKTokens {
         public let accent: Color
         public let preferredColorScheme: ColorScheme?
 
+        /// WCAG AA button fill tint for `.borderedProminent` buttons and window `.tint(...)` (C1).
+        /// Uses `#C2430E` (5.12:1 contrast with white text) on Braun Paper & Braun Graphite,
+        /// and `nil` on Studio / Studio Mono so macOS system accent renders legible prominent buttons.
+        public var buttonTint: Color? {
+            switch preset {
+            case .braunPaper, .braunGraphite:
+                return accent
+            case .studio, .studioMono:
+                return nil
+            }
+        }
+
         /// WCAG AA accent text ink for small labels on light vs dark surfaces (P1-5 / P1-B).
         public var accentText: Color {
             switch preset {
@@ -58,6 +86,18 @@ public enum SKTokens {
                 return Color(red: 240.0 / 255.0, green: 106.0 / 255.0, blue: 50.0 / 255.0) // #F06A32 (5.59:1 on #1B1B1A)
             case .studio, .studioMono:
                 return accent
+            }
+        }
+
+        /// WCAG AA critical red ink resolved explicitly for Braun Paper/Graphite and adaptively for Studio themes (C5).
+        public var criticalTextColor: Color {
+            switch preset {
+            case .braunPaper:
+                return Color(nsColor: SKTokens.criticalColorLightNS)
+            case .braunGraphite:
+                return Color(nsColor: SKTokens.criticalColorDarkNS)
+            case .studio, .studioMono:
+                return SKTokens.criticalColor
             }
         }
 
@@ -135,8 +175,8 @@ public enum SKTokens {
                 background: Color(nsColor: .windowBackgroundColor),
                 surface: Color(nsColor: .controlBackgroundColor),
                 ink: Color(nsColor: .labelColor),
-                secondaryInk: Color(nsColor: .labelColor).opacity(0.76),
-                tertiaryInk: Color(nsColor: .labelColor).opacity(0.56),
+                secondaryInk: Color(nsColor: .labelColor).opacity(increaseContrast ? 0.88 : 0.78),
+                tertiaryInk: Color(nsColor: .labelColor).opacity(increaseContrast ? 0.80 : 0.68),
                 hairline: Color(nsColor: .labelColor).opacity(increaseContrast ? 0.40 : 0.24),
                 accent: Color(nsColor: .labelColor),
                 preferredColorScheme: nil
@@ -348,10 +388,10 @@ public struct SKIntegrityLabel: View {
         case .fakeLossless:
             Text(displayText)
                 .font(font)
-                .foregroundStyle(SKTokens.criticalColor)
+                .foregroundStyle(palette.criticalTextColor)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(SKTokens.criticalColor.opacity(0.10), in: Capsule())
+                .background(palette.criticalTextColor.opacity(0.10), in: Capsule())
                 .accessibilityLabel(accessibilitySummary)
         }
     }

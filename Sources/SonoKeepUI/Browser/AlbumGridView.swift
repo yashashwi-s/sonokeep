@@ -76,6 +76,23 @@ public struct AlbumGridView: View {
         )
     }
 
+    public static func trackRowAccessibilityLabel(track: Track, isPlaying: Bool) -> String {
+        var parts: [String] = []
+        if let num = track.trackNumber, num > 0 {
+            parts.append("Track \(num)")
+        }
+        parts.append(track.displayTitle)
+        let artist = track.artistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !artist.isEmpty {
+            parts.append(artist)
+        }
+        parts.append(SonoKeepFormatters.duration(track.effectiveDurationSeconds))
+        if isPlaying {
+            parts.append("now playing")
+        }
+        return parts.joined(separator: ", ")
+    }
+
     public init() {}
 
     private var queryKey: AlbumQueryKey {
@@ -972,70 +989,84 @@ private struct AlbumInlineDetailPanel: View {
 
     private func albumTrackRow(_ track: Track) -> some View {
         let isPlaying = appState.currentTrack?.id == track.id
-        return HStack(spacing: 10) {
-            Group {
-                if isPlaying {
-                    Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
-                        .font(Font.caption)
-                        .foregroundStyle(Color.accentColor)
-                } else {
-                    Text(track.trackNumber.map(String.init) ?? "")
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 24, alignment: .trailing)
-
-            if track.isOffline {
-                Image(systemName: "externaldrive.badge.xmark")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(track.displayTitle)
-                    .font(.system(size: 12, weight: isPlaying ? .semibold : .regular))
-                    .foregroundStyle(isPlaying ? Color.accentColor : .primary)
-                    .lineLimit(1)
-                if album.isCompilation || track.artistDisplay != album.albumArtist {
-                    Text(track.artistDisplay)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            if track.rating > 0 {
-                Text(SonoKeepFormatters.starsString(rating: track.rating))
-                    .font(Font.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Text(track.formatBadge)
-                .font(Font.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-
-            Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds))
-                .font(Font.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 46, alignment: .trailing)
-        }
-        .opacity(track.isOffline ? 0.45 : 1.0)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(
-            appState.selectedTrackIDs.contains(track.id) ? Color.accentColor.opacity(0.12) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
+        let isSelected = appState.selectedTrackIDs.contains(track.id)
+        return Button {
             appState.selectedTrackIDs = [track.id]
-            if NSApp.currentEvent?.clickCount == 2 {
+            let eventType = NSApp.currentEvent?.type
+            let isSingleMouseClick = (eventType == .leftMouseUp || eventType == .leftMouseDown)
+                && (NSApp.currentEvent?.clickCount ?? 0) < 2
+            if !isSingleMouseClick {
                 Task { await appState.playTrack(track, inContext: tracks) }
             }
+        } label: {
+            HStack(spacing: 10) {
+                Group {
+                    if isPlaying {
+                        Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
+                            .font(Font.caption)
+                            .foregroundStyle(Color.accentColor)
+                    } else {
+                        Text(track.trackNumber.map(String.init) ?? "")
+                            .font(.system(size: 11).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 24, alignment: .trailing)
+
+                if track.isOffline {
+                    Image(systemName: "externaldrive.badge.xmark")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(track.displayTitle)
+                        .font(.system(size: 12, weight: isPlaying ? .semibold : .regular))
+                        .foregroundStyle(isPlaying ? Color.accentColor : .primary)
+                        .lineLimit(1)
+                    if album.isCompilation || track.artistDisplay != album.albumArtist {
+                        Text(track.artistDisplay)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                if track.rating > 0 {
+                    Text(SonoKeepFormatters.starsString(rating: track.rating))
+                        .font(Font.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Text(track.formatBadge)
+                    .font(Font.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+
+                Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds))
+                    .font(Font.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 46, alignment: .trailing)
+            }
+            .opacity(track.isOffline ? 0.45 : 1.0)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                isSelected ? Color.accentColor.opacity(0.12) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+            )
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onKeyPressIfAvailable(.return) {
+            appState.selectedTrackIDs = [track.id]
+            Task { await appState.playTrack(track, inContext: tracks) }
+            return .handled
+        }
+        .accessibilityLabel(AlbumGridView.trackRowAccessibilityLabel(track: track, isPlaying: isPlaying))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint("Press to play track")
         .contextMenu {
             Button("Play") { Task { await appState.playTrack(track, inContext: tracks) } }
             Button("Play Next") { appState.playNext([track]) }

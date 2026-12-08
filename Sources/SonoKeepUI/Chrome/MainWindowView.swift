@@ -176,7 +176,7 @@ public struct MainWindowView: View {
         .environment(\.skPalette, palette)
         .environment(\.skTextSize, textSize)
         .preferredColorScheme(palette.preferredColorScheme)
-        .tint(palette.preset == .studio ? nil : palette.accentText)
+        .tint(palette.buttonTint)
         .toolbar(id: "sonokeep-main") {
             MainToolbarContent(
                 appState: appState,
@@ -806,7 +806,7 @@ public struct MainWindowView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(SKTokens.palette(for: appState.preferences.themePreset).accent)
+                    .tint(SKTokens.palette(for: appState.preferences.themePreset).buttonTint)
                     .controlSize(.small)
                     .disabled(appState.selectedTracks.isEmpty || isReadOnly)
                     .help(isReadOnly ? "Turn on Safe Tag Writing in Settings ▸ General." : "Move selected tracks into \(targetSource.name)")

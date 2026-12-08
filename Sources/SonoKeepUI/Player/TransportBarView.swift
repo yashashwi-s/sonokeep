@@ -844,6 +844,7 @@ private struct QueuePopoverContent: View {
     let onOpenFullQueue: () -> Void
 
     @State private var selectedIndex: Int?
+    @FocusState private var isQueueListFocused: Bool
 
     private var upcomingCount: Int {
         let total = appState.queueTrackIDs.count
@@ -891,96 +892,133 @@ private struct QueuePopoverContent: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 20)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(visibleIndices, id: \.self) { idx in
-                            let tid = appState.queueTrackIDs[idx]
-                            let track = appState.queuedTrack(for: tid)
-                            let isCurrent = appState.queueCurrentIndex == idx
-                            let isSelected = selectedIndex == idx
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(visibleIndices, id: \.self) { idx in
+                                let tid = appState.queueTrackIDs[idx]
+                                let track = appState.queuedTrack(for: tid)
+                                let isCurrent = appState.queueCurrentIndex == idx
+                                let isSelected = selectedIndex == idx
 
-                            HStack(spacing: 8) {
-                                if isCurrent {
-                                    Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor) : Color.accentColor)
-                                        .frame(width: 18)
-                                } else {
-                                    Text("\(idx + 1)")
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : .secondary)
-                                        .frame(width: 18, alignment: .trailing)
-                                }
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(track?.displayTitle ?? "Unknown Track")
-                                        .font(.caption.weight(isCurrent ? .semibold : .regular))
-                                        .foregroundStyle(
-                                            isSelected
-                                                ? Color(nsColor: .alternateSelectedControlTextColor)
-                                                : (isCurrent ? Color.accentColor : .primary)
-                                        )
-                                        .lineLimit(1)
-                                    if let artist = track?.artistDisplay, !artist.isEmpty {
-                                        Text(artist)
+                                HStack(spacing: 8) {
+                                    if isCurrent {
+                                        Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
                                             .font(.caption2)
+                                            .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor) : Color.accentColor)
+                                            .frame(width: 18)
+                                    } else {
+                                        Text("\(idx + 1)")
+                                            .font(.caption2.monospacedDigit())
                                             .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : .secondary)
+                                            .frame(width: 18, alignment: .trailing)
+                                    }
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(track?.displayTitle ?? "Unknown Track")
+                                            .font(.caption.weight(isCurrent ? .semibold : .regular))
+                                            .foregroundStyle(
+                                                isSelected
+                                                    ? Color(nsColor: .alternateSelectedControlTextColor)
+                                                    : (isCurrent ? Color.accentColor : .primary)
+                                            )
                                             .lineLimit(1)
+                                        if let artist = track?.artistDisplay, !artist.isEmpty {
+                                            Text(artist)
+                                                .font(.caption2)
+                                                .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : .secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+
+                                    Spacer()
+
+                                    if let track {
+                                        Text(WaveformSeekbarView.formatTimestamp(track.effectiveDurationSeconds))
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : .secondary)
+                                    }
+
+                                    Button {
+                                        appState.removeQueueItem(at: idx)
+                                        if selectedIndex == idx { selectedIndex = nil }
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.caption2)
+                                            .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor) : .secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Remove from Queue")
+                                    .accessibilityLabel("Remove \(track?.displayTitle ?? "track") from queue")
+                                }
+                                .id(idx)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 5)
+                                .background(
+                                    isSelected
+                                        ? Color(nsColor: .selectedContentBackgroundColor)
+                                        : (isCurrent ? Color.accentColor.opacity(0.08) : Color.clear),
+                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                )
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    isQueueListFocused = true
+                                    selectedIndex = idx
+                                    if NSApp.currentEvent?.clickCount == 2 {
+                                        Task { await appState.jumpToQueueIndex(idx) }
                                     }
                                 }
-
-                                Spacer()
-
-                                if let track {
-                                    Text(WaveformSeekbarView.formatTimestamp(track.effectiveDurationSeconds))
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : .secondary)
-                                }
-
-                                Button {
-                                    appState.removeQueueItem(at: idx)
-                                    if selectedIndex == idx { selectedIndex = nil }
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.caption2)
-                                        .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor) : .secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .help("Remove from Queue")
+                                Divider()
                             }
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 5)
-                            .background(
-                                isSelected
-                                    ? Color(nsColor: .selectedContentBackgroundColor)
-                                    : (isCurrent ? Color.accentColor.opacity(0.08) : Color.clear),
-                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            )
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                selectedIndex = idx
-                                if NSApp.currentEvent?.clickCount == 2 {
-                                    Task { await appState.jumpToQueueIndex(idx) }
-                                }
-                            }
-                            Divider()
                         }
                     }
-                }
-                .frame(maxHeight: 260)
-                .focusable()
-                .focusEffectDisabledIfAvailable()
-                .onKeyPressIfAvailable(.return) {
-                    if let idx = selectedIndex, appState.queueTrackIDs.indices.contains(idx) {
-                        Task { await appState.jumpToQueueIndex(idx) }
-                        return .handled
+                    .frame(maxHeight: 260)
+                    .focusable()
+                    .focused($isQueueListFocused)
+                    .focusEffectDisabledIfAvailable()
+                    .onAppear {
+                        isQueueListFocused = true
                     }
-                    return .ignored
-                }
-                .onDeleteCommand {
-                    if let idx = selectedIndex, appState.queueTrackIDs.indices.contains(idx) {
-                        appState.removeQueueItem(at: idx)
-                        selectedIndex = nil
+                    .onChange(of: selectedIndex) { _, newIdx in
+                        if let newIdx {
+                            proxy.scrollTo(newIdx, anchor: .center)
+                        }
+                    }
+                    .onKeyPressIfAvailable(.downArrow) {
+                        if let next = SKKeyboardNavigation.stepQueueSelection(
+                            current: selectedIndex,
+                            visibleIndices: visibleIndices,
+                            delta: 1
+                        ) {
+                            selectedIndex = next
+                            return .handled
+                        }
+                        return .ignored
+                    }
+                    .onKeyPressIfAvailable(.upArrow) {
+                        if let next = SKKeyboardNavigation.stepQueueSelection(
+                            current: selectedIndex,
+                            visibleIndices: visibleIndices,
+                            delta: -1
+                        ) {
+                            selectedIndex = next
+                            return .handled
+                        }
+                        return .ignored
+                    }
+                    .onKeyPressIfAvailable(.return) {
+                        if let idx = selectedIndex, appState.queueTrackIDs.indices.contains(idx) {
+                            Task { await appState.jumpToQueueIndex(idx) }
+                            return .handled
+                        }
+                        return .ignored
+                    }
+                    .onDeleteCommand {
+                        if let idx = selectedIndex, appState.queueTrackIDs.indices.contains(idx) {
+                            appState.removeQueueItem(at: idx)
+                            let remaining = appState.queueTrackIDs.count
+                            selectedIndex = remaining == 0 ? nil : min(idx, remaining - 1)
+                        }
                     }
                 }
 

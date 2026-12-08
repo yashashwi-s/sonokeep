@@ -15,6 +15,17 @@ public struct TrackTableView: View {
     private let pendingRevealTrackID: UUID?
     private let onRevealCompleted: (() -> Void)?
 
+    /// C3: Returns the WCAG AA playing-row accent color (`palette.accentText`) for text and indicators
+    /// on Braun Paper, Braun Graphite, and Studio Mono, falling back to system `.controlAccentColor` on Studio.
+    public static func playingRowAccentColor(for palette: SKTokens.Palette) -> NSColor {
+        switch palette.preset {
+        case .braunPaper, .braunGraphite, .studioMono:
+            return NSColor(palette.accentText)
+        case .studio:
+            return NSColor.controlAccentColor
+        }
+    }
+
     public init(
         tracks: [Track]? = nil,
         pendingRevealTrackID: UUID? = nil,
@@ -732,7 +743,7 @@ private final class TrackTextCellView: NSTableCellView {
     }
 }
 
-private final class StarRatingCellView: NSTableCellView {
+internal final class StarRatingCellView: NSTableCellView {
     var onRatingSelected: ((Int) -> Void)?
     private var currentRating: Int = 0
     private var isOfflineRow: Bool = false
@@ -741,7 +752,7 @@ private final class StarRatingCellView: NSTableCellView {
     private var trackingAreaRef: NSTrackingArea?
 
     private let stackView = NSStackView()
-    private var starButtons: [NSButton] = []
+    internal private(set) var starButtons: [NSButton] = []
 
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet {
@@ -810,8 +821,8 @@ private final class StarRatingCellView: NSTableCellView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        // Prevent accidental rating clicks on first click into an unselected row unless hovered or selected.
-        guard isRowSelected || hoveredStar != nil else {
+        // Prevent accidental pointer rating clicks on first click into an unselected row unless hovered, selected, or VoiceOver is active.
+        guard isRowSelected || hoveredStar != nil || NSWorkspace.shared.isVoiceOverEnabled else {
             return nil
         }
         return super.hitTest(point)
@@ -854,7 +865,7 @@ private final class StarRatingCellView: NSTableCellView {
         let isEmphasized = (backgroundStyle == .emphasized)
         let isSelected = isRowSelected
         let isHovering = (hoveredStar != nil)
-        let showHollowStars = isEmphasized || isSelected || isHovering
+        let showHollowStars = isEmphasized || isSelected || isHovering || NSWorkspace.shared.isVoiceOverEnabled
         let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
 
         for (idx, btn) in starButtons.enumerated() {
@@ -877,8 +888,33 @@ private final class StarRatingCellView: NSTableCellView {
         }
     }
 
-    @objc private func starClicked(_ sender: NSButton) {
-        guard isRowSelected || hoveredStar == sender.tag else { return }
+    /// V5: Allows star activation via VoiceOver (`AXPress`), keyboard focus, or programmatic click on unselected rows
+    /// while still guarding accidental raw pointer clicks when neither selected nor hovered.
+    static func shouldAcceptStarClick(
+        isRowSelected: Bool,
+        hoveredStar: Int?,
+        clickedTag: Int,
+        isVoiceOverEnabled: Bool,
+        isPointerEvent: Bool
+    ) -> Bool {
+        if isRowSelected || hoveredStar == clickedTag {
+            return true
+        }
+        return isVoiceOverEnabled || !isPointerEvent
+    }
+
+    @objc internal func starClicked(_ sender: NSButton) {
+        let currentEventType = NSApp?.currentEvent?.type
+        let isPointerEvent = (currentEventType == .leftMouseDown || currentEventType == .leftMouseUp)
+        guard Self.shouldAcceptStarClick(
+            isRowSelected: isRowSelected,
+            hoveredStar: hoveredStar,
+            clickedTag: sender.tag,
+            isVoiceOverEnabled: NSWorkspace.shared.isVoiceOverEnabled,
+            isPointerEvent: isPointerEvent
+        ) else {
+            return
+        }
         let clickedRating = sender.tag * 20
         let target = (clickedRating == currentRating) ? 0 : clickedRating
         onRatingSelected?(target)
@@ -2086,9 +2122,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         v.identifier = cellID
                         return v
                     }()
-                    let hoverAccent: NSColor = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
-                        ? NSColor(currentPalette.accent)
-                        : .controlAccentColor
+                    let hoverAccent = TrackTableView.playingRowAccentColor(for: currentPalette)
                     cell.configure(rating: track.rating, isOffline: track.isOffline, hoverAccent: hoverAccent)
                     let trackID = track.id
                     cell.onRatingSelected = { [weak self] newRating in
@@ -2145,9 +2179,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 cell.labelField.font = baseFont
 
                 let isSecondaryCol = ["duration", "bitrate", "sampleRate", "replayGain", "dynamicRange", "playCount", "dateAdded", "format"].contains(colID)
-                let accentNS = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
-                    ? NSColor(currentPalette.accent)
-                    : NSColor.controlAccentColor
+                let accentNS = TrackTableView.playingRowAccentColor(for: currentPalette)
                 let normalColor: NSColor
                 if track.isOffline {
                     normalColor = .secondaryLabelColor
@@ -2233,9 +2265,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     v.identifier = cellID
                     return v
                 }()
-                let hoverAccent: NSColor = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
-                    ? NSColor(currentPalette.accent)
-                    : .controlAccentColor
+                let hoverAccent = TrackTableView.playingRowAccentColor(for: currentPalette)
                 cell.configure(rating: summary.rating, isOffline: summary.isOffline, hoverAccent: hoverAccent)
                 let trackID = summary.id
                 cell.onRatingSelected = { [weak self] newRating in
@@ -2287,9 +2317,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             let isSecondaryCol = ["duration", "bitrate", "sampleRate", "replayGain", "dynamicRange", "playCount", "dateAdded", "format"].contains(colID)
-            let accentNS = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
-                ? NSColor(currentPalette.accent)
-                : NSColor.controlAccentColor
+            let accentNS = TrackTableView.playingRowAccentColor(for: currentPalette)
             let normalColor: NSColor
             if summary.isOffline {
                 normalColor = .secondaryLabelColor
@@ -3243,9 +3271,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
                 case .rating:
                     let rateItem = NSMenuItem()
-                    let menuAccent: NSColor = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
-                        ? NSColor(currentPalette.accent)
-                        : .controlAccentColor
+                    let menuAccent = TrackTableView.playingRowAccentColor(for: currentPalette)
                     let ratingView = MenuStarRatingView(currentRating: context.uniformRating ?? 0, hoverAccent: menuAccent) { [weak self] newRating in
                         guard let self else { return }
                         Task {

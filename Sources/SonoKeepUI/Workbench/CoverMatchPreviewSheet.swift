@@ -214,6 +214,20 @@ public struct CoverMatchPreviewSheet: View {
         }
     }
 
+    public static func candidateAccessibilityLabel(for candidate: CoverMatchCandidate) -> String {
+        var parts: [String] = []
+        let title = candidate.albumTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        parts.append(title.isEmpty ? "Untitled" : title)
+        let artist = candidate.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        parts.append(artist.isEmpty ? "Unknown Artist" : artist)
+        if let year = candidate.year {
+            parts.append(String(year))
+        }
+        parts.append(candidate.dimensionsLabel)
+        parts.append(candidate.source.displayBadge)
+        return parts.joined(separator: ", ")
+    }
+
     private func candidateCard(_ candidate: CoverMatchCandidate) -> some View {
         let isSelected = model.selectedCandidateID == candidate.id
         return Button {
@@ -280,7 +294,8 @@ public struct CoverMatchPreviewSheet: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(candidate.albumTitle), \(candidate.dimensionsLabel), \(candidate.source.displayBadge)")
+        .accessibilityLabel(Self.candidateAccessibilityLabel(for: candidate))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var selectedPreviewPane: some View {
