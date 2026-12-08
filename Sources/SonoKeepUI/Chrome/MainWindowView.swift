@@ -248,6 +248,8 @@ public struct MainWindowView: View {
         .onExitCommand {
             if appState.isCommandPalettePresented {
                 appState.isCommandPalettePresented = false
+            } else if appState.preferences.activeLayoutPreset == .focus {
+                appState.exitNowPlaying()
             } else if hasQuery || appState.focusFilter.isActive || hasActiveColumnFilters {
                 if hasQuery { appState.searchQuery = "" }
                 if appState.focusFilter.isActive { appState.clearFocusFilter() }
@@ -990,133 +992,725 @@ private struct GalleryNowPlayingPanel: View {
     }
 }
 
+public enum NowPlayingLyricsEngine {
+    /// Parses standard `.lrc` synced lyrics into chronologically ordered lines,
+    /// honoring multi-timestamp lines and `[offset:ms]` headers.
+    public static func parseSyncedLRC(_ lrcText: String) -> [SyncedLyricLine] {
+        LyricsManager.parseLRC(lrcText).lines
+    }
+
+    /// Computes the active lyric line index for the given playback timestamp using binary search.
+    /// Returns `nil` when `lines` is empty or playback has not yet reached the first timestamp.
+    public static func activeLineIndex(
+        in lines: [SyncedLyricLine],
+        at elapsedSeconds: Double
+    ) -> Int? {
+        guard !lines.isEmpty else { return nil }
+        var lo = 0
+        var hi = lines.count - 1
+        var best: Int? = nil
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            if lines[mid].timestampSeconds <= elapsedSeconds {
+                best = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return best
+    }
+}
+
 private struct FocusModeWorkspaceView: View {
+    private enum SidePanelMode: String, CaseIterable, Identifiable {
+        case queue = "Queue"
+        case lyrics = "Lyrics"
+        var id: String { rawValue }
+    }
+
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    @State private var sidePanelMode: SidePanelMode = .queue
+    @State private var showAudioDetailsPopover: Bool = false
+    @State private var syncedLines: [SyncedLyricLine] = []
+    @State private var plainLyrics: String = ""
+    @State private var loadedLyricsTrackID: UUID? = nil
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(spacing: SKTokens.space24) {
-                Spacer()
-                if let track = appState.currentTrack {
-                    CachedArtworkView(
-                        hash: track.artworkHash,
-                        fallbackPath: track.filePath,
-                        size: 320,
-                        cornerRadius: SKTokens.artworkRadius
-                    )
-                    .shadow(color: Color.black.opacity(0.16), radius: 16, y: 6)
+            mainNowPlayingCanvas
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    VStack(spacing: SKTokens.space4) {
-                        Text(track.displayTitle)
-                            .font(.system(size: max(18, textSize.bodyFontSize + 5), weight: .semibold))
-                            .foregroundStyle(palette.ink)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                        Text([track.artistDisplay, track.album].filter { !$0.isEmpty }.joined(separator: " · "))
+            Divider()
+
+            sideColumn
+                .frame(width: 340)
+                .background(palette.surface)
+        }
+        .background(palette.background)
+        .task(id: appState.currentTrack?.id) {
+            await loadLyricsForCurrentTrack()
+        }
+    }
+
+    // MARK: - Main Now Playing Canvas
+
+    private var mainNowPlayingCanvas: some View {
+        GeometryReader { geo in
+            let isCompactHeight = geo.size.height < 540
+            let artSize = min(
+                380,
+                max(
+                    180,
+                    min(geo.size.width - 96, geo.size.height - (isCompactHeight ? 248 : 284))
+                )
+            )
+            let hairlineWidth = SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased)
+
+            VStack(spacing: 0) {
+                // Quiet top bar: Back on leading, Audio Details info button on trailing
+                HStack(spacing: SKTokens.space12) {
+                    Button {
+                        appState.exitNowPlaying()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("Back")
+                                .font(SKTokens.captionFont(textSize, weight: .medium))
+                        }
+                        .foregroundStyle(palette.secondaryInk)
+                        .padding(.horizontal, SKTokens.space8)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                .fill(palette.surface)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                .stroke(palette.hairline, lineWidth: hairlineWidth)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Return to previous view (Esc)")
+                    .accessibilityLabel("Return to previous view")
+
+                    Spacer()
+
+                    if let track = appState.currentTrack {
+                        Button {
+                            showAudioDetailsPopover.toggle()
+                        } label: {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundStyle(showAudioDetailsPopover ? palette.accentText : palette.secondaryInk)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Audio Details & Signal Path")
+                        .accessibilityLabel("Audio details and signal path")
+                        .popover(isPresented: $showAudioDetailsPopover, arrowEdge: .bottom) {
+                            NowPlayingAudioDetailsPopover(
+                                track: track,
+                                onOpenSpectrogram: {
+                                    showAudioDetailsPopover = false
+                                    appState.openSpectrogram(for: track)
+                                }
+                            )
+                            .environmentObject(appState)
+                            .environment(\.skPalette, palette)
+                            .environment(\.skTextSize, textSize)
+                        }
+                    }
+                }
+                .padding(.horizontal, SKTokens.space24)
+                .padding(.top, SKTokens.space16)
+
+                Spacer(minLength: SKTokens.space12)
+
+                if let track = appState.currentTrack {
+                    VStack(spacing: isCompactHeight ? SKTokens.space16 : SKTokens.space24) {
+                        CachedArtworkView(
+                            hash: track.artworkHash,
+                            fallbackPath: track.filePath,
+                            size: artSize,
+                            cornerRadius: 6
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(palette.hairline, lineWidth: hairlineWidth)
+                        )
+                        .shadow(color: Color.black.opacity(0.18), radius: 18, y: 8)
+
+                        VStack(spacing: SKTokens.space8) {
+                            VStack(spacing: SKTokens.space4) {
+                                Text(track.displayTitle)
+                                    .font(.system(size: max(20, textSize.bodyFontSize + 7), weight: .semibold))
+                                    .foregroundStyle(palette.ink)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+
+                                let subtitle = [track.artistDisplay, track.album]
+                                    .filter { !$0.isEmpty }
+                                    .joined(separator: " · ")
+                                if !subtitle.isEmpty {
+                                    Text(subtitle)
+                                        .font(SKTokens.bodyFont(textSize))
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                }
+                            }
+
+                            // Love & Rating controls right below title/artist/album
+                            HStack(spacing: SKTokens.space12) {
+                                Button {
+                                    let nextLoved = !track.isLoved
+                                    Task { await appState.setTrackLoved(trackID: track.id, isLoved: nextLoved) }
+                                } label: {
+                                    Image(systemName: track.isLoved ? "heart.fill" : "heart")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(track.isLoved ? palette.accent : palette.secondaryInk)
+                                        .frame(width: 24, height: 22)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help(track.isLoved ? "Unlove Track" : "Love Track")
+                                .accessibilityLabel(track.isLoved ? "Loved track" : "Love track")
+                                .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
+
+                                PlayerStarRatingControl(
+                                    rating: track.rating,
+                                    starSize: 12
+                                ) { newRating in
+                                    Task { await appState.setTrackRating(trackID: track.id, rating: newRating) }
+                                }
+                            }
+                        }
+                        .frame(maxWidth: min(460, max(280, geo.size.width - 80)))
+
+                        // Restrained scrub slider + playback controls
+                        VStack(spacing: SKTokens.space12) {
+                            NowPlayingScrubBarView(
+                                progress: appState.playbackProgress,
+                                fallbackDurationSeconds: track.effectiveDurationSeconds
+                            ) { targetSeconds in
+                                appState.seek(to: targetSeconds)
+                            }
+                            .frame(maxWidth: min(440, max(260, geo.size.width - 96)))
+
+                            HStack(spacing: SKTokens.space24) {
+                                Button {
+                                    Task { await appState.previousTrack() }
+                                } label: {
+                                    Image(systemName: "backward.fill")
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(palette.ink)
+                                        .frame(width: 34, height: 30)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Previous Track")
+                                .accessibilityLabel("Previous track")
+
+                                Button {
+                                    appState.togglePlayPause()
+                                } label: {
+                                    Group {
+                                        if appState.playbackStatus == .loading {
+                                            ProgressView()
+                                                .controlSize(.small)
+                                        } else {
+                                            Image(systemName: appState.playbackStatus == .playing ? "pause.fill" : "play.fill")
+                                                .font(.system(size: 24, weight: .semibold))
+                                                .foregroundStyle(palette.ink)
+                                        }
+                                    }
+                                    .frame(width: 42, height: 36)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help(appState.playbackStatus == .playing ? "Pause" : "Play")
+                                .accessibilityLabel(appState.playbackStatus == .playing ? "Pause" : "Play")
+
+                                Button {
+                                    Task { await appState.nextTrack() }
+                                } label: {
+                                    Image(systemName: "forward.fill")
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(palette.ink)
+                                        .frame(width: 34, height: 30)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Next Track")
+                                .accessibilityLabel("Next track")
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, SKTokens.space24)
+                } else {
+                    VStack(spacing: SKTokens.space12) {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 32, weight: .light))
+                            .foregroundStyle(palette.tertiaryInk)
+                        Text("No track playing.")
                             .font(SKTokens.bodyFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: 420)
-
-                    HStack(spacing: SKTokens.space12) {
-                        SKIntegrityLabel(
-                            verdict: SpectralVerdict.resolved(from: track.spectralVerdict),
-                            sampleRateHz: Double(track.sampleRate),
-                            cutoffHz: track.effectiveCutoffHz
-                        )
-                        Button("Exit Focus") {
-                            appState.applyLayoutPreset(.browser)
+                        Button("Return to Library") {
+                            appState.exitNowPlaying()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     }
-                } else {
-                    Text("No track playing.")
-                        .font(SKTokens.bodyFont(textSize))
-                        .foregroundStyle(palette.tertiaryInk)
-                    Button("Exit Focus") {
-                        appState.applyLayoutPreset(.browser)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
                 }
-                Spacer()
+
+                Spacer(minLength: SKTokens.space16)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(SKTokens.space32)
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
 
-            Divider()
+    // MARK: - Side Column (Queue / Lyrics Segmented Toggle)
 
-            VStack(alignment: .leading, spacing: SKTokens.space8) {
-                HStack {
-                    Text("Queue")
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                    Spacer()
-                    Text("\(appState.queueTrackIDs.count) tracks")
+    private var sideColumn: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: SKTokens.space8) {
+                Picker("Now Playing Panel", selection: $sidePanelMode) {
+                    ForEach(SidePanelMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(maxWidth: 168)
+
+                Spacer(minLength: 4)
+
+                if sidePanelMode == .queue {
+                    Text("\(appState.queueTrackIDs.count) \(appState.queueTrackIDs.count == 1 ? "track" : "tracks")")
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .monospacedDigit()
+                } else if !syncedLines.isEmpty {
+                    Text("Synced")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                } else if !plainLyrics.isEmpty {
+                    Text("Plain")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 }
-                .padding(.horizontal, SKTokens.space16)
-                .padding(.top, SKTokens.space16)
+            }
+            .padding(.horizontal, SKTokens.space16)
+            .padding(.vertical, SKTokens.space12)
 
-                Divider()
+            Divider()
 
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: SKTokens.space4) {
-                        ForEach(appState.queueTrackIDs.indices, id: \.self) { idx in
-                            let tid = appState.queueTrackIDs[idx]
-                            if let item = appState.queuedTrack(for: tid) {
-                                let isCurrent = (idx == appState.queueCurrentIndex)
-                                Button {
-                                    Task { await appState.jumpToQueueIndex(idx) }
-                                } label: {
-                                    HStack(spacing: SKTokens.space8) {
+            switch sidePanelMode {
+            case .queue:
+                queueListContent
+            case .lyrics:
+                lyricsContent
+            }
+        }
+    }
+
+    private var queueListContent: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: SKTokens.space4) {
+                if appState.queueTrackIDs.isEmpty {
+                    Text("Queue is empty.")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, SKTokens.space32)
+                } else {
+                    ForEach(appState.queueTrackIDs.indices, id: \.self) { idx in
+                        let tid = appState.queueTrackIDs[idx]
+                        if let item = appState.queuedTrack(for: tid) {
+                            let isCurrent = (idx == appState.queueCurrentIndex)
+                            Button {
+                                Task { await appState.jumpToQueueIndex(idx) }
+                            } label: {
+                                HStack(spacing: SKTokens.space8) {
+                                    if isCurrent {
+                                        Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(palette.accentText)
+                                            .frame(width: 24, alignment: .trailing)
+                                    } else {
                                         Text("\(idx + 1)")
                                             .font(SKTokens.monoCaption(textSize))
                                             .foregroundStyle(palette.tertiaryInk)
-                                            .frame(width: 24, alignment: .trailing)
-                                        VStack(alignment: .leading, spacing: 1) {
-                                            Text(item.displayTitle)
-                                                .font(SKTokens.bodyFont(textSize, weight: isCurrent ? .semibold : .regular))
-                                                .foregroundStyle(isCurrent ? palette.accent : palette.ink)
-                                                .lineLimit(1)
-                                            Text(item.artistDisplay)
-                                                .font(SKTokens.captionFont(textSize))
-                                                .foregroundStyle(palette.secondaryInk)
-                                                .lineLimit(1)
-                                        }
-                                        Spacer()
-                                        Text(SonoKeepFormatters.duration(item.effectiveDurationSeconds))
-                                            .font(SKTokens.monoCaption(textSize))
-                                            .foregroundStyle(palette.tertiaryInk)
                                             .monospacedDigit()
+                                            .frame(width: 24, alignment: .trailing)
                                     }
-                                    .padding(.horizontal, SKTokens.space16)
-                                    .padding(.vertical, SKTokens.space4)
-                                    .contentShape(Rectangle())
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(item.displayTitle)
+                                            .font(SKTokens.bodyFont(textSize, weight: isCurrent ? .semibold : .regular))
+                                            .foregroundStyle(isCurrent ? palette.accentText : palette.ink)
+                                            .lineLimit(1)
+                                        Text(item.artistDisplay)
+                                            .font(SKTokens.captionFont(textSize))
+                                            .foregroundStyle(palette.secondaryInk)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Text(SonoKeepFormatters.duration(item.effectiveDurationSeconds))
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .monospacedDigit()
                                 }
-                                .buttonStyle(.plain)
-                            } else {
-                                Color.clear
-                                    .frame(height: 36)
-                                    .onAppear {
-                                        Task { await appState.ensureQueueTracksHydrated(around: idx) }
-                                    }
+                                .padding(.horizontal, SKTokens.space16)
+                                .padding(.vertical, 5)
+                                .background(
+                                    isCurrent ? palette.accent.opacity(0.08) : Color.clear
+                                )
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                        } else {
+                            Color.clear
+                                .frame(height: 36)
+                                .onAppear {
+                                    Task { await appState.ensureQueueTracksHydrated(around: idx) }
+                                }
                         }
                     }
-                    .padding(.vertical, SKTokens.space8)
                 }
             }
-            .frame(width: 320)
-            .background(palette.surface)
+            .padding(.vertical, SKTokens.space8)
         }
-        .background(palette.background)
+    }
+
+    @ViewBuilder
+    private var lyricsContent: some View {
+        if appState.currentTrack == nil {
+            VStack(spacing: SKTokens.space8) {
+                Text("No track playing.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !syncedLines.isEmpty {
+            NowPlayingSyncedLyricsView(
+                progress: appState.playbackProgress,
+                lines: syncedLines,
+                onSeek: { timestamp in
+                    appState.seek(to: timestamp)
+                }
+            )
+        } else if !plainLyrics.isEmpty {
+            ScrollView {
+                Text(plainLyrics)
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.ink)
+                    .lineSpacing(6)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(SKTokens.space16)
+            }
+        } else {
+            VStack(spacing: SKTokens.space8) {
+                Image(systemName: "text.quote")
+                    .font(.system(size: 20, weight: .light))
+                    .foregroundStyle(palette.tertiaryInk)
+                Text("No lyrics available for this track.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(SKTokens.space24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func loadLyricsForCurrentTrack() async {
+        guard let track = appState.currentTrack else {
+            syncedLines = []
+            plainLyrics = ""
+            loadedLyricsTrackID = nil
+            return
+        }
+        // Seed immediately from in-memory track fields if present
+        if let inlineSynced = track.lyricsSyncedLRC, !inlineSynced.isEmpty {
+            syncedLines = NowPlayingLyricsEngine.parseSyncedLRC(inlineSynced)
+        } else if loadedLyricsTrackID != track.id {
+            syncedLines = []
+        }
+        if let inlinePlain = track.lyricsPlain, !inlinePlain.isEmpty {
+            plainLyrics = inlinePlain
+        } else if loadedLyricsTrackID != track.id {
+            plainLyrics = ""
+        }
+
+        let targetID = track.id
+        let loaded = await appState.loadLyrics(for: track)
+        guard !Task.isCancelled, appState.currentTrack?.id == targetID else { return }
+        loadedLyricsTrackID = targetID
+        if let lrc = loaded.syncedLRC, !lrc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            syncedLines = NowPlayingLyricsEngine.parseSyncedLRC(lrc)
+        } else {
+            syncedLines = []
+        }
+        plainLyrics = loaded.plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+}
+
+/// Isolated 5Hz scrub bar subview so playback ticks never re-render Now Playing artwork or chrome.
+private struct NowPlayingScrubBarView: View {
+    @ObservedObject var progress: PlaybackProgressState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    let fallbackDurationSeconds: Double
+    let onSeek: (Double) -> Void
+
+    @State private var isScrubbing: Bool = false
+    @State private var scrubSeconds: Double = 0
+
+    private var effectiveDuration: Double {
+        let dur = progress.durationSeconds > 0 ? progress.durationSeconds : fallbackDurationSeconds
+        return max(0, dur)
+    }
+
+    private var displayedElapsed: Double {
+        isScrubbing ? scrubSeconds : min(progress.currentTimeSeconds, effectiveDuration)
+    }
+
+    private var displayedRemaining: Double {
+        max(0, effectiveDuration - displayedElapsed)
+    }
+
+    var body: some View {
+        let sliderMax = max(1.0, effectiveDuration)
+        let sliderBinding = Binding<Double>(
+            get: { min(max(0, displayedElapsed), sliderMax) },
+            set: { newValue in
+                scrubSeconds = newValue
+                if !isScrubbing {
+                    onSeek(newValue)
+                }
+            }
+        )
+
+        VStack(spacing: SKTokens.space4) {
+            Slider(
+                value: sliderBinding,
+                in: 0...sliderMax,
+                onEditingChanged: { editing in
+                    isScrubbing = editing
+                    if !editing {
+                        onSeek(scrubSeconds)
+                    } else {
+                        scrubSeconds = progress.currentTimeSeconds
+                    }
+                }
+            )
+            .controlSize(.small)
+            .disabled(effectiveDuration <= 0)
+            .accessibilityLabel("Playback position")
+
+            HStack {
+                Text(SonoKeepFormatters.duration(displayedElapsed))
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .monospacedDigit()
+                Spacer()
+                Text("-\(SonoKeepFormatters.duration(displayedRemaining))")
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .monospacedDigit()
+            }
+        }
+    }
+}
+
+/// Isolated 5Hz synced lyrics list that highlights and smoothly scrolls to the active line.
+private struct NowPlayingSyncedLyricsView: View {
+    @ObservedObject var progress: PlaybackProgressState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let lines: [SyncedLyricLine]
+    let onSeek: (Double) -> Void
+
+    var body: some View {
+        let activeIdx = NowPlayingLyricsEngine.activeLineIndex(
+            in: lines,
+            at: progress.currentTimeSeconds
+        )
+
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: SKTokens.space4) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { idx, line in
+                        let isActive = (idx == activeIdx)
+                        let isPast = activeIdx.map { idx < $0 } ?? false
+
+                        Button {
+                            onSeek(line.timestampSeconds)
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: SKTokens.space8) {
+                                Text(SonoKeepFormatters.duration(line.timestampSeconds))
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(isActive ? palette.accentText : palette.tertiaryInk)
+                                    .monospacedDigit()
+                                    .frame(width: 38, alignment: .trailing)
+
+                                Text(line.text.isEmpty ? "♪" : line.text)
+                                    .font(
+                                        isActive
+                                            ? .system(size: textSize.bodyFontSize + 1, weight: .semibold)
+                                            : SKTokens.bodyFont(textSize)
+                                    )
+                                    .foregroundStyle(
+                                        isActive
+                                            ? palette.ink
+                                            : (isPast ? palette.tertiaryInk : palette.secondaryInk)
+                                    )
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.horizontal, SKTokens.space12)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                    .fill(isActive ? palette.accent.opacity(0.10) : Color.clear)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .id(idx)
+                        .help("Jump to \(SonoKeepFormatters.duration(line.timestampSeconds))")
+                    }
+                }
+                .padding(.horizontal, SKTokens.space8)
+                .padding(.vertical, SKTokens.space12)
+            }
+            .onChange(of: activeIdx) { _, newIdx in
+                guard let newIdx else { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                    proxy.scrollTo(newIdx, anchor: .center)
+                }
+            }
+        }
+    }
+}
+
+/// Clean native popover behind the Now Playing info (`info.circle`) button.
+private struct NowPlayingAudioDetailsPopover: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    let track: Track
+    let onOpenSpectrogram: () -> Void
+
+    var body: some View {
+        let signalPath = appState.signalPath
+        let spStyle = SignalQualityStyle.forBadge(signalPath.badge, accent: palette.accent)
+        let modeSummary = "\(signalPath.isExclusiveMode ? "Exclusive" : "Shared") · \(signalPath.isDoPActive ? "DoP" : "PCM") · \(signalPath.isResampling ? "Resampled" : "1:1 Native")"
+
+        VStack(alignment: .leading, spacing: SKTokens.space12) {
+            Text("Audio Details")
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
+
+            VStack(alignment: .leading, spacing: 6) {
+                detailRow(label: "Codec", value: track.format.displayName)
+                detailRow(
+                    label: "Sample Rate",
+                    value: SonoKeepFormatters.sampleRate(track.sampleRate, isDSD: track.format.isDSD)
+                )
+                detailRow(
+                    label: "Bit Depth",
+                    value: track.bitDepth > 0 ? "\(track.bitDepth)-bit" : "—"
+                )
+                if track.bitrateKbps > 0 {
+                    detailRow(label: "Bitrate", value: "\(track.bitrateKbps) kbps")
+                }
+                if let dr = track.dynamicRangeDR {
+                    detailRow(label: "Dynamic Range", value: "DR\(dr)")
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: SKTokens.space4) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(spStyle.dotColor)
+                        .frame(width: 6, height: 6)
+                    Text("Signal Path")
+                        .font(SKTokens.captionFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Spacer()
+                    Text(spStyle.label)
+                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+
+                Text(modeSummary)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+
+                Text(appState.activeOutputDevice?.name ?? "System Default")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
+                    .lineLimit(1)
+            }
+
+            Divider()
+
+            HStack(spacing: SKTokens.space8) {
+                Text("Integrity")
+                    .font(SKTokens.captionFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                Spacer()
+                SKIntegrityLabel(
+                    verdict: SpectralVerdict.resolved(from: track.spectralVerdict),
+                    sampleRateHz: Double(track.sampleRate),
+                    cutoffHz: track.effectiveCutoffHz
+                )
+            }
+
+            Divider()
+
+            Button {
+                onOpenSpectrogram()
+            } label: {
+                Label("Open Spectrogram", systemImage: "waveform.path.ecg")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(SKTokens.space16)
+        .frame(width: 296)
+    }
+
+    private func detailRow(label: String, value: String) -> some View {
+        HStack {
+            Text(label)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+            Spacer()
+            Text(value)
+                .font(SKTokens.monoCaption(textSize))
+                .foregroundStyle(palette.ink)
+                .monospacedDigit()
+        }
     }
 }
 

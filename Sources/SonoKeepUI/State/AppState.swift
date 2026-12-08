@@ -302,6 +302,29 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
     }
+    public struct NowPlayingReturnSnapshot: Equatable, Sendable {
+        public let activeLayoutPreset: SKLayoutPreset
+        public let destination: SidebarDestination
+        public let showColumnBrowser: Bool
+        public let showInspector: Bool
+        public let selectedTrackIDs: Set<UUID>
+
+        public init(
+            activeLayoutPreset: SKLayoutPreset,
+            destination: SidebarDestination,
+            showColumnBrowser: Bool,
+            showInspector: Bool,
+            selectedTrackIDs: Set<UUID>
+        ) {
+            self.activeLayoutPreset = activeLayoutPreset
+            self.destination = destination
+            self.showColumnBrowser = showColumnBrowser
+            self.showInspector = showInspector
+            self.selectedTrackIDs = selectedTrackIDs
+        }
+    }
+    @Published public private(set) var nowPlayingReturnSnapshot: NowPlayingReturnSnapshot? = nil
+    public var isInNowPlaying: Bool { preferences.activeLayoutPreset == .focus }
     @Published public var inspectorTab: InspectorTab = .tags
     @Published public var workbenchTab: WorkbenchToolTab = .findReplace
 
@@ -6132,7 +6155,51 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     // MARK: - SonoKeep v2 Helpers (Layouts, Text Size, Resume, Spectrogram, Radio, Booklet, Devices)
 
+    public func enterNowPlaying() {
+        guard preferences.activeLayoutPreset != .focus else { return }
+        nowPlayingReturnSnapshot = NowPlayingReturnSnapshot(
+            activeLayoutPreset: preferences.activeLayoutPreset,
+            destination: destination,
+            showColumnBrowser: showColumnBrowser,
+            showInspector: showInspector,
+            selectedTrackIDs: selectedTrackIDs
+        )
+        applyLayoutPresetInternal(.focus)
+    }
+
+    public func exitNowPlaying() {
+        if let snapshot = nowPlayingReturnSnapshot {
+            nowPlayingReturnSnapshot = nil
+            do {
+                isRestoringSessionState = true
+                defer { isRestoringSessionState = false }
+                preferences.activeLayoutPreset = snapshot.activeLayoutPreset
+                destination = snapshot.destination
+                showColumnBrowser = snapshot.showColumnBrowser
+                showInspector = snapshot.showInspector
+                selectedTrackIDs = snapshot.selectedTrackIDs
+            }
+            if !isSecondaryWindow {
+                savePreferences()
+                scheduleSessionViewStatePersistence()
+            }
+            return
+        }
+        if preferences.activeLayoutPreset == .focus {
+            applyLayoutPreset(.browser)
+        }
+    }
+
     public func applyLayoutPreset(_ preset: SKLayoutPreset) {
+        if preset == .focus {
+            enterNowPlaying()
+            return
+        }
+        nowPlayingReturnSnapshot = nil
+        applyLayoutPresetInternal(preset)
+    }
+
+    private func applyLayoutPresetInternal(_ preset: SKLayoutPreset) {
         preferences.activeLayoutPreset = preset
         switch preset {
         case .classic:

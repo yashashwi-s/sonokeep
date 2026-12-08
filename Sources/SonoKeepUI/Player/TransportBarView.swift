@@ -52,7 +52,7 @@ public struct TransportBarView: View {
     private var leftTrackSection: some View {
         HStack(spacing: 12) {
             Button {
-                inspectCurrentTrack()
+                toggleNowPlaying()
             } label: {
                 CachedArtworkView(
                     hash: appState.currentTrack?.artworkHash,
@@ -63,10 +63,17 @@ public struct TransportBarView: View {
             }
             .buttonStyle(.plain)
             .disabled(appState.currentTrack == nil)
-            .help(appState.currentTrack == nil ? "No track playing" : "Inspect current track")
+            .help(
+                appState.currentTrack == nil
+                    ? "No track playing"
+                    : (appState.isInNowPlaying ? "Close Now Playing (Esc)" : "Open Now Playing")
+            )
             .accessibilityLabel(
-                appState.currentTrack.map { "Inspect artwork and metadata for \($0.displayTitle)" }
-                    ?? "No track artwork"
+                appState.currentTrack.map {
+                    appState.isInNowPlaying
+                        ? "Close Now Playing for \($0.displayTitle)"
+                        : "Open Now Playing for \($0.displayTitle)"
+                } ?? "No track artwork"
             )
 
             if let track = appState.currentTrack {
@@ -602,10 +609,13 @@ public struct TransportBarView: View {
         return "A-B Loop (A: \(aStr), B: \(bStr)). Click to clear."
     }
 
-    private func inspectCurrentTrack() {
-        guard let track = appState.currentTrack else { return }
-        appState.selectedTrackIDs = [track.id]
-        appState.showInspector = true
+    private func toggleNowPlaying() {
+        guard appState.currentTrack != nil else { return }
+        if appState.isInNowPlaying {
+            appState.exitNowPlaying()
+        } else {
+            appState.enterNowPlaying()
+        }
     }
 
     private func recomputeCueMarkers() {

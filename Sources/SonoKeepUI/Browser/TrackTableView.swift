@@ -103,6 +103,292 @@ public struct TrackTableView: View {
     }
 }
 
+// MARK: - Unified Track Context Menu Descriptor (Shared by Normal & 10,000+ Virtualized Libraries)
+
+public enum TrackContextMenuAction: Equatable, Hashable, Sendable {
+    case play
+    case playNext
+    case addToQueue
+    case restartTrack
+    case startRadio
+    case showSpectrogram
+    case goToAlbum
+    case goToArtist
+    case showInFolderView
+    case filterLibrary
+    case openInNewTab
+    case separator
+    case rating
+    case toggleLove
+    case addToPlaylist
+    case removeFromPlaylist
+    case getInfo
+    case editInline
+    case openInTagWorkbench
+    case autoTag
+    case showInFinder
+    case quickLook
+    case copyFilePath
+    case removeFromLibrary
+}
+
+public struct TrackContextMenuPlaylistOption: Equatable, Hashable, Sendable {
+    public let id: UUID
+    public let name: String
+
+    public init(id: UUID, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+public struct TrackContextMenuDescriptorItem: Equatable, Hashable, Sendable {
+    public let action: TrackContextMenuAction
+    public let title: String
+    public let symbolName: String?
+    public let isEnabled: Bool
+
+    public init(
+        action: TrackContextMenuAction,
+        title: String = "",
+        symbolName: String? = nil,
+        isEnabled: Bool = true
+    ) {
+        self.action = action
+        self.title = title
+        self.symbolName = symbolName
+        self.isEnabled = isEnabled
+    }
+}
+
+public struct TrackContextMenuContext: Equatable, Sendable {
+    public let primaryTrackID: UUID
+    public let primaryDisplayTitle: String
+    public let primaryAlbum: String
+    public let primaryArtist: String
+    public let primaryAlbumArtist: String
+    public let primaryComposer: String
+    public let canShowInFolderView: Bool
+    public let canRestartTrack: Bool
+    public let isSingleNonCUETrack: Bool
+    public let targetCount: Int
+    public let uniformRating: Int?
+    public let allLoved: Bool?
+    public let hasOnlineTarget: Bool
+    public let manualPlaylistDestinationID: UUID?
+    public let manualPlaylists: [TrackContextMenuPlaylistOption]
+    public let visibleColumnIDs: Set<String>
+
+    public init(
+        primaryTrackID: UUID,
+        primaryDisplayTitle: String,
+        primaryAlbum: String,
+        primaryArtist: String,
+        primaryAlbumArtist: String,
+        primaryComposer: String,
+        canShowInFolderView: Bool,
+        canRestartTrack: Bool,
+        isSingleNonCUETrack: Bool,
+        targetCount: Int,
+        uniformRating: Int?,
+        allLoved: Bool?,
+        hasOnlineTarget: Bool,
+        manualPlaylistDestinationID: UUID?,
+        manualPlaylists: [TrackContextMenuPlaylistOption],
+        visibleColumnIDs: Set<String>
+    ) {
+        self.primaryTrackID = primaryTrackID
+        self.primaryDisplayTitle = primaryDisplayTitle
+        self.primaryAlbum = primaryAlbum
+        self.primaryArtist = primaryArtist
+        self.primaryAlbumArtist = primaryAlbumArtist
+        self.primaryComposer = primaryComposer
+        self.canShowInFolderView = canShowInFolderView
+        self.canRestartTrack = canRestartTrack
+        self.isSingleNonCUETrack = isSingleNonCUETrack
+        self.targetCount = targetCount
+        self.uniformRating = uniformRating
+        self.allLoved = allLoved
+        self.hasOnlineTarget = hasOnlineTarget
+        self.manualPlaylistDestinationID = manualPlaylistDestinationID
+        self.manualPlaylists = manualPlaylists
+        self.visibleColumnIDs = visibleColumnIDs
+    }
+
+    public var artistTarget: String {
+        primaryAlbumArtist.isEmpty ? primaryArtist : primaryAlbumArtist
+    }
+
+    public var filterCandidates: [(label: String, value: String, scope: String)] {
+        [
+            ("Artist", primaryArtist, "artist"),
+            ("Album", primaryAlbum, "album"),
+            ("Composer", primaryComposer, "composer")
+        ].filter { !$0.1.isEmpty }
+    }
+
+    public static func forTracks(
+        primary: Track,
+        targets: [Track],
+        destination: SidebarDestination,
+        manualPlaylists: [TrackContextMenuPlaylistOption],
+        visibleColumnIDs: Set<String>,
+        resumeThresholdMinutes: Int
+    ) -> TrackContextMenuContext {
+        let effectiveTargets = targets.isEmpty ? [primary] : targets
+        let uniformRating: Int? = {
+            guard let first = effectiveTargets.first else { return nil }
+            return effectiveTargets.allSatisfy { $0.rating == first.rating } ? first.rating : nil
+        }()
+        let manualPlaylistID: UUID? = {
+            if case .manualPlaylist(let id) = destination { return id }
+            return nil
+        }()
+        return TrackContextMenuContext(
+            primaryTrackID: primary.id,
+            primaryDisplayTitle: primary.displayTitle,
+            primaryAlbum: primary.album,
+            primaryArtist: primary.primaryArtist,
+            primaryAlbumArtist: primary.albumArtistDisplay,
+            primaryComposer: primary.composers.first ?? "",
+            canShowInFolderView: !primary.directoryPath.isEmpty,
+            canRestartTrack: ResumePlaybackHelper.shouldResume(
+                durationSeconds: primary.effectiveDurationSeconds,
+                resumePositionSeconds: primary.resumePositionSeconds,
+                thresholdMinutes: resumeThresholdMinutes
+            ),
+            isSingleNonCUETrack: effectiveTargets.count == 1
+                && primary.cueSheetPath == nil
+                && primary.cueTrackNumber == nil,
+            targetCount: effectiveTargets.count,
+            uniformRating: uniformRating,
+            allLoved: effectiveTargets.allSatisfy(\.isLoved),
+            hasOnlineTarget: effectiveTargets.contains { !$0.isOffline },
+            manualPlaylistDestinationID: manualPlaylistID,
+            manualPlaylists: manualPlaylists,
+            visibleColumnIDs: visibleColumnIDs
+        )
+    }
+
+    public static func forVirtualizedSummary(
+        primary: TrackRowSummary,
+        targetCount: Int,
+        destination: SidebarDestination,
+        manualPlaylists: [TrackContextMenuPlaylistOption],
+        visibleColumnIDs: Set<String>,
+        resumeThresholdMinutes: Int,
+        hasOnlineTarget: Bool? = nil
+    ) -> TrackContextMenuContext {
+        let effectiveCount = max(1, targetCount)
+        let manualPlaylistID: UUID? = {
+            if case .manualPlaylist(let id) = destination { return id }
+            return nil
+        }()
+        return TrackContextMenuContext(
+            primaryTrackID: primary.id,
+            primaryDisplayTitle: primary.displayTitle,
+            primaryAlbum: primary.album,
+            primaryArtist: primary.artist,
+            primaryAlbumArtist: primary.albumArtist,
+            primaryComposer: "",
+            canShowInFolderView: true,
+            canRestartTrack: ResumePlaybackHelper.shouldResume(
+                durationSeconds: primary.duration,
+                resumePositionSeconds: primary.resumePositionSeconds,
+                thresholdMinutes: resumeThresholdMinutes
+            ),
+            isSingleNonCUETrack: effectiveCount == 1,
+            targetCount: effectiveCount,
+            uniformRating: effectiveCount == 1 ? primary.rating : nil,
+            allLoved: effectiveCount == 1 ? primary.loved : nil,
+            hasOnlineTarget: hasOnlineTarget ?? (effectiveCount == 1 ? !primary.isOffline : true),
+            manualPlaylistDestinationID: manualPlaylistID,
+            manualPlaylists: manualPlaylists,
+            visibleColumnIDs: visibleColumnIDs
+        )
+    }
+}
+
+public enum TrackContextMenuDescriptor {
+    public static func build(context: TrackContextMenuContext) -> [TrackContextMenuDescriptorItem] {
+        let plural = context.targetCount > 1 ? " (\(context.targetCount))" : ""
+        var items: [TrackContextMenuDescriptorItem] = []
+
+        items.append(.init(action: .play, title: "Play\(plural)", symbolName: "play.fill"))
+        items.append(.init(action: .playNext, title: "Play Next", symbolName: "text.insert"))
+        items.append(.init(action: .addToQueue, title: "Add to Queue", symbolName: "text.badge.plus"))
+
+        if context.canRestartTrack {
+            items.append(.init(action: .restartTrack, title: "Restart Track", symbolName: "backward.end"))
+        }
+
+        items.append(.init(action: .startRadio, title: "Start Radio", symbolName: "dot.radiowaves.left.and.right"))
+        items.append(.init(action: .showSpectrogram, title: "Show Spectrogram", symbolName: "waveform.path.ecg"))
+
+        if !context.primaryAlbum.isEmpty {
+            items.append(.init(action: .goToAlbum, title: "Go to Album", symbolName: "square.stack"))
+        }
+
+        if !context.artistTarget.isEmpty {
+            items.append(.init(action: .goToArtist, title: "Go to Artist", symbolName: "music.mic"))
+        }
+
+        if context.canShowInFolderView {
+            items.append(.init(action: .showInFolderView, title: "Show in Folder View", symbolName: "folder"))
+        }
+
+        if !context.filterCandidates.isEmpty {
+            items.append(.init(action: .filterLibrary, title: "Filter Library by…", symbolName: "line.3.horizontal.decrease"))
+        }
+
+        items.append(.init(action: .openInNewTab, title: "Open in New Tab", symbolName: "plus.square.on.square"))
+
+        items.append(.init(action: .separator))
+
+        items.append(.init(action: .rating, title: "Rating", symbolName: nil))
+
+        let loveTitle: String
+        let loveSymbol: String
+        if let allLoved = context.allLoved {
+            loveTitle = allLoved ? "Unlove" : "Love"
+            loveSymbol = allLoved ? "heart.slash" : "heart"
+        } else {
+            loveTitle = "Toggle Love"
+            loveSymbol = "heart"
+        }
+        items.append(.init(action: .toggleLove, title: loveTitle, symbolName: loveSymbol))
+
+        items.append(.init(action: .addToPlaylist, title: "Add to Playlist", symbolName: "music.note.list"))
+
+        if context.manualPlaylistDestinationID != nil {
+            items.append(.init(action: .removeFromPlaylist, title: "Remove from Playlist\(plural)", symbolName: "minus.circle"))
+        }
+
+        items.append(.init(action: .separator))
+
+        items.append(.init(action: .getInfo, title: "Get Info", symbolName: "info.circle"))
+
+        if context.isSingleNonCUETrack {
+            items.append(.init(action: .editInline, title: "Edit Inline", symbolName: "pencil"))
+        }
+
+        items.append(.init(action: .openInTagWorkbench, title: "Open in Tag Workbench", symbolName: "tag"))
+        items.append(.init(action: .autoTag, title: "Auto-Tag (MusicBrainz / Discogs)…", symbolName: "magnifyingglass"))
+
+        items.append(.init(action: .separator))
+
+        items.append(.init(action: .showInFinder, title: "Reveal in Finder", symbolName: "folder", isEnabled: context.hasOnlineTarget))
+        items.append(.init(action: .quickLook, title: "Quick Look", symbolName: "eye", isEnabled: context.hasOnlineTarget))
+        items.append(.init(action: .copyFilePath, title: context.targetCount == 1 ? "Copy File Path" : "Copy File Paths", symbolName: "doc.on.doc"))
+
+        items.append(.init(action: .separator))
+
+        items.append(.init(action: .removeFromLibrary, title: "Remove from Library\(plural)…", symbolName: "trash"))
+
+        return items
+    }
+}
+
 // MARK: - Drag-Out Pasteboard Writer (Finder / DAWs / Playlists)
 
 private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
@@ -903,6 +1189,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var pendingReloadAfterEdit = false
         private var didCancelInlineEdit = false
         private var editingTrackID: UUID?
+        private var editingTrackSnapshot: Track?
+        private var editingRowIndex: Int?
         private var editingColumnID: String?
         private var editingOriginalText: String = ""
 
@@ -2173,7 +2461,28 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         func beginInlineEditForSelectedRow(preferredColumnID: String?) {
             guard let tableView else { return }
             let row = tableView.selectedRow
+            guard row >= 0 else { return }
+
+            if isVirtualizedMode {
+                guard let summary = appState.virtualizedTrackStore.cachedRow(
+                    at: row,
+                    sort: virtualizedSortSpec,
+                    query: virtualizedQuery,
+                    sourceID: virtualizedSourceID
+                ) else { return }
+                Task { [weak self] in
+                    guard let self, let full = await self.appState.resolveFullTrack(id: summary.id) else { return }
+                    self.startInlineEdit(row: row, track: full, preferredColumnID: preferredColumnID)
+                }
+                return
+            }
+
             guard rows.indices.contains(row), case .track(let track, _) = rows[row] else { return }
+            startInlineEdit(row: row, track: track, preferredColumnID: preferredColumnID)
+        }
+
+        private func startInlineEdit(row: Int, track: Track, preferredColumnID: String?) {
+            guard let tableView else { return }
             if track.cueSheetPath != nil || track.cueTrackNumber != nil {
                 NSSound.beep()
                 appState.showToast("CUE Track", detail: "Edit CUE track tags in the Inspector (saved to library only).")
@@ -2205,6 +2514,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             pendingReloadAfterEdit = false
             didCancelInlineEdit = false
             editingTrackID = track.id
+            editingTrackSnapshot = track
+            editingRowIndex = row
             editingColumnID = colID
             editingOriginalText = rawEditableValue(for: colID, track: track)
 
@@ -2249,9 +2560,13 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             isInlineEditing = false
 
             let trackID = editingTrackID
+            let snapshotTrack = editingTrackSnapshot
+            let editedRow = editingRowIndex
             let colID = editingColumnID
             let original = editingOriginalText
             editingTrackID = nil
+            editingTrackSnapshot = nil
+            editingRowIndex = nil
             editingColumnID = nil
             editingOriginalText = ""
 
@@ -2263,7 +2578,9 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if canceled || newText == original || trackID == nil || colID == nil {
                 if shouldReloadAll, let tableView {
                     tableView.reloadData()
-                } else if let trackID, let row = trackRowIndexByID[trackID], let tableView, tableView.numberOfColumns > 0 {
+                } else if let tableView, tableView.numberOfColumns > 0,
+                          let row = (trackID.flatMap { trackRowIndexByID[$0] }) ?? editedRow,
+                          row >= 0, row < tableView.numberOfRows {
                     tableView.reloadData(
                         forRowIndexes: IndexSet(integer: row),
                         columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns)
@@ -2275,7 +2592,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return
             }
 
-            guard let trackID, let colID, var updated = appState.tracksByID[trackID] else {
+            guard let trackID, let colID, var updated = appState.tracksByID[trackID] ?? snapshotTrack else {
                 if shouldReloadAll { tableView?.reloadData() }
                 return
             }
@@ -2401,180 +2718,103 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             appState.persistActiveLayoutEdits()
         }
 
-        // MARK: - Row Context Menu
+        // MARK: - Unified Row Context Menu (Normal + 10,000+ Virtualized)
 
-        private func buildVirtualizedContextMenu(clickedRow: Int) -> NSMenu? {
-            guard clickedRow >= 0,
-                  let clickedSummary = appState.virtualizedTrackStore.cachedRow(
-                    at: clickedRow,
-                    sort: virtualizedSortSpec,
-                    query: virtualizedQuery,
-                    sourceID: virtualizedSourceID
-                  ) else { return nil }
-
-            let selectedRows = tableView?.selectedRowIndexes ?? IndexSet()
-            let targetRowIndexes = TrackTableView.virtualizedContextMenuTargetRowIndexes(
-                clickedRow: clickedRow,
-                selectedRowIndexes: selectedRows
-            )
-            let useSelectedRows = selectedRows.contains(clickedRow) && !selectedRows.isEmpty
-            let targetCount = targetRowIndexes.count
-            let plural = targetCount > 1 ? " (\(targetCount))" : ""
-            let sort = virtualizedSortSpec
-            let query = virtualizedQuery
-            let sourceID = virtualizedSourceID
-            let vTags = virtualTags
-            let store = appState.virtualizedTrackStore
-
-            // Resolve directly from tableView.selectedRowIndexes via store.trackIDs(atRowIndexes:)
-            // which is already in exact screen order and immune to pending Shift-click resolution races.
-            let resolveTargetIDs: @MainActor () async -> [UUID] = {
-                if !useSelectedRows {
-                    return [clickedSummary.id]
-                }
-                if let ids = try? await store.trackIDs(
-                    atRowIndexes: targetRowIndexes,
-                    sort: sort,
-                    query: query,
-                    sourceID: sourceID,
-                    virtualTags: vTags
-                ), !ids.isEmpty {
-                    return ids
-                }
-                return [clickedSummary.id]
-            }
-
-            let menu = NSMenu(title: "Track Actions")
-
-            menu.addItem(makeActionItem("Play\(plural)", symbol: "play.fill") { [weak self] in
-                guard let self else { return }
-                Task {
-                    if targetCount > 1 {
-                        let orderedIDs = await resolveTargetIDs()
-                        let tracks = await self.appState.resolveFullTracks(ids: orderedIDs)
-                        if !tracks.isEmpty {
-                            await self.appState.playTracks(tracks)
-                        }
-                    } else {
-                        await self.appState.playTrackFromVirtualizedTable(
-                            id: clickedSummary.id,
-                            sort: sort,
-                            query: query,
-                            sourceID: sourceID
-                        )
-                    }
-                }
-            })
-
-            menu.addItem(makeActionItem("Play Next", symbol: "text.insert") { [weak self] in
-                guard let self else { return }
-                Task {
-                    let orderedIDs = await resolveTargetIDs()
-                    let tracks = await self.appState.resolveFullTracks(ids: orderedIDs)
-                    if !tracks.isEmpty {
-                        self.appState.playNext(tracks)
-                    }
-                }
-            })
-
-            menu.addItem(makeActionItem("Add to Queue", symbol: "text.badge.plus") { [weak self] in
-                guard let self else { return }
-                Task {
-                    let orderedIDs = await resolveTargetIDs()
-                    let tracks = await self.appState.resolveFullTracks(ids: orderedIDs)
-                    if !tracks.isEmpty {
-                        self.appState.appendToQueue(tracks)
-                    }
-                }
-            })
-
-            menu.addItem(.separator())
-
-            let ratingMenu = NSMenu(title: "Rating")
-            for stars in [0, 1, 2, 3, 4, 5] {
-                let label = stars == 0 ? "Clear Rating" : String(repeating: "★", count: stars)
-                ratingMenu.addItem(makeActionItem(label, symbol: stars == 0 ? "star.slash" : "star.fill") { [weak self] in
-                    guard let self else { return }
-                    Task {
-                        let orderedIDs = await resolveTargetIDs()
-                        if !orderedIDs.isEmpty {
-                            await self.appState.setTracksRating(trackIDs: orderedIDs, rating: stars * 20)
-                        }
-                    }
-                })
-            }
-            let ratingItem = NSMenuItem(title: "Rating", action: nil, keyEquivalent: "")
-            ratingItem.submenu = ratingMenu
-            menu.addItem(ratingItem)
-
-            menu.addItem(makeActionItem("Toggle Love", symbol: "heart") { [weak self] in
-                guard let self else { return }
-                Task {
-                    let orderedIDs = await resolveTargetIDs()
-                    let resolved = await self.appState.resolveFullTracks(ids: orderedIDs)
-                    guard !resolved.isEmpty else { return }
-                    let newState = !resolved.allSatisfy(\.isLoved)
-                    await self.appState.setTracksLoved(trackIDs: resolved.map(\.id), isLoved: newState)
-                }
-            })
-
-            let plMenu = NSMenu(title: "Add to Playlist")
-            if appState.manualPlaylists.isEmpty {
-                let empty = NSMenuItem(title: "No Manual Playlists", action: nil, keyEquivalent: "")
-                empty.isEnabled = false
-                plMenu.addItem(empty)
-            } else {
-                for pl in appState.manualPlaylists {
-                    plMenu.addItem(makeActionItem(pl.name, symbol: "music.note.list") { [weak self] in
-                        guard let self else { return }
-                        Task {
-                            let orderedIDs = await resolveTargetIDs()
-                            if !orderedIDs.isEmpty {
-                                await self.appState.addTracks(orderedIDs, toManualPlaylist: pl.id)
-                            }
-                        }
-                    })
-                }
-            }
-            plMenu.addItem(.separator())
-            plMenu.addItem(makeActionItem("New Playlist from Selection", symbol: "plus") { [weak self] in
-                guard let self else { return }
-                let defaultName = clickedSummary.album.isEmpty ? clickedSummary.displayTitle : clickedSummary.album
-                Task {
-                    let orderedIDs = await resolveTargetIDs()
-                    await self.appState.createManualPlaylist(name: defaultName, trackIDs: orderedIDs)
-                }
-            })
-            let plItem = NSMenuItem(title: "Add to Playlist", action: nil, keyEquivalent: "")
-            plItem.image = NSImage(systemSymbolName: "music.note.list", accessibilityDescription: nil)
-            plItem.submenu = plMenu
-            menu.addItem(plItem)
-
-            menu.addItem(.separator())
-            menu.addItem(makeActionItem("Show in Inspector", symbol: "sidebar.right") { [weak self] in
-                guard let self else { return }
-                Task {
-                    let orderedIDs = await resolveTargetIDs()
-                    self.appState.selectedTrackIDs = Set(orderedIDs)
-                    self.appState.showInspector = true
-                }
-            })
-            menu.addItem(makeActionItem("Reveal in Finder", symbol: "folder") { [weak self] in
-                guard let self else { return }
-                Task {
-                    if let full = await self.appState.resolveFullTrack(id: clickedSummary.id) {
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: full.filePath)])
-                    }
-                }
-            })
-
-            return menu
+        private struct TrackContextMenuResolver {
+            let resolveTargetIDs: @MainActor () async -> [UUID]
+            let resolveTargetTracks: @MainActor () async -> [Track]
+            let resolvePrimaryTrack: @MainActor () async -> Track?
+            let playSingle: @MainActor () async -> Void
         }
 
         func buildContextMenu(clickedRow: Int) -> NSMenu? {
-            if isVirtualizedMode {
-                return buildVirtualizedContextMenu(clickedRow: clickedRow)
+            let playlistOptions = appState.manualPlaylists.map {
+                TrackContextMenuPlaylistOption(id: $0.id, name: $0.name)
             }
+            let visibleColumnIDs = Set(tableView?.tableColumns.map { $0.identifier.rawValue } ?? [])
+
+            if isVirtualizedMode {
+                guard clickedRow >= 0,
+                      let clickedSummary = appState.virtualizedTrackStore.cachedRow(
+                        at: clickedRow,
+                        sort: virtualizedSortSpec,
+                        query: virtualizedQuery,
+                        sourceID: virtualizedSourceID
+                      ) else { return nil }
+
+                let selectedRows = tableView?.selectedRowIndexes ?? IndexSet()
+                let targetRowIndexes = TrackTableView.virtualizedContextMenuTargetRowIndexes(
+                    clickedRow: clickedRow,
+                    selectedRowIndexes: selectedRows
+                )
+                let useSelectedRows = selectedRows.contains(clickedRow) && !selectedRows.isEmpty
+                let sort = virtualizedSortSpec
+                let query = virtualizedQuery
+                let sourceID = virtualizedSourceID
+                let vTags = virtualTags
+                let store = appState.virtualizedTrackStore
+
+                // Resolve directly from tableView.selectedRowIndexes via store.trackIDs(atRowIndexes:)
+                // which is guaranteed to be in exact screen order and immune to Shift-click races.
+                let resolveTargetIDs: @MainActor () async -> [UUID] = {
+                    if !useSelectedRows {
+                        return [clickedSummary.id]
+                    }
+                    if let ids = try? await store.trackIDs(
+                        atRowIndexes: targetRowIndexes,
+                        sort: sort,
+                        query: query,
+                        sourceID: sourceID,
+                        virtualTags: vTags
+                    ), !ids.isEmpty {
+                        return ids
+                    }
+                    return [clickedSummary.id]
+                }
+
+                let resolveTargetTracks: @MainActor () async -> [Track] = { [weak appState] in
+                    guard let appState else { return [] }
+                    let orderedIDs = await resolveTargetIDs()
+                    return await appState.resolveFullTracks(ids: orderedIDs)
+                }
+
+                let resolvePrimaryTrack: @MainActor () async -> Track? = { [weak appState] in
+                    guard let appState else { return nil }
+                    if let full = await appState.resolveFullTrack(id: clickedSummary.id) {
+                        return full
+                    }
+                    if let firstID = (await resolveTargetIDs()).first {
+                        return await appState.resolveFullTrack(id: firstID)
+                    }
+                    return nil
+                }
+
+                let playSingle: @MainActor () async -> Void = { [weak appState] in
+                    await appState?.playTrackFromVirtualizedTable(
+                        id: clickedSummary.id,
+                        sort: sort,
+                        query: query,
+                        sourceID: sourceID
+                    )
+                }
+
+                let context = TrackContextMenuContext.forVirtualizedSummary(
+                    primary: clickedSummary,
+                    targetCount: targetRowIndexes.count,
+                    destination: currentDestination,
+                    manualPlaylists: playlistOptions,
+                    visibleColumnIDs: visibleColumnIDs,
+                    resumeThresholdMinutes: appState.preferences.resumeThresholdMinutes
+                )
+                let resolver = TrackContextMenuResolver(
+                    resolveTargetIDs: resolveTargetIDs,
+                    resolveTargetTracks: resolveTargetTracks,
+                    resolvePrimaryTrack: resolvePrimaryTrack,
+                    playSingle: playSingle
+                )
+                return buildTrackContextMenu(context: context, resolver: resolver)
+            }
+
             guard rows.indices.contains(clickedRow) else { return nil }
 
             if case .groupHeader(_, let groupTitle, _, let trackIDs) = rows[clickedRow] {
@@ -2612,252 +2852,377 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return nil
             }
             let effectiveTargets = targets.isEmpty ? [primary] : targets
-            let plural = effectiveTargets.count > 1 ? " (\(effectiveTargets.count))" : ""
+            let allDisplayedTracks = self.tracks
 
+            let context = TrackContextMenuContext.forTracks(
+                primary: primary,
+                targets: effectiveTargets,
+                destination: currentDestination,
+                manualPlaylists: playlistOptions,
+                visibleColumnIDs: visibleColumnIDs,
+                resumeThresholdMinutes: appState.preferences.resumeThresholdMinutes
+            )
+            let resolver = TrackContextMenuResolver(
+                resolveTargetIDs: { effectiveTargets.map(\.id) },
+                resolveTargetTracks: { effectiveTargets },
+                resolvePrimaryTrack: { primary },
+                playSingle: { [weak appState] in
+                    await appState?.playTrack(primary, inContext: allDisplayedTracks)
+                }
+            )
+            return buildTrackContextMenu(context: context, resolver: resolver)
+        }
+
+        private func buildTrackContextMenu(
+            context: TrackContextMenuContext,
+            resolver: TrackContextMenuResolver
+        ) -> NSMenu {
+            let descriptor = TrackContextMenuDescriptor.build(context: context)
             let menu = NSMenu(title: "Track Actions")
 
-            menu.addItem(makeActionItem("Play\(plural)", symbol: "play.fill") { [weak self] in
-                guard let self else { return }
-                let ctx = self.tracks
-                Task {
-                    if effectiveTargets.count > 1 {
-                        await self.appState.playTracks(effectiveTargets)
+            for entry in descriptor {
+                switch entry.action {
+                case .separator:
+                    menu.addItem(.separator())
+
+                case .play:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            if context.targetCount > 1 {
+                                let tracks = await resolver.resolveTargetTracks()
+                                if !tracks.isEmpty {
+                                    await self.appState.playTracks(tracks)
+                                }
+                            } else {
+                                await resolver.playSingle()
+                            }
+                        }
+                    })
+
+                case .playNext:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            let tracks = await resolver.resolveTargetTracks()
+                            if !tracks.isEmpty {
+                                self.appState.playNext(tracks)
+                            }
+                        }
+                    })
+
+                case .addToQueue:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            let tracks = await resolver.resolveTargetTracks()
+                            if !tracks.isEmpty {
+                                self.appState.appendToQueue(tracks)
+                            }
+                        }
+                    })
+
+                case .restartTrack:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            if let primary = await resolver.resolvePrimaryTrack() {
+                                await self.appState.restartTrack(primary)
+                            }
+                        }
+                    })
+
+                case .startRadio:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            if let primary = await resolver.resolvePrimaryTrack() {
+                                self.appState.startRadio(from: primary)
+                            }
+                        }
+                    })
+
+                case .showSpectrogram:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            if let primary = await resolver.resolvePrimaryTrack() {
+                                self.appState.openSpectrogram(for: primary)
+                            }
+                        }
+                    })
+
+                case .goToAlbum:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            if let primary = await resolver.resolvePrimaryTrack() {
+                                self.appState.goToAlbum(for: primary)
+                            }
+                        }
+                    })
+
+                case .goToArtist:
+                    let artistTarget = context.artistTarget
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        self?.appState.goToArtist(named: artistTarget)
+                    })
+
+                case .showInFolderView:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            if let primary = await resolver.resolvePrimaryTrack(),
+                               !primary.directoryPath.isEmpty {
+                                self.appState.showInFolderView(directoryPath: primary.directoryPath)
+                            }
+                        }
+                    })
+
+                case .filterLibrary:
+                    let filterItem = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                    if let sym = entry.symbolName {
+                        filterItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
+                    }
+                    let filterMenu = NSMenu(title: entry.title)
+                    for candidate in context.filterCandidates {
+                        filterMenu.addItem(makeActionItem("\(candidate.label): \(candidate.value)", symbol: nil) { [weak self] in
+                            guard let self else { return }
+                            let escaped = self.escapedSearchValue(candidate.value)
+                            self.appState.destination = .allTracks
+                            self.appState.searchQuery = "\(candidate.scope):\"\(escaped)\""
+                        })
+                    }
+                    filterItem.submenu = filterMenu
+                    menu.addItem(filterItem)
+
+                case .openInNewTab:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        if !context.primaryAlbum.isEmpty {
+                            let escaped = self.escapedSearchValue(context.primaryAlbum)
+                            self.appState.openNewTab(destination: .allTracks, title: context.primaryAlbum)
+                            self.appState.searchQuery = "album:\"\(escaped)\""
+                        } else if !context.primaryArtist.isEmpty {
+                            let escaped = self.escapedSearchValue(context.primaryArtist)
+                            self.appState.openNewTab(destination: .allTracks, title: context.primaryArtist)
+                            self.appState.searchQuery = "artist:\"\(escaped)\""
+                        } else {
+                            self.appState.openNewTab(destination: self.appState.destination)
+                        }
+                    })
+
+                case .rating:
+                    let rateItem = NSMenuItem()
+                    let menuAccent: NSColor = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
+                        ? NSColor(currentPalette.accent)
+                        : .controlAccentColor
+                    let ratingView = MenuStarRatingView(currentRating: context.uniformRating ?? 0, hoverAccent: menuAccent) { [weak self] newRating in
+                        guard let self else { return }
+                        Task {
+                            let orderedIDs = await resolver.resolveTargetIDs()
+                            if !orderedIDs.isEmpty {
+                                await self.appState.setTracksRating(trackIDs: orderedIDs, rating: newRating)
+                            }
+                        }
+                    }
+                    rateItem.view = ratingView
+                    menu.addItem(rateItem)
+
+                case .toggleLove:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            if let knownAllLoved = context.allLoved {
+                                let orderedIDs = await resolver.resolveTargetIDs()
+                                if !orderedIDs.isEmpty {
+                                    await self.appState.setTracksLoved(trackIDs: orderedIDs, isLoved: !knownAllLoved)
+                                }
+                            } else {
+                                let resolved = await resolver.resolveTargetTracks()
+                                guard !resolved.isEmpty else { return }
+                                let nextState = !resolved.allSatisfy(\.isLoved)
+                                await self.appState.setTracksLoved(trackIDs: resolved.map(\.id), isLoved: nextState)
+                            }
+                        }
+                    })
+
+                case .addToPlaylist:
+                    let playlistItem = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                    if let sym = entry.symbolName {
+                        playlistItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
+                    }
+                    let playlistMenu = NSMenu(title: entry.title)
+                    if context.manualPlaylists.isEmpty {
+                        let empty = NSMenuItem(title: "No Manual Playlists", action: nil, keyEquivalent: "")
+                        empty.isEnabled = false
+                        playlistMenu.addItem(empty)
                     } else {
-                        await self.appState.playTrack(primary, inContext: ctx)
+                        for pl in context.manualPlaylists {
+                            playlistMenu.addItem(makeActionItem(pl.name, symbol: "music.note.list") { [weak self] in
+                                guard let self else { return }
+                                Task {
+                                    let orderedIDs = await resolver.resolveTargetIDs()
+                                    if !orderedIDs.isEmpty {
+                                        await self.appState.addTracks(orderedIDs, toManualPlaylist: pl.id)
+                                    }
+                                }
+                            })
+                        }
                     }
-                }
-            })
-
-            menu.addItem(makeActionItem("Play Next", symbol: "text.insert") { [weak self] in
-                self?.appState.playNext(effectiveTargets)
-            })
-
-            menu.addItem(makeActionItem("Add to Queue", symbol: "text.badge.plus") { [weak self] in
-                self?.appState.appendToQueue(effectiveTargets)
-            })
-
-            if ResumePlaybackHelper.shouldResume(
-                durationSeconds: primary.effectiveDurationSeconds,
-                resumePositionSeconds: primary.resumePositionSeconds,
-                thresholdMinutes: appState.preferences.resumeThresholdMinutes
-            ) {
-                menu.addItem(makeActionItem("Restart Track", symbol: "backward.end") { [weak self] in
-                    guard let self else { return }
-                    Task { await self.appState.restartTrack(primary) }
-                })
-            }
-
-            menu.addItem(makeActionItem("Start Radio", symbol: "dot.radiowaves.left.and.right") { [weak self] in
-                self?.appState.startRadio(from: primary)
-            })
-
-            menu.addItem(makeActionItem("Show Spectrogram", symbol: "waveform.path.ecg") { [weak self] in
-                self?.appState.openSpectrogram(for: primary)
-            })
-
-            if !primary.album.isEmpty {
-                menu.addItem(makeActionItem("Go to Album", symbol: "square.stack") { [weak self] in
-                    self?.appState.goToAlbum(for: primary)
-                })
-            }
-
-            let artistTarget = primary.albumArtistDisplay.isEmpty ? primary.primaryArtist : primary.albumArtistDisplay
-            if !artistTarget.isEmpty {
-                menu.addItem(makeActionItem("Go to Artist", symbol: "music.mic") { [weak self] in
-                    self?.appState.goToArtist(named: artistTarget)
-                })
-            }
-
-            if !primary.directoryPath.isEmpty {
-                menu.addItem(makeActionItem("Show in Folder View", symbol: "folder") { [weak self] in
-                    self?.appState.showInFolderView(directoryPath: primary.directoryPath)
-                })
-            }
-
-            let filterCandidates: [(String, String, String)] = [
-                ("Artist", primary.primaryArtist, "artist"),
-                ("Album", primary.album, "album"),
-                ("Composer", primary.composers.first ?? "", "composer")
-            ].filter { !$0.1.isEmpty }
-
-            if !filterCandidates.isEmpty {
-                let filterItem = NSMenuItem(title: "Filter Library by…", action: nil, keyEquivalent: "")
-                filterItem.image = NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: nil)
-                let filterMenu = NSMenu(title: "Filter Library by…")
-                for (label, value, scope) in filterCandidates {
-                    filterMenu.addItem(makeActionItem("\(label): \(value)", symbol: nil) { [weak self] in
+                    playlistMenu.addItem(.separator())
+                    playlistMenu.addItem(makeActionItem("New Playlist from Selection", symbol: "plus") { [weak self] in
                         guard let self else { return }
-                        let escaped = self.escapedSearchValue(value)
-                        self.appState.destination = .allTracks
-                        self.appState.searchQuery = "\(scope):\"\(escaped)\""
+                        let defaultName = context.primaryAlbum.isEmpty ? context.primaryDisplayTitle : context.primaryAlbum
+                        Task {
+                            let orderedIDs = await resolver.resolveTargetIDs()
+                            if !orderedIDs.isEmpty {
+                                await self.appState.createManualPlaylist(name: defaultName, trackIDs: orderedIDs)
+                            }
+                        }
                     })
-                }
-                filterItem.submenu = filterMenu
-                menu.addItem(filterItem)
-            }
+                    playlistItem.submenu = playlistMenu
+                    menu.addItem(playlistItem)
 
-            menu.addItem(makeActionItem("Open in New Tab", symbol: "plus.square.on.square") { [weak self] in
-                guard let self else { return }
-                if !primary.album.isEmpty {
-                    let escaped = self.escapedSearchValue(primary.album)
-                    self.appState.openNewTab(destination: .allTracks, title: primary.album)
-                    self.appState.searchQuery = "album:\"\(escaped)\""
-                } else if !primary.primaryArtist.isEmpty {
-                    let escaped = self.escapedSearchValue(primary.primaryArtist)
-                    self.appState.openNewTab(destination: .allTracks, title: primary.primaryArtist)
-                    self.appState.searchQuery = "artist:\"\(escaped)\""
-                } else {
-                    self.appState.openNewTab(destination: self.appState.destination)
-                }
-            })
-
-            menu.addItem(.separator())
-
-            let uniformRating: Int? = {
-                guard let first = effectiveTargets.first else { return nil }
-                return effectiveTargets.allSatisfy { $0.rating == first.rating } ? first.rating : nil
-            }()
-            let rateItem = NSMenuItem()
-            let menuAccent: NSColor = (currentPalette.preset == .braunPaper || currentPalette.preset == .braunGraphite || currentPalette.preset == .studioMono)
-                ? NSColor(currentPalette.accent)
-                : .controlAccentColor
-            let ratingView = MenuStarRatingView(currentRating: uniformRating ?? 0, hoverAccent: menuAccent) { [weak self] newRating in
-                guard let self else { return }
-                let ids = effectiveTargets.map(\.id)
-                Task {
-                    await self.appState.setTracksRating(trackIDs: ids, rating: newRating)
-                }
-            }
-            rateItem.view = ratingView
-            menu.addItem(rateItem)
-
-            let allLoved = effectiveTargets.allSatisfy(\.isLoved)
-            menu.addItem(makeActionItem(allLoved ? "Unlove" : "Love", symbol: allLoved ? "heart.slash" : "heart") { [weak self] in
-                guard let self else { return }
-                let nextState = !allLoved
-                let ids = effectiveTargets.map(\.id)
-                Task {
-                    await self.appState.setTracksLoved(trackIDs: ids, isLoved: nextState)
-                }
-            })
-
-            let playlistItem = NSMenuItem(title: "Add to Playlist", action: nil, keyEquivalent: "")
-            playlistItem.image = NSImage(systemSymbolName: "music.note.list", accessibilityDescription: nil)
-            let playlistMenu = NSMenu(title: "Add to Playlist")
-            if appState.manualPlaylists.isEmpty {
-                let empty = NSMenuItem(title: "No Manual Playlists", action: nil, keyEquivalent: "")
-                empty.isEnabled = false
-                playlistMenu.addItem(empty)
-            } else {
-                for pl in appState.manualPlaylists {
-                    playlistMenu.addItem(makeActionItem(pl.name, symbol: "music.note.list") { [weak self] in
-                        guard let self else { return }
-                        Task { await self.appState.addTracks(effectiveTargets.map(\.id), toManualPlaylist: pl.id) }
-                    })
-                }
-            }
-            playlistMenu.addItem(.separator())
-            playlistMenu.addItem(makeActionItem("New Playlist from Selection", symbol: "plus") { [weak self] in
-                guard let self else { return }
-                let defaultName = primary.album.isEmpty ? primary.displayTitle : primary.album
-                Task {
-                    await self.appState.createManualPlaylist(name: defaultName, trackIDs: effectiveTargets.map(\.id))
-                }
-            })
-            playlistItem.submenu = playlistMenu
-            menu.addItem(playlistItem)
-
-            if case .manualPlaylist(let playlistID) = currentDestination {
-                let removePlaylistItem = makeActionItem("Remove from Playlist\(plural)", symbol: "minus.circle") { [weak self] in
-                    guard let self else { return }
-                    let ids = Set(effectiveTargets.map(\.id))
-                    Task { await self.appState.removeTracks(ids, fromManualPlaylist: playlistID) }
-                }
-                removePlaylistItem.keyEquivalent = String(UnicodeScalar(NSBackspaceCharacter)!)
-                removePlaylistItem.keyEquivalentModifierMask = []
-                menu.addItem(removePlaylistItem)
-            }
-
-            menu.addItem(.separator())
-
-            let getInfoItem = makeActionItem("Get Info", symbol: "info.circle") { [weak self] in
-                guard let self else { return }
-                self.appState.selectedTrackIDs = Set(effectiveTargets.map(\.id))
-                self.appState.inspectorTab = .tags
-                self.appState.showInspector = true
-                self.appState.persistActiveLayoutEdits()
-            }
-            getInfoItem.keyEquivalent = "i"
-            getInfoItem.keyEquivalentModifierMask = .command
-            menu.addItem(getInfoItem)
-
-            if effectiveTargets.count == 1, primary.cueSheetPath == nil && primary.cueTrackNumber == nil {
-                let editItem = NSMenuItem(title: "Edit Inline", action: nil, keyEquivalent: "")
-                editItem.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)
-                let editMenu = NSMenu(title: "Edit Inline")
-                let inlineFields: [(String, String)] = [
-                    ("Title", "title"),
-                    ("Artist", "artist"),
-                    ("Album", "album"),
-                    ("Genre", "genre"),
-                    ("Year", "year")
-                ]
-                for (title, colID) in inlineFields {
-                    let hasCol = tableView?.tableColumns.contains(where: { $0.identifier.rawValue == colID }) ?? false
-                    let item = makeActionItem("Edit \(title)", symbol: nil) { [weak self] in
-                        self?.beginInlineEditForSelectedRow(preferredColumnID: colID)
+                case .removeFromPlaylist:
+                    if let playlistID = context.manualPlaylistDestinationID {
+                        let removePlaylistItem = makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                            guard let self else { return }
+                            Task {
+                                let orderedIDs = await resolver.resolveTargetIDs()
+                                if !orderedIDs.isEmpty {
+                                    await self.appState.removeTracks(Set(orderedIDs), fromManualPlaylist: playlistID)
+                                }
+                            }
+                        }
+                        removePlaylistItem.keyEquivalent = String(UnicodeScalar(NSBackspaceCharacter)!)
+                        removePlaylistItem.keyEquivalentModifierMask = []
+                        menu.addItem(removePlaylistItem)
                     }
-                    item.isEnabled = hasCol
-                    editMenu.addItem(item)
+
+                case .getInfo:
+                    let getInfoItem = makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            let orderedIDs = await resolver.resolveTargetIDs()
+                            guard !orderedIDs.isEmpty else { return }
+                            self.appState.selectedTrackIDs = Set(orderedIDs)
+                            self.appState.inspectorTab = .tags
+                            self.appState.showInspector = true
+                            self.appState.persistActiveLayoutEdits()
+                        }
+                    }
+                    getInfoItem.keyEquivalent = "i"
+                    getInfoItem.keyEquivalentModifierMask = .command
+                    menu.addItem(getInfoItem)
+
+                case .editInline:
+                    let editItem = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                    if let sym = entry.symbolName {
+                        editItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
+                    }
+                    let editMenu = NSMenu(title: entry.title)
+                    let inlineFields: [(String, String)] = [
+                        ("Title", "title"),
+                        ("Artist", "artist"),
+                        ("Album", "album"),
+                        ("Genre", "genre"),
+                        ("Year", "year")
+                    ]
+                    for (title, colID) in inlineFields {
+                        let hasCol = context.visibleColumnIDs.contains(colID)
+                        let item = makeActionItem("Edit \(title)", symbol: nil) { [weak self] in
+                            self?.beginInlineEditForSelectedRow(preferredColumnID: colID)
+                        }
+                        item.isEnabled = hasCol
+                        editMenu.addItem(item)
+                    }
+                    editItem.submenu = editMenu
+                    menu.addItem(editItem)
+
+                case .openInTagWorkbench:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            let orderedIDs = await resolver.resolveTargetIDs()
+                            guard !orderedIDs.isEmpty else { return }
+                            self.appState.selectedTrackIDs = Set(orderedIDs)
+                            self.appState.destination = .tagWorkbench
+                        }
+                    })
+
+                case .autoTag:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            let orderedIDs = await resolver.resolveTargetIDs()
+                            if !orderedIDs.isEmpty {
+                                self.appState.activeSheet = .autoTagTracks(orderedIDs)
+                            }
+                        }
+                    })
+
+                case .showInFinder:
+                    let revealItem = makeActionItem(entry.title, symbol: entry.symbolName) {
+                        Task {
+                            let tracks = await resolver.resolveTargetTracks()
+                            let online = tracks.filter { !$0.isOffline }
+                            if !online.isEmpty {
+                                FinderIntegration.revealInFinder(tracks: online)
+                            }
+                        }
+                    }
+                    revealItem.isEnabled = entry.isEnabled
+                    menu.addItem(revealItem)
+
+                case .quickLook:
+                    let qlItem = makeActionItem(entry.title, symbol: entry.symbolName) {
+                        Task {
+                            let tracks = await resolver.resolveTargetTracks()
+                            let online = tracks.filter { !$0.isOffline }
+                            if !online.isEmpty {
+                                QuickLookPreviewController.shared.showPreviewPanel(for: online)
+                            }
+                        }
+                    }
+                    qlItem.keyEquivalent = "y"
+                    qlItem.keyEquivalentModifierMask = .command
+                    qlItem.isEnabled = entry.isEnabled
+                    menu.addItem(qlItem)
+
+                case .copyFilePath:
+                    let copyPathTitle = entry.title
+                    menu.addItem(makeActionItem(copyPathTitle, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            let tracks = await resolver.resolveTargetTracks()
+                            guard !tracks.isEmpty else { return }
+                            let paths = tracks.map(\.filePath).joined(separator: "\n")
+                            let pb = NSPasteboard.general
+                            pb.clearContents()
+                            pb.setString(paths, forType: .string)
+                            let detail = tracks.count == 1
+                                ? URL(fileURLWithPath: tracks[0].filePath).lastPathComponent
+                                : "\(tracks.count) paths copied"
+                            self.appState.showToast(copyPathTitle, detail: detail)
+                        }
+                    })
+
+                case .removeFromLibrary:
+                    let removeLibItem = makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            let tracks = await resolver.resolveTargetTracks()
+                            if !tracks.isEmpty {
+                                self.confirmAndRemoveFromLibrary(tracks)
+                            }
+                        }
+                    }
+                    removeLibItem.keyEquivalent = String(UnicodeScalar(NSBackspaceCharacter)!)
+                    removeLibItem.keyEquivalentModifierMask = [.command]
+                    menu.addItem(removeLibItem)
                 }
-                editItem.submenu = editMenu
-                menu.addItem(editItem)
             }
-
-            menu.addItem(makeActionItem("Open in Tag Workbench", symbol: "tag") { [weak self] in
-                guard let self else { return }
-                self.appState.selectedTrackIDs = Set(effectiveTargets.map(\.id))
-                self.appState.destination = .tagWorkbench
-            })
-
-            menu.addItem(makeActionItem("Auto-Tag (MusicBrainz / Discogs)…", symbol: "magnifyingglass") { [weak self] in
-                self?.appState.activeSheet = .autoTagTracks(effectiveTargets.map(\.id))
-            })
-
-            menu.addItem(.separator())
-
-            let hasOnlineTarget = effectiveTargets.contains { !$0.isOffline }
-            let revealItem = makeActionItem("Reveal in Finder", symbol: "folder") {
-                FinderIntegration.revealInFinder(tracks: effectiveTargets.filter { !$0.isOffline })
-            }
-            revealItem.isEnabled = hasOnlineTarget
-            menu.addItem(revealItem)
-
-            let qlItem = makeActionItem("Quick Look", symbol: "eye") {
-                QuickLookPreviewController.shared.showPreviewPanel(for: effectiveTargets.filter { !$0.isOffline })
-            }
-            qlItem.keyEquivalent = "y"
-            qlItem.keyEquivalentModifierMask = .command
-            qlItem.isEnabled = hasOnlineTarget
-            menu.addItem(qlItem)
-
-            let copyPathTitle = effectiveTargets.count == 1 ? "Copy File Path" : "Copy File Paths"
-            menu.addItem(makeActionItem(copyPathTitle, symbol: "doc.on.doc") { [weak self] in
-                let paths = effectiveTargets.map(\.filePath).joined(separator: "\n")
-                let pb = NSPasteboard.general
-                pb.clearContents()
-                pb.setString(paths, forType: .string)
-                self?.appState.showToast(copyPathTitle, detail: effectiveTargets.count == 1 ? URL(fileURLWithPath: primary.filePath).lastPathComponent : "\(effectiveTargets.count) paths copied")
-            })
-
-            menu.addItem(.separator())
-
-            let removeLibItem = makeActionItem("Remove from Library\(plural)…", symbol: "trash") { [weak self] in
-                self?.confirmAndRemoveFromLibrary(effectiveTargets)
-            }
-            removeLibItem.keyEquivalent = String(UnicodeScalar(NSBackspaceCharacter)!)
-            removeLibItem.keyEquivalentModifierMask = [.command]
-            menu.addItem(removeLibItem)
 
             return menu
         }
