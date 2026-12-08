@@ -44,9 +44,10 @@ if [ ! -f "$PROFILE_PATH" ]; then
 fi
 
 export SONOKEEP_MAC_APP_STORE=1
-export BUILD_NUMBER="${BUILD_NUMBER:-3}"
+export APP_VERSION="${APP_VERSION:-1.0.1}"
+export BUILD_NUMBER="${BUILD_NUMBER:-5}"
 
-echo "==> Step 1: Building Mac App Store release bundle (1.0.0 (${BUILD_NUMBER}))..."
+echo "==> Step 1: Building Mac App Store release bundle (${APP_VERSION} (${BUILD_NUMBER}))..."
 "$ROOT_DIR/scripts/package-app.sh" release
 
 if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then

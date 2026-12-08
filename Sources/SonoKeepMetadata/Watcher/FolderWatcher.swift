@@ -179,8 +179,28 @@ public final class FolderWatcher: @unchecked Sendable {
         return true
     }
 
+    public struct SourceScanDiscovery: Sendable, Equatable {
+        public var supportedURLs: [URL]
+        public var skippedWMAURLs: [URL]
+
+        public var skippedWMACount: Int { skippedWMAURLs.count }
+
+        public init(supportedURLs: [URL] = [], skippedWMAURLs: [URL] = []) {
+            self.supportedURLs = supportedURLs
+            self.skippedWMAURLs = skippedWMAURLs
+        }
+    }
+
     /// Recursively scans a `LibrarySource`, respecting `SourceFilter` (include/exclude globs, allowed formats, hidden files, symlinks).
     public static func scanSource(_ source: LibrarySource) async throws -> [URL] {
+        try await scanSourceDetailed(source, isMacAppStore: AppDistribution.isMacAppStore).supportedURLs
+    }
+
+    /// Recursively scans a `LibrarySource`, returning supported audio/CUE URLs and any WMA files skipped in Mac App Store builds.
+    public static func scanSourceDetailed(
+        _ source: LibrarySource,
+        isMacAppStore: Bool = AppDistribution.isMacAppStore
+    ) async throws -> SourceScanDiscovery {
         let rootURL = URL(fileURLWithPath: source.rootPath).standardizedFileURL
         let fm = FileManager.default
         var isDir: ObjCBool = false
@@ -195,6 +215,7 @@ public final class FolderWatcher: @unchecked Sendable {
 
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey]
         var discovered: [URL] = []
+        var skippedWMA: [URL] = []
         var visitedDirs: Set<String> = [rootURL.resolvingSymlinksInPath().path]
 
         func enumerateDirectory(_ dirURL: URL) {
@@ -218,8 +239,10 @@ public final class FolderWatcher: @unchecked Sendable {
                                 }
                                 continue
                             } else {
-                                if matchesAudioSource(url: resolved, filter: source.filter) {
+                                if matchesAudioSource(url: resolved, filter: source.filter, isMacAppStore: isMacAppStore) {
                                     discovered.append(resolved)
+                                } else if isSkippedMacAppStoreWMA(url: resolved, filter: source.filter, isMacAppStore: isMacAppStore) {
+                                    skippedWMA.append(resolved)
                                 }
                                 continue
                             }
@@ -230,20 +253,47 @@ public final class FolderWatcher: @unchecked Sendable {
                 }
 
                 guard vals?.isRegularFile == true else { continue }
-                if matchesAudioSource(url: itemURL, filter: source.filter) {
+                if matchesAudioSource(url: itemURL, filter: source.filter, isMacAppStore: isMacAppStore) {
                     discovered.append(itemURL.standardizedFileURL)
+                } else if isSkippedMacAppStoreWMA(url: itemURL, filter: source.filter, isMacAppStore: isMacAppStore) {
+                    skippedWMA.append(itemURL.standardizedFileURL)
                 }
             }
         }
 
         enumerateDirectory(rootURL)
-        return discovered.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        return SourceScanDiscovery(
+            supportedURLs: discovered.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending },
+            skippedWMAURLs: skippedWMA.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        )
     }
 
-    private static func matchesAudioSource(url: URL, filter: SourceFilter) -> Bool {
+    private static func matchesAudioSource(
+        url: URL,
+        filter: SourceFilter,
+        isMacAppStore: Bool = AppDistribution.isMacAppStore
+    ) -> Bool {
         let ext = url.pathExtension.lowercased()
         let isCue = (ext == "cue")
-        guard isCue || AudioFormat.supportedExtensions.contains(ext) else { return false }
+        guard isCue || AudioFormat.isSupportedInCurrentBuild(fileExtension: ext, isMacAppStore: isMacAppStore) else {
+            return false
+        }
+        return matchesSourceFilterRules(url: url, isCue: isCue, filter: filter)
+    }
+
+    private static func isSkippedMacAppStoreWMA(
+        url: URL,
+        filter: SourceFilter,
+        isMacAppStore: Bool
+    ) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        guard AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext, isMacAppStore: isMacAppStore) else {
+            return false
+        }
+        return matchesSourceFilterRules(url: url, isCue: false, filter: filter)
+    }
+
+    private static func matchesSourceFilterRules(url: URL, isCue: Bool, filter: SourceFilter) -> Bool {
         let path = url.path
         if isCue {
             // Respect hidden files and exclude globs for .cue sheets without rejecting via allowedFormats

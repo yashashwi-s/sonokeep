@@ -933,7 +933,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
         stagingDirectory: URL? = nil,
         existingLibraryTracks: [Track] = [],
         autoExtractZips: Bool = true,
-        fat32Safe: Bool = true
+        fat32Safe: Bool = true,
+        isMacAppStore: Bool = AppDistribution.isMacAppStore
     ) throws -> InboxScanResult {
         let fm = FileManager.default
         var warnings: [String] = []
@@ -990,6 +991,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
 
         var inventoriesByDirPath: [String: FolderInventory] = [:]
         var seenAudioPaths: Set<String> = []
+        var skippedWMACount = 0
 
         for root in scanRoots {
             guard let enumerator = fm.enumerator(
@@ -1011,7 +1013,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 let parentDir = stdURL.deletingLastPathComponent().standardizedFileURL
                 let dirKey = parentDir.path
 
-                if AudioFormat.supportedExtensions.contains(ext) {
+                if AudioFormat.isSupportedInCurrentBuild(fileExtension: ext, isMacAppStore: isMacAppStore) {
                     let canonical = CanonicalPath.key(stdURL.path)
                     guard !seenAudioPaths.contains(canonical) else { continue }
                     seenAudioPaths.insert(canonical)
@@ -1022,6 +1024,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     )
                     inv.audioFiles.append(stdURL)
                     inventoriesByDirPath[dirKey] = inv
+                } else if AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext, isMacAppStore: isMacAppStore) {
+                    skippedWMACount += 1
                 } else if Self.imageExtensions.contains(ext) {
                     var inv = inventoriesByDirPath[dirKey] ?? FolderInventory(
                         directory: parentDir,
@@ -1307,6 +1311,10 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     isHiRes: anyHiRes
                 ))
             }
+        }
+
+        if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
+            warnings.append(wmaNotice)
         }
 
         return InboxScanResult(

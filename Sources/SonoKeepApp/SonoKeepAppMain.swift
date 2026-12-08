@@ -162,6 +162,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         ExternalFFmpegBookmarkStore.shared.stopAccessing()
         #endif
         appState?.flushPendingPlayDurationSynchronously()
+        appState?.flushPendingSessionViewStateSynchronously()
         appState?.database.closeSynchronously()
     }
 
@@ -280,7 +281,17 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
 
             guard url.isFileURL else { continue }
             let ext = url.pathExtension.lowercased()
-            if AudioFormat.supportedExtensions.contains(ext) {
+            if AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext) {
+                Task { @MainActor in
+                    await appState.ensureBootstrapped()
+                    appState.showToast(
+                        "WMA Not Supported",
+                        detail: AudioFormat.macAppStoreSkippedWMAMessage(count: 1)
+                            ?? "WMA playback is not supported in the Mac App Store build.",
+                        durationSeconds: 6.0
+                    )
+                }
+            } else if AudioFormat.isSupportedInCurrentBuild(fileExtension: ext) {
                 Task { @MainActor in
                     await appState.ensureBootstrapped()
                     if let existing = try? await appState.database.fetchTrack(filePath: url.path) {
