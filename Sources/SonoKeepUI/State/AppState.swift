@@ -243,11 +243,29 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
     }
+    /// A resolved queue entry paired with its exact 0-based index in `queueTrackIDs`.
+    public struct QueuedTrackItem: Identifiable, Equatable, Sendable {
+        public let queueIndex: Int
+        public let track: Track
+        public var id: Int { queueIndex }
+
+        public init(queueIndex: Int, track: Track) {
+            self.queueIndex = queueIndex
+            self.track = track
+        }
+    }
+
     /// Audit #1: Bounded cache of resolved full `Track` records for queued, current, and selected rows
     /// that survives `reloadTracksFromDatabase()` in virtualized 10k+ library mode.
     private var resolvedTrackCache: [UUID: Track] = [:]
     @Published public private(set) var resolvedSelectedTracks: [Track] = []
     private var selectionResolutionTask: Task<Void, Never>?
+    /// Published cache of hydrated `Track` records for the active playback queue so Gallery, Focus,
+    /// Transport Bar Up Next, and Play Queue render titles/artists/durations even when `tracksByID`
+    /// is empty on a fresh-launch 10,000+ virtualized library.
+    @Published public private(set) var queueTracksByID: [UUID: Track] = [:]
+    private var queueHydrationTask: Task<Void, Never>?
+    private var queueHydrationGeneration: UInt64 = 0
     @Published public var columnBrowserSelections: [BrowserPaneField: Set<String>] = [:] {
         didSet {
             syncActiveTab()
@@ -333,27 +351,376 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if !resolvedSelectedTracks.isEmpty { resolvedSelectedTracks = [] }
             return
         }
-        let targetIDs = Array(selectedTrackIDs)
-        // Immediately satisfy any already-cached IDs synchronously
-        let immediate = targetIDs.compactMap { tracksByID[$0] ?? resolvedTrackCache[$0] }
-        if immediate.count == targetIDs.count {
-            resolvedSelectedTracks = immediate
-            return
-        }
+        let targetSet = selectedTrackIDs
+        let capturedSort = virtualizedActiveSortSpec
+        let capturedQuery = searchQuery
+        let capturedSourceID = virtualizedActiveSourceID
+        let capturedVTags = virtualTags
+        let store = self.virtualizedTrackStore
         let db = self.database
         selectionResolutionTask = Task { [weak self] in
-            let fetched = (try? await db.fetchTracks(ids: targetIDs)) ?? []
+            let orderedIDs = (try? await store.orderedTrackIDs(
+                matching: targetSet,
+                sort: capturedSort,
+                query: capturedQuery,
+                sourceID: capturedSourceID,
+                virtualTags: capturedVTags
+            )) ?? []
+            guard !Task.isCancelled else { return }
+
+            let resolved: [Track]
+            if orderedIDs.isEmpty {
+                resolved = []
+            } else {
+                // Check MainActor caches first, then fetch only missing rows from SQLite while preserving orderedIDs order
+                let (cachedMap, missingIDs): ([UUID: Track], [UUID]) = await MainActor.run { [weak self] in
+                    guard let self else { return ([:], orderedIDs) }
+                    var found: [UUID: Track] = [:]
+                    found.reserveCapacity(orderedIDs.count)
+                    var missing: [UUID] = []
+                    for id in orderedIDs {
+                        if let cached = self.tracksByID[id] ?? self.queueTracksByID[id] ?? self.resolvedTrackCache[id] {
+                            found[id] = cached
+                        } else {
+                            missing.append(id)
+                        }
+                    }
+                    return (found, missing)
+                }
+                guard !Task.isCancelled else { return }
+                var combined = cachedMap
+                if !missingIDs.isEmpty, let fetched = try? await db.fetchTracks(ids: missingIDs) {
+                    for t in fetched { combined[t.id] = t }
+                }
+                resolved = orderedIDs.compactMap { combined[$0] }
+            }
+
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
-                guard let self, self.selectedTrackIDs == Set(targetIDs) else { return }
-                self.cacheResolvedTracks(fetched)
-                self.resolvedSelectedTracks = fetched
+                guard let self,
+                      self.selectedTrackIDs == targetSet,
+                      self.virtualizedActiveSortSpec == capturedSort,
+                      self.searchQuery == capturedQuery,
+                      self.virtualizedActiveSourceID == capturedSourceID else { return }
+                self.cacheResolvedTracks(resolved)
+                self.resolvedSelectedTracks = resolved
             }
         }
     }
 
+    /// Resolves `ids` into exact on-screen order matching the active table (`displayedTracks` when
+    /// non-virtualized, or SQLite `ORDER BY` via `VirtualizedTrackStore` when virtualized — even
+    /// for 600+ rows not resident in the page cache).
+    public func resolveOrderedTrackIDs(
+        matching ids: Set<UUID>,
+        sort: TrackSortSpec? = nil,
+        query: String? = nil,
+        sourceID: UUID? = nil
+    ) async -> [UUID] {
+        guard !ids.isEmpty else { return [] }
+        if !supportsVirtualizedTableForCurrentDestination && !displayedTracks.isEmpty {
+            let fromDisplayed = displayedTracks.compactMap { ids.contains($0.id) ? $0.id : nil }
+            if !fromDisplayed.isEmpty {
+                return fromDisplayed
+            }
+        }
+        let effectiveSort = sort ?? virtualizedActiveSortSpec
+        let effectiveQuery = query ?? searchQuery
+        let effectiveSourceID = sourceID ?? virtualizedActiveSourceID
+        let ordered = (try? await virtualizedTrackStore.orderedTrackIDs(
+            matching: ids,
+            sort: effectiveSort,
+            query: effectiveQuery,
+            sourceID: effectiveSourceID,
+            virtualTags: virtualTags
+        )) ?? []
+        return ordered
+    }
+
+    /// Resolves `ids` into full `Track` records in exact on-screen order.
+    public func resolveOrderedTracks(
+        matching ids: Set<UUID>,
+        sort: TrackSortSpec? = nil,
+        query: String? = nil,
+        sourceID: UUID? = nil
+    ) async -> [Track] {
+        let orderedIDs = await resolveOrderedTrackIDs(
+            matching: ids,
+            sort: sort,
+            query: query,
+            sourceID: sourceID
+        )
+        return await resolveFullTracks(ids: orderedIDs)
+    }
+
+    /// Plays `ids` in exact on-screen order (works in both virtualized 10k+ and standard modes).
+    public func playSelectedTrackIDs(
+        _ ids: Set<UUID>,
+        sort: TrackSortSpec? = nil,
+        query: String? = nil,
+        sourceID: UUID? = nil
+    ) async {
+        let ordered = await resolveOrderedTracks(
+            matching: ids,
+            sort: sort,
+            query: query,
+            sourceID: sourceID
+        )
+        guard !ordered.isEmpty else { return }
+        await playTracks(ordered)
+    }
+
+    /// Inserts `ids` into Play Next in exact on-screen order.
+    public func playNextSelectedTrackIDs(
+        _ ids: Set<UUID>,
+        sort: TrackSortSpec? = nil,
+        query: String? = nil,
+        sourceID: UUID? = nil
+    ) async {
+        let ordered = await resolveOrderedTracks(
+            matching: ids,
+            sort: sort,
+            query: query,
+            sourceID: sourceID
+        )
+        guard !ordered.isEmpty else { return }
+        playNext(ordered)
+    }
+
+    /// Appends `ids` to the end of the queue in exact on-screen order.
+    public func appendSelectedTrackIDsToQueue(
+        _ ids: Set<UUID>,
+        sort: TrackSortSpec? = nil,
+        query: String? = nil,
+        sourceID: UUID? = nil
+    ) async {
+        let ordered = await resolveOrderedTracks(
+            matching: ids,
+            sort: sort,
+            query: query,
+            sourceID: sourceID
+        )
+        guard !ordered.isEmpty else { return }
+        appendToQueue(ordered)
+    }
+
+    /// Appends `ids` to an existing manual playlist in exact on-screen order.
+    public func addSelectedTrackIDs(
+        _ ids: Set<UUID>,
+        toManualPlaylist playlistID: UUID,
+        sort: TrackSortSpec? = nil,
+        query: String? = nil,
+        sourceID: UUID? = nil
+    ) async {
+        let orderedIDs = await resolveOrderedTrackIDs(
+            matching: ids,
+            sort: sort,
+            query: query,
+            sourceID: sourceID
+        )
+        guard !orderedIDs.isEmpty else { return }
+        await addTracks(orderedIDs, toManualPlaylist: playlistID)
+    }
+
+    /// Creates a manual playlist from the current selection in exact on-screen order.
+    public func createManualPlaylistFromSelection(
+        name: String,
+        folderID: UUID? = nil,
+        includeSelection: Bool = true,
+        sort: TrackSortSpec? = nil,
+        query: String? = nil,
+        sourceID: UUID? = nil
+    ) async {
+        let orderedIDs: [UUID]
+        if includeSelection && !selectedTrackIDs.isEmpty {
+            orderedIDs = await resolveOrderedTrackIDs(
+                matching: selectedTrackIDs,
+                sort: sort,
+                query: query,
+                sourceID: sourceID
+            )
+        } else {
+            orderedIDs = []
+        }
+        await createManualPlaylist(name: name, folderID: folderID, trackIDs: orderedIDs)
+    }
+
+    /// Resolves a queued track from `tracksByID`, `queueTracksByID`, or `resolvedTrackCache`.
+    public func queuedTrack(for id: UUID) -> Track? {
+        tracksByID[id] ?? queueTracksByID[id] ?? resolvedTrackCache[id]
+    }
+
+    /// Returns upcoming queue entries strictly after `queueCurrentIndex` (or starting at 0 when
+    /// `queueCurrentIndex` is `nil`), pairing each track with its exact queue index for `jumpToQueueIndex(_:)`.
+    public func upcomingQueueItems(limit: Int? = nil) -> [QueuedTrackItem] {
+        let total = queueTrackIDs.count
+        guard total > 0 else { return [] }
+        let startIndex: Int
+        if let cur = queueCurrentIndex {
+            startIndex = cur + 1
+        } else {
+            startIndex = 0
+        }
+        guard startIndex < total else { return [] }
+        let endIndex = limit.map { min(total, startIndex + max(0, $0)) } ?? total
+        guard startIndex < endIndex else { return [] }
+        var result: [QueuedTrackItem] = []
+        result.reserveCapacity(endIndex - startIndex)
+        for idx in startIndex..<endIndex {
+            let tid = queueTrackIDs[idx]
+            if let track = queuedTrack(for: tid) {
+                result.append(QueuedTrackItem(queueIndex: idx, track: track))
+            }
+        }
+        return result
+    }
+
+    /// Returns all currently resolved queue entries in queue order with their exact queue indices.
+    public func focusQueueItems() -> [QueuedTrackItem] {
+        guard !queueTrackIDs.isEmpty else { return [] }
+        var result: [QueuedTrackItem] = []
+        result.reserveCapacity(min(queueTrackIDs.count, queueTracksByID.count + tracksByID.count))
+        for (idx, tid) in queueTrackIDs.enumerated() {
+            if let track = queuedTrack(for: tid) {
+                result.append(QueuedTrackItem(queueIndex: idx, track: track))
+            }
+        }
+        return result
+    }
+
+    private func desiredQueueHydrationIDs(around focusIndex: Int? = nil) -> [UUID] {
+        let total = queueTrackIDs.count
+        guard total > 0 else { return [] }
+        var seen = Set<UUID>()
+        var ordered: [UUID] = []
+
+        func appendRange(_ lower: Int, _ upper: Int) {
+            let lo = max(0, lower)
+            let hi = min(total, upper)
+            guard lo < hi else { return }
+            for idx in lo..<hi {
+                let id = queueTrackIDs[idx]
+                if seen.insert(id).inserted {
+                    ordered.append(id)
+                }
+            }
+        }
+
+        if total <= 1_000 {
+            appendRange(0, total)
+        } else {
+            // Hydrate top of queue (Focus Mode initial viewport) and window around current track (Gallery Up Next + Focus)
+            appendRange(0, 200)
+            if let cur = queueCurrentIndex {
+                appendRange(cur - 50, cur + 200)
+            }
+            if let focus = focusIndex {
+                appendRange(focus - 100, focus + 150)
+            }
+        }
+        return ordered
+    }
+
+    /// Ensures queued tracks around the active playback position (and optional scroll focus index)
+    /// are hydrated in `queueTracksByID`, even when `tracksByID` is empty in virtualized 10k+ mode.
+    public func ensureQueueTracksHydrated(around focusIndex: Int? = nil) async {
+        if let primary = primaryState {
+            await primary.ensureQueueTracksHydrated(around: focusIndex)
+            return
+        }
+        guard !queueTrackIDs.isEmpty else {
+            if !queueTracksByID.isEmpty { queueTracksByID = [:] }
+            return
+        }
+
+        let targetIDs = desiredQueueHydrationIDs(around: focusIndex)
+        var nextMap = queueTracksByID
+        if focusIndex == nil {
+            let activeSet = Set(queueTrackIDs)
+            nextMap = nextMap.filter { activeSet.contains($0.key) }
+        }
+        var missing: [UUID] = []
+        for id in targetIDs {
+            if nextMap[id] != nil { continue }
+            if let cached = tracksByID[id] ?? resolvedTrackCache[id] {
+                nextMap[id] = cached
+            } else {
+                missing.append(id)
+            }
+        }
+        if nextMap.count != queueTracksByID.count || !missing.isEmpty {
+            queueTracksByID = nextMap
+        }
+        guard !missing.isEmpty else { return }
+
+        let gen = queueHydrationGeneration
+        let fetched = (try? await database.fetchTracks(ids: missing)) ?? []
+        guard !fetched.isEmpty, queueHydrationGeneration == gen else { return }
+        let activeSet = Set(queueTrackIDs)
+        var updated = queueTracksByID
+        for track in fetched where activeSet.contains(track.id) {
+            cacheResolvedTrack(track)
+            updated[track.id] = track
+        }
+        queueTracksByID = updated
+    }
+
+    private func scheduleQueueTracksHydration(around focusIndex: Int? = nil) {
+        if primaryState != nil { return }
+        if focusIndex == nil {
+            queueHydrationTask?.cancel()
+            queueHydrationGeneration &+= 1
+        }
+        guard !queueTrackIDs.isEmpty else {
+            if !queueTracksByID.isEmpty { queueTracksByID = [:] }
+            return
+        }
+
+        // Synchronously populate any already-cached tracks so UI renders with zero flash
+        let targetIDs = desiredQueueHydrationIDs(around: focusIndex)
+        let activeSet = Set(queueTrackIDs)
+        var nextMap = focusIndex == nil
+            ? queueTracksByID.filter { activeSet.contains($0.key) }
+            : queueTracksByID
+        var missing: [UUID] = []
+        for id in targetIDs {
+            if nextMap[id] != nil { continue }
+            if let cached = tracksByID[id] ?? resolvedTrackCache[id] {
+                nextMap[id] = cached
+            } else {
+                missing.append(id)
+            }
+        }
+        if nextMap != queueTracksByID {
+            queueTracksByID = nextMap
+        }
+        guard !missing.isEmpty else { return }
+
+        let gen = queueHydrationGeneration
+        let db = self.database
+        let task = Task { [weak self] in
+            let fetched = (try? await db.fetchTracks(ids: missing)) ?? []
+            guard !Task.isCancelled, !fetched.isEmpty else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.queueHydrationGeneration == gen else { return }
+                let liveQueueIDs = Set(self.queueTrackIDs)
+                var merged = self.queueTracksByID
+                for track in fetched where liveQueueIDs.contains(track.id) {
+                    self.cacheResolvedTrack(track)
+                    merged[track.id] = track
+                }
+                if merged != self.queueTracksByID {
+                    self.queueTracksByID = merged
+                }
+            }
+        }
+        if focusIndex == nil {
+            queueHydrationTask = task
+        }
+    }
+
     public func resolveFullTrack(id: UUID) async -> Track? {
-        if let cached = tracksByID[id] ?? resolvedTrackCache[id] { return cached }
+        if let cached = tracksByID[id] ?? queueTracksByID[id] ?? resolvedTrackCache[id] { return cached }
         if let fetched = try? await database.fetchTrack(id: id) {
             cacheResolvedTrack(fetched)
             return fetched
@@ -369,7 +736,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         var found: [UUID: Track] = [:]
         var missing: [UUID] = []
         for id in ids {
-            if let cached = tracksByID[id] ?? resolvedTrackCache[id] {
+            if let cached = tracksByID[id] ?? queueTracksByID[id] ?? resolvedTrackCache[id] {
                 found[id] = cached
             } else {
                 missing.append(id)
@@ -802,6 +1169,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.abLoop = primary.abLoop
         self.queueTrackIDs = primary.queueTrackIDs
         self.queueCurrentIndex = primary.queueCurrentIndex
+        self.queueTracksByID = primary.queueTracksByID
         self.eqPresets = primary.eqPresets
         self.activeEQPreset = primary.activeEQPreset
         self.headphoneProfiles = primary.headphoneProfiles
@@ -976,6 +1344,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         primary.$queueCurrentIndex
             .dropFirst()
             .sink { [weak self] val in self?.queueCurrentIndex = val }
+            .store(in: &cancellables)
+
+        primary.$queueTracksByID
+            .dropFirst()
+            .sink { [weak self] val in self?.queueTracksByID = val }
             .store(in: &cancellables)
 
         primary.$eqPresets
@@ -1416,6 +1789,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.libraryDataRevision &+= 1
                 recomputeDisplayedTracks()
                 refreshResolvedSelectedTracksIfNeeded()
+                scheduleQueueTracksHydration()
                 return
             }
 
@@ -1456,6 +1830,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if resolvedTrackCache[track.id] != nil || selectedTrackIDs.contains(track.id) || queueTrackIDs.contains(track.id) {
                     cacheResolvedTrack(track)
                 }
+                if queueTracksByID[track.id] != nil || queueTrackIDs.contains(track.id) {
+                    queueTracksByID[track.id] = track
+                }
                 if let idx = resolvedSelectedTracks.firstIndex(where: { $0.id == track.id }) {
                     resolvedSelectedTracks[idx] = track
                 }
@@ -1471,6 +1848,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if upserted.count <= 4 {
             for track in upserted {
                 tracksByID[track.id] = track
+                if queueTracksByID[track.id] != nil {
+                    queueTracksByID[track.id] = track
+                }
                 if let idx = allTracks.firstIndex(where: { $0.id == track.id }) {
                     allTracks[idx] = track
                 } else {
@@ -1488,6 +1868,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             for track in upserted {
                 tracksByID[track.id] = track
+                if queueTracksByID[track.id] != nil {
+                    queueTracksByID[track.id] = track
+                }
                 if let idx = indexByID[track.id] {
                     allTracks[idx] = track
                 } else {
@@ -1520,6 +1903,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             for id in deletedIDs {
                 tracksByID.removeValue(forKey: id)
                 resolvedTrackCache.removeValue(forKey: id)
+                queueTracksByID.removeValue(forKey: id)
             }
             resolvedSelectedTracks.removeAll { deletedIDs.contains($0.id) }
             selectedTrackIDs.subtract(deletedIDs)
@@ -1536,6 +1920,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         for id in deletedIDs {
             tracksByID.removeValue(forKey: id)
             resolvedTrackCache.removeValue(forKey: id)
+            queueTracksByID.removeValue(forKey: id)
         }
         resolvedSelectedTracks.removeAll { deletedIDs.contains($0.id) }
         allTracks.removeAll { deletedIDs.contains($0.id) }
@@ -1660,6 +2045,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         self.virtualizedRowCount = total
                         self.virtualizedQueryRevision &+= 1
                         self.displayedTracksRevision &+= 1
+                        if !self.selectedTrackIDs.isEmpty {
+                            self.refreshResolvedSelectedTracksIfNeeded()
+                        }
                     }
                 } catch {
                     // Preserve last known window on cancellation/transient failure
@@ -2267,7 +2655,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.playNext(tracks)
             return
         }
-        queueManager.playNext(tracks.filter { !$0.isOffline }.map(\.id))
+        let online = tracks.filter { !$0.isOffline }
+        cacheResolvedTracks(online)
+        queueManager.playNext(online.map(\.id))
         syncQueueSnapshot()
         preloadNextInEngine()
         showToast("Queued Play Next", detail: "\(tracks.count) track(s)")
@@ -2278,7 +2668,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.appendToQueue(tracks)
             return
         }
-        queueManager.append(tracks.filter { !$0.isOffline }.map(\.id))
+        let online = tracks.filter { !$0.isOffline }
+        cacheResolvedTracks(online)
+        queueManager.append(online.map(\.id))
         syncQueueSnapshot()
         preloadNextInEngine()
         showToast("Added to Queue", detail: "\(tracks.count) track(s)")
@@ -2933,6 +3325,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private func syncQueueSnapshot() {
         self.queueTrackIDs = queueManager.queue
         self.queueCurrentIndex = queueManager.currentIndex
+        scheduleQueueTracksHydration()
     }
 
     // MARK: - Ratings & Play Stats

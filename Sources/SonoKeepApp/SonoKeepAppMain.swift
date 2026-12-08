@@ -1204,8 +1204,10 @@ struct SonoKeepCommands: Commands {
     private func rateSelection(_ rating: Int) {
         // Audit #1: Never fall back to currentTrack while a row selection exists (even before virtualized hydration).
         if !targetState.selectedTrackIDs.isEmpty {
-            let ids = Array(targetState.selectedTrackIDs)
+            let selectedSet = targetState.selectedTrackIDs
             Task {
+                let ids = await targetState.resolveOrderedTrackIDs(matching: selectedSet)
+                guard !ids.isEmpty else { return }
                 await targetState.setTracksRating(trackIDs: ids, rating: rating)
             }
         } else if let current = targetState.currentTrack {
@@ -1218,11 +1220,12 @@ struct SonoKeepCommands: Commands {
     private func toggleLoveSelection() {
         // Audit #1: Never fall back to currentTrack while a row selection exists.
         if !targetState.selectedTrackIDs.isEmpty {
-            let ids = Array(targetState.selectedTrackIDs)
+            let selectedSet = targetState.selectedTrackIDs
             Task {
-                let resolved = await targetState.resolveFullTracks(ids: ids)
-                let newState = !resolved.isEmpty ? !resolved.allSatisfy(\.isLoved) : true
-                await targetState.setTracksLoved(trackIDs: ids, isLoved: newState)
+                let resolved = await targetState.resolveOrderedTracks(matching: selectedSet)
+                guard !resolved.isEmpty else { return }
+                let newState = !resolved.allSatisfy(\.isLoved)
+                await targetState.setTracksLoved(trackIDs: resolved.map(\.id), isLoved: newState)
             }
         } else if let current = targetState.currentTrack {
             Task {

@@ -856,6 +856,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var virtualizedSortSpec: TrackSortSpec = TrackSortSpec()
         private var inFlightVirtualizedPages: Set<Int> = []
         private var virtualizedPrefetchTasks: [Int: Task<Void, Never>] = [:]
+        private var virtualizedSelectionResolveTask: Task<Void, Never>?
         private var lastTracksRevision: Int = -1
         private var lastTracksCount: Int = -1
         private var lastColumns: [TableColumnConfig] = []
@@ -931,6 +932,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
             virtualizedPrefetchTasks.removeAll()
             inFlightVirtualizedPages.removeAll()
+            virtualizedSelectionResolveTask?.cancel()
+            virtualizedSelectionResolveTask = nil
         }
 
         private func scheduleVirtualizedPageFetch(forRow row: Int) {
@@ -1826,15 +1829,62 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !isSyncingSelection, let tableView else { return }
             if isVirtualizedMode {
+                let selectedIndexes = tableView.selectedRowIndexes
+                guard !selectedIndexes.isEmpty else {
+                    virtualizedSelectionResolveTask?.cancel()
+                    virtualizedSelectionResolveTask = nil
+                    if !appState.selectedTrackIDs.isEmpty {
+                        appState.selectedTrackIDs = []
+                    }
+                    return
+                }
                 let store = appState.virtualizedTrackStore
+                let capturedSort = virtualizedSortSpec
+                let capturedQuery = virtualizedQuery
+                let capturedSource = virtualizedSourceID
+                let capturedVTags = virtualTags
+                let capturedRevision = lastVirtualizedRevision
+
                 var ids = Set<UUID>()
-                for row in tableView.selectedRowIndexes {
-                    if let summary = store.cachedRow(at: row, sort: virtualizedSortSpec, query: virtualizedQuery, sourceID: virtualizedSourceID) {
+                ids.reserveCapacity(selectedIndexes.count)
+                var hasUncachedRows = false
+                for row in selectedIndexes {
+                    if let summary = store.cachedRow(at: row, sort: capturedSort, query: capturedQuery, sourceID: capturedSource) {
                         ids.insert(summary.id)
+                    } else {
+                        hasUncachedRows = true
                     }
                 }
-                if ids != appState.selectedTrackIDs {
-                    appState.selectedTrackIDs = ids
+                if !hasUncachedRows {
+                    virtualizedSelectionResolveTask?.cancel()
+                    virtualizedSelectionResolveTask = nil
+                    if ids != appState.selectedTrackIDs {
+                        appState.selectedTrackIDs = ids
+                    }
+                } else {
+                    // Shift-click across uncached pages: resolve all selected row indexes asynchronously
+                    virtualizedSelectionResolveTask?.cancel()
+                    virtualizedSelectionResolveTask = Task { @MainActor [weak self] in
+                        let resolved = (try? await store.trackIDs(
+                            atRowIndexes: selectedIndexes,
+                            sort: capturedSort,
+                            query: capturedQuery,
+                            sourceID: capturedSource,
+                            virtualTags: capturedVTags
+                        )) ?? []
+                        guard !Task.isCancelled,
+                              let self,
+                              self.isVirtualizedMode,
+                              self.lastVirtualizedRevision == capturedRevision,
+                              let tv = self.tableView,
+                              tv.selectedRowIndexes == selectedIndexes else {
+                            return
+                        }
+                        let fullIDs = Set(resolved)
+                        if fullIDs != self.appState.selectedTrackIDs {
+                            self.appState.selectedTrackIDs = fullIDs
+                        }
+                    }
                 }
                 return
             }
@@ -2343,10 +2393,10 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                   ) else { return nil }
 
             let selectedIDs = appState.selectedTrackIDs
-            let targetIDs: [UUID] = selectedIDs.contains(clickedSummary.id) && !selectedIDs.isEmpty
-                ? Array(selectedIDs)
+            let targetIDSet: Set<UUID> = selectedIDs.contains(clickedSummary.id) && !selectedIDs.isEmpty
+                ? selectedIDs
                 : [clickedSummary.id]
-            let plural = targetIDs.count > 1 ? " (\(targetIDs.count))" : ""
+            let plural = targetIDSet.count > 1 ? " (\(targetIDSet.count))" : ""
             let sort = virtualizedSortSpec
             let query = virtualizedQuery
             let sourceID = virtualizedSourceID
@@ -2356,11 +2406,13 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             menu.addItem(makeActionItem("Play\(plural)", symbol: "play.fill") { [weak self] in
                 guard let self else { return }
                 Task {
-                    if targetIDs.count > 1 {
-                        let resolved = await self.appState.resolveFullTracks(ids: targetIDs)
-                        if !resolved.isEmpty {
-                            await self.appState.playTracks(resolved)
-                        }
+                    if targetIDSet.count > 1 {
+                        await self.appState.playSelectedTrackIDs(
+                            targetIDSet,
+                            sort: sort,
+                            query: query,
+                            sourceID: sourceID
+                        )
                     } else {
                         await self.appState.playTrackFromVirtualizedTable(
                             id: clickedSummary.id,
@@ -2375,16 +2427,24 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             menu.addItem(makeActionItem("Play Next", symbol: "text.insert") { [weak self] in
                 guard let self else { return }
                 Task {
-                    let resolved = await self.appState.resolveFullTracks(ids: targetIDs)
-                    if !resolved.isEmpty { self.appState.playNext(resolved) }
+                    await self.appState.playNextSelectedTrackIDs(
+                        targetIDSet,
+                        sort: sort,
+                        query: query,
+                        sourceID: sourceID
+                    )
                 }
             })
 
             menu.addItem(makeActionItem("Add to Queue", symbol: "text.badge.plus") { [weak self] in
                 guard let self else { return }
                 Task {
-                    let resolved = await self.appState.resolveFullTracks(ids: targetIDs)
-                    if !resolved.isEmpty { self.appState.appendToQueue(resolved) }
+                    await self.appState.appendSelectedTrackIDsToQueue(
+                        targetIDSet,
+                        sort: sort,
+                        query: query,
+                        sourceID: sourceID
+                    )
                 }
             })
 
@@ -2395,7 +2455,17 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let label = stars == 0 ? "Clear Rating" : String(repeating: "★", count: stars)
                 ratingMenu.addItem(makeActionItem(label, symbol: stars == 0 ? "star.slash" : "star.fill") { [weak self] in
                     guard let self else { return }
-                    Task { await self.appState.setTracksRating(trackIDs: targetIDs, rating: stars * 20) }
+                    Task {
+                        let orderedIDs = await self.appState.resolveOrderedTrackIDs(
+                            matching: targetIDSet,
+                            sort: sort,
+                            query: query,
+                            sourceID: sourceID
+                        )
+                        if !orderedIDs.isEmpty {
+                            await self.appState.setTracksRating(trackIDs: orderedIDs, rating: stars * 20)
+                        }
+                    }
                 })
             }
             let ratingItem = NSMenuItem(title: "Rating", action: nil, keyEquivalent: "")
@@ -2405,29 +2475,62 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             menu.addItem(makeActionItem("Toggle Love", symbol: "heart") { [weak self] in
                 guard let self else { return }
                 Task {
-                    let resolved = await self.appState.resolveFullTracks(ids: targetIDs)
-                    let newState = !resolved.isEmpty ? !resolved.allSatisfy(\.isLoved) : true
-                    await self.appState.setTracksLoved(trackIDs: targetIDs, isLoved: newState)
+                    let resolved = await self.appState.resolveOrderedTracks(
+                        matching: targetIDSet,
+                        sort: sort,
+                        query: query,
+                        sourceID: sourceID
+                    )
+                    guard !resolved.isEmpty else { return }
+                    let newState = !resolved.allSatisfy(\.isLoved)
+                    await self.appState.setTracksLoved(trackIDs: resolved.map(\.id), isLoved: newState)
                 }
             })
 
-            if !appState.manualPlaylists.isEmpty {
-                let plMenu = NSMenu(title: "Add to Playlist")
+            let plMenu = NSMenu(title: "Add to Playlist")
+            if appState.manualPlaylists.isEmpty {
+                let empty = NSMenuItem(title: "No Manual Playlists", action: nil, keyEquivalent: "")
+                empty.isEnabled = false
+                plMenu.addItem(empty)
+            } else {
                 for pl in appState.manualPlaylists {
                     plMenu.addItem(makeActionItem(pl.name, symbol: "music.note.list") { [weak self] in
                         guard let self else { return }
-                        Task { await self.appState.addTracks(targetIDs, toManualPlaylist: pl.id) }
+                        Task {
+                            await self.appState.addSelectedTrackIDs(
+                                targetIDSet,
+                                toManualPlaylist: pl.id,
+                                sort: sort,
+                                query: query,
+                                sourceID: sourceID
+                            )
+                        }
                     })
                 }
-                let plItem = NSMenuItem(title: "Add to Playlist", action: nil, keyEquivalent: "")
-                plItem.submenu = plMenu
-                menu.addItem(plItem)
             }
+            plMenu.addItem(.separator())
+            plMenu.addItem(makeActionItem("New Playlist from Selection", symbol: "plus") { [weak self] in
+                guard let self else { return }
+                let defaultName = clickedSummary.album.isEmpty ? clickedSummary.displayTitle : clickedSummary.album
+                Task {
+                    let orderedIDs = await self.appState.resolveOrderedTrackIDs(
+                        matching: targetIDSet,
+                        sort: sort,
+                        query: query,
+                        sourceID: sourceID
+                    )
+                    await self.appState.createManualPlaylist(name: defaultName, trackIDs: orderedIDs)
+                }
+            })
+            let plItem = NSMenuItem(title: "Add to Playlist", action: nil, keyEquivalent: "")
+            plItem.image = NSImage(systemSymbolName: "music.note.list", accessibilityDescription: nil)
+            plItem.submenu = plMenu
+            menu.addItem(plItem)
 
             menu.addItem(.separator())
             menu.addItem(makeActionItem("Show in Inspector", symbol: "sidebar.right") { [weak self] in
                 guard let self else { return }
-                self.appState.selectedTrackIDs = Set(targetIDs)
+                self.appState.selectedTrackIDs = targetIDSet
                 self.appState.showInspector = true
             })
             menu.addItem(makeActionItem("Reveal in Finder", symbol: "folder") { [weak self] in

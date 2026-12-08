@@ -67,7 +67,7 @@ extension LibraryDatabase {
 
     /// Lightweight column projection for bulk list & search queries that omits `waveform_blob`,
     /// `lyrics_plain`, and `lyrics_synced_lrc`, appending a boolean `has_lyrics` indicator at column 100.
-    private static let trackListSelectColumnsSQL: String = {
+    internal static let trackListSelectColumnsSQL: String = {
         let cols = trackColumnsList.map { col -> String in
             switch col {
             case "waveform_blob", "lyrics_plain", "lyrics_synced_lrc":
@@ -527,8 +527,8 @@ extension LibraryDatabase {
         limit: Int? = nil
     ) throws -> [UUID] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let orderBy = Self.orderByClause(for: sort)
         if trimmed.isEmpty {
+            let orderBy = Self.indexedOrderByClause(for: sort)
             var clauses: [String] = []
             if sourceID != nil {
                 clauses.append("t.source_id = ?")
@@ -2346,7 +2346,7 @@ extension LibraryDatabase {
         bindOptionalText(stmt, 104, track.albumType)
     }
 
-    private static func readTrack(from stmt: OpaquePointer, hasOmittedBlobs: Bool = false) -> Track {
+    internal static func readTrack(from stmt: OpaquePointer, hasOmittedBlobs: Bool = false) -> Track {
         let id = UUID(uuidString: columnString(stmt, 0)) ?? UUID()
         let sourceID = columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
         let format = AudioFormat(rawValue: columnString(stmt, 13)) ?? .unknown
