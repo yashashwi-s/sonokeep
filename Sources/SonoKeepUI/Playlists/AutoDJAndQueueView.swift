@@ -572,7 +572,7 @@ public struct PlayQueueView: View {
     }
 
     private var queueTotalDuration: Double {
-        appState.queueTrackIDs.compactMap { appState.tracksByID[$0]?.effectiveDurationSeconds }.reduce(0, +)
+        appState.queueTrackIDs.compactMap { appState.queuedTrack(for: $0)?.effectiveDurationSeconds }.reduce(0, +)
     }
 
     public var body: some View {
@@ -718,7 +718,7 @@ public struct PlayQueueView: View {
                 List(selection: $selectedEntryID) {
                     ForEach(queueEntries) { entry in
                         let idx = queueEntries.firstIndex(where: { $0.id == entry.id }) ?? 0
-                        let track = appState.tracksByID[entry.trackID]
+                        let track = appState.queuedTrack(for: entry.trackID)
                         let isCurrent = appState.queueCurrentIndex == idx
 
                         HStack(spacing: 8) {

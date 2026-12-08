@@ -820,8 +820,12 @@ public struct MainWindowView: View {
             NewPlaylistPromptSheet(
                 selectedCount: appState.selectedTrackIDs.count
             ) { name, includeSelection in
-                let ids = includeSelection ? Array(appState.selectedTrackIDs) : []
-                Task { await appState.createManualPlaylist(name: name, trackIDs: ids) }
+                Task {
+                    await appState.createManualPlaylistFromSelection(
+                        name: name,
+                        includeSelection: includeSelection
+                    )
+                }
                 appState.activeSheet = nil
             } onCancel: {
                 appState.activeSheet = nil
@@ -950,26 +954,33 @@ private struct GalleryNowPlayingPanel: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: SKTokens.space4) {
-                    let upcoming = appState.queueTrackIDs.compactMap { appState.tracksByID[$0] }.prefix(12)
-                    ForEach(Array(upcoming)) { item in
-                        Button {
-                            Task { await appState.playTrack(item) }
-                        } label: {
-                            HStack(spacing: SKTokens.space8) {
-                                Text(item.displayTitle)
-                                    .font(SKTokens.captionFont(textSize, weight: item.id == appState.currentTrack?.id ? .semibold : .regular))
-                                    .foregroundStyle(item.id == appState.currentTrack?.id ? palette.accent : palette.ink)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(SonoKeepFormatters.duration(item.effectiveDurationSeconds))
-                                    .font(SKTokens.monoCaption(textSize))
-                                    .foregroundStyle(palette.tertiaryInk)
-                                    .monospacedDigit()
+                    let upcoming = appState.upcomingQueueItems(limit: 12)
+                    if upcoming.isEmpty {
+                        Text("No upcoming tracks.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .padding(.vertical, SKTokens.space4)
+                    } else {
+                        ForEach(upcoming) { entry in
+                            Button {
+                                Task { await appState.jumpToQueueIndex(entry.queueIndex) }
+                            } label: {
+                                HStack(spacing: SKTokens.space8) {
+                                    Text(entry.track.displayTitle)
+                                        .font(SKTokens.captionFont(textSize))
+                                        .foregroundStyle(palette.ink)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Text(SonoKeepFormatters.duration(entry.track.effectiveDurationSeconds))
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .monospacedDigit()
+                                }
+                                .padding(.vertical, 3)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.vertical, 3)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -1057,8 +1068,10 @@ private struct FocusModeWorkspaceView: View {
 
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: SKTokens.space4) {
-                        ForEach(Array(appState.queueTrackIDs.enumerated()), id: \.offset) { idx, tid in
-                            if let item = appState.tracksByID[tid] {
+                        ForEach(appState.queueTrackIDs.indices, id: \.self) { idx in
+                            let tid = appState.queueTrackIDs[idx]
+                            if let item = appState.queuedTrack(for: tid) {
+                                let isCurrent = (idx == appState.queueCurrentIndex)
                                 Button {
                                     Task { await appState.jumpToQueueIndex(idx) }
                                 } label: {
@@ -1069,8 +1082,8 @@ private struct FocusModeWorkspaceView: View {
                                             .frame(width: 24, alignment: .trailing)
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(item.displayTitle)
-                                                .font(SKTokens.bodyFont(textSize, weight: item.id == appState.currentTrack?.id ? .semibold : .regular))
-                                                .foregroundStyle(item.id == appState.currentTrack?.id ? palette.accent : palette.ink)
+                                                .font(SKTokens.bodyFont(textSize, weight: isCurrent ? .semibold : .regular))
+                                                .foregroundStyle(isCurrent ? palette.accent : palette.ink)
                                                 .lineLimit(1)
                                             Text(item.artistDisplay)
                                                 .font(SKTokens.captionFont(textSize))
@@ -1088,6 +1101,12 @@ private struct FocusModeWorkspaceView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                            } else {
+                                Color.clear
+                                    .frame(height: 36)
+                                    .onAppear {
+                                        Task { await appState.ensureQueueTracksHydrated(around: idx) }
+                                    }
                             }
                         }
                     }

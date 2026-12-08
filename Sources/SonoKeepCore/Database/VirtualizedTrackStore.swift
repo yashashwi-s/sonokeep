@@ -821,6 +821,329 @@ extension LibraryDatabase {
         return ordered
     }
 
+    /// Resolves an arbitrary subset of track IDs (`ids`) into exact on-screen order matching
+    /// `fetchTrackRowSummaryPage` for the given `sort`, `query`, and `sourceID`.
+    ///
+    /// Uses a single global SQLite `ORDER BY` (via a savepoint-scoped temporary table when `ids.count > 500`)
+    /// so selections of any size — including 600+ uncached Shift-clicked rows — preserve exact screen order
+    /// without ever hitting SQLite's bind-variable limit.
+    public func fetchOrderedTrackIDs(
+        matching ids: Set<UUID>,
+        sort: TrackSortSpec = TrackSortSpec(),
+        query: String = "",
+        sourceID: UUID? = nil,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
+        knownBroadFTSMatch: String? = nil,
+        broadThreshold: Int = 1_000
+    ) throws -> [UUID] {
+        guard !ids.isEmpty else { return [] }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // 1. Empty query -> direct indexed sort order (identical to fetchTrackRowSummaryPage)
+        if trimmed.isEmpty {
+            var extraClauses: [String] = []
+            var extraBinds: [(OpaquePointer, Int32) -> Void] = []
+            if let sourceID {
+                extraClauses.append("t.source_id = ?")
+                let sid = sourceID.uuidString
+                extraBinds.append { stmt, idx in Self.bindText(stmt, idx, sid) }
+            }
+            return try queryOrderedTrackIDs(
+                matching: ids,
+                extraClauses: extraClauses,
+                extraBinds: extraBinds,
+                orderBy: Self.indexedOrderByClause(for: sort)
+            )
+        }
+
+        let parsed = SearchQueryParser.parse(trimmed)
+        let ftsQuery = parsed.containsCJKTextTerms ? nil : parsed.ftsMatchQuery()
+        let exactFTSQuery = parsed.containsCJKTextTerms ? nil : parsed.ftsExactMatchQuery()
+        let sqlHints = parsed.sqlPrefilters()
+
+        // 2. Pure FTS5 + SQL prefilter fast path (matches fetchTrackRowSummaryPage ordering exactly)
+        if parsed.isPureFTSAndSQLFilterable {
+            let (filterClauses, filterBinds) = Self.buildSQLFilterClauses(hints: sqlHints, sourceID: sourceID)
+
+            if let ftsQuery {
+                var isBroadFTS = (knownBroadFTSMatch != nil)
+                var selectiveRowIDs: Set<Int64>? = nil
+                var fellThroughToExact = false
+
+                if !isBroadFTS {
+                    if let exactFTSQuery, exactFTSQuery != ftsQuery,
+                       let exactRowIDs = try? probeFTSRowIDs(ftsMatch: exactFTSQuery, maxProbe: broadThreshold),
+                       exactRowIDs.count > broadThreshold {
+                        isBroadFTS = true
+                    } else if let prefixRowIDs = try? probeFTSRowIDs(ftsMatch: ftsQuery, maxProbe: broadThreshold) {
+                        if prefixRowIDs.isEmpty {
+                            if !parsed.mayMissPrefixFTS {
+                                return []
+                            }
+                            fellThroughToExact = true
+                        } else if prefixRowIDs.count > broadThreshold {
+                            isBroadFTS = true
+                        } else {
+                            selectiveRowIDs = Set(prefixRowIDs)
+                        }
+                    } else {
+                        fellThroughToExact = true
+                    }
+                }
+
+                if isBroadFTS {
+                    // Broad FTS5 pages stream in ascending rowid order; evaluate exact query match over only `ids`.
+                    let candidates = try queryOrderedTracks(
+                        matching: ids,
+                        extraClauses: filterClauses,
+                        extraBinds: filterBinds,
+                        orderBy: "t.rowid ASC"
+                    )
+                    let sourceNameMap: [UUID: String] = parsed.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
+                    return candidates.compactMap { track in
+                        let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
+                        return parsed.matches(track: track, virtualTags: [:], sourceName: srcName) ? track.id : nil
+                    }
+                }
+
+                if !fellThroughToExact, let allowedRowIDs = selectiveRowIDs {
+                    let orderedPairs = try queryOrderedRowAndTrackIDs(
+                        matching: ids,
+                        extraClauses: filterClauses,
+                        extraBinds: filterBinds,
+                        orderBy: Self.indexedOrderByClause(for: sort)
+                    )
+                    return orderedPairs.compactMap { allowedRowIDs.contains($0.rowID) ? $0.id : nil }
+                }
+            } else if !filterClauses.isEmpty {
+                return try queryOrderedTrackIDs(
+                    matching: ids,
+                    extraClauses: filterClauses,
+                    extraBinds: filterBinds,
+                    orderBy: Self.indexedOrderByClause(for: sort)
+                )
+            }
+        }
+
+        // 3. Exact fallback (regex, negation, virtual tags, CJK, mid-word substrings) matches fetchExactFallbackSummaryPage
+        var extraClauses: [String] = []
+        var extraBinds: [(OpaquePointer, Int32) -> Void] = []
+        if let sourceID {
+            extraClauses.append("t.source_id = ?")
+            let sid = sourceID.uuidString
+            extraBinds.append { stmt, idx in Self.bindText(stmt, idx, sid) }
+        }
+        let candidates = try queryOrderedTracks(
+            matching: ids,
+            extraClauses: extraClauses,
+            extraBinds: extraBinds,
+            orderBy: Self.orderByClause(for: sort)
+        )
+        let sourceNameMap: [UUID: String] = parsed.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
+        let needsVirtualTags = parsed.referencesVirtualTags
+        let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
+            ? virtualTags.compactMap { try? VirtualTagEngine.shared.compile($0) }
+            : []
+        return candidates.compactMap { track in
+            var vtags: [String: String] = [:]
+            if needsVirtualTags {
+                vtags.reserveCapacity(compiledVirtualTags.count)
+                for compiled in compiledVirtualTags {
+                    vtags[compiled.key] = compiled.evaluate(for: track)
+                }
+            }
+            let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
+            return parsed.matches(track: track, virtualTags: vtags, sourceName: srcName) ? track.id : nil
+        }
+    }
+
+    private func withScopedSelectedIDs<T>(
+        _ ids: Set<UUID>,
+        directThreshold: Int = 500,
+        direct: ([UUID]) throws -> T,
+        viaTempTable: () throws -> T
+    ) throws -> T {
+        if ids.count <= directThreshold {
+            return try direct(Array(ids))
+        }
+        let handle = try requireHandle()
+        try Self.executeRaw(handle, sql: "SAVEPOINT sk_ordered_sel;")
+        do {
+            try Self.executeRaw(
+                handle,
+                sql: "CREATE TEMP TABLE IF NOT EXISTS temp_selected_track_ids (id TEXT PRIMARY KEY) WITHOUT ROWID;"
+            )
+            try Self.executeRaw(handle, sql: "DELETE FROM temp_selected_track_ids;")
+
+            let allIDs = Array(ids)
+            let batchSize = 450
+            var offset = 0
+            while offset < allIDs.count {
+                let end = min(offset + batchSize, allIDs.count)
+                let slice = allIDs[offset..<end]
+                let placeholders = Array(repeating: "(?)", count: slice.count).joined(separator: ", ")
+                let stmt = try prepare("INSERT OR IGNORE INTO temp_selected_track_ids (id) VALUES \(placeholders);")
+                defer { sqlite3_finalize(stmt) }
+                for (i, id) in slice.enumerated() {
+                    Self.bindText(stmt, Int32(i + 1), id.uuidString)
+                }
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError("Failed populating temp_selected_track_ids: \(Self.errorMessage(handle))")
+                }
+                offset = end
+            }
+
+            let result = try viaTempTable()
+            try Self.executeRaw(handle, sql: "DELETE FROM temp_selected_track_ids;")
+            try Self.executeRaw(handle, sql: "RELEASE SAVEPOINT sk_ordered_sel;")
+            return result
+        } catch {
+            try? Self.executeRaw(handle, sql: "ROLLBACK TO SAVEPOINT sk_ordered_sel;")
+            try? Self.executeRaw(handle, sql: "RELEASE SAVEPOINT sk_ordered_sel;")
+            throw error
+        }
+    }
+
+    private func queryOrderedTrackIDs(
+        matching ids: Set<UUID>,
+        extraClauses: [String],
+        extraBinds: [(OpaquePointer, Int32) -> Void],
+        orderBy: String
+    ) throws -> [UUID] {
+        let pairs = try queryOrderedRowAndTrackIDs(
+            matching: ids,
+            extraClauses: extraClauses,
+            extraBinds: extraBinds,
+            orderBy: orderBy
+        )
+        return pairs.map(\.id)
+    }
+
+    private func queryOrderedRowAndTrackIDs(
+        matching ids: Set<UUID>,
+        extraClauses: [String],
+        extraBinds: [(OpaquePointer, Int32) -> Void],
+        orderBy: String
+    ) throws -> [(rowID: Int64, id: UUID)] {
+        let handle = try requireHandle()
+        func stepPairs(_ stmt: OpaquePointer) throws -> [(rowID: Int64, id: UUID)] {
+            var results: [(rowID: Int64, id: UUID)] = []
+            results.reserveCapacity(ids.count)
+            while true {
+                let rc = sqlite3_step(stmt)
+                if rc == SQLITE_ROW {
+                    let rowID = Self.columnInt64(stmt, 0)
+                    if let uuid = UUID(uuidString: Self.columnString(stmt, 1)) {
+                        results.append((rowID, uuid))
+                    }
+                } else if rc == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("Ordered track IDs query failed (code \(rc)): \(Self.errorMessage(handle))")
+                }
+            }
+            return results
+        }
+
+        return try withScopedSelectedIDs(
+            ids,
+            direct: { idList in
+                let placeholders = Array(repeating: "?", count: idList.count).joined(separator: ", ")
+                var clauses = ["t.id IN (\(placeholders))"]
+                clauses.append(contentsOf: extraClauses)
+                let sql = "SELECT t.rowid, t.id FROM tracks t WHERE \(clauses.joined(separator: " AND ")) ORDER BY \(orderBy);"
+                let stmt = try prepare(sql)
+                defer { sqlite3_finalize(stmt) }
+                var bindIdx: Int32 = 1
+                for id in idList {
+                    Self.bindText(stmt, bindIdx, id.uuidString)
+                    bindIdx += 1
+                }
+                for bind in extraBinds {
+                    bind(stmt, bindIdx)
+                    bindIdx += 1
+                }
+                return try stepPairs(stmt)
+            },
+            viaTempTable: {
+                let whereSQL = extraClauses.isEmpty ? "" : " WHERE \(extraClauses.joined(separator: " AND "))"
+                let sql = """
+                SELECT t.rowid, t.id
+                FROM temp_selected_track_ids s
+                JOIN tracks t ON t.id = s.id\(whereSQL)
+                ORDER BY \(orderBy);
+                """
+                let stmt = try prepare(sql)
+                defer { sqlite3_finalize(stmt) }
+                for (i, bind) in extraBinds.enumerated() {
+                    bind(stmt, Int32(i + 1))
+                }
+                return try stepPairs(stmt)
+            }
+        )
+    }
+
+    private func queryOrderedTracks(
+        matching ids: Set<UUID>,
+        extraClauses: [String],
+        extraBinds: [(OpaquePointer, Int32) -> Void],
+        orderBy: String
+    ) throws -> [Track] {
+        let handle = try requireHandle()
+        func stepTracks(_ stmt: OpaquePointer) throws -> [Track] {
+            var results: [Track] = []
+            results.reserveCapacity(ids.count)
+            while true {
+                let rc = sqlite3_step(stmt)
+                if rc == SQLITE_ROW {
+                    results.append(Self.readTrack(from: stmt, hasOmittedBlobs: true))
+                } else if rc == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("Ordered tracks query failed (code \(rc)): \(Self.errorMessage(handle))")
+                }
+            }
+            return results
+        }
+
+        return try withScopedSelectedIDs(
+            ids,
+            direct: { idList in
+                let placeholders = Array(repeating: "?", count: idList.count).joined(separator: ", ")
+                var clauses = ["t.id IN (\(placeholders))"]
+                clauses.append(contentsOf: extraClauses)
+                let sql = "SELECT \(Self.trackListSelectColumnsSQL) FROM tracks t WHERE \(clauses.joined(separator: " AND ")) ORDER BY \(orderBy);"
+                let stmt = try prepare(sql)
+                defer { sqlite3_finalize(stmt) }
+                var bindIdx: Int32 = 1
+                for id in idList {
+                    Self.bindText(stmt, bindIdx, id.uuidString)
+                    bindIdx += 1
+                }
+                for bind in extraBinds {
+                    bind(stmt, bindIdx)
+                    bindIdx += 1
+                }
+                return try stepTracks(stmt)
+            },
+            viaTempTable: {
+                let whereSQL = extraClauses.isEmpty ? "" : " WHERE \(extraClauses.joined(separator: " AND "))"
+                let sql = """
+                SELECT \(Self.trackListSelectColumnsSQL)
+                FROM temp_selected_track_ids s
+                JOIN tracks t ON t.id = s.id\(whereSQL)
+                ORDER BY \(orderBy);
+                """
+                let stmt = try prepare(sql)
+                defer { sqlite3_finalize(stmt) }
+                for (i, bind) in extraBinds.enumerated() {
+                    bind(stmt, Int32(i + 1))
+                }
+                return try stepTracks(stmt)
+            }
+        )
+    }
+
     private static func stepSummaryRows(
         _ stmt: OpaquePointer,
         reserveCapacity capacity: Int,
@@ -1073,6 +1396,65 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         guard pageIndex >= 0 else { return [] }
         let qKey = QueryKey(query: query, sort: sort, sourceID: sourceID)
         return try await loadOrFetchPage(pageIndex: pageIndex, queryKey: qKey, virtualTags: virtualTags)
+    }
+
+    /// Resolves `ids` into exact on-screen SQLite ORDER BY order matching `(query, sort, sourceID)`,
+    /// even when some or all of `ids` are not currently loaded in the LRU page cache.
+    public func orderedTrackIDs(
+        matching ids: Set<UUID>,
+        sort: TrackSortSpec = TrackSortSpec(),
+        query: String = "",
+        sourceID: UUID? = nil,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
+    ) async throws -> [UUID] {
+        guard !ids.isEmpty else { return [] }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cKey = CountKey(query: trimmed, sourceID: sourceID)
+        let knownBroadMatch = lock.withLock { $0.metadata[cKey]?.broadFTSMatch }
+        return try await database.fetchOrderedTrackIDs(
+            matching: ids,
+            sort: sort,
+            query: trimmed,
+            sourceID: sourceID,
+            virtualTags: virtualTags,
+            knownBroadFTSMatch: knownBroadMatch,
+            broadThreshold: broadQuerySortThreshold
+        )
+    }
+
+    /// Resolves an arbitrary `IndexSet` of 0-based on-screen row indices into track IDs in ascending
+    /// screen order, reading cached pages synchronously and loading any uncached pages on demand.
+    public func trackIDs(
+        atRowIndexes rowIndexes: IndexSet,
+        sort: TrackSortSpec = TrackSortSpec(),
+        query: String = "",
+        sourceID: UUID? = nil,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
+    ) async throws -> [UUID] {
+        guard !rowIndexes.isEmpty else { return [] }
+        let qKey = QueryKey(query: query, sort: sort, sourceID: sourceID)
+
+        var rowsByPage: [Int: [Int]] = [:]
+        var pageOrder: [Int] = []
+        for row in rowIndexes where row >= 0 {
+            let pIdx = row / pageSize
+            if rowsByPage[pIdx] == nil {
+                pageOrder.append(pIdx)
+            }
+            rowsByPage[pIdx, default: []].append(row % pageSize)
+        }
+
+        var result: [UUID] = []
+        result.reserveCapacity(rowIndexes.count)
+        for pIdx in pageOrder {
+            let pageRows = try await loadOrFetchPage(pageIndex: pIdx, queryKey: qKey, virtualTags: virtualTags)
+            if let locals = rowsByPage[pIdx] {
+                for localIdx in locals where localIdx < pageRows.count {
+                    result.append(pageRows[localIdx].id)
+                }
+            }
+        }
+        return result
     }
 
     // MARK: - Internal LRU Page Loader

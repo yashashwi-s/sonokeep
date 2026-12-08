@@ -383,4 +383,76 @@ final class VirtualizedTrackStoreTests: XCTestCase {
 
         await db.close()
     }
+
+    func testOrderedTrackIDsAndRowIndexResolutionAt10001ScaleIncludingOver900IDs() async throws {
+        let dir = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let dbURL = dir.appendingPathComponent("virt-order-10001.sqlite")
+        let db = try LibraryDatabase(url: dbURL)
+
+        let totalTracks = 10_001
+        let stride = 3_989
+        var tracks: [Track] = []
+        tracks.reserveCapacity(totalTracks)
+        for step in 0..<totalTracks {
+            let logical = (step * stride) % totalTracks
+            tracks.append(Track(
+                id: UUID(),
+                filePath: "/Volumes/Archive/track_\(logical).flac",
+                fileSize: 10_000_000,
+                format: .flac,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                durationSeconds: 200,
+                isLossless: true,
+                title: String(format: "Piece %05d", logical),
+                artists: [String(format: "Ensemble %03d", logical % 100)],
+                album: String(format: "Set %04d", logical / 20),
+                genres: [logical % 3 == 0 ? "Jazz" : "Classical"],
+                trackNumber: (logical % 20) + 1,
+                year: 1970 + (logical % 50)
+            ))
+        }
+        try await db.upsertTracks(tracks)
+
+        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 4)
+        let sortDesc = TrackSortSpec(field: "title", ascending: false)
+
+        // Fetch 1,200 consecutive on-screen rows (> 900 SQLite bind variables, > page cache capacity)
+        let expected1200 = try await store.fetchPage(offset: 1_500, limit: 1_200, sort: sortDesc).map(\.id)
+        XCTAssertEqual(expected1200.count, 1_200)
+
+        // Evict cache completely before calling orderedTrackIDs
+        store.invalidate()
+        XCTAssertEqual(store.residentRowCount, 0)
+
+        // Direct IN (...) path (12 tracks)
+        let expected12 = Array(expected1200.prefix(12))
+        let ordered12 = try await store.orderedTrackIDs(matching: Set(expected12), sort: sortDesc)
+        XCTAssertEqual(ordered12, expected12)
+
+        // Temp-table chunked path (600 tracks and 1,200 tracks)
+        let expected600 = Array(expected1200.prefix(600))
+        let ordered600 = try await store.orderedTrackIDs(matching: Set(expected600), sort: sortDesc)
+        XCTAssertEqual(ordered600, expected600)
+
+        let ordered1200 = try await store.orderedTrackIDs(matching: Set(expected1200), sort: sortDesc)
+        XCTAssertEqual(ordered1200, expected1200)
+
+        // Row-index resolution (Shift-click across uncached pages)
+        store.invalidate()
+        let shiftRange = IndexSet(integersIn: 1_500..<2_100)
+        let fromIndexes = try await store.trackIDs(atRowIndexes: shiftRange, sort: sortDesc)
+        XCTAssertEqual(fromIndexes, expected600)
+
+        // Broad FTS query ("Jazz" has ~3,334 hits > broadQuerySortThreshold=1,000) matches on-screen order
+        let jazzScreen = try await store.fetchPage(offset: 0, limit: 600, sort: sortDesc, query: "Jazz").map(\.id)
+        XCTAssertEqual(jazzScreen.count, 600)
+        store.invalidate()
+        let orderedJazz600 = try await store.orderedTrackIDs(matching: Set(jazzScreen), sort: sortDesc, query: "Jazz")
+        XCTAssertEqual(orderedJazz600, jazzScreen)
+
+        await db.close()
+    }
 }

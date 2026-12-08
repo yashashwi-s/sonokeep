@@ -885,7 +885,7 @@ private struct QueuePopoverContent: View {
                     LazyVStack(spacing: 0) {
                         ForEach(visibleIndices, id: \.self) { idx in
                             let tid = appState.queueTrackIDs[idx]
-                            let track = appState.tracksByID[tid]
+                            let track = appState.queuedTrack(for: tid)
                             let isCurrent = appState.queueCurrentIndex == idx
                             let isSelected = selectedIndex == idx
 
