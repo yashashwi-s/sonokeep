@@ -462,7 +462,7 @@ pass("compare.html (all 17 players, Trove App Store link, sticky 200px SonoKeep,
 // 10. Verify vercel.json, robots.txt, sitemap.xml (all 13 URLs), site.webmanifest, and all referenced local assets in out/
 const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, "vercel.json"), "utf8"));
 assert.equal(vercel.framework, "nextjs", "vercel.json must specify framework: nextjs");
-assert.equal(vercel.outputDirectory, "out", "vercel.json must specify outputDirectory: out");
+assert.equal(vercel.outputDirectory, undefined, "vercel.json must not override outputDirectory when framework is nextjs (Vercel reads .next/routes-manifest.json and exports out/ automatically)");
 assert.equal(vercel.cleanUrls, true, "vercel.json must keep cleanUrls: true");
 assert.equal(vercel.trailingSlash, false, "vercel.json must keep trailingSlash: false");
 const headerSources = new Set((vercel.headers || []).map((h) => h.source));
