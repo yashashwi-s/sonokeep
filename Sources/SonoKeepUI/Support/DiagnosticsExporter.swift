@@ -174,8 +174,8 @@ public enum DiagnosticsExporter {
         let appName = (info["CFBundleDisplayName"] as? String)
             ?? (info["CFBundleName"] as? String)
             ?? "SonoKeep"
-        let version = (info["CFBundleShortVersionString"] as? String) ?? "1.0.1"
-        let build = (info["CFBundleVersion"] as? String) ?? "1"
+        let version = (info["CFBundleShortVersionString"] as? String) ?? "1.1.0"
+        let build = (info["CFBundleVersion"] as? String) ?? "6"
         let bundleID = bundle.bundleIdentifier ?? (info["CFBundleIdentifier"] as? String) ?? "audio.sonokeep.mac"
         let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
 
