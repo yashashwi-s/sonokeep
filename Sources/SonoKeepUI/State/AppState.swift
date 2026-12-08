@@ -980,6 +980,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var scanStatusText: String = ""
     @Published public var isCommandPalettePresented: Bool = false
     @Published public var activeSheet: ActiveSheet?
+    @Published public var pendingFirstTagEditPrompt: PendingFirstTagEditPrompt?
+    private var pendingFirstTagEditCompletion: (@MainActor (Bool) -> Void)?
     @Published public var toast: ToastNotification?
     public var toastActionHandler: (@MainActor () -> Void)? = nil
 
@@ -4821,6 +4823,93 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     // MARK: - Tag Writing, Snapshots & Undo
+
+    /// True when the user is still in default read-only mode and has not yet answered the one-time
+    /// first-edit policy prompt.
+    public var shouldPromptForFirstTagEdit: Bool {
+        let effectivePrefs = primaryState?.preferences ?? preferences
+        return effectivePrefs.tagWritePolicy == .neverModifyFiles
+            && !effectivePrefs.hasAnsweredFirstTagEditPrompt
+    }
+
+    /// Entry point for UI-initiated tag edits (Inspector, Tag Workbench). On the user's first edit in
+    /// read-only mode, stages `pendingFirstTagEditPrompt` once so the user chooses between keeping edits
+    /// inside SonoKeep or enabling Safe Tag Writing with `.sktagbak` rollback backups.
+    @discardableResult
+    public func requestTagEditCommit(
+        updatedTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
+        fileMoves: [FileMoveRecord] = [],
+        onComplete: (@MainActor (Bool) -> Void)? = nil
+    ) async -> TagEditCommitOutcome {
+        guard !updatedTracks.isEmpty else {
+            onComplete?(false)
+            return .committed(false)
+        }
+        if shouldPromptForFirstTagEdit {
+            pendingFirstTagEditCompletion = onComplete
+            pendingFirstTagEditPrompt = PendingFirstTagEditPrompt(
+                updatedTracks: updatedTracks,
+                operationName: operationName,
+                artworksByTrackID: artworksByTrackID,
+                fileMoves: fileMoves
+            )
+            return .awaitingPolicyChoice
+        }
+        let ok = await commitTagEdits(
+            updatedTracks: updatedTracks,
+            operationName: operationName,
+            artworksByTrackID: artworksByTrackID,
+            fileMoves: fileMoves
+        )
+        onComplete?(ok)
+        return .committed(ok)
+    }
+
+    /// Resolves the staged first-edit tag policy prompt, persists the user's choice so it is not asked
+    /// again, and commits the staged edit unless cancelled.
+    @discardableResult
+    public func resolveFirstTagEditPrompt(choice: FirstTagEditPolicyChoice) async -> Bool {
+        guard let pending = pendingFirstTagEditPrompt else { return false }
+        let completion = pendingFirstTagEditCompletion
+        pendingFirstTagEditPrompt = nil
+        pendingFirstTagEditCompletion = nil
+
+        switch choice {
+        case .cancel:
+            completion?(false)
+            return false
+        case .keepInSonoKeepOnly:
+            if let primary = primaryState {
+                primary.preferences.tagWritePolicy = .neverModifyFiles
+                primary.preferences.hasAnsweredFirstTagEditPrompt = true
+                primary.savePreferences()
+            }
+            preferences.tagWritePolicy = .neverModifyFiles
+            preferences.hasAnsweredFirstTagEditPrompt = true
+            savePreferences()
+        case .turnOnSafeTagWriting:
+            if let primary = primaryState {
+                primary.preferences.tagWritePolicy = .canWriteTags
+                primary.preferences.hasAnsweredFirstTagEditPrompt = true
+                primary.savePreferences()
+            }
+            preferences.tagWritePolicy = .canWriteTags
+            preferences.hasAnsweredFirstTagEditPrompt = true
+            savePreferences()
+        }
+
+        let ok = await commitTagEdits(
+            updatedTracks: pending.updatedTracks,
+            operationName: pending.operationName,
+            artworksByTrackID: pending.artworksByTrackID,
+            fileMoves: pending.fileMoves
+        )
+        completion?(ok)
+        return ok
+    }
+
     public func commitTagEdits(
         updatedTracks: [Track],
         operationName: String,

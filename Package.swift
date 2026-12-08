@@ -45,7 +45,10 @@ let package = Package(
         .target(
             name: "SonoKeepIntegrations",
             dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio"],
-            swiftSettings: sharedSwiftSettings
+            swiftSettings: sharedSwiftSettings,
+            linkerSettings: [
+                .linkedFramework("iTunesLibrary")
+            ]
         ),
         .target(
             name: "SonoKeepUI",

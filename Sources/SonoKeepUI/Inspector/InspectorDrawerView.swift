@@ -254,7 +254,7 @@ public struct InspectorDrawerView: View {
             tagsDraftCoordinator.hasUnsavedChanges = false
             if let payload {
                 Task {
-                    _ = await appState.commitTagEdits(
+                    _ = await appState.requestTagEditCommit(
                         updatedTracks: payload.tracks,
                         operationName: payload.operationName
                     )
@@ -1158,9 +1158,15 @@ private struct InspectorTagsEditorTab: View {
         isApplying = true
         defer { isApplying = false }
 
-        let ok = await appState.commitTagEdits(updatedTracks: payload.tracks, operationName: payload.operationName)
-        if ok {
-            if appState.preferences.tagWritePolicy != .canWriteTags && !libraryOnlyCoachMarkDismissed {
+        let outcome = await appState.requestTagEditCommit(
+            updatedTracks: payload.tracks,
+            operationName: payload.operationName
+        ) { ok in
+            guard ok else { return }
+            if appState.preferences.tagWritePolicy != .canWriteTags
+                && !appState.preferences.hasAnsweredFirstTagEditPrompt
+                && !libraryOnlyCoachMarkDismissed
+            {
                 showLibraryOnlyCoachMark = true
             }
             dirtyFields.removeAll()
@@ -1171,7 +1177,10 @@ private struct InspectorTagsEditorTab: View {
             loadFromTracks(refreshedIncoming)
             draftCoordinator.hasUnsavedChanges = false
         }
-        return ok
+        if case .committed(let ok) = outcome {
+            return ok
+        }
+        return false
     }
 }
 
@@ -1988,12 +1997,12 @@ private struct InspectorArtworkTab: View {
             artByTrackID[t.id] = updatedList
         }
 
-        let ok = await appState.commitTagEdits(
+        _ = await appState.requestTagEditCommit(
             updatedTracks: updatedTracks,
             operationName: "Remove \(selectedKind.displayName)",
             artworksByTrackID: artByTrackID
-        )
-        if ok {
+        ) { ok in
+            guard ok else { return }
             allArtworks = updatedList
             let remainingCount = matchingArtworkIndices.count
             pageIndexByKind[selectedKind] = max(0, min(currentPageOffset, max(0, remainingCount - 1)))
@@ -2050,12 +2059,12 @@ private struct InspectorArtworkTab: View {
             artByTrackID[t.id] = updatedList
         }
 
-        let ok = await appState.commitTagEdits(
+        _ = await appState.requestTagEditCommit(
             updatedTracks: updatedTracks,
             operationName: operationName,
             artworksByTrackID: artByTrackID
-        )
-        if ok {
+        ) { ok in
+            guard ok else { return }
             allArtworks = updatedList
             statusText = "Updated \(art.kind.displayName) (\(art.width)×\(art.height) px)."
         }
@@ -2347,16 +2356,18 @@ private struct InspectorLyricsTab: View {
         updated.lyricsSyncedLRC = cleanSynced.isEmpty ? nil : cleanSynced
         updated.lyricsPlain = cleanPlain.isEmpty ? (cleanSynced.isEmpty ? nil : LyricsManager.stripTimestamps(from: cleanSynced)) : cleanPlain
 
-        let ok = await appState.commitTagEdits(
+        _ = await appState.requestTagEditCommit(
             updatedTracks: [updated],
             operationName: "Embed Lyrics (\(track.displayTitle))"
-        )
-        if ok {
-            try? await appState.database.updateLyrics(
-                trackID: updated.id,
-                plain: updated.lyricsPlain,
-                syncedLRC: updated.lyricsSyncedLRC
-            )
+        ) { ok in
+            guard ok else { return }
+            Task {
+                try? await appState.database.updateLyrics(
+                    trackID: updated.id,
+                    plain: updated.lyricsPlain,
+                    syncedLRC: updated.lyricsSyncedLRC
+                )
+            }
             statusText = "Embedded lyrics."
         }
     }
