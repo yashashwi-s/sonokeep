@@ -11,17 +11,19 @@ final class MacAppStoreGatingTests: XCTestCase {
     func testDistributionFlagAndSupportedAudioExtensions() {
         let masExtensions: Set<String> = [
             "flac", "alac", "mp3", "aac", "m4a", "wav", "aiff", "aif",
-            "dsf", "dff", "ogg", "opus", "wv", "ape", "wma"
+            "dsf", "dff", "ogg", "opus", "wv", "ape"
         ]
 
         #if MAC_APP_STORE
         XCTAssertTrue(AppDistribution.isMacAppStore)
         XCTAssertEqual(AudioFormat.supportedExtensions, masExtensions)
+        XCTAssertFalse(AudioFormat.supportedExtensions.contains("wma"))
         #else
         XCTAssertFalse(AppDistribution.isMacAppStore)
         for ext in masExtensions {
             XCTAssertTrue(AudioFormat.supportedExtensions.contains(ext))
         }
+        XCTAssertTrue(AudioFormat.supportedExtensions.contains("wma"))
         #endif
     }
 

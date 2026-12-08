@@ -86,6 +86,87 @@ public enum SidebarDestination: Hashable, Sendable {
             return false
         }
     }
+
+    public var persistenceKey: String {
+        switch self {
+        case .allTracks: return "allTracks"
+        case .inbox: return "inbox"
+        case .albums: return "albums"
+        case .artists: return "artists"
+        case .genres: return "genres"
+        case .classical: return "classical"
+        case .folders: return "folders"
+        case .yearsAndDecades: return "yearsAndDecades"
+        case .hiResAndFormats: return "hiResAndFormats"
+        case .recentlyAdded: return "recentlyAdded"
+        case .tagWorkbench: return "tagWorkbench"
+        case .libraryHealth: return "libraryHealth"
+        case .duplicateFinder: return "duplicateFinder"
+        case .genreCleanup: return "genreCleanup"
+        case .virtualTags: return "virtualTags"
+        case .cueAndConverter: return "cueAndConverter"
+        case .importExport: return "importExport"
+        case .eqAndDSP: return "eqAndDSP"
+        case .radio: return "radio"
+        case .insights(.overview): return "insights:overview"
+        case .insights(.yearInReview): return "insights:yearInReview"
+        case .devices: return "devices"
+        case .device(let id): return "device:\(id.uuidString)"
+        case .playQueue: return "playQueue"
+        case .manualPlaylist(let id): return "manualPlaylist:\(id.uuidString)"
+        case .smartPlaylist(let id): return "smartPlaylist:\(id.uuidString)"
+        case .source(let id): return "source:\(id.uuidString)"
+        }
+    }
+
+    public init?(persistenceKey: String) {
+        switch persistenceKey {
+        case "allTracks": self = .allTracks
+        case "inbox": self = .inbox
+        case "albums": self = .albums
+        case "artists": self = .artists
+        case "genres": self = .genres
+        case "classical": self = .classical
+        case "folders": self = .folders
+        case "yearsAndDecades": self = .yearsAndDecades
+        case "hiResAndFormats": self = .hiResAndFormats
+        case "recentlyAdded": self = .recentlyAdded
+        case "tagWorkbench": self = .tagWorkbench
+        case "libraryHealth": self = .libraryHealth
+        case "duplicateFinder": self = .duplicateFinder
+        case "genreCleanup": self = .genreCleanup
+        case "virtualTags": self = .virtualTags
+        case "cueAndConverter": self = .cueAndConverter
+        case "importExport": self = .importExport
+        case "eqAndDSP": self = .eqAndDSP
+        case "radio": self = .radio
+        case "insights:overview": self = .insights(.overview)
+        case "insights:yearInReview": self = .insights(.yearInReview)
+        case "devices": self = .devices
+        case "playQueue": self = .playQueue
+        default:
+            if let raw = persistenceKey.split(separator: ":", maxSplits: 1).dropFirst().first,
+               let uuid = UUID(uuidString: String(raw)) {
+                if persistenceKey.hasPrefix("manualPlaylist:") {
+                    self = .manualPlaylist(uuid)
+                    return
+                }
+                if persistenceKey.hasPrefix("smartPlaylist:") {
+                    self = .smartPlaylist(uuid)
+                    return
+                }
+                if persistenceKey.hasPrefix("source:") {
+                    self = .source(uuid)
+                    return
+                }
+                if persistenceKey.hasPrefix("device:") {
+                    self = .device(uuid)
+                    return
+                }
+            }
+            return nil
+        }
+    }
 }
 
 public enum InspectorTab: String, CaseIterable, Hashable, Sendable, Identifiable {

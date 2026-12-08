@@ -412,6 +412,10 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var inboxWatchFolders: [String]
     public var organizationRuleTemplate: String
     public var dismissedOnThisDayDateKey: String?
+    public var lastDestinationKey: String?
+    public var lastShowColumnBrowser: Bool?
+    public var lastShowInspector: Bool?
+    public var lastSortSpec: TrackSortSpec?
 
     public init(
         hasCompletedOnboarding: Bool = false,
@@ -451,7 +455,11 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         ripVerificationEnabled: Bool = false,
         inboxWatchFolders: [String] = [],
         organizationRuleTemplate: String = "{albumartist}/{year} - {album}/{disc}{track:02} {title}",
-        dismissedOnThisDayDateKey: String? = nil
+        dismissedOnThisDayDateKey: String? = nil,
+        lastDestinationKey: String? = nil,
+        lastShowColumnBrowser: Bool? = nil,
+        lastShowInspector: Bool? = nil,
+        lastSortSpec: TrackSortSpec? = nil
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.tagWritePolicy = tagWritePolicy
@@ -491,6 +499,10 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.inboxWatchFolders = inboxWatchFolders
         self.organizationRuleTemplate = organizationRuleTemplate
         self.dismissedOnThisDayDateKey = dismissedOnThisDayDateKey
+        self.lastDestinationKey = lastDestinationKey
+        self.lastShowColumnBrowser = lastShowColumnBrowser
+        self.lastShowInspector = lastShowInspector
+        self.lastSortSpec = lastSortSpec
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -532,6 +544,10 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case inboxWatchFolders
         case organizationRuleTemplate
         case dismissedOnThisDayDateKey
+        case lastDestinationKey
+        case lastShowColumnBrowser
+        case lastShowInspector
+        case lastSortSpec
     }
 
     public init(from decoder: Decoder) throws {
@@ -575,5 +591,9 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.inboxWatchFolders = try c.decodeIfPresent([String].self, forKey: .inboxWatchFolders) ?? defaults.inboxWatchFolders
         self.organizationRuleTemplate = try c.decodeIfPresent(String.self, forKey: .organizationRuleTemplate) ?? defaults.organizationRuleTemplate
         self.dismissedOnThisDayDateKey = try c.decodeIfPresent(String.self, forKey: .dismissedOnThisDayDateKey)
+        self.lastDestinationKey = try c.decodeIfPresent(String.self, forKey: .lastDestinationKey)
+        self.lastShowColumnBrowser = try c.decodeIfPresent(Bool.self, forKey: .lastShowColumnBrowser)
+        self.lastShowInspector = try c.decodeIfPresent(Bool.self, forKey: .lastShowInspector)
+        self.lastSortSpec = try c.decodeIfPresent(TrackSortSpec.self, forKey: .lastSortSpec)
     }
 }

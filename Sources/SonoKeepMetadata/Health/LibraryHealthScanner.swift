@@ -648,7 +648,7 @@ public enum FileRelinker {
 
             for case let fileURL as URL in enumerator {
                 let ext = fileURL.pathExtension.lowercased()
-                guard AudioFormat.supportedExtensions.contains(ext) else { continue }
+                guard AudioFormat.isSupportedInCurrentBuild(fileExtension: ext) else { continue }
                 let vals = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
                 guard vals?.isRegularFile == true else { continue }
                 let sz = Int64(vals?.fileSize ?? 0)

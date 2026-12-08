@@ -85,18 +85,50 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable, Hashable {
         }
     }
 
-    #if MAC_APP_STORE
-    public static let supportedExtensions: Set<String> = [
+    public static let macAppStoreUnsupportedExtensions: Set<String> = ["wma"]
+
+    public static let macAppStoreSupportedExtensions: Set<String> = [
         "flac", "alac", "mp3", "aac", "m4a", "wav", "aiff", "aif",
-        "dsf", "dff", "ogg", "opus", "wv", "ape", "wma"
+        "dsf", "dff", "ogg", "opus", "wv", "ape"
     ]
-    #else
-    public static let supportedExtensions: Set<String> = [
+
+    public static let directDistributionSupportedExtensions: Set<String> = [
         "flac", "alac", "m4a", "mp4", "aac", "mp3", "wav", "wave",
         "aif", "aiff", "aifc", "ogg", "oga", "opus", "wv", "ape",
         "wma", "dsf", "dff"
     ]
+
+    #if MAC_APP_STORE
+    public static let supportedExtensions: Set<String> = macAppStoreSupportedExtensions
+    #else
+    public static let supportedExtensions: Set<String> = directDistributionSupportedExtensions
     #endif
+
+    public static func supportedExtensions(isMacAppStore: Bool) -> Set<String> {
+        isMacAppStore ? macAppStoreSupportedExtensions : directDistributionSupportedExtensions
+    }
+
+    public static func isSupportedInCurrentBuild(
+        fileExtension ext: String,
+        isMacAppStore: Bool = AppDistribution.isMacAppStore
+    ) -> Bool {
+        supportedExtensions(isMacAppStore: isMacAppStore).contains(ext.lowercased())
+    }
+
+    public static func isUnsupportedInMacAppStore(
+        fileExtension ext: String,
+        isMacAppStore: Bool = AppDistribution.isMacAppStore
+    ) -> Bool {
+        guard isMacAppStore else { return false }
+        return macAppStoreUnsupportedExtensions.contains(ext.lowercased())
+    }
+
+    /// Plain-language notice explaining skipped WMA files in Mac App Store builds.
+    public static func macAppStoreSkippedWMAMessage(count: Int) -> String? {
+        guard count > 0 else { return nil }
+        let noun = count == 1 ? "file" : "files"
+        return "Skipped \(count) WMA \(noun). WMA playback is not supported in the Mac App Store build."
+    }
 }
 
 public enum TagContainerType: String, Codable, CaseIterable, Sendable, Hashable {

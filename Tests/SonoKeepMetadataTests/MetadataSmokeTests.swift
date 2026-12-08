@@ -3,6 +3,6 @@ import XCTest
 
 final class MetadataSmokeTests: XCTestCase {
     func testModuleLoaded() {
-        XCTAssertEqual(SonoKeepMetadataModule.version, "1.0.0")
+        XCTAssertEqual(SonoKeepMetadataModule.version, "1.0.1")
     }
 }

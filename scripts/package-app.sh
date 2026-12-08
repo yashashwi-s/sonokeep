@@ -32,7 +32,8 @@ case "$ARCHS" in
 esac
 
 APP_NAME="SonoKeep"
-BUILD_NUMBER="${BUILD_NUMBER:-3}"
+APP_VERSION="${APP_VERSION:-1.0.1}"
+BUILD_NUMBER="${BUILD_NUMBER:-5}"
 SONOKEEP_MAC_APP_STORE="${SONOKEEP_MAC_APP_STORE:-0}"
 export SONOKEEP_MAC_APP_STORE
 APP_BUNDLE="$ROOT_DIR/dist/${APP_NAME}.app"
@@ -48,7 +49,7 @@ if ! SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null)" || [ -z "$SD
     echo "ERROR: Could not determine macOS SDK version via xcrun --sdk macosx --show-sdk-version" >&2
     exit 1
 fi
-echo "==> Building ${APP_NAME} ($CONFIG, archs=${ARCHS}, build=${BUILD_NUMBER}, mas=${SONOKEEP_MAC_APP_STORE}, sdk=${SDK_VER})..."
+echo "==> Building ${APP_NAME} ($CONFIG, version=${APP_VERSION}, archs=${ARCHS}, build=${BUILD_NUMBER}, mas=${SONOKEEP_MAC_APP_STORE}, sdk=${SDK_VER})..."
 cd "$ROOT_DIR"
 SONOKEEP_MAC_APP_STORE="$SONOKEEP_MAC_APP_STORE" swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} \
     --product SonoKeepApp
@@ -606,7 +607,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>${APP_VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${BUILD_NUMBER}</string>
     <key>CFBundleSupportedPlatforms</key>

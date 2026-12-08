@@ -192,7 +192,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     @Published public var destination: SidebarDestination = .allTracks {
         didSet {
-            if !isSwitchingTabs && destination != oldValue {
+            if !isSwitchingTabs && !isRestoringSessionState && destination != oldValue {
                 if !columnBrowserSelections.isEmpty {
                     columnBrowserSelections.removeAll()
                 }
@@ -216,6 +216,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             syncActiveTab()
             recomputeDisplayedTracks()
+            if destination != oldValue {
+                scheduleSessionViewStatePersistence()
+            }
         }
     }
     @Published public var pendingAlbumSelection: PendingAlbumSelection? = nil
@@ -254,16 +257,28 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
     @Published public var sortSpec: TrackSortSpec = TrackSortSpec(field: "album", ascending: true) {
-        didSet { recomputeDisplayedTracks() }
+        didSet {
+            recomputeDisplayedTracks()
+            if sortSpec != oldValue {
+                scheduleSessionViewStatePersistence()
+            }
+        }
     }
     @Published public var showColumnBrowser: Bool = true {
         didSet {
             if showColumnBrowser != oldValue {
                 recomputeDisplayedTracks()
+                scheduleSessionViewStatePersistence()
             }
         }
     }
-    @Published public var showInspector: Bool = false
+    @Published public var showInspector: Bool = false {
+        didSet {
+            if showInspector != oldValue {
+                scheduleSessionViewStatePersistence()
+            }
+        }
+    }
     @Published public var inspectorTab: InspectorTab = .tags
     @Published public var workbenchTab: WorkbenchToolTab = .findReplace
 
@@ -549,11 +564,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var lastErrorTimestamp: Date? = nil
     private weak var primaryState: AppState?
     private var isSyncingFromPrimary: Bool = false
+    private var isRestoringSessionState: Bool = false
     private var bootstrapTask: Task<Void, Never>?
     private var hasCompletedBootstrap: Bool = false
     private var hasAppliedLaunchOverrides: Bool = false
 
     private var searchDebounceTask: Task<Void, Never>?
+    private var sessionStatePersistTask: Task<Void, Never>?
     private var watcherTask: Task<Void, Never>?
     private var backupTask: Task<Void, Never>?
     private var autoDJTopUpTask: Task<Void, Never>?
@@ -596,6 +613,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         bootstrapTask?.cancel()
         filterTask?.cancel()
         searchDebounceTask?.cancel()
+        sessionStatePersistTask?.cancel()
         watcherTask?.cancel()
         backupTask?.cancel()
         autoDJTopUpTask?.cancel()
@@ -1159,6 +1177,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
 
+            self.isRestoringSessionState = true
+            defer { self.isRestoringSessionState = false }
+
             self.preferences = loadedPrefs
             self.savedLayouts = loadedLayouts
             if let match = self.savedLayouts.first(where: { $0.id == loadedPrefs.activeLayoutID }) {
@@ -1184,6 +1205,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.smartPlaylists = try await database.fetchSmartPlaylists()
             loadPersistedCustomAudioProfiles()
             loadPersistedPairedDevices()
+
+            if launchOverrides.scanFolderPath == nil && !launchOverrides.loadDemoLibrary {
+                restoreSessionViewState(from: loadedPrefs)
+            }
+            self.isRestoringSessionState = false
+
             refreshInboxWatchBadgeInBackground()
             self.lastSpotlightIndexingEnabled = loadedPrefs.spotlightIndexingEnabled
 
@@ -3645,8 +3672,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func scanSource(_ source: LibrarySource) async {
+        await scanSource(source, isMacAppStore: AppDistribution.isMacAppStore)
+    }
+
+    public func scanSource(_ source: LibrarySource, isMacAppStore: Bool) async {
         if let primary = primaryState {
-            await primary.scanSource(source)
+            await primary.scanSource(source, isMacAppStore: isMacAppStore)
             return
         }
         guard FolderWatcher.isSourceOnline(source) else {
@@ -3668,7 +3699,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         do {
             try await db.markSourceOffline(sourceID: source.id, isOffline: false)
             let manifest = try await db.fetchScanManifest(sourceID: source.id)
-            let urls = try await FolderWatcher.scanSource(source)
+            let discovery = try await FolderWatcher.scanSourceDetailed(source, isMacAppStore: isMacAppStore)
+            let urls = discovery.supportedURLs
+            let skippedWMACount = discovery.skippedWMACount
 
             let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int) in
                 let fm = FileManager.default
@@ -3903,7 +3936,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let totalScanned = scanSummary.importedCount + scanSummary.skippedUnchangedCount
             isScanning = false
             scanStatusText = ""
-            showToast("Scan Complete", detail: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)")
+            if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
+                if totalScanned > 0 {
+                    showToast(
+                        "Scan Complete",
+                        detail: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name). \(wmaNotice)",
+                        durationSeconds: 6.0
+                    )
+                } else {
+                    showToast("WMA Files Skipped", detail: wmaNotice, durationSeconds: 6.0)
+                }
+            } else {
+                showToast("Scan Complete", detail: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)")
+            }
             if !isSampleLibrarySource(updatedSource) {
                 reviewPromptManager.recordRealLibraryImportCompleted(
                     nonSampleTrackCount: nonSampleTrackCount,
@@ -4709,6 +4754,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         var audioFiles: [URL] = []
         var cueFiles: [URL] = []
         var playlistFiles: [URL] = []
+        var skippedWMACount = 0
 
         for rawURL in urls {
             guard rawURL.isFileURL else { continue }
@@ -4723,8 +4769,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     cueFiles.append(url)
                 } else if ["m3u", "m3u8", "pls", "xspf"].contains(ext) {
                     playlistFiles.append(url)
-                } else if AudioFormat.supportedExtensions.contains(ext) {
+                } else if AudioFormat.isSupportedInCurrentBuild(fileExtension: ext) {
                     audioFiles.append(url)
+                } else if AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext) {
+                    skippedWMACount += 1
                 }
             }
         }
@@ -4800,7 +4848,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let targetPlaylistID, !resolvedTrackIDs.isEmpty {
             await addTracks(resolvedTrackIDs, toManualPlaylist: targetPlaylistID)
         } else if !newlyImported.isEmpty {
-            showToast("Imported Tracks", detail: "Added \(newlyImported.count) track\(newlyImported.count == 1 ? "" : "s")")
+            if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
+                showToast(
+                    "Imported Tracks",
+                    detail: "Added \(newlyImported.count) track\(newlyImported.count == 1 ? "" : "s"). \(wmaNotice)",
+                    durationSeconds: 6.0
+                )
+            } else {
+                showToast("Imported Tracks", detail: "Added \(newlyImported.count) track\(newlyImported.count == 1 ? "" : "s")")
+            }
+        } else if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
+            showToast("WMA Files Skipped", detail: wmaNotice, durationSeconds: 6.0)
         }
 
         for plURL in playlistFiles {
@@ -5181,12 +5239,166 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    private func restoreSessionViewState(from loadedPrefs: AppPreferences) {
+        let hasExplicitSessionState =
+            loadedPrefs.lastDestinationKey != nil ||
+            loadedPrefs.lastShowColumnBrowser != nil ||
+            loadedPrefs.lastShowInspector != nil ||
+            loadedPrefs.lastSortSpec != nil
+
+        if !hasExplicitSessionState {
+            // Backwards-compatible upgrade from 1.0.0: restore saved SKLayoutPreset defaults if non-default.
+            switch loadedPrefs.activeLayoutPreset {
+            case .classic:
+                showColumnBrowser = false
+                showInspector = true
+                if case .albums = destination { destination = .allTracks }
+            case .browser:
+                break
+            case .gallery:
+                destination = .albums
+                showColumnBrowser = false
+                showInspector = false
+            case .focus:
+                showColumnBrowser = false
+                showInspector = false
+            }
+            syncActiveTab()
+            return
+        }
+
+        if let key = loadedPrefs.lastDestinationKey,
+           let parsed = SidebarDestination(persistenceKey: key) {
+            let resolved = validatedRestoredDestination(parsed)
+            if case .manualPlaylist = resolved {
+                previousNonPlaylistSortSpec = TrackSortSpec(
+                    field: activeLayout.sortColumnID,
+                    ascending: activeLayout.sortAscending
+                )
+            }
+            destination = resolved
+        }
+
+        if let savedColumnBrowser = loadedPrefs.lastShowColumnBrowser {
+            showColumnBrowser = savedColumnBrowser
+        }
+        if let savedInspector = loadedPrefs.lastShowInspector {
+            showInspector = savedInspector
+        }
+        if let savedSort = loadedPrefs.lastSortSpec {
+            sortSpec = savedSort
+        }
+
+        syncActiveTab()
+    }
+
+    private func validatedRestoredDestination(_ candidate: SidebarDestination) -> SidebarDestination {
+        switch candidate {
+        case .manualPlaylist(let id):
+            return manualPlaylists.contains(where: { $0.id == id }) ? candidate : .allTracks
+        case .smartPlaylist(let id):
+            return smartPlaylists.contains(where: { $0.id == id }) ? candidate : .allTracks
+        case .source(let id):
+            guard let source = sources.first(where: { $0.id == id }),
+                  source.isOnline,
+                  FolderWatcher.isSourceOnline(source) else {
+                return .allTracks
+            }
+            return candidate
+        case .device(let id):
+            return pairedDevices.contains(where: { $0.id == id }) ? candidate : .allTracks
+        default:
+            return candidate
+        }
+    }
+
+    private func makeDiskSafePreferences(_ source: AppPreferences) -> AppPreferences {
+        var diskPrefs = source
+        if !isUsingInMemoryDatabase {
+            diskPrefs.lastFMAPISecret = ""
+            diskPrefs.lastFMSessionKey = ""
+            diskPrefs.listenBrainzToken = ""
+            diskPrefs.discogsPersonalToken = ""
+        }
+        return diskPrefs
+    }
+
+    @discardableResult
+    private func syncSessionViewStateIntoPreferences() -> Bool {
+        guard !isSecondaryWindow, !isRestoringSessionState, !isSyncingFromPrimary, hasCompletedBootstrap else {
+            return false
+        }
+        let destKey = destination.persistenceKey
+        let changed =
+            preferences.lastDestinationKey != destKey ||
+            preferences.lastShowColumnBrowser != showColumnBrowser ||
+            preferences.lastShowInspector != showInspector ||
+            preferences.lastSortSpec != sortSpec
+        if changed {
+            preferences.lastDestinationKey = destKey
+            preferences.lastShowColumnBrowser = showColumnBrowser
+            preferences.lastShowInspector = showInspector
+            preferences.lastSortSpec = sortSpec
+        }
+        return changed
+    }
+
+    private func scheduleSessionViewStatePersistence() {
+        guard !isSecondaryWindow, !isRestoringSessionState, !isSyncingFromPrimary, hasCompletedBootstrap else {
+            return
+        }
+        sessionStatePersistTask?.cancel()
+        sessionStatePersistTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.sessionStatePersistTask = nil
+            guard self.syncSessionViewStateIntoPreferences() else { return }
+            let prefsToPersist = self.makeDiskSafePreferences(self.preferences)
+            try? await self.database.savePreferences(prefsToPersist)
+        }
+    }
+
+    /// Flushes any pending debounced session view state write asynchronously.
+    public func flushPendingSessionViewState() async {
+        guard !isSecondaryWindow, !isRestoringSessionState, hasCompletedBootstrap else { return }
+        sessionStatePersistTask?.cancel()
+        sessionStatePersistTask = nil
+        _ = syncSessionViewStateIntoPreferences()
+        let prefsToPersist = makeDiskSafePreferences(preferences)
+        try? await database.savePreferences(prefsToPersist)
+    }
+
+    /// Best-effort synchronous flush called from `applicationWillTerminate` before closing SQLite.
+    public func flushPendingSessionViewStateSynchronously() {
+        guard !isSecondaryWindow, !isRestoringSessionState, hasCompletedBootstrap else { return }
+        sessionStatePersistTask?.cancel()
+        sessionStatePersistTask = nil
+        _ = syncSessionViewStateIntoPreferences()
+        let prefsToPersist = makeDiskSafePreferences(preferences)
+        let db = database
+        let sem = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            try? await db.savePreferences(prefsToPersist)
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + .milliseconds(350))
+    }
+
     public func savePreferences() {
         if let primary = primaryState {
-            primary.preferences = self.preferences
+            var merged = self.preferences
+            merged.lastDestinationKey = primary.preferences.lastDestinationKey
+            merged.lastShowColumnBrowser = primary.preferences.lastShowColumnBrowser
+            merged.lastShowInspector = primary.preferences.lastShowInspector
+            merged.lastSortSpec = primary.preferences.lastSortSpec
+            merged.activeLayoutPreset = primary.preferences.activeLayoutPreset
+            primary.preferences = merged
             primary.savePreferences()
             return
         }
+        sessionStatePersistTask?.cancel()
+        sessionStatePersistTask = nil
+        _ = syncSessionViewStateIntoPreferences()
         var diskPrefs = preferences
         if !isUsingInMemoryDatabase {
             let pairs: [(String, String)] = [
@@ -5381,7 +5593,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - SonoKeep v2 Helpers (Layouts, Text Size, Resume, Spectrogram, Radio, Booklet, Devices)
 
     public func applyLayoutPreset(_ preset: SKLayoutPreset) {
-        preferences.activeLayoutPreset = preset
+        if !isSecondaryWindow {
+            preferences.activeLayoutPreset = preset
+        }
         switch preset {
         case .classic:
             showColumnBrowser = false
@@ -5398,7 +5612,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showColumnBrowser = false
             showInspector = false
         }
-        savePreferences()
+        if !isSecondaryWindow {
+            savePreferences()
+        }
     }
 
     public func increaseTextSize() {
