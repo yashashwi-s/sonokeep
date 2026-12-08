@@ -855,13 +855,16 @@ public struct AutoTagWizardView: View {
             artworksMap[updated.id] = [art]
         }
 
-        let ok = await appState.commitTagEdits(
+        let candidate = plan.candidate
+        let updatedID = updated.id
+        _ = await appState.requestTagEditCommit(
             updatedTracks: [updated],
-            operationName: "Auto-Tag from \(plan.candidate.sourceName)",
+            operationName: "Auto-Tag from \(candidate.sourceName)",
             artworksByTrackID: artworksMap
-        )
-        if ok, let refreshed = appState.tracksByID[updated.id] {
-            diffPlan = appState.autoTagMatcher.buildDiffPlan(for: refreshed, candidate: plan.candidate)
+        ) { ok in
+            if ok, let refreshed = appState.tracksByID[updatedID] {
+                diffPlan = appState.autoTagMatcher.buildDiffPlan(for: refreshed, candidate: candidate)
+            }
         }
     }
 }

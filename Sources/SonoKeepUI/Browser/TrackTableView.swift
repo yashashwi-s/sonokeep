@@ -71,16 +71,42 @@ public struct TrackTableView: View {
         return IndexSet(integer: clickedRow)
     }
 
-    /// Reloads an `NSTableView` while preserving the enclosing scroll view's exact scroll offset
-    /// during live updates (such as incremental scan batches arriving in the background).
+    /// Reloads an `NSTableView` while preserving the user's scroll position during live updates
+    /// (such as incremental scan batches arriving in the background).
+    /// M7: Anchors on the first visible track's UUID + intra-row pixel delta so rows inserted
+    /// above the viewport keep visible tracks pinned in place, falling back to pixel offset
+    /// only when empty or when the top track ID is unavailable/uncached.
     @MainActor
     internal static func reloadPreservingScrollOffset(
         tableView: NSTableView,
         preserveScroll: Bool,
+        previousTrackIDForRow: ((Int) -> UUID?)? = nil,
+        newRowIndexForTrackID: ((UUID) -> Int?)? = nil,
         performReload: () -> Void
     ) {
         let scrollView = tableView.enclosingScrollView
         let savedOrigin = preserveScroll ? scrollView?.contentView.bounds.origin : nil
+
+        var anchorTrackID: UUID? = nil
+        var anchorIntraRowDeltaY: CGFloat = 0
+        if preserveScroll,
+           let savedOrigin,
+           let scrollView,
+           let previousTrackIDForRow
+        {
+            let visibleRange = tableView.rows(in: scrollView.contentView.bounds)
+            if visibleRange.length > 0 {
+                let startRow = max(0, visibleRange.location)
+                let endRow = min(tableView.numberOfRows, visibleRange.location + visibleRange.length)
+                for row in startRow..<endRow {
+                    if let tid = previousTrackIDForRow(row) {
+                        anchorTrackID = tid
+                        anchorIntraRowDeltaY = savedOrigin.y - tableView.rect(ofRow: row).origin.y
+                        break
+                    }
+                }
+            }
+        }
 
         performReload()
 
@@ -90,7 +116,21 @@ public struct TrackTableView: View {
         let docHeight = max(scrollView.documentView?.frame.height ?? 0, estimatedDocHeight)
         let clipHeight = scrollView.contentView.bounds.height
         let maxY = max(0, docHeight - clipHeight)
-        let clampedY = min(max(0, savedOrigin.y), maxY)
+
+        let desiredY: CGFloat
+        if let anchorTrackID,
+           let newRow = newRowIndexForTrackID?(anchorTrackID),
+           newRow >= 0,
+           newRow < tableView.numberOfRows
+        {
+            let newRect = tableView.rect(ofRow: newRow)
+            let rowOriginY = (newRect.height > 0 || newRow == 0) ? newRect.origin.y : (CGFloat(newRow) * rowStride)
+            desiredY = rowOriginY + anchorIntraRowDeltaY
+        } else {
+            desiredY = savedOrigin.y
+        }
+
+        let clampedY = min(max(0, desiredY), maxY)
         let targetOrigin = NSPoint(x: savedOrigin.x, y: clampedY)
         if abs(scrollView.contentView.bounds.origin.y - targetOrigin.y) > 0.5
             || abs(scrollView.contentView.bounds.origin.x - targetOrigin.x) > 0.5 {
@@ -448,7 +488,7 @@ private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
 
 // MARK: - Custom AppKit NSTableView (⌘Y Quick Look, Return Play, ⌥Return Inline Edit)
 
-private final class SonoKeepNSTableView: NSTableView {
+internal final class SonoKeepNSTableView: NSTableView {
     var onQuickLookPressed: (() -> Void)?
     var onReturnPressed: (() -> Void)?
     var onOptionReturnPressed: (() -> Void)?
@@ -989,7 +1029,7 @@ private final class IntegrityCellView: NSTableCellView {
 
 // MARK: - NSViewRepresentable Bridge
 
-private struct AppKitTrackTableRepresentable: NSViewRepresentable {
+internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
     let appState: AppState
     let tracks: [Track]
     let displayedTracksRevision: Int
@@ -1195,6 +1235,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var virtualizedSortSpec: TrackSortSpec = TrackSortSpec()
         private var inFlightVirtualizedPages: Set<Int> = []
         private var virtualizedPrefetchTasks: [Int: Task<Void, Never>] = [:]
+        private var virtualizedSelectionSyncTask: Task<Void, Never>?
+        private var lastSyncedVirtualizedSelectionIDs: Set<UUID> = []
         private var lastTracksRevision: Int = -1
         private var lastTracksCount: Int = -1
         private var lastColumns: [TableColumnConfig] = []
@@ -1272,6 +1314,8 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
             virtualizedPrefetchTasks.removeAll()
             inFlightVirtualizedPages.removeAll()
+            virtualizedSelectionSyncTask?.cancel()
+            virtualizedSelectionSyncTask = nil
             appState.cancelPendingSelectionResolution()
         }
 
@@ -1431,6 +1475,9 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 }
 
                 if queryChanged {
+                    let oldSort = self.virtualizedSortSpec
+                    let oldQuery = self.virtualizedQuery
+                    let oldSource = self.virtualizedSourceID
                     cancelVirtualizedPrefetches()
                     self.virtualizedRowCount = newVirtualizedRowCount
                     self.lastVirtualizedRevision = newVirtualizedQueryRevision
@@ -1441,14 +1488,35 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         pendingReloadAfterEdit = true
                     } else {
                         let preserveScroll = !isInitialLoad && !modeChanged && !destinationChanged && !sortChanged
+                        let store = appState.virtualizedTrackStore
                         isSyncingSelection = true
                         TrackTableView.reloadPreservingScrollOffset(
                             tableView: tableView,
-                            preserveScroll: preserveScroll
+                            preserveScroll: preserveScroll,
+                            previousTrackIDForRow: { row in
+                                store.cachedRow(at: row, sort: oldSort, query: oldQuery, sourceID: oldSource)?.id
+                            },
+                            newRowIndexForTrackID: { tid in
+                                let center = max(0, tableView.rows(in: tableView.visibleRect).location)
+                                let low = max(0, center - 100)
+                                let high = min(newVirtualizedRowCount, center + 200)
+                                for r in low..<high {
+                                    if store.cachedRow(at: r, sort: newVirtualizedSortSpec, query: newVirtualizedQuery, sourceID: newVirtualizedSourceID)?.id == tid {
+                                        return r
+                                    }
+                                }
+                                return nil
+                            }
                         ) {
                             tableView.reloadData()
                         }
+                        // H4: Immediately clear stale row indices when crossing into virtualized mode or
+                        // when rows change so Inspector, selection, and context menu never disagree.
+                        if !tableView.selectedRowIndexes.isEmpty {
+                            tableView.deselectAll(nil)
+                        }
                         isSyncingSelection = false
+                        lastSyncedVirtualizedSelectionIDs = []
                     }
                 } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged) && !editingNow && tableView.numberOfColumns > 0 {
                     let visibleRange = tableView.rows(in: tableView.visibleRect)
@@ -1463,12 +1531,27 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         }
                     }
                 }
+
+                // H4: Never return before syncing selection onto the virtualized rows.
+                if !editingNow {
+                    syncVirtualizedSelection(
+                        selectedTrackIDs,
+                        on: tableView,
+                        forceRemap: queryChanged || modeChanged
+                    )
+                }
                 return
             } else if self.isVirtualizedMode {
                 cancelVirtualizedPrefetches()
                 self.isVirtualizedMode = false
                 self.virtualizedRowCount = 0
                 self.lastVirtualizedRevision = -1
+                self.lastSyncedVirtualizedSelectionIDs = []
+                if !editingNow && !tableView.selectedRowIndexes.isEmpty {
+                    isSyncingSelection = true
+                    tableView.deselectAll(nil)
+                    isSyncingSelection = false
+                }
             }
 
             // 3b. Standard in-memory mode: detect whether track data actually changed without pointer-aliasing bugs
@@ -1508,6 +1591,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     effectiveTracks = self.tracks
                 }
 
+                let previousRows = self.rows
                 let rebuiltRows = Self.buildRows(from: effectiveTracks, groupByField: normalizedGroupBy)
                 self.rows = rebuiltRows
 
@@ -1527,7 +1611,17 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     isSyncingSelection = true
                     TrackTableView.reloadPreservingScrollOffset(
                         tableView: tableView,
-                        preserveScroll: preserveScroll
+                        preserveScroll: preserveScroll,
+                        previousTrackIDForRow: { row in
+                            guard previousRows.indices.contains(row),
+                                  case .track(let track, _) = previousRows[row] else {
+                                return nil
+                            }
+                            return track.id
+                        },
+                        newRowIndexForTrackID: { tid in
+                            rowMap[tid]
+                        }
                     ) {
                         tableView.reloadData()
                     }
@@ -1722,6 +1816,87 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 isSyncingSelection = true
                 tableView.selectRowIndexes(desiredIndexes, byExtendingSelection: false)
                 isSyncingSelection = false
+            }
+        }
+
+        /// H4: Syncs `selectedTrackIDs` onto virtualized `NSTableView` rows without leaving stale indices
+        /// from a prior normal-mode or pre-scan dataset selected.
+        internal func syncVirtualizedSelection(
+            _ desiredIDs: Set<UUID>,
+            on tableView: NSTableView,
+            forceRemap: Bool = false
+        ) {
+            if !forceRemap && desiredIDs == lastSyncedVirtualizedSelectionIDs {
+                return
+            }
+            virtualizedSelectionSyncTask?.cancel()
+            virtualizedSelectionSyncTask = nil
+            lastSyncedVirtualizedSelectionIDs = desiredIDs
+
+            guard !desiredIDs.isEmpty else {
+                if !tableView.selectedRowIndexes.isEmpty {
+                    isSyncingSelection = true
+                    tableView.deselectAll(nil)
+                    isSyncingSelection = false
+                }
+                return
+            }
+
+            let store = appState.virtualizedTrackStore
+            let capturedSort = virtualizedSortSpec
+            let capturedQuery = virtualizedQuery
+            let capturedSource = virtualizedSourceID
+            let capturedVTags = virtualTags
+            let capturedRevision = lastVirtualizedRevision
+
+            // Fast path: if table's current selection already maps 1:1 to desiredIDs in cache, keep it steady.
+            let currentSelected = tableView.selectedRowIndexes
+            if currentSelected.count == desiredIDs.count {
+                var allMatch = true
+                for row in currentSelected {
+                    guard let summary = store.cachedRow(at: row, sort: capturedSort, query: capturedQuery, sourceID: capturedSource),
+                          desiredIDs.contains(summary.id) else {
+                        allMatch = false
+                        break
+                    }
+                }
+                if allMatch {
+                    return
+                }
+            }
+
+            // Clear mismatched stale row indices immediately so context menus never act on wrong rows.
+            if !tableView.selectedRowIndexes.isEmpty {
+                isSyncingSelection = true
+                tableView.deselectAll(nil)
+                isSyncingSelection = false
+            }
+
+            virtualizedSelectionSyncTask = Task { @MainActor [weak self, weak tableView] in
+                let remapped: IndexSet
+                do {
+                    remapped = try await store.rowIndexes(
+                        forTrackIDs: desiredIDs,
+                        sort: capturedSort,
+                        query: capturedQuery,
+                        sourceID: capturedSource,
+                        virtualTags: capturedVTags
+                    )
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled,
+                      let self,
+                      let tableView,
+                      self.isVirtualizedMode,
+                      self.lastVirtualizedRevision == capturedRevision,
+                      self.appState.selectedTrackIDs == desiredIDs,
+                      !self.isInlineEditing else {
+                    return
+                }
+                self.isSyncingSelection = true
+                tableView.selectRowIndexes(remapped, byExtendingSelection: false)
+                self.isSyncingSelection = false
             }
         }
 
@@ -2180,6 +2355,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let selectedIndexes = tableView.selectedRowIndexes
                 guard !selectedIndexes.isEmpty else {
                     appState.cancelPendingSelectionResolution()
+                    lastSyncedVirtualizedSelectionIDs = []
                     if !appState.selectedTrackIDs.isEmpty {
                         appState.selectedTrackIDs = []
                     }
@@ -2204,6 +2380,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 }
                 if !hasUncachedRows {
                     appState.cancelPendingSelectionResolution()
+                    lastSyncedVirtualizedSelectionIDs = ids
                     if ids != appState.selectedTrackIDs {
                         appState.selectedTrackIDs = ids
                     }
@@ -2233,6 +2410,7 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                             return
                         }
                         let fullIDs = Set(resolved)
+                        self.lastSyncedVirtualizedSelectionIDs = fullIDs
                         if fullIDs != self.appState.selectedTrackIDs {
                             self.appState.selectedTrackIDs = fullIDs
                         }
@@ -2690,7 +2868,14 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             Task {
-                _ = await appState.commitTagEdits(updatedTracks: [updated], operationName: opLabel)
+                _ = await appState.requestTagEditCommit(
+                    updatedTracks: [updated],
+                    operationName: opLabel
+                ) { [weak self] ok in
+                    if !ok {
+                        self?.tableView?.reloadData()
+                    }
+                }
             }
         }
 

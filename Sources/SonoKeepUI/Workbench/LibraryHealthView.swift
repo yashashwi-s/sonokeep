@@ -35,7 +35,6 @@ public struct LibraryHealthView: View {
 
     @State private var statusBanner: String?
     @State private var errorBanner: String?
-    @State private var coverPreviewModel: CoverMatchPreviewModel?
 
     public init() {}
 
@@ -77,15 +76,6 @@ public struct LibraryHealthView: View {
             if relinkSearchFolders.isEmpty, let firstRoot = appState.sources.first?.rootPath {
                 relinkSearchFolders = [URL(fileURLWithPath: firstRoot)]
             }
-        }
-        .sheet(item: $coverPreviewModel) { model in
-            CoverMatchPreviewSheet(model: model) {
-                appState.runHealthScan()
-                if isLibraryOnly {
-                    statusBanner = CoverArtWorkflowNotice.readOnlySaved
-                }
-            }
-            .environmentObject(appState)
         }
     }
 
@@ -755,16 +745,19 @@ public struct LibraryHealthView: View {
         isApplyingFix = true
         defer { isApplyingFix = false }
 
-        let ok = await appState.commitTagEdits(
+        let operationName = preview.operationName
+        let count = toSave.count
+        _ = await appState.requestTagEditCommit(
             updatedTracks: toSave,
-            operationName: preview.operationName
-        )
-        if ok {
-            fixDiffPreview = nil
-            fixUpdatedTracks = []
-            activeFixIssue = nil
-            appState.runHealthScan()
-            statusBanner = "Applied \"\(preview.operationName)\" to \(toSave.count) \(toSave.count == 1 ? "track" : "tracks")."
+            operationName: operationName
+        ) { ok in
+            if ok {
+                fixDiffPreview = nil
+                fixUpdatedTracks = []
+                activeFixIssue = nil
+                appState.runHealthScan()
+                statusBanner = "Applied \"\(operationName)\" to \(count) \(count == 1 ? "track" : "tracks")."
+            }
         }
     }
 
@@ -837,16 +830,18 @@ public struct LibraryHealthView: View {
             return
         }
 
-        let ok = await appState.commitTagEdits(
+        let trackCount = updatedTracks.count
+        _ = await appState.requestTagEditCommit(
             updatedTracks: updatedTracks,
-            operationName: "Copy Sibling Cover Art (\(updatedTracks.count))",
+            operationName: "Copy Sibling Cover Art (\(trackCount))",
             artworksByTrackID: artworksByTrackID
-        )
-        if ok {
+        ) { ok in
+            guard ok else { return }
             let latestTx = appState.tagTransactions.first
+            let libraryOnlyAfterCommit = appState.preferences.tagWritePolicy == .neverModifyFiles
             appState.runHealthScan()
-            if isLibraryOnly {
-                statusBanner = "Copied sibling front cover onto \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks"). \(CoverArtWorkflowNotice.readOnlySaved)"
+            if libraryOnlyAfterCommit {
+                statusBanner = "Copied sibling front cover onto \(trackCount) \(trackCount == 1 ? "track" : "tracks"). \(CoverArtWorkflowNotice.readOnlySaved)"
                 if let latestTx {
                     appState.showToast(
                         "Cover Updated",
@@ -854,23 +849,21 @@ public struct LibraryHealthView: View {
                         actionTitle: "Undo",
                         durationSeconds: 6.0
                     ) {
-                        Task { @MainActor in
-                            await appState.restoreTagTransaction(latestTx)
+                        appState.undoToastTransaction(latestTx) {
                             appState.runHealthScan()
                         }
                     }
                 }
             } else {
-                statusBanner = "Copied sibling front cover onto \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")."
+                statusBanner = "Copied sibling front cover onto \(trackCount) \(trackCount == 1 ? "track" : "tracks")."
                 if let latestTx {
                     appState.showToast(
                         "Cover Embedded",
-                        detail: "Copied sibling cover onto \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")",
+                        detail: "Copied sibling cover onto \(trackCount) \(trackCount == 1 ? "track" : "tracks")",
                         actionTitle: "Undo",
                         durationSeconds: 6.0
                     ) {
-                        Task { @MainActor in
-                            await appState.restoreTagTransaction(latestTx)
+                        appState.undoToastTransaction(latestTx) {
                             appState.runHealthScan()
                         }
                     }
@@ -905,14 +898,25 @@ public struct LibraryHealthView: View {
                 errorBanner = model.errorMessage ?? "Selected file is not a valid image."
                 return
             }
-            coverPreviewModel = model
+            appState.presentCoverPreview(model) {
+                appState.runHealthScan()
+                if appState.preferences.tagWritePolicy == .neverModifyFiles {
+                    statusBanner = CoverArtWorkflowNotice.readOnlySaved
+                }
+            }
         } else {
-            coverPreviewModel = CoverMatchPreviewModel(
+            let model = CoverMatchPreviewModel(
                 requests: requests,
                 musicBrainzClient: appState.musicBrainzClient,
                 coverArtClient: appState.coverArtClient,
                 autoSearchOnAppear: true
             )
+            appState.presentCoverPreview(model) {
+                appState.runHealthScan()
+                if appState.preferences.tagWritePolicy == .neverModifyFiles {
+                    statusBanner = CoverArtWorkflowNotice.readOnlySaved
+                }
+            }
         }
     }
 

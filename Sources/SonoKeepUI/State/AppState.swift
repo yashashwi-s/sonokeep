@@ -1006,6 +1006,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var activeSheet: ActiveSheet?
     @Published public var pendingFirstTagEditPrompt: PendingFirstTagEditPrompt?
     private var pendingFirstTagEditCompletion: (@MainActor (Bool) -> Void)?
+    @Published public var activeCoverPreview: CoverMatchPreviewModel?
+    public var activeCoverPreviewOnApplied: (() -> Void)? = nil
+    private var undoTransactionStackByManager: [ObjectIdentifier: [UUID]] = [:]
+    private var pendingAfterRestoreCallbacks: [UUID: @MainActor () -> Void] = [:]
     @Published public var toast: ToastNotification?
     public var toastActionHandler: (@MainActor () -> Void)? = nil
 
@@ -4633,7 +4637,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     pendingStartingViewPickerAfterSheetDismissal = true
                 }
             } else {
-                _ = presentStartingViewPickerIfNeeded()
+                if !presentStartingViewPickerIfNeeded(),
+                   !isStartingViewPickerSuppressed,
+                   !preferences.hasChosenStartingView,
+                   (!allTracks.isEmpty || libraryStats.totalTracks > 0) {
+                    pendingStartingViewPickerAfterSheetDismissal = true
+                }
             }
         }
     }
@@ -4649,6 +4658,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return true
         }
+        // M5: Never let the sample/demo library consume the one-time picker; reserve it for the user's real music.
+        if nonSampleTrackCount == 0 {
+            return true
+        }
         return false
     }
 
@@ -4660,10 +4673,159 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard !isStartingViewPickerSuppressed else { return false }
         guard !preferences.hasChosenStartingView else { return false }
         guard activeSheet == nil else { return false }
+        guard pendingFirstTagEditPrompt == nil else { return false }
+        guard activeCoverPreview == nil else { return false }
         guard !allTracks.isEmpty || libraryStats.totalTracks > 0 else { return false }
         pendingStartingViewPickerAfterSheetDismissal = false
         activeSheet = .startingViewPicker
         return true
+    }
+
+    public func presentCoverPreview(
+        _ model: CoverMatchPreviewModel,
+        onApplied: (() -> Void)? = nil
+    ) {
+        activeCoverPreviewOnApplied = onApplied
+        activeCoverPreview = model
+    }
+
+    /// M11: Opens the read-only-safe `CoverMatchPreviewSheet` for Inspector selection so
+    /// "Fetch from Cover Art Archive" works identically in read-only and Safe Tag Writing modes.
+    @discardableResult
+    public func presentInspectorCoverLookup(
+        for tracks: [Track],
+        autoSearchOnAppear: Bool = true,
+        onApplied: (() -> Void)? = nil
+    ) -> CoverMatchPreviewModel? {
+        guard !tracks.isEmpty else { return nil }
+        let requests = CoverTargetResolver.buildLookupRequests(for: tracks)
+        guard !requests.isEmpty else { return nil }
+        let model = CoverMatchPreviewModel(
+            requests: requests,
+            musicBrainzClient: musicBrainzClient,
+            coverArtClient: coverArtClient,
+            autoSearchOnAppear: autoSearchOnAppear
+        )
+        presentCoverPreview(model, onApplied: onApplied)
+        return model
+    }
+
+    public struct AppleMusicImportMergeSummary: Equatable, Sendable {
+        public let addedNewCount: Int
+        public let mergedExistingCount: Int
+        public let manualPlaylistCount: Int
+        public let folderCount: Int
+        public let smartPlaylistCount: Int
+    }
+
+    /// M12: Matches a track's canonical path to the deepest existing `LibrarySource` root that contains it.
+    /// Never attaches tracks to an unrelated `sources.first`; returns `nil` when no source root matches.
+    public nonisolated static func resolveMatchingSourceID(
+        forFilePath filePath: String,
+        sources: [LibrarySource]
+    ) -> UUID? {
+        let trackKey = CanonicalPath.key(filePath)
+        var bestMatch: (id: UUID, length: Int)? = nil
+        for source in sources {
+            var rootKey = CanonicalPath.key(source.rootPath)
+            while rootKey.count > 1 && rootKey.hasSuffix("/") {
+                rootKey.removeLast()
+            }
+            guard !rootKey.isEmpty else { continue }
+            let isMatch = (trackKey == rootKey)
+                || (rootKey == "/" ? trackKey.hasPrefix("/") : trackKey.hasPrefix(rootKey + "/"))
+            if isMatch, rootKey.count > (bestMatch?.length ?? -1) {
+                bestMatch = (source.id, rootKey.count)
+            }
+        }
+        return bestMatch?.id
+    }
+
+    /// H2 & M12: Merges imported Apple Music tracks against SQLite by `CanonicalPath.key`
+    /// (works for 10,000+ virtualized libraries and NFC/NFD Unicode filenames) and resolves
+    /// each track's `sourceID` strictly by matching root path rather than an unrelated `sources.first`.
+    @discardableResult
+    public func applyAppleMusicDirectImport(
+        _ preview: AppleMusicDirectImportResult
+    ) async throws -> AppleMusicImportMergeSummary {
+        if let primary = primaryState {
+            return try await primary.applyAppleMusicDirectImport(preview)
+        }
+        let imported = preview.importResult
+        let existingByCanonicalPath = try await database.fetchTracksByCanonicalPaths(
+            imported.tracks.map(\.filePath)
+        )
+        let currentSources = self.sources
+
+        var idRemap: [UUID: UUID] = [:]
+        idRemap.reserveCapacity(imported.tracks.count)
+        var importedByPath: [String: UUID] = [:]
+        var tracksToUpsert: [Track] = []
+        tracksToUpsert.reserveCapacity(imported.tracks.count)
+        var mergedExistingCount = 0
+        var addedNewCount = 0
+
+        for rawTrack in imported.tracks {
+            var track = rawTrack
+            let pathKey = CanonicalPath.key(track.filePath)
+            let matchedSourceID = Self.resolveMatchingSourceID(forFilePath: track.filePath, sources: currentSources)
+            if let existing = existingByCanonicalPath[pathKey] {
+                idRemap[track.id] = existing.id
+                if importedByPath[pathKey] == nil {
+                    importedByPath[pathKey] = existing.id
+                    var merged = existing
+                    merged.playCount = max(existing.playCount, track.playCount)
+                    merged.skipCount = max(existing.skipCount, track.skipCount)
+                    merged.rating = track.rating > 0 ? track.rating : existing.rating
+                    merged.isLoved = existing.isLoved || track.isLoved
+                    merged.dateAdded = min(existing.dateAdded, track.dateAdded)
+                    if let last = track.lastPlayed {
+                        merged.lastPlayed = max(existing.lastPlayed ?? .distantPast, last)
+                    }
+                    if merged.sourceID == nil {
+                        merged.sourceID = matchedSourceID
+                    }
+                    tracksToUpsert.append(merged)
+                    mergedExistingCount += 1
+                }
+            } else if let priorNewID = importedByPath[pathKey] {
+                idRemap[track.id] = priorNewID
+            } else {
+                track.sourceID = matchedSourceID
+                importedByPath[pathKey] = track.id
+                idRemap[track.id] = track.id
+                tracksToUpsert.append(track)
+                addedNewCount += 1
+            }
+        }
+
+        if !tracksToUpsert.isEmpty {
+            try await database.upsertTracks(tracksToUpsert)
+        }
+        for folder in imported.folders {
+            try await database.upsertPlaylistFolder(folder)
+        }
+        for playlist in imported.manualPlaylists {
+            var remapped = playlist
+            remapped.trackIDs = playlist.trackIDs.map { idRemap[$0] ?? $0 }
+            try await database.upsertManualPlaylist(remapped)
+        }
+        for smart in imported.smartPlaylists {
+            try await database.upsertSmartPlaylist(smart)
+        }
+
+        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
+        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
+        await reloadTracksFromDatabase()
+
+        return AppleMusicImportMergeSummary(
+            addedNewCount: addedNewCount,
+            mergedExistingCount: mergedExistingCount,
+            manualPlaylistCount: imported.manualPlaylists.count,
+            folderCount: imported.folders.count,
+            smartPlaylistCount: imported.smartPlaylists.count
+        )
     }
 
     public func handleSheetDismissed() {
@@ -4671,7 +4833,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.handleSheetDismissed()
             return
         }
-        if pendingStartingViewPickerAfterSheetDismissal && activeSheet == nil {
+        if pendingStartingViewPickerAfterSheetDismissal
+            && activeSheet == nil
+            && pendingFirstTagEditPrompt == nil
+            && activeCoverPreview == nil
+        {
             pendingStartingViewPickerAfterSheetDismissal = false
             _ = presentStartingViewPickerIfNeeded()
         }
@@ -5061,6 +5227,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return .committed(false)
         }
         if shouldPromptForFirstTagEdit {
+            // L6: Do not clobber an already-pending first-edit prompt or orphan its completion handler.
+            if pendingFirstTagEditPrompt != nil {
+                onComplete?(false)
+                return .committed(false)
+            }
             pendingFirstTagEditCompletion = onComplete
             pendingFirstTagEditPrompt = PendingFirstTagEditPrompt(
                 updatedTracks: updatedTracks,
@@ -5184,9 +5355,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     actionTitle: "Undo",
                     durationSeconds: 6.0
                 ) { [weak self] in
-                    Task { @MainActor in
-                        await self?.restoreTagTransaction(tx)
-                    }
+                    self?.undoToastTransaction(tx, undoManager: initiatingUndo)
                 }
             } else if let err = result.errorMessage {
                 showToast("Cover Update Failed", detail: err, isError: true)
@@ -5301,9 +5470,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 actionTitle: "Undo",
                 durationSeconds: 6.0
             ) { [weak self] in
-                Task { @MainActor in
-                    await self?.restoreTagTransaction(tx)
-                }
+                self?.undoToastTransaction(tx, undoManager: undoManager)
             }
         }
         return (tx, toastTitle, toastDetail, nil)
@@ -5515,6 +5682,43 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// M8: Routes toast Undo actions through the active `UndoManager` when the transaction is at the top of
+    /// its undo stack so Edit ▸ Undo / Redo and the toast Undo button stay 100% synchronized.
+    public func undoToastTransaction(
+        _ transaction: TagEditTransaction,
+        undoManager preferredUndoManager: UndoManager? = nil,
+        afterRestore: (@MainActor () -> Void)? = nil
+    ) {
+        if let primary = primaryState {
+            primary.undoToastTransaction(
+                transaction,
+                undoManager: preferredUndoManager ?? self.undoManager,
+                afterRestore: afterRestore
+            )
+            return
+        }
+        if let latest = tagTransactions.first(where: { $0.id == transaction.id }), latest.isRestored {
+            return
+        }
+        let activeUndo = preferredUndoManager ?? self.undoManager
+        if let activeUndo,
+           activeUndo.canUndo,
+           undoTransactionStackByManager[ObjectIdentifier(activeUndo)]?.last == transaction.id
+        {
+            if let afterRestore {
+                pendingAfterRestoreCallbacks[transaction.id] = afterRestore
+            }
+            activeUndo.undo()
+            return
+        }
+        Task { @MainActor in
+            let ok = await self.restoreTagTransaction(transaction)
+            if ok {
+                afterRestore?()
+            }
+        }
+    }
+
     private func registerTagCommitUndo(
         transaction: TagEditTransaction,
         redoTracks: [Track],
@@ -5523,7 +5727,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         forceLibraryOnly: Bool = false,
         on undoManager: UndoManager
     ) {
+        let managerKey = ObjectIdentifier(undoManager)
+        undoTransactionStackByManager[managerKey, default: []].append(transaction.id)
+
         undoManager.registerUndo(withTarget: self) { target in
+            if var stack = target.undoTransactionStackByManager[managerKey], stack.last == transaction.id {
+                stack.removeLast()
+                target.undoTransactionStackByManager[managerKey] = stack
+            }
+            // M8: Check read-only disk refusal BEFORE registering Redo so a refused undo
+            // never puts a bogus Redo item on the Edit menu.
+            let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
+            if requiresDiskRestore && target.preferences.tagWritePolicy == .neverModifyFiles {
+                target.pendingAfterRestoreCallbacks.removeValue(forKey: transaction.id)
+                target.showToast(
+                    "Library Only Mode",
+                    detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                    isError: true
+                )
+                return
+            }
+
             target.registerTagCommitRedo(
                 transaction: transaction,
                 redoTracks: redoTracks,
@@ -5533,7 +5757,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 on: undoManager
             )
             Task { @MainActor in
-                await target.restoreTagTransaction(transaction)
+                let ok = await target.restoreTagTransaction(transaction)
+                let afterRestore = target.pendingAfterRestoreCallbacks.removeValue(forKey: transaction.id)
+                if ok {
+                    afterRestore?()
+                } else {
+                    undoManager.removeAllActions(withTarget: target)
+                    target.undoTransactionStackByManager.removeValue(forKey: managerKey)
+                }
             }
         }
         undoManager.setActionName(operationName)
@@ -5548,6 +5779,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         on undoManager: UndoManager
     ) {
         undoManager.registerUndo(withTarget: self) { target in
+            let managerKey = ObjectIdentifier(undoManager)
+            let requiresDiskWrite = !forceLibraryOnly && transaction.modifiedFilesOnDisk
+            if requiresDiskWrite && target.preferences.tagWritePolicy == .neverModifyFiles {
+                target.showToast(
+                    "Library Only Mode",
+                    detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                    isError: true
+                )
+                return
+            }
+
             target.registerTagCommitUndo(
                 transaction: transaction,
                 redoTracks: redoTracks,
@@ -5557,7 +5799,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 on: undoManager
             )
             Task { @MainActor in
-                _ = await target.commitTagEditsInternal(
+                let result = await target.commitTagEditsInternal(
                     updatedTracks: redoTracks,
                     operationName: operationName,
                     artworksByTrackID: artworksByTrackID,
@@ -5566,15 +5808,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     suppressToast: false,
                     undoManager: nil
                 )
+                if !result.success {
+                    undoManager.removeAllActions(withTarget: target)
+                    target.undoTransactionStackByManager.removeValue(forKey: managerKey)
+                }
             }
         }
         undoManager.setActionName(operationName)
     }
 
-    public func restoreTagTransaction(_ transaction: TagEditTransaction) async {
+    @discardableResult
+    public func restoreTagTransaction(_ transaction: TagEditTransaction) async -> Bool {
         if let primary = primaryState {
-            await primary.restoreTagTransaction(transaction)
-            return
+            return await primary.restoreTagTransaction(transaction)
         }
         do {
             let previousByID = Dictionary(transaction.snapshots.map { ($0.trackID, $0.previousTrack) }, uniquingKeysWith: { first, _ in first })
@@ -5590,7 +5836,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     detail: "Turn on Safe Tag Writing in Settings ▸ General.",
                     isError: true
                 )
-                return
+                return false
             } else {
                 for snap in transaction.snapshots {
                     folderWatcher.suppressPath(snap.filePath, duration: 5.0)
@@ -5659,8 +5905,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 updateExternalNowPlaying()
             }
             showToast("Snapshot Restored", detail: "Reverted \"\(transaction.operationName)\" (\(restored.count) tracks)")
+            return true
         } catch {
             showToast("Restore Failed", detail: error.localizedDescription, isError: true)
+            return false
         }
     }
 
@@ -6096,6 +6344,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func persistActiveLayoutEdits() {
+        // M10: Entering Now Playing (.focus) or restoring session state must never overwrite
+        // the user's saved layout inspector/column-browser configuration.
+        guard !isInNowPlaying, !isRestoringSessionState else { return }
         var layout = activeLayout
         layout.showColumnBrowser = showColumnBrowser
         layout.showInspector = showInspector
@@ -6382,6 +6633,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private func makeDiskSafePreferences(_ source: AppPreferences) -> AppPreferences {
         var diskPrefs = source
+        // M10: Never persist transient Now Playing (.focus) as the relaunch preset or overwrite
+        // the user's real prior destination/layout toggles when quitting inside Now Playing.
+        if diskPrefs.activeLayoutPreset == .focus {
+            if let snapshot = nowPlayingReturnSnapshot {
+                diskPrefs.activeLayoutPreset = snapshot.activeLayoutPreset
+                diskPrefs.lastDestinationKey = snapshot.destination.persistenceKey
+                diskPrefs.lastShowColumnBrowser = snapshot.showColumnBrowser
+                diskPrefs.lastShowInspector = snapshot.showInspector
+            } else {
+                diskPrefs.activeLayoutPreset = .browser
+            }
+        }
         if !isUsingInMemoryDatabase {
             diskPrefs.lastFMAPISecret = ""
             diskPrefs.lastFMSessionKey = ""
@@ -6396,16 +6659,33 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard !isSecondaryWindow, !isRestoringSessionState, !isSyncingFromPrimary, hasCompletedBootstrap else {
             return false
         }
-        let destKey = destination.persistenceKey
+        // M10: While in Now Playing (.focus), preserve the return snapshot's real destination and chrome
+        // toggles instead of clobbering them with Now Playing's hidden inspector/column browser.
+        let effectiveDestKey: String
+        let effectiveColumnBrowser: Bool
+        let effectiveInspector: Bool
+        if isInNowPlaying {
+            if let snapshot = nowPlayingReturnSnapshot {
+                effectiveDestKey = snapshot.destination.persistenceKey
+                effectiveColumnBrowser = snapshot.showColumnBrowser
+                effectiveInspector = snapshot.showInspector
+            } else {
+                return false
+            }
+        } else {
+            effectiveDestKey = destination.persistenceKey
+            effectiveColumnBrowser = showColumnBrowser
+            effectiveInspector = showInspector
+        }
         let changed =
-            preferences.lastDestinationKey != destKey ||
-            preferences.lastShowColumnBrowser != showColumnBrowser ||
-            preferences.lastShowInspector != showInspector ||
+            preferences.lastDestinationKey != effectiveDestKey ||
+            preferences.lastShowColumnBrowser != effectiveColumnBrowser ||
+            preferences.lastShowInspector != effectiveInspector ||
             preferences.lastSortSpec != sortSpec
         if changed {
-            preferences.lastDestinationKey = destKey
-            preferences.lastShowColumnBrowser = showColumnBrowser
-            preferences.lastShowInspector = showInspector
+            preferences.lastDestinationKey = effectiveDestKey
+            preferences.lastShowColumnBrowser = effectiveColumnBrowser
+            preferences.lastShowInspector = effectiveInspector
             preferences.lastSortSpec = sortSpec
         }
         return changed
@@ -6457,7 +6737,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         sessionStatePersistTask?.cancel()
         sessionStatePersistTask = nil
         _ = syncSessionViewStateIntoPreferences()
-        var diskPrefs = preferences
         if !isUsingInMemoryDatabase {
             let pairs: [(String, String)] = [
                 (CredentialKey.lastFMAPISecret, preferences.lastFMAPISecret),
@@ -6473,12 +6752,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     try? KeychainCredentialStore.save(key: key, value: trimmed)
                 }
             }
-            diskPrefs.lastFMAPISecret = ""
-            diskPrefs.lastFMSessionKey = ""
-            diskPrefs.listenBrainzToken = ""
-            diskPrefs.discogsPersonalToken = ""
         }
-        let prefsToPersist = diskPrefs
+        let prefsToPersist = makeDiskSafePreferences(preferences)
         Task {
             try? await database.savePreferences(prefsToPersist)
             await applyPreferencesToEngines()

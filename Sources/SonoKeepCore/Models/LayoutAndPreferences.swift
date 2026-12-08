@@ -568,8 +568,14 @@ public struct AppPreferences: Codable, Sendable, Hashable {
             // Migrate existing 1.0 users who already completed onboarding so they are not re-prompted.
             self.hasChosenStartingView = self.hasCompletedOnboarding
         }
-        self.hasAnsweredFirstTagEditPrompt = try c.decodeIfPresent(Bool.self, forKey: .hasAnsweredFirstTagEditPrompt) ?? defaults.hasAnsweredFirstTagEditPrompt
         self.tagWritePolicy = try c.decodeIfPresent(TagWritePolicy.self, forKey: .tagWritePolicy) ?? defaults.tagWritePolicy
+        if let explicitFirstEditChoice = try c.decodeIfPresent(Bool.self, forKey: .hasAnsweredFirstTagEditPrompt) {
+            self.hasAnsweredFirstTagEditPrompt = explicitFirstEditChoice
+        } else {
+            // Migrate existing 1.0 upgraders (who already completed onboarding or enabled tag writing)
+            // so they are not surprised by the new first-edit prompt.
+            self.hasAnsweredFirstTagEditPrompt = self.hasCompletedOnboarding || (self.tagWritePolicy != .neverModifyFiles)
+        }
         self.writeRatingsAndPlayCountsToTags = try c.decodeIfPresent(Bool.self, forKey: .writeRatingsAndPlayCountsToTags) ?? defaults.writeRatingsAndPlayCountsToTags
         self.crossfadeSeconds = try c.decodeIfPresent(Double.self, forKey: .crossfadeSeconds) ?? defaults.crossfadeSeconds
         self.pauseFadeMilliseconds = try c.decodeIfPresent(Double.self, forKey: .pauseFadeMilliseconds) ?? defaults.pauseFadeMilliseconds

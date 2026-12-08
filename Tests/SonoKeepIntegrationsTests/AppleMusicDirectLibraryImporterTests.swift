@@ -414,4 +414,60 @@ final class AppleMusicDirectLibraryImporterTests: XCTestCase {
         )
         XCTAssertTrue(blockedResult.needsSandboxFolderAccess())
     }
+
+    func testH3ClassifiesLocalFileWithICloudFlagAsPlayableLocalUnlessDRMProtected() {
+        let localPlusICloud = AppleMusicRawTrack(
+            persistentID: "5001",
+            title: "Matched Local Song",
+            artist: "Miles Davis",
+            album: "Kind of Blue",
+            kind: "Matched AAC audio file",
+            mediaKind: .song,
+            locationType: .file,
+            location: URL(fileURLWithPath: "/Users/test/Music/Media/Matched/01 So What.m4a"),
+            isCloud: true,
+            isDRMProtected: false,
+            isVideo: false
+        )
+        XCTAssertEqual(
+            AppleMusicDirectLibraryImporter.classify(localPlusICloud),
+            .playableLocal(filePath: "/Users/test/Music/Media/Matched/01 So What.m4a")
+        )
+
+        let cloudWithoutLocalFile = AppleMusicRawTrack(
+            persistentID: "5002",
+            title: "Cloud Only Song",
+            artist: "Miles Davis",
+            album: "Kind of Blue",
+            kind: "Matched AAC audio file",
+            mediaKind: .song,
+            locationType: .remote,
+            location: nil,
+            isCloud: true,
+            isDRMProtected: false,
+            isVideo: false
+        )
+        XCTAssertEqual(
+            AppleMusicDirectLibraryImporter.classify(cloudWithoutLocalFile),
+            .skippedCloudOnly
+        )
+
+        let localCloudDRM = AppleMusicRawTrack(
+            persistentID: "5003",
+            title: "Subscription Download",
+            artist: "Label Artist",
+            album: "Streaming",
+            kind: "Apple Music AAC audio file",
+            mediaKind: .song,
+            locationType: .file,
+            location: URL(fileURLWithPath: "/Users/test/Music/Media/Sub/01.movpkg"),
+            isCloud: true,
+            isDRMProtected: true,
+            isVideo: false
+        )
+        XCTAssertEqual(
+            AppleMusicDirectLibraryImporter.classify(localCloudDRM),
+            .skippedDRMProtected
+        )
+    }
 }

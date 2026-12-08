@@ -46,9 +46,20 @@ final class OnboardingAndFirstTagEditPromptTests: XCTestCase {
         XCTAssertFalse(defaultPrefs.hasAnsweredFirstTagEditPrompt)
         XCTAssertEqual(defaultPrefs.tagWritePolicy, .neverModifyFiles)
 
-        let legacyJSON = #"{"hasCompletedOnboarding":true,"tagWritePolicy":"neverModifyFiles"}"#.data(using: .utf8)!
-        let decodedLegacy = try JSONDecoder().decode(AppPreferences.self, from: legacyJSON)
-        XCTAssertFalse(decodedLegacy.hasAnsweredFirstTagEditPrompt)
+        // M2: 1.0 upgraders who already completed onboarding migrate to true so they are not surprised.
+        let legacyUpgraderJSON = #"{"hasCompletedOnboarding":true,"tagWritePolicy":"neverModifyFiles"}"#.data(using: .utf8)!
+        let decodedUpgrader = try JSONDecoder().decode(AppPreferences.self, from: legacyUpgraderJSON)
+        XCTAssertTrue(decodedUpgrader.hasAnsweredFirstTagEditPrompt)
+
+        // Fresh/un-onboarded legacy JSON without key still defaults to false.
+        let legacyFreshJSON = #"{"hasCompletedOnboarding":false,"tagWritePolicy":"neverModifyFiles"}"#.data(using: .utf8)!
+        let decodedFresh = try JSONDecoder().decode(AppPreferences.self, from: legacyFreshJSON)
+        XCTAssertFalse(decodedFresh.hasAnsweredFirstTagEditPrompt)
+
+        // Explicit false is always respected even when hasCompletedOnboarding is true.
+        let explicitFalseJSON = #"{"hasCompletedOnboarding":true,"hasAnsweredFirstTagEditPrompt":false,"tagWritePolicy":"neverModifyFiles"}"#.data(using: .utf8)!
+        let decodedExplicitFalse = try JSONDecoder().decode(AppPreferences.self, from: explicitFalseJSON)
+        XCTAssertFalse(decodedExplicitFalse.hasAnsweredFirstTagEditPrompt)
 
         var updated = defaultPrefs
         updated.hasAnsweredFirstTagEditPrompt = true

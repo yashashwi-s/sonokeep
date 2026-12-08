@@ -1756,6 +1756,38 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         )
     }
 
+    /// Resolves the 0-based on-screen row indexes for `targetIDs` in the active `(query, sort, sourceID)` order
+    /// so selection can be cleanly remapped when crossing into virtualized mode or when live scans insert rows.
+    public func rowIndexes(
+        forTrackIDs targetIDs: Set<UUID>,
+        sort: TrackSortSpec = TrackSortSpec(),
+        query: String = "",
+        sourceID: UUID? = nil,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
+    ) async throws -> IndexSet {
+        guard !targetIDs.isEmpty else { return IndexSet() }
+        let ordered = try await orderedTrackIDs(
+            query: query,
+            sourceID: sourceID,
+            sort: sort,
+            onlineOnly: true,
+            virtualTags: virtualTags,
+            limit: nil
+        )
+        var indexes = IndexSet()
+        var remaining = targetIDs.count
+        for (idx, id) in ordered.enumerated() {
+            if targetIDs.contains(id) {
+                indexes.insert(idx)
+                remaining -= 1
+                if remaining == 0 {
+                    break
+                }
+            }
+        }
+        return indexes
+    }
+
     /// Resolves an arbitrary `IndexSet` of 0-based on-screen row indices into track IDs in ascending
     /// screen order. Reads synchronously from the LRU cache when all requested rows are already cached;
     /// otherwise executes one lightweight `SELECT t.id ... LIMIT ? OFFSET ?` per contiguous range
