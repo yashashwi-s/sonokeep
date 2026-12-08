@@ -364,6 +364,36 @@ public enum SearchSQLPrefilter: Sendable, Hashable {
     case formats([String])
 }
 
+/// Column scope for SQL `LIKE` pre-filtering on CJK / non-FTS fallback queries.
+public enum SearchSQLLikeScope: Sendable, Hashable {
+    case anyText
+    case title
+    case artist
+    case album
+    case albumArtist
+    case genre
+    case composer
+    case work
+    case movement
+    case conductor
+    case performer
+    case orchestra
+    case comment
+    case grouping
+    case label
+    case mood
+    case style
+    case path
+    case customField
+}
+
+/// Sound SQL `LIKE` pre-filter AST extracted from positive CJK text terms when FTS5 cannot be used.
+public indirect enum SearchSQLLikePrefilter: Sendable, Hashable {
+    case match(scope: SearchSQLLikeScope, needle: String)
+    case and([SearchSQLLikePrefilter])
+    case or([SearchSQLLikePrefilter])
+}
+
 // MARK: - Parsed Search Query
 
 public struct SearchQuery: Sendable, Hashable {
@@ -514,6 +544,13 @@ public struct SearchQuery: Sendable, Hashable {
         var hints: [SearchSQLPrefilter] = []
         collectSQLPrefilters(root, into: &hints)
         return hints
+    }
+
+    /// M3: Extracts a sound SQL `LIKE` pre-filter tree for positive CJK text terms when FTS5 is bypassed.
+    /// Returns `nil` when no safe SQL `LIKE` pre-filter can be extracted without risking false negatives.
+    public func sqlLikePrefilter() -> SearchSQLLikePrefilter? {
+        guard let root else { return nil }
+        return buildSQLLikePrefilter(root)
     }
 
     /// Converts this parsed instant-search query into an equivalent `SmartPlaylist`.
@@ -1190,18 +1227,95 @@ public struct SearchQuery: Sendable, Hashable {
         }
     }
 
+    private static func isCJKScalar(_ v: UInt32) -> Bool {
+        (0x3040...0x30FF).contains(v) || // Hiragana & Katakana
+        (0x3400...0x4DBF).contains(v) || // CJK Extension A
+        (0x4E00...0x9FFF).contains(v) || // CJK Unified Ideographs
+        (0xAC00...0xD7AF).contains(v) || // Hangul Syllables
+        (0xF900...0xFAFF).contains(v)    // CJK Compatibility Ideographs
+    }
+
     private static func containsCJKScalar(_ text: String) -> Bool {
         for scalar in text.unicodeScalars {
-            let v = scalar.value
-            if (0x3040...0x30FF).contains(v) || // Hiragana & Katakana
-               (0x3400...0x4DBF).contains(v) || // CJK Extension A
-               (0x4E00...0x9FFF).contains(v) || // CJK Unified Ideographs
-               (0xAC00...0xD7AF).contains(v) || // Hangul Syllables
-               (0xF900...0xFAFF).contains(v) {  // CJK Compatibility Ideographs
+            if isCJKScalar(scalar.value) {
                 return true
             }
         }
         return false
+    }
+
+    private static func isSafeForSQLLike(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, containsCJKScalar(trimmed) else { return false }
+        // CJK scripts are caseless and ASCII is case-insensitive in SQLite LIKE.
+        // Skip terms containing non-CJK, non-ASCII cased/diacritic scalars to avoid false negatives.
+        for scalar in trimmed.unicodeScalars {
+            let v = scalar.value
+            if v >= 0x80 && !isCJKScalar(v) {
+                let isCJKPunct = (0x3000...0x303F).contains(v) || (0xFF00...0xFFEF).contains(v)
+                if !isCJKPunct {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    private func buildSQLLikePrefilter(_ expr: SearchExpression) -> SearchSQLLikePrefilter? {
+        switch expr {
+        case .not:
+            return nil
+        case .and(let items):
+            let parts = items.compactMap(buildSQLLikePrefilter)
+            guard !parts.isEmpty else { return nil }
+            return parts.count == 1 ? parts[0] : .and(parts)
+        case .or(let items):
+            var parts: [SearchSQLLikePrefilter] = []
+            parts.reserveCapacity(items.count)
+            for item in items {
+                guard let part = buildSQLLikePrefilter(item) else { return nil }
+                parts.append(part)
+            }
+            guard !parts.isEmpty else { return nil }
+            return parts.count == 1 ? parts[0] : .or(parts)
+        case .term(let term):
+            switch term {
+            case .freeText(let text, _):
+                guard Self.isSafeForSQLLike(text) else { return nil }
+                return .match(scope: .anyText, needle: text.trimmingCharacters(in: .whitespacesAndNewlines))
+            case .textField(let field, .contains(let text)):
+                guard Self.isSafeForSQLLike(text) else { return nil }
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let scope: SearchSQLLikeScope
+                switch field {
+                case .title: scope = .title
+                case .artist: scope = .artist
+                case .album: scope = .album
+                case .albumArtist: scope = .albumArtist
+                case .genre: scope = .genre
+                case .composer: scope = .composer
+                case .work: scope = .work
+                case .movement: scope = .movement
+                case .conductor: scope = .conductor
+                case .performer: scope = .performer
+                case .orchestra: scope = .orchestra
+                case .comment: scope = .comment
+                case .grouping: scope = .grouping
+                case .label: scope = .label
+                case .mood: scope = .mood
+                case .style: scope = .style
+                case .path: scope = .path
+                default:
+                    return nil
+                }
+                return .match(scope: scope, needle: trimmed)
+            case .customField(_, .contains(let text), let numeric):
+                guard numeric == nil, Self.isSafeForSQLLike(text) else { return nil }
+                return .match(scope: .customField, needle: text.trimmingCharacters(in: .whitespacesAndNewlines))
+            default:
+                return nil
+            }
+        }
     }
 }
 

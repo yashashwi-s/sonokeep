@@ -808,24 +808,15 @@ extension LibraryDatabase {
         sourceID: UUID?,
         virtualTags: [VirtualTagDefinition]
     ) throws -> (rows: [TrackRowSummary], lastRowID: Int64?, broadFTSMatch: String?, exactProbeCount: Int?) {
-        let matched = try searchTracks(
+        let result = try searchTrackSummaryPageExactFallback(
             parsedQuery: parsedQuery,
+            sourceID: sourceID,
             virtualTags: virtualTags,
             sort: sort,
-            limit: sourceID == nil ? (offset + limit) : nil
+            offset: offset,
+            limit: limit
         )
-        let filtered: [Track]
-        if let sourceID {
-            filtered = matched.filter { $0.sourceID == sourceID }
-        } else {
-            filtered = matched
-        }
-        guard offset < filtered.count else {
-            return ([], nil, nil, nil)
-        }
-        let end = min(offset + limit, filtered.count)
-        let slice = filtered[offset..<end].map(TrackRowSummary.init(track:))
-        return (slice, nil, nil, nil)
+        return (result.rows, nil, nil, result.totalCount)
     }
 
     private func fetchTrackRowSummariesByRowIDs(_ rowIDs: [Int64]) throws -> [(rowID: Int64, summary: TrackRowSummary)] {
@@ -1118,18 +1109,13 @@ extension LibraryDatabase {
 
         case .exactFallback(let parsedQuery, _):
             let maxUpperBound = validRanges.map(\.upperBound).max() ?? 0
-            let matched = try searchTracks(
+            let filtered = try searchTracks(
                 parsedQuery: parsedQuery,
                 virtualTags: virtualTags,
                 sort: sort,
-                limit: sourceID == nil ? maxUpperBound : nil
+                limit: maxUpperBound,
+                sourceID: sourceID
             )
-            let filtered: [Track]
-            if let sourceID {
-                filtered = matched.filter { $0.sourceID == sourceID }
-            } else {
-                filtered = matched
-            }
             var result: [UUID] = []
             result.reserveCapacity(totalRequested)
             for range in validRanges {

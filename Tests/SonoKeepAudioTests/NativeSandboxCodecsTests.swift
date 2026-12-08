@@ -136,14 +136,131 @@ final class NativeSandboxCodecsTests: XCTestCase {
         return (floats, ints16)
     }
 
-    /// Generates a genuine spec-compliant Monkey's Audio (APE v3.99 Fast=1000) file with CRC-32 frames
-    /// and full seektable (cross-verified bit-exact against ffmpeg's `-err_detect +crccheck` APE decoder).
+    /// Generates a genuine spec-compliant Monkey's Audio (APE v3.99) file at any compression level:
+    /// 1000 (Fast), 2000 (Normal), 3000 (High), 4000 (Extra High), or 5000 (Insane),
+    /// with CRC-32 frames and full seektable (cross-verified bit-exact against ffmpeg `-err_detect +crccheck`).
     private func encodeAPEv399Fast(
         interleavedPCM: [Int16],
         channels: Int,
         sampleRate: Int,
         blocksPerFrame: Int = 36864
     ) -> Data {
+        encodeAPEv399(
+            interleavedPCM: interleavedPCM,
+            channels: channels,
+            sampleRate: sampleRate,
+            compressionLevel: 1000,
+            blocksPerFrame: blocksPerFrame
+        )
+    }
+
+    private func encodeAPEv399(
+        interleavedPCM: [Int16],
+        channels: Int,
+        sampleRate: Int,
+        compressionLevel: UInt16,
+        blocksPerFrame: Int = 36864
+    ) -> Data {
+        final class NNFilterEncoder {
+            let order: Int
+            let fracbits: Int
+            var pos: Int = 0
+            var avg: Int32 = 0
+            var coeffs: [Int16]
+            var delay: [Int16]
+            var adapt: [Int16]
+            static let windowElems = 1024
+
+            init(order: Int, fracbits: Int) {
+                self.order = order
+                self.fracbits = fracbits
+                self.coeffs = [Int16](repeating: 0, count: order)
+                self.delay = [Int16](repeating: 0, count: order + Self.windowElems)
+                self.adapt = [Int16](repeating: 0, count: order + Self.windowElems)
+            }
+
+            func reset() {
+                for i in 0..<order { coeffs[i] = 0 }
+                for i in 0..<delay.count { delay[i] = 0; adapt[i] = 0 }
+                pos = 0
+                avg = 0
+            }
+
+            @inline(__always)
+            func compress(_ input: Int32) -> Int32 {
+                var udot: UInt32 = 0
+                let p = pos
+                for i in 0..<order {
+                    let prod = Int32(delay[p + i]) &* Int32(coeffs[i])
+                    udot &+= UInt32(bitPattern: prod)
+                }
+                let pred = Int32(bitPattern: udot &+ (UInt32(1) << (fracbits - 1))) >> fracbits
+                let out = input &- pred
+
+                if out > 0 {
+                    for i in 0..<order {
+                        coeffs[i] = Int16(bitPattern: UInt16(bitPattern: coeffs[i]) &+ UInt16(bitPattern: adapt[p + i]))
+                    }
+                } else if out < 0 {
+                    for i in 0..<order {
+                        coeffs[i] = Int16(bitPattern: UInt16(bitPattern: coeffs[i]) &- UInt16(bitPattern: adapt[p + i]))
+                    }
+                }
+
+                let idx = p + order
+                let clipped: Int16 = input > 32767 ? 32767 : (input < -32768 ? -32768 : Int16(input))
+                delay[idx] = clipped
+
+                let uabs: UInt32 = input < 0 ? (0 &- UInt32(bitPattern: input)) : UInt32(bitPattern: input)
+                let abs64 = Int64(uabs)
+                let avg64 = Int64(avg)
+                let sgnVal: Int32 = input > 0 ? 1 : (input < 0 ? -1 : 0)
+                let ad: Int16
+                if abs64 > avg64 * 3 {
+                    ad = Int16(sgnVal * 32)
+                } else if abs64 > (avg64 * 4) / 3 {
+                    ad = Int16(sgnVal * 16)
+                } else if abs64 > 0 {
+                    ad = Int16(sgnVal * 8)
+                } else {
+                    ad = 0
+                }
+                adapt[idx] = ad
+                adapt[idx - 1] >>= 1
+                adapt[idx - 2] >>= 1
+                adapt[idx - 8] >>= 1
+
+                var nextAvg = avg64 + (abs64 - avg64) / 16
+                if nextAvg > Int64(Int32.max) { nextAvg = Int64(Int32.max) }
+                if nextAvg < 0 { nextAvg = 0 }
+                avg = Int32(nextAvg)
+
+                pos = p + 1
+                if pos >= Self.windowElems {
+                    for i in 0..<order {
+                        delay[i] = delay[Self.windowElems + i]
+                        adapt[i] = adapt[Self.windowElems + i]
+                    }
+                    pos = 0
+                }
+                return out
+            }
+        }
+
+        // Encoder applies NNFilter stages largest -> smallest (reverse of decoder's smallest -> largest).
+        let nnSpecs: [(Int, Int)]
+        switch compressionLevel {
+        case 1000: nnSpecs = []
+        case 2000: nnSpecs = [(16, 11)]
+        case 3000: nnSpecs = [(64, 11)]
+        case 4000: nnSpecs = [(256, 13), (32, 10)]
+        case 5000: nnSpecs = [(1280, 15), (256, 13), (16, 11)]
+        default: fatalError("Unsupported APE compression level \(compressionLevel)")
+        }
+        let nnEncoders: [[NNFilterEncoder]] = (0..<channels).map { _ in
+            nnSpecs.map { NNFilterEncoder(order: $0.0, fracbits: $0.1) }
+        }
+
         let counts3980: [UInt32] = [
             0, 19578, 36160, 48417, 56323, 60899, 63265, 64435, 64971, 65232, 65351,
             65416, 65447, 65466, 65476, 65482, 65485, 65488, 65490, 65491, 65492, 65493
@@ -235,6 +352,9 @@ final class NativeSandboxCodecsTests: XCTestCase {
 
             var ks0: UInt32 = 16384
             var ks1: UInt32 = 16384
+            for chEncs in nnEncoders {
+                for enc in chEncs { enc.reset() }
+            }
             var lastA: [Int32] = [0, 0]
             var fA: [Int32] = [0, 0]
             var fB: [Int32] = [0, 0]
@@ -258,9 +378,12 @@ final class NativeSandboxCodecsTests: XCTestCase {
                     let curA = s &- Int32((Int64(fA[0]) * 31) >> 5)
                     fA[0] = s
                     lastA[0] = curA
-                    let res = curA &- (pA >> 10)
+                    var res = curA &- (pA >> 10)
                     if res > 0 { for k in 0..<4 { cA[0][k] &+= aA[0][k] } }
                     else if res < 0 { for k in 0..<4 { cA[0][k] &-= aA[0][k] } }
+                    for enc in nnEncoders[0] {
+                        res = enc.compress(res)
+                    }
                     encVal(&ks0, res)
                 } else {
                     let l = Int32(interleavedPCM[(baseIdx + i) * 2])
@@ -300,8 +423,12 @@ final class NativeSandboxCodecsTests: XCTestCase {
                             for k in 0..<5 { cB[ch][k] &-= aB[ch][k] }
                         }
                     }
-                    encVal(&ks0, outs[0])
-                    encVal(&ks1, outs[1])
+                    var outX = outs[0]
+                    var outY = outs[1]
+                    for enc in nnEncoders[0] { outX = enc.compress(outX) }
+                    for enc in nnEncoders[1] { outY = enc.compress(outY) }
+                    encVal(&ks0, outX)
+                    encVal(&ks1, outY)
                 }
             }
             norm()
@@ -313,7 +440,7 @@ final class NativeSandboxCodecsTests: XCTestCase {
 
         var out = Data([0x4D, 0x41, 0x43, 0x20])
         out.append(contentsOf: le16(3990) + le16(0) + le32(52) + le32(24) + le32(UInt32(totalFrames * 4)) + le32(0) + le32(UInt32(alignedLen)) + le32(0) + le32(0) + [UInt8](repeating: 0, count: 16))
-        out.append(contentsOf: le16(1000) + le16(0) + le32(UInt32(blocksPerFrame)) + le32(UInt32(finalBlocks)) + le32(UInt32(totalFrames)) + le16(16) + le16(UInt16(channels)) + le32(UInt32(sampleRate)))
+        out.append(contentsOf: le16(compressionLevel) + le16(0) + le32(UInt32(blocksPerFrame)) + le32(UInt32(finalBlocks)) + le32(UInt32(totalFrames)) + le16(16) + le16(UInt16(channels)) + le32(UInt32(sampleRate)))
         for s in seektable { out.append(contentsOf: le32(s)) }
         out.append(contentsOf: bs[0..<alignedLen])
         return out
@@ -711,6 +838,93 @@ final class NativeSandboxCodecsTests: XCTestCase {
                      decoder.format.sampleRate, decoder.format.channels, decoded.count / 2, maxErr, seekErr, rmsL, freqL, freqR))
 
         try await verifyMetadataScannersAndCoreAudioConvert(url: apeURL, format: .ape, expectedRate: 44100, expectedChannels: 2)
+    }
+
+    func testNativeAPEAllCompressionLevelsBitExactAndFFmpegVerified() throws {
+        // Verify Monkey's Audio (.ape) v3.99 across ALL compression levels above Fast:
+        // Normal (2000, NN order 16), High (3000, NN order 64),
+        // Extra High (4000, NN orders 256+32), and Insane (5000, NN orders 1280+256+16).
+        // Each generated APE file is cross-verified against BOTH:
+        //   1) SonoKeep's built-in clean-room `sk_ape.c` decoder (full decode + cross-frame seek)
+        //   2) FFmpeg's independent reference APE decoder with `-err_detect +crccheck` (when installed)
+        let wavRef = tempDir.appendingPathComponent("ape_levels_src.wav")
+        let (expectedFloat, expectedInt16) = try writePCMReferenceWAV(
+            to: wavRef, sampleRate: 44100, channels: 2, bitDepth: 16,
+            durationSeconds: 0.35, leftFreqHz: 440.0, rightFreqHz: 659.25
+        )
+        let expectedPCMBytes: Data = expectedInt16.withUnsafeBufferPointer { buf in
+            var data = Data(capacity: buf.count * 2)
+            for sample in buf {
+                var le = sample.littleEndian
+                withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+            }
+            return data
+        }
+
+        let levels: [(level: UInt16, name: String)] = [
+            (2000, "Normal"),
+            (3000, "High"),
+            (4000, "ExtraHigh"),
+            (5000, "Insane")
+        ]
+
+        let hasFFmpeg = (try? Self.locateTestFFmpeg()) != nil
+
+        for (level, name) in levels {
+            let apeURL = tempDir.appendingPathComponent("lossless_\(name)_\(level).ape")
+            // 5120 blocks/frame -> 4 frames for 15435 samples (exercises multi-frame NNFilter reset & cross-frame seek)
+            let apeData = encodeAPEv399(
+                interleavedPCM: expectedInt16,
+                channels: 2,
+                sampleRate: 44100,
+                compressionLevel: level,
+                blocksPerFrame: 5120
+            )
+            try apeData.write(to: apeURL)
+
+            // 1. Cross-verify bitstream + CRC-32 against independent FFmpeg reference APE decoder
+            if hasFFmpeg {
+                let rawOut = tempDir.appendingPathComponent("ffmpeg_\(name)_\(level).pcm")
+                try runFFmpeg([
+                    "-err_detect", "+crccheck",
+                    "-i", apeURL.path,
+                    "-f", "s16le",
+                    rawOut.path
+                ])
+                let ffmpegBytes = try Data(contentsOf: rawOut)
+                XCTAssertEqual(
+                    ffmpegBytes,
+                    expectedPCMBytes,
+                    "APE \(name) (\(level)) fixture must match FFmpeg -err_detect +crccheck bit-exact"
+                )
+            }
+
+            // 2. Verify SonoKeep's native in-process `sk_ape.c` decoder (zero FFmpeg!)
+            let decoder = try AudioDecoderFactory.open(url: apeURL)
+            defer { decoder.close() }
+            assertSandboxRuntimeInvariant(decoder: decoder)
+
+            XCTAssertEqual(decoder.format.channels, 2)
+            XCTAssertEqual(decoder.format.sampleRate, 44_100, accuracy: 0.5)
+            XCTAssertEqual(decoder.format.bitDepth, 16)
+            XCTAssertEqual(decoder.format.totalFrames, Int64(expectedInt16.count / 2))
+
+            let decoded = try decodeAll(decoder: decoder)
+            XCTAssertEqual(decoded.count, expectedFloat.count, "APE \(name) (\(level)) decoded sample count mismatch")
+            let maxErr = maxAbsDiff(decoded, expectedFloat)
+            XCTAssertEqual(maxErr, 0.0, "APE \(name) (\(level)) native decode MUST be bit-exact (got maxErr=\(maxErr))")
+
+            // 3. Verify cross-frame seek accuracy into middle of frame 1 (frame 7000)
+            let seekFrame: Int64 = 7_000
+            try decoder.seek(toFrame: seekFrame)
+            let afterSeek = try readFixedFrames(decoder: decoder, frames: 2048)
+            let expectedSlice = Array(expectedFloat[(Int(seekFrame) * 2)..<((Int(seekFrame) + 2048) * 2)])
+            let seekErr = maxAbsDiff(afterSeek, expectedSlice)
+            XCTAssertEqual(seekErr, 0.0, "APE \(name) (\(level)) mid-track cross-frame seek MUST be bit-exact")
+
+            print(String(format: "[METRIC] APE %@ (%d): bytes=%d maxErr=%.2e seekErr=%.2e ffmpegVerified=%@",
+                         name, level, apeData.count, maxErr, seekErr, hasFFmpeg ? "YES" : "SKIP"))
+        }
     }
 
     // MARK: - 5. Surround 5.1 Ogg Vorbis Channel Ordering (#7)

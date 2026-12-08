@@ -461,10 +461,12 @@ extension LibraryDatabase {
         try Self.executeRaw(handle, sql: "ANALYZE;")
     }
 
-    public func fetchTracks(ids: [UUID]) throws -> [Track] {
+    public func fetchTracks(ids: [UUID], includeBlobs: Bool = false) throws -> [Track] {
         guard !ids.isEmpty else { return [] }
         var byID: [UUID: Track] = [:]
         byID.reserveCapacity(ids.count)
+
+        let selectCols = includeBlobs ? Self.trackSelectColumnsSQL : Self.trackListSelectColumnsSQL
 
         // Chunk in batches of 500 to stay safely below SQLite's variable limit
         let chunkSize = 500
@@ -473,13 +475,13 @@ extension LibraryDatabase {
             let end = min(idx + chunkSize, ids.count)
             let chunk = Array(ids[idx..<end])
             let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
-            let stmt = try prepare("SELECT \(Self.trackListSelectColumnsSQL) FROM tracks t WHERE t.id IN (\(placeholders));")
+            let stmt = try prepare("SELECT \(selectCols) FROM tracks t WHERE t.id IN (\(placeholders));")
             defer { sqlite3_finalize(stmt) }
             for (i, id) in chunk.enumerated() {
                 Self.bindText(stmt, Int32(i + 1), id.uuidString)
             }
             while sqlite3_step(stmt) == SQLITE_ROW {
-                let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
+                let track = Self.readTrack(from: stmt, hasOmittedBlobs: !includeBlobs)
                 byID[track.id] = track
             }
             idx = end
@@ -660,10 +662,10 @@ extension LibraryDatabase {
                 parsedQuery: parsedQuery,
                 virtualTags: virtualTags,
                 sort: sort,
-                limit: (sourceID == nil && !onlineOnly) ? safeLimit : nil
+                limit: !onlineOnly ? safeLimit : nil,
+                sourceID: sourceID
             )
             let filtered = matched.compactMap { track -> UUID? in
-                if let sourceID, track.sourceID != sourceID { return nil }
                 if onlineOnly && track.isOffline { return nil }
                 return track.id
             }
@@ -781,14 +783,40 @@ extension LibraryDatabase {
         parsedQuery: SearchQuery,
         virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
         sort: TrackSortSpec = TrackSortSpec(),
-        limit: Int? = nil
+        limit: Int? = nil,
+        sourceID: UUID? = nil
     ) throws -> [Track] {
         if parsedQuery.isEmpty {
+            if let sourceID {
+                let stmt = try prepareCandidateStatement(
+                    ftsMatch: nil,
+                    hints: [],
+                    sourceID: sourceID,
+                    sort: sort,
+                    includeOrderBy: true
+                )
+                defer { sqlite3_finalize(stmt) }
+                let handle = try requireHandle()
+                var rows: [Track] = []
+                while true {
+                    let rc = sqlite3_step(stmt)
+                    if rc == SQLITE_ROW {
+                        rows.append(Self.readTrack(from: stmt, hasOmittedBlobs: true))
+                        if let limit, rows.count >= limit { break }
+                    } else if rc == SQLITE_DONE {
+                        break
+                    } else {
+                        throw SonoKeepError.databaseError("Search query step failed (code \(rc)): \(Self.errorMessage(handle))")
+                    }
+                }
+                return rows
+            }
             return try fetchAllTracks(sort: sort, limit: limit, offset: 0)
         }
 
         let ftsQuery = parsedQuery.containsCJKTextTerms ? nil : parsedQuery.ftsMatchQuery()
         let sqlHints = parsedQuery.sqlPrefilters()
+        let likePrefilter = parsedQuery.sqlLikePrefilter()
         let sourceNameMap: [UUID: String] = parsedQuery.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
         let needsVirtualTags = parsedQuery.referencesVirtualTags
         let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
@@ -799,8 +827,10 @@ extension LibraryDatabase {
             let handle = try requireHandle()
             let stmt = try prepareCandidateStatement(
                 ftsMatch: ftsMatch,
+                likePrefilter: ftsMatch == nil ? likePrefilter : nil,
                 hints: sqlHints,
-                sourceID: nil,
+                sourceID: sourceID,
+                sourceNameMap: sourceNameMap,
                 sort: sort,
                 includeOrderBy: true
             )
@@ -853,6 +883,69 @@ extension LibraryDatabase {
         return try executeSearch(ftsMatch: nil)
     }
 
+    /// M3: Single-pass exact-fallback summary page + total match count for CJK / non-FTS queries.
+    /// Pushes SQL `LIKE` pre-filtering + `sourceID` + numeric/boolean prefilters into SQLite and
+    /// computes BOTH the requested page slice and the exact total count in one scan so callers
+    /// (like `VirtualizedTrackStore`) never scan the full table twice!
+    internal func searchTrackSummaryPageExactFallback(
+        parsedQuery: SearchQuery,
+        sourceID: UUID?,
+        virtualTags: [VirtualTagDefinition],
+        sort: TrackSortSpec,
+        offset: Int,
+        limit: Int
+    ) throws -> (rows: [TrackRowSummary], totalCount: Int) {
+        let handle = try requireHandle()
+        let sqlHints = parsedQuery.sqlPrefilters()
+        let likePrefilter = parsedQuery.sqlLikePrefilter()
+        let sourceNameMap: [UUID: String] = parsedQuery.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
+        let needsVirtualTags = parsedQuery.referencesVirtualTags
+        let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
+            ? virtualTags.compactMap { try? VirtualTagEngine.shared.compile($0) }
+            : []
+
+        let stmt = try prepareCandidateStatement(
+            ftsMatch: nil,
+            likePrefilter: likePrefilter,
+            hints: sqlHints,
+            sourceID: sourceID,
+            sourceNameMap: sourceNameMap,
+            sort: sort,
+            includeOrderBy: true
+        )
+        defer { sqlite3_finalize(stmt) }
+
+        var pageRows: [TrackRowSummary] = []
+        pageRows.reserveCapacity(min(max(0, limit), 256))
+        var totalMatches = 0
+
+        while true {
+            let stepRC = sqlite3_step(stmt)
+            if stepRC == SQLITE_ROW {
+                let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
+                var vtags: [String: String] = [:]
+                if needsVirtualTags {
+                    vtags.reserveCapacity(compiledVirtualTags.count)
+                    for compiled in compiledVirtualTags {
+                        vtags[compiled.key] = compiled.evaluate(for: track)
+                    }
+                }
+                let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
+                if parsedQuery.matches(track: track, virtualTags: vtags, sourceName: srcName) {
+                    if totalMatches >= offset && pageRows.count < limit {
+                        pageRows.append(TrackRowSummary(track: track))
+                    }
+                    totalMatches += 1
+                }
+            } else if stepRC == SQLITE_DONE {
+                break
+            } else {
+                throw SonoKeepError.databaseError("Exact-fallback summary page step failed (code \(stepRC)): \(Self.errorMessage(handle))")
+            }
+        }
+        return (pageRows, totalMatches)
+    }
+
     /// Returns the set of matching track IDs for `query`, optionally scoped to `sourceID`,
     /// with full search parity including mid-word substring and source-name fallback.
     public func searchTrackIDs(
@@ -878,6 +971,7 @@ extension LibraryDatabase {
 
         let ftsQuery = query.containsCJKTextTerms ? nil : query.ftsMatchQuery()
         let sqlHints = query.sqlPrefilters()
+        let likePrefilter = query.sqlLikePrefilter()
         let sourceNameMap: [UUID: String] = query.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
         let needsVirtualTags = query.referencesVirtualTags
         let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
@@ -888,8 +982,10 @@ extension LibraryDatabase {
             let handle = try requireHandle()
             let stmt = try prepareCandidateStatement(
                 ftsMatch: ftsMatch,
+                likePrefilter: ftsMatch == nil ? likePrefilter : nil,
                 hints: sqlHints,
                 sourceID: sourceID,
+                sourceNameMap: sourceNameMap,
                 sort: TrackSortSpec(),
                 includeOrderBy: false
             )
@@ -934,8 +1030,10 @@ extension LibraryDatabase {
 
     private func prepareCandidateStatement(
         ftsMatch: String?,
+        likePrefilter: SearchSQLLikePrefilter? = nil,
         hints: [SearchSQLPrefilter],
         sourceID: UUID? = nil,
+        sourceNameMap: [UUID: String] = [:],
         sort: TrackSortSpec,
         includeOrderBy: Bool = true
     ) throws -> OpaquePointer {
@@ -955,6 +1053,16 @@ extension LibraryDatabase {
             clauses.append("t.source_id = ?")
             let sid = sourceID.uuidString
             bindActions.append { stmt, idx in Self.bindText(stmt, idx, sid) }
+        }
+
+        if ftsMatch == nil, let likePrefilter {
+            if let likeClause = Self.buildSQLLikeClause(
+                likePrefilter,
+                sourceNameMap: sourceNameMap,
+                binds: &bindActions
+            ) {
+                clauses.append(likeClause)
+            }
         }
 
         for hint in hints {
@@ -1031,6 +1139,144 @@ extension LibraryDatabase {
             bind(stmt, Int32(idx + 1))
         }
         return stmt
+    }
+
+    private static func escapeSQLLikeNeedle(_ raw: String) -> String {
+        var escaped = "%"
+        escaped.reserveCapacity(raw.count + 4)
+        for ch in raw {
+            if ch == "\\" || ch == "%" || ch == "_" {
+                escaped.append("\\")
+            }
+            escaped.append(ch)
+        }
+        escaped.append("%")
+        return escaped
+    }
+
+    private static func buildSQLLikeClause(
+        _ prefilter: SearchSQLLikePrefilter,
+        sourceNameMap: [UUID: String],
+        binds: inout [(OpaquePointer, Int32) -> Void]
+    ) -> String? {
+        switch prefilter {
+        case .and(let items):
+            let parts = items.compactMap { buildSQLLikeClause($0, sourceNameMap: sourceNameMap, binds: &binds) }
+            guard !parts.isEmpty else { return nil }
+            return parts.count == 1 ? parts[0] : "(" + parts.joined(separator: " AND ") + ")"
+
+        case .or(let items):
+            var localBinds: [(OpaquePointer, Int32) -> Void] = []
+            var parts: [String] = []
+            parts.reserveCapacity(items.count)
+            for item in items {
+                guard let part = buildSQLLikeClause(item, sourceNameMap: sourceNameMap, binds: &localBinds) else {
+                    return nil
+                }
+                parts.append(part)
+            }
+            guard !parts.isEmpty else { return nil }
+            binds.append(contentsOf: localBinds)
+            return parts.count == 1 ? parts[0] : "(" + parts.joined(separator: " OR ") + ")"
+
+        case .match(let scope, let needle):
+            let nfc = needle.precomposedStringWithCanonicalMapping
+            let nfd = needle.decomposedStringWithCanonicalMapping
+            let patterns: [String] = (nfd != nfc)
+                ? [escapeSQLLikeNeedle(nfc), escapeSQLLikeNeedle(nfd)]
+                : [escapeSQLLikeNeedle(nfc)]
+
+            let columns: [String]
+            switch scope {
+            case .anyText:
+                columns = [
+                    "t.title",
+                    "t.artist_display",
+                    "t.album",
+                    "t.album_artist_display",
+                    "t.genre_display",
+                    "t.composer_display",
+                    "t.work",
+                    "t.movement",
+                    "t.conductors_json",
+                    "t.performers_json",
+                    "t.orchestra",
+                    "t.comment",
+                    "t.grouping",
+                    "t.record_label",
+                    "t.moods_json",
+                    "t.styles_json",
+                    "t.file_path",
+                    "t.custom_fields_json"
+                ]
+            case .title:
+                columns = ["t.title", "t.effective_sort_title"]
+            case .artist:
+                columns = ["t.artist_display", "t.artists_json"]
+            case .album:
+                columns = ["t.album"]
+            case .albumArtist:
+                columns = ["t.album_artist_display", "t.artist_display"]
+            case .genre:
+                columns = ["t.genre_display", "t.genres_json"]
+            case .composer:
+                columns = ["t.composer_display", "t.composers_json"]
+            case .work:
+                columns = ["t.work"]
+            case .movement:
+                columns = ["t.movement"]
+            case .conductor:
+                columns = ["t.conductors_json"]
+            case .performer:
+                columns = ["t.performers_json"]
+            case .orchestra:
+                columns = ["t.orchestra"]
+            case .comment:
+                columns = ["t.comment"]
+            case .grouping:
+                columns = ["t.grouping"]
+            case .label:
+                columns = ["t.record_label"]
+            case .mood:
+                columns = ["t.moods_json"]
+            case .style:
+                columns = ["t.styles_json"]
+            case .path:
+                columns = ["t.file_path"]
+            case .customField:
+                columns = ["t.custom_fields_json"]
+            }
+
+            var disjuncts: [String] = []
+            disjuncts.reserveCapacity(columns.count * patterns.count + 1)
+            for col in columns {
+                for pat in patterns {
+                    disjuncts.append("\(col) LIKE ? ESCAPE '\\'")
+                    binds.append { stmt, idx in Self.bindText(stmt, idx, pat) }
+                }
+            }
+
+            if scope == .anyText, !sourceNameMap.isEmpty {
+                let matcher = SearchTextMatcher.contains(needle)
+                let matchedSourceIDs = sourceNameMap.compactMap { (id, name) in
+                    matcher.matches(name) ? id.uuidString : nil
+                }
+                if matchedSourceIDs.count == 1 {
+                    disjuncts.append("t.source_id = ?")
+                    let sid = matchedSourceIDs[0]
+                    binds.append { stmt, idx in Self.bindText(stmt, idx, sid) }
+                } else if !matchedSourceIDs.isEmpty {
+                    let placeholders = Array(repeating: "?", count: matchedSourceIDs.count).joined(separator: ", ")
+                    disjuncts.append("t.source_id IN (\(placeholders))")
+                    for sid in matchedSourceIDs {
+                        binds.append { stmt, idx in Self.bindText(stmt, idx, sid) }
+                    }
+                }
+            }
+
+            guard !disjuncts.isEmpty else { return nil }
+            return "(" + disjuncts.joined(separator: " OR ") + ")"
+        }
     }
 
     private static func appendNumericSQL(
