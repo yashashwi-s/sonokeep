@@ -204,7 +204,9 @@ public final class FolderWatcher: @unchecked Sendable {
         let rootURL = URL(fileURLWithPath: source.rootPath).standardizedFileURL
         let fm = FileManager.default
         var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: rootURL.path, isDirectory: &isDir), isDir.boolValue else {
+        guard Self.isSourceOnline(source),
+              fm.fileExists(atPath: rootURL.path, isDirectory: &isDir),
+              isDir.boolValue else {
             throw SonoKeepError.fileNotFound(source.rootPath)
         }
 
@@ -217,15 +219,36 @@ public final class FolderWatcher: @unchecked Sendable {
         var discovered: [URL] = []
         var skippedWMA: [URL] = []
         var visitedDirs: Set<String> = [rootURL.resolvingSymlinksInPath().path]
+        var hadDisconnectError = false
+        var enumeratedCount = 0
 
         func enumerateDirectory(_ dirURL: URL) {
+            guard !hadDisconnectError else { return }
             guard let enumerator = fm.enumerator(
                 at: dirURL,
                 includingPropertiesForKeys: keys,
-                options: options
-            ) else { return }
+                options: options,
+                errorHandler: { _, error in
+                    if Self.isDisconnectError(error) || !Self.isSourceOnline(source) {
+                        hadDisconnectError = true
+                        return false
+                    }
+                    return true
+                }
+            ) else {
+                if !Self.isSourceOnline(source) {
+                    hadDisconnectError = true
+                }
+                return
+            }
 
             for case let itemURL as URL in enumerator {
+                if hadDisconnectError { break }
+                enumeratedCount += 1
+                if enumeratedCount % 128 == 0 && !Self.isSourceOnline(source) {
+                    hadDisconnectError = true
+                    break
+                }
                 let vals = try? itemURL.resourceValues(forKeys: Set(keys))
                 if vals?.isSymbolicLink == true {
                     if source.filter.followSymlinks {
@@ -262,6 +285,9 @@ public final class FolderWatcher: @unchecked Sendable {
         }
 
         enumerateDirectory(rootURL)
+        if hadDisconnectError || !Self.isSourceOnline(source) {
+            throw SonoKeepError.fileNotFound(source.rootPath)
+        }
         return SourceScanDiscovery(
             supportedURLs: discovered.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending },
             skippedWMAURLs: skippedWMA.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
@@ -631,6 +657,23 @@ public final class FolderWatcher: @unchecked Sendable {
         snapshotSourceChecked(source).snapshot
     }
 
+    private static func isDisconnectError(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain == NSPOSIXErrorDomain {
+            let code = Int32(ns.code)
+            switch code {
+            case EIO, ENXIO, ENOTCONN, ETIMEDOUT, EHOSTDOWN, EHOSTUNREACH, ENETDOWN, ENETUNREACH, ESTALE, ECONNRESET:
+                return true
+            default:
+                return false
+            }
+        }
+        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isDisconnectError(underlying)
+        }
+        return false
+    }
+
     private static func snapshotSourceChecked(_ source: LibrarySource) -> (snapshot: [String: Date], hadDisconnectError: Bool) {
         let rootURL = URL(fileURLWithPath: source.rootPath).resolvingSymlinksInPath().standardizedFileURL
         let fm = FileManager.default
@@ -649,30 +692,13 @@ public final class FolderWatcher: @unchecked Sendable {
         var visitedDirs: Set<String> = [rootURL.path]
         var hadDisconnectError = false
 
-        func isDisconnectError(_ error: Error) -> Bool {
-            let ns = error as NSError
-            if ns.domain == NSPOSIXErrorDomain {
-                let code = Int32(ns.code)
-                switch code {
-                case EIO, ENXIO, ENOTCONN, ETIMEDOUT, EHOSTDOWN, EHOSTUNREACH, ENETDOWN, ENETUNREACH, ESTALE, ECONNRESET:
-                    return true
-                default:
-                    return false
-                }
-            }
-            if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? Error {
-                return isDisconnectError(underlying)
-            }
-            return false
-        }
-
         func enumerateDir(_ dirURL: URL) {
             guard let enumerator = fm.enumerator(
                 at: dirURL,
                 includingPropertiesForKeys: keys,
                 options: options,
                 errorHandler: { _, error in
-                    if isDisconnectError(error) {
+                    if Self.isDisconnectError(error) {
                         hadDisconnectError = true
                         return false
                     }

@@ -240,6 +240,7 @@ public struct SyncedTrackRecord: Codable, Sendable, Hashable {
 
 public struct PortableSyncManifest: Codable, Sendable, Hashable {
     public static let filename = ".sonokeep-sync-manifest.json"
+    public static let journalFilename = ".sonokeep-sync-journal.jsonl"
     public static let currentSchemaVersion = 1
 
     public var schemaVersion: Int
@@ -422,6 +423,7 @@ public final class PortableFolderSyncEngine: Sendable {
             let total = Int64(vals.volumeTotalCapacity ?? 0)
             let avail = Int64(vals.volumeAvailableCapacity ?? 0)
             let hasManifest = fm.fileExists(atPath: url.appendingPathComponent(PortableSyncManifest.filename).path)
+                || fm.fileExists(atPath: url.appendingPathComponent(PortableSyncManifest.journalFilename).path)
             let kind = Self.detectSuggestedDeviceKind(at: url)
 
             results.append(RemovableVolumeInfo(
@@ -441,7 +443,56 @@ public final class PortableFolderSyncEngine: Sendable {
         try NSWorkspace.shared.unmountAndEjectDevice(at: url)
     }
 
-    // MARK: - Manifest I/O
+    // MARK: - Manifest & Recovery Journal I/O
+
+    private struct PortableSyncJournalEvent: Codable {
+        enum Kind: String, Codable {
+            case upsert
+            case remove
+        }
+        var kind: Kind
+        var profileID: UUID
+        var deviceKind: PortableDeviceKind
+        var trackID: UUID
+        var record: SyncedTrackRecord?
+        var coverPath: String?
+        var timestamp: Date
+    }
+
+    private static let staleTempPrefixes = [".sksync.tmp.", ".skmanifest.tmp.", ".skpl.tmp."]
+
+    /// Sweeps leftover SonoKeep temporary files (`.sksync.tmp.*`, `.skmanifest.tmp.*`, `.skpl.tmp.*`)
+    /// inside `destinationURL` from an interrupted sync without touching any unrelated user files.
+    @discardableResult
+    public func sweepStaleTempFiles(in destinationURL: URL) -> Int {
+        let fm = FileManager.default
+        let rootStd = destinationURL.standardizedFileURL.path
+        guard fm.fileExists(atPath: rootStd) else { return 0 }
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+        guard let enumerator = fm.enumerator(
+            at: destinationURL,
+            includingPropertiesForKeys: keys,
+            options: [.skipsPackageDescendants]
+        ) else { return 0 }
+
+        var removedCount = 0
+        for case let itemURL as URL in enumerator {
+            let name = itemURL.lastPathComponent
+            guard Self.staleTempPrefixes.contains(where: { name.hasPrefix($0) }) else {
+                continue
+            }
+            let vals = try? itemURL.resourceValues(forKeys: Set(keys))
+            guard vals?.isSymbolicLink != true, vals?.isRegularFile == true else {
+                continue
+            }
+            let stdPath = itemURL.standardizedFileURL.path
+            guard stdPath.hasPrefix(rootStd + "/") else { continue }
+            if (try? fm.removeItem(at: itemURL)) != nil {
+                removedCount += 1
+            }
+        }
+        return removedCount
+    }
 
     /// Validates that a manifest-supplied relative path cannot escape `destinationURL` (no leading `/`, `~`, or `..`).
     public static func isSafeRelativePath(_ relPath: String, inside destinationURL: URL) -> Bool {
@@ -464,22 +515,87 @@ public final class PortableFolderSyncEngine: Sendable {
     }
 
     public func readManifest(at destinationURL: URL) -> PortableSyncManifest? {
-        let url = destinationURL.appendingPathComponent(PortableSyncManifest.filename)
-        guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard var manifest = try? decoder.decode(PortableSyncManifest.self, from: data) else { return nil }
-        // Reject any crafted/malicious manifest paths that attempt traversal outside destinationURL.
-        manifest.entries = manifest.entries.filter { _, rec in
-            Self.isSafeRelativePath(rec.relativePath, inside: destinationURL)
+
+        let manifestURL = destinationURL.appendingPathComponent(PortableSyncManifest.filename)
+        var manifest: PortableSyncManifest?
+        if let data = try? Data(contentsOf: manifestURL),
+           var decoded = try? decoder.decode(PortableSyncManifest.self, from: data) {
+            // Reject any crafted/malicious manifest paths that attempt traversal outside destinationURL.
+            decoded.entries = decoded.entries.filter { _, rec in
+                Self.isSafeRelativePath(rec.relativePath, inside: destinationURL)
+            }
+            decoded.playlistPaths = decoded.playlistPaths.filter {
+                Self.isSafeRelativePath($0, inside: destinationURL)
+            }
+            decoded.coverPaths = decoded.coverPaths.filter {
+                Self.isSafeRelativePath($0, inside: destinationURL)
+            }
+            manifest = decoded
         }
-        manifest.playlistPaths = manifest.playlistPaths.filter {
-            Self.isSafeRelativePath($0, inside: destinationURL)
+
+        // M1: Replay append-only recovery journal so files committed before a mid-sync crash
+        // (even before the first manifest checkpoint) are never unrecorded or duplicated as " (2)".
+        let journalURL = destinationURL.appendingPathComponent(PortableSyncManifest.journalFilename)
+        if let journalData = try? Data(contentsOf: journalURL), !journalData.isEmpty {
+            let lines = journalData.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: true)
+            var coverSet = Set(manifest?.coverPaths ?? [])
+            for rawLine in lines {
+                guard let event = try? decoder.decode(PortableSyncJournalEvent.self, from: Data(rawLine)) else {
+                    // Ignore a truncated trailing line from a mid-write power loss / SIGKILL.
+                    continue
+                }
+                if manifest == nil {
+                    manifest = PortableSyncManifest(
+                        profileID: event.profileID,
+                        deviceKind: event.deviceKind,
+                        lastSyncedAt: event.timestamp
+                    )
+                }
+                switch event.kind {
+                case .upsert:
+                    if let rec = event.record, Self.isSafeRelativePath(rec.relativePath, inside: destinationURL) {
+                        manifest?.entries[rec.trackID.uuidString] = rec
+                    }
+                    if let cover = event.coverPath, Self.isSafeRelativePath(cover, inside: destinationURL) {
+                        coverSet.insert(cover)
+                    }
+                case .remove:
+                    manifest?.entries.removeValue(forKey: event.trackID.uuidString)
+                }
+                if let currentLast = manifest?.lastSyncedAt, event.timestamp > currentLast {
+                    manifest?.lastSyncedAt = event.timestamp
+                }
+            }
+            if manifest != nil {
+                manifest?.coverPaths = Array(coverSet).sorted()
+            }
         }
-        manifest.coverPaths = manifest.coverPaths.filter {
-            Self.isSafeRelativePath($0, inside: destinationURL)
-        }
+
         return manifest
+    }
+
+    private func appendJournalEvent(_ event: PortableSyncJournalEvent, to destinationURL: URL) {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard var lineData = try? encoder.encode(event) else { return }
+        lineData.append(UInt8(ascii: "\n"))
+        let journalURL = destinationURL.appendingPathComponent(PortableSyncManifest.journalFilename)
+        let fd = open(journalURL.path, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        lineData.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            var remaining = raw.count
+            var offset = 0
+            while remaining > 0 {
+                let written = write(fd, base.advanced(by: offset), remaining)
+                if written <= 0 { break }
+                offset += written
+                remaining -= written
+            }
+        }
     }
 
     private func writeManifest(_ manifest: PortableSyncManifest, to destinationURL: URL) throws {
@@ -495,6 +611,9 @@ public final class PortableFolderSyncEngine: Sendable {
         } else {
             try FileManager.default.moveItem(at: tmp, to: url)
         }
+        // Manifest is now safely persisted atomically; compact by removing the recovery journal.
+        let journalURL = destinationURL.appendingPathComponent(PortableSyncManifest.journalFilename)
+        try? FileManager.default.removeItem(at: journalURL)
     }
 
     // MARK: - Path & FAT32 Sanitization
@@ -775,6 +894,10 @@ public final class PortableFolderSyncEngine: Sendable {
             let fm = FileManager.default
             try fm.createDirectory(at: destinationURL, withIntermediateDirectories: true)
 
+            // M1: Clean up any leftover `.sksync.tmp.*` temp files from a prior interrupted sync
+            // before copying new files (never touches unrelated user files).
+            _ = self.sweepStaleTempFiles(in: destinationURL)
+
             var manifestEntries = plan.existingManifest?.entries ?? [:]
             var knownManagedLowerPaths = Set(
                 manifestEntries.values.map { $0.relativePath.precomposedStringWithCanonicalMapping.lowercased() }
@@ -888,6 +1011,18 @@ public final class PortableFolderSyncEngine: Sendable {
                     }
                     if let id = item.trackID {
                         manifestEntries.removeValue(forKey: id.uuidString)
+                        self.appendJournalEvent(
+                            PortableSyncJournalEvent(
+                                kind: .remove,
+                                profileID: profile.id,
+                                deviceKind: profile.deviceKind,
+                                trackID: id,
+                                record: nil,
+                                coverPath: nil,
+                                timestamp: Date()
+                            ),
+                            to: destinationURL
+                        )
                     }
                     progress?(currentStep, totalSteps, "Removed: \(item.relativePath)")
 
@@ -983,6 +1118,7 @@ public final class PortableFolderSyncEngine: Sendable {
                         bytesWritten += writtenSize
 
                         // Optionally write album cover.jpg once per album folder (Rockbox / DAP standard)
+                        var newlyWrittenCoverRel: String?
                         if profile.artworkPolicy.writeFolderCoverJPG {
                             let folderKey = parentDir.path
                             if !writtenAlbumFolders.contains(folderKey) {
@@ -996,6 +1132,7 @@ public final class PortableFolderSyncEngine: Sendable {
                                     ), let coverRel = relativePathFromRoot(for: coverDest) {
                                         managedCoverPaths.insert(coverRel)
                                         managedCoverLowerPaths.insert(coverRel.precomposedStringWithCanonicalMapping.lowercased())
+                                        newlyWrittenCoverRel = coverRel
                                     }
                                 }
                             }
@@ -1005,7 +1142,7 @@ public final class PortableFolderSyncEngine: Sendable {
                         let srcSize = (srcAttrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
                         let srcMtime = (srcAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
 
-                        manifestEntries[track.id.uuidString] = SyncedTrackRecord(
+                        let syncedRecord = SyncedTrackRecord(
                             trackID: track.id,
                             relativePath: effectiveRelPath,
                             sourceFileSize: srcSize,
@@ -1014,15 +1151,15 @@ public final class PortableFolderSyncEngine: Sendable {
                             artworkHash: track.artworkHash,
                             syncedByteSize: writtenSize
                         )
+                        manifestEntries[track.id.uuidString] = syncedRecord
                         knownManagedLowerPaths.insert(effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased())
                         updatedTrackPaths[track.id] = effectiveRelPath
 
-                        let verb = item.action == .transcode ? "Transcoded" : "Copied"
-                        progress?(currentStep, totalSteps, "\(verb): \(track.displayTitle)")
-
-                        // P2-6: Checkpoint manifest every 25 synced files so a crash or drive pull mid-sync preserves progress.
+                        // M1: Record every committed track immediately in the append-only recovery journal
+                        // AND checkpoint the full manifest every 5 tracks so a hard crash after any N files
+                        // never loses progress or duplicates already-synced files as " (2)" on resume.
                         filesSinceManifestCheckpoint += 1
-                        if filesSinceManifestCheckpoint >= 25 {
+                        if filesSinceManifestCheckpoint >= 5 {
                             filesSinceManifestCheckpoint = 0
                             let checkpointManifest = PortableSyncManifest(
                                 profileID: profile.id,
@@ -1032,8 +1169,37 @@ public final class PortableFolderSyncEngine: Sendable {
                                 playlistPaths: writtenPlaylistPaths,
                                 coverPaths: Array(managedCoverPaths).sorted()
                             )
-                            try? self.writeManifest(checkpointManifest, to: destinationURL)
+                            if (try? self.writeManifest(checkpointManifest, to: destinationURL)) == nil {
+                                self.appendJournalEvent(
+                                    PortableSyncJournalEvent(
+                                        kind: .upsert,
+                                        profileID: profile.id,
+                                        deviceKind: profile.deviceKind,
+                                        trackID: track.id,
+                                        record: syncedRecord,
+                                        coverPath: newlyWrittenCoverRel,
+                                        timestamp: Date()
+                                    ),
+                                    to: destinationURL
+                                )
+                            }
+                        } else {
+                            self.appendJournalEvent(
+                                PortableSyncJournalEvent(
+                                    kind: .upsert,
+                                    profileID: profile.id,
+                                    deviceKind: profile.deviceKind,
+                                    trackID: track.id,
+                                    record: syncedRecord,
+                                    coverPath: newlyWrittenCoverRel,
+                                    timestamp: Date()
+                                ),
+                                to: destinationURL
+                            )
                         }
+
+                        let verb = item.action == .transcode ? "Transcoded" : "Copied"
+                        progress?(currentStep, totalSteps, "\(verb): \(track.displayTitle)")
                     } catch {
                         // P1-18: Continue past per-file failures instead of aborting the entire sync without saving manifest.
                         warnings.append("Failed to sync \(track.displayTitle): \(error.localizedDescription)")

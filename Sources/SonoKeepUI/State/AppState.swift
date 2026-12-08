@@ -884,8 +884,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return nil
     }
 
-    public func resolveFullTracks(ids: [UUID]) async -> [Track] {
+    public func resolveFullTracks(ids: [UUID], includeBlobs: Bool = false) async -> [Track] {
         guard !ids.isEmpty else { return [] }
+        if includeBlobs {
+            if let fetched = try? await database.fetchTracks(ids: ids, includeBlobs: true), !fetched.isEmpty {
+                cacheResolvedTracks(fetched)
+                let byID = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                return ids.compactMap { byID[$0] ?? tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+            }
+        }
         if !isVirtualizedLibraryMode && !tracksByID.isEmpty {
             return ids.compactMap { tracksByID[$0] }
         }
@@ -898,7 +905,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 missing.append(id)
             }
         }
-        if !missing.isEmpty, let fetched = try? await database.fetchTracks(ids: missing) {
+        if !missing.isEmpty, let fetched = try? await database.fetchTracks(ids: missing, includeBlobs: includeBlobs) {
             cacheResolvedTracks(fetched)
             for t in fetched { found[t.id] = t }
         }
@@ -4298,7 +4305,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let urls = discovery.supportedURLs
             let skippedWMACount = discovery.skippedWMACount
 
-            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int) in
+            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool) in
                 let fm = FileManager.default
                 var manifestByKey: [String: [TrackScanFingerprint]] = [:]
                 manifestByKey.reserveCapacity(manifest.count)
@@ -4315,6 +4322,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var importedCount = 0
                 var skippedUnchangedCount = 0
                 var foundCanonicalPaths = Set<String>()
+                var disconnectedMidScan = false
 
                 func publishPendingUITracks(force: Bool) async {
                     guard !pendingUIPublishTracks.isEmpty else { return }
@@ -4366,8 +4374,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let cueURLs = urls.filter { $0.pathExtension.lowercased() == "cue" }
                 let audioURLs = urls.filter { $0.pathExtension.lowercased() != "cue" }
 
-                for cueURL in cueURLs {
-                    guard let sheet = try? CueSheetEngine.parse(url: cueURL) else { continue }
+                for (cueIdx, cueURL) in cueURLs.enumerated() {
+                    if cueIdx % 25 == 0 && !FolderWatcher.isSourceOnline(source) {
+                        disconnectedMidScan = true
+                        break
+                    }
+                    guard let sheet = try? CueSheetEngine.parse(url: cueURL) else {
+                        if !FolderWatcher.isSourceOnline(source) {
+                            disconnectedMidScan = true
+                            break
+                        }
+                        continue
+                    }
                     let cueDir = cueURL.deletingLastPathComponent()
                     let referencedNames = CueSheetEngine.referencedAudioFiles(in: sheet)
                     let resolvedAudioURLs: [URL] = referencedNames.compactMap { name in
@@ -4443,7 +4461,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
                 // Pass 2: Standalone audio files (manifest O(1) unchanged skips + progressive streaming batches)
                 for (idx, url) in audioURLs.enumerated() {
+                    if disconnectedMidScan { break }
                     if idx % 25 == 0 {
+                        if !FolderWatcher.isSourceOnline(source) {
+                            disconnectedMidScan = true
+                            break
+                        }
                         let progressText = "Scanning \(source.name) (\(idx)/\(audioURLs.count))..."
                         await MainActor.run { [weak self] in
                             self?.scanStatusText = progressText
@@ -4525,42 +4548,67 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         foundCanonicalPaths.insert(CanonicalPath.key(t.filePath))
                         pendingBatch.append(t)
                         try await flushIfBatchThresholdReached()
+                    } else if !FolderWatcher.isSourceOnline(source) {
+                        disconnectedMidScan = true
+                        break
                     }
                 }
 
                 try await flushBatch(forceUIPublish: true)
 
-                // Mark previously indexed tracks in this source whose files were removed on disk as offline
-                var missingIDs: [UUID] = []
-                for (manifestPath, fps) in manifest {
-                    let key = CanonicalPath.key(manifestPath)
-                    if foundCanonicalPaths.contains(key) { continue }
-                    if fm.fileExists(atPath: manifestPath) { continue }
-                    for fp in fps where !fp.isOffline {
-                        missingIDs.append(fp.id)
-                    }
-                }
+                // H2: Re-verify source is still online BEFORE marking missing tracks offline so a drive
+                // unplugged mid-scan never erroneously marks existing tracks offline.
+                let sourceStillOnline = !disconnectedMidScan && FolderWatcher.isSourceOnline(source)
                 var markedOfflineCount = 0
-                if !missingIDs.isEmpty {
-                    var offset = 0
-                    while offset < missingIDs.count {
-                        let end = min(offset + offlineChunkSize, missingIDs.count)
-                        let slice = Array(missingIDs[offset..<end])
-                        if let fetched = try? await db.fetchTracks(ids: slice), !fetched.isEmpty {
-                            let markedOffline = fetched.map { tr -> Track in
-                                var copy = tr
-                                copy.isOffline = true
-                                return copy
-                            }
-                            try? await db.upsertTracks(markedOffline)
-                            markedOfflineCount += markedOffline.count
+                if sourceStillOnline {
+                    // Mark previously indexed tracks in this source whose files were removed on disk as offline
+                    var missingIDs: [UUID] = []
+                    for (manifestPath, fps) in manifest {
+                        let key = CanonicalPath.key(manifestPath)
+                        if foundCanonicalPaths.contains(key) { continue }
+                        if fm.fileExists(atPath: manifestPath) { continue }
+                        for fp in fps where !fp.isOffline {
+                            missingIDs.append(fp.id)
                         }
-                        offset = end
+                    }
+                    if !missingIDs.isEmpty {
+                        var offset = 0
+                        while offset < missingIDs.count {
+                            let end = min(offset + offlineChunkSize, missingIDs.count)
+                            let slice = Array(missingIDs[offset..<end])
+                            if let fetched = try? await db.fetchTracks(ids: slice), !fetched.isEmpty {
+                                let markedOffline = fetched.map { tr -> Track in
+                                    var copy = tr
+                                    copy.isOffline = true
+                                    return copy
+                                }
+                                try? await db.upsertTracks(markedOffline)
+                                markedOfflineCount += markedOffline.count
+                            }
+                            offset = end
+                        }
                     }
                 }
 
-                return (importedCount, skippedUnchangedCount, markedOfflineCount)
+                return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline)
             }.value
+
+            // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
+            if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
+                var offlineSource = source
+                offlineSource.isOnline = false
+                try await database.upsertSource(offlineSource)
+                self.sources = try await database.fetchSources()
+                self.libraryStats = try await database.fetchLibraryStats()
+                isScanning = false
+                scanStatusText = ""
+                showToast(
+                    "Drive Disconnected",
+                    detail: "Scan stopped because \(source.name) was removed. Existing tracks were preserved.",
+                    isError: true
+                )
+                return
+            }
 
             var updatedSource = source
             updatedSource.lastScanDate = Date()
@@ -4610,7 +4658,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
             }
         } catch {
-            showToast("Scan Failed", detail: error.localizedDescription, isError: true)
+            if !FolderWatcher.isSourceOnline(source) {
+                var offlineSource = source
+                offlineSource.isOnline = false
+                try? await database.upsertSource(offlineSource)
+                self.sources = (try? await database.fetchSources()) ?? self.sources
+                if let stats = try? await database.fetchLibraryStats() {
+                    self.libraryStats = stats
+                }
+                showToast(
+                    "Drive Disconnected",
+                    detail: "Scan stopped because \(source.name) was removed. Existing tracks were preserved.",
+                    isError: true
+                )
+            } else {
+                showToast("Scan Failed", detail: error.localizedDescription, isError: true)
+            }
         }
     }
 
@@ -5427,8 +5490,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         var artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:]
         updatedTracks.reserveCapacity(targetIDs.count)
 
+        let resolvedTargets = await resolveFullTracks(ids: targetIDs)
+        let targetsByID = Dictionary(
+            resolvedTargets.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         for tid in targetIDs {
-            guard var track = tracksByID[tid] else { continue }
+            guard var track = targetsByID[tid] else { continue }
             track.artworkHash = info.sha256
             track.artworkWidth = info.width
             track.artworkHeight = info.height
@@ -5490,11 +5558,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         var snapshots: [TagSnapshot] = []
         let policy: TagWritePolicy = forceLibraryOnly ? .neverModifyFiles : preferences.tagWritePolicy
 
+        // H1: Resolve previous tracks via `resolveFullTracks(ids:includeBlobs:)` before creating snapshots or writing tags
+        // so virtualized (>10,000 tracks) libraries where `tracksByID` is empty still capture complete undo
+        // snapshots and preserve DB-only metadata (playCount, rating, isLoved, dateAdded, DR14, waveformPeaks).
+        let resolvedPreviousTracks = await resolveFullTracks(ids: updatedTracks.map(\.id), includeBlobs: true)
+        let previousTracksByID: [UUID: Track] = Dictionary(
+            resolvedPreviousTracks.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
         // Track artwork hashes touched by this commit so ArtworkImageCache invalidates cleanly.
         var artworkDidChange = false
         var affectedArtworkHashes: Set<String> = []
         for updated in updatedTracks {
-            let prev = tracksByID[updated.id]
+            let prev = previousTracksByID[updated.id]
             if prev?.artworkHash != updated.artworkHash || prev?.hasFrontCover != updated.hasFrontCover {
                 artworkDidChange = true
                 if let oldHash = prev?.artworkHash, !oldHash.isEmpty {
@@ -5525,7 +5602,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Pre-batch undo persistence: persist the transaction record BEFORE the batch write loop starts
             // so a crash mid-batch leaves a recoverable undo record in both SQLite and the snapshot manifest.
             let preBatchSnapshots: [TagSnapshot] = diskEligibleTracks.compactMap { updated in
-                guard let prev = tracksByID[updated.id] else { return nil }
+                guard let prev = previousTracksByID[updated.id] else { return nil }
                 return TagSnapshot(
                     transactionID: txID,
                     trackID: updated.id,
@@ -5557,7 +5634,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     )
                 }.value
                 snapshots = tx.snapshots.map { snap in
-                    guard let existing = tracksByID[snap.trackID] else { return snap }
+                    guard let existing = previousTracksByID[snap.trackID] else { return snap }
                     var enrichedSnap = snap
                     var prev = snap.previousTrack
                     prev.dateAdded = existing.dateAdded
@@ -5586,7 +5663,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return (false, "", error.localizedDescription, nil)
             }
             for updated in cueLibraryOnlyTracks {
-                if let prev = tracksByID[updated.id] {
+                if let prev = previousTracksByID[updated.id] {
                     snapshots.append(TagSnapshot(
                         transactionID: txID,
                         trackID: updated.id,
@@ -5599,7 +5676,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else {
             // Library-only metadata update with snapshot (non-destructive mode or CUE sub-tracks)
             for updated in updatedTracks {
-                if let prev = tracksByID[updated.id] {
+                if let prev = previousTracksByID[updated.id] {
                     let suffix = (updated.cueSheetPath != nil || updated.cueTrackNumber != nil)
                         ? "CUE Library Only"
                         : "Library Only"
@@ -5867,10 +5944,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
 
+            let resolvedCurrentTracks = await resolveFullTracks(ids: restored.map(\.id))
+            let currentTracksByID = Dictionary(
+                resolvedCurrentTracks.map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
             var artworkDidChange = false
             var affectedArtworkHashes: Set<String> = []
             for track in restored {
-                let current = tracksByID[track.id]
+                let current = currentTracksByID[track.id]
                 if current?.artworkHash != track.artworkHash || current?.hasFrontCover != track.hasFrontCover {
                     artworkDidChange = true
                     if let curHash = current?.artworkHash, !curHash.isEmpty {
