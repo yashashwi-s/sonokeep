@@ -515,7 +515,10 @@ extension LibraryDatabase {
 
     // MARK: - Tag Edit Transactions & Snapshots
 
-    public func saveTagTransaction(_ transaction: TagEditTransaction) throws {
+    public func saveTagTransaction(
+        _ transaction: TagEditTransaction,
+        updatedTracksByID: [UUID: Track] = [:]
+    ) throws {
         let handle = try requireHandle()
         let encoder = JSONEncoder()
         let movesJSON = String(data: try encoder.encode(transaction.fileMoves), encoding: .utf8) ?? "[]"
@@ -557,12 +560,18 @@ extension LibraryDatabase {
                 let snapStmt = try prepare("""
                 INSERT INTO tag_snapshots (
                     id, transaction_id, track_id, file_path, created_at,
-                    operation_name, previous_track_json, raw_tag_backup_path
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                    operation_name, previous_track_json, raw_tag_backup_path, updated_track_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """)
                 defer { sqlite3_finalize(snapStmt) }
                 for snap in transaction.snapshots {
                     let prevJSON = String(data: try encoder.encode(snap.previousTrack), encoding: .utf8) ?? "{}"
+                    let updatedJSON: String?
+                    if let updated = updatedTracksByID[snap.trackID] {
+                        updatedJSON = String(data: try encoder.encode(updated), encoding: .utf8)
+                    } else {
+                        updatedJSON = nil
+                    }
                     sqlite3_reset(snapStmt)
                     sqlite3_clear_bindings(snapStmt)
                     Self.bindText(snapStmt, 1, snap.id.uuidString)
@@ -573,6 +582,7 @@ extension LibraryDatabase {
                     Self.bindText(snapStmt, 6, snap.operationName)
                     Self.bindText(snapStmt, 7, prevJSON)
                     Self.bindOptionalText(snapStmt, 8, snap.rawTagBackupPath)
+                    Self.bindOptionalText(snapStmt, 9, updatedJSON)
                     guard sqlite3_step(snapStmt) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(Self.errorMessage(handle))
                     }
@@ -922,22 +932,74 @@ extension LibraryDatabase {
         return Self.columnInt64(stmt, 0)
     }
 
-    /// Removes cached artwork entries that are no longer referenced by any track.
+    /// Removes cached artwork entries that are referenced by neither any track NOR any non-purged `tag_snapshots`
+    /// (`previous_track_json` / `updated_track_json`), ensuring undoable and redoable user covers are never deleted.
     /// Returns the number of pruned artwork rows.
     @discardableResult
     public func pruneOrphanedArtwork() throws -> Int {
         let handle = try requireHandle()
-        let stmt = try prepare("""
-        DELETE FROM artwork_cache
-        WHERE NOT EXISTS (
-            SELECT 1 FROM tracks t WHERE t.artwork_hash = artwork_cache.hash
-        );
-        """)
-        defer { sqlite3_finalize(stmt) }
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        return try withTransaction {
+            var referencedHashes = Set<String>()
+
+            // 1. Hashes referenced by active tracks
+            let trackStmt = try prepare("SELECT DISTINCT artwork_hash FROM tracks WHERE artwork_hash IS NOT NULL AND artwork_hash != '';")
+            defer { sqlite3_finalize(trackStmt) }
+            while sqlite3_step(trackStmt) == SQLITE_ROW {
+                let h = Self.columnString(trackStmt, 0)
+                if !h.isEmpty { referencedHashes.insert(h) }
+            }
+
+            // 2. Hashes referenced by non-purged tag_snapshots (both previous and updated track JSON)
+            let snapStmt = try prepare("""
+            SELECT s.previous_track_json, s.updated_track_json
+            FROM tag_snapshots s
+            INNER JOIN tag_transactions tx ON tx.id = s.transaction_id;
+            """)
+            defer { sqlite3_finalize(snapStmt) }
+
+            func extractArtworkHash(from json: String?) {
+                guard let json, !json.isEmpty, json.contains("artworkHash"),
+                      let data = json.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let hash = obj["artworkHash"] as? String,
+                      !hash.isEmpty else {
+                    return
+                }
+                referencedHashes.insert(hash)
+            }
+
+            while sqlite3_step(snapStmt) == SQLITE_ROW {
+                extractArtworkHash(from: Self.columnOptionalString(snapStmt, 0))
+                extractArtworkHash(from: Self.columnOptionalString(snapStmt, 1))
+            }
+
+            // 3. Identify cached artwork rows not referenced anywhere
+            let cacheStmt = try prepare("SELECT hash FROM artwork_cache;")
+            defer { sqlite3_finalize(cacheStmt) }
+            var orphanedHashes: [String] = []
+            while sqlite3_step(cacheStmt) == SQLITE_ROW {
+                let h = Self.columnString(cacheStmt, 0)
+                if !referencedHashes.contains(h) {
+                    orphanedHashes.append(h)
+                }
+            }
+
+            guard !orphanedHashes.isEmpty else { return 0 }
+
+            let delStmt = try prepare("DELETE FROM artwork_cache WHERE hash = ?;")
+            defer { sqlite3_finalize(delStmt) }
+            var deleted = 0
+            for h in orphanedHashes {
+                sqlite3_reset(delStmt)
+                sqlite3_clear_bindings(delStmt)
+                Self.bindText(delStmt, 1, h)
+                guard sqlite3_step(delStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+                deleted += Int(sqlite3_changes(handle))
+            }
+            return deleted
         }
-        return Int(sqlite3_changes(handle))
     }
 
     // MARK: - Saved Layouts & App Preferences
