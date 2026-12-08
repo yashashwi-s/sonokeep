@@ -188,7 +188,7 @@
             <li><strong>Query hardware stream formats:</strong> The player inspects the connected USB DAC's supported physical stream formats and nominal sample rates (44.1, 48, 88.2, 96, 176.4, 192, 352.8, and 384 kHz).</li>
             <li><strong>Acquire Exclusive Hog Mode:</strong> Setting <code>kAudioDevicePropertyHogMode</code> to the player's process ID grants sole access to the DAC so no other app or system alert can alter the stream. See <a href="/guides/hog-mode-explained">CoreAudio Exclusive Hog Mode explained</a> for how <code>coreaudiod</code> manages and safely releases ownership.</li>
             <li><strong>Switch nominal sample rate per track:</strong> Before audio frames start streaming, the player sets <code>kAudioDevicePropertyNominalSampleRate</code> to match the incoming track's exact rate. If the DAC supports integer-mode physical formats, the player writes integer PCM frames directly without float-to-int mixer conversion.</li>
-            <li><strong>Maintain gapless buffering across identical rates:</strong> When consecutive tracks on an album share the same sample rate and bit depth (for example a live concert or classical symphony), SonoKeep keeps the hardware stream locked and buffers seamlessly so there is zero gap or relay click between movements.</li>
+            <li><strong>Maintain gapless buffering across identical rates:</strong> When consecutive tracks on an album share the same sample rate and bit depth (for example a live concert or classical symphony), SonoKeep keeps the hardware stream locked and buffers cleanly so there is zero gap or relay click between movements.</li>
           </ol>
 
           <h2>When bit-perfect mode intentionally yields to DSP</h2>

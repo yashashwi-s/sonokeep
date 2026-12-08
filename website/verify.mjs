@@ -104,6 +104,7 @@ for (const rel of TEXT_FILES) {
   assert.equal(content.includes("\u2013"), false, `En dash found in ${rel}`);
   assert.equal(/fadeo/i.test(content), false, `Fadeo reference found in ${rel}`);
   assert.equal(/free\s+forever/i.test(content), false, `Forbidden "free forever" phrasing found in ${rel}`);
+  assert.equal(/\b(seamless(?:ly)?|powerful|elevate[ds]?|reimagined)\b/i.test(content), false, `Forbidden AI-slop word found in ${rel}`);
   assert.equal(/aggregateRating/i.test(content), false, `Forbidden aggregateRating found in ${rel}`);
   assert.equal(/macOS\s*13|Ventura/i.test(content), false, `Stale macOS 13 / Ventura reference found in ${rel}`);
   assert.equal(/\b14\s*MB\b|\b6\.2\s*MB\b/i.test(content), false, `Stale 14 MB / 6.2 MB app size found in ${rel}`);
@@ -304,7 +305,8 @@ assert.equal(indexHtml.includes("/assets/screenshot-light.webp"), true, "index.h
 assert.equal(indexHtml.includes("/assets/screenshot-light.png"), true, "index.html missing screenshot-light.png");
 assert.equal(/screenshot-dark[^"]*\.webp/.test(indexHtml), true, "index.html missing dark WebP hero");
 assert.equal(indexHtml.includes(".avif"), false, "index.html should not reference grid AVIF heroes (they fail to decode in some browsers)");
-assert.equal(indexHtml.includes("The Mac library for music you own."), true, "index.html missing expected hero H1");
+assert.equal(indexHtml.includes("Your music library, back on your Mac."), true, "index.html missing expected hero H1");
+assert.equal(indexHtml.includes("Coming soon to the Mac App Store"), true, "index.html missing Coming soon to the Mac App Store CTA");
 assert.equal(indexHtml.includes("macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel)"), true, "index.html missing macOS 14 Sonoma+ Universal copy");
 assert.equal(indexHtml.includes("41 MB installed (17 MB download)"), true, "index.html missing 41 MB installed (17 MB download) size copy");
 assert.equal(indexHtml.includes("12 built-in formats"), true, "index.html missing 12 built-in formats copy");
@@ -394,6 +396,9 @@ assert.equal(
 );
 assert.equal(compareHtml.includes("Partial (Lossless)"), true, "compare.html missing Apple Music Partial (Lossless)");
 assert.equal(compareHtml.includes("Not documented"), true, "compare.html missing Not documented for unverified rival claims");
+for (const rival of ["Vespertine", "Trove", "Sonora HiFi", "https://vespertineapp.com/", "https://www.troveplayer.com/", "https://sonora-hifi.com/"]) {
+  assert.equal(compareHtml.includes(rival), true, `compare.html missing required rival or primary source URL: ${rival}`);
+}
 assert.equal(compareHtml.includes("Up to 384 kHz PCM and DSD128 DoP"), true, "compare.html missing unified sample-rate wording");
 assert.equal(featuresHtml.includes("Up to 384 kHz PCM and DSD128 DoP"), true, "features.html missing unified sample-rate wording");
 for (const guidePath of [

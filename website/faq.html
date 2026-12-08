@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SonoKeep FAQ: USB DAC, Formats, Tag Safety &amp; Pricing</title>
-  <meta name="description" content="Direct answers about SonoKeep for macOS: bit-perfect USB DAC Hog Mode, DoP v1.1 DSD64/128, 12 built-in formats, fake-lossless spectrogram, Portable Sync, Safe Tag Writing rollback, privacy, and pricing.">
+  <title>SonoKeep FAQ: Getting Started, Formats, USB DACs &amp; Pricing</title>
+  <meta name="description" content="Direct answers about SonoKeep for macOS: album and song-list browsing, switching from Apple Music or MusicBee, 12 built-in formats, USB DAC Hog Mode, Portable Sync, Safe Tag Writing, privacy, and pricing.">
   <meta name="apple-itunes-app" content="app-id=6843581481">
   <link rel="canonical" href="https://sonokeep.com/faq">
   <meta name="robots" content="index, follow">
@@ -15,15 +15,15 @@
   <meta property="og:site_name" content="SonoKeep">
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://sonokeep.com/faq">
-  <meta property="og:title" content="SonoKeep FAQ: USB DAC, Formats, Tag Safety &amp; Pricing">
-  <meta property="og:description" content="Answers on CoreAudio HAL, DoP v1.1 DSD64/128, supported formats, Safe Tag Writing, privacy, and Mac App Store availability.">
+  <meta property="og:title" content="SonoKeep FAQ: Getting Started, Formats, USB DACs &amp; Pricing">
+  <meta property="og:description" content="Answers on browsing modes, library import, 12 built-in formats, CoreAudio HAL USB DACs, Safe Tag Writing, privacy, and Mac App Store availability.">
   <meta property="og:image" content="https://sonokeep.com/assets/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="SonoKeep for Mac app icon and overview">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="SonoKeep FAQ: USB DAC, Formats, Tag Safety &amp; Pricing">
-  <meta name="twitter:description" content="Answers on CoreAudio HAL, DoP v1.1 DSD64/128, 12 built-in formats, 500,000-track scale, Safe Tag Writing, and offline privacy.">
+  <meta name="twitter:title" content="SonoKeep FAQ: Getting Started, Formats, USB DACs &amp; Pricing">
+  <meta name="twitter:description" content="Answers on browsing styles, library migration, 12 built-in formats, 500,000-track scale, CoreAudio HAL USB DACs, Safe Tag Writing, and offline privacy.">
   <meta name="twitter:image" content="https://sonokeep.com/assets/og-card.png">
   <meta name="twitter:image:alt" content="SonoKeep for Mac app icon and overview">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -82,11 +82,11 @@
         "@type": "WebPage",
         "@id": "https://sonokeep.com/faq#webpage",
         "url": "https://sonokeep.com/faq",
-        "name": "SonoKeep FAQ: USB DAC, Formats, Tag Safety & Pricing",
+        "name": "SonoKeep FAQ: Getting Started, Formats, USB DACs & Pricing",
         "isPartOf": { "@id": "https://sonokeep.com/#website" },
         "breadcrumb": { "@id": "https://sonokeep.com/faq#breadcrumb" },
         "mainEntity": { "@id": "https://sonokeep.com/faq#faqpage" },
-        "dateModified": "2026-12-06"
+        "dateModified": "2026-12-08"
       },
       {
         "@type": "FAQPage",
@@ -150,10 +150,10 @@
           },
           {
             "@type": "Question",
-            "name": "Does SonoKeep support Classical Works, CUE sheets, and library import?",
+            "name": "Does SonoKeep support album grids, song lists, Classical Works, CUE sheets, and library import?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. SonoKeep includes a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, native single and multi-file CUE sheet support, built-in import from MusicBee, foobar2000 (.fpl and foo_playcount), Swinsian 3, and Apple Music (incremental re-import that never overwrites custom artwork), and an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo)."
+              "text": "Yes. SonoKeep lets you listen your way across artwork-first album grids, dense song lists with a multi-pane Column Browser, your folder tree, a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, and single or multi-file CUE sheets. It also includes built-in import from Apple Music (incremental re-import that never overwrites custom artwork), MusicBee, foobar2000 (.fpl and foo_playcount), and Swinsian 3, plus an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo)."
             }
           },
           {
@@ -252,7 +252,7 @@
           <span>FAQ</span>
         </nav>
         <h1 id="faq-h1">Frequently asked questions.</h1>
-        <p class="lead">Straight answers about CoreAudio HAL playback, 12 built-in formats, 500,000-track scale, file safety, Portable Sync, and pricing on macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel).</p>
+        <p class="lead">Plain answers on browsing your music, switching from Apple Music, MusicBee, or Swinsian, 12 built-in formats, folder safety, USB DAC playback, Portable Sync, and pricing on macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp; Intel).</p>
       </div>
     </section>
 
@@ -301,8 +301,8 @@
             <div class="faq-body">Tag writing is opt-in. Once you enable Safe Tag Writing, SonoKeep captures atomic .sktagbak rollback snapshots before modifying tags so you can undo batch tag edits cleanly.</div>
           </details>
           <details class="faq-item">
-            <summary>Does SonoKeep support Classical Works, CUE sheets, and library import?</summary>
-            <div class="faq-body">Yes. SonoKeep includes a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, native single and multi-file CUE sheet support, built-in import from MusicBee, foobar2000 (.fpl and foo_playcount), Swinsian 3, and Apple Music (incremental re-import that never overwrites custom artwork), and an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).</div>
+            <summary>Does SonoKeep support album grids, song lists, Classical Works, CUE sheets, and library import?</summary>
+            <div class="faq-body">Yes. SonoKeep lets you listen your way across artwork-first album grids, dense song lists with a multi-pane Column Browser, your folder tree, a dedicated Classical view grouped by Composer, Work, Conductor, and Movement, and single or multi-file CUE sheets. It also includes built-in import from Apple Music (incremental re-import that never overwrites custom artwork), MusicBee, foobar2000 (.fpl and foo_playcount), and Swinsian 3, plus an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).</div>
           </details>
         </div>
       </div>

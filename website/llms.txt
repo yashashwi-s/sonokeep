@@ -1,6 +1,6 @@
 # SonoKeep
 
-> SonoKeep is a native macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel) local music library manager and bit-perfect CoreAudio USB DAC player built for listeners who own their audio files. Coming free to the Mac App Store, open source under Apache-2.0, 12 built-in formats decoded inside the sandbox with zero external binaries, read-only by default, and offline by default.
+> Your music library, back on your Mac. SonoKeep is a free, open-source (Apache-2.0) native macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel) music player and library manager for people who keep their own music files. Built for album listeners, song-list browsers, switchers from Apple Music, MusicBee, foobar2000, or Swinsian, beginners with one folder, and large 500,000-track collectors. Coming free to the Mac App Store with 12 built-in formats decoded inside the sandbox with zero external binaries, bit-perfect CoreAudio HAL USB DAC playback, read-only default safety, and offline-by-default privacy.
 
 ## Overview & Architecture
 
@@ -55,9 +55,9 @@
 
 - [Home](https://sonokeep.com/): Overview, 500k benchmarks, 12 built-in formats, and Mac App Store availability
 - [Features](https://sonokeep.com/features): CoreAudio HAL, DoP v1.1, 12 built-in formats, New Music Inbox, Spectrogram, Year in Review, Sonic Radio, Portable Sync, Safe Tag Writing rollback, Classical Works, and CUE sheets
-- [Compare](https://sonokeep.com/compare): Side-by-side comparison of SonoKeep against Apple Music, Swinsian 3, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody Haven, Petrichor, and Tonal
-- [FAQ](https://sonokeep.com/faq): Direct answers on USB DAC playback, 12 built-in formats, 500k performance, tag safety, Portable Sync, pricing, Intel/Apple Silicon support, and privacy
-- [Support](https://sonokeep.com/support): macOS keyboard shortcuts, USB DAC and Portable Sync troubleshooting, 13-format reference, local diagnostics export, and developer contact
+- [Compare](https://sonokeep.com/compare): Side-by-side comparison of SonoKeep against 16 local players including Apple Music, Swinsian 3, Fidelia 2, Pine Player, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody Haven, Petrichor, Tonal, Vespertine, Trove, and Sonora HiFi
+- [FAQ](https://sonokeep.com/faq): Direct answers on browsing styles, library migration, USB DAC playback, 12 built-in formats, 500k performance, tag safety, Portable Sync, pricing, Intel/Apple Silicon support, and privacy
+- [Support](https://sonokeep.com/support): macOS keyboard shortcuts, USB DAC and Portable Sync troubleshooting, 12-format reference, local diagnostics export, and developer contact
 - [Privacy](https://sonokeep.com/privacy): Offline-by-default guarantees and transparent opt-in network feature disclosures including AccurateRip
 - [Changelog](https://sonokeep.com/changelog): Release notes and version history (v1.0.0)
 - [Press Kit](https://sonokeep.com/press-kit): Official 1024px app icon, Dark/Light Retina screenshots, verified v2 fact sheet, and press contact
