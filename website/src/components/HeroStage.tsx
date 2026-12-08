@@ -13,9 +13,10 @@ export function HeroStage() {
         <div className="hero-inner">
           <h1 id="hero-title">Your music library, back on your Mac.</h1>
           <p className="hero-lead">
-            Browse albums, song lists, or folders in one native Mac app. Import
-            from Apple Music, MusicBee, foobar2000, or Swinsian. Your files stay
-            read-only.
+            Play the music you own, as a wall of albums or a fast song list.
+            Bring your playlists, ratings and play counts from the app you use
+            now. No subscription, and your files stay untouched unless you say
+            so.
           </p>
           <div className="hero-actions">
             <span className="status-badge">

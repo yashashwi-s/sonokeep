@@ -18,7 +18,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/guides/sonokeep-vs-swinsian-doppler-colibri",
   pageName: "SonoKeep vs Swinsian 3, Doppler, and Colibri",
-  dateModified: "2026-12-06",
+  dateModified: "2026-12-08",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Guides", item: `${SITE_URL}/features#guides` },
@@ -32,7 +32,7 @@ const jsonLd = buildJsonLdGraph({
     description:
       "Verified comparison of SonoKeep, Swinsian 3, Doppler, and Colibri covering pricing, exclusive USB DAC output, DSD64/128, tag rollback safety, and when each player wins.",
     datePublished: "2026-12-06",
-    dateModified: "2026-12-06",
+    dateModified: "2026-12-08",
   },
 });
 
@@ -57,7 +57,7 @@ export default function FourWayComparisonGuidePage() {
             safety side by side.
           </p>
           <p className="article-meta">
-            Last verified December 6, 2026 &middot; All four apps run offline
+            Last verified December 8, 2026 &middot; All four apps run offline
             without streaming subscriptions.
           </p>
         </div>
@@ -93,7 +93,7 @@ export default function FourWayComparisonGuidePage() {
             <table className="data-table compare-table">
               <caption>
                 Verified comparison of SonoKeep, Swinsian 3, Doppler, and
-                Colibri as of December 6, 2026
+                Colibri as of December 8, 2026
               </caption>
               <thead>
                 <tr>
@@ -110,8 +110,8 @@ export default function FourWayComparisonGuidePage() {
                 <tr>
                   <th scope="row">macOS Pricing</th>
                   <td className="col-sonokeep">
-                    Free Mac App Store (Apache-2.0; iPhone &amp; Android
-                    companion sync coming soon)
+                    Free. Every feature in 1.1 is free, including all 5 accents
+                    (Apache-2.0)
                   </td>
                   <td>$34.95 one-time license</td>
                   <td>$30 one-time (Mac) + separate iOS app</td>
@@ -181,8 +181,8 @@ export default function FourWayComparisonGuidePage() {
                 <tr>
                   <th scope="row">iPhone Sync Today</th>
                   <td className="col-sonokeep">
-                    Not yet (coming soon); DAP, SD, USB, car, and Rockbox sync
-                    available
+                    Not in SonoKeep yet (what&apos;s next); DAP, SD, USB, car,
+                    and Rockbox sync available
                   </td>
                   <td>No</td>
                   <td>Yes (Doppler Transfer Wi-Fi/USB)</td>

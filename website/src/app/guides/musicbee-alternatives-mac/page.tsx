@@ -18,7 +18,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/guides/musicbee-alternatives-mac",
   pageName: "MusicBee Alternatives for Mac in 2026: Honest Comparison",
-  dateModified: "2026-12-06",
+  dateModified: "2026-12-08",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Guides", item: `${SITE_URL}/features#guides` },
@@ -32,7 +32,7 @@ const jsonLd = buildJsonLdGraph({
     description:
       "Honest breakdown of SonoKeep, Swinsian 3, Foobar2000 Mac, Petrichor, Colibri, Doppler, Roon, and Audirvana for listeners moving from MusicBee on Windows to macOS.",
     datePublished: "2026-12-06",
-    dateModified: "2026-12-06",
+    dateModified: "2026-12-08",
   },
 });
 
@@ -57,7 +57,7 @@ export default function MusicBeeAlternativesGuidePage() {
             of MusicBee you rely on.
           </p>
           <p className="article-meta">
-            Last verified December 6, 2026 &middot; Disclosure: SonoKeep is our
+            Last verified December 8, 2026 &middot; Disclosure: SonoKeep is our
             own app; every alternative below is judged on real strengths.
           </p>
         </div>
@@ -111,9 +111,9 @@ export default function MusicBeeAlternativesGuidePage() {
               </li>
               <li>
                 <strong>Honest trade-offs:</strong> Local library only (no
-                Qobuz/Tidal streaming). iPhone and Android companion sync are
-                coming soon (DAP, SD, USB, car, and Rockbox sync are available
-                today).
+                Qobuz/Tidal streaming). iPhone sync is what&apos;s next and is
+                not in SonoKeep yet (DAP, SD, USB, car, and Rockbox sync are
+                available today).
               </li>
             </ul>
 

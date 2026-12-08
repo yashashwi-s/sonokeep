@@ -1,24 +1,78 @@
-# SonoKeep
+# SonoKeep: Your Music Library, Back on Your Mac
 
 [![CI](https://github.com/yashashwi-s/sonokeep/actions/workflows/ci.yml/badge.svg)](https://github.com/yashashwi-s/sonokeep/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![macOS 14.0+ Universal](https://img.shields.io/badge/macOS-14.0%2B%20Universal%20(Apple%20Silicon%20%26%20Intel)-black.svg)](https://sonokeep.com)
 [![Zero Third-Party Packages](https://img.shields.io/badge/SwiftPM%20Dependencies-0-brightgreen.svg)](Package.swift)
 
-Native macOS 14.0 Sonoma or later Universal (`arm64` Apple Silicon + `x86_64` Intel) local music library manager and bit-perfect CoreAudio player. Built in Swift and AppKit with zero third-party SwiftPM packages.
+**Your music library, back on your Mac.**
 
-Website: [sonokeep.com](https://sonokeep.com) | Support: [sonokeep.com/support](https://sonokeep.com/support) | Press Kit: [press-kit/](press-kit/)
+Play the music you own, as a wall of albums or a fast song list. Bring your playlists, ratings and play counts from the app you use now. No subscription, and your files stay untouched unless you say so.
+
+Website: [sonokeep.com](https://sonokeep.com) | Support: [sonokeep.com/support](https://sonokeep.com/support) | Changelog: [sonokeep.com/changelog](https://sonokeep.com/changelog) | Press Kit: [press-kit/](press-kit/)
 
 ![SonoKeep Dark Library View](press-kit/screenshots/01-dark-library.png)
 
-## Highlights
+## A Home for the Music You Already Have
 
-- **Bit-perfect USB DAC output:** Direct CoreAudio HAL integer playback, Exclusive Hog Mode, automatic hardware sample-rate switching per track, live Signal Path verification, and native DSD64/DSD128 over PCM (DoP v1.1).
-- **Real-time lock-free DSP:** Wait-free audio render rings, 10-band graphic and parametric EQ, AutoEQ headphone profile import, Bauer stereophonic-to-binaural crossfeed, ReplayGain 2.0 with soft-knee limiter, mastering-quality resampling, and sample-accurate A-B looping.
-- **Measured 500,000-track virtualized catalog performance (Release build, Apple M2 8 GB, headless `VirtualizedTrackStore` over SQLite WAL + FTS5):** `20.1 ms` cold library open, `0.55 ms` median (`2.28 ms` p95) broad search, and `18.8 MiB` steady catalog store physical memory (`phys_footprint`), paired with a live-filtering multi-pane Column Browser and virtualized AppKit `NSTableView`. See [docs/RELEASE_VERIFICATION_EVIDENCE.md](docs/RELEASE_VERIFICATION_EVIDENCE.md).
-- **Read-only by default:** Opens in Library Only mode so archival drives stay untouched. Opt into Safe Tag Writing when ready, backed by atomic writes and compact `.sktagbak` rollback snapshots. CUE sub-track edits always stay library-only so shared album audio files are never overwritten.
-- **12 built-in formats on Mac App Store (zero external binaries):** Decodes all **12 built-in formats** in-process inside the Mac App Store sandbox (`FLAC`, `ALAC`, `MP3`, `AAC`, `WAV`, `AIFF`, `DSF`, `DFF`, `Ogg Vorbis`, `Opus`, `WavPack`, `APE`) via CoreAudio, DoP, pure-C11 `CSonoKeepCodecs`, and native Swift Opus with zero FFmpeg, zero `fpcalc`, and zero Discord IPC.
-- **v2 Library curation, integrity, insights & sync:** New Music Inbox (watch folders, Bandcamp/Qobuz `.zip` staging, live rule-based folder organization, tracked move & rollback undo), in-process FFT Spectrogram (`⇧⌘Y`) detecting 44.1 to 48 kHz upsamples and lossy transcodes, Quality-Aware Duplicate Matrix (genuine lossless always beats upsampled hi-res), Private Local Year in Review (PNG card export) & Collection Insights, On-Device Sonic Radio (24-dim vectors at 10k+ tracks, honest Metadata Radio fallback below 10k), Portable & Folder Sync (DAPs, SD cards, USB drives, car drives, Rockbox iPods with sandbox-native AAC/ALAC transcoding, `.m3u8` export, and manifest-tracked incremental sync; iPhone & Android companion sync coming soon), opt-in AccurateRip verification & offline EAC/XLD `.log` parsing, Digital Booklets (`⌥⌘B`), Resume Playback, Album Types & On This Day shelf, 4 Themes (`Paper`, `Graphite`, `Studio`, `Studio Mono`), 4 Layouts, Text Scaling (`⌘=`/`⌘-`), Classical Works & Movements, CUE sheets, migration from MusicBee, foobar2000, Swinsian 3, and incremental Apple Music re-import, Spotlight, AppleScript, Shortcuts App Intents, and Keychain-backed optional scrobbling.
+CDs you ripped, albums you bought, files you have kept for years. All in one place, on your own Mac.
+
+### Start in a Minute
+
+Tell SonoKeep where your music is. You can start playing while it finds the rest.
+
+### Bring Your History With You
+
+Import playlists, ratings, play counts and Date Added from Apple Music, MusicBee, foobar2000 and Swinsian 3. What carries over depends on what your old app can share.
+
+### Albums or Songs. Your Call.
+
+Flip through covers, narrow things down by genre and artist, or type a few letters and jump to the song. SonoKeep opens where you left off.
+
+### Make It Yours
+
+Choose what's in the sidebar, how dense the list is, which columns you see and what sits beside your music. Save it as a layout and switch any time.
+
+- **Sidebar customization:** Show, hide, and reorder sidebar items (Folders is visible by default).
+- **Row density & columns:** Pick Compact, Standard, or Comfortable rows and configure columns per layout.
+- **Right side panel:** Keep Queue, Lyrics, Artwork/Inspector, or None beside your music.
+- **Named layouts:** Save, Rename, Duplicate, Delete, or Reset layouts, and jump between the 4 built-ins with `^⌘1` to `^⌘4`.
+- **All 5 accents included free:** System, Vermilion, Slate Blue, Forest, and Graphite, alongside Paper, Graphite, Studio, and Studio Mono themes, 4 text sizes (`⌘=` / `⌘-`), and Album Grid arrow-key navigation.
+
+### Find the Missing Covers
+
+See the matches before you choose one. In read-only mode, covers are saved in SonoKeep and not in your files.
+
+### Your Files Stay Yours
+
+SonoKeep reads your folders where they are and does not change them. If you choose to write tags, it saves a backup first so you can undo the edit.
+
+- **Read-only edit preservation (1.1.0):** Edited tags and covers stay in SonoKeep through rescans and file changes without modifying your files on disk.
+- **Safe Tag Writing:** Opt in when you want to write tags to disk; atomic `.sktagbak` snapshots let you undo every edit cleanly. CUE sub-track edits always stay library-only so shared album audio files are never overwritten.
+
+### Serious Sound When You Want It
+
+Exclusive Mode for USB DACs, automatic sample-rate switching, DSD64/128, parametric EQ and headphone profiles. Leave them alone and it just plays.
+
+- **Bit-perfect USB DAC output:** Direct CoreAudio HAL integer playback, Exclusive Hog Mode, automatic hardware sample-rate switching per track up to 384 kHz PCM, live Signal Path verification, and native DSD64/DSD128 over DoP v1.1.
+- **Real-time lock-free DSP:** Wait-free audio render rings, 10-band graphic and parametric EQ, AutoEQ headphone profile import, Bauer crossfeed, ReplayGain 2.0 with soft-knee limiter, and sample-accurate A-B looping.
+- **12 built-in formats (zero external binaries):** Decodes `FLAC`, `ALAC`, `MP3`, `AAC`, `WAV`, `AIFF`, `DSF`, `DFF`, `Ogg Vorbis`, `Opus`, `WavPack`, and `APE` in-process inside the Mac App Store sandbox with zero FFmpeg, zero `fpcalc`, and zero Discord IPC.
+
+## Scale, Curation & Portable Sync
+
+- **Measured 500,000-track catalog performance (Apple M2 8 GB, Release build, SQLite WAL + FTS5):** `20.1 ms` cold library open, `0.55 ms` median (`2.28 ms` p95) broad search, and `18.8 MiB` steady catalog store physical memory (`VirtualizedTrackStore`), plus 50k/200k SQLite-backed Album scaling. See [docs/RELEASE_VERIFICATION_EVIDENCE.md](docs/RELEASE_VERIFICATION_EVIDENCE.md).
+- **Library tools:** Multi-pane Column Browser (`⇧⌘B`), Classical Works and Movements, single and multi-file CUE sheets, New Music Inbox (watch folders, Bandcamp/Qobuz `.zip` staging, live folder rules, atomic rollback undo), in-process FFT Spectrogram (`⇧⌘Y`) detecting upsamples and lossy transcodes, quality-aware Duplicate Matrix, open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo), opt-in AccurateRip verification and offline EAC/XLD `.log` parsing, local Year in Review, Collection Insights, on-device Sonic Radio, Digital Booklets (`⌥⌘B`), and Portable Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
+- **Offline by default:** Zero accounts, zero telemetry, zero third-party SwiftPM packages, and zero idle network sockets.
+
+## What's Next
+
+iPhone sync. Take your albums and playlists with you, without a streaming subscription. It is not in SonoKeep yet. I will give a date when it works.
+
+## Price
+
+Free. No subscription, no account. Every feature in 1.1 is free, including all 5 accents.
+
+**It's your music. Keep it.**
 
 ## Screenshots
 
@@ -36,12 +90,12 @@ The workspace is organized into six SwiftPM modules plus a self-contained static
 
 - `Sources/SonoKeepCore`: Models, actor-isolated SQLite WAL + FTS5 database, search query parser, smart playlist evaluator, virtual tag engine, security-scoped bookmark store, play queue, and Auto-DJ.
 - `Sources/SonoKeepAudio`: Lock-free real-time audio engine, CoreAudio HAL device/stream manager, DoP v1.1 packer, native decoders, gapless feeder, EQ/Crossfeed/ReplayGain DSP, and signal path builder.
-- `Sources/SonoKeepMetadata`: Native tag codecs (`FLAC`/Vorbis, `ID3v2.3`/`2.4`, `MP4`/`M4A`, `WAV`/`AIFF`, `DSF`/`DFF`, `Ogg`, `Opus`, `APEv2`), `SafeTagWriter` with `.sktagbak` rollback, `FolderWatcher`, CUE engine, converter, ReplayGain scanner, open-source DR14-compatible Dynamic Range scanner (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo), and MusicBee/foobar2000/Swinsian/Apple Music/Bandcamp importers.
+- `Sources/SonoKeepMetadata`: Native tag codecs (`FLAC`/Vorbis, `ID3v2.3`/`2.4`, `MP4`/`M4A`, `WAV`/`AIFF`, `DSF`/`DFF`, `Ogg`, `Opus`, `APEv2`), `SafeTagWriter` with `.sktagbak` rollback, `FolderWatcher`, CUE engine, converter, ReplayGain scanner, open-source DR14-compatible Dynamic Range scanner, and Apple Music/MusicBee/foobar2000/Swinsian 3/Bandcamp importers.
 - `Sources/SonoKeepIntegrations`: Keychain credential store, Spotlight, Now Playing, global hotkeys, AppleScript, Shortcuts intents, URL router, MusicBrainz/Discogs/Cover Art Archive/LRCLIB clients, and optional Last.fm/ListenBrainz scrobbling (plus source-build-only AcoustID/Discord helpers excluded from `SONOKEEP_MAC_APP_STORE=1` builds).
-- `Sources/SonoKeepUI`: AppKit `NSTableView` browser, SwiftUI window chrome, clickable collapsible sidebar, inspector, transport bar, EQ/DSP console, workbench tools, native Apple StoreKit review trigger, local-only diagnostics exporter, preferences, and searchable in-app Help window.
+- `Sources/SonoKeepUI`: AppKit `NSTableView` browser, SwiftUI window chrome, customizable sidebar, unified layouts, inspector, transport bar, EQ/DSP console, workbench tools, local-only diagnostics exporter, preferences, and searchable in-app Help window.
 - `Sources/SonoKeepApp`: `@main` app entry point, menu bar commands, window lifecycle, `SonoKeep.sdef`, and `PrivacyInfo.xcprivacy`.
 - `docs/APP_INTERACTION_GRAPH.md`: Complete control-to-state architecture and interaction graph across every menu, button, shortcut, and view.
-- `website/`: Static marketing, comparison, guides, changelog, press kit, FAQ, support, and privacy site (`10.2 KB` gzipped homepage, zero third-party scripts or external CDNs).
+- `website/`: Next.js 15 App Router static marketing, comparison, guides, changelog, press kit, FAQ, support, and privacy site (zero external scripts or external CDNs).
 
 ## Building & Testing
 
@@ -65,8 +119,8 @@ open dist/SonoKeep.app
 # Build a signed Mac App Store installer (.pkg) with your provisioning profile
 ./scripts/package-mas.sh path/to/SonoKeep_Mac_App_Store.provisionprofile
 
-# Verify the static website (12 checks)
-node website/verify.mjs
+# Build and verify the static website
+cd website && npm run typecheck && npm run build && node verify.mjs
 ```
 
 ## Contributing, Privacy & Notices
@@ -80,7 +134,7 @@ node website/verify.mjs
 
 SonoKeep is open source under the [Apache License 2.0](LICENSE). Copyright 2026 Yashashwi Singhania.
 
-The Apache-2.0 license does not grant trademark rights to the SonoKeep name or icon. Official App Store builds and any future paid companion apps are distributed separately by the author.
+The Apache-2.0 license does not grant trademark rights to the SonoKeep name or icon. Official App Store builds are distributed separately by the author.
 
 ## Also by Yashashwi
 

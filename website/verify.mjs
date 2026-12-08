@@ -149,6 +149,7 @@ for (const item of allChecked) {
   assert.equal(/Version\s+2\.0\.0|"softwareVersion":\s*"2\.0\.0"/i.test(content), false, `Stale 2.0.0 version mismatch found in ${label}`);
   assert.equal(/kernel\s+(ownership\s+)?release/i.test(content), false, `Inaccurate Hog Mode kernel release phrasing found in ${label}`);
   assert.equal(/Braun\s+(Paper|Graphite)/i.test(content), false, `Trademarked Braun theme name found in ${label}`);
+  assert.equal(content.includes("og-card.png"), false, `Stale og-card.png reference found in ${label}`);
   if (isHtml) {
     assert.equal(content.includes('class="eyebrow"'), false, `Decorative eyebrow found in ${label}`);
   }
@@ -248,9 +249,17 @@ for (const page of HTML_PAGES) {
   for (const prop of ["og:title", "og:description", "og:url", "og:image"]) {
     assert.ok(new RegExp(`<meta\\s+property="${prop}"\\s+content="[^"]+"`, "i").test(html), `Missing ${prop} in ${page.file}`);
   }
+  assert.ok(
+    /<meta\s+property="og:image"\s+content="https:\/\/sonokeep\.com\/assets\/og-image\.png"\s*\/?>/i.test(html),
+    `og:image must point to https://sonokeep.com/assets/og-image.png in ${page.file}`
+  );
   for (const tw of ["twitter:card", "twitter:title", "twitter:description", "twitter:image"]) {
     assert.ok(new RegExp(`<meta\\s+name="${tw}"\\s+content="[^"]+"`, "i").test(html), `Missing ${tw} in ${page.file}`);
   }
+  assert.ok(
+    /<meta\s+name="twitter:image"\s+content="https:\/\/sonokeep\.com\/assets\/og-image\.png"\s*\/?>/i.test(html),
+    `twitter:image must point to https://sonokeep.com/assets/og-image.png in ${page.file}`
+  );
 
   // Unique DOM IDs (excluding Next.js internal script blocks)
   const bodyHtml = html.slice(html.indexOf("<body"));
@@ -338,13 +347,33 @@ assert.equal(/<script\b[^>]*\bsrc=["']https?:\/\//i.test(notFoundHtml), false, "
 assertFooterCrossLinks(notFoundHtml, "404.html");
 pass("404.html verified: noindex, excludes Smart App Banner, zero external scripts, standardized footer cross-links");
 
-// 7. Homepage content & screenshots check
+// 7. Homepage content, Section 3 Story verbatim copy & screenshots check
 const indexHtml = fs.readFileSync(path.join(OUT_DIR, "index.html"), "utf8");
+const indexText = decodeHtmlEntities(indexHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ""));
 assert.equal(indexHtml.includes("/assets/screenshot-light.webp"), true, "index.html missing screenshot-light.webp");
 assert.equal(indexHtml.includes("/assets/screenshot-light.png"), true, "index.html missing screenshot-light.png");
 assert.equal(/screenshot-dark[^"]*\.webp/.test(indexHtml), true, "index.html missing dark WebP hero");
 assert.equal(indexHtml.includes(".avif"), false, "index.html should not reference AVIF heroes");
-assert.equal(indexHtml.includes("Your music library, back on your Mac."), true, "index.html missing expected hero H1");
+assert.equal(indexHtml.includes("<title>SonoKeep: Your Music Library, Back on Your Mac</title>"), true, "index.html missing exact Story title");
+const REQUIRED_STORY_PHRASES = [
+  "Your music library, back on your Mac.",
+  "Play the music you own, as a wall of albums or a fast song list. Bring your playlists, ratings and play counts from the app you use now. No subscription, and your files stay untouched unless you say so.",
+  "CDs you ripped, albums you bought, files you have kept for years. All in one place, on your own Mac.",
+  "Tell SonoKeep where your music is. You can start playing while it finds the rest.",
+  "Import playlists, ratings, play counts and Date Added from Apple Music, MusicBee, foobar2000 and Swinsian 3. What carries over depends on what your old app can share.",
+  "Albums or songs. Your call.",
+  "Flip through covers, narrow things down by genre and artist, or type a few letters and jump to the song. SonoKeep opens where you left off.",
+  "Choose what's in the sidebar, how dense the list is, which columns you see and what sits beside your music. Save it as a layout and switch any time.",
+  "See the matches before you choose one. In read-only mode, covers are saved in SonoKeep and not in your files.",
+  "SonoKeep reads your folders where they are and does not change them. If you choose to write tags, it saves a backup first so you can undo the edit.",
+  "Exclusive Mode for USB DACs, automatic sample-rate switching, DSD64/128, parametric EQ and headphone profiles. Leave them alone and it just plays.",
+  "iPhone sync. Take your albums and playlists with you, without a streaming subscription. It is not in SonoKeep yet. I will give a date when it works.",
+  "Free. No subscription, no account. Every feature in 1.1 is free, including all 5 accents.",
+  "It's your music. Keep it."
+];
+for (const phrase of REQUIRED_STORY_PHRASES) {
+  assert.equal(indexText.includes(phrase), true, `index.html missing exact Story phrase: ${phrase}`);
+}
 assert.equal(indexHtml.includes("Coming soon to the Mac App Store"), true, "index.html missing Coming soon to the Mac App Store CTA");
 assert.equal(indexHtml.includes("macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel)"), true, "index.html missing macOS 14 Sonoma+ Universal copy");
 assert.equal(indexHtml.includes("41 MB installed (17 MB download)"), true, "index.html missing 41 MB installed (17 MB download) size copy");
@@ -354,7 +383,7 @@ assert.equal(indexHtml.includes("0.55 ms"), true, "index.html missing 0.55 ms me
 assert.equal(indexHtml.includes("18.8 MiB"), true, "index.html missing 18.8 MiB steady footprint 500k metric");
 assert.equal(indexHtml.includes("Mac App Store (free)"), true, "index.html missing sentence-case Mac App Store (free)");
 assert.equal(indexHtml.includes("Supported formats"), true, "index.html missing sentence-case Supported formats");
-pass("Homepage hero, dual-theme Gallery screenshots, macOS 14 Sonoma+ Universal, 12 built-in formats, 41 MB/17 MB, and 500k metrics verified");
+pass("Homepage 1.1 Story verbatim copy, dual-theme Gallery screenshots, macOS 14 Sonoma+ Universal, 12 built-in formats, and 500k metrics verified");
 
 // 8. Privacy, FAQ, Support, Changelog, Press Kit, and llms.txt checks
 const privacyHtml = fs.readFileSync(path.join(OUT_DIR, "privacy.html"), "utf8");
@@ -395,15 +424,33 @@ for (const key of requiredShortcuts) {
 }
 
 const changelogHtml = fs.readFileSync(path.join(OUT_DIR, "changelog.html"), "utf8");
-for (const term of ["1.0.0", "12 built-in formats", "New Music Inbox", "Spectrogram", "Portable", "500,000", "macOS 14", "41 MB", "17 MB", "0.95 s", "304 MiB", "Hog Mode", "DoP v1.1", ".sktagbak", "⌘K", "collapsible sidebar", "Grouping-aware", "Report a Bug"]) {
+for (const term of [
+  "1.1.0",
+  "read-only edit preservation",
+  "one-screen setup",
+  "play while scanning",
+  "unified layouts",
+  "5 accents",
+  "Vermilion",
+  "Slate Blue",
+  "Forest",
+  "Graphite",
+  "Album Grid arrow navigation",
+  "SQLite Album scaling",
+  "I will give a date when it works.",
+  "1.0.0", "12 built-in formats", "New Music Inbox", "Spectrogram", "Portable", "500,000", "macOS 14", "41 MB", "17 MB", "0.95 s", "304 MiB", "Hog Mode", "DoP v1.1", ".sktagbak", "⌘K", "collapsible sidebar", "Grouping-aware", "Report a Bug"
+]) {
   assert.equal(changelogHtml.toLowerCase().includes(term.toLowerCase()), true, `changelog.html missing release note item: ${term}`);
 }
 
 const pressKitHtml = fs.readFileSync(path.join(OUT_DIR, "press-kit.html"), "utf8");
 for (const term of [
   "/assets/sonokeep-icon.png",
+  "/assets/og-image.png",
   "/assets/screenshot-dark.png",
   "/assets/screenshot-light.png",
+  "1.1.0",
+  "Every feature in 1.1 is free",
   "Apache-2.0",
   "macOS 14.0 Sonoma",
   "12 built-in formats",
@@ -420,10 +467,10 @@ const llmsTxt = fs.readFileSync(path.join(OUT_DIR, "llms.txt"), "utf8");
 for (const page of HTML_PAGES) {
   assert.equal(llmsTxt.includes(page.canonical), true, `llms.txt missing canonical URL ${page.canonical}`);
 }
-for (const term of ["Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
+for (const term of ["1.1.0", "Every feature in 1.1 is free", "I will give a date when it works.", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
   assert.equal(llmsTxt.includes(term), true, `llms.txt missing required detail: ${term}`);
 }
-pass("privacy.html, faq.html, support.html (24 shortcuts + local diagnostics), changelog.html, press-kit.html, and llms.txt verified");
+pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), changelog.html (1.1.0 + 1.0.0), press-kit.html, and llms.txt verified");
 
 // 9. Compare (all 17 players!) & Features honesty
 const compareHtml = fs.readFileSync(path.join(OUT_DIR, "compare.html"), "utf8");
@@ -496,5 +543,17 @@ for (const assetUrl of referencedLocalAssets) {
   assert.ok(fs.statSync(localPath).size > 0, `Empty referenced local asset in out/: ${assetUrl}`);
 }
 pass(`vercel.json, robots.txt, sitemap.xml (${HTML_PAGES.length} pages), site.webmanifest, and all ${referencedLocalAssets.size} referenced local assets in out/ verified`);
+
+// 11. Verify og-image.png exists in out/assets/og-image.png and has exact 1200x630 PNG dimensions
+const ogImagePath = path.join(OUT_DIR, "assets/og-image.png");
+assert.equal(fs.existsSync(ogImagePath), true, "Missing out/assets/og-image.png");
+const ogBuf = fs.readFileSync(ogImagePath);
+assert.equal(ogBuf.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", "out/assets/og-image.png is not a valid PNG");
+const ogWidth = ogBuf.readUInt32BE(16);
+const ogHeight = ogBuf.readUInt32BE(20);
+assert.equal(ogWidth, 1200, `Expected og-image.png width 1200, got ${ogWidth}`);
+assert.equal(ogHeight, 630, `Expected og-image.png height 630, got ${ogHeight}`);
+assert.equal(fs.existsSync(path.join(OUT_DIR, "assets/og-card.png")), false, "Stale out/assets/og-card.png should be removed");
+pass(`Social card out/assets/og-image.png verified (${ogWidth}x${ogHeight} PNG)`);
 
 console.log(`\nALL ${checksPassed} CHECKS PASSED.`);

@@ -1,19 +1,22 @@
-# SonoKeep Press Kit
+# SonoKeep 1.1 Press Kit
 
-Press assets, product facts, and contact information for **SonoKeep**, a native macOS local music library manager and bit-perfect CoreAudio player.
+Press assets, product facts, and contact information for **SonoKeep 1.1** ("Your music library, back on your Mac.").
+
+Play the music you own, as a wall of albums or a fast song list. Bring your playlists, ratings and play counts from the app you use now. No subscription, and your files stay untouched unless you say so. Free. No subscription, no account. Every feature in 1.1 is free, including all 5 accents.
 
 ## Included Assets
 
 | Asset | Path | Notes |
 | --- | --- | --- |
 | **App Icon (1024x1024 PNG)** | `press-kit/icons/sonokeep-icon-1024.png` | Official macOS application icon |
-| **Product Screenshots** | `press-kit/screenshots/` | High-resolution macOS Light and Dark mode screenshots (add/update final captures here before launch) |
-| **One-Page Fact Sheet** | `press-kit/FACT_SHEET.md` | Verified specs, formats, architecture, pricing, and links |
-| **Launch Press Release** | `press-kit/PRESS_RELEASE.md` | Publication-ready launch announcement |
+| **Social Card (1200x630 PNG)** | `website/public/assets/og-image.png` | Editorial Open Graph and social card |
+| **Product Screenshots** | `press-kit/screenshots/` | High-resolution macOS Light and Dark mode screenshots |
+| **One-Page Fact Sheet** | `press-kit/FACT_SHEET.md` | Verified 1.1.0 specs, formats, architecture, pricing, and links |
+| **Release Announcement** | `press-kit/PRESS_RELEASE.md` | Publication-ready SonoKeep 1.1 announcement |
 
 ## Usage Guidelines
 
-- Journalists, reviewers, and editors may reproduce the SonoKeep app icon and screenshots in editorial coverage, reviews, and tutorials without alteration to the icon proportions or artwork.
+- Journalists, reviewers, and editors may reproduce the SonoKeep app icon, social card, and screenshots in editorial coverage, reviews, and tutorials without alteration to the icon proportions or artwork.
 - The SonoKeep name and icon remain trademarks of Yashashwi Singhania.
 
 ## Links & Press Contact
@@ -21,6 +24,7 @@ Press assets, product facts, and contact information for **SonoKeep**, a native 
 - **Developer:** Yashashwi Singhania
 - **Contact:** `yashashwisinghania@gmail.com` / `https://yashashwi.me`
 - **Website:** `https://sonokeep.com`
+- **Changelog:** `https://sonokeep.com/changelog`
 - **Support:** `https://sonokeep.com/support`
 - **Privacy Policy:** `https://sonokeep.com/privacy`
 - **Source Repository:** `https://github.com/yashashwi-s/sonokeep`

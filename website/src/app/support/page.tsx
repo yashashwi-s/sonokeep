@@ -151,12 +151,13 @@ export default function SupportPage() {
               </p>
             </article>
             <article className="three-item">
-              <h3>Undo a Safe Tag Writing edit</h3>
+              <h3>Read-only edits &amp; Safe Tag Writing undo</h3>
               <p>
-                SonoKeep opens folders in read-only Library Only mode by
-                default. If you opted into Safe Tag Writing, open Tag Workbench
-                to restore the captured <span className="mono">.sktagbak</span>{" "}
-                rollback snapshot.
+                SonoKeep reads your folders in read-only mode by default, and
+                edited tags and covers stay in SonoKeep through rescans and file
+                changes. If you choose to write tags with Safe Tag Writing, it
+                saves a <span className="mono">.sktagbak</span> backup first so
+                you can undo the edit from Tag Workbench.
               </p>
             </article>
             <article className="three-item">
