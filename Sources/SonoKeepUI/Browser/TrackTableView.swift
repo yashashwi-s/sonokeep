@@ -71,6 +71,34 @@ public struct TrackTableView: View {
         return IndexSet(integer: clickedRow)
     }
 
+    /// Reloads an `NSTableView` while preserving the enclosing scroll view's exact scroll offset
+    /// during live updates (such as incremental scan batches arriving in the background).
+    @MainActor
+    internal static func reloadPreservingScrollOffset(
+        tableView: NSTableView,
+        preserveScroll: Bool,
+        performReload: () -> Void
+    ) {
+        let scrollView = tableView.enclosingScrollView
+        let savedOrigin = preserveScroll ? scrollView?.contentView.bounds.origin : nil
+
+        performReload()
+
+        guard preserveScroll, let savedOrigin, let scrollView else { return }
+        let rowStride = max(1, tableView.rowHeight + tableView.intercellSpacing.height)
+        let estimatedDocHeight = CGFloat(tableView.numberOfRows) * rowStride
+        let docHeight = max(scrollView.documentView?.frame.height ?? 0, estimatedDocHeight)
+        let clipHeight = scrollView.contentView.bounds.height
+        let maxY = max(0, docHeight - clipHeight)
+        let clampedY = min(max(0, savedOrigin.y), maxY)
+        let targetOrigin = NSPoint(x: savedOrigin.x, y: clampedY)
+        if abs(scrollView.contentView.bounds.origin.y - targetOrigin.y) > 0.5
+            || abs(scrollView.contentView.bounds.origin.x - targetOrigin.x) > 0.5 {
+            scrollView.contentView.scroll(to: targetOrigin)
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+    }
+
     public var body: some View {
         let useVirtualized = (customTracks == nil)
             && appState.supportsVirtualizedTableForCurrentDestination
@@ -1124,7 +1152,15 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     if editingNow {
                         pendingReloadAfterEdit = true
                     } else {
-                        tableView.reloadData()
+                        let preserveScroll = !isInitialLoad && !modeChanged && !destinationChanged && !sortChanged
+                        isSyncingSelection = true
+                        TrackTableView.reloadPreservingScrollOffset(
+                            tableView: tableView,
+                            preserveScroll: preserveScroll
+                        ) {
+                            tableView.reloadData()
+                        }
+                        isSyncingSelection = false
                     }
                 } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged) && !editingNow && tableView.numberOfColumns > 0 {
                     let visibleRange = tableView.rows(in: tableView.visibleRect)
@@ -1199,7 +1235,15 @@ private struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if editingNow {
                     pendingReloadAfterEdit = true
                 } else {
-                    tableView.reloadData()
+                    let preserveScroll = !isInitialLoad && !destinationChanged && !sortChanged && !groupByChanged
+                    isSyncingSelection = true
+                    TrackTableView.reloadPreservingScrollOffset(
+                        tableView: tableView,
+                        preserveScroll: preserveScroll
+                    ) {
+                        tableView.reloadData()
+                    }
+                    isSyncingSelection = false
                 }
             } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged) && !editingNow {
                 var dirtyRows = IndexSet()

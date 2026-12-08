@@ -377,8 +377,34 @@ public struct CommandPaletteItem: Identifiable, Hashable, Sendable {
     }
 }
 
+public enum StartingViewChoice: String, CaseIterable, Sendable, Hashable, Identifiable {
+    case albums
+    case songs
+
+    public var id: String { rawValue }
+}
+
+public struct ScanStreamingConfiguration: Sendable, Equatable {
+    public var firstBatchSize: Int
+    public var subsequentBatchSize: Int
+    public var uiRefreshThrottleSeconds: TimeInterval
+
+    public init(
+        firstBatchSize: Int = 24,
+        subsequentBatchSize: Int = 200,
+        uiRefreshThrottleSeconds: TimeInterval = 0.9
+    ) {
+        self.firstBatchSize = max(1, firstBatchSize)
+        self.subsequentBatchSize = max(1, subsequentBatchSize)
+        self.uiRefreshThrottleSeconds = max(0, uiRefreshThrottleSeconds)
+    }
+
+    public static let standard = ScanStreamingConfiguration()
+}
+
 public enum ActiveSheet: Identifiable, Equatable {
     case onboarding
+    case startingViewPicker
     case smartPlaylistEditor(SmartPlaylist?)
     case newManualPlaylist
     case newPlaylistFolder
@@ -393,6 +419,7 @@ public enum ActiveSheet: Identifiable, Equatable {
     public var id: String {
         switch self {
         case .onboarding: return "onboarding"
+        case .startingViewPicker: return "starting-view-picker"
         case .smartPlaylistEditor(let sp): return "smart-\(sp?.id.uuidString ?? "new")"
         case .newManualPlaylist: return "new-playlist"
         case .newPlaylistFolder: return "new-folder"

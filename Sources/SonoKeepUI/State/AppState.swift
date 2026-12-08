@@ -1052,6 +1052,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var bootstrapTask: Task<Void, Never>?
     private var hasCompletedBootstrap: Bool = false
     private var hasAppliedLaunchOverrides: Bool = false
+    private var pendingStartingViewPickerAfterSheetDismissal: Bool = false
 
     private var searchDebounceTask: Task<Void, Never>?
     private var sessionStatePersistTask: Task<Void, Never>?
@@ -1747,6 +1748,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             if !suppressOnboarding && !preferences.hasCompletedOnboarding && allTracks.isEmpty && libraryStats.totalTracks == 0 {
                 activeSheet = .onboarding
+            } else if !allTracks.isEmpty || libraryStats.totalTracks > 0 {
+                _ = presentStartingViewPickerIfNeeded()
             }
 
             // Recover any mid-batch persisted tag transaction manifests left on disk after a crash.
@@ -2367,6 +2370,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     private func pruneHiddenSelectionIfTableDestination(visibleTracks: [Track]) {
+        guard !isScanning else { return }
         guard !selectedTrackIDs.isEmpty else { return }
         switch destination {
         case .allTracks, .inbox, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
@@ -3686,14 +3690,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.sources = try await database.fetchSources()
             self.manualPlaylists = try await database.fetchManualPlaylists()
             self.smartPlaylists = try await database.fetchSmartPlaylists()
+            let wasOnboarding: Bool
             if case .onboarding = self.activeSheet {
                 self.activeSheet = nil
+                wasOnboarding = true
+            } else {
+                wasOnboarding = false
             }
             if !self.preferences.hasCompletedOnboarding {
                 self.preferences.hasCompletedOnboarding = true
                 self.savePreferences()
             }
             await reloadTracksFromDatabase()
+            if wasOnboarding {
+                if !isStartingViewPickerSuppressed && !preferences.hasChosenStartingView && (!allTracks.isEmpty || libraryStats.totalTracks > 0) {
+                    pendingStartingViewPickerAfterSheetDismissal = true
+                }
+            } else {
+                _ = presentStartingViewPickerIfNeeded()
+            }
             startFolderWatchers()
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(result.tracks)
@@ -4208,12 +4223,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func scanSource(_ source: LibrarySource) async {
-        await scanSource(source, isMacAppStore: AppDistribution.isMacAppStore)
+        await scanSource(source, isMacAppStore: AppDistribution.isMacAppStore, streamingConfig: .standard)
     }
 
-    public func scanSource(_ source: LibrarySource, isMacAppStore: Bool) async {
+    public func scanSource(
+        _ source: LibrarySource,
+        isMacAppStore: Bool,
+        streamingConfig: ScanStreamingConfiguration = .standard
+    ) async {
         if let primary = primaryState {
-            await primary.scanSource(source, isMacAppStore: isMacAppStore)
+            await primary.scanSource(source, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
             return
         }
         guard FolderWatcher.isSourceOnline(source) else {
@@ -4230,7 +4249,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let spotlightEnabled = self.preferences.spotlightIndexingEnabled
         let spotlight = self.spotlightIndexer
         let watcher = self.folderWatcher
-        let chunkSize = 500
+        let firstBatchSize = streamingConfig.firstBatchSize
+        let subsequentBatchSize = streamingConfig.subsequentBatchSize
+        let throttleSeconds = streamingConfig.uiRefreshThrottleSeconds
+        let offlineChunkSize = 500
 
         do {
             try await db.markSourceOffline(sourceID: source.id, isOffline: false)
@@ -4239,7 +4261,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let urls = discovery.supportedURLs
             let skippedWMACount = discovery.skippedWMACount
 
-            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int) in
+            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int) in
                 let fm = FileManager.default
                 var manifestByKey: [String: [TrackScanFingerprint]] = [:]
                 manifestByKey.reserveCapacity(manifest.count)
@@ -4248,20 +4270,58 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 var pendingBatch: [Track] = []
-                pendingBatch.reserveCapacity(chunkSize)
+                pendingBatch.reserveCapacity(max(firstBatchSize, subsequentBatchSize))
+                var pendingUIPublishTracks: [Track] = []
+                pendingUIPublishTracks.reserveCapacity(subsequentBatchSize)
+                var hasPublishedFirstBatch = false
+                var lastUIPublishTime = CFAbsoluteTimeGetCurrent()
                 var importedCount = 0
                 var skippedUnchangedCount = 0
                 var foundCanonicalPaths = Set<String>()
 
-                func flushBatch() async throws {
-                    guard !pendingBatch.isEmpty else { return }
-                    let batch = pendingBatch
-                    pendingBatch.removeAll(keepingCapacity: true)
-                    try await db.upsertTracks(batch)
-                    if spotlightEnabled {
-                        try? await spotlight.indexTracks(batch)
+                func publishPendingUITracks(force: Bool) async {
+                    guard !pendingUIPublishTracks.isEmpty else { return }
+                    let now = CFAbsoluteTimeGetCurrent()
+                    let isFirst = !hasPublishedFirstBatch
+                    guard isFirst || force || (now - lastUIPublishTime) >= throttleSeconds else { return }
+                    let uiBatch = pendingUIPublishTracks
+                    pendingUIPublishTracks.removeAll(keepingCapacity: true)
+                    hasPublishedFirstBatch = true
+                    lastUIPublishTime = now
+                    let stats = try? await db.fetchLibraryStats()
+                    await MainActor.run { [weak self] in
+                        self?.publishIncrementalScanBatch(
+                            uiBatch,
+                            refreshedStats: stats,
+                            isFirstPlayableBatch: isFirst
+                        )
                     }
-                    importedCount += batch.count
+                }
+
+                func flushBatch(forceUIPublish: Bool = false) async throws {
+                    if !pendingBatch.isEmpty {
+                        let batch = pendingBatch
+                        pendingBatch.removeAll(keepingCapacity: true)
+                        try await db.upsertTracks(batch)
+                        if spotlightEnabled {
+                            try? await spotlight.indexTracks(batch)
+                        }
+                        importedCount += batch.count
+                        pendingUIPublishTracks.append(contentsOf: batch)
+                    }
+                    await publishPendingUITracks(force: forceUIPublish)
+                }
+
+                func flushIfBatchThresholdReached() async throws {
+                    let threshold = hasPublishedFirstBatch ? subsequentBatchSize : firstBatchSize
+                    if pendingBatch.count >= threshold {
+                        try await flushBatch(forceUIPublish: !hasPublishedFirstBatch)
+                    } else if hasPublishedFirstBatch,
+                              (!pendingBatch.isEmpty || !pendingUIPublishTracks.isEmpty),
+                              throttleSeconds > 0,
+                              (CFAbsoluteTimeGetCurrent() - lastUIPublishTime) >= throttleSeconds {
+                        try await flushBatch(forceUIPublish: true)
+                    }
                 }
 
                 // Pass 1: Index CUE sheets first (single-file AND multi-file CUE sheets via referencedAudioFiles)
@@ -4314,7 +4374,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 existing.isOffline = false
                                 if existing.sourceID == nil { existing.sourceID = source.id }
                                 pendingBatch.append(existing)
-                                if pendingBatch.count >= chunkSize { try await flushBatch() }
+                                try await flushIfBatchThresholdReached()
                             }
                         }
                         skippedUnchangedCount += existingFingerprints.count
@@ -4339,12 +4399,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 Self.preserveDBMetadata(from: existing, into: &ct)
                             }
                             pendingBatch.append(ct)
-                            if pendingBatch.count >= chunkSize { try await flushBatch() }
+                            try await flushIfBatchThresholdReached()
                         }
                     }
                 }
 
-                // Pass 2: Standalone audio files (using manifest for O(1) unchanged skips + 500-track chunked upserts)
+                // Pass 2: Standalone audio files (manifest O(1) unchanged skips + progressive streaming batches)
                 for (idx, url) in audioURLs.enumerated() {
                     if idx % 25 == 0 {
                         let progressText = "Scanning \(source.name) (\(idx)/\(audioURLs.count))..."
@@ -4374,7 +4434,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             existing.isOffline = false
                             if existing.sourceID == nil { existing.sourceID = source.id }
                             pendingBatch.append(existing)
-                            if pendingBatch.count >= chunkSize { try await flushBatch() }
+                            try await flushIfBatchThresholdReached()
                         }
                         skippedUnchangedCount += 1
                         continue
@@ -4427,11 +4487,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         }
                         foundCanonicalPaths.insert(CanonicalPath.key(t.filePath))
                         pendingBatch.append(t)
-                        if pendingBatch.count >= chunkSize { try await flushBatch() }
+                        try await flushIfBatchThresholdReached()
                     }
                 }
 
-                try await flushBatch()
+                try await flushBatch(forceUIPublish: true)
 
                 // Mark previously indexed tracks in this source whose files were removed on disk as offline
                 var missingIDs: [UUID] = []
@@ -4443,10 +4503,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         missingIDs.append(fp.id)
                     }
                 }
+                var markedOfflineCount = 0
                 if !missingIDs.isEmpty {
                     var offset = 0
                     while offset < missingIDs.count {
-                        let end = min(offset + chunkSize, missingIDs.count)
+                        let end = min(offset + offlineChunkSize, missingIDs.count)
                         let slice = Array(missingIDs[offset..<end])
                         if let fetched = try? await db.fetchTracks(ids: slice), !fetched.isEmpty {
                             let markedOffline = fetched.map { tr -> Track in
@@ -4455,12 +4516,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 return copy
                             }
                             try? await db.upsertTracks(markedOffline)
+                            markedOfflineCount += markedOffline.count
                         }
                         offset = end
                     }
                 }
 
-                return (importedCount, skippedUnchangedCount)
+                return (importedCount, skippedUnchangedCount, markedOfflineCount)
             }.value
 
             var updatedSource = source
@@ -4468,10 +4530,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             updatedSource.isOnline = true
             try await database.upsertSource(updatedSource)
             self.sources = try await database.fetchSources()
-            await reloadTracksFromDatabase()
+
+            let finalStats = try await database.fetchLibraryStats()
+            let needsFullReload = scanSummary.markedOfflineCount > 0
+                || (!isVirtualizedLibraryMode && finalStats.totalTracks > virtualizationThreshold)
+                || (!isVirtualizedLibraryMode && allTracks.count != finalStats.totalTracks)
+            if needsFullReload {
+                await reloadTracksFromDatabase()
+            } else {
+                self.libraryStats = finalStats
+            }
+
             let totalScanned = scanSummary.importedCount + scanSummary.skippedUnchangedCount
             isScanning = false
             scanStatusText = ""
+            if pendingStartingViewPickerAfterSheetDismissal && activeSheet == nil {
+                pendingStartingViewPickerAfterSheetDismissal = false
+                _ = presentStartingViewPickerIfNeeded()
+            } else if totalScanned > 0 {
+                _ = presentStartingViewPickerIfNeeded()
+            }
+
             if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
                 if totalScanned > 0 {
                     showToast(
@@ -4495,6 +4574,109 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         } catch {
             showToast("Scan Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    private func publishIncrementalScanBatch(
+        _ batch: [Track],
+        refreshedStats: LibraryStats?,
+        isFirstPlayableBatch: Bool
+    ) {
+        guard !batch.isEmpty else { return }
+        applyUpsertedTracks(batch, refreshedStats: refreshedStats)
+
+        if isFirstPlayableBatch {
+            var closedOnboarding = false
+            if case .onboarding = activeSheet {
+                activeSheet = nil
+                closedOnboarding = true
+            }
+            if !preferences.hasCompletedOnboarding {
+                preferences.hasCompletedOnboarding = true
+                savePreferences()
+            }
+            if closedOnboarding {
+                if !isStartingViewPickerSuppressed && !preferences.hasChosenStartingView && (!allTracks.isEmpty || libraryStats.totalTracks > 0) {
+                    pendingStartingViewPickerAfterSheetDismissal = true
+                }
+            } else {
+                _ = presentStartingViewPickerIfNeeded()
+            }
+        }
+    }
+
+    // MARK: - One-Time Starting View Picker (Albums or Songs)
+
+    public var isStartingViewPickerSuppressed: Bool {
+        if isSecondaryWindow || suppressOnboarding {
+            return true
+        }
+        let env = ProcessInfo.processInfo.environment
+        if let path = env["SONOKEEP_SCREENSHOT_PATH"] ?? env["MUSICBEE_SCREENSHOT_PATH"],
+           !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return true
+        }
+        return false
+    }
+
+    @discardableResult
+    public func presentStartingViewPickerIfNeeded() -> Bool {
+        if let primary = primaryState {
+            return primary.presentStartingViewPickerIfNeeded()
+        }
+        guard !isStartingViewPickerSuppressed else { return false }
+        guard !preferences.hasChosenStartingView else { return false }
+        guard activeSheet == nil else { return false }
+        guard !allTracks.isEmpty || libraryStats.totalTracks > 0 else { return false }
+        pendingStartingViewPickerAfterSheetDismissal = false
+        activeSheet = .startingViewPicker
+        return true
+    }
+
+    public func handleSheetDismissed() {
+        if let primary = primaryState {
+            primary.handleSheetDismissed()
+            return
+        }
+        if pendingStartingViewPickerAfterSheetDismissal && activeSheet == nil {
+            pendingStartingViewPickerAfterSheetDismissal = false
+            _ = presentStartingViewPickerIfNeeded()
+        }
+    }
+
+    public func applyStartingViewChoice(_ choice: StartingViewChoice) {
+        if let primary = primaryState {
+            primary.applyStartingViewChoice(choice)
+            return
+        }
+        pendingStartingViewPickerAfterSheetDismissal = false
+        preferences.hasChosenStartingView = true
+        switch choice {
+        case .albums:
+            applyLayoutPreset(.gallery)
+            destination = .albums
+        case .songs:
+            applyLayoutPreset(.browser)
+            destination = .allTracks
+        }
+        savePreferences()
+        if case .startingViewPicker = activeSheet {
+            activeSheet = nil
+        }
+    }
+
+    public func dismissStartingViewPicker() {
+        if let primary = primaryState {
+            primary.dismissStartingViewPicker()
+            return
+        }
+        pendingStartingViewPickerAfterSheetDismissal = false
+        if !preferences.hasChosenStartingView {
+            preferences.hasChosenStartingView = true
+            savePreferences()
+        }
+        if case .startingViewPicker = activeSheet {
+            activeSheet = nil
         }
     }
 
