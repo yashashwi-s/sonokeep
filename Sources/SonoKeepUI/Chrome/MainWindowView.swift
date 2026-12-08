@@ -258,7 +258,9 @@ public struct MainWindowView: View {
                 appState.showFocusBar = false
             }
         }
-        .sheet(item: $appState.activeSheet) { sheet in
+        .sheet(item: $appState.activeSheet, onDismiss: {
+            appState.handleSheetDismissed()
+        }) { sheet in
             sheetContent(for: sheet)
                 .environmentObject(appState)
                 .environment(\.skPalette, palette)
@@ -813,6 +815,8 @@ public struct MainWindowView: View {
         switch sheet {
         case .onboarding:
             OnboardingSheetView()
+        case .startingViewPicker:
+            StartingViewPickerSheet()
         case .smartPlaylistEditor(let existing):
             SmartPlaylistEditorSheet(existing: existing)
         case .autoTagTracks(let ids):

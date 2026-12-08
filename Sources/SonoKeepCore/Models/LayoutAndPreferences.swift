@@ -375,6 +375,7 @@ public enum SKLayoutPreset: String, Codable, Sendable, CaseIterable, Hashable, I
 
 public struct AppPreferences: Codable, Sendable, Hashable {
     public var hasCompletedOnboarding: Bool
+    public var hasChosenStartingView: Bool
     public var tagWritePolicy: TagWritePolicy
     public var writeRatingsAndPlayCountsToTags: Bool
     public var crossfadeSeconds: Double
@@ -419,6 +420,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
 
     public init(
         hasCompletedOnboarding: Bool = false,
+        hasChosenStartingView: Bool = false,
         tagWritePolicy: TagWritePolicy = .neverModifyFiles,
         writeRatingsAndPlayCountsToTags: Bool = false,
         crossfadeSeconds: Double = 0.0,
@@ -462,6 +464,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         lastSortSpec: TrackSortSpec? = nil
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
+        self.hasChosenStartingView = hasChosenStartingView
         self.tagWritePolicy = tagWritePolicy
         self.writeRatingsAndPlayCountsToTags = writeRatingsAndPlayCountsToTags
         self.crossfadeSeconds = crossfadeSeconds
@@ -507,6 +510,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
 
     private enum CodingKeys: String, CodingKey {
         case hasCompletedOnboarding
+        case hasChosenStartingView
         case tagWritePolicy
         case writeRatingsAndPlayCountsToTags
         case crossfadeSeconds
@@ -554,6 +558,12 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         let defaults = AppPreferences()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? defaults.hasCompletedOnboarding
+        if let explicitStartingViewChoice = try c.decodeIfPresent(Bool.self, forKey: .hasChosenStartingView) {
+            self.hasChosenStartingView = explicitStartingViewChoice
+        } else {
+            // Migrate existing 1.0 users who already completed onboarding so they are not re-prompted.
+            self.hasChosenStartingView = self.hasCompletedOnboarding
+        }
         self.tagWritePolicy = try c.decodeIfPresent(TagWritePolicy.self, forKey: .tagWritePolicy) ?? defaults.tagWritePolicy
         self.writeRatingsAndPlayCountsToTags = try c.decodeIfPresent(Bool.self, forKey: .writeRatingsAndPlayCountsToTags) ?? defaults.writeRatingsAndPlayCountsToTags
         self.crossfadeSeconds = try c.decodeIfPresent(Double.self, forKey: .crossfadeSeconds) ?? defaults.crossfadeSeconds
