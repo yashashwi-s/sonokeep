@@ -1,94 +1,65 @@
-(function () {
-  "use strict";
-
-  var KEY = "sonokeep-theme";
-  var root = document.documentElement;
-  var darkQ = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-  var reduced = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
-
-  function activeTheme() {
-    var attr = root.getAttribute("data-theme");
-    return attr === "dark" || attr === "light" ? attr : (darkQ && darkQ.matches ? "dark" : "light");
-  }
-
-  function setShot(el, active) {
-    if (!el) return;
-    if (active) {
-      el.removeAttribute("loading");
-      el.setAttribute("fetchpriority", "high");
-    } else {
-      el.setAttribute("loading", "lazy");
-      el.removeAttribute("fetchpriority");
-    }
-  }
-
-  function syncThemeUI() {
-    var isDark = activeTheme() === "dark";
-    var explicit = root.getAttribute("data-theme");
-    var toggles = document.querySelectorAll("[data-theme-toggle]");
-    for (var i = 0; i < toggles.length; i += 1) {
-      toggles[i].setAttribute("aria-pressed", isDark ? "true" : "false");
-    }
-    var metas = document.querySelectorAll('meta[name="theme-color"]');
-    for (var m = 0; m < metas.length; m += 1) {
-      var darkMeta = explicit ? isDark : (metas[m].getAttribute("media") || "").indexOf("dark") !== -1;
-      metas[m].setAttribute("content", darkMeta ? "#111214" : "#ffffff");
-    }
-    setShot(document.querySelector(".shot-dark"), isDark);
-    setShot(document.querySelector(".shot-light"), !isDark);
-  }
-
-  function toggleTheme() {
-    var next = activeTheme() === "dark" ? "light" : "dark";
-    root.setAttribute("data-theme", next);
-    try { localStorage.setItem(KEY, next); } catch (e) {}
-    syncThemeUI();
-  }
-
-  function initMenu() {
-    var btn = document.getElementById("mobile-menu-toggle");
-    var drawer = document.getElementById("mobile-drawer");
-    if (!btn || !drawer) return;
-    btn.addEventListener("click", function () {
-      btn.setAttribute("aria-expanded", drawer.classList.toggle("is-open") ? "true" : "false");
-    });
-    drawer.addEventListener("click", function (e) {
-      if (e.target && e.target.tagName === "A") {
-        drawer.classList.remove("is-open");
-        btn.setAttribute("aria-expanded", "false");
-      }
-    });
-  }
-
-  function initReveal() {
-    var nodes = document.querySelectorAll(".reveal");
-    if (!nodes.length || (reduced && reduced.matches) || !("IntersectionObserver" in window)) return;
-    window.addEventListener("scroll", function () {
-      root.classList.add("js-reveal");
-      var io = new IntersectionObserver(function (entries) {
-        for (var j = 0; j < entries.length; j += 1) {
-          if (entries[j].isIntersecting) {
-            entries[j].target.classList.remove("is-below");
-            entries[j].target.classList.add("is-visible");
-            io.unobserve(entries[j].target);
-          }
-        }
-      }, { rootMargin: "0px 0px -24px 0px", threshold: 0.01 });
-      for (var k = 0; k < nodes.length; k += 1) {
-        if (nodes[k].getBoundingClientRect().top > window.innerHeight) {
-          nodes[k].classList.add("is-below");
-          io.observe(nodes[k]);
-        }
-      }
-    }, { once: true, passive: true });
-  }
-
-  document.addEventListener("DOMContentLoaded", function () {
-    var toggles = document.querySelectorAll("[data-theme-toggle]");
-    for (var i = 0; i < toggles.length; i += 1) toggles[i].addEventListener("click", toggleTheme);
-    if (darkQ && typeof darkQ.addEventListener === "function") darkQ.addEventListener("change", syncThemeUI);
-    syncThemeUI();
-    initMenu();
-    initReveal();
+(()=>{
+"use strict";
+const K="sonokeep-theme",r=document.documentElement,mm=window.matchMedia;
+const dq=mm&&mm("(prefers-color-scheme: dark)"),rm=mm&&mm("(prefers-reduced-motion: reduce)");
+const $=(s,c=document)=>c.querySelectorAll(s),id=x=>document.getElementById(x);
+const cur=()=>{const a=r.getAttribute("data-theme");return a==="dark"||a==="light"?a:(dq&&dq.matches?"dark":"light");};
+const sync=()=>{
+  const t=cur(),d=t==="dark",ex=r.getAttribute("data-theme");
+  $("[data-theme-toggle]").forEach(e=>e.setAttribute("aria-pressed",d?"true":"false"));
+  $("[data-theme-choice]").forEach(e=>e.setAttribute("aria-checked",e.dataset.themeChoice===t?"true":"false"));
+  $('meta[name="theme-color"]').forEach(m=>m.setAttribute("content",(ex?d:(m.getAttribute("media")||"").includes("dark"))?"#111214":"#ffffff"));
+  [[".shot-dark",d],[".shot-light",!d]].forEach(([q,on])=>{
+    const e=document.querySelector(q);
+    if(e)on?(e.removeAttribute("loading"),e.setAttribute("fetchpriority","high")):(e.setAttribute("loading","lazy"),e.removeAttribute("fetchpriority"));
   });
+};
+const setTheme=n=>{r.setAttribute("data-theme",n);try{localStorage.setItem(K,n);}catch{}sync();};
+
+document.addEventListener("DOMContentLoaded",()=>{
+  $("[data-theme-toggle]").forEach(e=>e.addEventListener("click",()=>setTheme(cur()==="dark"?"light":"dark")));
+  $("[data-theme-choice]").forEach(e=>e.addEventListener("click",()=>setTheme(e.dataset.themeChoice)));
+  if(dq&&dq.addEventListener)dq.addEventListener("change",sync);
+  sync();
+  const sc=()=>r.classList.toggle("is-scrolled",scrollY>8);
+  sc();addEventListener("scroll",sc,{passive:true});
+
+  const b=id("mobile-menu-toggle"),n=id("mobile-drawer");
+  if(b&&n){
+    b.addEventListener("click",()=>b.setAttribute("aria-expanded",n.classList.toggle("is-open")?"true":"false"));
+    n.addEventListener("click",e=>{if(e.target.tagName==="A"){n.classList.remove("is-open");b.setAttribute("aria-expanded","false");}});
+  }
+
+  const tl=document.querySelector("[data-mode-tabs]");
+  if(tl){
+    const tabs=[...$('[role="tab"]',tl)];
+    const pick=(tab,f)=>{
+      tabs.forEach(t=>{
+        const on=t===tab;
+        t.setAttribute("aria-selected",on?"true":"false");
+        t.setAttribute("tabindex",on?"0":"-1");
+        const p=id(t.getAttribute("aria-controls"));
+        if(p)p.hidden=!on;
+      });
+      if(f)tab.focus();
+    };
+    tl.addEventListener("click",e=>{const t=e.target.closest('[role="tab"]');if(t)pick(t,false);});
+    tl.addEventListener("keydown",e=>{
+      const i=tabs.indexOf(document.activeElement);if(i<0)return;
+      const m={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i-1+tabs.length)%tabs.length,Home:0,End:tabs.length-1};
+      if(e.key in m){e.preventDefault();pick(tabs[m[e.key]],true);}
+    });
+  }
+
+  const ns=$(".reveal");
+  if(ns.length&&!(rm&&rm.matches)&&"IntersectionObserver"in window){
+    addEventListener("scroll",()=>{
+      r.classList.add("js-reveal");
+      const io=new IntersectionObserver(es=>es.forEach(en=>{
+        if(en.isIntersecting){en.target.classList.remove("is-below");io.unobserve(en.target);}
+      }),{rootMargin:"0px 0px -24px 0px",threshold:.01});
+      ns.forEach(el=>{if(el.getBoundingClientRect().top>innerHeight){el.classList.add("is-below");io.observe(el);}});
+    },{once:true,passive:true});
+  }
+});
 })();
