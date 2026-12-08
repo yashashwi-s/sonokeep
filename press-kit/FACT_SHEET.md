@@ -20,7 +20,7 @@
 
 - **Start in a Minute:** One-screen setup lets you tell SonoKeep where your music is, pick Albums or Songs, and start playing while it finds the rest. SonoKeep opens where you left off.
 - **Unified Layouts & Customisation:** Show, hide, and reorder sidebar items (Folders visible by default); pick Compact, Standard, or Comfortable row density; choose per-layout columns; set the right side panel to Queue, Lyrics, Artwork/Inspector, or None; and Save, Rename, Duplicate, Delete, or Reset named layouts (`^⌘1` to `^⌘4` for the 4 built-ins).
-- **All 5 Accents Free:** System, Vermilion, Slate Blue, Forest, and Graphite included with zero paywall.
+- **All 5 Accents Free:** System, Vermilion, Slate Blue, Forest, and Graphite are all included free in 1.1.
 - **Read-Only Edit Preservation:** Edited tags and covers stay in SonoKeep through rescans and file changes without modifying your files. Cover art matches are previewed before you choose one.
 - **Album Grid Arrow Navigation & SQLite Album Scaling:** Keyboard arrow navigation across album covers, plus SQLite-backed Album queries scaling cleanly across 50,000 and 200,000-track catalogs.
 
@@ -43,7 +43,7 @@
 
 ## Supported Formats (Mac App Store Edition: 12 Built-In Formats + Playlists & CUE)
 
-- **12 Built-In Formats (Zero External Binaries):** FLAC, ALAC, MP3, AAC, M4A, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and Monkey's Audio (APE).
+- **12 Built-In Formats (Zero External Binaries):** FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and Monkey's Audio (APE).
 - **Zero External Binaries:** The Mac App Store edition does not bundle or run FFmpeg, `fpcalc`, or Discord IPC.
 - **Playlists & Disc Sheets:** M3U, M3U8, PLS, XSPF, single-file and multi-file CUE sheets.
 

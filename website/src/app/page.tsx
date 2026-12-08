@@ -116,8 +116,8 @@ export default function HomePage() {
                 including all 5 accents.
               </p>
               <p>
-                Mac App Store (free) for macOS 14 Sonoma+ Universal (Apple
-                Silicon &amp; Intel). Apache-2.0 source on{" "}
+                Coming to the Mac App Store (free) for macOS 14 Sonoma+ Universal
+                (Apple Silicon &amp; Intel). Apache-2.0 source on{" "}
                 <a href={GITHUB_URL}>GitHub</a>.
               </p>
             </div>

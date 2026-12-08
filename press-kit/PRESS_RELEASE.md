@@ -1,6 +1,6 @@
 # SonoKeep 1.1: Your Music Library, Back on Your Mac
 
-**FOR IMMEDIATE RELEASE**
+**STATUS:** Coming to the Mac App Store (Version 1.0 in App Store Review; Version 1.1 prepared as the first update)
 
 **SonoKeep 1.1.0** is a free, native macOS music player and library manager for the music you already own. Play the music you own, as a wall of albums or a fast song list. Bring your playlists, ratings and play counts from the app you use now. No subscription, and your files stay untouched unless you say so.
 
@@ -30,7 +30,7 @@ SonoKeep reads your folders where they are and does not change them. Edited tags
 
 Exclusive Mode for USB DACs, automatic sample-rate switching, DSD64/128, parametric EQ and headphone profiles. Leave them alone and it just plays.
 
-The Mac App Store edition decodes 12 built-in formats in-process inside the sandbox with zero external binaries (FLAC, ALAC, MP3, AAC, M4A, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and APE). Additional tools include New Music Inbox with tracked undo, an in-process FFT spectrogram (`⇧⌘Y`) to spot upsamples and lossy transcodes, Classical Works and Movements, single and multi-file CUE sheets, private local Year in Review, on-device Sonic Radio, and Portable Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
+The Mac App Store edition decodes 12 built-in formats in-process inside the sandbox with zero external binaries (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and APE). Additional tools include New Music Inbox with tracked undo, an in-process FFT spectrogram (`⇧⌘Y`) to spot upsamples and lossy transcodes, Classical Works and Movements, single and multi-file CUE sheets, private local Year in Review, on-device Sonic Radio, and Portable Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
 
 ### What's Next & Price
 

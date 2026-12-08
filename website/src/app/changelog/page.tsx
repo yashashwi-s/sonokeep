@@ -57,13 +57,14 @@ export default function ChangelogPage() {
       <section className="section" id="v1-1-0" aria-labelledby="v11-h2">
         <div className="wrap">
           <article className="prose">
-            <h2 id="v11-h2">Version 1.1.0 (December 2026)</h2>
+            <h2 id="v11-h2">Version 1.1.0 (December 2026, includes 1.0.1 fixes)</h2>
             <p>
               Free. No subscription, no account. Every feature in 1.1 is free,
-              including all 5 accents. Version 1.1.0 focuses on getting you into
-              your music faster, keeping your read-only edits intact across
-              rescans, letting you shape the whole window into saved layouts,
-              and scaling Album views cleanly across huge SQLite libraries.
+              including all 5 accents. Version 1.1.0 folds in all 1.0.1 fixes
+              and focuses on getting you into your music faster, keeping your
+              read-only edits intact across rescans, letting you shape the whole
+              window into saved layouts, and scaling Album views cleanly across
+              huge SQLite libraries.
             </p>
 
             <h3>First-Minute Experience &amp; Browsing</h3>
@@ -107,7 +108,7 @@ export default function ChangelogPage() {
               </li>
               <li>
                 <strong>All 5 accents included free:</strong> System, Vermilion,
-                Slate Blue, Forest, and Graphite are all free with no paywall.
+                Slate Blue, Forest, and Graphite are all included free in 1.1.
               </li>
             </ul>
 
@@ -146,7 +147,7 @@ export default function ChangelogPage() {
         <div className="wrap">
           <article className="prose">
             <h2 id="v1-h2">
-              Version 1.0.0 (Initial Mac App Store Release, December 2026)
+              Version 1.0.0 (Initial Mac App Store Submission, December 2026)
             </h2>
             <p>
               Initial release of SonoKeep for macOS 14.0 Sonoma or later
