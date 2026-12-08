@@ -448,15 +448,16 @@ public struct GenreCleanupView: View {
         isApplying = true
         defer { isApplying = false }
 
-        let ok = await appState.commitTagEdits(
+        _ = await appState.requestTagEditCommit(
             updatedTracks: toSave,
             operationName: preview.operationName
-        )
-        if ok {
-            activePreview = nil
-            pendingUpdatedTracks = []
-            selectedGenreNames.removeAll()
-            recomputeAnalysis()
+        ) { ok in
+            if ok {
+                activePreview = nil
+                pendingUpdatedTracks = []
+                selectedGenreNames.removeAll()
+                recomputeAnalysis()
+            }
         }
     }
 }

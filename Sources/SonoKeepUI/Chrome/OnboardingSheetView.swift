@@ -74,6 +74,22 @@ public struct OnboardingSheetView: View {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
     }
 
+    private var isImportBusy: Bool {
+        isCheckingAppleMusic || isApplyingAppleMusicImport || isAddingFolders || isLoadingDemo
+    }
+
+    /// H1: Only clears `appState.activeSheet` if onboarding is still the active sheet so an async
+    /// completion never closes `.startingViewPicker` or another sheet that has already replaced it.
+    @MainActor
+    @discardableResult
+    public static func dismissOnboardingIfStillActive(appState: AppState) -> Bool {
+        if case .onboarding = appState.activeSheet {
+            appState.activeSheet = nil
+            return true
+        }
+        return false
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: SKTokens.space16) {
@@ -320,6 +336,7 @@ public struct OnboardingSheetView: View {
                 completeOnboarding()
             }
             .keyboardShortcut(.cancelAction)
+            .disabled(isImportBusy)
         }
         .padding(.horizontal, SKTokens.space24)
         .frame(height: 48)
@@ -333,12 +350,11 @@ public struct OnboardingSheetView: View {
         appleMusicError = nil
         appleMusicCompletedSummary = nil
         pendingAppleMusicResult = nil
-        let defaultSourceID = appState.sources.first?.id
 
         Task {
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try AppleMusicDirectLibraryImporter.inspectDirect(sourceID: defaultSourceID)
+                    try AppleMusicDirectLibraryImporter.inspectDirect(sourceID: nil)
                 }.value
                 pendingAppleMusicResult = result
             } catch {
@@ -363,12 +379,11 @@ public struct OnboardingSheetView: View {
         appleMusicError = nil
         appleMusicCompletedSummary = nil
         pendingAppleMusicResult = nil
-        let defaultSourceID = appState.sources.first?.id
 
         Task {
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try AppleMusicDirectLibraryImporter.importFromXML(from: xmlURL, sourceID: defaultSourceID)
+                    try AppleMusicDirectLibraryImporter.importFromXML(from: xmlURL, sourceID: nil)
                 }.value
                 pendingAppleMusicResult = result
             } catch {
@@ -383,104 +398,33 @@ public struct OnboardingSheetView: View {
         appleMusicError = nil
         defer { isApplyingAppleMusicImport = false }
 
-        var resolvedSourceID = appState.sources.first?.id
-
         // In macOS App Sandbox, ITLibrary provides metadata/playlists over XPC, while reading audio files
-        // on disk requires a user-selected folder grant via NSOpenPanel on the common parent folder.
+        // on disk requires a user-selected folder grant via NSOpenPanel (supporting multi-drive libraries).
         if preview.needsSandboxFolderAccess() {
             let panel = NSOpenPanel()
             panel.title = "Grant Music Folder Access"
-            panel.message = "Choose your music folder so SonoKeep can read and play your local audio files."
+            panel.message = "Choose your music folder(s) so SonoKeep can read and play your local audio files."
             panel.prompt = "Grant Access"
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
-            panel.allowsMultipleSelection = false
+            panel.allowsMultipleSelection = true
             if let parent = preview.commonParentFolderURL {
                 panel.directoryURL = parent
             }
-            guard panel.runModal() == .OK, let grantedURL = panel.url else {
+            guard panel.runModal() == .OK, !panel.urls.isEmpty else {
                 return
             }
-            await appState.addSource(url: grantedURL)
-            let normalizedGranted = grantedURL.path.precomposedStringWithCanonicalMapping
-            if let matchingSource = appState.sources.first(where: {
-                $0.rootPath.precomposedStringWithCanonicalMapping == normalizedGranted
-            }) {
-                resolvedSourceID = matchingSource.id
+            for grantedURL in panel.urls {
+                await appState.addSource(url: grantedURL)
             }
         }
 
         do {
-            let imported = preview.importResult
-            let existingByPath = Dictionary(
-                appState.allTracks.map { ($0.filePath.lowercased(), $0) },
-                uniquingKeysWith: { first, _ in first }
-            )
-
-            var idRemap: [UUID: UUID] = [:]
-            idRemap.reserveCapacity(imported.tracks.count)
-            var importedByPath: [String: UUID] = [:]
-            var tracksToUpsert: [Track] = []
-            tracksToUpsert.reserveCapacity(imported.tracks.count)
-            var mergedExistingCount = 0
-            var addedNewCount = 0
-
-            for rawTrack in imported.tracks {
-                var track = rawTrack
-                if track.sourceID == nil {
-                    track.sourceID = resolvedSourceID
-                }
-                let pathKey = track.filePath.lowercased()
-                if let existing = existingByPath[pathKey] {
-                    idRemap[track.id] = existing.id
-                    if importedByPath[pathKey] == nil {
-                        importedByPath[pathKey] = existing.id
-                        var merged = existing
-                        merged.playCount = max(existing.playCount, track.playCount)
-                        merged.skipCount = max(existing.skipCount, track.skipCount)
-                        merged.rating = track.rating > 0 ? track.rating : existing.rating
-                        merged.isLoved = existing.isLoved || track.isLoved
-                        merged.dateAdded = min(existing.dateAdded, track.dateAdded)
-                        if let last = track.lastPlayed {
-                            merged.lastPlayed = max(existing.lastPlayed ?? .distantPast, last)
-                        }
-                        tracksToUpsert.append(merged)
-                        mergedExistingCount += 1
-                    }
-                } else if let priorNewID = importedByPath[pathKey] {
-                    idRemap[track.id] = priorNewID
-                } else {
-                    importedByPath[pathKey] = track.id
-                    idRemap[track.id] = track.id
-                    tracksToUpsert.append(track)
-                    addedNewCount += 1
-                }
-            }
-
-            if !tracksToUpsert.isEmpty {
-                try await appState.database.upsertTracks(tracksToUpsert)
-            }
-            for folder in imported.folders {
-                try await appState.database.upsertPlaylistFolder(folder)
-            }
-            for playlist in imported.manualPlaylists {
-                var remapped = playlist
-                remapped.trackIDs = playlist.trackIDs.map { idRemap[$0] ?? $0 }
-                try await appState.database.upsertManualPlaylist(remapped)
-            }
-            for smart in imported.smartPlaylists {
-                try await appState.database.upsertSmartPlaylist(smart)
-            }
-
-            appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
-            appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
-            appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
-            await appState.reloadTracksFromDatabase()
-
-            let trackDetail = mergedExistingCount > 0
-                ? "\(addedNewCount.formatted()) added, \(mergedExistingCount.formatted()) merged"
-                : "\(addedNewCount.formatted()) songs"
-            appleMusicCompletedSummary = "Imported \(trackDetail), \(imported.manualPlaylists.count) playlists, \(imported.folders.count) folders."
+            let summary = try await appState.applyAppleMusicDirectImport(preview)
+            let trackDetail = summary.mergedExistingCount > 0
+                ? "\(summary.addedNewCount.formatted()) added, \(summary.mergedExistingCount.formatted()) merged"
+                : "\(summary.addedNewCount.formatted()) songs"
+            appleMusicCompletedSummary = "Imported \(trackDetail), \(summary.manualPlaylistCount) playlists, \(summary.folderCount) folders."
             pendingAppleMusicResult = nil
 
             appState.preferences.hasCompletedOnboarding = true
@@ -495,7 +439,9 @@ public struct OnboardingSheetView: View {
     private func launchAnotherPlayerImporter() {
         appState.preferences.hasCompletedOnboarding = true
         appState.savePreferences()
-        dismiss()
+        if Self.dismissOnboardingIfStillActive(appState: appState) {
+            dismiss()
+        }
         DispatchQueue.main.async {
             appState.activeSheet = .importWizard(step: .source, source: .musicBee, fileURL: nil)
         }
@@ -519,8 +465,9 @@ public struct OnboardingSheetView: View {
             appState.preferences.hasCompletedOnboarding = true
             appState.savePreferences()
             isAddingFolders = false
-            appState.activeSheet = nil
-            dismiss()
+            if Self.dismissOnboardingIfStillActive(appState: appState) {
+                dismiss()
+            }
         }
     }
 
@@ -536,7 +483,8 @@ public struct OnboardingSheetView: View {
     private func completeOnboarding() {
         appState.preferences.hasCompletedOnboarding = true
         appState.savePreferences()
-        appState.activeSheet = nil
-        dismiss()
+        if Self.dismissOnboardingIfStillActive(appState: appState) {
+            dismiss()
+        }
     }
 }

@@ -705,6 +705,49 @@ extension LibraryDatabase {
         return result
     }
 
+    /// Resolves incoming file paths against SQLite tracks using `CanonicalPath.key` (Unicode NFC +
+    /// standardized path + case-folded) so merges never duplicate tracks in 10,000+ virtualized
+    /// libraries or with NFD/NFC accented filenames.
+    public func fetchTracksByCanonicalPaths(_ paths: [String]) throws -> [String: Track] {
+        var targetKeys = Set<String>()
+        targetKeys.reserveCapacity(paths.count)
+        for path in paths where !path.isEmpty {
+            targetKeys.insert(CanonicalPath.key(path))
+        }
+        guard !targetKeys.isEmpty else { return [:] }
+
+        let stmt = try prepare("SELECT id, file_path FROM tracks;")
+        defer { sqlite3_finalize(stmt) }
+
+        var matchedIDByKey: [String: UUID] = [:]
+        matchedIDByKey.reserveCapacity(min(targetKeys.count, 1024))
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let filePath = Self.columnString(stmt, 1)
+            guard !filePath.isEmpty else { continue }
+            let key = CanonicalPath.key(filePath)
+            if targetKeys.contains(key),
+               matchedIDByKey[key] == nil,
+               let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
+                matchedIDByKey[key] = uuid
+                if matchedIDByKey.count == targetKeys.count {
+                    break
+                }
+            }
+        }
+        guard !matchedIDByKey.isEmpty else { return [:] }
+
+        let tracks = try fetchTracks(ids: Array(matchedIDByKey.values))
+        var result: [String: Track] = [:]
+        result.reserveCapacity(tracks.count)
+        for track in tracks {
+            let key = CanonicalPath.key(track.filePath)
+            if result[key] == nil {
+                result[key] = track
+            }
+        }
+        return result
+    }
+
     /// Queries distinct values indexed in `track_multi_values` for a given field (`artist`, `genre`, `composer`, etc.).
     public func fetchIndexedMultiValues(field: String) throws -> [String] {
         let stmt = try prepare("""

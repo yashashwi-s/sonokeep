@@ -43,7 +43,6 @@ public struct AlbumGridView: View {
     @State private var presentTypeCounts: [AlbumTypeCount] = []
     @State private var anniversaries: [OnThisDayAnniversary] = []
     @State private var currentColumnCount: Int = 4
-    @State private var coverPreviewModel: CoverMatchPreviewModel?
     @FocusState private var isGridFocused: Bool
 
     private static var todayDateKey: String {
@@ -229,10 +228,6 @@ public struct AlbumGridView: View {
         .onChange(of: appState.pendingAlbumSelection) { _, _ in
             applyPendingAlbumSelectionIfNeeded()
         }
-        .sheet(item: $coverPreviewModel) { model in
-            CoverMatchPreviewSheet(model: model)
-                .environmentObject(appState)
-        }
     }
 
     private func openCoverFinder(for album: AlbumSummary, pickLocalFirst: Bool) {
@@ -250,17 +245,18 @@ public struct AlbumGridView: View {
                 autoSearchOnAppear: false
             )
             if model.addLocalImage(url: imgURL) {
-                coverPreviewModel = model
+                appState.presentCoverPreview(model)
             } else if let err = model.errorMessage {
                 appState.showToast("Invalid Image", detail: err, isError: true)
             }
         } else {
-            coverPreviewModel = CoverMatchPreviewModel(
+            let model = CoverMatchPreviewModel(
                 requests: [req],
                 musicBrainzClient: appState.musicBrainzClient,
                 coverArtClient: appState.coverArtClient,
                 autoSearchOnAppear: true
             )
+            appState.presentCoverPreview(model)
         }
     }
 

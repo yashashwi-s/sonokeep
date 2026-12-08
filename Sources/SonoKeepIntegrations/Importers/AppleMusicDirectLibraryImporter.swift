@@ -473,19 +473,20 @@ public enum AppleMusicDirectLibraryImporter {
             return .skippedDRMProtected
         }
 
-        guard !item.isCloud,
-              item.locationType == .file,
-              let location = item.location,
-              location.isFileURL
-        else {
-            return .skippedCloudOnly
+        // H3: Classify as playable local whenever the item has a valid local file URL and is not DRM-protected,
+        // even if it is also synced with iCloud Music Library (`isCloud == true`). Only classify as cloud-only
+        // when there is no valid local file URL.
+        if item.locationType == .file,
+           let location = item.location,
+           location.isFileURL
+        {
+            let normalized = normalizePath(location.path, remappings: pathRemappings)
+            if !normalized.isEmpty {
+                return .playableLocal(filePath: normalized)
+            }
         }
 
-        let normalized = normalizePath(location.path, remappings: pathRemappings)
-        guard !normalized.isEmpty else {
-            return .skippedCloudOnly
-        }
-        return .playableLocal(filePath: normalized)
+        return .skippedCloudOnly
     }
 
     /// Reads the Apple Music library via `provider` (defaulting to live `ITLibrary(apiVersion: "1.0")`),

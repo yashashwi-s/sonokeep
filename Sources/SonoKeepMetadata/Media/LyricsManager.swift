@@ -7,7 +7,6 @@ public enum LyricsManager {
     /// Honors the standard LRC `[offset:ms]` tag when computing timestamps.
     public static func parseLRC(_ text: String) -> (lines: [SyncedLyricLine], metadata: [String: String]) {
         var metadata: [String: String] = [:]
-        var lines: [SyncedLyricLine] = []
 
         let metaRegex = try? NSRegularExpression(pattern: #"^\[([a-zA-Z]+):(.*)\]$"#)
         let timeRegex = try? NSRegularExpression(pattern: #"\[(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?\]"#)
@@ -36,7 +35,8 @@ public enum LyricsManager {
             }
         }
 
-        // Second pass: collect timestamped lyric lines
+        // Second pass: collect timestamped lyric lines with explicit insertion index for guaranteed stable sort
+        var indexedLines: [(index: Int, line: SyncedLyricLine)] = []
         for rawLine in rawLines {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
@@ -59,11 +59,18 @@ public enum LyricsManager {
                     frac = (Double(fStr) ?? 0) / divisor
                 }
                 let ts = max(0.0, mins * 60.0 + secs + frac + offsetSec)
-                lines.append(SyncedLyricLine(timestampSeconds: ts, text: lyricText))
+                indexedLines.append((indexedLines.count, SyncedLyricLine(timestampSeconds: ts, text: lyricText)))
             }
         }
 
-        return (lines.sorted { $0.timestampSeconds < $1.timestampSeconds }, metadata)
+        let sortedLines = indexedLines.sorted { lhs, rhs in
+            if lhs.line.timestampSeconds != rhs.line.timestampSeconds {
+                return lhs.line.timestampSeconds < rhs.line.timestampSeconds
+            }
+            return lhs.index < rhs.index
+        }.map(\.line)
+
+        return (sortedLines, metadata)
     }
 
     /// Formats `SyncedLyricLine` items and optional header metadata into standard LRC text (`[mm:ss.xx]text`).
@@ -80,7 +87,13 @@ public enum LyricsManager {
                 out.append("[\(key):\(v)]")
             }
         }
-        for line in lines.sorted(by: { $0.timestampSeconds < $1.timestampSeconds }) {
+        let sortedLines = lines.enumerated().sorted { lhs, rhs in
+            if lhs.element.timestampSeconds != rhs.element.timestampSeconds {
+                return lhs.element.timestampSeconds < rhs.element.timestampSeconds
+            }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+        for line in sortedLines {
             let clamped = max(0.0, line.timestampSeconds)
             let totalCentis = Int((clamped * 100.0).rounded())
             let mins = totalCentis / 6000

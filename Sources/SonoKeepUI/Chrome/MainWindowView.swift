@@ -267,12 +267,26 @@ public struct MainWindowView: View {
                 .environment(\.skTextSize, textSize)
                 .preferredColorScheme(palette.preferredColorScheme)
         }
-        .sheet(item: $appState.pendingFirstTagEditPrompt) { prompt in
+        .sheet(item: $appState.pendingFirstTagEditPrompt, onDismiss: {
+            appState.handleSheetDismissed()
+        }) { prompt in
             FirstTagEditPolicyPromptSheet(prompt: prompt)
                 .environmentObject(appState)
                 .environment(\.skPalette, palette)
                 .environment(\.skTextSize, textSize)
                 .preferredColorScheme(palette.preferredColorScheme)
+        }
+        .sheet(item: $appState.activeCoverPreview, onDismiss: {
+            appState.activeCoverPreviewOnApplied = nil
+            appState.handleSheetDismissed()
+        }) { model in
+            CoverMatchPreviewSheet(model: model) {
+                appState.activeCoverPreviewOnApplied?()
+            }
+            .environmentObject(appState)
+            .environment(\.skPalette, palette)
+            .environment(\.skTextSize, textSize)
+            .preferredColorScheme(palette.preferredColorScheme)
         }
         .sheet(isPresented: $showSearchSyntaxSheet) {
             SearchSyntaxCheatSheetView()
@@ -1051,6 +1065,20 @@ private struct FocusModeWorkspaceView: View {
     @State private var plainLyrics: String = ""
     @State private var loadedLyricsTrackID: UUID? = nil
 
+    private struct LyricsLoadKey: Equatable {
+        let trackID: UUID?
+        let syncedLRC: String?
+        let plain: String?
+    }
+
+    private var lyricsLoadKey: LyricsLoadKey {
+        LyricsLoadKey(
+            trackID: appState.currentTrack?.id,
+            syncedLRC: appState.currentTrack?.lyricsSyncedLRC,
+            plain: appState.currentTrack?.lyricsPlain
+        )
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             mainNowPlayingCanvas
@@ -1063,7 +1091,7 @@ private struct FocusModeWorkspaceView: View {
                 .background(palette.surface)
         }
         .background(palette.background)
-        .task(id: appState.currentTrack?.id) {
+        .task(id: lyricsLoadKey) {
             await loadLyricsForCurrentTrack()
         }
     }
@@ -1107,6 +1135,7 @@ private struct FocusModeWorkspaceView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
                     .help("Return to previous view (Esc)")
                     .accessibilityLabel("Return to previous view")
 
@@ -1455,12 +1484,12 @@ private struct FocusModeWorkspaceView: View {
         // Seed immediately from in-memory track fields if present
         if let inlineSynced = track.lyricsSyncedLRC, !inlineSynced.isEmpty {
             syncedLines = NowPlayingLyricsEngine.parseSyncedLRC(inlineSynced)
-        } else if loadedLyricsTrackID != track.id {
+        } else {
             syncedLines = []
         }
         if let inlinePlain = track.lyricsPlain, !inlinePlain.isEmpty {
             plainLyrics = inlinePlain
-        } else if loadedLyricsTrackID != track.id {
+        } else {
             plainLyrics = ""
         }
 
@@ -1608,6 +1637,16 @@ private struct NowPlayingSyncedLyricsView: View {
                 }
                 .padding(.horizontal, SKTokens.space8)
                 .padding(.vertical, SKTokens.space12)
+            }
+            .onAppear {
+                if let activeIdx {
+                    proxy.scrollTo(activeIdx, anchor: .center)
+                }
+            }
+            .onChange(of: lines) { _, _ in
+                if let activeIdx {
+                    proxy.scrollTo(activeIdx, anchor: .center)
+                }
             }
             .onChange(of: activeIdx) { _, newIdx in
                 guard let newIdx else { return }

@@ -149,6 +149,19 @@ public struct StartingViewPreviewSnapshot: Equatable, Sendable {
             totalTrackCount: max(sourceTracks.count, totalTrackCountOverride ?? sourceTracks.count)
         )
     }
+
+    /// M6: Allows at most one follow-up snapshot refresh if the initial snapshot captured fewer than 4 albums
+    /// while more tracks arrived during an active scan; never refreshes on hover or subsequent scan ticks.
+    public static func shouldRefreshSnapshot(
+        current: StartingViewPreviewSnapshot?,
+        incomingTrackCount: Int,
+        hasRefreshedOnce: Bool
+    ) -> Bool {
+        guard incomingTrackCount > 0 else { return false }
+        guard let current else { return true }
+        guard !hasRefreshedOnce else { return false }
+        return current.albums.count < 4 && incomingTrackCount > current.totalTrackCount
+    }
 }
 
 // MARK: - One-Time Starting View Picker Sheet
@@ -161,29 +174,33 @@ public struct StartingViewPickerSheet: View {
 
     @State private var selectedChoice: StartingViewChoice = .albums
     @State private var hoveredChoice: StartingViewChoice? = nil
-    @State private var virtualizedSampleTracks: [Track] = []
+    @State private var capturedSnapshot: StartingViewPreviewSnapshot? = nil
+    @State private var hasRefreshedInitialSnapshot: Bool = false
+    @FocusState private var isPickerFocused: Bool
 
     public init() {}
 
-    private var previewSourceTracks: [Track] {
-        if !appState.allTracks.isEmpty {
-            return appState.allTracks
-        }
-        return virtualizedSampleTracks
+    private var emptySnapshot: StartingViewPreviewSnapshot {
+        StartingViewPreviewSnapshot(albums: [], songs: [], totalAlbumCount: 0, totalTrackCount: 0)
     }
 
-    private var snapshot: StartingViewPreviewSnapshot {
+    private func captureSnapshot(from tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
         let totalCount = appState.libraryStats.totalTracks > 0
             ? appState.libraryStats.totalTracks
-            : previewSourceTracks.count
-        return StartingViewPreviewSnapshot.build(
-            from: previewSourceTracks,
+            : tracks.count
+        let hadInitial = (capturedSnapshot != nil)
+        capturedSnapshot = StartingViewPreviewSnapshot.build(
+            from: tracks,
             totalTrackCountOverride: totalCount
         )
+        if hadInitial {
+            hasRefreshedInitialSnapshot = true
+        }
     }
 
     public var body: some View {
-        let snap = snapshot
+        let snap = capturedSnapshot ?? emptySnapshot
         VStack(spacing: 0) {
             headerSection
             Divider()
@@ -217,16 +234,38 @@ public struct StartingViewPickerSheet: View {
         }
         .frame(minWidth: 700, idealWidth: 740, minHeight: 470, idealHeight: 500)
         .background(palette.background)
-        .onDisappear {
-            if !appState.preferences.hasChosenStartingView {
-                appState.dismissStartingViewPicker()
+        .focusable()
+        .focused($isPickerFocused)
+        .focusEffectDisabledIfAvailable()
+        .onKeyPressIfAvailable(.leftArrow) {
+            selectedChoice = .albums
+            return .handled
+        }
+        .onKeyPressIfAvailable(.rightArrow) {
+            selectedChoice = .songs
+            return .handled
+        }
+        .onAppear {
+            isPickerFocused = true
+            if capturedSnapshot == nil && !appState.allTracks.isEmpty {
+                captureSnapshot(from: appState.allTracks)
+            }
+        }
+        .onChange(of: appState.allTracks.count) { _, newCount in
+            if StartingViewPreviewSnapshot.shouldRefreshSnapshot(
+                current: capturedSnapshot,
+                incomingTrackCount: newCount,
+                hasRefreshedOnce: hasRefreshedInitialSnapshot
+            ) {
+                captureSnapshot(from: appState.allTracks)
             }
         }
         .task(id: appState.allTracks.isEmpty) {
             guard appState.allTracks.isEmpty && appState.libraryStats.totalTracks > 0 else { return }
+            guard capturedSnapshot == nil else { return }
             let sampled = (try? await appState.database.fetchAllTracks(sort: appState.sortSpec, limit: 60, offset: 0)) ?? []
-            if !Task.isCancelled {
-                virtualizedSampleTracks = sampled
+            if !Task.isCancelled && !sampled.isEmpty {
+                captureSnapshot(from: sampled)
             }
         }
     }
@@ -236,10 +275,10 @@ public struct StartingViewPickerSheet: View {
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: SKTokens.space4) {
             Text("Choose Your Starting View")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: textSize.bodyFontSize + 3, weight: .semibold))
                 .foregroundStyle(palette.ink)
             Text("Previewed with your library. Pick how you want to browse.")
-                .font(.system(size: 12))
+                .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -248,7 +287,7 @@ public struct StartingViewPickerSheet: View {
         .background(palette.background)
     }
 
-    // MARK: - Interactive Choice Card
+    // MARK: - Interactive Choice Card (Flat Native Card + Artwork)
 
     private func choiceCard<Preview: View>(
         choice: StartingViewChoice,
@@ -260,45 +299,46 @@ public struct StartingViewPickerSheet: View {
     ) -> some View {
         let isSelected = (selectedChoice == choice)
         let isHovered = (hoveredChoice == choice)
+        let hairline = SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
         let borderColor: Color = isSelected
             ? palette.accent
             : (isHovered ? palette.ink.opacity(0.28) : palette.hairline)
-        let borderWidth: CGFloat = isSelected
-            ? 1.5
-            : SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
+        let borderWidth: CGFloat = isSelected ? 1.5 : hairline
 
-        return VStack(alignment: .leading, spacing: SKTokens.space12) {
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: SKTokens.space8) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(SKTokens.bodyFont(textSize, weight: .medium))
                     .foregroundStyle(isSelected ? palette.accentText : palette.secondaryInk)
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: textSize.bodyFontSize + 1, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 Text(countLabel)
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
                 Spacer(minLength: 4)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 15, weight: .regular))
+                    .font(.system(size: textSize.bodyFontSize + 2, weight: .regular))
                     .foregroundStyle(isSelected ? palette.accent : palette.tertiaryInk)
             }
+            .padding(.horizontal, SKTokens.space16)
+            .padding(.vertical, SKTokens.space12)
+
+            Divider()
 
             preview()
                 .frame(maxWidth: .infinity, minHeight: 224, maxHeight: 224, alignment: .topLeading)
-                .background(palette.background)
-                .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                        .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
-                )
+                .background(palette.background.opacity(0.55))
+
+            Divider()
 
             Text(caption)
-                .font(.system(size: 11.5))
+                .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
                 .lineLimit(2)
+                .padding(.horizontal, SKTokens.space16)
+                .padding(.vertical, SKTokens.space12)
         }
-        .padding(SKTokens.space16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
@@ -310,11 +350,7 @@ public struct StartingViewPickerSheet: View {
         .onHover { inside in
             hoveredChoice = inside ? choice : (hoveredChoice == choice ? nil : hoveredChoice)
         }
-        .onTapGesture(count: 2) {
-            selectedChoice = choice
-            appState.applyStartingViewChoice(choice)
-        }
-        .onTapGesture(count: 1) {
+        .onTapGesture {
             selectedChoice = choice
         }
         .accessibilityElement(children: .combine)
@@ -334,11 +370,11 @@ public struct StartingViewPickerSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     albumCoverTile(album, size: artSize)
                     Text(album.title)
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(SKTokens.captionFont(textSize, weight: .medium))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
                     Text(album.artist)
-                        .font(.system(size: 9.5))
+                        .font(.system(size: max(10, textSize.captionFontSize - 1)))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                 }
@@ -357,10 +393,6 @@ public struct StartingViewPickerSheet: View {
                 size: size,
                 cornerRadius: SKTokens.artworkRadius
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
-                    .stroke(palette.hairline, lineWidth: 0.5)
-            )
         } else {
             ZStack {
                 RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
@@ -370,10 +402,6 @@ public struct StartingViewPickerSheet: View {
                     .foregroundStyle(palette.tertiaryInk)
             }
             .frame(width: size, height: size)
-            .overlay(
-                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
-                    .stroke(palette.hairline, lineWidth: 0.5)
-            )
         }
     }
 
@@ -389,11 +417,11 @@ public struct StartingViewPickerSheet: View {
                 Text("Album")
                     .frame(width: 78, alignment: .leading)
                 Text("Time")
-                    .frame(width: 34, alignment: .trailing)
+                    .frame(width: 36, alignment: .trailing)
             }
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: max(10, textSize.captionFontSize - 1), weight: .semibold))
             .foregroundStyle(palette.secondaryInk)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(palette.surface)
 
@@ -403,30 +431,30 @@ public struct StartingViewPickerSheet: View {
                 ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
                     HStack(spacing: 8) {
                         Text(song.title)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(SKTokens.captionFont(textSize, weight: .medium))
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                         Text(song.artist)
-                            .font(.system(size: 10.5))
+                            .font(.system(size: max(10, textSize.captionFontSize - 0.5)))
                             .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                             .frame(width: 82, alignment: .leading)
 
                         Text(song.album)
-                            .font(.system(size: 10.5))
+                            .font(.system(size: max(10, textSize.captionFontSize - 0.5)))
                             .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                             .frame(width: 78, alignment: .leading)
 
                         Text(SonoKeepFormatters.duration(song.durationSeconds))
-                            .font(.system(size: 10.5).monospacedDigit())
+                            .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.tertiaryInk)
                             .lineLimit(1)
-                            .frame(width: 34, alignment: .trailing)
+                            .frame(width: 36, alignment: .trailing)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(height: 31)
                     .background(index.isMultiple(of: 2) ? Color.clear : palette.ink.opacity(0.03))
                 }
@@ -441,10 +469,10 @@ public struct StartingViewPickerSheet: View {
         HStack(spacing: SKTokens.space12) {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 11))
+                    .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.tertiaryInk)
                 Text("You can switch anytime in the toolbar or sidebar.")
-                    .font(.system(size: 11.5))
+                    .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
             }
 

@@ -7,19 +7,24 @@ import SonoKeepMetadata
 import SonoKeepIntegrations
 
 @MainActor
-private final class InspectorTagsDraftCoordinator: ObservableObject {
+internal final class InspectorTagsDraftCoordinator: ObservableObject {
     @Published var hasUnsavedChanges: Bool = false
-    var applyHandler: (() async -> Bool)?
+    var applyHandler: ((_ onComplete: (@MainActor (Bool) -> Void)?) async -> TagEditCommitOutcome)?
     var discardHandler: (() -> Void)?
     var buildCommitPayload: (() -> (tracks: [Track], operationName: String)?)?
 
-    func apply() async -> Bool {
-        guard let applyHandler else { return false }
-        let ok = await applyHandler()
-        if ok {
-            hasUnsavedChanges = false
+    @discardableResult
+    func apply(onComplete: (@MainActor (Bool) -> Void)? = nil) async -> TagEditCommitOutcome {
+        guard let applyHandler else {
+            onComplete?(false)
+            return .committed(false)
         }
-        return ok
+        return await applyHandler { [weak self] ok in
+            if ok {
+                self?.hasUnsavedChanges = false
+            }
+            onComplete?(ok)
+        }
     }
 
     func discard() {
@@ -203,9 +208,12 @@ public struct InspectorDrawerView: View {
                 let action = pendingUnsavedAction
                 pendingUnsavedAction = nil
                 Task {
-                    let ok = await tagsDraftCoordinator.apply()
-                    if ok, let action {
-                        performPendingUnsavedAction(action)
+                    // M4: Pass the continuation (tab switch / close) into requestTagEditCommit's completion
+                    // so first-edit policy prompts run the continuation after confirmation and preserve edits on cancel.
+                    _ = await tagsDraftCoordinator.apply { ok in
+                        if ok, let action {
+                            performPendingUnsavedAction(action)
+                        }
                     }
                 }
             }
@@ -251,13 +259,20 @@ public struct InspectorDrawerView: View {
         let response = alert.runModal()
         switch response {
         case .alertFirstButtonReturn:
-            tagsDraftCoordinator.hasUnsavedChanges = false
+            // M4: Do NOT clear hasUnsavedChanges before the user answers the first-edit prompt;
+            // if they cancel, keep edits intact and reopen the inspector so no input is lost.
             if let payload {
                 Task {
                     _ = await appState.requestTagEditCommit(
                         updatedTracks: payload.tracks,
                         operationName: payload.operationName
-                    )
+                    ) { ok in
+                        if ok {
+                            tagsDraftCoordinator.hasUnsavedChanges = false
+                        } else {
+                            appState.showInspector = true
+                        }
+                    }
                 }
             }
         case .alertSecondButtonReturn:
@@ -873,8 +888,8 @@ private struct InspectorTagsEditorTab: View {
 
     private func syncDraftCoordinator() {
         draftCoordinator.hasUnsavedChanges = hasUnsavedChanges
-        draftCoordinator.applyHandler = {
-            await applyEdits()
+        draftCoordinator.applyHandler = { onComplete in
+            await applyEdits(onComplete: onComplete)
         }
         draftCoordinator.discardHandler = {
             discardEditsAndReload()
@@ -1153,34 +1168,35 @@ private struct InspectorTagsEditorTab: View {
     }
 
     @discardableResult
-    private func applyEdits() async -> Bool {
-        guard let payload = buildCommitPayload() else { return false }
+    private func applyEdits(onComplete: (@MainActor (Bool) -> Void)? = nil) async -> TagEditCommitOutcome {
+        guard let payload = buildCommitPayload() else {
+            onComplete?(false)
+            return .committed(false)
+        }
         isApplying = true
         defer { isApplying = false }
 
-        let outcome = await appState.requestTagEditCommit(
+        return await appState.requestTagEditCommit(
             updatedTracks: payload.tracks,
             operationName: payload.operationName
         ) { ok in
-            guard ok else { return }
-            if appState.preferences.tagWritePolicy != .canWriteTags
-                && !appState.preferences.hasAnsweredFirstTagEditPrompt
-                && !libraryOnlyCoachMarkDismissed
-            {
-                showLibraryOnlyCoachMark = true
+            if ok {
+                if appState.preferences.tagWritePolicy != .canWriteTags
+                    && !appState.preferences.hasAnsweredFirstTagEditPrompt
+                    && !libraryOnlyCoachMarkDismissed
+                {
+                    showLibraryOnlyCoachMark = true
+                }
+                dirtyFields.removeAll()
+                removedCustomKeys.removeAll()
+                let refreshedIncoming = tracks.map { appState.tracksByID[$0.id] ?? $0 }
+                heldTracks = refreshedIncoming
+                hasPendingSelectionChange = false
+                loadFromTracks(refreshedIncoming)
+                draftCoordinator.hasUnsavedChanges = false
             }
-            dirtyFields.removeAll()
-            removedCustomKeys.removeAll()
-            let refreshedIncoming = tracks.map { appState.tracksByID[$0.id] ?? $0 }
-            heldTracks = refreshedIncoming
-            hasPendingSelectionChange = false
-            loadFromTracks(refreshedIncoming)
-            draftCoordinator.hasUnsavedChanges = false
+            onComplete?(ok)
         }
-        if case .committed(let ok) = outcome {
-            return ok
-        }
-        return false
     }
 }
 
@@ -1517,13 +1533,21 @@ private struct InspectorArtworkTab: View {
                     }
 
                     Button("Fetch from Cover Art Archive") {
-                        Task { await fetchFromCoverArtArchive() }
+                        if isLibraryOnly || selectedKind == .frontCover {
+                            appState.presentInspectorCoverLookup(for: tracks)
+                        } else {
+                            Task { await fetchFromCoverArtArchive() }
+                        }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .frame(maxWidth: .infinity)
-                    .disabled(isWorking || isLibraryOnly)
-                    .help(isLibraryOnly ? safeTagWritingHelp : "Fetch artwork from Cover Art Archive")
+                    .disabled(isWorking)
+                    .help(
+                        isLibraryOnly
+                            ? "Preview and save cover art in SonoKeep only (files stay untouched)"
+                            : "Preview and fetch artwork from Cover Art Archive"
+                    )
 
                     Button("Extract to Folder (cover.jpg)") {
                         extractToFolder()

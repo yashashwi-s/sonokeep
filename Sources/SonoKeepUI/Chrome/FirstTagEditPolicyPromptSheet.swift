@@ -40,6 +40,7 @@ public enum FirstTagEditPromptCopy {
     public static let backupNote = "Safe Tag Writing writes atomically and saves a .sktagbak rollback backup before changing any file. You can switch back anytime in Settings."
     public static let keepInSonoKeepLabel = "Keep in SonoKeep Only"
     public static let turnOnSafeTagWritingLabel = "Turn On Safe Tag Writing"
+    public static let defaultChoice: FirstTagEditPolicyChoice = .keepInSonoKeepOnly
 }
 
 public struct FirstTagEditPolicyPromptSheet: View {
@@ -90,14 +91,14 @@ public struct FirstTagEditPolicyPromptSheet: View {
 
                 Spacer()
 
-                Button(FirstTagEditPromptCopy.keepInSonoKeepLabel) {
-                    resolve(.keepInSonoKeepOnly)
+                Button(FirstTagEditPromptCopy.turnOnSafeTagWritingLabel) {
+                    resolve(.turnOnSafeTagWriting)
                 }
                 .buttonStyle(.bordered)
                 .disabled(isResolving)
 
-                Button(FirstTagEditPromptCopy.turnOnSafeTagWritingLabel) {
-                    resolve(.turnOnSafeTagWriting)
+                Button(FirstTagEditPromptCopy.keepInSonoKeepLabel) {
+                    resolve(.keepInSonoKeepOnly)
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
