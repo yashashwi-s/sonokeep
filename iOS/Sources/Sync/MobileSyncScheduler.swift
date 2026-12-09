@@ -1,0 +1,890 @@
+import Foundation
+import SonoKeepCore
+import SonoKeepSync
+
+// MARK: - Priority Ordering Models
+
+/// Priority tier assigned to each missing track so songs the user is most likely to play arrive first.
+public enum MobileSyncPriorityTier: Int, Comparable, Sendable, Hashable {
+    case selectedOrQueued = 0
+    case lovedAndMostPlayed = 1
+    case recentlyAdded = 2
+    case albumOrder = 3
+
+    public static func < (lhs: MobileSyncPriorityTier, rhs: MobileSyncPriorityTier) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}
+
+/// Planned transfer item produced by `MobileSyncScheduler.buildPlan(...)`.
+public struct MobileSyncPlannedTrack: Sendable, Hashable, Identifiable {
+    public var id: UUID { track.id }
+    public let track: Track
+    public let contentSHA256: String
+    public let tier: MobileSyncPriorityTier
+    public let requiresAudioDownload: Bool
+    public let reusedLocalFilePath: String?
+
+    public init(
+        track: Track,
+        contentSHA256: String,
+        tier: MobileSyncPriorityTier,
+        requiresAudioDownload: Bool,
+        reusedLocalFilePath: String? = nil
+    ) {
+        self.track = track
+        self.contentSHA256 = contentSHA256
+        self.tier = tier
+        self.requiresAudioDownload = requiresAudioDownload
+        self.reusedLocalFilePath = reusedLocalFilePath
+    }
+}
+
+/// Complete prioritized transfer plan including deduplicated audio items and deduplicated album artwork hashes.
+public struct MobileSyncTransferPlan: Sendable, Hashable {
+    public let tracks: [MobileSyncPlannedTrack]
+    public let uniqueArtworkHashes: [String]
+    public let skippedUnsupportedTracks: [Track]
+
+    public var audioDownloadsCount: Int {
+        tracks.filter(\.requiresAudioDownload).count
+    }
+
+    public init(
+        tracks: [MobileSyncPlannedTrack],
+        uniqueArtworkHashes: [String],
+        skippedUnsupportedTracks: [Track] = []
+    ) {
+        self.tracks = tracks
+        self.uniqueArtworkHashes = uniqueArtworkHashes
+        self.skippedUnsupportedTracks = skippedUnsupportedTracks
+    }
+}
+
+/// Progress snapshot emitted continuously during prioritized sync transfers.
+public struct MobileSyncTransferProgress: Sendable, Equatable {
+    public let completedTracks: Int
+    public let totalTracks: Int
+    public let bytesTransferred: Int64
+    public let bytesPerSecond: Double
+    public let currentTrackTitle: String?
+    public let activeContentSHA256: String?
+    public let activePartByteOffset: Int64
+
+    public init(
+        completedTracks: Int,
+        totalTracks: Int,
+        bytesTransferred: Int64,
+        bytesPerSecond: Double,
+        currentTrackTitle: String?,
+        activeContentSHA256: String? = nil,
+        activePartByteOffset: Int64 = 0
+    ) {
+        self.completedTracks = completedTracks
+        self.totalTracks = totalTracks
+        self.bytesTransferred = bytesTransferred
+        self.bytesPerSecond = bytesPerSecond
+        self.currentTrackTitle = currentTrackTitle
+        self.activeContentSHA256 = activeContentSHA256
+        self.activePartByteOffset = activePartByteOffset
+    }
+}
+
+/// Outcome returned by `MobileSyncScheduler.execute(...)`.
+public struct MobileSyncExecutionResult: Sendable, Equatable {
+    public let committedTrackIDs: [UUID]
+    public let downloadedAudioCount: Int
+    public let deduplicatedAudioCount: Int
+    public let downloadedArtworkCount: Int
+    public let bytesTransferred: Int64
+    public let remainingTrackCount: Int
+    public let skippedUnsupportedCount: Int
+
+    public init(
+        committedTrackIDs: [UUID],
+        downloadedAudioCount: Int,
+        deduplicatedAudioCount: Int,
+        downloadedArtworkCount: Int,
+        bytesTransferred: Int64,
+        remainingTrackCount: Int,
+        skippedUnsupportedCount: Int
+    ) {
+        self.committedTrackIDs = committedTrackIDs
+        self.downloadedAudioCount = downloadedAudioCount
+        self.deduplicatedAudioCount = deduplicatedAudioCount
+        self.downloadedArtworkCount = downloadedArtworkCount
+        self.bytesTransferred = bytesTransferred
+        self.remainingTrackCount = remainingTrackCount
+        self.skippedUnsupportedCount = skippedUnsupportedCount
+    }
+}
+
+/// Persistent resume checkpoint written after each completed track or background expiration.
+public struct MobileSyncCheckpoint: Codable, Sendable, Equatable {
+    public let peerID: String
+    public let completedTracks: Int
+    public let totalTracks: Int
+    public let remainingTrackIDs: [UUID]
+    public let activeContentSHA256: String?
+    public let activePartByteOffset: Int64
+    public let savedAt: Date
+
+    public init(
+        peerID: String,
+        completedTracks: Int,
+        totalTracks: Int,
+        remainingTrackIDs: [UUID],
+        activeContentSHA256: String? = nil,
+        activePartByteOffset: Int64 = 0,
+        savedAt: Date = Date()
+    ) {
+        self.peerID = peerID
+        self.completedTracks = completedTracks
+        self.totalTracks = totalTracks
+        self.remainingTrackIDs = remainingTrackIDs
+        self.activeContentSHA256 = activeContentSHA256
+        self.activePartByteOffset = activePartByteOffset
+        self.savedAt = savedAt
+    }
+}
+
+// MARK: - Priority Play-As-It-Arrives Scheduler
+
+/// Orders missing audio files so the tracks the user is most likely to play arrive first,
+/// deduplicates audio by `contentSHA256` and album artwork by `artworkSHA256`, enforces device
+/// storage and user `spaceLimitBytes`, verifies SHA-256 on `.skpart` files, and commits each
+/// track atomically so playback can begin immediately while the remaining library transfers.
+public final class MobileSyncScheduler: Sendable {
+    public static let defaultRecentlyAddedWindowDays: TimeInterval = 30 * 24 * 60 * 60
+    public static let defaultTransportMode: SyncTransportMode = .tcpPool(lanes: 4)
+
+    public let database: LibraryDatabase
+    public let musicDirectoryURL: URL
+    public let stagingDirectoryURL: URL
+    public let artworkCacheDirectoryURL: URL
+    public let transportMode: SyncTransportMode
+    public let chunkSize: Int
+    public let safetyReserveBytes: Int64
+    public let availableBytesProvider: (@Sendable () -> Int64?)?
+    public let notificationCenter: NotificationCenter
+
+    public init(
+        database: LibraryDatabase,
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
+        stagingDirectoryURL: URL = MobileAppGroup.containerURL.appendingPathComponent("SyncStaging", isDirectory: true),
+        artworkCacheDirectoryURL: URL = MobileAppGroup.artworkCacheDirectoryURL,
+        transportMode: SyncTransportMode = MobileSyncScheduler.defaultTransportMode,
+        chunkSize: Int = SyncWireConstants.defaultChunkSize,
+        safetyReserveBytes: Int64 = ResumableFileWriter.defaultSafetyReserveBytes,
+        availableBytesProvider: (@Sendable () -> Int64?)? = nil,
+        notificationCenter: NotificationCenter = .default
+    ) {
+        self.database = database
+        self.musicDirectoryURL = musicDirectoryURL
+        self.stagingDirectoryURL = stagingDirectoryURL
+        self.artworkCacheDirectoryURL = artworkCacheDirectoryURL
+        self.transportMode = transportMode
+        self.chunkSize = max(16 * 1024, min(chunkSize, 4 * 1024 * 1024))
+        self.safetyReserveBytes = max(0, safetyReserveBytes)
+        self.availableBytesProvider = availableBytesProvider
+        self.notificationCenter = notificationCenter
+    }
+
+    // MARK: - Pure Priority Ordering
+
+    /// Orders candidate tracks strictly by play-as-it-arrives priority:
+    /// 1. Currently selected or queued tracks (in exact queue order)
+    /// 2. Loved and Most Played tracks (loved first, then highest play count)
+    /// 3. Recently Added tracks (newest albums first, preserving disc/track order inside each album)
+    /// 4. Remaining scope ordered by canonical album, disc, and track number
+    public static func prioritizeTracks(
+        _ tracks: [Track],
+        prioritizedTrackIDs: [UUID] = [],
+        explicitRecentlyAddedIDs: Set<UUID> = [],
+        recentlyAddedWindowSeconds: TimeInterval = defaultRecentlyAddedWindowDays,
+        referenceDate: Date = Date()
+    ) -> [(track: Track, tier: MobileSyncPriorityTier)] {
+        guard !tracks.isEmpty else { return [] }
+
+        var queueIndexByID: [UUID: Int] = [:]
+        queueIndexByID.reserveCapacity(prioritizedTrackIDs.count)
+        for (idx, id) in prioritizedTrackIDs.enumerated() where queueIndexByID[id] == nil {
+            queueIndexByID[id] = idx
+        }
+
+        // Precompute canonical album sort keys and newest dateAdded per album so albums stay grouped.
+        var albumNewestDateByKey: [String: Date] = [:]
+        var albumKeyByTrackID: [UUID: String] = [:]
+        var albumArtistByTrackID: [UUID: String] = [:]
+        var albumTitleByTrackID: [UUID: String] = [:]
+        var albumYearByKey: [String: Int] = [:]
+
+        for track in tracks {
+            let key = AlbumGrouper.canonicalAlbumKey(for: track)
+            albumKeyByTrackID[track.id] = key
+            albumArtistByTrackID[track.id] = AlbumGrouper.resolvedAlbumArtist(for: track)
+            albumTitleByTrackID[track.id] = AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle
+            if let existingDate = albumNewestDateByKey[key] {
+                if track.dateAdded > existingDate {
+                    albumNewestDateByKey[key] = track.dateAdded
+                }
+            } else {
+                albumNewestDateByKey[key] = track.dateAdded
+            }
+            if let year = track.year, year > 0 {
+                if let existingYear = albumYearByKey[key] {
+                    albumYearByKey[key] = min(existingYear, year)
+                } else {
+                    albumYearByKey[key] = year
+                }
+            }
+        }
+
+        let cutoff = referenceDate.addingTimeInterval(-max(0, recentlyAddedWindowSeconds))
+
+        let classified: [(track: Track, tier: MobileSyncPriorityTier)] = tracks.map { track in
+            if queueIndexByID[track.id] != nil {
+                return (track, .selectedOrQueued)
+            }
+            if track.isLoved || track.playCount > 0 {
+                return (track, .lovedAndMostPlayed)
+            }
+            if explicitRecentlyAddedIDs.contains(track.id) || track.dateAdded >= cutoff {
+                return (track, .recentlyAdded)
+            }
+            return (track, .albumOrder)
+        }
+
+        return classified.sorted { lhs, rhs in
+            if lhs.tier != rhs.tier {
+                return lhs.tier < rhs.tier
+            }
+
+            switch lhs.tier {
+            case .selectedOrQueued:
+                let i1 = queueIndexByID[lhs.track.id] ?? Int.max
+                let i2 = queueIndexByID[rhs.track.id] ?? Int.max
+                if i1 != i2 { return i1 < i2 }
+                return lhs.track.id.uuidString < rhs.track.id.uuidString
+
+            case .lovedAndMostPlayed:
+                if lhs.track.isLoved != rhs.track.isLoved {
+                    return lhs.track.isLoved
+                }
+                if lhs.track.playCount != rhs.track.playCount {
+                    return lhs.track.playCount > rhs.track.playCount
+                }
+                if lhs.track.rating != rhs.track.rating {
+                    return lhs.track.rating > rhs.track.rating
+                }
+                return compareAlbumTrackOrder(
+                    lhs.track,
+                    rhs.track,
+                    albumKeyByTrackID: albumKeyByTrackID,
+                    albumArtistByTrackID: albumArtistByTrackID,
+                    albumTitleByTrackID: albumTitleByTrackID,
+                    albumYearByKey: albumYearByKey
+                )
+
+            case .recentlyAdded:
+                let k1 = albumKeyByTrackID[lhs.track.id] ?? ""
+                let k2 = albumKeyByTrackID[rhs.track.id] ?? ""
+                let d1 = albumNewestDateByKey[k1] ?? lhs.track.dateAdded
+                let d2 = albumNewestDateByKey[k2] ?? rhs.track.dateAdded
+                if k1 != k2 && d1 != d2 {
+                    return d1 > d2
+                }
+                return compareAlbumTrackOrder(
+                    lhs.track,
+                    rhs.track,
+                    albumKeyByTrackID: albumKeyByTrackID,
+                    albumArtistByTrackID: albumArtistByTrackID,
+                    albumTitleByTrackID: albumTitleByTrackID,
+                    albumYearByKey: albumYearByKey
+                )
+
+            case .albumOrder:
+                return compareAlbumTrackOrder(
+                    lhs.track,
+                    rhs.track,
+                    albumKeyByTrackID: albumKeyByTrackID,
+                    albumArtistByTrackID: albumArtistByTrackID,
+                    albumTitleByTrackID: albumTitleByTrackID,
+                    albumYearByKey: albumYearByKey
+                )
+            }
+        }
+    }
+
+    private static func compareAlbumTrackOrder(
+        _ lhs: Track,
+        _ rhs: Track,
+        albumKeyByTrackID: [UUID: String],
+        albumArtistByTrackID: [UUID: String],
+        albumTitleByTrackID: [UUID: String],
+        albumYearByKey: [String: Int]
+    ) -> Bool {
+        let k1 = albumKeyByTrackID[lhs.id] ?? AlbumGrouper.canonicalAlbumKey(for: lhs)
+        let k2 = albumKeyByTrackID[rhs.id] ?? AlbumGrouper.canonicalAlbumKey(for: rhs)
+        if k1 != k2 {
+            let a1 = albumArtistByTrackID[lhs.id] ?? AlbumGrouper.resolvedAlbumArtist(for: lhs)
+            let a2 = albumArtistByTrackID[rhs.id] ?? AlbumGrouper.resolvedAlbumArtist(for: rhs)
+            let artistCmp = a1.localizedStandardCompare(a2)
+            if artistCmp != .orderedSame { return artistCmp == .orderedAscending }
+
+            let y1 = albumYearByKey[k1] ?? lhs.year ?? Int.max
+            let y2 = albumYearByKey[k2] ?? rhs.year ?? Int.max
+            if y1 != y2 { return y1 < y2 }
+
+            let t1 = albumTitleByTrackID[lhs.id] ?? lhs.album
+            let t2 = albumTitleByTrackID[rhs.id] ?? rhs.album
+            let albumCmp = t1.localizedStandardCompare(t2)
+            if albumCmp != .orderedSame { return albumCmp == .orderedAscending }
+
+            return k1 < k2
+        }
+
+        let disc1 = lhs.discNumber ?? AlbumGrouper.stripDiscSuffix(from: lhs.album).inferredDisc ?? 1
+        let disc2 = rhs.discNumber ?? AlbumGrouper.stripDiscSuffix(from: rhs.album).inferredDisc ?? 1
+        if disc1 != disc2 { return disc1 < disc2 }
+
+        let num1 = lhs.trackNumber ?? Int.max
+        let num2 = rhs.trackNumber ?? Int.max
+        if num1 != num2 { return num1 < num2 }
+
+        let titleCmp = lhs.displayTitle.localizedStandardCompare(rhs.displayTitle)
+        if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
+
+        return lhs.id.uuidString < rhs.id.uuidString
+    }
+
+    // MARK: - Plan Construction (With SHA-256 Audio & Artwork Deduplication)
+
+    /// Builds a deduplicated, prioritized transfer plan for incoming tracks against the local database.
+    /// - Filters out unsupported mobile formats (DSD `.dsf`/`.dff`, WMA `.wma`).
+    /// - Deduplicates audio by `contentSHA256` against existing local tracks and within the batch.
+    /// - Deduplicates album artwork hashes so each unique cover is downloaded at most once per album.
+    public func buildPlan(
+        incomingTracks: [Track],
+        preferAAC256: Bool,
+        prioritizedTrackIDs: [UUID] = [],
+        explicitRecentlyAddedIDs: Set<UUID> = [],
+        referenceDate: Date = Date()
+    ) async throws -> MobileSyncTransferPlan {
+        var supported: [Track] = []
+        var unsupported: [Track] = []
+        supported.reserveCapacity(incomingTracks.count)
+
+        for track in incomingTracks {
+            if SupportedMobileFormats.isSupported(format: track.format) {
+                supported.append(track)
+            } else {
+                unsupported.append(track)
+            }
+        }
+
+        let ordered = Self.prioritizeTracks(
+            supported,
+            prioritizedTrackIDs: prioritizedTrackIDs,
+            explicitRecentlyAddedIDs: explicitRecentlyAddedIDs,
+            referenceDate: referenceDate
+        )
+
+        let fm = FileManager.default
+        var planned: [MobileSyncPlannedTrack] = []
+        planned.reserveCapacity(ordered.count)
+        var seenScheduledSHAs: [String: URL] = [:]
+
+        var uniqueArtworkHashes: [String] = []
+        var seenArtworkHashes = Set<String>()
+
+        for (track, tier) in ordered {
+            if let artHash = track.artworkHash, !artHash.isEmpty, seenArtworkHashes.insert(artHash).inserted {
+                if try await database.fetchArtwork(hash: artHash) == nil {
+                    uniqueArtworkHashes.append(artHash)
+                }
+            }
+
+            let rawSHA = (track.contentSHA256?.isEmpty == false ? track.contentSHA256 : track.fileHash) ?? ""
+            guard !rawSHA.isEmpty else { continue }
+
+            // 1. Check if a local file with matching contentSHA256 already exists on disk.
+            if let existing = try await database.fetchTrack(contentSHA256: rawSHA),
+               !existing.filePath.isEmpty,
+               fm.fileExists(atPath: existing.filePath),
+               Self.localFileMatchesTranscodePreference(
+                    filePath: existing.filePath,
+                    sourceTrack: track,
+                    preferAAC256: preferAAC256
+               ) {
+                planned.append(MobileSyncPlannedTrack(
+                    track: track,
+                    contentSHA256: rawSHA,
+                    tier: tier,
+                    requiresAudioDownload: false,
+                    reusedLocalFilePath: existing.filePath
+                ))
+                continue
+            }
+
+            // 2. Check if the canonical destination URL for this contentSHA256 is already on disk.
+            let destURL = destinationURL(for: track, contentSHA256: rawSHA, preferAAC256: preferAAC256)
+            if fm.fileExists(atPath: destURL.path) {
+                planned.append(MobileSyncPlannedTrack(
+                    track: track,
+                    contentSHA256: rawSHA,
+                    tier: tier,
+                    requiresAudioDownload: false,
+                    reusedLocalFilePath: destURL.path
+                ))
+                continue
+            }
+
+            // 3. Deduplicate identical contentSHA256 within the same transfer batch.
+            if let plannedDest = seenScheduledSHAs[rawSHA] {
+                planned.append(MobileSyncPlannedTrack(
+                    track: track,
+                    contentSHA256: rawSHA,
+                    tier: tier,
+                    requiresAudioDownload: false,
+                    reusedLocalFilePath: plannedDest.path
+                ))
+                continue
+            }
+
+            seenScheduledSHAs[rawSHA] = destURL
+            planned.append(MobileSyncPlannedTrack(
+                track: track,
+                contentSHA256: rawSHA,
+                tier: tier,
+                requiresAudioDownload: true,
+                reusedLocalFilePath: nil
+            ))
+        }
+
+        return MobileSyncTransferPlan(
+            tracks: planned,
+            uniqueArtworkHashes: uniqueArtworkHashes,
+            skippedUnsupportedTracks: unsupported
+        )
+    }
+
+    // MARK: - Plan Execution (Play-As-It-Arrives + Resume + Storage Protection)
+
+    /// Executes a prioritized transfer plan against an authenticated `SyncClientSession`.
+    /// - Downloads each unique missing album artwork once before audio tracks start so artwork appears immediately.
+    /// - Downloads each audio track via `SyncParallelTCPPool` into `.skpart` with byte-exact resume and full SHA-256 verification.
+    /// - Commits every track atomically to `musicDirectoryURL` + `LibraryDatabase` and posts `.sonoKeepMobileLibraryDidChange`
+    ///   immediately so track #1 is playable while tracks #2...N keep transferring.
+    public func execute(
+        plan: MobileSyncTransferPlan,
+        session: SyncClientSession,
+        peerID: String,
+        scope: SyncScopeConfiguration,
+        onProgress: (@Sendable (MobileSyncTransferProgress) async -> Void)? = nil,
+        onTrackCommitted: (@Sendable (Track, Int, Int) async -> Void)? = nil,
+        onCheckpoint: (@Sendable (MobileSyncCheckpoint) async -> Void)? = nil
+    ) async throws -> MobileSyncExecutionResult {
+        try FileManager.default.createDirectory(at: musicDirectoryURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: stagingDirectoryURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: artworkCacheDirectoryURL, withIntermediateDirectories: true)
+
+        // 1. Pull deduplicated album artwork once per unique artworkSHA256.
+        var downloadedArtworkCount = 0
+        for artSHA in plan.uniqueArtworkHashes {
+            try Task.checkCancellation()
+            if try await database.fetchArtwork(hash: artSHA) != nil {
+                continue
+            }
+            do {
+                let artResp = try await session.fetchArtwork(sha256: artSHA)
+                try await database.saveArtwork(
+                    hash: artResp.meta.artworkSHA256,
+                    mimeType: artResp.meta.mimeType,
+                    width: artResp.meta.width,
+                    height: artResp.meta.height,
+                    data: artResp.imageData
+                )
+                writeArtworkCacheFile(hash: artResp.meta.artworkSHA256, mimeType: artResp.meta.mimeType, data: artResp.imageData)
+                downloadedArtworkCount += 1
+            } catch SyncTransferError.remoteError(let err) where err.code == .artworkNotFound {
+                continue
+            }
+        }
+
+        // 2. Transfer and commit tracks in strict priority order.
+        let totalTracks = plan.tracks.count
+        var committedIDs: [UUID] = []
+        committedIDs.reserveCapacity(totalTracks)
+        var downloadedAudioCount = 0
+        var deduplicatedAudioCount = 0
+        var totalBytesTransferred: Int64 = 0
+        let transferStartTime = CFAbsoluteTimeGetCurrent()
+        let laneCount = transportMode.clampedLaneCount
+
+        for (index, item) in plan.tracks.enumerated() {
+            try Task.checkCancellation()
+
+            let completedBefore = index
+            let remainingIDs = Array(plan.tracks.dropFirst(index).map(\.id))
+
+            // Case A: Audio bytes already exist locally (tag-only update or duplicate contentSHA256).
+            if !item.requiresAudioDownload, let existingPath = item.reusedLocalFilePath,
+               FileManager.default.fileExists(atPath: existingPath) {
+                let committedTrack = makeCommittedLocalTrack(
+                    from: item.track,
+                    contentSHA256: item.contentSHA256,
+                    localFileURL: URL(fileURLWithPath: existingPath),
+                    isTranscodedAAC256: existingPath.hasSuffix("-aac256.m4a")
+                )
+                try await database.upsertTrack(committedTrack)
+                committedIDs.append(committedTrack.id)
+                deduplicatedAudioCount += 1
+
+                let completedNow = index + 1
+                await notifyLibraryDidChange(trackID: committedTrack.id)
+                await onTrackCommitted?(committedTrack, completedNow, totalTracks)
+
+                let elapsed = max(0.001, CFAbsoluteTimeGetCurrent() - transferStartTime)
+                await onProgress?(MobileSyncTransferProgress(
+                    completedTracks: completedNow,
+                    totalTracks: totalTracks,
+                    bytesTransferred: totalBytesTransferred,
+                    bytesPerSecond: Double(totalBytesTransferred) / elapsed,
+                    currentTrackTitle: committedTrack.displayTitle,
+                    activeContentSHA256: nil,
+                    activePartByteOffset: 0
+                ))
+                await onCheckpoint?(MobileSyncCheckpoint(
+                    peerID: peerID,
+                    completedTracks: completedNow,
+                    totalTracks: totalTracks,
+                    remainingTrackIDs: Array(plan.tracks.dropFirst(completedNow).map(\.id)),
+                    activeContentSHA256: nil,
+                    activePartByteOffset: 0
+                ))
+                continue
+            }
+
+            // Case B: Download audio file into `.skpart`, verify SHA-256, and commit atomically.
+            let preferAAC = scope.saveSpaceTranscodeAAC256 && item.track.format.isLossless
+            let destURL = destinationURL(
+                for: item.track,
+                contentSHA256: item.contentSHA256,
+                preferAAC256: preferAAC
+            )
+            let initialPartOffset = partialFileByteOffset(forContentSHA256: item.contentSHA256)
+
+            // Emit initial progress for this track before chunk transfer begins.
+            do {
+                let elapsed = max(0.001, CFAbsoluteTimeGetCurrent() - transferStartTime)
+                await onProgress?(MobileSyncTransferProgress(
+                    completedTracks: completedBefore,
+                    totalTracks: totalTracks,
+                    bytesTransferred: totalBytesTransferred,
+                    bytesPerSecond: Double(totalBytesTransferred) / elapsed,
+                    currentTrackTitle: item.track.displayTitle,
+                    activeContentSHA256: item.contentSHA256,
+                    activePartByteOffset: initialPartOffset
+                ))
+            }
+
+            let storageGuard = computeEffectiveStorageGuard(spaceLimitBytes: scope.spaceLimitBytes)
+            let progressState = TransferByteAccumulator(
+                baseTransferred: totalBytesTransferred,
+                initialOffset: initialPartOffset
+            )
+            let trackTitle = item.track.displayTitle
+            let itemSHA = item.contentSHA256
+            let progressBridge = onProgress
+
+            do {
+                let committedURL = try await session.downloadFile(
+                    contentSHA256: item.contentSHA256,
+                    preferAAC256: preferAAC,
+                    stagingDirectory: stagingDirectoryURL,
+                    destinationURL: destURL,
+                    dataLaneCount: laneCount,
+                    chunkSize: chunkSize,
+                    safetyReserveBytes: storageGuard.safetyReserveBytes,
+                    availableBytesProvider: storageGuard.availableBytesProvider,
+                    progress: { writtenOffset, _ in
+                        let totalNow = progressState.recordOffset(writtenOffset)
+                        let elapsed = max(0.001, CFAbsoluteTimeGetCurrent() - transferStartTime)
+                        let bps = Double(totalNow) / elapsed
+                        if let progressBridge {
+                            let snap = MobileSyncTransferProgress(
+                                completedTracks: completedBefore,
+                                totalTracks: totalTracks,
+                                bytesTransferred: totalNow,
+                                bytesPerSecond: bps,
+                                currentTrackTitle: trackTitle,
+                                activeContentSHA256: itemSHA,
+                                activePartByteOffset: writtenOffset
+                            )
+                            Task { await progressBridge(snap) }
+                        }
+                    }
+                )
+
+                totalBytesTransferred = progressState.currentTotalTransferred()
+                let committedTrack = makeCommittedLocalTrack(
+                    from: item.track,
+                    contentSHA256: item.contentSHA256,
+                    localFileURL: committedURL,
+                    isTranscodedAAC256: preferAAC
+                )
+
+                // Commit immediately to SQLite and post library change notification so playback works right away.
+                try await database.upsertTrack(committedTrack)
+                committedIDs.append(committedTrack.id)
+                downloadedAudioCount += 1
+
+                let completedNow = index + 1
+                await notifyLibraryDidChange(trackID: committedTrack.id)
+                await onTrackCommitted?(committedTrack, completedNow, totalTracks)
+
+                let elapsed = max(0.001, CFAbsoluteTimeGetCurrent() - transferStartTime)
+                await onProgress?(MobileSyncTransferProgress(
+                    completedTracks: completedNow,
+                    totalTracks: totalTracks,
+                    bytesTransferred: totalBytesTransferred,
+                    bytesPerSecond: Double(totalBytesTransferred) / elapsed,
+                    currentTrackTitle: committedTrack.displayTitle,
+                    activeContentSHA256: nil,
+                    activePartByteOffset: 0
+                ))
+                await onCheckpoint?(MobileSyncCheckpoint(
+                    peerID: peerID,
+                    completedTracks: completedNow,
+                    totalTracks: totalTracks,
+                    remainingTrackIDs: Array(plan.tracks.dropFirst(completedNow).map(\.id)),
+                    activeContentSHA256: nil,
+                    activePartByteOffset: 0
+                ))
+            } catch {
+                // Save exact `.skpart` byte offset checkpoint before propagating cancellation or storageFull.
+                let latestOffset = partialFileByteOffset(forContentSHA256: item.contentSHA256)
+                await onCheckpoint?(MobileSyncCheckpoint(
+                    peerID: peerID,
+                    completedTracks: completedBefore,
+                    totalTracks: totalTracks,
+                    remainingTrackIDs: remainingIDs,
+                    activeContentSHA256: item.contentSHA256,
+                    activePartByteOffset: latestOffset
+                ))
+                throw error
+            }
+        }
+
+        return MobileSyncExecutionResult(
+            committedTrackIDs: committedIDs,
+            downloadedAudioCount: downloadedAudioCount,
+            deduplicatedAudioCount: deduplicatedAudioCount,
+            downloadedArtworkCount: downloadedArtworkCount,
+            bytesTransferred: totalBytesTransferred,
+            remainingTrackCount: max(0, totalTracks - committedIDs.count),
+            skippedUnsupportedCount: plan.skippedUnsupportedTracks.count
+        )
+    }
+
+    // MARK: - Paths, Partial Offsets & Storage Checks
+
+    public func destinationURL(for track: Track, contentSHA256: String, preferAAC256: Bool) -> URL {
+        let sanitized = Self.sanitizeHashToken(contentSHA256)
+        if preferAAC256 && track.format.isLossless {
+            return musicDirectoryURL.appendingPathComponent("\(sanitized)-aac256.m4a")
+        }
+        let ext = track.format.defaultFileExtension
+        return musicDirectoryURL.appendingPathComponent("\(sanitized).\(ext)")
+    }
+
+    public func partFileURL(forContentSHA256 sha: String) -> URL {
+        let sanitized = Self.sanitizeHashToken(sha)
+        return stagingDirectoryURL.appendingPathComponent("\(sanitized).skpart")
+    }
+
+    public func partialFileByteOffset(forContentSHA256 sha: String) -> Int64 {
+        let url = partFileURL(forContentSHA256: sha)
+        guard FileManager.default.fileExists(atPath: url.path),
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? NSNumber else {
+            return 0
+        }
+        return max(0, size.int64Value)
+    }
+
+    public func currentVolumeAvailableBytes() -> Int64? {
+        if let provider = availableBytesProvider {
+            return provider()
+        }
+        return Self.systemVolumeAvailableBytes(at: musicDirectoryURL)
+    }
+
+    public static func systemVolumeAvailableBytes(at directoryURL: URL) -> Int64? {
+        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let values = try? directoryURL.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey,
+            .volumeAvailableCapacityKey
+        ])
+        if let important = values?.volumeAvailableCapacityForImportantUsage, important > 0 {
+            return important
+        }
+        if let general = values?.volumeAvailableCapacity {
+            return Int64(general)
+        }
+        return nil
+    }
+
+    public static func directorySizeBytes(at directoryURL: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(
+            at: directoryURL,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return 0
+        }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            guard let vals = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  vals.isRegularFile == true,
+                  let size = vals.fileSize else {
+                continue
+            }
+            total += Int64(size)
+        }
+        return total
+    }
+
+    // MARK: - Private Helpers
+
+    private struct StorageGuardConfig {
+        let safetyReserveBytes: Int64
+        let availableBytesProvider: @Sendable () -> Int64?
+    }
+
+    private func computeEffectiveStorageGuard(spaceLimitBytes: Int64?) -> StorageGuardConfig {
+        let volumeProvider: @Sendable () -> Int64? = { [availableBytesProvider, musicDirectoryURL] in
+            if let provider = availableBytesProvider {
+                return provider()
+            }
+            return Self.systemVolumeAvailableBytes(at: musicDirectoryURL)
+        }
+
+        guard let limit = spaceLimitBytes, limit > 0 else {
+            return StorageGuardConfig(
+                safetyReserveBytes: safetyReserveBytes,
+                availableBytesProvider: volumeProvider
+            )
+        }
+
+        let usedMusicBytes = Self.directorySizeBytes(at: musicDirectoryURL)
+        let remainingBudget = max(0, limit - usedMusicBytes)
+        let volumeAvailable = volumeProvider()
+        let volumeUsable = volumeAvailable.map { $0 - safetyReserveBytes } ?? Int64.max
+
+        if remainingBudget <= volumeUsable {
+            // User's configured space limit is tighter than physical device free space.
+            return StorageGuardConfig(
+                safetyReserveBytes: 0,
+                availableBytesProvider: { remainingBudget }
+            )
+        }
+
+        return StorageGuardConfig(
+            safetyReserveBytes: safetyReserveBytes,
+            availableBytesProvider: volumeProvider
+        )
+    }
+
+    private func makeCommittedLocalTrack(
+        from remoteTrack: Track,
+        contentSHA256: String,
+        localFileURL: URL,
+        isTranscodedAAC256: Bool
+    ) -> Track {
+        var local = remoteTrack
+        local.filePath = localFileURL.path
+        local.isOffline = false
+        local.contentSHA256 = contentSHA256
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: localFileURL.path),
+           let size = attrs[.size] as? NSNumber {
+            local.fileSize = size.int64Value
+        }
+        if isTranscodedAAC256 && remoteTrack.format.isLossless {
+            local.format = .aac
+            local.codecName = "AAC"
+            local.isLossless = false
+            local.isHiRes = false
+            local.bitrateKbps = 256
+        }
+        local.playCountSyncedBaseline = local.playCount
+        return local
+    }
+
+    private static func localFileMatchesTranscodePreference(
+        filePath: String,
+        sourceTrack: Track,
+        preferAAC256: Bool
+    ) -> Bool {
+        let isLocalTranscoded = filePath.hasSuffix("-aac256.m4a")
+        if preferAAC256 {
+            return true
+        }
+        if sourceTrack.format.isLossless && isLocalTranscoded {
+            return false
+        }
+        return true
+    }
+
+    private func writeArtworkCacheFile(hash: String, mimeType: String, data: Data) {
+        let ext = mimeType.lowercased().contains("png") ? "png" : "jpg"
+        let sanitized = Self.sanitizeHashToken(hash)
+        let url = artworkCacheDirectoryURL.appendingPathComponent("\(sanitized).\(ext)")
+        try? data.write(to: url, options: .atomic)
+    }
+
+    private func notifyLibraryDidChange(trackID: UUID) async {
+        let nc = notificationCenter
+        await MainActor.run {
+            nc.post(
+                name: .sonoKeepMobileLibraryDidChange,
+                object: nil,
+                userInfo: ["trackID": trackID]
+            )
+        }
+    }
+
+    private static func sanitizeHashToken(_ raw: String) -> String {
+        let filtered = raw.filter { $0.isHexDigit || $0 == "-" || $0 == "_" }
+        return filtered.isEmpty ? UUID().uuidString : filtered
+    }
+}
+
+private final class TransferByteAccumulator: @unchecked Sendable {
+    private let lock = NSLock()
+    private let baseTransferred: Int64
+    private let initialOffset: Int64
+    private var maxOffset: Int64
+
+    init(baseTransferred: Int64, initialOffset: Int64) {
+        self.baseTransferred = baseTransferred
+        self.initialOffset = initialOffset
+        self.maxOffset = initialOffset
+    }
+
+    func recordOffset(_ offset: Int64) -> Int64 {
+        lock.withLock {
+            if offset > maxOffset {
+                maxOffset = offset
+            }
+            return baseTransferred + max(0, maxOffset - initialOffset)
+        }
+    }
+
+    func currentTotalTransferred() -> Int64 {
+        lock.withLock {
+            baseTransferred + max(0, maxOffset - initialOffset)
+        }
+    }
+}

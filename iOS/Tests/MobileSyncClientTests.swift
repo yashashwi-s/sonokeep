@@ -1,0 +1,1111 @@
+import BackgroundTasks
+import Foundation
+import Network
+import XCTest
+import SonoKeepCore
+import SonoKeepSync
+@testable import SonoKeep
+
+// MARK: - Test Doubles (Idle Timer, Continued Task, BG Submitter, Loopback Mac Server)
+
+@MainActor
+private final class RecordingIdleTimer: MobileIdleTimerControlling {
+    var states: [Bool] = []
+    var isIdleTimerDisabled: Bool = false {
+        didSet {
+            states.append(isIdleTimerDisabled)
+        }
+    }
+}
+
+private final class MockContinuedTaskHandle: MobileContinuedTaskHandle, @unchecked Sendable {
+    let identifier: String
+    let progress = Progress(totalUnitCount: 1)
+
+    private let lock = NSLock()
+    private var _titles: [(String, String)] = []
+    private var _expirationHandler: (@Sendable () -> Void)?
+    private var _finishedSuccess: Bool?
+
+    var titles: [(String, String)] { lock.withLock { _titles } }
+    var finishedSuccess: Bool? { lock.withLock { _finishedSuccess } }
+
+    init(identifier: String = MobileSyncBackgroundTasks.continuedSyncIdentifier) {
+        self.identifier = identifier
+    }
+
+    func updateTitle(_ title: String, subtitle: String) {
+        lock.withLock { _titles.append((title, subtitle)) }
+    }
+
+    func setExpirationHandler(_ handler: @escaping @Sendable () -> Void) {
+        lock.withLock { _expirationHandler = handler }
+    }
+
+    func finish(success: Bool) {
+        lock.withLock {
+            if _finishedSuccess == nil {
+                _finishedSuccess = success
+            }
+        }
+    }
+
+    func simulateExpiration() {
+        let handler = lock.withLock { _expirationHandler }
+        handler?()
+    }
+}
+
+private final class RecordingBGTaskSubmitter: MobileBGTaskSubmitting, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _submitted: [BGTaskRequest] = []
+    private var _cancelledIdentifiers: [String] = []
+
+    var submitted: [BGTaskRequest] { lock.withLock { _submitted } }
+    var cancelledIdentifiers: [String] { lock.withLock { _cancelledIdentifiers } }
+
+    func submit(_ request: BGTaskRequest) async throws {
+        lock.withLock { _submitted.append(request) }
+    }
+
+    func cancel(identifier: String) {
+        lock.withLock { _cancelledIdentifiers.append(identifier) }
+    }
+}
+
+// MARK: - Loopback Mac Server Handler for End-to-End Tests
+
+private actor LoopbackMacServerHandler: SyncServerHandler {
+    let serverPeerID = "mac-studio-e2e-01"
+    let serverDisplayName = "Studio MacBook Pro"
+    let serverDeviceModel = "Mac15,10"
+
+    var currentScope = SyncScopeConfiguration(syncEntireLibrary: true)
+    var changeLogEntries: [ChangeLogEntry] = []
+    var tracksBySeq: [Track] = []
+    var manualPlaylists: [ManualPlaylist] = []
+    var smartPlaylists: [SmartPlaylist] = []
+    var fileURLsBySHA256: [String: URL] = [:]
+    var artworksBySHA256: [String: (mime: String, w: Int, h: Int, data: Data)] = [:]
+
+    var requestedFileChunks: [(sha: String, offset: Int64, preferAAC: Bool)] = []
+    var requestedArtworkSHAs: [String] = []
+    var receivedMutations: [SyncMutationPushMessage] = []
+    var appliedBatchIDs = Set<UUID>()
+    var recordedStorageFullNotices: [SyncStorageFullMessage] = []
+    var pairedResults: [SyncPairingResult] = []
+
+    // Fault injection hooks for tests
+    var abortAfterChunkCountForSHA: [String: Int] = [:]
+    private var servedChunkCountForSHA: [String: Int] = [:]
+    var delayNanosecondsBySHA: [String: UInt64] = [:]
+
+    func configure(
+        scope: SyncScopeConfiguration? = nil,
+        entries: [ChangeLogEntry]? = nil,
+        tracks: [Track]? = nil,
+        manualPlaylists: [ManualPlaylist]? = nil,
+        smartPlaylists: [SmartPlaylist]? = nil
+    ) {
+        if let scope { currentScope = scope }
+        if let entries { changeLogEntries = entries }
+        if let tracks { tracksBySeq = tracks }
+        if let manualPlaylists { self.manualPlaylists = manualPlaylists }
+        if let smartPlaylists { self.smartPlaylists = smartPlaylists }
+    }
+
+    func setFile(sha256: String, url: URL) {
+        fileURLsBySHA256[sha256] = url
+    }
+
+    func setArtwork(sha256: String, mime: String = "image/jpeg", w: Int = 1200, h: Int = 1200, data: Data) {
+        artworksBySHA256[sha256] = (mime, w, h, data)
+    }
+
+    func setAbortAfterChunks(sha256: String, count: Int?) {
+        if let count {
+            abortAfterChunkCountForSHA[sha256] = count
+        } else {
+            abortAfterChunkCountForSHA.removeValue(forKey: sha256)
+        }
+        servedChunkCountForSHA[sha256] = 0
+    }
+
+    func setDelay(sha256: String, nanoseconds: UInt64) {
+        delayNanosecondsBySHA[sha256] = nanoseconds
+    }
+
+    func clearChunkLog() {
+        requestedFileChunks.removeAll()
+    }
+
+    func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
+        SyncHelloMessage(
+            peerID: serverPeerID,
+            displayName: serverDisplayName,
+            deviceModel: serverDeviceModel,
+            latestChangeSeq: changeLogEntries.last?.seq ?? 0
+        )
+    }
+
+    func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        SyncScopeResponseMessage(
+            scope: currentScope,
+            matchedTrackCount: tracksBySeq.count,
+            estimatedTransferBytes: tracksBySeq.reduce(0) { $0 + $1.fileSize }
+        )
+    }
+
+    func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        currentScope = req.scope
+        return SyncScopeResponseMessage(
+            scope: currentScope,
+            matchedTrackCount: tracksBySeq.count,
+            estimatedTransferBytes: tracksBySeq.reduce(0) { $0 + $1.fileSize }
+        )
+    }
+
+    func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
+        let filteredEntries = changeLogEntries.filter { $0.seq > req.afterSeq }
+        let slice = Array(filteredEntries.prefix(req.limit))
+        let hasMore = filteredEntries.count > slice.count
+        let latestSeq = changeLogEntries.last?.seq ?? req.afterSeq
+
+        let relevantTrackIDs = Set(slice.filter { $0.entityType == .track && $0.op != .delete }.compactMap { UUID(uuidString: $0.entityID) })
+        let returnedTracks: [Track]
+        if req.afterSeq == 0 {
+            returnedTracks = tracksBySeq
+        } else {
+            returnedTracks = tracksBySeq.filter { relevantTrackIDs.contains($0.id) }
+        }
+
+        return SyncChangeLogResponseMessage(
+            entries: slice,
+            latestSeq: latestSeq,
+            hasMore: hasMore,
+            tracks: returnedTracks,
+            manualPlaylists: req.afterSeq == 0 ? manualPlaylists : [],
+            smartPlaylists: req.afterSeq == 0 ? smartPlaylists : []
+        )
+    }
+
+    func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
+        receivedMutations.append(req)
+        if appliedBatchIDs.contains(req.batchID) {
+            return SyncMutationAckMessage(
+                batchID: req.batchID,
+                alreadyApplied: true,
+                appliedCount: 0,
+                serverLatestSeq: changeLogEntries.last?.seq ?? 0
+            )
+        }
+        appliedBatchIDs.insert(req.batchID)
+        let count = req.playDeltas.count + req.ratingUpdates.count + req.lovedUpdates.count + req.playlistSnapshots.count + req.tagEdits.count
+        return SyncMutationAckMessage(
+            batchID: req.batchID,
+            alreadyApplied: false,
+            appliedCount: count,
+            serverLatestSeq: changeLogEntries.last?.seq ?? 0
+        )
+    }
+
+    func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
+        requestedFileChunks.append((req.contentSHA256, req.byteOffset, req.preferAAC256))
+
+        if let delay = delayNanosecondsBySHA[req.contentSHA256], delay > 0 {
+            try? await Task.sleep(nanoseconds: delay)
+        }
+
+        if let limit = abortAfterChunkCountForSHA[req.contentSHA256] {
+            let served = servedChunkCountForSHA[req.contentSHA256] ?? 0
+            if served >= limit {
+                throw SyncErrorMessage(code: .internalError, message: "Simulated mid-file Wi-Fi drop", retryable: true)
+            }
+            servedChunkCountForSHA[req.contentSHA256] = served + 1
+        }
+
+        guard let url = fileURLsBySHA256[req.contentSHA256] else {
+            throw SyncErrorMessage(code: .fileNotFound, message: "Missing file \(req.contentSHA256)")
+        }
+        let reader = try FileChunkReader(
+            fileURL: url,
+            contentSHA256: req.contentSHA256,
+            isTranscodedAAC256: req.preferAAC256
+        )
+        return try reader.readChunk(byteOffset: req.byteOffset, maxLength: req.maxLength)
+    }
+
+    func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        requestedArtworkSHAs.append(req.artworkSHA256)
+        guard let art = artworksBySHA256[req.artworkSHA256] else {
+            throw SyncErrorMessage(code: .artworkNotFound, message: "Artwork missing")
+        }
+        let meta = SyncArtworkMeta(
+            artworkSHA256: req.artworkSHA256,
+            mimeType: art.mime,
+            width: art.w,
+            height: art.h,
+            byteCount: art.data.count
+        )
+        return SyncArtworkResponseMessage(meta: meta, imageData: art.data)
+    }
+
+    func handleStorageFull(_ notice: SyncStorageFullMessage, fromPeerID: String) async {
+        recordedStorageFullNotices.append(notice)
+    }
+
+    func didPairPeer(_ result: SyncPairingResult) async {
+        pairedResults.append(result)
+    }
+}
+
+// MARK: - End-to-End Mobile Sync Client Test Suite
+
+@MainActor
+final class MobileSyncClientTests: XCTestCase {
+    private var tempDir: URL!
+    private var musicDir: URL!
+    private var stagingDir: URL!
+    private var artworkDir: URL!
+    private var stateDir: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MobileSyncClientTests-\(UUID().uuidString)", isDirectory: true)
+        musicDir = tempDir.appendingPathComponent("Music", isDirectory: true)
+        stagingDir = tempDir.appendingPathComponent("Staging", isDirectory: true)
+        artworkDir = tempDir.appendingPathComponent("Artwork", isDirectory: true)
+        stateDir = tempDir.appendingPathComponent("State", isDirectory: true)
+        for dir in [tempDir!, musicDir!, stagingDir!, artworkDir!, stateDir!] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+    }
+
+    override func tearDownWithError() throws {
+        if let tempDir {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        try super.tearDownWithError()
+    }
+
+    // MARK: - Helpers
+
+    private func makeFixtureBytes(count: Int, seed: UInt8) -> Data {
+        var bytes = [UInt8](repeating: 0, count: count)
+        for i in 0..<count {
+            bytes[i] = UInt8((Int(seed) &+ i &* 31) & 0xFF)
+        }
+        return Data(bytes)
+    }
+
+    private func writeFixtureAudio(name: String, byteCount: Int, seed: UInt8) throws -> (url: URL, data: Data, sha256: String) {
+        let dir = tempDir.appendingPathComponent("MacLibrary", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(name)
+        let data = makeFixtureBytes(count: byteCount, seed: seed)
+        try data.write(to: url)
+        return (url, data, SyncSHA256.hashData(data))
+    }
+
+    private func makeTrack(
+        id: UUID = UUID(),
+        title: String,
+        artist: String = "Miles Davis",
+        album: String = "Kind of Blue",
+        trackNumber: Int? = 1,
+        discNumber: Int? = 1,
+        year: Int? = 1959,
+        format: AudioFormat = .flac,
+        filePath: String = "/mac/music/track.flac",
+        fileSize: Int64 = 128_000,
+        contentSHA256: String? = nil,
+        artworkHash: String? = nil,
+        isLoved: Bool = false,
+        playCount: Int = 0,
+        rating: Int = 0,
+        dateAdded: Date = Date(timeIntervalSince1970: 1_700_000_000)
+    ) -> Track {
+        Track(
+            id: id,
+            filePath: filePath,
+            fileSize: fileSize,
+            dateAdded: dateAdded,
+            format: format,
+            codecName: format.displayName,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            durationSeconds: 240,
+            isLossless: format.isLossless,
+            artworkHash: artworkHash,
+            title: title,
+            artists: [artist],
+            album: album,
+            albumArtists: [artist],
+            trackNumber: trackNumber,
+            discNumber: discNumber,
+            year: year,
+            rating: rating,
+            playCount: playCount,
+            isLoved: isLoved,
+            contentSHA256: contentSHA256
+        )
+    }
+
+    private func makeManager(
+        database: LibraryDatabase,
+        pskStore: any SyncPSKStore,
+        idleTimer: (any MobileIdleTimerControlling)? = nil,
+        submitter: any MobileBGTaskSubmitting = RecordingBGTaskSubmitter(),
+        chunkSize: Int = 32 * 1024,
+        safetyReserveBytes: Int64 = 0,
+        availableBytesProvider: (@Sendable () -> Int64?)? = { 10 * 1024 * 1024 * 1024 },
+        laneCount: Int = 2,
+        notificationCenter: NotificationCenter = NotificationCenter()
+    ) -> MobileSyncManager {
+        let scheduler = MobileSyncScheduler(
+            database: database,
+            musicDirectoryURL: musicDir,
+            stagingDirectoryURL: stagingDir,
+            artworkCacheDirectoryURL: artworkDir,
+            transportMode: .tcpPool(lanes: laneCount),
+            chunkSize: chunkSize,
+            safetyReserveBytes: safetyReserveBytes,
+            availableBytesProvider: availableBytesProvider,
+            notificationCenter: notificationCenter
+        )
+        let bgTasks = MobileSyncBackgroundTasks(
+            idleTimer: idleTimer ?? RecordingIdleTimer(),
+            checkpointStore: MobileSyncCheckpointStore(checkpointURL: stateDir.appendingPathComponent("checkpoint.json")),
+            taskSubmitter: submitter
+        )
+        return MobileSyncManager(
+            database: database,
+            pskStore: pskStore,
+            scheduler: scheduler,
+            backgroundTasks: bgTasks,
+            stateDirectoryURL: stateDir,
+            localPeerID: "iphone-test-01",
+            localDisplayName: "Test iPhone",
+            localDeviceModel: "iPhone17,1",
+            notificationCenter: notificationCenter,
+            observeAppLifecycle: false
+        )
+    }
+
+    // MARK: - 1. End-to-End Loopback Pairing & Single-Use 6-Digit Code Invalidation
+
+    func testLoopbackSixDigitPairingStoresPersistentPSKAndPersistsPeerRecord() async throws {
+        let macStore = InMemorySyncPSKStore()
+        let phoneStore = InMemorySyncPSKStore()
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: macStore)
+        defer { Task { await server.stopAll() } }
+
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairingSession, pairingPort) = try await server.startPairingWindow()
+
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: phoneStore)
+
+        let pairingEndpoint = NWEndpoint.hostPort(
+            host: .ipv4(.loopback),
+            port: NWEndpoint.Port(rawValue: pairingPort)!
+        )
+        let discoveredMac = SyncDiscoveredMac(
+            peerID: handler.serverPeerID,
+            displayName: handler.serverDisplayName,
+            endpoint: pairingEndpoint,
+            txtRecords: ["ver": "2", "id": handler.serverPeerID, "name": handler.serverDisplayName, "pair": "1"]
+        )
+
+        // Invalid code length fails before hitting network
+        do {
+            try await manager.pair(with: discoveredMac, sixDigitCode: "123")
+            XCTFail("Expected invalidSixDigitCode")
+        } catch let err as MobileSyncClientError {
+            XCTAssertEqual(err, .invalidSixDigitCode)
+        }
+
+        // Valid one-time 6-digit pairing succeeds over ephemeral TLS 1.2 PSK + X25519
+        try await manager.pair(with: discoveredMac, sixDigitCode: pairingSession.code)
+
+        XCTAssertEqual(manager.pairedPeers.count, 1)
+        XCTAssertEqual(manager.pairedPeers.first?.peerID, handler.serverPeerID)
+        XCTAssertEqual(manager.pairedPeers.first?.displayName, handler.serverDisplayName)
+        XCTAssertEqual(manager.phase, .idle)
+
+        // Persistent 256-bit PSK stored on both Mac and Phone, distinct from 6-digit ephemeral PSK
+        let phonePSK = try XCTUnwrap(try phoneStore.loadPSK(forPeerID: handler.serverPeerID))
+        let macPSK = try XCTUnwrap(try macStore.loadPSK(forPeerID: "iphone-test-01"))
+        XCTAssertEqual(phonePSK.count, 32)
+        XCTAssertEqual(phonePSK, macPSK)
+        XCTAssertNotEqual(phonePSK, SyncPairingManager.deriveEphemeralPairingPSK(fromSixDigitCode: pairingSession.code))
+
+        // Peer record persisted in SQLite LibraryDatabase
+        let storedPeer = try await db.fetchSyncPeer(peerID: handler.serverPeerID)
+        XCTAssertEqual(storedPeer?.peerID, handler.serverPeerID)
+
+        // Reusing the exact same 6-digit code MUST fail because the single-use code was invalidated
+        let secondPhoneStore = InMemorySyncPSKStore()
+        let secondManager = makeManager(database: try LibraryDatabase.inMemory(), pskStore: secondPhoneStore)
+        do {
+            try await secondManager.pair(with: discoveredMac, sixDigitCode: pairingSession.code)
+            XCTFail("Reusing single-use 6-digit pairing code must fail")
+        } catch {
+            // Expected failure because pairing listener and code were invalidated on first pairing
+        }
+    }
+
+    // MARK: - 2. Strict Priority Ordering (Queued -> Loved & Most Played -> Recently Added -> Album/Track Order)
+
+    func testPrioritySchedulerOrdersQueuedLovedRecentAndWholeAlbumsDeterministically() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let oldDate = now.addingTimeInterval(-120 * 24 * 60 * 60)
+        let recentDate = now.addingTimeInterval(-3 * 24 * 60 * 60)
+
+        let queuedSecond = makeTrack(title: "Queued #2", album: "Z Album", trackNumber: 9, dateAdded: oldDate)
+        let queuedFirst = makeTrack(title: "Queued #1", album: "Y Album", trackNumber: 4, dateAdded: oldDate)
+        let lovedTrack = makeTrack(title: "Loved Classic", album: "M Album", trackNumber: 2, isLoved: true, playCount: 3, dateAdded: oldDate)
+        let mostPlayedTrack = makeTrack(title: "Heavy Rotation", album: "N Album", trackNumber: 5, isLoved: false, playCount: 42, dateAdded: oldDate)
+        let recentTrack2 = makeTrack(title: "Recent Track 2", artist: "Bill Evans", album: "New Arrival", trackNumber: 2, dateAdded: recentDate)
+        let recentTrack1 = makeTrack(title: "Recent Track 1", artist: "Bill Evans", album: "New Arrival", trackNumber: 1, dateAdded: recentDate)
+        let albumATrack2 = makeTrack(title: "Album A Track 2", artist: "A Artist", album: "First Album", trackNumber: 2, year: 1960, dateAdded: oldDate)
+        let albumATrack1 = makeTrack(title: "Album A Track 1", artist: "A Artist", album: "First Album", trackNumber: 1, year: 1960, dateAdded: oldDate)
+        let albumBTrack1 = makeTrack(title: "Album B Track 1", artist: "B Artist", album: "Second Album", trackNumber: 1, year: 1965, dateAdded: oldDate)
+
+        // Deliberately pass tracks in scrambled order
+        let scrambled = [
+            albumBTrack1,
+            recentTrack2,
+            albumATrack2,
+            mostPlayedTrack,
+            queuedSecond,
+            lovedTrack,
+            albumATrack1,
+            recentTrack1,
+            queuedFirst
+        ]
+
+        let ordered = MobileSyncScheduler.prioritizeTracks(
+            scrambled,
+            prioritizedTrackIDs: [queuedFirst.id, queuedSecond.id],
+            referenceDate: now
+        )
+
+        XCTAssertEqual(ordered.map(\.track.title), [
+            "Queued #1",
+            "Queued #2",
+            "Loved Classic",
+            "Heavy Rotation",
+            "Recent Track 1",
+            "Recent Track 2",
+            "Album A Track 1",
+            "Album A Track 2",
+            "Album B Track 1"
+        ])
+
+        XCTAssertEqual(ordered.map(\.tier), [
+            .selectedOrQueued,
+            .selectedOrQueued,
+            .lovedAndMostPlayed,
+            .lovedAndMostPlayed,
+            .recentlyAdded,
+            .recentlyAdded,
+            .albumOrder,
+            .albumOrder,
+            .albumOrder
+        ])
+    }
+
+    // MARK: - 3. Immediate Playability After First Track Commit, Artwork Dedup & Tag-Only Zero Redownload
+
+    func testFirstTrackIsImmediatelyPlayableWhileRemainingTracksTransferAndArtworkAndTagsDeduplicate() async throws {
+        let macStore = InMemorySyncPSKStore()
+        let phoneStore = InMemorySyncPSKStore()
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: macStore)
+        defer { Task { await server.stopAll() } }
+
+        let f1 = try writeFixtureAudio(name: "01_SoWhat.flac", byteCount: 64 * 1024, seed: 11)
+        let f2 = try writeFixtureAudio(name: "02_Freddie.flac", byteCount: 64 * 1024, seed: 22)
+        let f3 = try writeFixtureAudio(name: "03_BlueInGreen.flac", byteCount: 64 * 1024, seed: 33)
+
+        let sharedAlbumArt = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x11, 0x22, 0x33, 0x44, 0x55])
+        let artSHA = SyncSHA256.hashData(sharedAlbumArt)
+
+        let t1 = makeTrack(title: "So What", trackNumber: 1, fileSize: Int64(f1.data.count), contentSHA256: f1.sha256, artworkHash: artSHA, isLoved: true)
+        let t2 = makeTrack(title: "Freddie Freeloader", trackNumber: 2, fileSize: Int64(f2.data.count), contentSHA256: f2.sha256, artworkHash: artSHA)
+        let t3 = makeTrack(title: "Blue in Green", trackNumber: 3, fileSize: Int64(f3.data.count), contentSHA256: f3.sha256, artworkHash: artSHA)
+        let unsupportedDSD = makeTrack(title: "DSD Bonus", trackNumber: 4, format: .dsf, fileSize: 100_000, contentSHA256: "deadbeef")
+
+        await handler.setFile(sha256: f1.sha256, url: f1.url)
+        await handler.setFile(sha256: f2.sha256, url: f2.url)
+        await handler.setFile(sha256: f3.sha256, url: f3.url)
+        await handler.setArtwork(sha256: artSHA, data: sharedAlbumArt)
+        // Add a modest delay on track 2 & 3 so we can deterministically inspect track 1 while track 2 is still in flight
+        await handler.setDelay(sha256: f2.sha256, nanoseconds: 120_000_000)
+        await handler.setDelay(sha256: f3.sha256, nanoseconds: 120_000_000)
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: t1.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .track, entityID: t2.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 3, entityType: .track, entityID: t3.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 4, entityType: .track, entityID: unsupportedDSD.id.uuidString, op: .upsert)
+            ],
+            tracks: [t3, t2, t1, unsupportedDSD]
+        )
+
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+
+        let db = try LibraryDatabase.inMemory()
+        let nc = NotificationCenter()
+        let idleTimer = RecordingIdleTimer()
+        let manager = makeManager(
+            database: db,
+            pskStore: phoneStore,
+            idleTimer: idleTimer,
+            chunkSize: 32 * 1024,
+            notificationCenter: nc
+        )
+
+        let pairingEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!)
+        let discovered = SyncDiscoveredMac(peerID: handler.serverPeerID, displayName: handler.serverDisplayName, endpoint: pairingEndpoint, txtRecords: ["pair": "1"])
+        try await manager.pair(with: discovered, sixDigitCode: pairSession.code)
+
+        let syncPortVal = await server.syncPort
+        let syncPort = try XCTUnwrap(syncPortVal)
+        let syncEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: syncPort)!)
+
+        // Observe `.sonoKeepMobileLibraryDidChange` to verify track 1 is already committed and playable
+        // BEFORE track 2 and track 3 finish!
+        var firstCommitObservedWhileSyncing = false
+        var firstCommittedTrackID: UUID?
+        let observer = nc.addObserver(forName: .sonoKeepMobileLibraryDidChange, object: nil, queue: nil) { note in
+            guard let tid = note.userInfo?["trackID"] as? UUID else { return }
+            MainActor.assumeIsolated {
+                guard firstCommittedTrackID == nil else { return }
+                firstCommittedTrackID = tid
+                if case .syncing(let completed, let total, _, _) = manager.phase, completed < total {
+                    firstCommitObservedWhileSyncing = true
+                }
+            }
+        }
+        defer { nc.removeObserver(observer) }
+
+        let summary = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+
+        XCTAssertEqual(summary.downloadedAudioCount, 3)
+        XCTAssertEqual(summary.downloadedArtworkCount, 1)
+        XCTAssertEqual(summary.skippedUnsupportedCount, 1)
+        XCTAssertNotNil(manager.skippedUnsupportedSummary)
+
+        // Track 1 (Loved) arrived first and triggered `.sonoKeepMobileLibraryDidChange` before tracks 2 & 3 finished
+        XCTAssertEqual(firstCommittedTrackID, t1.id)
+        XCTAssertTrue(firstCommitObservedWhileSyncing, "First track must be committed and playable while remaining tracks transfer")
+
+        // Artwork was downloaded ONCE for all 3 tracks on the album (never 3 times!)
+        let artRequests = await handler.requestedArtworkSHAs
+        XCTAssertEqual(artRequests, [artSHA])
+
+        // All 3 committed tracks exist in LibraryDatabase with bit-exact audio bytes on disk
+        let fetched1 = try await db.fetchTrack(id: t1.id)
+        let committed1 = try XCTUnwrap(fetched1)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: committed1.filePath)), f1.data)
+        XCTAssertFalse(committed1.isOffline)
+        let fetchedUnsupported = try await db.fetchTrack(id: unsupportedDSD.id)
+        XCTAssertNil(fetchedUnsupported)
+
+        // Idle timer was enabled during foreground sync and restored to false upon completion
+        XCTAssertTrue(idleTimer.states.contains(true))
+        XCTAssertFalse(idleTimer.isIdleTimerDisabled)
+
+        // Now verify tag-only change on Mac NEVER re-downloads audio!
+        await handler.clearChunkLog()
+        var renamedT1 = t1
+        renamedT1.title = "So What (Remastered)"
+        renamedT1.tagsUpdatedAt = Date().addingTimeInterval(60)
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 5, entityType: .track, entityID: renamedT1.id.uuidString, op: .tagEdit, originDeviceID: handler.serverPeerID)
+            ],
+            tracks: [renamedT1]
+        )
+
+        let deltaSummary = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        XCTAssertEqual(deltaSummary.metadataUpdatedTrackCount, 1)
+        XCTAssertEqual(deltaSummary.downloadedAudioCount, 0)
+        let chunksDuringTagEdit = await handler.requestedFileChunks
+        XCTAssertTrue(chunksDuringTagEdit.isEmpty, "Tag-only change must never re-download audio bytes")
+        let fetchedUpdated = try await db.fetchTrack(id: t1.id)
+        let updatedLocal = try XCTUnwrap(fetchedUpdated)
+        XCTAssertEqual(updatedLocal.title, "So What (Remastered)")
+    }
+
+    // MARK: - 4. Byte-Exact `.skpart` Resume After Mid-File Abort
+
+    func testByteExactSkpartResumeAfterMidFileAbort() async throws {
+        let macStore = InMemorySyncPSKStore()
+        let phoneStore = InMemorySyncPSKStore()
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: macStore)
+        defer { Task { await server.stopAll() } }
+
+        // 160 KiB file with 32 KiB chunks -> 5 chunks total
+        let fixture = try writeFixtureAudio(name: "LongTrack.flac", byteCount: 160 * 1024 + 777, seed: 42)
+        let track = makeTrack(title: "A Love Supreme", fileSize: Int64(fixture.data.count), contentSHA256: fixture.sha256)
+
+        await handler.setFile(sha256: fixture.sha256, url: fixture.url)
+        await handler.configure(
+            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: track.id.uuidString, op: .upsert)],
+            tracks: [track]
+        )
+        // Abort after serving exactly 2 chunks (64 KiB) using 1 data lane for deterministic chunk count
+        await handler.setAbortAfterChunks(sha256: fixture.sha256, count: 2)
+
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(
+            database: db,
+            pskStore: phoneStore,
+            chunkSize: 32 * 1024,
+            laneCount: 1
+        )
+
+        let pairingEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!)
+        try await manager.pair(
+            with: SyncDiscoveredMac(peerID: handler.serverPeerID, displayName: handler.serverDisplayName, endpoint: pairingEndpoint, txtRecords: ["pair": "1"]),
+            sixDigitCode: pairSession.code
+        )
+
+        let syncPortVal = await server.syncPort
+        let syncPort = try XCTUnwrap(syncPortVal)
+        let syncEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: syncPort)!)
+
+        // First sync aborts mid-file after 2 chunks (64 KiB)
+        do {
+            _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+            XCTFail("Expected simulated mid-file abort")
+        } catch {
+            // Expected failure
+        }
+
+        // Verify `.skpart` is preserved at exact 64 KiB byte offset and checkpoint saved
+        let resumedOffset = manager.scheduler.partialFileByteOffset(forContentSHA256: fixture.sha256)
+        XCTAssertEqual(resumedOffset, 64 * 1024)
+        XCTAssertEqual(manager.activeCheckpoint?.activePartByteOffset, 64 * 1024)
+
+        // Clear fault injection and chunk log, then resume sync
+        await handler.setAbortAfterChunks(sha256: fixture.sha256, count: nil)
+        await handler.clearChunkLog()
+
+        let resumeSummary = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        XCTAssertEqual(resumeSummary.downloadedAudioCount, 1)
+
+        // First chunk requested on resume MUST start at exact 64 KiB offset, never byte 0!
+        let resumeChunks = await handler.requestedFileChunks
+        XCTAssertEqual(resumeChunks.first?.offset, 64 * 1024)
+        XCTAssertFalse(resumeChunks.contains(where: { $0.offset == 0 }), "Resume must never re-download bytes already in .skpart")
+
+        // Final committed file passes full SHA-256 and matches original byte-for-byte
+        let fetchedSaved = try await db.fetchTrack(id: track.id)
+        let savedTrack = try XCTUnwrap(fetchedSaved)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: savedTrack.filePath)), fixture.data)
+        XCTAssertEqual(manager.scheduler.partialFileByteOffset(forContentSHA256: fixture.sha256), 0)
+    }
+
+    // MARK: - 5. Disk-Full Clean Stop With Exact Shortfall Bytes & Mac Notification
+
+    func testDiskFullStopsCleanlySendsNoticeAndReportsExactNeededBytes() async throws {
+        let macStore = InMemorySyncPSKStore()
+        let phoneStore = InMemorySyncPSKStore()
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: macStore)
+        defer { Task { await server.stopAll() } }
+
+        let fileSize = 5 * 1024 * 1024 // 5 MiB
+        let fixture = try writeFixtureAudio(name: "LargeMaster.flac", byteCount: fileSize, seed: 7)
+        let track = makeTrack(title: "Symphony No. 9", fileSize: Int64(fileSize), contentSHA256: fixture.sha256)
+
+        await handler.setFile(sha256: fixture.sha256, url: fixture.url)
+        await handler.configure(
+            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: track.id.uuidString, op: .upsert)],
+            tracks: [track]
+        )
+
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+
+        let db = try LibraryDatabase.inMemory()
+        let idleTimer = RecordingIdleTimer()
+        let availableBytes: Int64 = 2 * 1024 * 1024 // 2 MiB available
+        let safetyReserve: Int64 = 1 * 1024 * 1024  // 1 MiB safety reserve -> required = 6 MiB, shortfall = 4 MiB
+        let expectedShortfall: Int64 = Int64(fileSize) + safetyReserve - availableBytes
+
+        let manager = makeManager(
+            database: db,
+            pskStore: phoneStore,
+            idleTimer: idleTimer,
+            chunkSize: 256 * 1024,
+            safetyReserveBytes: safetyReserve,
+            availableBytesProvider: { availableBytes }
+        )
+
+        let pairingEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!)
+        try await manager.pair(
+            with: SyncDiscoveredMac(peerID: handler.serverPeerID, displayName: handler.serverDisplayName, endpoint: pairingEndpoint, txtRecords: ["pair": "1"]),
+            sixDigitCode: pairSession.code
+        )
+
+        let syncPortVal = await server.syncPort
+        let syncPort = try XCTUnwrap(syncPortVal)
+        let syncEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: syncPort)!)
+
+        do {
+            _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+            XCTFail("Expected storageFull error")
+        } catch SyncTransferError.storageFull(_, let avail, let shortfall) {
+            XCTAssertEqual(avail, availableBytes)
+            XCTAssertEqual(shortfall, expectedShortfall)
+        }
+
+        XCTAssertEqual(manager.phase, .storageFull(neededBytes: expectedShortfall, availableBytes: availableBytes))
+        XCTAssertEqual(manager.phase.statusLine, "Not enough space. Free 4 MB to continue")
+        XCTAssertFalse(idleTimer.isIdleTimerDisabled, "Idle timer must always reset to false on storage full")
+
+        // Give server a brief moment to record the storageFull frame
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let notices = await handler.recordedStorageFullNotices
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertEqual(notices.first?.pausedContentSHA256, fixture.sha256)
+        XCTAssertEqual(notices.first?.shortfallBytes, expectedShortfall)
+    }
+
+    // MARK: - 6. Zero Silent Deletion Without Explicit User Consent
+
+    func testZeroSilentDeletionRequiresExplicitUserConsent() async throws {
+        let macStore = InMemorySyncPSKStore()
+        let phoneStore = InMemorySyncPSKStore()
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: macStore)
+        defer { Task { await server.stopAll() } }
+
+        let f1 = try writeFixtureAudio(name: "KeepMe.flac", byteCount: 32 * 1024, seed: 1)
+        let f2 = try writeFixtureAudio(name: "RemoveMe.flac", byteCount: 32 * 1024, seed: 2)
+        let t1 = makeTrack(title: "Keep Me", trackNumber: 1, fileSize: Int64(f1.data.count), contentSHA256: f1.sha256)
+        let t2 = makeTrack(title: "Remove Me", trackNumber: 2, fileSize: Int64(f2.data.count), contentSHA256: f2.sha256)
+
+        await handler.setFile(sha256: f1.sha256, url: f1.url)
+        await handler.setFile(sha256: f2.sha256, url: f2.url)
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: t1.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .track, entityID: t2.id.uuidString, op: .upsert)
+            ],
+            tracks: [t1, t2]
+        )
+
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: phoneStore)
+        let pairingEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!)
+        try await manager.pair(
+            with: SyncDiscoveredMac(peerID: handler.serverPeerID, displayName: handler.serverDisplayName, endpoint: pairingEndpoint, txtRecords: ["pair": "1"]),
+            sixDigitCode: pairSession.code
+        )
+
+        let syncPortVal = await server.syncPort
+        let syncPort = try XCTUnwrap(syncPortVal)
+        let syncEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: syncPort)!)
+
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        let fetchedLocal1 = try await db.fetchTrack(id: t1.id)
+        let fetchedLocal2 = try await db.fetchTrack(id: t2.id)
+        let local1 = try XCTUnwrap(fetchedLocal1)
+        let local2 = try XCTUnwrap(fetchedLocal2)
+
+        // Both tracks leave Mac sync scope -> Mac emits `.delete` change_log entries
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 3, entityType: .track, entityID: t1.id.uuidString, op: .delete),
+                ChangeLogEntry(seq: 4, entityType: .track, entityID: t2.id.uuidString, op: .delete)
+            ],
+            tracks: []
+        )
+
+        let removalSync = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        XCTAssertEqual(removalSync.queuedPendingDeletionCount, 2)
+
+        // ZERO silent deletions: both tracks and audio files MUST still exist on device!
+        let stillThere1 = try await db.fetchTrack(id: t1.id)
+        let stillThere2 = try await db.fetchTrack(id: t2.id)
+        XCTAssertNotNil(stillThere1)
+        XCTAssertNotNil(stillThere2)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: local1.filePath))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: local2.filePath))
+        XCTAssertEqual(Set(manager.pendingDeletions.map(\.trackID)), [t1.id, t2.id])
+
+        // User consents to remove ONLY t2, leaving t1 protected
+        let decision = try await manager.confirmPendingDeletions([t2.id])
+        XCTAssertEqual(decision.allowedToDelete, [t2.id])
+        XCTAssertEqual(decision.protectedFromSilentDelete, [t1.id])
+
+        let afterConfirm2 = try await db.fetchTrack(id: t2.id)
+        let afterConfirm1 = try await db.fetchTrack(id: t1.id)
+        XCTAssertNil(afterConfirm2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: local2.filePath))
+        XCTAssertNotNil(afterConfirm1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: local1.filePath))
+        XCTAssertEqual(manager.pendingDeletions.map(\.trackID), [t1.id])
+    }
+
+    // MARK: - 7. Two-Way Sync Mutations, Bidirectional Scope & iOS 26 Background Continued Processing
+
+    func testTwoWayMutationsBidirectionalScopeAndBackgroundContinuedTaskRecovery() async throws {
+        let macStore = InMemorySyncPSKStore()
+        let phoneStore = InMemorySyncPSKStore()
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: macStore)
+        defer { Task { await server.stopAll() } }
+
+        let fixture = try writeFixtureAudio(name: "TrackA.flac", byteCount: 32 * 1024, seed: 9)
+        let track = makeTrack(title: "Naima", fileSize: Int64(fixture.data.count), contentSHA256: fixture.sha256)
+        await handler.setFile(sha256: fixture.sha256, url: fixture.url)
+        await handler.configure(
+            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: track.id.uuidString, op: .upsert)],
+            tracks: [track]
+        )
+
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+
+        let db = try LibraryDatabase.inMemory()
+        let idleTimer = RecordingIdleTimer()
+        let bgSubmitter = RecordingBGTaskSubmitter()
+        let manager = makeManager(
+            database: db,
+            pskStore: phoneStore,
+            idleTimer: idleTimer,
+            submitter: bgSubmitter
+        )
+
+        let pairingEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!)
+        try await manager.pair(
+            with: SyncDiscoveredMac(peerID: handler.serverPeerID, displayName: handler.serverDisplayName, endpoint: pairingEndpoint, txtRecords: ["pair": "1"]),
+            sixDigitCode: pairSession.code
+        )
+
+        let syncPortVal = await server.syncPort
+        let syncPort = try XCTUnwrap(syncPortVal)
+        let syncEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: syncPort)!)
+        manager.setDirectEndpoint(syncEndpoint, forPeerID: handler.serverPeerID)
+
+        // Initial pull
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+
+        // Make mobile edits: play 2 times, rate 5 stars (100), love, edit title tag, and edit bidirectional scope
+        try await db.recordPlay(trackID: track.id, completed: true, durationPlayed: 200)
+        try await db.recordPlay(trackID: track.id, completed: true, durationPlayed: 210)
+        try await db.setRating(trackID: track.id, rating: 100)
+        try await db.setLoved(trackID: track.id, isLoved: true)
+        let fetchedTagEdited = try await db.fetchTrack(id: track.id)
+        var tagEdited = try XCTUnwrap(fetchedTagEdited)
+        tagEdited.title = "Naima (Alternate Take)"
+        tagEdited.userEditedFields.insert(TrackMetadataField.title.rawValue)
+        tagEdited.tagsUpdatedAt = Date()
+        try await db.upsertTrack(tagEdited)
+
+        // Update scope on phone (including Save space AAC 256 + overnight charging top-up)
+        let updatedScope = SyncScopeConfiguration(
+            syncEntireLibrary: false,
+            artistNames: ["John Coltrane"],
+            includeMostPlayedCount: 100,
+            spaceLimitBytes: 32 * 1_000_000_000,
+            saveSpaceTranscodeAAC256: true,
+            keepScreenAwakeWhileSyncing: true,
+            allowOvernightChargingTopUp: true
+        )
+        await manager.updateScope(updatedScope)
+
+        // Verify overnight charging BGProcessingTaskRequest was submitted with external power & network required
+        let overnightReq = bgSubmitter.submitted.compactMap { $0 as? BGProcessingTaskRequest }.last
+        XCTAssertEqual(overnightReq?.identifier, MobileSyncBackgroundTasks.overnightTopUpIdentifier)
+        XCTAssertEqual(overnightReq?.requiresExternalPower, true)
+        XCTAssertEqual(overnightReq?.requiresNetworkConnectivity, true)
+
+        // Verify scope was pushed to Mac
+        let serverScope = await handler.currentScope
+        XCTAssertEqual(serverScope.artistNames, ["John Coltrane"])
+        XCTAssertTrue(serverScope.saveSpaceTranscodeAAC256)
+
+        // Sync pushes mobile play deltas, rating, loved, and tag edits to Mac
+        let pushSummary = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        XCTAssertGreaterThanOrEqual(pushSummary.pushedMutationsCount, 4)
+        let pushes = await handler.receivedMutations
+        let push = try XCTUnwrap(pushes.last)
+        XCTAssertEqual(push.playDeltas.first?.playCountDelta, 2)
+        XCTAssertEqual(push.ratingUpdates.first?.rating, 100)
+        XCTAssertEqual(push.lovedUpdates.first?.isLoved, true)
+        XCTAssertEqual(push.tagEdits.first?.title, "Naima (Alternate Take)")
+        XCTAssertTrue(push.tagEdits.first?.userEditedFields.contains(TrackMetadataField.title.rawValue) == true)
+
+        // Second sync immediately after pushes ZERO duplicate play deltas (baseline advanced!)
+        let secondPushSummary = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        XCTAssertEqual(secondPushSummary.pushedMutationsCount, 0)
+
+        // Verify iOS 26 BGContinuedProcessingTaskRequest creation, Progress update, and expiration recovery
+        let continuedReq = MobileSyncBackgroundTasks.makeContinuedProcessingRequest(
+            completed: 3,
+            total: 10,
+            currentTrackTitle: "Naima"
+        )
+        XCTAssertEqual(continuedReq.identifier, MobileSyncBackgroundTasks.continuedSyncIdentifier)
+        XCTAssertEqual(continuedReq.title, "Syncing with Mac")
+        XCTAssertEqual(continuedReq.subtitle, "3 of 10 · Naima")
+
+        let mockContinued = MockContinuedTaskHandle()
+        manager.backgroundTasks.checkpointStore.save(MobileSyncCheckpoint(
+            peerID: handler.serverPeerID,
+            completedTracks: 3,
+            totalTracks: 10,
+            remainingTrackIDs: (0..<7).map { _ in UUID() },
+            activeContentSHA256: fixture.sha256,
+            activePartByteOffset: 16_384
+        ))
+        manager.handleContinuedTaskLaunched(mockContinued)
+        manager.backgroundTasks.updateContinuedTaskProgress(completed: 4, total: 10, currentTrackTitle: "Giant Steps")
+        XCTAssertEqual(mockContinued.progress.completedUnitCount, 4)
+        XCTAssertEqual(mockContinued.progress.totalUnitCount, 10)
+        XCTAssertEqual(mockContinued.titles.last?.1, "4 of 10 · Giant Steps")
+
+        // Simulate iOS background expiration -> must pause cleanly with exact status copy and restore idle timer
+        mockContinued.simulateExpiration()
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        XCTAssertEqual(mockContinued.finishedSuccess, false)
+        XCTAssertFalse(idleTimer.isIdleTimerDisabled)
+        if case .pausedBackground(let remaining) = manager.phase {
+            XCTAssertEqual(remaining, 7)
+            XCTAssertTrue(manager.phase.statusLine.hasPrefix("Paused, open SonoKeep to finish"))
+        } else {
+            XCTFail("Expected pausedBackground phase after expiration, got \(manager.phase)")
+        }
+
+        // Turning off overnight charging top-up cancels the BGProcessingTaskRequest
+        var disabledOvernight = updatedScope
+        disabledOvernight.allowOvernightChargingTopUp = false
+        await manager.updateScope(disabledOvernight)
+        XCTAssertTrue(bgSubmitter.cancelledIdentifiers.contains(MobileSyncBackgroundTasks.overnightTopUpIdentifier))
+    }
+
+    // MARK: - 8. Space Limit Bytes Enforcement & Debounced Auto-Sync
+
+    func testSpaceLimitBytesStopsCleanlyAndAutoSyncDebouncesPairedMacDiscovery() async throws {
+        let macStore = InMemorySyncPSKStore()
+        let phoneStore = InMemorySyncPSKStore()
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: macStore)
+        defer { Task { await server.stopAll() } }
+
+        // 2 MiB file while device has 10 GiB free, but user set spaceLimitBytes = 512 KiB
+        let fileSize = 2 * 1024 * 1024
+        let fixture = try writeFixtureAudio(name: "SpaceLimited.flac", byteCount: fileSize, seed: 55)
+        let track = makeTrack(title: "Space Limited Master", fileSize: Int64(fileSize), contentSHA256: fixture.sha256)
+
+        let spaceCap: Int64 = 512 * 1024
+        await handler.setFile(sha256: fixture.sha256, url: fixture.url)
+        await handler.configure(
+            scope: SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: spaceCap),
+            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: track.id.uuidString, op: .upsert)],
+            tracks: [track]
+        )
+
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+
+        let db = try LibraryDatabase.inMemory()
+        let scheduler = MobileSyncScheduler(
+            database: db,
+            musicDirectoryURL: musicDir,
+            stagingDirectoryURL: stagingDir,
+            artworkCacheDirectoryURL: artworkDir,
+            transportMode: .tcpPool(lanes: 2),
+            chunkSize: 64 * 1024,
+            safetyReserveBytes: 0,
+            availableBytesProvider: { 10 * 1024 * 1024 * 1024 }
+        )
+        let manager = MobileSyncManager(
+            database: db,
+            pskStore: phoneStore,
+            scheduler: scheduler,
+            backgroundTasks: MobileSyncBackgroundTasks(
+                idleTimer: RecordingIdleTimer(),
+                checkpointStore: MobileSyncCheckpointStore(checkpointURL: stateDir.appendingPathComponent("cp2.json")),
+                taskSubmitter: RecordingBGTaskSubmitter()
+            ),
+            stateDirectoryURL: stateDir,
+            localPeerID: "iphone-test-01",
+            localDisplayName: "Test iPhone",
+            localDeviceModel: "iPhone17,1",
+            observeAppLifecycle: false,
+            autoSyncDebounceSeconds: 0.1,
+            autoSyncCooldownSeconds: 10.0
+        )
+
+        let pairingEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!)
+        try await manager.pair(
+            with: SyncDiscoveredMac(peerID: handler.serverPeerID, displayName: handler.serverDisplayName, endpoint: pairingEndpoint, txtRecords: ["pair": "1"]),
+            sixDigitCode: pairSession.code
+        )
+
+        let syncPortVal = await server.syncPort
+        let syncPort = try XCTUnwrap(syncPortVal)
+        let syncEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: syncPort)!)
+
+        // Space limit is tighter than device free space -> triggers clean storageFull with exact shortfall (1.5 MiB)
+        let expectedShortfall = Int64(fileSize) - spaceCap
+        do {
+            _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+            XCTFail("Expected storageFull from spaceLimitBytes")
+        } catch SyncTransferError.storageFull(_, let avail, let shortfall) {
+            XCTAssertEqual(avail, spaceCap)
+            XCTAssertEqual(shortfall, expectedShortfall)
+        }
+        XCTAssertEqual(manager.phase, .storageFull(neededBytes: expectedShortfall, availableBytes: spaceCap))
+
+        // Lift space limit on Mac, reset manager phase, and verify debounced auto-sync triggers cleanly on discovery
+        await handler.configure(
+            scope: SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: nil)
+        )
+        manager.cancelSync()
+        await manager.updateScope(SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: nil))
+
+        let discoveredForSync = SyncDiscoveredMac(
+            peerID: handler.serverPeerID,
+            displayName: handler.serverDisplayName,
+            endpoint: syncEndpoint,
+            txtRecords: ["ver": "2", "id": handler.serverPeerID, "name": handler.serverDisplayName, "pair": "0"]
+        )
+        // Rapid duplicate discovery events debounce into a single clean auto-sync
+        manager.handleDiscoveredMacsUpdate([discoveredForSync])
+        manager.handleDiscoveredMacsUpdate([discoveredForSync])
+
+        // Wait for debounced auto-sync to complete
+        for _ in 0..<40 {
+            let fetched = try await db.fetchTrack(id: track.id)
+            if fetched != nil && manager.phase == .idle {
+                break
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        let autoSyncedTrack = try await db.fetchTrack(id: track.id)
+        let unwrapped = try XCTUnwrap(autoSyncedTrack)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: unwrapped.filePath)), fixture.data)
+    }
+}

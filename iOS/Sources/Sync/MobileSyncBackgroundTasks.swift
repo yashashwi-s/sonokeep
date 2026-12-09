@@ -1,0 +1,422 @@
+import BackgroundTasks
+import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
+import SonoKeepCore
+
+// MARK: - Idle Timer Abstraction ("Keep screen awake while syncing")
+
+@MainActor
+public protocol MobileIdleTimerControlling: AnyObject {
+    var isIdleTimerDisabled: Bool { get set }
+}
+
+@MainActor
+public final class SystemIdleTimerController: MobileIdleTimerControlling {
+    public nonisolated init() {}
+
+    public var isIdleTimerDisabled: Bool {
+        get {
+            #if canImport(UIKit)
+            UIApplication.shared.isIdleTimerDisabled
+            #else
+            false
+            #endif
+        }
+        set {
+            #if canImport(UIKit)
+            if UIApplication.shared.isIdleTimerDisabled != newValue {
+                UIApplication.shared.isIdleTimerDisabled = newValue
+            }
+            #endif
+        }
+    }
+}
+
+// MARK: - Continued Processing Task Handle Abstraction
+
+/// Testable wrapper over iOS 26 `BGContinuedProcessingTask` exposing live `Progress` updates,
+/// title/subtitle updates, expiration callbacks, and single-completion safety.
+public protocol MobileContinuedTaskHandle: AnyObject, Sendable {
+    var identifier: String { get }
+    var progress: Progress { get }
+    func updateTitle(_ title: String, subtitle: String)
+    func setExpirationHandler(_ handler: @escaping @Sendable () -> Void)
+    func finish(success: Bool)
+}
+
+@available(iOS 26.0, *)
+public final class SystemContinuedProcessingTaskHandle: MobileContinuedTaskHandle, @unchecked Sendable {
+    private let task: BGContinuedProcessingTask
+    private let lock = NSLock()
+    private var hasCompleted = false
+
+    public var identifier: String { task.identifier }
+    public var progress: Progress { task.progress }
+
+    public init(task: BGContinuedProcessingTask) {
+        self.task = task
+    }
+
+    public func updateTitle(_ title: String, subtitle: String) {
+        task.updateTitle(title, subtitle: subtitle)
+    }
+
+    public func setExpirationHandler(_ handler: @escaping @Sendable () -> Void) {
+        task.expirationHandler = {
+            handler()
+        }
+    }
+
+    public func finish(success: Bool) {
+        let shouldComplete = lock.withLock { () -> Bool in
+            guard !hasCompleted else { return false }
+            hasCompleted = true
+            return true
+        }
+        if shouldComplete {
+            task.setTaskCompleted(success: success)
+        }
+    }
+}
+
+// MARK: - Persistent Sync Checkpoint Store
+
+/// Persists `MobileSyncCheckpoint` atomically on disk so interrupted transfers recover cleanly
+/// across background expiration, lock screen, Wi-Fi drop, Mac sleep, or app relaunch.
+public final class MobileSyncCheckpointStore: Sendable {
+    public let checkpointURL: URL
+
+    public init(
+        checkpointURL: URL = MobileAppGroup.containerURL.appendingPathComponent("sync-checkpoint.json")
+    ) {
+        self.checkpointURL = checkpointURL
+    }
+
+    public func save(_ checkpoint: MobileSyncCheckpoint) {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        guard let data = try? encoder.encode(checkpoint) else { return }
+        let parent = checkpointURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        try? data.write(to: checkpointURL, options: .atomic)
+    }
+
+    public func load() -> MobileSyncCheckpoint? {
+        guard let data = try? Data(contentsOf: checkpointURL) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        return try? decoder.decode(MobileSyncCheckpoint.self, from: data)
+    }
+
+    public func clear() {
+        try? FileManager.default.removeItem(at: checkpointURL)
+    }
+}
+
+// MARK: - Background Task Submission Abstraction
+
+public protocol MobileBGTaskSubmitting: Sendable {
+    func submit(_ request: BGTaskRequest) async throws
+    func cancel(identifier: String)
+}
+
+public final class SystemBGTaskSubmitter: MobileBGTaskSubmitting, @unchecked Sendable {
+    public init() {}
+
+    public func submit(_ request: BGTaskRequest) async throws {
+        if #available(iOS 27.0, *) {
+            try await BGTaskScheduler.shared.submitTaskRequest(request)
+        } else {
+            try BGTaskScheduler.shared.submit(request)
+        }
+    }
+
+    public func cancel(identifier: String) {
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+    }
+}
+
+// MARK: - Background Tasks & Keep-Awake Coordinator
+
+/// Coordinates:
+/// 1. Foreground `"Keep screen awake while syncing"` (`isIdleTimerDisabled`, always restored to `false` when not actively syncing).
+/// 2. iOS 26 `BGContinuedProcessingTaskRequest` (`audio.sonokeep.mac.sync.continued`) with live `Progress`,
+///    title/subtitle updates, continuous checkpointing, and clean `"Paused, open SonoKeep to finish"` expiration recovery.
+/// 3. Optional overnight charging `BGProcessingTaskRequest` (`audio.sonokeep.mac.sync.overnight`,
+///    `requiresExternalPower = true`, `requiresNetworkConnectivity = true`).
+@MainActor
+public final class MobileSyncBackgroundTasks {
+    public nonisolated static let continuedSyncIdentifier = "audio.sonokeep.mac.sync.continued"
+    public nonisolated static let overnightTopUpIdentifier = "audio.sonokeep.mac.sync.overnight"
+
+    private static var hasRegisteredSystemHandlers = false
+
+    public let idleTimer: any MobileIdleTimerControlling
+    public let checkpointStore: MobileSyncCheckpointStore
+    public let taskSubmitter: any MobileBGTaskSubmitting
+
+    private var activeContinuedTask: (any MobileContinuedTaskHandle)?
+    private var activeOvernightTask: BGProcessingTask?
+    private var onContinuedTaskLaunched: ((any MobileContinuedTaskHandle) -> Void)?
+    private var onOvernightSyncRequested: (() async -> Bool)?
+    private var onExpiration: (() -> Void)?
+
+    public private(set) var isContinuedTaskActive: Bool = false
+    public private(set) var isOvernightTopUpScheduled: Bool = false
+    public private(set) var lastBackgroundSubmissionError: String?
+
+    public init(
+        idleTimer: (any MobileIdleTimerControlling)? = nil,
+        checkpointStore: MobileSyncCheckpointStore = MobileSyncCheckpointStore(),
+        taskSubmitter: any MobileBGTaskSubmitting = SystemBGTaskSubmitter()
+    ) {
+        self.idleTimer = idleTimer ?? SystemIdleTimerController()
+        self.checkpointStore = checkpointStore
+        self.taskSubmitter = taskSubmitter
+    }
+
+    // MARK: - System Task Registration
+
+    /// Registers system `BGTaskScheduler` launch handlers once per process lifetime.
+    public func registerSystemHandlers(
+        onContinuedTask: @escaping @MainActor (any MobileContinuedTaskHandle) -> Void,
+        onOvernightTopUp: @escaping @MainActor () async -> Bool,
+        onExpiration: @escaping @MainActor () -> Void
+    ) {
+        self.onContinuedTaskLaunched = onContinuedTask
+        self.onOvernightSyncRequested = onOvernightTopUp
+        self.onExpiration = onExpiration
+
+        guard !Self.hasRegisteredSystemHandlers else { return }
+        Self.hasRegisteredSystemHandlers = true
+
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: Self.continuedSyncIdentifier,
+            using: nil
+        ) { [weak self] task in
+            guard let continuedTask = task as? BGContinuedProcessingTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            let handle = SystemContinuedProcessingTaskHandle(task: continuedTask)
+            Task { @MainActor [weak self] in
+                guard let self else {
+                    handle.finish(success: false)
+                    return
+                }
+                self.onContinuedTaskLaunched?(handle)
+            }
+        }
+
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: Self.overnightTopUpIdentifier,
+            using: nil
+        ) { [weak self] task in
+            guard let processingTask = task as? BGProcessingTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            Task { @MainActor [weak self] in
+                guard let self else {
+                    processingTask.setTaskCompleted(success: false)
+                    return
+                }
+                await self.handleOvernightProcessingTask(processingTask)
+            }
+        }
+    }
+
+    // MARK: - Keep Screen Awake Guard
+
+    /// Enables screen keep-awake strictly while actively syncing in the foreground with the user toggle enabled.
+    /// Always restores `isIdleTimerDisabled = false` in every other state.
+    public func updateIdleTimer(
+        isActivelySyncing: Bool,
+        keepScreenAwake: Bool,
+        isAppInForeground: Bool
+    ) {
+        idleTimer.isIdleTimerDisabled = isActivelySyncing && keepScreenAwake && isAppInForeground
+    }
+
+    /// Unconditionally restores `isIdleTimerDisabled` to `false`.
+    public func restoreIdleTimer() {
+        idleTimer.isIdleTimerDisabled = false
+    }
+
+    // MARK: - iOS 26 BGContinuedProcessingTaskRequest
+
+    /// Builds a configured iOS 26 `BGContinuedProcessingTaskRequest` with plain live progress copy.
+    public static func makeContinuedProcessingRequest(
+        completed: Int,
+        total: Int,
+        currentTrackTitle: String? = nil
+    ) -> BGContinuedProcessingTaskRequest {
+        let subtitle = formatSubtitle(completed: completed, total: total, currentTrackTitle: currentTrackTitle)
+        let request = BGContinuedProcessingTaskRequest(
+            identifier: continuedSyncIdentifier,
+            title: "Syncing with Mac",
+            subtitle: subtitle
+        )
+        request.strategy = .queue
+        request.requiredResources = []
+        return request
+    }
+
+    /// Submits a `BGContinuedProcessingTaskRequest` when leaving the app mid-sync so transfer continues
+    /// with live iOS progress UI until completion or system expiration.
+    public func requestContinuedProcessing(
+        completed: Int,
+        total: Int,
+        currentTrackTitle: String?
+    ) async {
+        let request = Self.makeContinuedProcessingRequest(
+            completed: completed,
+            total: total,
+            currentTrackTitle: currentTrackTitle
+        )
+        do {
+            try await taskSubmitter.submit(request)
+            lastBackgroundSubmissionError = nil
+        } catch {
+            lastBackgroundSubmissionError = error.localizedDescription
+        }
+    }
+
+    /// Attaches a launched `BGContinuedProcessingTask` (or test double) and wires its `Progress`
+    /// and graceful expiration handler.
+    public func attachContinuedTask(
+        _ handle: any MobileContinuedTaskHandle,
+        completed: Int,
+        total: Int,
+        currentTrackTitle: String?,
+        onExpire: @escaping @MainActor () -> Void
+    ) {
+        activeContinuedTask?.finish(success: false)
+        activeContinuedTask = handle
+        isContinuedTaskActive = true
+
+        updateContinuedTaskProgress(
+            completed: completed,
+            total: total,
+            currentTrackTitle: currentTrackTitle
+        )
+
+        handle.setExpirationHandler { [weak self, weak handle] in
+            Task { @MainActor [weak self] in
+                self?.restoreIdleTimer()
+                onExpire()
+                self?.isContinuedTaskActive = false
+                if self?.activeContinuedTask === handle {
+                    self?.activeContinuedTask = nil
+                }
+                handle?.finish(success: false)
+            }
+        }
+    }
+
+    /// Updates live iOS system progress (`NSProgressReporting`) and subtitle on the active continued task.
+    public func updateContinuedTaskProgress(
+        completed: Int,
+        total: Int,
+        currentTrackTitle: String?
+    ) {
+        guard let handle = activeContinuedTask else { return }
+        let safeTotal = Int64(max(1, total))
+        let safeCompleted = Int64(max(0, min(completed, max(1, total))))
+        handle.progress.totalUnitCount = safeTotal
+        handle.progress.completedUnitCount = safeCompleted
+        let subtitle = Self.formatSubtitle(
+            completed: completed,
+            total: total,
+            currentTrackTitle: currentTrackTitle
+        )
+        handle.progress.localizedDescription = "Syncing with Mac"
+        handle.progress.localizedAdditionalDescription = subtitle
+        handle.updateTitle("Syncing with Mac", subtitle: subtitle)
+    }
+
+    /// Marks the active continued processing task completed cleanly.
+    public func finishContinuedTask(success: Bool) {
+        guard let handle = activeContinuedTask else {
+            isContinuedTaskActive = false
+            return
+        }
+        if success {
+            let total = max(Int64(1), handle.progress.totalUnitCount)
+            handle.progress.totalUnitCount = total
+            handle.progress.completedUnitCount = total
+        }
+        activeContinuedTask = nil
+        isContinuedTaskActive = false
+        handle.finish(success: success)
+    }
+
+    // MARK: - Overnight Charging Top-Up (`BGProcessingTaskRequest`)
+
+    /// Builds the overnight charging top-up request requiring external power and network connectivity.
+    public static func makeOvernightTopUpRequest(
+        earliestBeginDate: Date = Date(timeIntervalSinceNow: 15 * 60)
+    ) -> BGProcessingTaskRequest {
+        let request = BGProcessingTaskRequest(identifier: overnightTopUpIdentifier)
+        request.requiresExternalPower = true
+        request.requiresNetworkConnectivity = true
+        request.earliestBeginDate = earliestBeginDate
+        return request
+    }
+
+    /// Schedules or cancels the overnight charging top-up task according to `scope.allowOvernightChargingTopUp`.
+    public func updateOvernightTopUpSchedule(enabled: Bool) async {
+        if enabled {
+            let request = Self.makeOvernightTopUpRequest()
+            do {
+                try await taskSubmitter.submit(request)
+                isOvernightTopUpScheduled = true
+                lastBackgroundSubmissionError = nil
+            } catch {
+                isOvernightTopUpScheduled = false
+                lastBackgroundSubmissionError = error.localizedDescription
+            }
+        } else {
+            taskSubmitter.cancel(identifier: Self.overnightTopUpIdentifier)
+            isOvernightTopUpScheduled = false
+        }
+    }
+
+    private func handleOvernightProcessingTask(_ task: BGProcessingTask) async {
+        activeOvernightTask = task
+        var didComplete = false
+        let finishOnce: @MainActor (Bool) -> Void = { [weak self] success in
+            guard !didComplete else { return }
+            didComplete = true
+            self?.activeOvernightTask = nil
+            task.setTaskCompleted(success: success)
+        }
+
+        task.expirationHandler = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.restoreIdleTimer()
+                self?.onExpiration?()
+                finishOnce(false)
+            }
+        }
+
+        let success = await (onOvernightSyncRequested?() ?? false)
+        finishOnce(success)
+    }
+
+    // MARK: - Formatting
+
+    public static func formatSubtitle(completed: Int, total: Int, currentTrackTitle: String?) -> String {
+        let safeTotal = max(0, total)
+        let safeCompleted = max(0, min(completed, safeTotal))
+        if safeTotal == 0 {
+            return "Checking for changes"
+        }
+        if let title = currentTrackTitle, !title.isEmpty {
+            return "\(safeCompleted) of \(safeTotal) · \(title)"
+        }
+        return "\(safeCompleted) of \(safeTotal) tracks"
+    }
+}

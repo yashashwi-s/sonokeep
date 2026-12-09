@@ -1,0 +1,327 @@
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+import SonoKeepCore
+import SonoKeepSync
+
+/// Sheet for discovering a Mac over local Wi-Fi or direct peer-to-peer and completing
+/// one-time 6-digit pairing over ephemeral TLS 1.2 PSK + X25519.
+public struct MacSyncPairingSheet: View {
+    @ObservedObject private var syncManager: MobileSyncManager
+    private let onPaired: (() -> Void)?
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    @State private var selectedMac: SyncDiscoveredMac?
+    @State private var codeInput: String = ""
+    @State private var isPairing: Bool = false
+    @State private var errorMessage: String?
+    @FocusState private var isCodeFieldFocused: Bool
+
+    public init(
+        syncManager: MobileSyncManager,
+        onPaired: (() -> Void)? = nil
+    ) {
+        self.syncManager = syncManager
+        self.onPaired = onPaired
+    }
+
+    public var body: some View {
+        NavigationStack {
+            Group {
+                if let mac = selectedMac {
+                    codeEntryView(for: mac)
+                } else {
+                    macDiscoveryListView
+                }
+            }
+            .navigationTitle(selectedMac == nil ? "Pair with Mac" : "Enter Pairing Code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        clearTransientCode()
+                        dismiss()
+                    }
+                    .disabled(isPairing)
+                }
+            }
+            .onAppear {
+                syncManager.startDiscovery()
+            }
+            .onDisappear {
+                clearTransientCode()
+            }
+        }
+    }
+
+    // MARK: - Step 1: Mac Discovery
+
+    private var macDiscoveryListView: some View {
+        List {
+            if syncManager.discoveredMacs.isEmpty {
+                Section {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                            .controlSize(.regular)
+                        Text("Looking for your Mac")
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                        Text("Open SonoKeep on your Mac on the same Wi-Fi network or nearby. Open Devices and choose Pair iPhone or iPad to show a 6-digit code.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                    .accessibilityElement(children: .combine)
+                }
+            } else {
+                Section {
+                    ForEach(syncManager.discoveredMacs) { mac in
+                        let isAlreadyPaired = syncManager.pairedPeers.contains { $0.peerID == mac.peerID }
+                        Button {
+                            selectMac(mac)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "laptopcomputer")
+                                    .font(.title3)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(mac.displayName)
+                                        .font(.body.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    Text(statusSubtitle(for: mac, isAlreadyPaired: isAlreadyPaired))
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                if isAlreadyPaired {
+                                    Text("Paired")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Image(systemName: "chevron.right")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isAlreadyPaired)
+                        .accessibilityLabel(mac.displayName)
+                        .accessibilityValue(statusSubtitle(for: mac, isAlreadyPaired: isAlreadyPaired))
+                        .accessibilityHint(isAlreadyPaired ? "Already paired with this device" : "Tap to enter the 6-digit pairing code")
+                    }
+                } header: {
+                    Text("Nearby Macs")
+                } footer: {
+                    Text("Discovery works on the same Wi-Fi network or directly peer-to-peer with no cloud account.")
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    // MARK: - Step 2: One-Time 6-Digit Numeric Code Entry
+
+    private func codeEntryView(for mac: SyncDiscoveredMac) -> some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                VStack(spacing: 8) {
+                    Image(systemName: "laptopcomputer.and.iphone")
+                        .font(.system(size: 36))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+
+                    Text(mac.displayName)
+                        .font(.title3.weight(.semibold))
+                        .multilineTextAlignment(.center)
+
+                    Text("Enter the 6-digit code shown on your Mac.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 12)
+
+                sixDigitCodeBoxes
+
+                if let errorMessage {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                        .accessibilityLabel("Pairing error: \(errorMessage)")
+                }
+
+                VStack(spacing: 12) {
+                    Button {
+                        Task { await submitPairing(for: mac) }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isPairing {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                            Text(isPairing ? "Pairing with Mac" : "Pair")
+                                .font(.body.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(codeInput.count != SyncPairingManager.codeLength || isPairing)
+
+                    Button("Choose a Different Mac") {
+                        clearTransientCode()
+                        errorMessage = nil
+                        selectedMac = nil
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(isPairing)
+                }
+
+                Text("This code is single-use and is never saved. SonoKeep creates a private 256-bit key stored in Keychain on both devices.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 4)
+            }
+            .padding()
+        }
+        .onAppear {
+            isCodeFieldFocused = true
+        }
+    }
+
+    private var sixDigitCodeBoxes: some View {
+        let digits = Array(codeInput)
+        return ZStack {
+            // Accessible backing TextField for native numeric keypad and VoiceOver input.
+            TextField("6-digit pairing code", text: $codeInput)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .focused($isCodeFieldFocused)
+                .opacity(0.01)
+                .frame(width: 1, height: 1)
+                .onChange(of: codeInput) { _, newValue in
+                    let filtered = String(newValue.filter(\.isNumber).prefix(SyncPairingManager.codeLength))
+                    if filtered != newValue {
+                        codeInput = filtered
+                    }
+                    if errorMessage != nil && !filtered.isEmpty {
+                        errorMessage = nil
+                    }
+                }
+                .accessibilityLabel("6-digit pairing code")
+                .accessibilityValue(accessibleCodeValue)
+                .accessibilityHint("Enter the 6-digit number shown on your Mac")
+
+            HStack(spacing: 8) {
+                ForEach(0..<SyncPairingManager.codeLength, id: \.self) { index in
+                    let charText = index < digits.count ? String(digits[index]) : ""
+                    let isActive = isCodeFieldFocused && index == min(digits.count, SyncPairingManager.codeLength - 1)
+                    let borderWidth: CGFloat = isActive
+                        ? (colorSchemeContrast == .increased ? 2.5 : 2.0)
+                        : (colorSchemeContrast == .increased ? 1.5 : 1.0)
+
+                    Text(charText.isEmpty ? " " : charText)
+                        .font(.title2.monospaced().weight(.semibold))
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                        .frame(maxWidth: 48, minHeight: 56)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color(.secondarySystemGroupedBackground))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(isActive ? Color.accentColor : Color(.separator), lineWidth: borderWidth)
+                        )
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                isCodeFieldFocused = true
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: - Actions
+
+    private func selectMac(_ mac: SyncDiscoveredMac) {
+        clearTransientCode()
+        errorMessage = nil
+        if reduceMotion {
+            selectedMac = mac
+        } else {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                selectedMac = mac
+            }
+        }
+    }
+
+    private func submitPairing(for mac: SyncDiscoveredMac) async {
+        let code = codeInput
+        guard code.count == SyncPairingManager.codeLength else { return }
+
+        isPairing = true
+        errorMessage = nil
+
+        do {
+            try await syncManager.pair(with: mac, sixDigitCode: code)
+            clearTransientCode()
+            triggerHaptic(success: true)
+            isPairing = false
+            onPaired?()
+            dismiss()
+        } catch {
+            clearTransientCode()
+            triggerHaptic(success: false)
+            errorMessage = error.localizedDescription
+            isPairing = false
+            isCodeFieldFocused = true
+        }
+    }
+
+    private func clearTransientCode() {
+        codeInput = ""
+    }
+
+    private var accessibleCodeValue: String {
+        guard !codeInput.isEmpty else { return "Empty" }
+        let spaced = codeInput.map(String.init).joined(separator: " ")
+        return "\(codeInput.count) of 6 digits entered: \(spaced)"
+    }
+
+    private func statusSubtitle(for mac: SyncDiscoveredMac, isAlreadyPaired: Bool) -> String {
+        if isAlreadyPaired {
+            return "Already paired"
+        }
+        if mac.isPairingOpen {
+            return "Pairing code open on Mac"
+        }
+        return "Available on local network"
+    }
+
+    private func triggerHaptic(success: Bool) {
+        #if canImport(UIKit)
+        guard !reduceMotion else { return }
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(success ? .success : .error)
+        #endif
+    }
+}
