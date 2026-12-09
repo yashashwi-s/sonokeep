@@ -57,6 +57,7 @@ public struct AlbumDetailView: View {
         }
         .navigationTitle(album?.title ?? "Album")
         .navigationBarTitleDisplayMode(.inline)
+        .iPadNowPlayingToolbarItem()
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Color.clear

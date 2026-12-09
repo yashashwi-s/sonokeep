@@ -243,6 +243,14 @@ public struct PerRouteEQSheet: View {
         }
     }
 
+    private var isAlreadyFlatAndOff: Bool {
+        !currentSettings.isEnabled
+            && abs(currentSettings.preampDb) < 0.05
+            && currentSettings.graphicGainsDb.allSatisfy { abs($0) < 0.05 }
+            && currentSettings.headphoneProfileID == nil
+            && currentSettings.crossfeedPreset == .off
+    }
+
     private var resetSection: some View {
         Section {
             Button(role: .destructive) {
@@ -251,6 +259,7 @@ public struct PerRouteEQSheet: View {
                 Text("Reset \(selectedRoute.displayName) to Flat")
                     .frame(maxWidth: .infinity, alignment: .center)
             }
+            .disabled(isAlreadyFlatAndOff)
         }
     }
 

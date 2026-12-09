@@ -221,6 +221,7 @@ public struct ArtistDetailView: View {
             .padding(24)
         }
         .navigationTitle(artist.name)
+        .iPadNowPlayingToolbarItem()
     }
 
     private func compactArtistDetailBody(_ artist: MobileArtistGroup) -> some View {

@@ -234,46 +234,55 @@ public struct IPadNowPlayingSplitView<
     }
 
     public var body: some View {
-        GeometryReader { proxy in
-            let metrics = MobileLayoutMetrics(size: proxy.size)
-            let useSplit = metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: dynamicTypeSize)
+        ZStack {
+            palette.canvasBackground
+                .ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                topBar(metrics: metrics)
+            GeometryReader { proxy in
+                let metrics = MobileLayoutMetrics(size: proxy.size)
+                let useSplit = metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: dynamicTypeSize)
 
-                if let error = state.lastPlaybackError, !error.isEmpty {
-                    errorBanner(error)
-                }
+                VStack(spacing: 0) {
+                    topBar(metrics: metrics)
 
-                if useSplit {
-                    HStack(spacing: 0) {
-                        leadingColumn(metrics: metrics, inSplitLayout: true)
-                            .frame(width: metrics.nowPlayingLeadingColumnWidth)
-
-                        Divider()
-
-                        trailingPanelColumn(metrics: metrics)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if let error = state.lastPlaybackError, !error.isEmpty {
+                        errorBanner(error)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        VStack(spacing: MobileDesignTokens.space24) {
-                            leadingColumnContent(metrics: metrics, inSplitLayout: false)
-                                .padding(.horizontal, metrics.horizontalMargin)
+
+                    if useSplit {
+                        HStack(spacing: 0) {
+                            leadingColumn(metrics: metrics, inSplitLayout: true)
+                                .frame(width: metrics.nowPlayingLeadingColumnWidth)
+                                .frame(maxHeight: .infinity)
 
                             Divider()
 
                             trailingPanelColumn(metrics: metrics)
-                                .frame(minHeight: 340)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        .padding(.bottom, MobileDesignTokens.space24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            VStack(spacing: MobileDesignTokens.space24) {
+                                leadingColumnContent(metrics: metrics, inSplitLayout: false)
+                                    .padding(.horizontal, metrics.horizontalMargin)
+
+                                Divider()
+
+                                trailingPanelColumn(metrics: metrics)
+                                    .frame(minHeight: 340)
+                            }
+                            .padding(.bottom, MobileDesignTokens.space24)
+                        }
                     }
                 }
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+                .background(palette.canvasBackground)
+                .environment(\.mobileLayoutMetrics, metrics)
             }
-            .background(palette.canvasBackground)
-            .environment(\.mobileLayoutMetrics, metrics)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.keyboard)
     }
 
     // MARK: - Header Bar
@@ -376,10 +385,11 @@ public struct IPadNowPlayingSplitView<
     // MARK: - Leading Column (Artwork + Telemetry + Transport)
 
     private func leadingColumn(metrics: MobileLayoutMetrics, inSplitLayout: Bool) -> some View {
-        ScrollView {
+        let verticalPadding = metrics.containerHeight < 860 ? MobileDesignTokens.space12 : MobileDesignTokens.space20
+        return ScrollView {
             leadingColumnContent(metrics: metrics, inSplitLayout: inSplitLayout)
                 .padding(.horizontal, metrics.horizontalMargin)
-                .padding(.vertical, MobileDesignTokens.space20)
+                .padding(.vertical, verticalPadding)
                 .frame(maxWidth: .infinity)
         }
         .background(palette.canvasBackground)
@@ -389,8 +399,9 @@ public struct IPadNowPlayingSplitView<
     @ViewBuilder
     private func leadingColumnContent(metrics: MobileLayoutMetrics, inSplitLayout: Bool) -> some View {
         let artworkEdge = metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout)
+        let stackSpacing = metrics.containerHeight < 860 ? MobileDesignTokens.space12 : MobileDesignTokens.space16
 
-        VStack(spacing: MobileDesignTokens.space16) {
+        VStack(spacing: stackSpacing) {
             styledArtwork(edge: artworkEdge)
 
             trackMetadataHeader
@@ -1228,8 +1239,8 @@ public struct IPadDefaultAirPlayButton: View {
             .font(.subheadline)
             .lineLimit(1)
             .padding(.horizontal, MobileDesignTokens.space12)
-            .padding(.vertical, MobileDesignTokens.space8)
-            .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: MobileDesignTokens.controlRadius, style: .continuous))
+            .frame(minHeight: MobileDesignTokens.minTapTarget)
+            .background(Color(uiColor: .secondarySystemFill), in: Capsule())
             .accessibilityLabel("Audio output: \(routeName.isEmpty ? "Default" : routeName)")
     }
 }

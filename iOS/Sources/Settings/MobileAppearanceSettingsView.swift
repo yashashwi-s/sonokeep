@@ -41,6 +41,7 @@ public struct MobileAppearanceSettingsView: View {
         .formStyle(.grouped)
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
+        .iPadNowPlayingToolbarItem()
     }
 
     // MARK: - Free Mac-Matched Accents (All 5 Free)

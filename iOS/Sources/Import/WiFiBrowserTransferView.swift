@@ -131,6 +131,7 @@ public struct WiFiBrowserTransferView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Wi-Fi Transfer")
         .navigationBarTitleDisplayMode(.inline)
+        .iPadNowPlayingToolbarItem()
         .toolbar {
             if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {

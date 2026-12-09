@@ -93,6 +93,7 @@ public struct MobilePlaybackSettingsView: View {
         .formStyle(.grouped)
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)
+        .iPadNowPlayingToolbarItem()
     }
 
     // MARK: - Loudness Levelling (ReplayGain + Background On-Device Scan)

@@ -165,6 +165,7 @@ public struct MobileStorageAndPrivacyView: View {
         .formStyle(.grouped)
         .navigationTitle("Storage & Privacy")
         .navigationBarTitleDisplayMode(.inline)
+        .iPadNowPlayingToolbarItem()
         .task {
             await refreshStorageUsage()
         }

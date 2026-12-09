@@ -111,11 +111,13 @@ public struct MobileLayoutMetrics: Sendable, Equatable {
     public func nowPlayingArtworkSize(inSplitLayout: Bool) -> CGFloat {
         if inSplitLayout {
             let maxByWidth = nowPlayingLeadingColumnWidth - (horizontalMargin * 2)
-            let maxByHeight = max(260, containerHeight * 0.48)
-            return min(380, max(220, min(maxByWidth, maxByHeight)))
+            // Reserve space for header, metadata, telemetry pill, scrubber, transport row, and AirPlay/EQ/Sleep row
+            let maxByHeight = max(150, containerHeight - 430)
+            return min(340, max(150, min(maxByWidth, maxByHeight)))
         }
         let maxByWidth = containerWidth - (horizontalMargin * 2)
-        return min(340, max(180, maxByWidth))
+        let maxByHeight = max(180, containerHeight * 0.36)
+        return min(320, max(180, min(maxByWidth, maxByHeight)))
     }
 }
 
@@ -678,6 +680,10 @@ private struct MobileSupporterEntitlementKey: EnvironmentKey {
     static let defaultValue: SupporterEntitlement = .free
 }
 
+private struct IPadOpenNowPlayingActionKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
 public extension EnvironmentValues {
     var mobileThemePalette: MobileThemePalette {
         get { self[MobileThemePaletteKey.self] }
@@ -697,6 +703,31 @@ public extension EnvironmentValues {
     var mobileSupporterEntitlement: SupporterEntitlement {
         get { self[MobileSupporterEntitlementKey.self] }
         set { self[MobileSupporterEntitlementKey.self] = newValue }
+    }
+
+    var iPadOpenNowPlayingAction: (() -> Void)? {
+        get { self[IPadOpenNowPlayingActionKey.self] }
+        set { self[IPadOpenNowPlayingActionKey.self] = newValue }
+    }
+}
+
+private struct IPadNowPlayingToolbarItemModifier: ViewModifier {
+    @Environment(\.iPadOpenNowPlayingAction) private var openNowPlaying
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if horizontalSizeClass == .regular, let openNowPlaying {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        openNowPlaying()
+                    } label: {
+                        Image(systemName: "waveform")
+                    }
+                    .accessibilityLabel("Open Now Playing")
+                }
+            }
+        }
     }
 }
 
@@ -761,6 +792,11 @@ public extension View {
     /// Clips artwork with continuous corners and a contrast-aware hairline border.
     func mobileArtworkFrame(cornerRadius: CGFloat = MobileDesignTokens.artworkCardRadius) -> some View {
         modifier(MobileArtworkFrameModifier(cornerRadius: cornerRadius))
+    }
+
+    /// Adds the iPad "Open Now Playing" waveform button to pushed detail views while a track is loaded.
+    func iPadNowPlayingToolbarItem() -> some View {
+        modifier(IPadNowPlayingToolbarItemModifier())
     }
 }
 

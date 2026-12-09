@@ -160,52 +160,55 @@ public struct IPadWorkspaceView<
     }
 
     public var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            sidebarList
-                .navigationTitle("SonoKeep")
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
-        } detail: {
-            GeometryReader { proxy in
-                let metrics = MobileLayoutMetrics(size: proxy.size)
-                VStack(spacing: 0) {
+        GeometryReader { proxy in
+            let metrics = MobileLayoutMetrics(size: proxy.size)
+            VStack(spacing: 0) {
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    sidebarList
+                        .navigationTitle("SonoKeep")
+                        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
+                } detail: {
                     NavigationStack {
                         detailBody
                             .navigationBarTitleDisplayMode(.large)
-                            .environment(\.mobileLayoutMetrics, metrics)
                             .toolbar {
                                 workspaceToolbar
                             }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
+                }
+                .navigationSplitViewStyle(.balanced)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    if nowPlayingState.currentTrack != nil {
-                        IPadMiniPlayerDockBar(
-                            state: nowPlayingState,
-                            actions: nowPlayingActions,
-                            metrics: metrics,
-                            clock: playbackClock,
-                            artwork: miniArtworkContent,
-                            onExpandNowPlaying: {
-                                isPresentingNowPlaying = true
-                            },
-                            onOpenLyrics: {
-                                nowPlayingPanel = .lyrics
-                                isPresentingNowPlaying = true
-                            },
-                            onOpenQueue: {
-                                nowPlayingPanel = .upNext
-                                isPresentingNowPlaying = true
-                            }
-                        )
-                    }
+                if nowPlayingState.currentTrack != nil {
+                    IPadMiniPlayerDockBar(
+                        state: nowPlayingState,
+                        actions: nowPlayingActions,
+                        metrics: metrics,
+                        clock: playbackClock,
+                        artwork: miniArtworkContent,
+                        onExpandNowPlaying: {
+                            isPresentingNowPlaying = true
+                        },
+                        onOpenLyrics: {
+                            nowPlayingPanel = .lyrics
+                            isPresentingNowPlaying = true
+                        },
+                        onOpenQueue: {
+                            nowPlayingPanel = .upNext
+                            isPresentingNowPlaying = true
+                        }
+                    )
                 }
             }
-            .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
+            .environment(\.mobileLayoutMetrics, metrics)
+            .environment(\.iPadOpenNowPlayingAction, nowPlayingState.currentTrack != nil ? {
+                isPresentingNowPlaying = true
+            } : nil)
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .navigationSplitViewStyle(.balanced)
-        .sheet(isPresented: $isPresentingNowPlaying) {
+        .fullScreenCover(isPresented: $isPresentingNowPlaying) {
             nowPlayingContent($nowPlayingPanel)
-                .presentationSizing(.page)
         }
     }
 
@@ -568,10 +571,19 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
 
     private func subtitle(for track: Track) -> String {
         let artist = MobileDesignTokens.artistDisplayName(for: track)
-        if metrics.widthClass == .expanded, !state.telemetry.formattedBadge.isEmpty {
-            return "\(artist) · \(state.telemetry.formattedBadge)"
+        guard metrics.widthClass == .expanded else { return artist }
+        var parts: [String] = [artist]
+        if !state.telemetry.codecName.isEmpty {
+            parts.append(state.telemetry.codecName)
         }
-        return artist
+        if state.telemetry.bitDepth > 0 && state.telemetry.sampleRateHz > 0 {
+            let khz = Double(state.telemetry.sampleRateHz) / 1000.0
+            let khzText = khz.truncatingRemainder(dividingBy: 1) == 0
+                ? String(format: "%.0f kHz", khz)
+                : String(format: "%.1f kHz", khz)
+            parts.append("\(state.telemetry.bitDepth)-bit / \(khzText)")
+        }
+        return parts.joined(separator: " · ")
     }
 }
 

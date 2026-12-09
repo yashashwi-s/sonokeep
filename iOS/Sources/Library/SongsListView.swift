@@ -171,25 +171,30 @@ public struct SongsListView: View {
                                 Text(option.title).tag(option)
                             }
                         }
-                        Divider()
-                        Picker("Sort By", selection: $sortOption) {
-                            ForEach(MobileSongSortOption.allCases) { option in
-                                Text(option.title).tag(option)
+                        if horizontalSizeClass != .regular {
+                            Divider()
+                            Picker("Sort By", selection: $sortOption) {
+                                ForEach(MobileSongSortOption.allCases) { option in
+                                    Text(option.title).tag(option)
+                                }
+                            }
+                            Divider()
+                            Button {
+                                sortAscending.toggle()
+                            } label: {
+                                Label(
+                                    sortAscending ? "Sort Descending" : "Sort Ascending",
+                                    systemImage: sortAscending ? "arrow.down" : "arrow.up"
+                                )
                             }
                         }
-                        Divider()
-                        Button {
-                            sortAscending.toggle()
-                        } label: {
-                            Label(
-                                sortAscending ? "Sort Descending" : "Sort Ascending",
-                                systemImage: sortAscending ? "arrow.down" : "arrow.up"
-                            )
-                        }
                     } label: {
-                        Label("Sort and Filter", systemImage: "arrow.up.arrow.down")
+                        Label(
+                            horizontalSizeClass == .regular ? "Filter" : "Sort and Filter",
+                            systemImage: horizontalSizeClass == .regular ? "line.3.horizontal.decrease.circle" : "arrow.up.arrow.down"
+                        )
                     }
-                    .accessibilityLabel("Sort and filter songs")
+                    .accessibilityLabel(horizontalSizeClass == .regular ? "Filter songs" : "Sort and filter songs")
                 }
 
                 Button(isSelecting ? "Done" : "Select") {
@@ -316,12 +321,7 @@ public struct SongsListView: View {
                         }
                     } label: {
                         HStack(spacing: 10) {
-                            if isPlayingThis {
-                                Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 18)
-                            } else {
+                            ZStack {
                                 MobileArtworkImage(
                                     artworkHash: track.artworkHash,
                                     trackFilePath: track.filePath,
@@ -330,7 +330,17 @@ public struct SongsListView: View {
                                     cache: store.artworkCache
                                 )
                                 .frame(width: 32, height: 32)
+
+                                if isPlayingThis {
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(Color.black.opacity(0.45))
+                                        .frame(width: 32, height: 32)
+                                    Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                }
                             }
+                            .accessibilityHidden(true)
 
                             Text(track.displayTitle)
                                 .font(.body.weight(isPlayingThis ? .semibold : .regular))
@@ -347,24 +357,27 @@ public struct SongsListView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                .width(min: 190, ideal: 280)
 
                 TableColumn("Artist", value: \.artistDisplay) { track in
                     Text(track.artistDisplay)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
                         .lineLimit(1)
                 }
+                .width(min: 110, ideal: 160)
 
                 TableColumn("Album", value: \.album) { track in
                     Text(track.album)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
                         .lineLimit(1)
                 }
+                .width(min: 110, ideal: 150)
 
                 TableColumn("Time", value: \.effectiveDurationSeconds) { track in
                     HStack(spacing: 8) {
                         Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                         songRowActionMenu(track: track, index: items.firstIndex(where: { $0.id == track.id }) ?? 0, list: items)
                     }
                 }
