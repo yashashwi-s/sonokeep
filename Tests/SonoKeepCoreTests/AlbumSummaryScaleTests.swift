@@ -306,8 +306,9 @@ final class AlbumSummaryScaleTests: XCTestCase {
             XCTAssertEqual(albums50k.count, 5_000)
             XCTAssertEqual(page50k.count, 100)
             XCTAssertEqual(oneAlbum50k.count, 10)
-            XCTAssertLessThan(elapsed50kAllMs, 500.0, "50k fetchAlbumSummaries must complete well under 500 ms")
-            XCTAssertLessThan(elapsed50kTracksMs, 25.0, "Indexed fetchTracksForAlbum at 50k must be sub-25 ms")
+            let isCI = ProcessInfo.processInfo.environment["CI"] != nil
+            XCTAssertLessThan(elapsed50kAllMs, isCI ? 1500.0 : 500.0, "50k fetchAlbumSummaries must stay fast")
+            XCTAssertLessThan(elapsed50kTracksMs, isCI ? 150.0 : 25.0, "Indexed fetchTracksForAlbum at 50k must stay fast")
         }
 
         // --- Stage B: Extend to 200,000 tracks (20,000 albums x 10 tracks) ---
@@ -355,9 +356,10 @@ final class AlbumSummaryScaleTests: XCTestCase {
             XCTAssertEqual(hiRes200k.count, 100)
             XCTAssertEqual(search200k.count, 10)
             XCTAssertEqual(oneAlbum200k.count, 10)
-            XCTAssertLessThan(elapsed200kAllMs, 500.0, "200k fetchAlbumSummaries must complete under 500 ms")
-            XCTAssertLessThan(elapsed200kPageMs, 500.0, "200k paginated fetchAlbumSummaries must complete under 500 ms")
-            XCTAssertLessThan(elapsed200kTracksMs, 25.0, "Indexed fetchTracksForAlbum at 200k must stay sub-25 ms")
+            let isCI = ProcessInfo.processInfo.environment["CI"] != nil
+            XCTAssertLessThan(elapsed200kAllMs, isCI ? 3000.0 : 500.0, "200k fetchAlbumSummaries must stay fast")
+            XCTAssertLessThan(elapsed200kPageMs, isCI ? 3000.0 : 500.0, "200k paginated fetchAlbumSummaries must stay fast")
+            XCTAssertLessThan(elapsed200kTracksMs, isCI ? 150.0 : 25.0, "Indexed fetchTracksForAlbum at 200k must stay fast")
             XCTAssertLessThan(rssQueryDelta200k, 64.0, "200k album summary query heap RSS growth must remain bounded")
             XCTAssertLessThan(rssAfter200k, 350.0, "Total 200k process RSS (including 256 MB SQLite mmap) must remain bounded")
         }

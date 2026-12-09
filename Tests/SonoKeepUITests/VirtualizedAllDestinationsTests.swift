@@ -88,12 +88,13 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         XCTAssertEqual(appState.displayedTracks.count, 25, "Manual playlist must show all 25 tracks in virtualized mode.")
         XCTAssertTrue(appState.allTracks.isEmpty, "Manual playlist must not force full-library hydration.")
 
-        // 4. Switching to Albums (or any browse / tool view) hydrates on demand and NEVER renders empty
+        // 4. Switching to Albums loads directly from SQLite AlbumGridViewModel WITHOUT forcing full-library hydration
         appState.destination = .albums
-        await waitUntil { appState.allTracks.count == 250 && appState.displayedTracks.count == 250 }
-        XCTAssertEqual(appState.allTracks.count, 250)
-        XCTAssertEqual(appState.displayedTracks.count, 250)
-        XCTAssertEqual(appState.albums.count, 25)
+        try? await Task.sleep(nanoseconds: 120_000_000)
+        XCTAssertTrue(appState.allTracks.isEmpty, "Virtualized Albums view must stay SQLite-backed and avoid eager allTracks hydration.")
+        let albumVM = AlbumGridViewModel()
+        await albumVM.loadNow(appState: appState, query: AlbumGridQueryState())
+        XCTAssertEqual(albumVM.albums.count, 25)
 
         // 5. Verify Artists, Genres, Classical, Folders, Years, Radio, Insights, Duplicates, Health, Devices, Tag Workbench
         for dest: SidebarDestination in [

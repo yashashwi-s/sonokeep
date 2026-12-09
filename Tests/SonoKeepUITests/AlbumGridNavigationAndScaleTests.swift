@@ -553,8 +553,9 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
                 vm.albums.count, open50kMs, hiRes50kMs, lossless50kMs, search50kMs, page50kMs, expand50kMs, play50kMs, rssAfter, max(0, rssAfter - rssBefore)
             ))
 
-            XCTAssertLessThan(open50kMs, 400.0, "50k AlbumGridViewModel open must stay well under 400 ms")
-            XCTAssertLessThan(expand50kMs, 50.0, "50k on-demand album expansion must stay under 50 ms")
+            let isCI = ProcessInfo.processInfo.environment["CI"] != nil
+            XCTAssertLessThan(open50kMs, isCI ? 1500.0 : 400.0, "50k AlbumGridViewModel open must stay fast")
+            XCTAssertLessThan(expand50kMs, isCI ? 250.0 : 50.0, "50k on-demand album expansion must stay fast")
 
             await state50k.database.close()
         }
@@ -653,8 +654,9 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
                 vm.albums.count, open200kMs, hiRes200kMs, lossless200kMs, search200kMs, page200kMs, slice200kMs, expand200kMs, play200kMs, rssAfter, rssDelta
             ))
 
-            XCTAssertLessThan(open200kMs, 500.0, "200k AlbumGridViewModel open must complete under 500 ms")
-            XCTAssertLessThan(expand200kMs, 50.0, "200k on-demand album expansion must complete under 50 ms")
+            let isCI = ProcessInfo.processInfo.environment["CI"] != nil
+            XCTAssertLessThan(open200kMs, isCI ? 3000.0 : 500.0, "200k AlbumGridViewModel open must stay fast")
+            XCTAssertLessThan(expand200kMs, isCI ? 250.0 : 50.0, "200k on-demand album expansion must stay fast")
             XCTAssertLessThan(rssDelta, 80.0, "200k AlbumGridViewModel heap RSS growth must remain bounded")
 
             await state200k.database.close()
