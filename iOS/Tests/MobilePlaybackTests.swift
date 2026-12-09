@@ -1,0 +1,706 @@
+import XCTest
+import AVFoundation
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepAudio
+@testable import SonoKeep
+
+final class MobilePlaybackTests: XCTestCase {
+    private var tempDir: URL!
+
+    override func setUpWithError() throws {
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepMobilePlaybackTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let tempDir {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// Generates a real 16-bit stereo PCM WAV file with phase-controlled sine wave.
+    private func writePhaseContinuousWAV(
+        to url: URL,
+        sampleRate: Int = 48_000,
+        frameCount: Int,
+        frequencyHz: Double = 440.0,
+        amplitude: Double = 0.4,
+        startingSampleIndex: Int = 0
+    ) throws -> [Float] {
+        let channels = 2
+        let bitDepth = 16
+        let bytesPerSample = bitDepth / 8
+        let blockAlign = channels * bytesPerSample
+        let byteRate = sampleRate * blockAlign
+        let dataSize = frameCount * blockAlign
+
+        var data = Data(capacity: 44 + dataSize)
+        data.append(contentsOf: "RIFF".utf8)
+        appendLE32(&data, UInt32(36 + dataSize))
+        data.append(contentsOf: "WAVE".utf8)
+        data.append(contentsOf: "fmt ".utf8)
+        appendLE32(&data, 16)
+        appendLE16(&data, 1) // Linear PCM
+        appendLE16(&data, UInt16(channels))
+        appendLE32(&data, UInt32(sampleRate))
+        appendLE32(&data, UInt32(byteRate))
+        appendLE16(&data, UInt16(blockAlign))
+        appendLE16(&data, UInt16(bitDepth))
+        data.append(contentsOf: "data".utf8)
+        appendLE32(&data, UInt32(dataSize))
+
+        var expectedLeft = [Float]()
+        expectedLeft.reserveCapacity(frameCount)
+
+        let twoPi = 2.0 * Double.pi
+        for f in 0..<frameCount {
+            let t = Double(startingSampleIndex + f) / Double(sampleRate)
+            let sample = amplitude * sin(twoPi * frequencyHz * t)
+            let q = Int16(max(-32767.0, min(32767.0, (sample * 32767.0).rounded())))
+            appendLE16(&data, UInt16(bitPattern: q))
+            appendLE16(&data, UInt16(bitPattern: q))
+            expectedLeft.append(Float(q) / 32768.0)
+        }
+
+        try data.write(to: url)
+        return expectedLeft
+    }
+
+    private func appendLE16(_ data: inout Data, _ value: UInt16) {
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+    }
+
+    private func appendLE32(_ data: inout Data, _ value: UInt32) {
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+    }
+
+    private func makeIsolatedUserDefaults() -> UserDefaults {
+        let suiteName = "audio.sonokeep.tests.mobileplayback.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        return defaults
+    }
+
+    private func makeTrack(
+        url: URL,
+        title: String,
+        album: String = "Test Album",
+        albumArtist: String = "Test Artist",
+        trackNumber: Int? = 1,
+        discNumber: Int? = 1,
+        durationSeconds: Double = 0.5,
+        format: AudioFormat = .wav
+    ) -> Track {
+        Track(
+            filePath: url.path,
+            format: format,
+            codecName: format.displayName,
+            sampleRate: 48_000,
+            bitDepth: 16,
+            channels: 2,
+            durationSeconds: durationSeconds,
+            isLossless: format.isLossless,
+            title: title,
+            artists: [albumArtist],
+            album: album,
+            albumArtists: [albumArtist],
+            trackNumber: trackNumber,
+            discNumber: discNumber
+        )
+    }
+
+    private func rms(_ samples: [Float]) -> Float {
+        guard !samples.isEmpty else { return 0 }
+        let sumSq = samples.reduce(Float(0)) { $0 + $1 * $1 }
+        return sqrt(sumSq / Float(samples.count))
+    }
+
+    // MARK: - 1. Format Support & DSD/WMA Refusal
+
+    @MainActor
+    func testSupportedFormatsAndExplicitDSDWMARefusal() async throws {
+        let supported: [AudioFormat] = [
+            .flac, .alac, .aac, .mp3, .wav, .aiff, .ogg, .opus, .wavpack, .ape
+        ]
+        for format in supported {
+            let url = tempDir.appendingPathComponent("sample.\(format.defaultFileExtension)")
+            let decision = MobileAudioEngine.validateFormat(at: url, trackFormat: format)
+            XCTAssertTrue(decision.isSupported, "Expected \(format.displayName) to be supported on iOS")
+        }
+
+        // Explicitly refused DSD (.dsf, .dff) and WMA (.wma)
+        let dsfTrack = makeTrack(url: tempDir.appendingPathComponent("hi.dsf"), title: "DSF", format: .dsf)
+        let dffTrack = makeTrack(url: tempDir.appendingPathComponent("hi.dff"), title: "DFF", format: .dff)
+        let wmaTrack = makeTrack(url: tempDir.appendingPathComponent("legacy.wma"), title: "WMA", format: .wma)
+
+        let dsfDecision = MobileAudioEngine.validateFormat(for: dsfTrack)
+        XCTAssertFalse(dsfDecision.isSupported)
+        XCTAssertEqual(dsfDecision.refusalReason, SupportedMobileFormats.dsdRefusalReason)
+
+        let dffDecision = MobileAudioEngine.validateFormat(for: dffTrack)
+        XCTAssertFalse(dffDecision.isSupported)
+        XCTAssertEqual(dffDecision.refusalReason, SupportedMobileFormats.dsdRefusalReason)
+
+        let wmaDecision = MobileAudioEngine.validateFormat(for: wmaTrack)
+        XCTAssertFalse(wmaDecision.isSupported)
+        XCTAssertEqual(wmaDecision.refusalReason, SupportedMobileFormats.wmaRefusalReason)
+
+        // Controller surfaces clear one-line refusal error and refuses playback
+        let db = try LibraryDatabase(inMemory: true)
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+        await controller.play(tracks: [dsfTrack], startingAt: 0)
+        XCTAssertFalse(controller.isPlaying)
+        XCTAssertEqual(controller.lastPlaybackError, SupportedMobileFormats.dsdRefusalReason)
+
+        await controller.play(tracks: [wmaTrack], startingAt: 0)
+        XCTAssertFalse(controller.isPlaying)
+        XCTAssertEqual(controller.lastPlaybackError, SupportedMobileFormats.wmaRefusalReason)
+    }
+
+    // MARK: - 2. Bounded Ring Buffer Memory & Lock-Free Round Trip
+
+    func testBoundedRingBufferMemoryAndWrapAroundRoundTrip() {
+        let cap48 = MobileGaplessRingBuffer.recommendedCapacityFrames(forSampleRate: 48_000.0)
+        let ring48 = MobileGaplessRingBuffer(capacityPowerOfTwo: cap48)
+        // Must stay bounded around 1-4 MB (far under 50 MB total screen-off budget)
+        XCTAssertLessThanOrEqual(ring48.memoryFootprintBytes, 4 * 1024 * 1024)
+        XCTAssertGreaterThanOrEqual(cap48, 65_536)
+
+        let cap192 = MobileGaplessRingBuffer.recommendedCapacityFrames(forSampleRate: 192_000.0)
+        let ring192 = MobileGaplessRingBuffer(capacityPowerOfTwo: cap192)
+        XCTAssertLessThanOrEqual(ring192.memoryFootprintBytes, 4 * 1024 * 1024)
+
+        // Wrap-around bit-exact sample integrity test on a 1024-frame ring
+        let ring = MobileGaplessRingBuffer(capacityPowerOfTwo: 1024)
+        let totalFrames = 3500
+        let srcL = (0..<totalFrames).map { Float($0) * 0.0001 }
+        let srcR = (0..<totalFrames).map { -Float($0) * 0.0001 }
+
+        var written = 0
+        var outL = [Float](repeating: 0, count: totalFrames)
+        var outR = [Float](repeating: 0, count: totalFrames)
+        var readTotal = 0
+
+        while readTotal < totalFrames {
+            if written < totalFrames {
+                let toWrite = min(257, totalFrames - written)
+                let w = srcL.withUnsafeBufferPointer { lPtr in
+                    srcR.withUnsafeBufferPointer { rPtr in
+                        ring.write(
+                            left: lPtr.baseAddress!.advanced(by: written),
+                            right: rPtr.baseAddress!.advanced(by: written),
+                            frameCount: toWrite
+                        )
+                    }
+                }
+                written += w
+            }
+            let toRead = min(193, totalFrames - readTotal)
+            let r = outL.withUnsafeMutableBufferPointer { lPtr in
+                outR.withUnsafeMutableBufferPointer { rPtr in
+                    ring.read(
+                        left: lPtr.baseAddress!.advanced(by: readTotal),
+                        right: rPtr.baseAddress!.advanced(by: readTotal),
+                        frameCount: toRead
+                    )
+                }
+            }
+            readTotal += r
+        }
+
+        XCTAssertEqual(outL, srcL)
+        XCTAssertEqual(outR, srcR)
+    }
+
+    // MARK: - 3. True Zero-Sample Gapless Album Transition
+
+    func testTrueGaplessZeroSampleGapAndPhaseContinuity() throws {
+        let sr = 48_000
+        let framesPerTrack = 12_000 // 0.25 s each
+        let url1 = tempDir.appendingPathComponent("01-gapless.wav")
+        let url2 = tempDir.appendingPathComponent("02-gapless.wav")
+
+        let expected1 = try writePhaseContinuousWAV(
+            to: url1,
+            sampleRate: sr,
+            frameCount: framesPerTrack,
+            frequencyHz: 440.0,
+            startingSampleIndex: 0
+        )
+        let expected2 = try writePhaseContinuousWAV(
+            to: url2,
+            sampleRate: sr,
+            frameCount: framesPerTrack,
+            frequencyHz: 440.0,
+            startingSampleIndex: framesPerTrack
+        )
+
+        let track1 = makeTrack(url: url1, title: "Part 1", album: "Continuous Live", albumArtist: "Ensemble", trackNumber: 1, durationSeconds: 0.25)
+        let track2 = makeTrack(url: url2, title: "Part 2", album: "Continuous Live", albumArtist: "Ensemble", trackNumber: 2, durationSeconds: 0.25)
+
+        let dec1 = try AudioDecoderFactory.open(track: track1)
+        let dec2 = try AudioDecoderFactory.open(track: track2)
+        let stream = MobileGaplessDecoderStream(
+            track: track1,
+            decoder: dec1,
+            outputSampleRate: Double(sr),
+            crossfadeEnabled: false
+        )
+        stream.setPreloadedNext(track: track2, decoder: dec2)
+
+        var renderedL = [Float]()
+        var renderedR = [Float]()
+        var allTransitions: [(globalOffset: Int, transition: MobileGaplessTransition)] = []
+
+        var chunkL = [Float](repeating: 0, count: 2048)
+        var chunkR = [Float](repeating: 0, count: 2048)
+
+        while true {
+            let res = try chunkL.withUnsafeMutableBufferPointer { lPtr in
+                try chunkR.withUnsafeMutableBufferPointer { rPtr in
+                    try stream.readStereoFrames(
+                        left: lPtr.baseAddress!,
+                        right: rPtr.baseAddress!,
+                        maxFrames: 2048
+                    )
+                }
+            }
+            for tr in res.transitions {
+                allTransitions.append((renderedL.count + tr.frameOffsetInBlock, tr))
+            }
+            if res.frames > 0 {
+                renderedL.append(contentsOf: chunkL.prefix(res.frames))
+                renderedR.append(contentsOf: chunkR.prefix(res.frames))
+            }
+            if res.reachedEOF { break }
+        }
+
+        // Exact frame count: zero dropped samples, zero inserted silence
+        XCTAssertEqual(renderedL.count, framesPerTrack * 2)
+        XCTAssertEqual(allTransitions.count, 1)
+        XCTAssertEqual(allTransitions[0].globalOffset, framesPerTrack)
+        XCTAssertFalse(allTransitions[0].transition.wasCrossfaded)
+        XCTAssertEqual(allTransitions[0].transition.nextTrack.id, track2.id)
+
+        // Verify exact sample continuity right across the track 1 -> track 2 boundary
+        let expectedCombined = expected1 + expected2
+        for idx in (framesPerTrack - 16)..<(framesPerTrack + 16) {
+            XCTAssertEqual(renderedL[idx], expectedCombined[idx], accuracy: 1e-4, "Discontinuity at sample \(idx)")
+        }
+    }
+
+    // MARK: - 4. Smart Crossfade Policy & Equal-Power Overlap
+
+    @MainActor
+    func testSmartCrossfadeOffByDefaultAndRespectsAlbumGaplessFlow() throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+        XCTAssertFalse(controller.crossfadeEnabled, "Crossfade must be OFF by default")
+
+        let a1 = makeTrack(url: tempDir.appendingPathComponent("a1.wav"), title: "A1", album: "Kind of Blue", albumArtist: "Miles Davis", trackNumber: 1, discNumber: 1)
+        let a2 = makeTrack(url: tempDir.appendingPathComponent("a2.wav"), title: "A2", album: "Kind of Blue", albumArtist: "Miles Davis", trackNumber: 2, discNumber: 1)
+        let a5 = makeTrack(url: tempDir.appendingPathComponent("a5.wav"), title: "A5", album: "Kind of Blue", albumArtist: "Miles Davis", trackNumber: 5, discNumber: 1)
+        let d2t1 = makeTrack(url: tempDir.appendingPathComponent("d2t1.wav"), title: "D2T1", album: "Kind of Blue", albumArtist: "Miles Davis", trackNumber: 1, discNumber: 2)
+        let b1 = makeTrack(url: tempDir.appendingPathComponent("b1.wav"), title: "B1", album: "Time Out", albumArtist: "Dave Brubeck", trackNumber: 1, discNumber: 1)
+
+        // Always false when crossfadeEnabled == false
+        XCTAssertFalse(MobileAudioEngine.shouldCrossfade(from: a1, to: b1, crossfadeEnabled: false, crossfadeDurationSeconds: 4.0))
+
+        // When enabled: NEVER crossfade consecutive same-album tracks (same disc or Disc N -> Disc N+1 Track 1)
+        XCTAssertFalse(MobileAudioEngine.shouldCrossfade(from: a1, to: a2, crossfadeEnabled: true, crossfadeDurationSeconds: 4.0))
+        XCTAssertFalse(MobileAudioEngine.shouldCrossfade(from: a5, to: d2t1, crossfadeEnabled: true, crossfadeDurationSeconds: 4.0))
+
+        // When enabled: crossfade different albums or non-consecutive shuffled album tracks
+        XCTAssertTrue(MobileAudioEngine.shouldCrossfade(from: a1, to: b1, crossfadeEnabled: true, crossfadeDurationSeconds: 4.0))
+        XCTAssertTrue(MobileAudioEngine.shouldCrossfade(from: a5, to: a2, crossfadeEnabled: true, crossfadeDurationSeconds: 4.0))
+
+        // Verify equal-power crossfade overlap actually blends two different-album WAV tracks cleanly
+        let sr = 48_000
+        let frames = 48_000 // 1.0 s each
+        let u1 = tempDir.appendingPathComponent("xfade1.wav")
+        let u2 = tempDir.appendingPathComponent("xfade2.wav")
+        _ = try writePhaseContinuousWAV(to: u1, sampleRate: sr, frameCount: frames, frequencyHz: 440.0)
+        _ = try writePhaseContinuousWAV(to: u2, sampleRate: sr, frameCount: frames, frequencyHz: 660.0)
+
+        let t1 = makeTrack(url: u1, title: "Song A", album: "Album One", albumArtist: "Artist A", trackNumber: 1, durationSeconds: 1.0)
+        let t2 = makeTrack(url: u2, title: "Song B", album: "Album Two", albumArtist: "Artist B", trackNumber: 1, durationSeconds: 1.0)
+
+        let stream = MobileGaplessDecoderStream(
+            track: t1,
+            decoder: try AudioDecoderFactory.open(track: t1),
+            outputSampleRate: Double(sr),
+            crossfadeEnabled: true,
+            crossfadeDurationSeconds: 0.3
+        )
+        stream.setPreloadedNext(track: t2, decoder: try AudioDecoderFactory.open(track: t2))
+
+        var outL = [Float]()
+        var sawCrossfade = false
+        var chunkL = [Float](repeating: 0, count: 2048)
+        var chunkR = [Float](repeating: 0, count: 2048)
+        while true {
+            let res = try chunkL.withUnsafeMutableBufferPointer { lPtr in
+                try chunkR.withUnsafeMutableBufferPointer { rPtr in
+                    try stream.readStereoFrames(left: lPtr.baseAddress!, right: rPtr.baseAddress!, maxFrames: 2048)
+                }
+            }
+            if res.transitions.contains(where: \.wasCrossfaded) {
+                sawCrossfade = true
+            }
+            if res.frames > 0 {
+                outL.append(contentsOf: chunkL.prefix(res.frames))
+            }
+            if res.reachedEOF { break }
+        }
+
+        XCTAssertTrue(sawCrossfade, "Expected crossfade between different albums when enabled")
+        // Overlap reduces combined output below 2 * frames
+        XCTAssertLessThan(outL.count, frames * 2 - 8_000)
+        XCTAssertTrue(outL.allSatisfy { abs($0) <= 1.0001 }, "Crossfade output must never clip")
+    }
+
+    // MARK: - 5. Real DSP: 10-Band EQ + ReplayGain + Limiter on PCM Render Path
+
+    @MainActor
+    func testRealDSPEqualizerAndReplayGainOnPCMPath() {
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        let sr = 48_000.0
+        let frameCount = 8192
+
+        func make1kHzTone(amplitude: Float) -> ([Float], [Float]) {
+            var l = [Float](repeating: 0, count: frameCount)
+            var r = [Float](repeating: 0, count: frameCount)
+            for i in 0..<frameCount {
+                let v = amplitude * sin(Float(2.0 * Double.pi * 1000.0 * Double(i) / sr))
+                l[i] = v
+                r[i] = v
+            }
+            return (l, r)
+        }
+
+        // Baseline unity
+        let (baseL, _) = make1kHzTone(amplitude: 0.25)
+        let baseRMS = rms(Array(baseL.suffix(4096)))
+
+        // 1. +6 dB on 1 kHz graphic EQ band (band index 5)
+        var eqGains = Array(repeating: 0.0, count: 10)
+        eqGains[5] = 6.0
+        engine.applyEQSettings(EQSettings(isEnabled: true, presetID: "custom", preampDb: 0.0, graphicGainsDb: eqGains))
+        engine.replayGainProcessor.configure(computation: .unity, preventClipping: true, sampleRate: sr, immediate: true)
+
+        var (eqL, eqR) = make1kHzTone(amplitude: 0.25)
+        eqL.withUnsafeMutableBufferPointer { lPtr in
+            eqR.withUnsafeMutableBufferPointer { rPtr in
+                engine.processDSPForTesting(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: frameCount)
+            }
+        }
+        let boostedRMS = rms(Array(eqL.suffix(4096)))
+        let gainDb = 20.0 * log10(Double(boostedRMS / baseRMS))
+        XCTAssertEqual(gainDb, 6.0, accuracy: 0.8, "1 kHz band +6 dB boost should increase 1 kHz RMS by ~6 dB")
+
+        // 2. ReplayGain -6.0 dB attenuation with flat EQ
+        engine.applyEQSettings(.flat)
+        let rgTrack = Track(filePath: "/tmp/rg.wav", replayGainTrackDb: -6.0, replayGainTrackPeak: 0.9)
+        let comp = ReplayGainProcessor.compute(
+            track: rgTrack,
+            settings: ReplayGainSettings(mode: .track, preampDb: 0.0, nonReplayGainPreampDb: 0.0, preventClipping: true),
+            isSequentialAlbumPlayback: false
+        )
+        engine.replayGainProcessor.configure(computation: comp, preventClipping: true, sampleRate: sr, immediate: true)
+
+        var (rgL, rgR) = make1kHzTone(amplitude: 0.5)
+        let preRGRMS = rms(Array(rgL.suffix(4096)))
+        rgL.withUnsafeMutableBufferPointer { lPtr in
+            rgR.withUnsafeMutableBufferPointer { rPtr in
+                engine.processDSPForTesting(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: frameCount)
+            }
+        }
+        let postRGRMS = rms(Array(rgL.suffix(4096)))
+        let rgChangeDb = 20.0 * log10(Double(postRGRMS / preRGRMS))
+        XCTAssertEqual(rgChangeDb, -6.0, accuracy: 0.3)
+
+        // 3. Limiter safety under heavy boost (+12 dB preamp on 0.8 amplitude input)
+        engine.applyEQSettings(EQSettings(isEnabled: true, presetID: "loud", preampDb: 12.0))
+        engine.replayGainProcessor.configure(computation: .unity, preventClipping: true, sampleRate: sr, immediate: true)
+        var (limL, limR) = make1kHzTone(amplitude: 0.8)
+        limL.withUnsafeMutableBufferPointer { lPtr in
+            limR.withUnsafeMutableBufferPointer { rPtr in
+                engine.processDSPForTesting(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: frameCount)
+            }
+        }
+        let maxPeak = limL.map { abs($0) }.max() ?? 0
+        XCTAssertLessThanOrEqual(maxPeak, 1.0, "Brickwall limiter must prevent digital clipping")
+    }
+
+    // MARK: - 6. Per-Output Route Detection, Auto-EQ Switching, Unplug & Interruption
+
+    @MainActor
+    func testPerOutputRouteEQSwitchingUnplugAndInterruption() async throws {
+        // Route classification checks
+        XCTAssertEqual(MobileAudioEngine.classifyPort(portType: .bluetoothA2DP, portName: "Yash's AirPods Pro"), .airPods)
+        XCTAssertEqual(MobileAudioEngine.classifyPort(portType: .bluetoothA2DP, portName: "Sony WH-1000XM5"), .bluetooth)
+        XCTAssertEqual(MobileAudioEngine.classifyPort(portType: .headphones, portName: "Wired Headphones"), .wiredHeadphones)
+        XCTAssertEqual(MobileAudioEngine.classifyPort(portType: .carAudio, portName: "CarPlay"), .carPlay)
+        XCTAssertEqual(MobileAudioEngine.classifyPort(portType: .builtInSpeaker, portName: "iPhone Speaker"), .speaker)
+
+        let db = try LibraryDatabase(inMemory: true)
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: engine,
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+
+        let airPodsEQ = EQSettings(
+            isEnabled: true,
+            presetID: "bass_boost",
+            preampDb: -3.0,
+            graphicGainsDb: [4.0, 3.0, 1.5, 0, 0, 0, 0, 0, 0, 0]
+        )
+        controller.updateEQSettings(airPodsEQ, for: .airPods)
+        controller.updateEQSettings(.flat, for: .speaker)
+
+        // Switching route to AirPods automatically applies AirPods EQ and updates telemetry
+        engine.applyDetectedRoute(kind: .airPods, name: "AirPods Pro")
+        XCTAssertEqual(controller.telemetry.outputRouteKind, .airPods)
+        XCTAssertEqual(controller.telemetry.outputRouteName, "AirPods Pro")
+        XCTAssertTrue(engine.equalizerDSP.isEnabled)
+        XCTAssertEqual(engine.equalizerDSP.graphicGainsDb[0], 4.0, accuracy: 0.01)
+
+        // Switching route back to Speaker automatically loads Speaker EQ (flat / disabled)
+        engine.applyDetectedRoute(kind: .speaker, name: "iPhone Speaker")
+        XCTAssertEqual(controller.telemetry.outputRouteKind, .speaker)
+        XCTAssertFalse(engine.equalizerDSP.isEnabled)
+
+        // Start playback on a real WAV track to verify headphone unplug & interruption handling
+        let url = tempDir.appendingPathComponent("session.wav")
+        _ = try writePhaseContinuousWAV(to: url, frameCount: 48_000)
+        let track = makeTrack(url: url, title: "Session Track", durationSeconds: 1.0)
+        await controller.play(tracks: [track], startingAt: 0)
+        XCTAssertTrue(controller.isPlaying)
+
+        // Interruption began -> pauses
+        engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.began.rawValue,
+            optionsRaw: nil
+        )
+        XCTAssertFalse(controller.isPlaying)
+
+        // Interruption ended with .shouldResume -> resumes cleanly
+        engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.ended.rawValue,
+            optionsRaw: AVAudioSession.InterruptionOptions.shouldResume.rawValue
+        )
+        XCTAssertTrue(controller.isPlaying)
+
+        // Headphone unplug (.oldDeviceUnavailable) -> pauses cleanly
+        engine.handleRouteChangeNotification(
+            reasonRaw: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+        )
+        XCTAssertFalse(controller.isPlaying)
+    }
+
+    // MARK: - 7. Obedient Queue & Musicolet-Style Saved Queues
+
+    @MainActor
+    func testObedientQueueAndPersistedSavedQueuesRestoreIndexAndPosition() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let u1 = tempDir.appendingPathComponent("q1.wav")
+        let u2 = tempDir.appendingPathComponent("q2.wav")
+        let u3 = tempDir.appendingPathComponent("q3.wav")
+        let u4 = tempDir.appendingPathComponent("q4.wav")
+        for u in [u1, u2, u3, u4] {
+            _ = try writePhaseContinuousWAV(to: u, frameCount: 96_000) // 2.0 s
+        }
+
+        let t1 = makeTrack(url: u1, title: "One", trackNumber: 1, durationSeconds: 2.0)
+        let t2 = makeTrack(url: u2, title: "Two", trackNumber: 2, durationSeconds: 2.0)
+        let t3 = makeTrack(url: u3, title: "Three", trackNumber: 3, durationSeconds: 2.0)
+        let t4 = makeTrack(url: u4, title: "Four", trackNumber: 4, durationSeconds: 2.0)
+        try await db.upsertTracks([t1, t2, t3, t4])
+
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+
+        // Play [t1, t2] — exact order, zero auto-insertions
+        await controller.play(tracks: [t1, t2], startingAt: 0)
+        XCTAssertEqual(controller.queue.map(\.id), [t1.id, t2.id])
+        XCTAssertEqual(controller.currentQueueIndex, 0)
+
+        // Play Next inserts directly after currentQueueIndex
+        controller.enqueueNext([t3])
+        XCTAssertEqual(controller.queue.map(\.id), [t1.id, t3.id, t2.id])
+
+        // Play Last appends to end
+        controller.enqueueLast([t4])
+        XCTAssertEqual(controller.queue.map(\.id), [t1.id, t3.id, t2.id, t4.id])
+
+        // Move item 0 (currently playing t1) to index 3 -> currentQueueIndex follows t1 to index 2!
+        controller.moveQueueItem(from: IndexSet(integer: 0), to: 3)
+        XCTAssertEqual(controller.queue.map(\.id), [t3.id, t2.id, t1.id, t4.id])
+        XCTAssertEqual(controller.currentQueueIndex, 2)
+        XCTAssertEqual(controller.queue[controller.currentQueueIndex].id, t1.id)
+
+        // Remove non-playing item before current -> adjusts currentQueueIndex accurately
+        controller.removeQueueItem(at: IndexSet(integer: 0))
+        XCTAssertEqual(controller.queue.map(\.id), [t2.id, t1.id, t4.id])
+        XCTAssertEqual(controller.currentQueueIndex, 1)
+
+        // Seek to 0.75s and save this queue as "Late Night"
+        controller.seek(to: 0.75)
+        await controller.saveCurrentQueue(named: "Late Night")
+        XCTAssertEqual(controller.savedQueues.count, 1)
+        let savedID = try XCTUnwrap(controller.savedQueues.first?.id)
+        XCTAssertEqual(controller.activeSavedQueueID, savedID)
+
+        // Rename saved queue
+        await controller.renameSavedQueue(savedID, to: "Late Night Jazz")
+        XCTAssertEqual(controller.savedQueues.first?.name, "Late Night Jazz")
+
+        // Start a completely different queue
+        await controller.play(tracks: [t4], startingAt: 0)
+        XCTAssertEqual(controller.queue.map(\.id), [t4.id])
+        XCTAssertEqual(controller.currentQueueIndex, 0)
+
+        // Switch back to "Late Night Jazz" -> restores exact tracks, exact index 1, and exact position ~0.75s!
+        await controller.switchToSavedQueue(savedID)
+        XCTAssertEqual(controller.queue.map(\.id), [t2.id, t1.id, t4.id])
+        XCTAssertEqual(controller.currentQueueIndex, 1)
+        XCTAssertEqual(controller.currentTrack?.id, t1.id)
+        XCTAssertEqual(controller.currentTime, 0.75, accuracy: 0.05)
+
+        // Delete saved queue
+        await controller.deleteSavedQueue(savedID)
+        XCTAssertTrue(controller.savedQueues.isEmpty)
+        XCTAssertNil(controller.activeSavedQueueID)
+    }
+
+    // MARK: - 8. On-Device Play Threshold (30s or 50%) & Change Log Delta
+
+    @MainActor
+    func testPlayThresholdRecordsPlayHistoryPlayCountAndChangeLog() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let u = tempDir.appendingPathComponent("threshold.wav")
+        _ = try writePhaseContinuousWAV(to: u, frameCount: 48_000) // 1s audio
+        // Declare 10s track duration -> 50% threshold = 5.0 seconds
+        let track = makeTrack(url: u, title: "Short Song", durationSeconds: 10.0)
+        try await db.upsertTrack(track)
+
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+        await controller.play(tracks: [track], startingAt: 0)
+
+        // Below 50% threshold -> must NOT record play yet
+        await controller.recordListeningElapsedForTesting(seconds: 0.4)
+        let beforeTrack = try await db.fetchTrack(id: track.id)
+        XCTAssertEqual(beforeTrack?.playCount, 0)
+
+        // Cross threshold -> records play count + play_history + change_log .playDelta!
+        await controller.recordListeningElapsedForTesting(seconds: 35.0)
+        let afterTrack = try await db.fetchTrack(id: track.id)
+        XCTAssertEqual(afterTrack?.playCount, 1)
+
+        let history = try await db.fetchPlayHistory(from: nil, to: nil, limit: 10)
+        XCTAssertEqual(history.count, 1)
+        XCTAssertEqual(history.first?.trackID, track.id)
+
+        let changeLog = try await db.fetchChangeLog(afterSeq: 0, limit: 100)
+        XCTAssertTrue(changeLog.contains(where: { $0.entityID == track.id.uuidString && $0.op == .playDelta }))
+    }
+
+    // MARK: - 9. Background On-Device Loudness Scanner (Zero Audio File Modification)
+
+    func testBackgroundLoudnessScannerPersistsReplayGainWithoutTouchingFile() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let wavURL = tempDir.appendingPathComponent("loudness.wav")
+        _ = try writePhaseContinuousWAV(to: wavURL, sampleRate: 48_000, frameCount: 48_000, frequencyHz: 1000.0, amplitude: 0.5)
+        let bytesBefore = try Data(contentsOf: wavURL)
+
+        let track = makeTrack(url: wavURL, title: "Loudness Track", durationSeconds: 1.0)
+        XCTAssertNil(track.replayGainTrackDb)
+        try await db.upsertTrack(track)
+
+        let scanner = MobileLoudnessBackgroundScanner(database: db)
+        let scannedCount = await scanner.scanMissingTracks()
+        XCTAssertEqual(scannedCount, 1)
+
+        let updated = try await db.fetchTrack(id: track.id)
+        XCTAssertNotNil(updated?.replayGainTrackDb)
+        XCTAssertNotNil(updated?.replayGainTrackPeak)
+        XCTAssertGreaterThan(updated?.replayGainTrackPeak ?? 0, 0.4)
+
+        // Audio file on disk must be byte-for-byte untouched
+        let bytesAfter = try Data(contentsOf: wavURL)
+        XCTAssertEqual(bytesBefore, bytesAfter)
+    }
+
+    // MARK: - 10. Local Synced Lyrics & Sleep Timer
+
+    @MainActor
+    func testLocalSyncedLyricsAndSleepTimerStates() throws {
+        let wavURL = tempDir.appendingPathComponent("song.wav")
+        _ = try writePhaseContinuousWAV(to: wavURL, frameCount: 24_000)
+        let lrcURL = tempDir.appendingPathComponent("song.lrc")
+        let lrcContent = """
+        [ti:Test Song]
+        [00:00.50]First line
+        [00:05.00]Second line
+        [00:12.25]Third line
+        """
+        try lrcContent.write(to: lrcURL, atomically: true, encoding: .utf8)
+
+        let loaded = LyricsManager.loadLyrics(for: wavURL)
+        let (lines, _) = LyricsManager.parseLRC(loaded.syncedLRC ?? "")
+        XCTAssertEqual(lines.count, 3)
+        XCTAssertNil(LyricsView.activeLineIndex(in: lines, at: 0.1))
+        XCTAssertEqual(LyricsView.activeLineIndex(in: lines, at: 0.6), 0)
+        XCTAssertEqual(LyricsView.activeLineIndex(in: lines, at: 6.0), 1)
+        XCTAssertEqual(LyricsView.activeLineIndex(in: lines, at: 15.0), 2)
+
+        // Sleep timer states
+        let db = try LibraryDatabase(inMemory: true)
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+        controller.setSleepTimer(minutes: 15)
+        XCTAssertFalse(controller.sleepTimerEndOfSong)
+        XCTAssertNotNil(controller.sleepTimerRemainingSeconds)
+        XCTAssertEqual(controller.sleepTimerRemainingSeconds ?? 0, 900.0, accuracy: 5.0)
+
+        controller.setSleepTimerEndOfSong()
+        XCTAssertTrue(controller.sleepTimerEndOfSong)
+        XCTAssertNil(controller.sleepTimerRemainingSeconds)
+
+        controller.cancelSleepTimer()
+        XCTAssertFalse(controller.sleepTimerEndOfSong)
+        XCTAssertNil(controller.sleepTimerRemainingSeconds)
+    }
+}

@@ -1,0 +1,121 @@
+import SwiftUI
+import SonoKeepCore
+
+/// Compact native iOS 26 Mini Player bar shown above the tab bar or bottom accessory.
+/// Uses native system materials only with zero decorative glows or custom glass.
+public struct MiniPlayerBar: View {
+    @ObservedObject public var controller: MobilePlaybackController
+    public var onOpenNowPlaying: () -> Void
+
+    public init(
+        controller: MobilePlaybackController,
+        onOpenNowPlaying: @escaping () -> Void
+    ) {
+        self.controller = controller
+        self.onOpenNowPlaying = onOpenNowPlaying
+    }
+
+    private var progressFraction: Double {
+        guard controller.duration > 0 else { return 0 }
+        return max(0.0, min(1.0, controller.currentTime / controller.duration))
+    }
+
+    public var body: some View {
+        if let track = controller.currentTrack {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    artworkThumbnail
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.displayTitle)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        Text(subtitleText(for: track))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    HStack(spacing: 4) {
+                        Button {
+                            controller.togglePlayPause()
+                        } label: {
+                            Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.title3)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(controller.isPlaying ? "Pause" : "Play")
+
+                        Button {
+                            Task {
+                                await controller.nextTrack()
+                            }
+                        } label: {
+                            Image(systemName: "forward.fill")
+                                .font(.body)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(controller.queue.count <= 1 && controller.repeatMode == .off)
+                        .accessibilityLabel("Next track")
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    onOpenNowPlaying()
+                }
+
+                ProgressView(value: progressFraction)
+                    .progressViewStyle(.linear)
+                    .tint(.accentColor)
+                    .scaleEffect(x: 1, y: 0.5, anchor: .bottom)
+                    .accessibilityHidden(true)
+            }
+            .background(.regularMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5)
+            )
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Now Playing: \(track.displayTitle) by \(track.artistDisplay)")
+        }
+    }
+
+    private var artworkThumbnail: some View {
+        Group {
+            if let image = controller.currentArtworkImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    Color(.secondarySystemFill)
+                    Image(systemName: "music.note")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(width: 42, height: 42)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    private func subtitleText(for track: Track) -> String {
+        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+        let badge = controller.telemetry.codecName
+        if !badge.isEmpty {
+            return "\(artist) · \(badge)"
+        }
+        return artist
+    }
+}

@@ -1,0 +1,1445 @@
+import Foundation
+import SwiftUI
+import UIKit
+import ImageIO
+import CoreGraphics
+import WidgetKit
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepAudio
+
+/// Central `@MainActor` playback controller for SonoKeep on iPhone and iPad.
+///
+/// Owns:
+/// - Obedient playback queue (exact user order, zero auto-inserted tracks)
+/// - Musicolet-style persisted Saved Queues (restoring exact index and playback position)
+/// - Native gapless `MobileAudioEngine` with optional smart crossfade (OFF by default)
+/// - Per-output-route EQ automatic switching (`PerRouteEQStore`)
+/// - ReplayGain & background on-device Loudness Levelling
+/// - Local embedded / `.lrc` lyrics loading (zero online lookups)
+/// - Sleep timer (presets, custom minutes, and "End of this song")
+/// - On-device play history, play counts, and `change_log` delta recording
+/// - `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`, and `WidgetNowPlayingSnapshot` updates
+@MainActor
+public final class MobilePlaybackController: ObservableObject, MobilePlaybackControlling {
+
+    // MARK: - Persistence Keys
+
+    private enum DefaultsKey {
+        static let perRouteEQ = "audio.sonokeep.mobile.perRouteEQ.v1"
+        static let crossfadeEnabled = "audio.sonokeep.mobile.crossfadeEnabled.v1"
+        static let crossfadeDuration = "audio.sonokeep.mobile.crossfadeDuration.v1"
+        static let loudnessLevelling = "audio.sonokeep.mobile.loudnessLevelling.v1"
+        static let activeAccentRawValue = "audio.sonokeep.mobile.activeAccentRawValue.v1"
+    }
+
+    // MARK: - MobilePlaybackControlling Published Properties
+
+    @Published public private(set) var currentTrack: Track?
+    @Published public private(set) var isPlaying: Bool = false
+    @Published public private(set) var currentTime: Double = 0.0
+    @Published public private(set) var duration: Double = 0.0
+    @Published public private(set) var queue: [Track] = []
+    @Published public private(set) var currentQueueIndex: Int = 0
+    @Published public private(set) var savedQueues: [SavedQueue] = []
+    @Published public private(set) var activeSavedQueueID: UUID?
+    @Published public private(set) var telemetry: MobilePlaybackTelemetry = MobilePlaybackTelemetry()
+
+    @Published public var perRouteEQ: PerRouteEQStore {
+        didSet {
+            persistPerRouteEQ()
+            applyActiveRouteEQToEngine()
+        }
+    }
+
+    /// Optional crossfade: OFF by default. Never crossfades consecutive tracks from the same album.
+    @Published public var crossfadeEnabled: Bool {
+        didSet {
+            userDefaults.set(crossfadeEnabled, forKey: DefaultsKey.crossfadeEnabled)
+            engine.crossfadeEnabled = crossfadeEnabled
+        }
+    }
+
+    @Published public var crossfadeDurationSeconds: Double {
+        didSet {
+            let clamped = max(0.5, min(12.0, crossfadeDurationSeconds))
+            if clamped != crossfadeDurationSeconds {
+                crossfadeDurationSeconds = clamped
+                return
+            }
+            userDefaults.set(crossfadeDurationSeconds, forKey: DefaultsKey.crossfadeDuration)
+            engine.crossfadeDurationSeconds = crossfadeDurationSeconds
+        }
+    }
+
+    @Published public var loudnessLevellingEnabled: Bool {
+        didSet {
+            userDefaults.set(loudnessLevellingEnabled, forKey: DefaultsKey.loudnessLevelling)
+            syncReplayGainSettingsToEngine()
+            if loudnessLevellingEnabled {
+                startBackgroundLoudnessScan()
+            }
+        }
+    }
+
+    @Published public private(set) var sleepTimerRemainingSeconds: Double?
+    @Published public private(set) var sleepTimerEndOfSong: Bool = false
+    @Published public private(set) var lastPlaybackError: String?
+
+    // MARK: - Additional Published UI State
+
+    @Published public private(set) var playbackStatus: PlaybackStatus = .stopped
+    @Published public var repeatMode: RepeatMode = .off
+    @Published public private(set) var currentArtworkImage: UIImage?
+    @Published public private(set) var currentArtworkTintColor: Color?
+    @Published public private(set) var isCurrentTrackLoved: Bool = false
+    @Published public private(set) var currentLyrics: LyricsData = LyricsData()
+    @Published public private(set) var parsedSyncedLyrics: [SyncedLyricLine] = []
+    @Published public private(set) var isScanningLoudness: Bool = false
+    @Published public private(set) var loudnessScanProgressText: String?
+
+    // MARK: - Dependencies & Internal State
+
+    public let engine: MobileAudioEngine
+    private let database: LibraryDatabase?
+    private let userDefaults: UserDefaults
+    private let nowPlayingController: NowPlayingController
+    private let loudnessScanner: MobileLoudnessBackgroundScanner?
+    private let enableSystemIntegration: Bool
+
+    // Play history & scrobble-free on-device play count threshold (30s or 50%)
+    private var playSessionTrackID: UUID?
+    private var playSessionAccumulatedSeconds: Double = 0.0
+    private var playSessionLastTickWallTime: Date?
+    private var playSessionHasRecordedPlay: Bool = false
+    private var playSessionRecordedAt: Date?
+
+    // Sleep timer state
+    private var sleepTimerTargetDate: Date?
+    private var sleepTimerTickTask: Task<Void, Never>?
+    private var sleepFadeTriggered: Bool = false
+
+    // Async asset loading & lifecycle observers
+    private var assetLoadTask: Task<Void, Never>?
+    private var currentWidgetArtworkPath: String?
+    private var lastWidgetReloadDate: Date = .distantPast
+    private var lastNowPlayingProgressPush: Date = .distantPast
+    private var lifecycleObservers: [NSObjectProtocol] = []
+
+    // MARK: - Initialization
+
+    public init(
+        database: LibraryDatabase? = nil,
+        engine: MobileAudioEngine? = nil,
+        userDefaults: UserDefaults = .standard,
+        enableSystemIntegration: Bool = true
+    ) {
+        self.userDefaults = userDefaults
+        self.enableSystemIntegration = enableSystemIntegration
+
+        if let injectedDB = database {
+            self.database = injectedDB
+        } else {
+            self.database = try? LibraryDatabase(url: MobileAppGroup.databaseURL)
+        }
+
+        self.engine = engine ?? MobileAudioEngine(enableAudioSession: enableSystemIntegration)
+        self.nowPlayingController = NowPlayingController()
+        self.loudnessScanner = self.database.map { MobileLoudnessBackgroundScanner(database: $0) }
+
+        // Restore persisted user settings (crossfade strictly OFF by default)
+        if let data = userDefaults.data(forKey: DefaultsKey.perRouteEQ),
+           let decoded = try? JSONDecoder().decode(PerRouteEQStore.self, from: data) {
+            self.perRouteEQ = decoded
+        } else {
+            self.perRouteEQ = PerRouteEQStore()
+        }
+
+        if userDefaults.object(forKey: DefaultsKey.crossfadeEnabled) != nil {
+            self.crossfadeEnabled = userDefaults.bool(forKey: DefaultsKey.crossfadeEnabled)
+        } else {
+            self.crossfadeEnabled = false
+        }
+
+        let storedXfadeDur = userDefaults.double(forKey: DefaultsKey.crossfadeDuration)
+        self.crossfadeDurationSeconds = storedXfadeDur > 0 ? max(0.5, min(12.0, storedXfadeDur)) : 4.0
+
+        if userDefaults.object(forKey: DefaultsKey.loudnessLevelling) != nil {
+            self.loudnessLevellingEnabled = userDefaults.bool(forKey: DefaultsKey.loudnessLevelling)
+        } else {
+            self.loudnessLevellingEnabled = true
+        }
+
+        // Sync initial engine config
+        self.engine.crossfadeEnabled = self.crossfadeEnabled
+        self.engine.crossfadeDurationSeconds = self.crossfadeDurationSeconds
+        self.telemetry = MobilePlaybackTelemetry(
+            outputRouteName: self.engine.currentRouteName,
+            outputRouteKind: self.engine.currentRouteKind
+        )
+
+        wireEngineCallbacks()
+        syncReplayGainSettingsToEngine()
+        applyActiveRouteEQToEngine()
+
+        if enableSystemIntegration {
+            wireRemoteCommands()
+            installLifecycleObservers()
+            if let db = self.database {
+                MobileLoudnessBackgroundScanner.registerBackgroundTask { db }
+            }
+        }
+
+        Task { @MainActor [weak self] in
+            await self?.refreshSavedQueues()
+            if self?.loudnessLevellingEnabled == true {
+                self?.startBackgroundLoudnessScan()
+            }
+        }
+    }
+
+    deinit {
+        sleepTimerTickTask?.cancel()
+        assetLoadTask?.cancel()
+        for obs in lifecycleObservers {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
+
+    // MARK: - Core Playback Actions (`MobilePlaybackControlling`)
+
+    public func play(tracks: [Track], startingAt index: Int) async {
+        guard !tracks.isEmpty else { return }
+        let safeIndex = max(0, min(tracks.count - 1, index))
+
+        await finalizePlaySessionDurationIfNeeded()
+        await persistActiveSavedQueueSnapshotIfNeeded()
+
+        // Starting an explicit new queue replaces the active saved queue selection
+        // (existing saved queues remain intact in SQLite).
+        activeSavedQueueID = nil
+        queue = tracks
+        currentQueueIndex = safeIndex
+        lastPlaybackError = nil
+
+        await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+    }
+
+    public func playQueueIndex(_ index: Int) async {
+        guard queue.indices.contains(index) else { return }
+        await finalizePlaySessionDurationIfNeeded()
+        currentQueueIndex = index
+        lastPlaybackError = nil
+        await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+    }
+
+    public func togglePlayPause() {
+        if isPlaying {
+            pausePlayback()
+        } else if currentTrack != nil {
+            resumePlayback()
+        } else if queue.indices.contains(currentQueueIndex) {
+            Task { @MainActor in
+                await startPlayingCurrentQueueIndex(startAtSeconds: currentTime, startPaused: false)
+            }
+        }
+    }
+
+    public func pausePlayback() {
+        recordListeningWallClockTick()
+        engine.pause()
+        isPlaying = false
+        playbackStatus = currentTrack == nil ? .stopped : .paused
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        Task { @MainActor in
+            await persistActiveSavedQueueSnapshotIfNeeded()
+        }
+    }
+
+    public func resumePlayback() {
+        guard currentTrack != nil else { return }
+        playSessionLastTickWallTime = Date()
+        engine.resume()
+        isPlaying = true
+        playbackStatus = .playing
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+    }
+
+    public func nextTrack() async {
+        guard !queue.isEmpty else { return }
+        await finalizePlaySessionDurationIfNeeded()
+
+        if currentQueueIndex + 1 < queue.count {
+            currentQueueIndex += 1
+            await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+        } else if repeatMode == .all {
+            currentQueueIndex = 0
+            await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+        } else {
+            stopPlayback()
+        }
+    }
+
+    public func previousTrack() async {
+        guard !queue.isEmpty else { return }
+        // Standard player convention: > 3 seconds in restarts the current song
+        if currentTime > 3.0 {
+            seek(to: 0.0)
+            return
+        }
+
+        await finalizePlaySessionDurationIfNeeded()
+
+        if currentQueueIndex > 0 {
+            currentQueueIndex -= 1
+            await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+        } else if repeatMode == .all {
+            currentQueueIndex = queue.count - 1
+            await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+        } else {
+            seek(to: 0.0)
+        }
+    }
+
+    public func seek(to seconds: Double) {
+        guard currentTrack != nil else { return }
+        let clamped = max(0.0, min(duration > 0 ? duration : seconds, seconds))
+        // Record listening up to seek point so seeking forward cannot inflate play duration
+        recordListeningWallClockTick()
+        currentTime = clamped
+        engine.seek(to: clamped)
+        if enableSystemIntegration {
+            nowPlayingController.updatePlaybackProgress(elapsedSeconds: clamped, status: playbackStatus)
+        }
+    }
+
+    public func stopPlayback() {
+        recordListeningWallClockTick()
+        let trackID = playSessionTrackID
+        let playedAt = playSessionRecordedAt
+        let accum = playSessionAccumulatedSeconds
+        if let trackID, let playedAt, playSessionHasRecordedPlay {
+            Task { [database] in
+                try? await database?.updateLatestPlayDuration(trackID: trackID, playedAt: playedAt, durationPlayed: accum)
+            }
+        }
+        resetPlaySession(for: nil)
+
+        engine.stop()
+        isPlaying = false
+        playbackStatus = .stopped
+        currentTime = 0.0
+        cancelSleepTimer()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+    }
+
+    // MARK: - Obedient Queue Editing (Strict User Order, Zero Auto-Insertion)
+
+    public func enqueueNext(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        if queue.isEmpty {
+            queue = tracks
+            currentQueueIndex = 0
+            return
+        }
+        let insertIndex = min(queue.count, currentQueueIndex + 1)
+        queue.insert(contentsOf: tracks, at: insertIndex)
+        refreshPreloadedNextTrack()
+        persistActiveSavedQueueSnapshotAsync()
+    }
+
+    public func enqueueLast(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        let wasAtLastTrack = (currentQueueIndex == queue.count - 1)
+        queue.append(contentsOf: tracks)
+        if queue.count == tracks.count {
+            currentQueueIndex = 0
+        } else if wasAtLastTrack {
+            refreshPreloadedNextTrack()
+        }
+        persistActiveSavedQueueSnapshotAsync()
+    }
+
+    public func moveQueueItem(from source: IndexSet, to destination: Int) {
+        guard !queue.isEmpty else { return }
+        let playingTrackID = queue.indices.contains(currentQueueIndex) ? queue[currentQueueIndex].id : nil
+        let previousNextID = nextTrackCandidate()?.id
+
+        queue.move(fromOffsets: source, toOffset: destination)
+
+        if let playingTrackID, let newIndex = queue.firstIndex(where: { $0.id == playingTrackID }) {
+            currentQueueIndex = newIndex
+        } else {
+            currentQueueIndex = max(0, min(queue.count - 1, currentQueueIndex))
+        }
+
+        if nextTrackCandidate()?.id != previousNextID {
+            refreshPreloadedNextTrack()
+        }
+        persistActiveSavedQueueSnapshotAsync()
+    }
+
+    public func removeQueueItem(at offsets: IndexSet) {
+        guard !queue.isEmpty else { return }
+        let removingCurrent = offsets.contains(currentQueueIndex)
+        let removedBeforeCurrent = offsets.filter { $0 < currentQueueIndex }.count
+        let previousNextID = nextTrackCandidate()?.id
+
+        queue.remove(atOffsets: offsets)
+
+        if queue.isEmpty {
+            currentQueueIndex = 0
+            currentTrack = nil
+            duration = 0
+            stopPlayback()
+            persistActiveSavedQueueSnapshotAsync()
+            return
+        }
+
+        if removingCurrent {
+            let nextIndex = min(currentQueueIndex - removedBeforeCurrent, queue.count - 1)
+            currentQueueIndex = max(0, nextIndex)
+            let wasPlaying = isPlaying
+            Task { @MainActor in
+                await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: !wasPlaying)
+            }
+        } else {
+            currentQueueIndex = max(0, min(queue.count - 1, currentQueueIndex - removedBeforeCurrent))
+            if nextTrackCandidate()?.id != previousNextID {
+                refreshPreloadedNextTrack()
+            }
+        }
+        persistActiveSavedQueueSnapshotAsync()
+    }
+
+    public func clearQueue() {
+        queue = []
+        currentQueueIndex = 0
+        currentTrack = nil
+        duration = 0
+        activeSavedQueueID = nil
+        stopPlayback()
+    }
+
+    // MARK: - Musicolet-Style Saved Queues (Persisted in SQLite `saved_queues`)
+
+    public func refreshSavedQueues() async {
+        guard let database else { return }
+        if let loaded = try? await database.fetchSavedQueues() {
+            savedQueues = loaded
+        }
+    }
+
+    public func saveCurrentQueue(named name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalName = trimmed.isEmpty ? "Saved Queue" : trimmed
+        let snapshot = SavedQueue(
+            id: UUID(),
+            name: finalName,
+            trackIDs: queue.map(\.id),
+            currentIndex: max(0, min(max(0, queue.count - 1), currentQueueIndex)),
+            currentPositionSeconds: max(0.0, currentTime),
+            updatedAt: Date()
+        )
+        if let database {
+            try? await database.upsertSavedQueue(snapshot)
+            await refreshSavedQueues()
+        } else {
+            savedQueues.insert(snapshot, at: 0)
+        }
+        activeSavedQueueID = snapshot.id
+    }
+
+    public func switchToSavedQueue(_ id: UUID) async {
+        await finalizePlaySessionDurationIfNeeded()
+        await persistActiveSavedQueueSnapshotIfNeeded()
+
+        let target: SavedQueue?
+        if let database, let fetched = try? await database.fetchSavedQueue(id: id) {
+            target = fetched
+        } else {
+            target = savedQueues.first(where: { $0.id == id })
+        }
+        guard let saved = target else { return }
+
+        // Resolve tracks from LibraryDatabase preserving exact saved order
+        var resolvedTracks: [Track] = []
+        if let database, !saved.trackIDs.isEmpty {
+            if let fetched = try? await database.fetchTracks(ids: saved.trackIDs, includeBlobs: false) {
+                let byID = Dictionary(uniqueKeysWithValues: fetched.map { ($0.id, $0) })
+                resolvedTracks = saved.trackIDs.compactMap { byID[$0] }
+            }
+        }
+
+        activeSavedQueueID = saved.id
+        queue = resolvedTracks
+
+        guard !resolvedTracks.isEmpty else {
+            currentQueueIndex = 0
+            currentTrack = nil
+            currentTime = 0
+            duration = 0
+            stopPlayback()
+            return
+        }
+
+        let clampedIndex = max(0, min(resolvedTracks.count - 1, saved.currentIndex))
+        currentQueueIndex = clampedIndex
+        let restoredPosition = max(0.0, saved.currentPositionSeconds)
+        currentTime = restoredPosition
+        lastPlaybackError = nil
+
+        await startPlayingCurrentQueueIndex(
+            startAtSeconds: restoredPosition,
+            startPaused: false
+        )
+    }
+
+    public func renameSavedQueue(_ id: UUID, to newName: String) async {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard var existing = savedQueues.first(where: { $0.id == id }) else { return }
+        existing.name = trimmed
+        existing.updatedAt = Date()
+        if let database {
+            try? await database.upsertSavedQueue(existing)
+            await refreshSavedQueues()
+        } else if let idx = savedQueues.firstIndex(where: { $0.id == id }) {
+            savedQueues[idx] = existing
+        }
+    }
+
+    public func deleteSavedQueue(_ id: UUID) async {
+        if let database {
+            try? await database.deleteSavedQueue(id: id)
+            await refreshSavedQueues()
+        } else {
+            savedQueues.removeAll { $0.id == id }
+        }
+        if activeSavedQueueID == id {
+            activeSavedQueueID = nil
+        }
+    }
+
+    // MARK: - Per-Route EQ Helpers
+
+    public func updateEQSettings(_ settings: EQSettings, for route: AudioOutputRouteKind) {
+        var updated = perRouteEQ
+        updated.setSettings(settings, for: route)
+        perRouteEQ = updated
+    }
+
+    public func applyEQPreset(_ preset: EQPreset, for route: AudioOutputRouteKind) {
+        var current = perRouteEQ.settings(for: route)
+        current.presetID = preset.id
+        current.preampDb = preset.preampDb
+        current.graphicGainsDb = preset.graphicGainsDb
+        current.parametricBands = preset.parametricBands
+        current.isEnabled = (preset.id != "flat")
+        updateEQSettings(current, for: route)
+    }
+
+    public func resetEQSettings(for route: AudioOutputRouteKind) {
+        var updated = perRouteEQ
+        updated.reset(for: route)
+        perRouteEQ = updated
+    }
+
+    /// Applies a route change (automatically triggered by `AVAudioSession.routeChangeNotification`
+    /// and directly callable from tests).
+    public func handleRouteChange(kind: AudioOutputRouteKind, name: String) {
+        telemetry.outputRouteKind = kind
+        telemetry.outputRouteName = name
+        applyActiveRouteEQToEngine()
+    }
+
+    // MARK: - Love, Rating & Repeat Mode
+
+    public func toggleLoveCurrentTrack() async {
+        guard var track = currentTrack else { return }
+        let newLoved = !isCurrentTrackLoved
+        isCurrentTrackLoved = newLoved
+        track.isLoved = newLoved
+        currentTrack = track
+        if queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == track.id {
+            queue[currentQueueIndex].isLoved = newLoved
+        }
+        if let database {
+            try? await database.setLoved(trackID: track.id, isLoved: newLoved)
+            NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+        }
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+    }
+
+    public func setRatingForCurrentTrack(_ rating: Int) async {
+        guard var track = currentTrack else { return }
+        let clamped = max(0, min(100, rating))
+        track.rating = clamped
+        currentTrack = track
+        if queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == track.id {
+            queue[currentQueueIndex].rating = clamped
+        }
+        if let database {
+            try? await database.setRating(trackID: track.id, rating: clamped)
+            NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+        }
+    }
+
+    public func cycleRepeatMode() {
+        switch repeatMode {
+        case .off: repeatMode = .all
+        case .all: repeatMode = .one
+        case .one: repeatMode = .off
+        }
+        refreshPreloadedNextTrack()
+    }
+
+    // MARK: - Sleep Timer (Presets, Custom Minutes, and "End of this song")
+
+    public func setSleepTimer(minutes: Int?) {
+        sleepTimerTickTask?.cancel()
+        sleepTimerTickTask = nil
+        sleepFadeTriggered = false
+        sleepTimerEndOfSong = false
+        engine.cancelSleepFadeOut()
+
+        guard let minutes, minutes > 0 else {
+            sleepTimerTargetDate = nil
+            sleepTimerRemainingSeconds = nil
+            return
+        }
+
+        let seconds = Double(minutes) * 60.0
+        let target = Date().addingTimeInterval(seconds)
+        sleepTimerTargetDate = target
+        sleepTimerRemainingSeconds = seconds
+
+        sleepTimerTickTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, let targetDate = self.sleepTimerTargetDate else { break }
+                let remaining = max(0.0, targetDate.timeIntervalSinceNow)
+                self.sleepTimerRemainingSeconds = remaining
+
+                // Trigger smooth 5-second fade out right before countdown hits zero
+                if remaining <= 5.0 && !self.sleepFadeTriggered {
+                    self.sleepFadeTriggered = true
+                    if self.isPlaying {
+                        self.engine.beginSleepFadeOut(durationSeconds: max(0.5, remaining))
+                    }
+                }
+
+                if remaining <= 0.05 {
+                    self.completeSleepTimerStop()
+                    break
+                }
+            }
+        }
+    }
+
+    public func setSleepTimerEndOfSong() {
+        sleepTimerTickTask?.cancel()
+        sleepTimerTickTask = nil
+        sleepTimerTargetDate = nil
+        sleepTimerRemainingSeconds = nil
+        sleepFadeTriggered = false
+        sleepTimerEndOfSong = true
+
+        // Prevent gapless advance and apply a gentle fade-out at the end of the current track
+        engine.setStopAtEndOfCurrentTrack(true, fadeOutSeconds: 2.5)
+    }
+
+    public func cancelSleepTimer() {
+        sleepTimerTickTask?.cancel()
+        sleepTimerTickTask = nil
+        sleepTimerTargetDate = nil
+        sleepTimerRemainingSeconds = nil
+        sleepTimerEndOfSong = false
+        sleepFadeTriggered = false
+        engine.cancelSleepFadeOut()
+        refreshPreloadedNextTrack()
+    }
+
+    public func clearPlaybackError() {
+        lastPlaybackError = nil
+    }
+
+    // MARK: - Background Loudness Levelling Scanner
+
+    public func startBackgroundLoudnessScan() {
+        guard let loudnessScanner else { return }
+        if enableSystemIntegration {
+            MobileLoudnessBackgroundScanner.scheduleBackgroundProcessingIfNeeded()
+        }
+        let onProgress: @Sendable (MobileLoudnessScanProgress) -> Void = { [weak self] progress in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isScanningLoudness = progress.isRunning
+                if progress.isRunning && progress.total > 0 {
+                    self.loudnessScanProgressText = "Analysing loudness (\(progress.completed) of \(progress.total))"
+                } else {
+                    self.loudnessScanProgressText = nil
+                }
+            }
+        }
+        let onTrackScanned: @Sendable (UUID, ReplayGainResult) -> Void = { [weak self] trackID, result in
+            Task { @MainActor [weak self] in
+                self?.applyComputedLoudness(trackID: trackID, result: result)
+            }
+        }
+        Task {
+            await loudnessScanner.startScanningIfNeeded(
+                onProgress: onProgress,
+                onTrackScanned: onTrackScanned
+            )
+        }
+    }
+
+    // MARK: - Memory Management & Widget Command Ingestion
+
+    /// Releases retained UI artwork images when entering background to keep screen-off RAM < 50 MB.
+    public func handleEnterBackground() {
+        currentArtworkImage = nil
+        Task { @MainActor in
+            await persistActiveSavedQueueSnapshotIfNeeded()
+        }
+    }
+
+    /// Restores downscaled artwork thumbnail when returning to foreground.
+    public func handleEnterForeground() {
+        if let track = currentTrack, currentArtworkImage == nil {
+            loadArtworkAndLyricsAsync(for: track)
+        }
+        Task { @MainActor in
+            await handlePendingWidgetCommandIfNeeded()
+        }
+    }
+
+    /// Processes any command written by interactive WidgetKit / Control Center buttons.
+    public func handlePendingWidgetCommandIfNeeded() async {
+        let url = MobileAppGroup.pendingWidgetCommandURL
+        guard FileManager.default.fileExists(atPath: url.path),
+              let data = try? Data(contentsOf: url) else {
+            return
+        }
+        try? FileManager.default.removeItem(at: url)
+
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let command = (obj["command"] as? String ?? obj["action"] as? String)?.lowercased() else {
+            return
+        }
+        switch command {
+        case "toggle", "toggleplaypause", "playpause":
+            togglePlayPause()
+        case "play":
+            if !isPlaying { togglePlayPause() }
+        case "pause":
+            if isPlaying { pausePlayback() }
+        case "next":
+            await nextTrack()
+        case "previous", "prev":
+            await previousTrack()
+        default:
+            break
+        }
+    }
+
+    // MARK: - Testing Hook for Deterministic Play Threshold Verification
+
+    /// Advances the real listened-seconds accumulator deterministically for unit tests.
+    public func recordListeningElapsedForTesting(seconds: Double) async {
+        guard currentTrack != nil, seconds > 0 else { return }
+        playSessionAccumulatedSeconds += seconds
+        await checkAndRecordPlayThresholdIfCrossed()
+    }
+
+    // MARK: - Private Playback & Gapless Coordination
+
+    private func startPlayingCurrentQueueIndex(
+        startAtSeconds: Double,
+        startPaused: Bool
+    ) async {
+        guard queue.indices.contains(currentQueueIndex) else { return }
+        let track = queue[currentQueueIndex]
+
+        // Explicitly refuse DSD & WMA via SupportedMobileFormats with clear one-line reason
+        let decision = MobileAudioEngine.validateFormat(for: track)
+        if case .refused(_, let reason) = decision {
+            lastPlaybackError = reason
+            isPlaying = false
+            playbackStatus = .stopped
+            return
+        }
+
+        currentTrack = track
+        isCurrentTrackLoved = track.isLoved
+        currentTime = max(0.0, startAtSeconds)
+        duration = track.effectiveDurationSeconds
+        lastPlaybackError = nil
+        resetPlaySession(for: track)
+
+        // Update sequential-album context for ReplayGain Auto mode
+        let next = nextTrackCandidate()
+        engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: track, next: next)
+
+        loadArtworkAndLyricsAsync(for: track)
+
+        do {
+            try await engine.play(
+                track: track,
+                nextTrack: sleepTimerEndOfSong ? nil : next,
+                startAtSeconds: startAtSeconds,
+                startPaused: startPaused
+            )
+            applyFormatSnapshotToTelemetry(engine.currentFormatSnapshot, fallbackTrack: track)
+            if engine.currentFormatSnapshot.sampleRateHz > 0 && duration <= 0 {
+                duration = track.effectiveDurationSeconds
+            }
+            isPlaying = !startPaused
+            playbackStatus = startPaused ? .paused : .playing
+            playSessionLastTickWallTime = startPaused ? nil : Date()
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+            persistActiveSavedQueueSnapshotAsync()
+        } catch {
+            lastPlaybackError = error.localizedDescription
+            isPlaying = false
+            playbackStatus = .stopped
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        }
+    }
+
+    private func nextTrackCandidate() -> Track? {
+        guard !queue.isEmpty else { return nil }
+        if sleepTimerEndOfSong { return nil }
+        if repeatMode == .one, queue.indices.contains(currentQueueIndex) {
+            return queue[currentQueueIndex]
+        }
+        if currentQueueIndex + 1 < queue.count {
+            return queue[currentQueueIndex + 1]
+        }
+        if repeatMode == .all {
+            return queue.first
+        }
+        return nil
+    }
+
+    private func refreshPreloadedNextTrack() {
+        guard currentTrack != nil else { return }
+        let next = nextTrackCandidate()
+        if let cur = currentTrack {
+            engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: cur, next: next)
+        }
+        engine.preloadNextTrack(next)
+    }
+
+    private func isSequentialAlbumContext(current: Track, next: Track?) -> Bool {
+        if let next,
+           AlbumGrouper.canonicalAlbumKey(for: current) == AlbumGrouper.canonicalAlbumKey(for: next) {
+            return true
+        }
+        if currentQueueIndex > 0, queue.indices.contains(currentQueueIndex - 1) {
+            let prev = queue[currentQueueIndex - 1]
+            if AlbumGrouper.canonicalAlbumKey(for: prev) == AlbumGrouper.canonicalAlbumKey(for: current) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func wireEngineCallbacks() {
+        engine.onPlaybackStateChanged = { [weak self] newStatus in
+            guard let self else { return }
+            self.playbackStatus = newStatus
+            self.isPlaying = (newStatus == .playing)
+            if newStatus == .playing {
+                self.playSessionLastTickWallTime = Date()
+            } else {
+                self.recordListeningWallClockTick()
+            }
+            self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        }
+
+        engine.onProgressUpdated = { [weak self] elapsed, total in
+            guard let self else { return }
+            self.currentTime = elapsed
+            if total > 0 {
+                self.duration = total
+            }
+            self.recordListeningWallClockTick()
+            if !self.playSessionHasRecordedPlay {
+                Task { @MainActor in
+                    await self.checkAndRecordPlayThresholdIfCrossed()
+                }
+            }
+            if self.enableSystemIntegration,
+               Date().timeIntervalSince(self.lastNowPlayingProgressPush) >= 1.0 {
+                self.lastNowPlayingProgressPush = Date()
+                self.nowPlayingController.updatePlaybackProgress(
+                    elapsedSeconds: elapsed,
+                    status: self.playbackStatus
+                )
+            }
+        }
+
+        engine.onGaplessTrackAdvanced = { [weak self] newTrack, formatSnapshot in
+            guard let self else { return }
+            Task { @MainActor in
+                await self.handleGaplessAdvance(to: newTrack, formatSnapshot: formatSnapshot)
+            }
+        }
+
+        engine.onStreamCompleted = { [weak self] in
+            guard let self else { return }
+            Task { @MainActor in
+                await self.handleStreamCompleted()
+            }
+        }
+
+        engine.onSleepFadeFinished = { [weak self] in
+            guard let self else { return }
+            self.completeSleepTimerStop()
+        }
+
+        engine.onRouteChanged = { [weak self] kind, name in
+            guard let self else { return }
+            self.handleRouteChange(kind: kind, name: name)
+        }
+
+        engine.onHeadphonesUnplugged = { [weak self] in
+            guard let self else { return }
+            self.isPlaying = false
+            self.playbackStatus = self.currentTrack == nil ? .stopped : .paused
+            self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        }
+
+        engine.onError = { [weak self] message in
+            guard let self else { return }
+            self.lastPlaybackError = message
+        }
+    }
+
+    private func handleGaplessAdvance(
+        to newTrack: Track,
+        formatSnapshot: MobileEngineFormatSnapshot
+    ) async {
+        await finalizePlaySessionDurationIfNeeded()
+
+        if repeatMode != .one {
+            if currentQueueIndex + 1 < queue.count && queue[currentQueueIndex + 1].id == newTrack.id {
+                currentQueueIndex += 1
+            } else if repeatMode == .all && queue.first?.id == newTrack.id {
+                currentQueueIndex = 0
+            } else if let idx = queue.firstIndex(where: { $0.id == newTrack.id }) {
+                currentQueueIndex = idx
+            }
+        }
+
+        currentTrack = newTrack
+        isCurrentTrackLoved = newTrack.isLoved
+        currentTime = 0.0
+        duration = newTrack.effectiveDurationSeconds
+        applyFormatSnapshotToTelemetry(formatSnapshot, fallbackTrack: newTrack)
+        resetPlaySession(for: newTrack)
+        playSessionLastTickWallTime = Date()
+
+        loadArtworkAndLyricsAsync(for: newTrack)
+        refreshPreloadedNextTrack()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        persistActiveSavedQueueSnapshotAsync()
+    }
+
+    private func handleStreamCompleted() async {
+        await finalizePlaySessionDurationIfNeeded()
+
+        if sleepTimerEndOfSong {
+            completeSleepTimerStop()
+            return
+        }
+
+        // If another track exists in queue (for example, if preloading failed or queue was modified late), advance cleanly
+        if let next = nextTrackCandidate() {
+            if repeatMode == .one {
+                await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+                return
+            }
+            if currentQueueIndex + 1 < queue.count {
+                currentQueueIndex += 1
+                await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+                return
+            } else if repeatMode == .all && next.id == queue.first?.id {
+                currentQueueIndex = 0
+                await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+                return
+            }
+        }
+
+        isPlaying = false
+        playbackStatus = .stopped
+        currentTime = 0.0
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+    }
+
+    private func completeSleepTimerStop() {
+        sleepTimerTickTask?.cancel()
+        sleepTimerTickTask = nil
+        sleepTimerTargetDate = nil
+        sleepTimerRemainingSeconds = nil
+        sleepTimerEndOfSong = false
+        sleepFadeTriggered = false
+        engine.cancelSleepFadeOut()
+        engine.pause()
+        isPlaying = false
+        playbackStatus = currentTrack == nil ? .stopped : .paused
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        Task { @MainActor in
+            await persistActiveSavedQueueSnapshotIfNeeded()
+        }
+    }
+
+    // MARK: - On-Device Play Count & Play History (30s or 50% Threshold)
+
+    private func resetPlaySession(for track: Track?) {
+        playSessionTrackID = track?.id
+        playSessionAccumulatedSeconds = 0.0
+        playSessionLastTickWallTime = nil
+        playSessionHasRecordedPlay = false
+        playSessionRecordedAt = nil
+    }
+
+    private func recordListeningWallClockTick() {
+        guard isPlaying, playSessionTrackID != nil else {
+            playSessionLastTickWallTime = nil
+            return
+        }
+        let now = Date()
+        if let last = playSessionLastTickWallTime {
+            let delta = now.timeIntervalSince(last)
+            if delta > 0 && delta < 10.0 {
+                playSessionAccumulatedSeconds += delta
+            }
+        }
+        playSessionLastTickWallTime = now
+    }
+
+    private func playThresholdSeconds(for track: Track) -> Double {
+        let dur = duration > 0 ? duration : track.effectiveDurationSeconds
+        guard dur > 0 else { return 30.0 }
+        return min(30.0, max(1.0, dur * 0.5))
+    }
+
+    private func checkAndRecordPlayThresholdIfCrossed() async {
+        guard !playSessionHasRecordedPlay,
+              let track = currentTrack,
+              playSessionTrackID == track.id else {
+            return
+        }
+        let threshold = playThresholdSeconds(for: track)
+        guard playSessionAccumulatedSeconds >= threshold else { return }
+
+        playSessionHasRecordedPlay = true
+        let playedAt = Date()
+        playSessionRecordedAt = playedAt
+        let listened = playSessionAccumulatedSeconds
+
+        if var updated = currentTrack, updated.id == track.id {
+            updated.playCount += 1
+            updated.lastPlayed = playedAt
+            currentTrack = updated
+        }
+        if queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == track.id {
+            queue[currentQueueIndex].playCount += 1
+            queue[currentQueueIndex].lastPlayed = playedAt
+        }
+
+        if let database {
+            try? await database.recordPlay(
+                trackID: track.id,
+                completed: true,
+                durationPlayed: listened,
+                playedAt: playedAt
+            )
+            NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+        }
+    }
+
+    private func finalizePlaySessionDurationIfNeeded() async {
+        recordListeningWallClockTick()
+        await checkAndRecordPlayThresholdIfCrossed()
+        if playSessionHasRecordedPlay,
+           let trackID = playSessionTrackID,
+           let playedAt = playSessionRecordedAt,
+           let database {
+            try? await database.updateLatestPlayDuration(
+                trackID: trackID,
+                playedAt: playedAt,
+                durationPlayed: playSessionAccumulatedSeconds
+            )
+        }
+    }
+
+    // MARK: - DSP & Telemetry Synchronization
+
+    private func applyActiveRouteEQToEngine() {
+        let settings = perRouteEQ.settings(for: telemetry.outputRouteKind)
+        engine.applyEQSettings(settings)
+    }
+
+    private func syncReplayGainSettingsToEngine() {
+        engine.replayGainSettings = ReplayGainSettings(
+            mode: loudnessLevellingEnabled ? .auto : .off,
+            preampDb: 0.0,
+            nonReplayGainPreampDb: -4.0,
+            preventClipping: true
+        )
+        telemetry.replayGainDB = engine.currentFormatSnapshot.replayGainDB
+    }
+
+    private func applyFormatSnapshotToTelemetry(
+        _ snapshot: MobileEngineFormatSnapshot,
+        fallbackTrack: Track
+    ) {
+        telemetry.codecName = snapshot.codecName.isEmpty ? fallbackTrack.format.displayName : snapshot.codecName
+        telemetry.bitDepth = snapshot.bitDepth > 0 ? snapshot.bitDepth : fallbackTrack.bitDepth
+        telemetry.sampleRateHz = snapshot.sampleRateHz > 0 ? snapshot.sampleRateHz : fallbackTrack.sampleRate
+        telemetry.outputRouteKind = engine.currentRouteKind
+        telemetry.outputRouteName = engine.currentRouteName
+        telemetry.replayGainDB = snapshot.replayGainDB
+    }
+
+    private func applyComputedLoudness(trackID: UUID, result: ReplayGainResult) {
+        if var track = currentTrack, track.id == trackID {
+            track.replayGainTrackDb = result.trackGainDb
+            track.replayGainTrackPeak = result.trackPeak
+            currentTrack = track
+            syncReplayGainSettingsToEngine()
+        }
+        for i in queue.indices where queue[i].id == trackID {
+            queue[i].replayGainTrackDb = result.trackGainDb
+            queue[i].replayGainTrackPeak = result.trackPeak
+        }
+    }
+
+    // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics
+
+    private func loadArtworkAndLyricsAsync(for track: Track) {
+        assetLoadTask?.cancel()
+        let trackID = track.id
+        let fileURL = URL(fileURLWithPath: track.filePath)
+        let artworkHash = track.artworkHash
+        let db = self.database
+
+        assetLoadTask = Task { [weak self] in
+            // 1. Load local embedded + sidecar .lrc/.txt lyrics off main thread (ZERO network access)
+            let lyricsTask = Task.detached(priority: .utility) { () -> (LyricsData, [SyncedLyricLine]) in
+                let loaded = LyricsManager.loadLyrics(for: fileURL, track: track)
+                let parsed: [SyncedLyricLine]
+                if let lrc = loaded.syncedLRC, !lrc.isEmpty {
+                    parsed = LyricsManager.parseLRC(lrc).lines
+                } else {
+                    parsed = []
+                }
+                return (loaded, parsed)
+            }
+
+            // 2. Load raw artwork bytes from DB cache, disk cache, or embedded tags
+            var rawArtData: Data?
+            if let hash = artworkHash, !hash.isEmpty {
+                let diskURL = MobileAppGroup.artworkCacheDirectoryURL.appendingPathComponent("\(hash).jpg")
+                if let cached = try? Data(contentsOf: diskURL), !cached.isEmpty {
+                    rawArtData = cached
+                } else if let db, let row = try? await db.fetchArtwork(hash: hash) {
+                    rawArtData = row.data
+                }
+            }
+            if rawArtData == nil {
+                rawArtData = await Task.detached(priority: .utility) {
+                    if let arts = try? MetadataIO.extractArtworks(from: fileURL),
+                       let cover = arts.first(where: { $0.kind == .frontCover }) ?? arts.first {
+                        return cover.data
+                    }
+                    return nil
+                }.value
+            }
+
+            let processedArt: (image: UIImage?, downscaledData: Data?, widgetPath: String?, tint: Color?) = await Task.detached(priority: .utility) {
+                guard let data = rawArtData, !data.isEmpty else {
+                    return (nil, nil, nil, nil)
+                }
+                let uiImage = Self.downscaleImage(data: data, maxPixelSize: 600)
+                let tintColor = uiImage.flatMap { Self.extractSubtleTintColor(from: $0) }
+                let lockScreenData = uiImage?.jpegData(compressionQuality: 0.82)
+
+                // Write compact <= 300px JPEG thumbnail for WidgetKit (strict extension memory cap)
+                var widgetFilePath: String?
+                if let thumb = Self.downscaleImage(data: data, maxPixelSize: 300),
+                   let thumbJPEG = thumb.jpegData(compressionQuality: 0.80) {
+                    let key = (artworkHash?.isEmpty == false ? artworkHash! : trackID.uuidString)
+                    let widgetURL = MobileAppGroup.artworkCacheDirectoryURL.appendingPathComponent("widget-\(key).jpg")
+                    if !FileManager.default.fileExists(atPath: widgetURL.path) {
+                        try? thumbJPEG.write(to: widgetURL, options: .atomic)
+                    }
+                    widgetFilePath = widgetURL.path
+                }
+
+                return (uiImage, lockScreenData, widgetFilePath, tintColor)
+            }.value
+
+            let (lyricsData, syncedLines) = await lyricsTask.value
+
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.currentTrack?.id == trackID else { return }
+                self.currentLyrics = lyricsData
+                self.parsedSyncedLyrics = syncedLines
+                self.currentArtworkImage = processedArt.image
+                self.currentArtworkTintColor = processedArt.tint
+                self.currentWidgetArtworkPath = processedArt.widgetPath
+                self.updateSystemNowPlaying(
+                    includeArtwork: true,
+                    artworkData: processedArt.downscaledData,
+                    reloadWidget: true
+                )
+            }
+        }
+    }
+
+    private nonisolated static func downscaleImage(data: Data, maxPixelSize: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return UIImage(data: data)
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return UIImage(data: data)
+        }
+        return UIImage(cgImage: cgImage)
+    }
+
+    private nonisolated static func extractSubtleTintColor(from image: UIImage) -> Color? {
+        guard let cgImage = image.cgImage else { return nil }
+        let dim = 16
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &pixels,
+            width: dim,
+            height: dim,
+            bitsPerComponent: 8,
+            bytesPerRow: dim * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.interpolationQuality = .low
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: dim, height: dim))
+
+        var rSum: Double = 0
+        var gSum: Double = 0
+        var bSum: Double = 0
+        var weightSum: Double = 0
+
+        for idx in stride(from: 0, to: pixels.count, by: 4) {
+            let r = Double(pixels[idx]) / 255.0
+            let g = Double(pixels[idx + 1]) / 255.0
+            let b = Double(pixels[idx + 2]) / 255.0
+            let maxC = max(r, max(g, b))
+            let minC = min(r, min(g, b))
+            let sat = maxC > 0 ? (maxC - minC) / maxC : 0
+            // Favor moderately saturated, non-extreme pixels for a refined album tint
+            let w = 0.25 + sat * 1.5
+            rSum += r * w
+            gSum += g * w
+            bSum += b * w
+            weightSum += w
+        }
+
+        guard weightSum > 0 else { return nil }
+        return Color(
+            red: min(1.0, max(0.0, rSum / weightSum)),
+            green: min(1.0, max(0.0, gSum / weightSum)),
+            blue: min(1.0, max(0.0, bSum / weightSum))
+        )
+    }
+
+    // MARK: - Lock Screen, Control Center, Remote Commands & Widget Snapshot
+
+    private func wireRemoteCommands() {
+        nowPlayingController.onPlay = { [weak self] in
+            self?.resumePlayback()
+        }
+        nowPlayingController.onPause = { [weak self] in
+            self?.pausePlayback()
+        }
+        nowPlayingController.onTogglePlayPause = { [weak self] in
+            self?.togglePlayPause()
+        }
+        nowPlayingController.onStop = { [weak self] in
+            self?.stopPlayback()
+        }
+        nowPlayingController.onNextTrack = { [weak self] in
+            Task { @MainActor in await self?.nextTrack() }
+        }
+        nowPlayingController.onPreviousTrack = { [weak self] in
+            Task { @MainActor in await self?.previousTrack() }
+        }
+        nowPlayingController.onSeek = { [weak self] seconds in
+            self?.seek(to: seconds)
+        }
+        nowPlayingController.onLikeChanged = { [weak self] loved in
+            Task { @MainActor in
+                guard let self, self.isCurrentTrackLoved != loved else { return }
+                await self.toggleLoveCurrentTrack()
+            }
+        }
+        nowPlayingController.onRatingChanged = { [weak self] rating in
+            Task { @MainActor in
+                await self?.setRatingForCurrentTrack(rating)
+            }
+        }
+        nowPlayingController.activate()
+    }
+
+    private func updateSystemNowPlaying(
+        includeArtwork: Bool,
+        artworkData: Data? = nil,
+        reloadWidget: Bool
+    ) {
+        if enableSystemIntegration {
+            nowPlayingController.updateNowPlaying(
+                track: currentTrack,
+                status: playbackStatus,
+                elapsedSeconds: currentTime,
+                durationSeconds: duration,
+                artworkData: includeArtwork ? artworkData : nil
+            )
+        }
+
+        let accentRaw = userDefaults.string(forKey: DefaultsKey.activeAccentRawValue) ?? SKAccentColor.system.rawValue
+        let snapshot: WidgetNowPlayingSnapshot
+        if let track = currentTrack {
+            snapshot = WidgetNowPlayingSnapshot(
+                trackID: track.id,
+                title: track.displayTitle,
+                artist: track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay,
+                album: track.album,
+                isPlaying: isPlaying,
+                formatSummary: telemetry.formattedBadge,
+                artworkFilePath: currentWidgetArtworkPath,
+                accentRawValue: accentRaw,
+                updatedAt: Date()
+            )
+        } else {
+            snapshot = WidgetNowPlayingSnapshot(
+                trackID: nil,
+                title: "Not Playing",
+                artist: "SonoKeep",
+                album: "",
+                isPlaying: false,
+                formatSummary: "",
+                artworkFilePath: nil,
+                accentRawValue: accentRaw,
+                updatedAt: Date()
+            )
+        }
+        snapshot.save()
+
+        if enableSystemIntegration && reloadWidget {
+            let now = Date()
+            if now.timeIntervalSince(lastWidgetReloadDate) >= 0.4 {
+                lastWidgetReloadDate = now
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
+    }
+
+    // MARK: - Lifecycle & Persistence Helpers
+
+    private func installLifecycleObservers() {
+        let nc = NotificationCenter.default
+
+        let bg = nc.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleEnterBackground()
+            }
+        }
+        let fg = nc.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleEnterForeground()
+            }
+        }
+        let mem = nc.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.currentArtworkImage = nil
+            }
+        }
+        let cmd = nc.addObserver(
+            forName: .sonoKeepMobilePlaybackCommand,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let action = (note.userInfo?["action"] as? String ?? note.object as? String)?.lowercased()
+            Task { @MainActor [weak self] in
+                guard let self, let action else { return }
+                switch action {
+                case "toggle", "toggleplaypause":
+                    self.togglePlayPause()
+                case "play":
+                    if !self.isPlaying { self.togglePlayPause() }
+                case "pause":
+                    if self.isPlaying { self.pausePlayback() }
+                case "next":
+                    await self.nextTrack()
+                case "previous", "prev":
+                    await self.previousTrack()
+                default:
+                    break
+                }
+            }
+        }
+
+        lifecycleObservers = [bg, fg, mem, cmd]
+    }
+
+    private func persistPerRouteEQ() {
+        guard let data = try? JSONEncoder().encode(perRouteEQ) else { return }
+        userDefaults.set(data, forKey: DefaultsKey.perRouteEQ)
+    }
+
+    private func persistActiveSavedQueueSnapshotAsync() {
+        Task { @MainActor [weak self] in
+            await self?.persistActiveSavedQueueSnapshotIfNeeded()
+        }
+    }
+
+    private func persistActiveSavedQueueSnapshotIfNeeded() async {
+        guard let activeID = activeSavedQueueID,
+              var saved = savedQueues.first(where: { $0.id == activeID }) else {
+            return
+        }
+        saved.trackIDs = queue.map(\.id)
+        saved.currentIndex = max(0, min(max(0, queue.count - 1), currentQueueIndex))
+        saved.currentPositionSeconds = max(0.0, currentTime)
+        saved.updatedAt = Date()
+        if let database {
+            try? await database.upsertSavedQueue(saved)
+            await refreshSavedQueues()
+        } else if let idx = savedQueues.firstIndex(where: { $0.id == activeID }) {
+            savedQueues[idx] = saved
+        }
+    }
+}

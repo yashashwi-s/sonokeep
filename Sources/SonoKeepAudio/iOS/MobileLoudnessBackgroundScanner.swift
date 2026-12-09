@@ -1,0 +1,241 @@
+import Foundation
+#if os(iOS)
+import BackgroundTasks
+#endif
+import SonoKeepCore
+import SonoKeepMetadata
+
+/// Progress update emitted by `MobileLoudnessBackgroundScanner`.
+public struct MobileLoudnessScanProgress: Sendable, Equatable {
+    public let completed: Int
+    public let total: Int
+    public let isRunning: Bool
+    public let lastScannedTrackID: UUID?
+
+    public init(
+        completed: Int = 0,
+        total: Int = 0,
+        isRunning: Bool = false,
+        lastScannedTrackID: UUID? = nil
+    ) {
+        self.completed = completed
+        self.total = total
+        self.isRunning = isRunning
+        self.lastScannedTrackID = lastScannedTrackID
+    }
+}
+
+/// On-device background ReplayGain / loudness scanner for iOS and iPadOS.
+///
+/// Scans local tracks missing ReplayGain metadata at `.background` / `.utility` QoS using
+/// `ReplayGainScanner` and persists computed `replayGainTrackDb` / `replayGainTrackPeak`
+/// exclusively into `LibraryDatabase`. Never modifies audio files on disk and never stalls UI.
+public actor MobileLoudnessBackgroundScanner {
+    public static let backgroundTaskIdentifier = "audio.sonokeep.mac.loudness"
+
+    private let database: LibraryDatabase
+    private var scanTask: Task<Int, Never>?
+    private var isScanning: Bool = false
+
+    #if os(iOS)
+    private static var hasRegisteredBGTask = false
+    private static let bgLock = NSLock()
+    #endif
+
+    public init(database: LibraryDatabase) {
+        self.database = database
+    }
+
+    #if os(iOS)
+    /// Registers the iOS `BGProcessingTaskRequest` handler (`audio.sonokeep.mac.loudness`)
+    /// so iOS can opportunistically finish loudness scans while the device is idle.
+    public static func registerBackgroundTask(databaseProvider: @escaping @Sendable () -> LibraryDatabase?) {
+        bgLock.lock()
+        let alreadyRegistered = hasRegisteredBGTask
+        hasRegisteredBGTask = true
+        bgLock.unlock()
+        guard !alreadyRegistered else { return }
+
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: backgroundTaskIdentifier,
+            using: nil
+        ) { task in
+            guard let processingTask = task as? BGProcessingTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            guard let db = databaseProvider() else {
+                processingTask.setTaskCompleted(success: true)
+                return
+            }
+
+            let scanner = MobileLoudnessBackgroundScanner(database: db)
+            let work = Task(priority: .background) {
+                let scanned = await scanner.scanMissingTracks(maxTracks: 150)
+                processingTask.setTaskCompleted(success: scanned >= 0)
+            }
+            processingTask.expirationHandler = {
+                work.cancel()
+                Task { await scanner.cancel() }
+            }
+        }
+    }
+
+    /// Schedules an opportunistic `BGProcessingTaskRequest` for background loudness scanning.
+    public static func scheduleBackgroundProcessingIfNeeded() {
+        let request = BGProcessingTaskRequest(identifier: backgroundTaskIdentifier)
+        request.requiresNetworkConnectivity = false
+        request.requiresExternalPower = false
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+    #endif
+
+    /// Returns whether an active scan is currently running.
+    public func isCurrentlyScanning() -> Bool {
+        isScanning
+    }
+
+    /// Cancels any active scan cleanly without losing already persisted results.
+    public func cancel() {
+        scanTask?.cancel()
+        scanTask = nil
+        isScanning = false
+    }
+
+    /// Starts scanning missing tracks asynchronously at `.background` QoS if not already running.
+    public func startScanningIfNeeded(
+        maxTracks: Int? = nil,
+        onProgress: (@Sendable (MobileLoudnessScanProgress) -> Void)? = nil,
+        onTrackScanned: (@Sendable (UUID, ReplayGainResult) -> Void)? = nil
+    ) {
+        guard !isScanning else { return }
+        isScanning = true
+        scanTask = Task.detached(priority: .background) { [weak self] in
+            guard let self else { return 0 }
+            let count = await self.performScan(
+                maxTracks: maxTracks,
+                onProgress: onProgress,
+                onTrackScanned: onTrackScanned
+            )
+            await self.markFinished()
+            return count
+        }
+    }
+
+    /// Scans tracks missing `replayGainTrackDb` synchronously within an async context (ideal for tests and BGTasks).
+    /// Returns the number of tracks newly analyzed and persisted.
+    @discardableResult
+    public func scanMissingTracks(
+        maxTracks: Int? = nil,
+        onProgress: (@Sendable (MobileLoudnessScanProgress) -> Void)? = nil,
+        onTrackScanned: (@Sendable (UUID, ReplayGainResult) -> Void)? = nil
+    ) async -> Int {
+        if isScanning, let existing = scanTask {
+            return await existing.value
+        }
+        isScanning = true
+        defer { isScanning = false }
+        return await performScan(
+            maxTracks: maxTracks,
+            onProgress: onProgress,
+            onTrackScanned: onTrackScanned
+        )
+    }
+
+    private func markFinished() {
+        isScanning = false
+        scanTask = nil
+    }
+
+    private func performScan(
+        maxTracks: Int?,
+        onProgress: (@Sendable (MobileLoudnessScanProgress) -> Void)?,
+        onTrackScanned: (@Sendable (UUID, ReplayGainResult) -> Void)?
+    ) async -> Int {
+        let allTracks: [Track]
+        do {
+            allTracks = try await database.fetchAllTracks()
+        } catch {
+            onProgress?(MobileLoudnessScanProgress(completed: 0, total: 0, isRunning: false))
+            return 0
+        }
+
+        let fm = FileManager.default
+        var candidates = allTracks.filter { track in
+            track.replayGainTrackDb == nil
+                && !track.isOffline
+                && !track.isCorrupt
+                && SupportedMobileFormats.isSupported(format: track.format)
+                && fm.fileExists(atPath: track.filePath)
+        }
+
+        if let limit = maxTracks, limit > 0, candidates.count > limit {
+            candidates = Array(candidates.prefix(limit))
+        }
+
+        let total = candidates.count
+        guard total > 0 else {
+            onProgress?(MobileLoudnessScanProgress(completed: 0, total: 0, isRunning: false))
+            return 0
+        }
+
+        onProgress?(MobileLoudnessScanProgress(completed: 0, total: total, isRunning: true))
+
+        var scannedCount = 0
+        var processedCount = 0
+
+        for candidate in candidates {
+            if Task.isCancelled { break }
+
+            let fileURL = URL(fileURLWithPath: candidate.filePath)
+            guard fm.fileExists(atPath: fileURL.path) else {
+                processedCount += 1
+                continue
+            }
+
+            // Analyze off-actor at utility/background priority; never touches the audio file on disk.
+            let scanResult: ReplayGainResult? = await Task.detached(priority: .utility) {
+                try? await ReplayGainScanner.scanTrack(at: fileURL)
+            }.value
+
+            if Task.isCancelled { break }
+
+            if let result = scanResult {
+                // Re-fetch latest row so user rating/love/tag edits made during scan are never overwritten
+                if var latest = try? await database.fetchTrack(id: candidate.id) {
+                    if latest.replayGainTrackDb == nil {
+                        latest.replayGainTrackDb = result.trackGainDb
+                        latest.replayGainTrackPeak = result.trackPeak
+                        try? await database.upsertTrack(latest)
+                        scannedCount += 1
+                        onTrackScanned?(latest.id, result)
+                    }
+                }
+            }
+
+            processedCount += 1
+            onProgress?(
+                MobileLoudnessScanProgress(
+                    completed: processedCount,
+                    total: total,
+                    isRunning: processedCount < total,
+                    lastScannedTrackID: candidate.id
+                )
+            )
+
+            // Yield cooperatively between files so active playback and UI scrolling stay responsive
+            await Task.yield()
+        }
+
+        onProgress?(
+            MobileLoudnessScanProgress(
+                completed: processedCount,
+                total: total,
+                isRunning: false,
+                lastScannedTrackID: nil
+            )
+        )
+        return scannedCount
+    }
+}
