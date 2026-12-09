@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import SonoKeepCore
 import SonoKeepIntegrations
+import SonoKeepSync
 
 // MARK: - Device & Sync Hub Models
 
@@ -18,7 +19,7 @@ public enum SyncDeviceKind: String, Codable, Sendable, Hashable, CaseIterable, I
     public var displayName: String {
         switch self {
         case .portableFolder: return "Portable & Folder Sync"
-        case .iphoneCompanion: return "iPhone (Coming Soon)"
+        case .iphoneCompanion: return "Your iPhone"
         case .ipodClassic: return "Rockbox / Portable"
         case .brimdropAndroid: return "Android (Coming Soon)"
         }
@@ -27,7 +28,7 @@ public enum SyncDeviceKind: String, Codable, Sendable, Hashable, CaseIterable, I
     public var shortKindLabel: String {
         switch self {
         case .portableFolder: return "Portable"
-        case .iphoneCompanion: return "Coming Soon"
+        case .iphoneCompanion: return "Wi-Fi Sync"
         case .ipodClassic: return "Rockbox"
         case .brimdropAndroid: return "Coming Soon"
         }
@@ -43,7 +44,7 @@ public enum SyncDeviceKind: String, Codable, Sendable, Hashable, CaseIterable, I
     }
 
     public var isComingSoon: Bool {
-        self == .iphoneCompanion || self == .brimdropAndroid
+        self == .brimdropAndroid
     }
 }
 
@@ -706,11 +707,7 @@ public struct DevicesSyncHubView: View {
                                 case .portableFolder, .ipodClassic:
                                     portableFolderDevicePage(device)
                                 case .iphoneCompanion:
-                                    comingSoonDevicePage(
-                                        device: device,
-                                        platformTitle: "iPhone Companion",
-                                        description: "Wireless and USB playlist sync with artwork protection for iPhone is coming soon. Updates will follow based on demand."
-                                    )
+                                    YourIPhoneSyncPageView(controller: appState.iPhoneSyncController)
                                 case .brimdropAndroid:
                                     comingSoonDevicePage(
                                         device: device,
@@ -742,6 +739,9 @@ public struct DevicesSyncHubView: View {
             }
             refreshRemovableVolumes()
             schedulePortablePlanRecompute(immediate: true)
+            Task {
+                await appState.startIPhoneSyncServerIfPaired()
+            }
         }
         .onDisappear {
             portablePlanTask?.cancel()
@@ -818,18 +818,24 @@ public struct DevicesSyncHubView: View {
 
     private var emptyStateView: some View {
         VStack(spacing: SKTokens.space16) {
-            Text("Connect a portable player, SD card, USB drive, car drive, or Rockbox iPod to start syncing.")
+            Text("Pair your iPhone or iPad over Wi-Fi, or connect a portable player, SD card, USB drive, car drive, or Rockbox iPod.")
                 .font(SKTokens.bodyFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 480)
 
             HStack(spacing: SKTokens.space12) {
-                Button("Choose Sync Folder or Drive…") {
-                    choosePortableSyncFolder()
+                Button("Pair iPhone or iPad") {
+                    openYourIPhoneTarget()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(palette.accent)
+                .controlSize(.regular)
+
+                Button("Choose Sync Folder or Drive…") {
+                    choosePortableSyncFolder()
+                }
+                .buttonStyle(.bordered)
                 .controlSize(.regular)
 
                 Button("Add Device…") {
@@ -954,7 +960,7 @@ public struct DevicesSyncHubView: View {
         case .portableFolder, .ipodClassic:
             return "Portable & Folder Sync"
         case .iphoneCompanion:
-            return "iPhone companion sync"
+            return "Wi-Fi Sync"
         case .brimdropAndroid:
             return "Android companion sync"
         }
@@ -1249,12 +1255,33 @@ public struct DevicesSyncHubView: View {
             }
         }
 
-        // Honest compact companion roadmap note (replaces fake Coming Soon sidebar devices per P1-23)
+        // Quick entry to live Your iPhone Wi-Fi Sync when not yet added to sidebar
+        if !activeDevices.contains(where: { $0.kind == .iphoneCompanion }) {
+            HStack(spacing: SKTokens.space8) {
+                Image(systemName: "iphone")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.ink)
+                Text("Your iPhone and iPad Wi-Fi Sync is available over local network.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                Spacer()
+                Button("Set Up Your iPhone") {
+                    openYourIPhoneTarget()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .padding(.horizontal, SKTokens.space12)
+            .padding(.vertical, SKTokens.space8)
+            .skCard(padding: SKTokens.space8)
+        }
+
+        // Honest compact Android roadmap note
         HStack(spacing: SKTokens.space8) {
-            Image(systemName: "iphone.and.arrow.forward")
+            Image(systemName: "smartphone")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(palette.tertiaryInk)
-            Text("iPhone and Android companion sync: Coming soon. Sync any Android SD card or folder above today.")
+            Text("Android companion sync: Coming soon. Sync any Android SD card or folder above today.")
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
             Spacer()
@@ -1663,21 +1690,38 @@ public struct DevicesSyncHubView: View {
         }
     }
 
-    // MARK: - Add Portable Target Sheet (P0-E: strictly live Portable & Folder Sync targets)
+    // MARK: - Add Sync Target Sheet (Your iPhone + Portable & Folder Sync)
 
     private var addDeviceSheet: some View {
         VStack(alignment: .leading, spacing: SKTokens.space16) {
-            Text("Add Portable Sync Target")
+            Text("Add Sync Target")
                 .font(.system(size: textSize.bodyFontSize + 4, weight: .semibold))
                 .foregroundStyle(palette.ink)
 
-            Text("Choose a device preset and destination drive or folder. iPhone and Android companion sync are coming soon.")
+            Text("Sync directly with SonoKeep on your iPhone or iPad over local Wi-Fi, or choose a portable drive or folder. Android companion sync is coming soon.")
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: SKTokens.space8) {
-                Text("TARGET TYPE")
+                Text("WI-FI SYNC")
+                    .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                    .foregroundStyle(palette.tertiaryInk)
+
+                addDeviceOptionRow(
+                    kind: .iphoneCompanion,
+                    title: "Your iPhone",
+                    subtitle: "Encrypted local Wi-Fi sync for iPhone and iPad with selective scope and optional AAC 256."
+                ) {
+                    showAddDeviceSheet = false
+                    openYourIPhoneTarget()
+                }
+            }
+
+            hairlineDivider
+
+            VStack(alignment: .leading, spacing: SKTokens.space8) {
+                Text("PORTABLE DRIVE OR FOLDER")
                     .font(SKTokens.monoCaption(textSize, weight: .semibold))
                     .foregroundStyle(palette.tertiaryInk)
 
@@ -1706,7 +1750,7 @@ public struct DevicesSyncHubView: View {
             }
         }
         .padding(SKTokens.space24)
-        .frame(width: 440)
+        .frame(width: 460)
         .background(palette.background)
     }
 
@@ -1742,6 +1786,22 @@ public struct DevicesSyncHubView: View {
     }
 
     // MARK: - Actions & Engine Wiring
+
+    private func openYourIPhoneTarget() {
+        if let existing = activeDevices.first(where: { $0.kind == .iphoneCompanion }) {
+            selectedDeviceID = existing.id
+            appState.destination = .device(existing.id)
+            return
+        }
+        let descriptor = PairedDeviceDescriptor(
+            name: "Your iPhone",
+            kind: .iphoneCompanion,
+            mountURL: nil,
+            isConnected: true
+        )
+        addDevice(descriptor)
+        appState.destination = .device(descriptor.id)
+    }
 
     private func addDevice(_ descriptor: PairedDeviceDescriptor) {
         var updated = activeDevices
@@ -2124,5 +2184,930 @@ public struct IPodCapacityBarView: View {
                 .font(SKTokens.monoCaption(textSize))
                 .foregroundStyle(palette.secondaryInk)
         }
+    }
+}
+
+// MARK: - Your iPhone & iPad Wi-Fi Sync View
+
+private struct YourIPhoneSyncPageView: View {
+    private enum ScopeTab: String, CaseIterable, Identifiable {
+        case albums = "Albums"
+        case artists = "Artists"
+        case playlists = "Playlists"
+        case smartPlaylists = "Smart Playlists"
+        var id: String { rawValue }
+    }
+
+    private struct ArtistScopeRow: Identifiable, Hashable {
+        let id: String
+        let name: String
+        let trackCount: Int
+    }
+
+    private static let quickCountChoices: [Int] = [25, 50, 100, 250, 500]
+
+    @EnvironmentObject private var appState: AppState
+    @ObservedObject var controller: MacIPhoneSyncController
+
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    @State private var scopeTab: ScopeTab = .albums
+    @State private var albumSearch: String = ""
+    @State private var artistSearch: String = ""
+    @State private var groupedAlbums: [GroupedAlbum] = []
+    @State private var artistRows: [ArtistScopeRow] = []
+    @State private var isLoadingLibraryIndex: Bool = false
+    @State private var peerPendingUnpair: SyncPeerRecord?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SKTokens.space16) {
+            pairingAndStatusSection
+            pairedDevicesSection
+            scopePickerSection
+            activitySection
+        }
+        .task {
+            await controller.activateForYourIPhoneScreen()
+            await loadScopeCatalog()
+        }
+        .onChange(of: appState.libraryDataRevision) { _, _ in
+            Task {
+                await loadScopeCatalog()
+                if let peer = controller.selectedPeer {
+                    await controller.refreshScopeSummary(for: peer)
+                }
+            }
+        }
+        .onChange(of: controller.selectedPeerID) { _, _ in
+            if let peer = controller.selectedPeer {
+                Task { await controller.refreshScopeSummary(for: peer) }
+            }
+        }
+        .confirmationDialog(
+            "Unpair \(peerPendingUnpair?.displayName ?? "Device")?",
+            isPresented: Binding(
+                get: { peerPendingUnpair != nil },
+                set: { if !$0 { peerPendingUnpair = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let peer = peerPendingUnpair {
+                Button("Unpair Device", role: .destructive) {
+                    peerPendingUnpair = nil
+                    Task { await controller.unpairPeer(peerID: peer.peerID) }
+                }
+                Button("Cancel", role: .cancel) {
+                    peerPendingUnpair = nil
+                }
+            }
+        } message: {
+            Text("This removes the pairing key from your Mac Keychain. Music already synced to your device is not deleted.")
+        }
+    }
+
+    // MARK: - Section 1: Pairing & Status
+
+    private var pairingAndStatusSection: some View {
+        sectionCard(title: "Pairing") {
+            VStack(alignment: .leading, spacing: SKTokens.space12) {
+                HStack(alignment: .center, spacing: SKTokens.space12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: SKTokens.space8) {
+                            Image(systemName: controller.isServerRunning ? "checkmark.circle" : "wifi.slash")
+                                .font(SKTokens.bodyFont(textSize, weight: .medium))
+                                .foregroundStyle(controller.isServerRunning ? palette.ink : palette.secondaryInk)
+                            Text(controller.isServerRunning ? "Wi-Fi Sync ready on local network" : "Wi-Fi Sync offline")
+                                .font(SKTokens.bodyFont(textSize, weight: .medium))
+                                .foregroundStyle(palette.ink)
+                        }
+                        Text("Encrypted directly over local Wi-Fi or peer-to-peer Wi-Fi. No cloud account required.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+
+                    Spacer(minLength: SKTokens.space8)
+
+                    if controller.activePairingSession == nil {
+                        Button("Pair New iPhone or iPad") {
+                            Task { await controller.startPairingSession() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.accent)
+                        .controlSize(.regular)
+                    } else {
+                        Button("New Code") {
+                            Task { await controller.startPairingSession() }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button("Cancel") {
+                            Task { await controller.cancelPairingSession() }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+
+                if let session = controller.activePairingSession {
+                    hairlineDivider
+
+                    HStack(alignment: .center, spacing: SKTokens.space24) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("SINGLE-USE PAIRING CODE")
+                                .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                                .foregroundStyle(palette.tertiaryInk)
+
+                            Text(SyncHubFormatters.formattedPIN(session.code))
+                                .font(.system(size: 32, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(palette.ink)
+                                .monospacedDigit()
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Pairing code \(session.code)")
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Expires in \(formattedCountdown(controller.pairingSecondsRemaining))")
+                                .font(SKTokens.monoCaption(textSize, weight: .medium))
+                                .foregroundStyle(controller.pairingSecondsRemaining <= 30 ? SKTokens.criticalColor : palette.secondaryInk)
+                                .monospacedDigit()
+
+                            Text("Open SonoKeep on your iPhone or iPad, tap From your Mac, and enter this code.")
+                                .font(SKTokens.bodyFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+                    .padding(SKTokens.space12)
+                    .background(
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .fill(palette.surface)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .stroke(
+                                palette.hairline,
+                                lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
+                            )
+                    )
+                }
+
+                if let err = controller.statusError, !err.isEmpty {
+                    Text(err)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(SKTokens.criticalColor)
+                }
+            }
+        }
+    }
+
+    // MARK: - Section 2: Paired Devices
+
+    private var pairedDevicesSection: some View {
+        sectionCard(title: "Paired Devices") {
+            if controller.pairedPeers.isEmpty {
+                Text("No paired iPhone or iPad yet. Select Pair New iPhone or iPad above to display a single-use 6-digit code.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(controller.pairedPeers.enumerated()), id: \.element.id) { idx, peer in
+                        pairedPeerRow(peer)
+                        if idx < controller.pairedPeers.count - 1 {
+                            hairlineDivider
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func pairedPeerRow(_ peer: SyncPeerRecord) -> some View {
+        let isSelected = controller.selectedPeer?.peerID == peer.peerID
+        let isSyncingThisPeer = controller.telemetry.isSyncing && controller.telemetry.activePeerID == peer.peerID
+        let isInRange = controller.telemetry.connectedPeerIDs.contains(peer.peerID)
+        let statusText: String = isSyncingThisPeer ? "Syncing" : (isInRange ? "In range" : "Ready on Wi-Fi")
+        let lastSyncText: String = peer.lastSyncAt.map { "Last sync \(SyncHubFormatters.relativeTimestamp($0))" } ?? "Not synced yet"
+        let symbol = peer.deviceModel.localizedCaseInsensitiveContains("ipad") ? "ipad" : "iphone"
+
+        return VStack(alignment: .leading, spacing: SKTokens.space8) {
+            HStack(alignment: .center, spacing: SKTokens.space12) {
+                Button {
+                    controller.selectedPeerID = peer.peerID
+                } label: {
+                    HStack(spacing: SKTokens.space12) {
+                        Image(systemName: symbol)
+                            .font(.system(size: textSize.bodyFontSize + 3, weight: .regular))
+                            .foregroundStyle(isSelected ? palette.ink : palette.secondaryInk)
+                            .frame(width: 22)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: SKTokens.space8) {
+                                Text(peer.displayName)
+                                    .font(SKTokens.bodyFont(textSize, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(palette.ink)
+                                if !peer.deviceModel.isEmpty {
+                                    Text(peer.deviceModel)
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                }
+                            }
+                            HStack(spacing: SKTokens.space8) {
+                                Text(statusText)
+                                    .font(SKTokens.captionFont(textSize, weight: isInRange || isSyncingThisPeer ? .medium : .regular))
+                                    .foregroundStyle(isInRange || isSyncingThisPeer ? palette.ink : palette.secondaryInk)
+                                Text("·")
+                                    .foregroundStyle(palette.tertiaryInk)
+                                Text(lastSyncText)
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: SKTokens.space8)
+
+                Button("Sync Now") {
+                    controller.selectedPeerID = peer.peerID
+                    Task { await controller.triggerSyncNow(forPeerID: peer.peerID) }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isSyncingThisPeer)
+
+                Button("Unpair", role: .destructive) {
+                    peerPendingUnpair = peer
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            if isSyncingThisPeer {
+                VStack(alignment: .leading, spacing: 4) {
+                    let total = max(1, controller.telemetry.totalTracks)
+                    let completed = min(total, controller.telemetry.completedTracks)
+                    ProgressView(value: Double(completed), total: Double(total))
+                        .progressViewStyle(.linear)
+                        .tint(palette.accent)
+
+                    HStack(spacing: SKTokens.space8) {
+                        if let title = controller.telemetry.currentTrackTitle, !title.isEmpty {
+                            Text(title)
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: SKTokens.space8)
+                        Text("\(completed)/\(total) tracks")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .monospacedDigit()
+                        if controller.telemetry.bytesPerSecond > 0 {
+                            let mbps = controller.telemetry.bytesPerSecond / (1024.0 * 1024.0)
+                            Text(String(format: "· %.1f MB/s", mbps))
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(palette.ink)
+                                .monospacedDigit()
+                        }
+                    }
+                }
+                .padding(.leading, 34)
+            }
+
+            if controller.telemetry.storageFullPeerID == peer.peerID,
+               let notice = controller.telemetry.storageFullNotice {
+                Text("Device storage is full. Need \(SyncHubFormatters.bytes(notice.shortfallBytes)) more space or a smaller sync scope.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(SKTokens.criticalColor)
+                    .padding(.leading, 34)
+            }
+        }
+        .padding(.vertical, SKTokens.space8)
+        .padding(.horizontal, SKTokens.space8)
+        .background(
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .fill(isSelected ? palette.surface : Color.clear)
+        )
+    }
+
+    // MARK: - Section 3: What to Sync (Scope Picker)
+
+    private var scopePickerSection: some View {
+        sectionCard(title: "What to Sync") {
+            if let peer = controller.selectedPeer {
+                let scopeBinding = Binding<SyncScopeConfiguration>(
+                    get: { controller.pairedPeers.first(where: { $0.peerID == peer.peerID })?.scope ?? peer.scope },
+                    set: { newScope in controller.updateScope(newScope, forPeerID: peer.peerID) }
+                )
+                let scope = scopeBinding.wrappedValue
+                let summary = controller.scopeSummaryByPeerID[peer.peerID]
+
+                VStack(alignment: .leading, spacing: SKTokens.space12) {
+                    HStack(spacing: SKTokens.space8) {
+                        Text("Syncing to \(peer.displayName)")
+                            .font(SKTokens.bodyFont(textSize, weight: .medium))
+                            .foregroundStyle(palette.ink)
+                        Spacer()
+                        if controller.isEstimatingScope && summary == nil {
+                            ProgressView().controlSize(.small)
+                        } else if let summary {
+                            let trackWord = summary.matchedTrackCount == 1 ? "track" : "tracks"
+                            Text("\(SyncHubFormatters.groupedCount(summary.matchedTrackCount)) \(trackWord) · Estimated \(SyncHubFormatters.bytes(summary.estimatedTransferBytes))")
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                                .monospacedDigit()
+                        }
+                    }
+
+                    if let skippedNote = summary?.skippedUnsupportedSummary {
+                        Text(skippedNote)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+
+                    Toggle(
+                        "Sync entire library",
+                        isOn: Binding(
+                            get: { scope.syncEntireLibrary },
+                            set: { enabled in
+                                var next = scope
+                                next.syncEntireLibrary = enabled
+                                scopeBinding.wrappedValue = next
+                            }
+                        )
+                    )
+                    .toggleStyle(.checkbox)
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.ink)
+
+                    if !scope.syncEntireLibrary {
+                        selectiveCatalogPickers(scope: scope, binding: scopeBinding)
+                        hairlineDivider
+                        smartDynamicCounters(scope: scope, binding: scopeBinding)
+                    }
+
+                    hairlineDivider
+
+                    // Space limit picker
+                    HStack(alignment: .center, spacing: SKTokens.space12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Space limit")
+                                .font(SKTokens.bodyFont(textSize))
+                                .foregroundStyle(palette.ink)
+                            Text("Caps total synced audio size on this device.")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                        }
+                        Spacer()
+                        Picker(
+                            "Space limit",
+                            selection: Binding<MacSyncSpaceLimitPreset>(
+                                get: { MacSyncSpaceLimitPreset.from(bytes: scope.spaceLimitBytes) },
+                                set: { preset in
+                                    var next = scope
+                                    next.spaceLimitBytes = preset.bytes
+                                    scopeBinding.wrappedValue = next
+                                }
+                            )
+                        ) {
+                            ForEach(MacSyncSpaceLimitPreset.allCases) { preset in
+                                Text(preset.displayName).tag(preset)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 160)
+                    }
+
+                    hairlineDivider
+
+                    // Save space (AAC 256) toggle
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle(
+                            "Convert lossless to AAC 256 for this device",
+                            isOn: Binding(
+                                get: { scope.saveSpaceTranscodeAAC256 },
+                                set: { enabled in
+                                    var next = scope
+                                    next.saveSpaceTranscodeAAC256 = enabled
+                                    scopeBinding.wrappedValue = next
+                                }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.ink)
+
+                        HStack(alignment: .center, spacing: SKTokens.space8) {
+                            Text("Originals on your Mac stay untouched. Converted AAC 256 files are cached for faster future syncs.")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Spacer(minLength: SKTokens.space8)
+
+                            if controller.transcodeCacheBytes > 0 {
+                                Text("Cache: \(SyncHubFormatters.bytes(controller.transcodeCacheBytes))")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.tertiaryInk)
+                                    .monospacedDigit()
+                                Button("Clear Cache") {
+                                    Task { await controller.clearTranscodeCache() }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                        .padding(.leading, 20)
+                    }
+
+                    hairlineDivider
+
+                    // Honest Tag Write Policy disclosure
+                    HStack(spacing: SKTokens.space8) {
+                        Image(systemName: appState.preferences.tagWritePolicy == .neverModifyFiles ? "lock" : "pencil.and.outline")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.tertiaryInk)
+                        Text(
+                            appState.preferences.tagWritePolicy == .neverModifyFiles
+                                ? "Read-Only Library is active: tag edits from iPhone update SonoKeep only and never modify audio files on disk."
+                                : "Safe Tag Writing is active: tag edits from iPhone write atomically with undo snapshots."
+                        )
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else {
+                Text("Pair an iPhone or iPad above to choose albums, artists, playlists, smart playlists, space limits, and AAC 256 options.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func selectiveCatalogPickers(
+        scope: SyncScopeConfiguration,
+        binding: Binding<SyncScopeConfiguration>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: SKTokens.space12) {
+            Picker("Scope category", selection: $scopeTab) {
+                ForEach(ScopeTab.allCases) { tab in
+                    Text(scopeTabLabel(tab, scope: scope)).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            switch scopeTab {
+            case .albums:
+                albumsSelectorList(scope: scope, binding: binding)
+            case .artists:
+                artistsSelectorList(scope: scope, binding: binding)
+            case .playlists:
+                playlistsSelectorList(scope: scope, binding: binding)
+            case .smartPlaylists:
+                smartPlaylistsSelectorList(scope: scope, binding: binding)
+            }
+        }
+    }
+
+    private func scopeTabLabel(_ tab: ScopeTab, scope: SyncScopeConfiguration) -> String {
+        switch tab {
+        case .albums:
+            return scope.albumKeys.isEmpty ? "Albums" : "Albums (\(scope.albumKeys.count))"
+        case .artists:
+            return scope.artistNames.isEmpty ? "Artists" : "Artists (\(scope.artistNames.count))"
+        case .playlists:
+            return scope.manualPlaylistIDs.isEmpty ? "Playlists" : "Playlists (\(scope.manualPlaylistIDs.count))"
+        case .smartPlaylists:
+            return scope.smartPlaylistIDs.isEmpty ? "Smart Playlists" : "Smart Playlists (\(scope.smartPlaylistIDs.count))"
+        }
+    }
+
+    private func albumsSelectorList(
+        scope: SyncScopeConfiguration,
+        binding: Binding<SyncScopeConfiguration>
+    ) -> some View {
+        let query = albumSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = query.isEmpty ? groupedAlbums : groupedAlbums.filter {
+            $0.title.lowercased().contains(query) || $0.albumArtist.lowercased().contains(query)
+        }
+
+        return VStack(alignment: .leading, spacing: SKTokens.space8) {
+            HStack(spacing: SKTokens.space8) {
+                TextField("Filter albums…", text: $albumSearch)
+                    .textFieldStyle(.roundedBorder)
+                if !scope.albumKeys.isEmpty {
+                    Button("Clear") {
+                        var next = scope
+                        next.albumKeys.removeAll()
+                        binding.wrappedValue = next
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+
+            if isLoadingLibraryIndex && groupedAlbums.isEmpty {
+                ProgressView().controlSize(.small)
+            } else if filtered.isEmpty {
+                Text("No matching albums.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(filtered) { album in
+                            let selected = scope.albumKeys.contains(album.id)
+                            Toggle(isOn: Binding(
+                                get: { selected },
+                                set: { checked in
+                                    var next = scope
+                                    if checked { next.albumKeys.insert(album.id) }
+                                    else { next.albumKeys.remove(album.id) }
+                                    binding.wrappedValue = next
+                                }
+                            )) {
+                                HStack(spacing: SKTokens.space8) {
+                                    Text(album.title)
+                                        .font(SKTokens.bodyFont(textSize))
+                                        .foregroundStyle(palette.ink)
+                                        .lineLimit(1)
+                                    Text(album.albumArtist)
+                                        .font(SKTokens.captionFont(textSize))
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text("\(album.trackCount) \(album.trackCount == 1 ? "track" : "tracks")")
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .monospacedDigit()
+                                }
+                            }
+                            .toggleStyle(.checkbox)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .frame(maxHeight: 190)
+            }
+        }
+    }
+
+    private func artistsSelectorList(
+        scope: SyncScopeConfiguration,
+        binding: Binding<SyncScopeConfiguration>
+    ) -> some View {
+        let query = artistSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = query.isEmpty ? artistRows : artistRows.filter {
+            $0.name.lowercased().contains(query)
+        }
+
+        return VStack(alignment: .leading, spacing: SKTokens.space8) {
+            HStack(spacing: SKTokens.space8) {
+                TextField("Filter artists…", text: $artistSearch)
+                    .textFieldStyle(.roundedBorder)
+                if !scope.artistNames.isEmpty {
+                    Button("Clear") {
+                        var next = scope
+                        next.artistNames.removeAll()
+                        binding.wrappedValue = next
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+
+            if isLoadingLibraryIndex && artistRows.isEmpty {
+                ProgressView().controlSize(.small)
+            } else if filtered.isEmpty {
+                Text("No matching artists.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(filtered) { row in
+                            let selected = scope.artistNames.contains(row.name)
+                            Toggle(isOn: Binding(
+                                get: { selected },
+                                set: { checked in
+                                    var next = scope
+                                    if checked { next.artistNames.insert(row.name) }
+                                    else { next.artistNames.remove(row.name) }
+                                    binding.wrappedValue = next
+                                }
+                            )) {
+                                HStack {
+                                    Text(row.name)
+                                        .font(SKTokens.bodyFont(textSize))
+                                        .foregroundStyle(palette.ink)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text("\(row.trackCount) \(row.trackCount == 1 ? "track" : "tracks")")
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .monospacedDigit()
+                                }
+                            }
+                            .toggleStyle(.checkbox)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .frame(maxHeight: 190)
+            }
+        }
+    }
+
+    private func playlistsSelectorList(
+        scope: SyncScopeConfiguration,
+        binding: Binding<SyncScopeConfiguration>
+    ) -> some View {
+        Group {
+            if appState.manualPlaylists.isEmpty {
+                Text("No playlists created yet.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(appState.manualPlaylists) { playlist in
+                            let selected = scope.manualPlaylistIDs.contains(playlist.id)
+                            Toggle(isOn: Binding(
+                                get: { selected },
+                                set: { checked in
+                                    var next = scope
+                                    if checked { next.manualPlaylistIDs.insert(playlist.id) }
+                                    else { next.manualPlaylistIDs.remove(playlist.id) }
+                                    binding.wrappedValue = next
+                                }
+                            )) {
+                                HStack {
+                                    Text(playlist.name)
+                                        .font(SKTokens.bodyFont(textSize))
+                                        .foregroundStyle(palette.ink)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text("\(playlist.trackIDs.count) \(playlist.trackIDs.count == 1 ? "track" : "tracks")")
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .monospacedDigit()
+                                }
+                            }
+                            .toggleStyle(.checkbox)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .frame(maxHeight: 190)
+            }
+        }
+    }
+
+    private func smartPlaylistsSelectorList(
+        scope: SyncScopeConfiguration,
+        binding: Binding<SyncScopeConfiguration>
+    ) -> some View {
+        Group {
+            if appState.smartPlaylists.isEmpty {
+                Text("No smart playlists created yet.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(appState.smartPlaylists) { sp in
+                            let selected = scope.smartPlaylistIDs.contains(sp.id)
+                            Toggle(isOn: Binding(
+                                get: { selected },
+                                set: { checked in
+                                    var next = scope
+                                    if checked { next.smartPlaylistIDs.insert(sp.id) }
+                                    else { next.smartPlaylistIDs.remove(sp.id) }
+                                    binding.wrappedValue = next
+                                }
+                            )) {
+                                HStack(spacing: SKTokens.space8) {
+                                    Image(systemName: "gearshape")
+                                        .font(SKTokens.captionFont(textSize))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                    Text(sp.name)
+                                        .font(SKTokens.bodyFont(textSize))
+                                        .foregroundStyle(palette.ink)
+                                        .lineLimit(1)
+                                    Spacer()
+                                }
+                            }
+                            .toggleStyle(.checkbox)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .frame(maxHeight: 190)
+            }
+        }
+    }
+
+    private func smartDynamicCounters(
+        scope: SyncScopeConfiguration,
+        binding: Binding<SyncScopeConfiguration>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: SKTokens.space8) {
+            HStack {
+                Toggle(
+                    "Most Played",
+                    isOn: Binding(
+                        get: { (scope.includeMostPlayedCount ?? 0) > 0 },
+                        set: { enabled in
+                            var next = scope
+                            next.includeMostPlayedCount = enabled ? (scope.includeMostPlayedCount ?? 100) : nil
+                            binding.wrappedValue = next
+                        }
+                    )
+                )
+                .toggleStyle(.checkbox)
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(palette.ink)
+
+                Spacer()
+
+                if (scope.includeMostPlayedCount ?? 0) > 0 {
+                    Picker(
+                        "Most Played count",
+                        selection: Binding<Int>(
+                            get: { scope.includeMostPlayedCount ?? 100 },
+                            set: { count in
+                                var next = scope
+                                next.includeMostPlayedCount = count
+                                binding.wrappedValue = next
+                            }
+                        )
+                    ) {
+                        ForEach(Self.quickCountChoices, id: \.self) { count in
+                            Text("Top \(count) tracks").tag(count)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 160)
+                }
+            }
+
+            HStack {
+                Toggle(
+                    "Recently Added",
+                    isOn: Binding(
+                        get: { (scope.includeRecentlyAddedCount ?? 0) > 0 },
+                        set: { enabled in
+                            var next = scope
+                            next.includeRecentlyAddedCount = enabled ? (scope.includeRecentlyAddedCount ?? 100) : nil
+                            binding.wrappedValue = next
+                        }
+                    )
+                )
+                .toggleStyle(.checkbox)
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(palette.ink)
+
+                Spacer()
+
+                if (scope.includeRecentlyAddedCount ?? 0) > 0 {
+                    Picker(
+                        "Recently Added count",
+                        selection: Binding<Int>(
+                            get: { scope.includeRecentlyAddedCount ?? 100 },
+                            set: { count in
+                                var next = scope
+                                next.includeRecentlyAddedCount = count
+                                binding.wrappedValue = next
+                            }
+                        )
+                    ) {
+                        ForEach(Self.quickCountChoices, id: \.self) { count in
+                            Text("Latest \(count) tracks").tag(count)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 160)
+                }
+            }
+        }
+    }
+
+    // MARK: - Section 4: Activity
+
+    private var activitySection: some View {
+        sectionCard(title: "Activity") {
+            if controller.activityLog.isEmpty {
+                Text("No Wi-Fi sync activity yet.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(controller.activityLog.prefix(10).enumerated()), id: \.element.id) { idx, entry in
+                        HStack(alignment: .firstTextBaseline, spacing: SKTokens.space12) {
+                            Image(systemName: entry.isError ? "xmark.circle" : "checkmark")
+                                .font(SKTokens.captionFont(textSize, weight: .semibold))
+                                .foregroundStyle(entry.isError ? SKTokens.criticalColor : palette.ink)
+                                .frame(width: 16)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.title)
+                                    .font(SKTokens.bodyFont(textSize, weight: .medium))
+                                    .foregroundStyle(palette.ink)
+                                Text(entry.detail)
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(entry.isError ? SKTokens.criticalColor : palette.secondaryInk)
+                            }
+
+                            Spacer(minLength: SKTokens.space8)
+
+                            Text(SyncHubFormatters.relativeTimestamp(entry.timestamp))
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
+                        }
+                        .padding(.vertical, SKTokens.space8)
+
+                        if idx < min(10, controller.activityLog.count) - 1 {
+                            hairlineDivider
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func loadScopeCatalog() async {
+        isLoadingLibraryIndex = true
+        defer { isLoadingLibraryIndex = false }
+
+        let albums: [GroupedAlbum]
+        if !appState.allTracks.isEmpty {
+            let snapshot = appState.allTracks.filter { !$0.isOffline }
+            albums = await Task.detached(priority: .userInitiated) {
+                AlbumGrouper.group(tracks: snapshot)
+            }.value
+        } else {
+            albums = (try? await appState.database.fetchGroupedAlbums(includeOffline: false)) ?? []
+        }
+
+        var countsByNorm: [String: (display: String, count: Int)] = [:]
+        for album in albums {
+            let display = album.albumArtist
+            let norm = AlbumGrouper.normalizeGroupingToken(display)
+            guard !norm.isEmpty else { continue }
+            if let existing = countsByNorm[norm] {
+                countsByNorm[norm] = (existing.display, existing.count + album.trackCount)
+            } else {
+                countsByNorm[norm] = (display, album.trackCount)
+            }
+        }
+        let rows = countsByNorm.values
+            .map { ArtistScopeRow(id: AlbumGrouper.normalizeGroupingToken($0.display), name: $0.display, trackCount: $0.count) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+
+        self.groupedAlbums = albums
+        self.artistRows = rows
+    }
+
+    private func formattedCountdown(_ totalSeconds: Int) -> String {
+        let safe = max(0, totalSeconds)
+        let mins = safe / 60
+        let secs = safe % 60
+        return String(format: "%d:%02d", mins, secs)
+    }
+
+    private func sectionCard<Content: View>(
+        title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: SKTokens.space12) {
+            Text(title.uppercased())
+                .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                .foregroundStyle(palette.secondaryInk)
+                .accessibilityAddTraits(.isHeader)
+
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .skCard(padding: SKTokens.space16)
+    }
+
+    private var hairlineDivider: some View {
+        Rectangle()
+            .fill(palette.hairline)
+            .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
     }
 }

@@ -1,0 +1,1398 @@
+import Darwin
+import Foundation
+import Network
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepSync
+
+// MARK: - Server Models & Telemetry
+
+/// Metadata describing an active single-use 6-digit pairing window on Mac.
+public struct MacPairingSessionInfo: Sendable, Hashable {
+    public let sessionID: UUID
+    public let code: String
+    public let createdAt: Date
+    public let expiresAt: Date
+    public let pairingPort: UInt16
+    public let syncPort: UInt16
+
+    public init(
+        sessionID: UUID,
+        code: String,
+        createdAt: Date,
+        expiresAt: Date,
+        pairingPort: UInt16,
+        syncPort: UInt16
+    ) {
+        self.sessionID = sessionID
+        self.code = code
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+        self.pairingPort = pairingPort
+        self.syncPort = syncPort
+    }
+}
+
+/// Live connection and transfer telemetry published by `MacCompanionSyncServer` for the Mac UI.
+public struct MacSyncTelemetry: Sendable, Hashable {
+    public var activePeerID: String?
+    public var activePeerName: String?
+    public var isSyncing: Bool
+    public var bytesPerSecond: Double
+    public var currentTrackTitle: String?
+    public var completedTracks: Int
+    public var totalTracks: Int
+    public var connectedPeerIDs: Set<String>
+    public var storageFullNotice: SyncStorageFullMessage?
+    public var storageFullPeerID: String?
+    public var lastActivityAt: Date?
+
+    public init(
+        activePeerID: String? = nil,
+        activePeerName: String? = nil,
+        isSyncing: Bool = false,
+        bytesPerSecond: Double = 0,
+        currentTrackTitle: String? = nil,
+        completedTracks: Int = 0,
+        totalTracks: Int = 0,
+        connectedPeerIDs: Set<String> = [],
+        storageFullNotice: SyncStorageFullMessage? = nil,
+        storageFullPeerID: String? = nil,
+        lastActivityAt: Date? = nil
+    ) {
+        self.activePeerID = activePeerID
+        self.activePeerName = activePeerName
+        self.isSyncing = isSyncing
+        self.bytesPerSecond = bytesPerSecond
+        self.currentTrackTitle = currentTrackTitle
+        self.completedTracks = completedTracks
+        self.totalTracks = totalTracks
+        self.connectedPeerIDs = connectedPeerIDs
+        self.storageFullNotice = storageFullNotice
+        self.storageFullPeerID = storageFullPeerID
+        self.lastActivityAt = lastActivityAt
+    }
+}
+
+/// Merged incoming mobile tag edit handed off to Mac `AppState` so Mac enforces its own `TagWritePolicy`.
+public struct MacSyncedTagEditItem: Sendable, Hashable {
+    public let originalTrack: Track
+    public let outcome: TagEditMergeOutcome
+    public let writePolicy: TagWritePolicy
+
+    public init(originalTrack: Track, outcome: TagEditMergeOutcome, writePolicy: TagWritePolicy) {
+        self.originalTrack = originalTrack
+        self.outcome = outcome
+        self.writePolicy = writePolicy
+    }
+}
+
+/// Summary of mutations applied from an incoming iPhone/iPad `mutationPush` batch.
+public struct MacSyncMutationSummary: Sendable, Hashable {
+    public let peerID: String
+    public let batchID: UUID
+    public let playsAdded: Int
+    public let skipsAdded: Int
+    public let ratingsUpdated: Int
+    public let lovedUpdated: Int
+    public let playlistsMerged: Int
+    public let tagEditsApplied: Int
+    public let wroteAudioFilesToDisk: Bool
+
+    public init(
+        peerID: String,
+        batchID: UUID,
+        playsAdded: Int = 0,
+        skipsAdded: Int = 0,
+        ratingsUpdated: Int = 0,
+        lovedUpdated: Int = 0,
+        playlistsMerged: Int = 0,
+        tagEditsApplied: Int = 0,
+        wroteAudioFilesToDisk: Bool = false
+    ) {
+        self.peerID = peerID
+        self.batchID = batchID
+        self.playsAdded = playsAdded
+        self.skipsAdded = skipsAdded
+        self.ratingsUpdated = ratingsUpdated
+        self.lovedUpdated = lovedUpdated
+        self.playlistsMerged = playlistsMerged
+        self.tagEditsApplied = tagEditsApplied
+        self.wroteAudioFilesToDisk = wroteAudioFilesToDisk
+    }
+}
+
+/// Evaluated scope resolution summary for a paired device.
+public struct MacResolvedSyncScope: Sendable {
+    public let tracks: [Track]
+    public let manualPlaylists: [ManualPlaylist]
+    public let smartPlaylists: [SmartPlaylist]
+    public let estimatedTransferBytes: Int64
+    public let skippedUnsupportedCount: Int
+    public let skippedUnsupportedSummary: String?
+
+    public init(
+        tracks: [Track],
+        manualPlaylists: [ManualPlaylist],
+        smartPlaylists: [SmartPlaylist],
+        estimatedTransferBytes: Int64,
+        skippedUnsupportedCount: Int,
+        skippedUnsupportedSummary: String?
+    ) {
+        self.tracks = tracks
+        self.manualPlaylists = manualPlaylists
+        self.smartPlaylists = smartPlaylists
+        self.estimatedTransferBytes = estimatedTransferBytes
+        self.skippedUnsupportedCount = skippedUnsupportedCount
+        self.skippedUnsupportedSummary = skippedUnsupportedSummary
+    }
+}
+
+// MARK: - Weak Handler Bridge (Prevents Actor <-> Listener Retain Cycle)
+
+private final class MacServerHandlerBridge: SyncServerHandler, @unchecked Sendable {
+    let serverPeerID: String
+    let serverDisplayName: String
+    let serverDeviceModel: String
+    private weak var server: MacCompanionSyncServer?
+
+    init(
+        server: MacCompanionSyncServer,
+        serverPeerID: String,
+        serverDisplayName: String,
+        serverDeviceModel: String
+    ) {
+        self.server = server
+        self.serverPeerID = serverPeerID
+        self.serverDisplayName = serverDisplayName
+        self.serverDeviceModel = serverDeviceModel
+    }
+
+    private func requireServer() throws -> MacCompanionSyncServer {
+        guard let server else {
+            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is no longer running.")
+        }
+        return server
+    }
+
+    func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
+        try await requireServer().handleHello(hello, fromPeerID: fromPeerID)
+    }
+
+    func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        try await requireServer().handleScopeGet(req, fromPeerID: fromPeerID)
+    }
+
+    func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        try await requireServer().handleScopeUpdate(req, fromPeerID: fromPeerID)
+    }
+
+    func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
+        try await requireServer().handleChangeLog(req, fromPeerID: fromPeerID)
+    }
+
+    func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
+        try await requireServer().handleMutationPush(req, fromPeerID: fromPeerID)
+    }
+
+    func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
+        try await requireServer().handleFileChunk(req, fromPeerID: fromPeerID)
+    }
+
+    func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        try await requireServer().handleArtwork(req, fromPeerID: fromPeerID)
+    }
+
+    func handleStorageFull(_ notice: SyncStorageFullMessage, fromPeerID: String) async {
+        guard let server else { return }
+        await server.handleStorageFull(notice, fromPeerID: fromPeerID)
+    }
+
+    func didPairPeer(_ result: SyncPairingResult) async {
+        guard let server else { return }
+        await server.didPairPeer(result)
+    }
+}
+
+// MARK: - MacCompanionSyncServer
+
+/// macOS Wi-Fi Sync server wrapping `SyncServerListener` (`_sonokeep-sync._tcp`, `includePeerToPeer = true`,
+/// TLS 1.2 PSK) and bridging SQLite `LibraryDatabase`, `SyncMergeEngine`, and `MacSyncTranscodeCache`.
+public actor MacCompanionSyncServer: SyncServerHandler {
+    public nonisolated let serverPeerID: String
+    public nonisolated let serverDisplayName: String
+    public nonisolated let serverDeviceModel: String
+
+    public let database: LibraryDatabase
+    public let pskStore: any SyncPSKStore
+    public let transcodeCache: MacSyncTranscodeCache
+    public let stateDirectory: URL
+    private let smartPlaylistEvaluator: SmartPlaylistEvaluator
+    private let defaultScopeForNewPeers: SyncScopeConfiguration
+
+    private let tagWritePolicyProvider: @Sendable () async -> TagWritePolicy
+    private let onTagEditsMerged: (@Sendable ([MacSyncedTagEditItem]) async throws -> Void)?
+    private let onLibraryDidMutate: (@Sendable (MacSyncMutationSummary) async -> Void)?
+    private let onTelemetryChanged: (@Sendable (MacSyncTelemetry) async -> Void)?
+    private let onPeerPaired: (@Sendable (SyncPeerRecord) async -> Void)?
+
+    private var listener: SyncServerListener?
+    private var advertiseBonjourEnabled: Bool = true
+    public private(set) var isRunning: Bool = false
+    public private(set) var syncPort: UInt16?
+    public private(set) var pairingPort: UInt16?
+    public private(set) var telemetry: MacSyncTelemetry = MacSyncTelemetry()
+
+    // In-memory indexes & transfer rate tracking
+    private var sha256ToTrackID: [String: UUID] = [:]
+    private var fallbackAppliedBatchIDs: [String: Set<UUID>] = [:]
+    private var playlistSnapshotsByID: [UUID: SyncPlaylistSnapshot] = [:]
+    private var completedTrackHashesInBurst: Set<String> = []
+    private var throughputSamples: [(timestamp: TimeInterval, bytes: Int64)] = []
+    private var idleResetTask: Task<Void, Never>?
+
+    public init(
+        database: LibraryDatabase,
+        pskStore: any SyncPSKStore = SyncKeychainStore(),
+        transcodeCache: MacSyncTranscodeCache? = nil,
+        stateDirectory: URL? = nil,
+        serverPeerID: String? = nil,
+        serverDisplayName: String? = nil,
+        serverDeviceModel: String? = nil,
+        smartPlaylistEvaluator: SmartPlaylistEvaluator = SmartPlaylistEvaluator(),
+        defaultScopeForNewPeers: SyncScopeConfiguration = SyncScopeConfiguration(),
+        tagWritePolicyProvider: @escaping @Sendable () async -> TagWritePolicy = { .neverModifyFiles },
+        onTagEditsMerged: (@Sendable ([MacSyncedTagEditItem]) async throws -> Void)? = nil,
+        onLibraryDidMutate: (@Sendable (MacSyncMutationSummary) async -> Void)? = nil,
+        onTelemetryChanged: (@Sendable (MacSyncTelemetry) async -> Void)? = nil,
+        onPeerPaired: (@Sendable (SyncPeerRecord) async -> Void)? = nil
+    ) {
+        let resolvedStateDir: URL
+        if let stateDirectory {
+            resolvedStateDir = stateDirectory.standardizedFileURL
+        } else {
+            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            resolvedStateDir = appSupport
+                .appendingPathComponent("SonoKeep", isDirectory: true)
+                .appendingPathComponent("SyncState", isDirectory: true)
+                .standardizedFileURL
+        }
+        self.stateDirectory = resolvedStateDir
+        self.database = database
+        self.pskStore = pskStore
+        self.transcodeCache = transcodeCache ?? MacSyncTranscodeCache()
+        self.smartPlaylistEvaluator = smartPlaylistEvaluator
+        self.defaultScopeForNewPeers = defaultScopeForNewPeers
+        self.tagWritePolicyProvider = tagWritePolicyProvider
+        self.onTagEditsMerged = onTagEditsMerged
+        self.onLibraryDidMutate = onLibraryDidMutate
+        self.onTelemetryChanged = onTelemetryChanged
+        self.onPeerPaired = onPeerPaired
+
+        if let serverPeerID, !serverPeerID.isEmpty {
+            self.serverPeerID = serverPeerID
+        } else {
+            self.serverPeerID = Self.loadOrCreateServerPeerID(in: resolvedStateDir)
+        }
+        let hostName = serverDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.serverDisplayName = (hostName?.isEmpty == false)
+            ? hostName!
+            : (Host.current().localizedName ?? "SonoKeep Mac")
+        self.serverDeviceModel = serverDeviceModel ?? Self.currentHardwareModel()
+        self.playlistSnapshotsByID = Self.loadPlaylistSnapshots(in: resolvedStateDir)
+    }
+
+    // MARK: - Lifecycle & Pairing Controls
+
+    /// Starts (or reloads) the authenticated TLS 1.2 PSK sync server advertising `_sonokeep-sync._tcp`.
+    @discardableResult
+    public func start(advertiseBonjour: Bool = true) async throws -> UInt16 {
+        self.advertiseBonjourEnabled = advertiseBonjour
+        let activeListener = ensureListener()
+        let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjour)
+        self.syncPort = port
+        self.isRunning = true
+        return port
+    }
+
+    /// Stops both the authenticated sync listener and any active pairing window.
+    public func stop() async {
+        idleResetTask?.cancel()
+        idleResetTask = nil
+        if let activeListener = listener {
+            await activeListener.stopAll()
+        }
+        listener = nil
+        isRunning = false
+        syncPort = nil
+        pairingPort = nil
+        completedTrackHashesInBurst.removeAll()
+        throughputSamples.removeAll()
+        telemetry = MacSyncTelemetry()
+        await emitTelemetry()
+    }
+
+    /// Opens a single-use 6-digit pairing session (default 180 seconds, max 5 failed attempts).
+    public func startPairingSession(
+        code: String? = nil,
+        ttlSeconds: TimeInterval = SyncPairingManager.defaultTTLSeconds
+    ) async throws -> MacPairingSessionInfo {
+        let activeListener = ensureListener()
+        if !isRunning {
+            let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjourEnabled)
+            self.syncPort = port
+            self.isRunning = true
+        }
+        let (snapshot, pPort) = try await activeListener.startPairingWindow(code: code, ttlSeconds: ttlSeconds)
+        self.pairingPort = pPort
+        let sPort = await activeListener.syncPort ?? self.syncPort ?? 0
+        self.syncPort = sPort
+        return MacPairingSessionInfo(
+            sessionID: snapshot.sessionID,
+            code: snapshot.code,
+            createdAt: snapshot.createdAt,
+            expiresAt: snapshot.expiresAt,
+            pairingPort: pPort,
+            syncPort: sPort
+        )
+    }
+
+    /// Cancels any currently open 6-digit pairing window.
+    public func cancelPairingSession() async {
+        await listener?.stopPairingWindow()
+        self.pairingPort = nil
+    }
+
+    /// Returns the underlying `SyncPairingManager` (useful for inspecting session state or testing).
+    public func pairingManager() async -> SyncPairingManager {
+        await ensureListener().pairingManager
+    }
+
+    /// Lists all paired iPhone/iPad peers persisted in SQLite.
+    public func listPairedPeers() async throws -> [SyncPeerRecord] {
+        try await database.fetchSyncPeers()
+    }
+
+    /// Removes a paired device from both Keychain (`SyncPSKStore`) and SQLite, reloading the TLS-PSK listener.
+    public func unpairPeer(peerID: String) async throws {
+        try pskStore.deletePSK(forPeerID: peerID)
+        try await database.deleteSyncPeer(peerID: peerID)
+        fallbackAppliedBatchIDs.removeValue(forKey: peerID)
+        telemetry.connectedPeerIDs.remove(peerID)
+        if telemetry.activePeerID == peerID {
+            telemetry.activePeerID = nil
+            telemetry.activePeerName = nil
+            telemetry.isSyncing = false
+            telemetry.bytesPerSecond = 0
+            telemetry.currentTrackTitle = nil
+        }
+        if isRunning, let activeListener = listener {
+            let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjourEnabled)
+            self.syncPort = port
+        }
+        await emitTelemetry()
+    }
+
+    /// Updates a paired peer's sync scope from the Mac UI and returns its recalculated size summary.
+    public func updatePeerScope(
+        peerID: String,
+        scope: SyncScopeConfiguration
+    ) async throws -> SyncScopeResponseMessage {
+        var peer = try await database.fetchSyncPeer(peerID: peerID)
+            ?? SyncPeerRecord(peerID: peerID, displayName: peerID, scope: scope)
+        peer.scope = scope
+        try await database.upsertSyncPeer(peer)
+        return try await computeScopeResponse(for: scope)
+    }
+
+    /// Evaluates scope membership, transfer byte estimate, and skipped DSD/WMA counts for `scope`.
+    public func computeScopeResponse(for scope: SyncScopeConfiguration) async throws -> SyncScopeResponseMessage {
+        let resolved = try await resolveScopedLibrary(scope: scope)
+        return SyncScopeResponseMessage(
+            scope: scope,
+            matchedTrackCount: resolved.tracks.count,
+            estimatedTransferBytes: resolved.estimatedTransferBytes,
+            skippedUnsupportedCount: resolved.skippedUnsupportedCount,
+            skippedUnsupportedSummary: resolved.skippedUnsupportedSummary
+        )
+    }
+
+    // MARK: - SyncServerHandler Implementation
+
+    public func didPairPeer(_ result: SyncPairingResult) async {
+        pairingPort = nil
+        if let activeListener = listener, let latestPort = await activeListener.syncPort {
+            syncPort = latestPort
+        }
+        let existing = try? await database.fetchSyncPeer(peerID: result.peerID)
+        let record = SyncPeerRecord(
+            peerID: result.peerID,
+            displayName: result.displayName,
+            deviceModel: result.deviceModel,
+            lastInSeq: existing?.lastInSeq ?? 0,
+            lastOutSeq: existing?.lastOutSeq ?? 0,
+            appliedBatchIDs: existing?.appliedBatchIDs ?? [],
+            scope: existing?.scope ?? defaultScopeForNewPeers,
+            pairedAt: result.pairedAt,
+            lastSyncAt: existing?.lastSyncAt
+        )
+        try? await database.upsertSyncPeer(record)
+        telemetry.lastActivityAt = Date()
+        await emitTelemetry()
+        await onPeerPaired?(record)
+    }
+
+    public func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
+        let peerID = hello.peerID.isEmpty ? fromPeerID : hello.peerID
+        if var peer = try await database.fetchSyncPeer(peerID: peerID) {
+            if !hello.displayName.isEmpty { peer.displayName = hello.displayName }
+            if !hello.deviceModel.isEmpty { peer.deviceModel = hello.deviceModel }
+            peer.lastSyncAt = Date()
+            try? await database.upsertSyncPeer(peer)
+            telemetry.activePeerName = peer.displayName
+        } else {
+            telemetry.activePeerName = hello.displayName.isEmpty ? peerID : hello.displayName
+        }
+        telemetry.activePeerID = peerID
+        telemetry.connectedPeerIDs.insert(peerID)
+        telemetry.storageFullNotice = nil
+        telemetry.storageFullPeerID = nil
+        telemetry.lastActivityAt = Date()
+        await emitTelemetry()
+
+        let latestSeq = try await database.latestChangeLogSeq()
+        return SyncHelloMessage(
+            peerID: serverPeerID,
+            displayName: serverDisplayName,
+            deviceModel: serverDeviceModel,
+            protocolVersion: SyncWireConstants.protocolVersion,
+            capabilities: ["tcp-pool", "quic", "aac256"],
+            latestChangeSeq: latestSeq,
+            availableStorageBytes: nil
+        )
+    }
+
+    public func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        let peerID = req.peerID.isEmpty ? fromPeerID : req.peerID
+        let peer = try await database.fetchSyncPeer(peerID: peerID)
+        let scope = peer?.scope ?? defaultScopeForNewPeers
+        return try await computeScopeResponse(for: scope)
+    }
+
+    public func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        let peerID = req.peerID.isEmpty ? fromPeerID : req.peerID
+        return try await updatePeerScope(peerID: peerID, scope: req.scope)
+    }
+
+    public func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
+        let peer = try await database.fetchSyncPeer(peerID: fromPeerID)
+        let scope = peer?.scope ?? defaultScopeForNewPeers
+        let latestSeq = try await database.latestChangeLogSeq()
+
+        if req.afterSeq > 0 {
+            return try await handleIncrementalChangeLog(
+                req: req,
+                peerID: fromPeerID,
+                peer: peer,
+                scope: scope,
+                latestSeq: latestSeq
+            )
+        }
+
+        // Initial sync (`afterSeq == 0`): return full scoped track & playlist snapshot + deduplicated album artwork hashes.
+        let resolved = try await resolveScopedLibrary(scope: scope)
+        let rawEntries = try await database.fetchChangeLog(afterSeq: 0, limit: req.limit + 1)
+        let hasMore = rawEntries.count > req.limit
+        let entries = Array(rawEntries.prefix(req.limit))
+
+        let preparedTracks = try await backfillContentHashesAndAlbumArtwork(for: resolved.tracks)
+
+        if var updatedPeer = peer {
+            updatedPeer.lastOutSeq = latestSeq
+            updatedPeer.lastSyncAt = Date()
+            try? await database.upsertSyncPeer(updatedPeer)
+        }
+
+        telemetry.activePeerID = fromPeerID
+        telemetry.connectedPeerIDs.insert(fromPeerID)
+        telemetry.totalTracks = preparedTracks.count
+        telemetry.completedTracks = 0
+        completedTrackHashesInBurst.removeAll()
+        telemetry.lastActivityAt = Date()
+        await emitTelemetry()
+
+        return SyncChangeLogResponseMessage(
+            entries: entries,
+            latestSeq: latestSeq,
+            hasMore: hasMore,
+            tracks: preparedTracks,
+            manualPlaylists: resolved.manualPlaylists,
+            smartPlaylists: resolved.smartPlaylists
+        )
+    }
+
+    /// Fast O(changed) incremental delta path so 1 changed rating in 50,000 tracks responds in milliseconds.
+    private func handleIncrementalChangeLog(
+        req: SyncChangeLogRequestMessage,
+        peerID: String,
+        peer: SyncPeerRecord?,
+        scope: SyncScopeConfiguration,
+        latestSeq: Int64
+    ) async throws -> SyncChangeLogResponseMessage {
+        let rawEntries = try await database.fetchChangeLog(afterSeq: req.afterSeq, limit: req.limit + 1)
+        let hasMore = rawEntries.count > req.limit
+        let entries = Array(rawEntries.prefix(req.limit))
+
+        var changedTrackIDs: [UUID] = []
+        var seenTrackIDs = Set<UUID>()
+        var changedManualIDs: [UUID] = []
+        var seenManualIDs = Set<UUID>()
+        var changedSmartIDs: [UUID] = []
+        var seenSmartIDs = Set<UUID>()
+
+        for entry in entries where entry.op != .delete {
+            switch entry.entityType {
+            case .track:
+                if let id = UUID(uuidString: entry.entityID), seenTrackIDs.insert(id).inserted {
+                    changedTrackIDs.append(id)
+                }
+            case .manualPlaylist:
+                if let id = UUID(uuidString: entry.entityID), seenManualIDs.insert(id).inserted {
+                    changedManualIDs.append(id)
+                }
+            case .smartPlaylist:
+                if let id = UUID(uuidString: entry.entityID), seenSmartIDs.insert(id).inserted {
+                    changedSmartIDs.append(id)
+                }
+            case .artwork:
+                break
+            }
+        }
+
+        // Fetch ONLY changed tracks (O(changed) point lookup in SQLite!)
+        let fetchedTracks: [Track]
+        if changedTrackIDs.isEmpty {
+            fetchedTracks = []
+        } else {
+            fetchedTracks = try await database.fetchTracks(ids: changedTrackIDs, includeBlobs: true)
+        }
+
+        // Filter changed tracks against peer scope without scanning 50,000 rows whenever possible
+        let scopedChangedTracks: [Track]
+        if fetchedTracks.isEmpty {
+            scopedChangedTracks = []
+        } else if scope.syncEntireLibrary {
+            scopedChangedTracks = fetchedTracks.filter {
+                !$0.isOffline && SupportedMobileFormats.isSupported(format: MacSyncTranscodeCache.resolvedFormat(for: $0))
+            }
+        } else {
+            let needsFullScopeSets = !scope.smartPlaylistIDs.isEmpty
+                || (scope.includeMostPlayedCount ?? 0) > 0
+                || (scope.includeRecentlyAddedCount ?? 0) > 0
+            if needsFullScopeSets {
+                let fullScoped = try await resolveScopedLibrary(scope: scope)
+                let allowedIDs = Set(fullScoped.tracks.map(\.id))
+                scopedChangedTracks = fetchedTracks.filter { allowedIDs.contains($0.id) }
+            } else {
+                var manualTrackIDs = Set<UUID>()
+                if !scope.manualPlaylistIDs.isEmpty {
+                    let allManual = try await database.fetchManualPlaylists()
+                    for pl in allManual where scope.manualPlaylistIDs.contains(pl.id) {
+                        manualTrackIDs.formUnion(pl.trackIDs)
+                    }
+                }
+                scopedChangedTracks = fetchedTracks.filter { track in
+                    guard !track.isOffline else { return false }
+                    return scope.includes(
+                        track: track,
+                        manualPlaylistTrackIDs: manualTrackIDs
+                    )
+                }
+            }
+        }
+
+        let preparedTracks = try await backfillContentHashesAndAlbumArtwork(for: scopedChangedTracks)
+
+        var manualPlaylists: [ManualPlaylist] = []
+        for pid in changedManualIDs {
+            if scope.syncEntireLibrary || scope.manualPlaylistIDs.contains(pid),
+               let pl = try await database.fetchManualPlaylist(id: pid) {
+                manualPlaylists.append(pl)
+            }
+        }
+
+        var smartPlaylists: [SmartPlaylist] = []
+        for spid in changedSmartIDs {
+            if scope.syncEntireLibrary || scope.smartPlaylistIDs.contains(spid),
+               let sp = try await database.fetchSmartPlaylist(id: spid) {
+                smartPlaylists.append(sp)
+            }
+        }
+
+        if var updatedPeer = peer {
+            updatedPeer.lastOutSeq = latestSeq
+            updatedPeer.lastSyncAt = Date()
+            try? await database.upsertSyncPeer(updatedPeer)
+        }
+
+        telemetry.activePeerID = peerID
+        telemetry.connectedPeerIDs.insert(peerID)
+        telemetry.lastActivityAt = Date()
+        await emitTelemetry()
+
+        return SyncChangeLogResponseMessage(
+            entries: entries,
+            latestSeq: latestSeq,
+            hasMore: hasMore,
+            tracks: preparedTracks,
+            manualPlaylists: manualPlaylists,
+            smartPlaylists: smartPlaylists
+        )
+    }
+
+    public func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
+        let peerID = req.originDeviceID.isEmpty ? fromPeerID : req.originDeviceID
+        let peer = try await database.fetchSyncPeer(peerID: peerID)
+
+        var appliedBatchSet = Set(peer?.appliedBatchIDs ?? [])
+        if let fallbackSet = fallbackAppliedBatchIDs[peerID] {
+            appliedBatchSet.formUnion(fallbackSet)
+        }
+
+        // Strict batchID idempotency: never double-count play deltas or replay already-applied batches.
+        if appliedBatchSet.contains(req.batchID) {
+            let latestSeq = try await database.latestChangeLogSeq()
+            return SyncMutationAckMessage(
+                batchID: req.batchID,
+                alreadyApplied: true,
+                appliedCount: 0,
+                serverLatestSeq: latestSeq
+            )
+        }
+
+        // Collect all track IDs referenced across play deltas, ratings, loved flags, and tag edits.
+        var affectedTrackIDs = Set<UUID>()
+        for d in req.playDeltas { affectedTrackIDs.insert(d.trackID) }
+        for r in req.ratingUpdates { affectedTrackIDs.insert(r.trackID) }
+        for l in req.lovedUpdates { affectedTrackIDs.insert(l.trackID) }
+        for t in req.tagEdits { affectedTrackIDs.insert(t.trackID) }
+
+        let loadedTracks: [Track]
+        if affectedTrackIDs.isEmpty {
+            loadedTracks = []
+        } else {
+            loadedTracks = try await database.fetchTracks(ids: Array(affectedTrackIDs), includeBlobs: true)
+        }
+        var workingTracks: [UUID: Track] = Dictionary(uniqueKeysWithValues: loadedTracks.map { ($0.id, $0) })
+        var statsDirtyIDs = Set<UUID>()
+
+        // 1. Play & skip count idempotent delta merge
+        var totalPlaysAdded = 0
+        var totalSkipsAdded = 0
+        var appliedCount = 0
+        if !req.playDeltas.isEmpty {
+            let batch = SyncPlayDeltaBatch(
+                batchID: req.batchID,
+                originDeviceID: peerID,
+                entries: req.playDeltas
+            )
+            let outcome = SyncMergeEngine.mergePlayDeltas(
+                tracks: workingTracks,
+                batch: batch,
+                appliedBatchIDs: appliedBatchSet
+            )
+            for (tid, updatedTrack) in outcome.updatedTracks {
+                workingTracks[tid] = updatedTrack
+                statsDirtyIDs.insert(tid)
+            }
+            totalPlaysAdded = outcome.totalPlaysAdded
+            totalSkipsAdded = outcome.totalSkipsAdded
+            appliedCount += outcome.updatedTracks.count
+        }
+
+        // 2. Last-Write-Wins rating updates
+        var ratingsUpdated = 0
+        for ratingUpdate in req.ratingUpdates {
+            guard var track = workingTracks[ratingUpdate.trackID] else { continue }
+            let merged = SyncMergeEngine.mergeRating(
+                localRating: track.rating,
+                localUpdatedAt: track.ratingUpdatedAt,
+                localOriginDeviceID: serverPeerID,
+                incoming: ratingUpdate
+            )
+            if merged.didChange {
+                track.rating = merged.rating
+                track.ratingUpdatedAt = merged.updatedAt
+                workingTracks[track.id] = track
+                statsDirtyIDs.insert(track.id)
+                ratingsUpdated += 1
+                appliedCount += 1
+            }
+        }
+
+        // 3. Last-Write-Wins loved updates
+        var lovedUpdated = 0
+        for lovedUpdate in req.lovedUpdates {
+            guard var track = workingTracks[lovedUpdate.trackID] else { continue }
+            let merged = SyncMergeEngine.mergeLoved(
+                localIsLoved: track.isLoved,
+                localUpdatedAt: track.lovedUpdatedAt,
+                localOriginDeviceID: serverPeerID,
+                incoming: lovedUpdate
+            )
+            if merged.didChange {
+                track.isLoved = merged.isLoved
+                track.lovedUpdatedAt = merged.updatedAt
+                workingTracks[track.id] = track
+                statsDirtyIDs.insert(track.id)
+                lovedUpdated += 1
+                appliedCount += 1
+            }
+        }
+
+        // Persist stats/ratings/loved changes cleanly before evaluating tag edits
+        if !statsDirtyIDs.isEmpty {
+            let toPersist = statsDirtyIDs.compactMap { workingTracks[$0] }
+            try await database.upsertTracks(toPersist)
+        }
+
+        // 4. Operation/entry-level playlist merge (with tombstones)
+        var playlistsMerged = 0
+        if !req.playlistSnapshots.isEmpty {
+            for remoteSnap in req.playlistSnapshots {
+                let existingManual = try await database.fetchManualPlaylist(id: remoteSnap.playlistID)
+                let localSnap = buildLocalPlaylistSnapshot(
+                    playlistID: remoteSnap.playlistID,
+                    existingManual: existingManual
+                )
+                let mergedSnap = SyncMergeEngine.mergePlaylist(local: localSnap, remote: remoteSnap)
+                playlistSnapshotsByID[mergedSnap.playlistID] = mergedSnap
+
+                var mergedManual = mergedSnap.toManualPlaylist(
+                    dateCreated: existingManual?.dateCreated ?? mergedSnap.metadataUpdatedAt
+                )
+                mergedManual.folderID = existingManual?.folderID
+                try await database.upsertManualPlaylist(mergedManual)
+                playlistsMerged += 1
+                appliedCount += 1
+            }
+            persistPlaylistSnapshots()
+        }
+
+        // 5. Tag edits respecting Mac's active TagWritePolicy (Read-Only vs Safe Tag Writing)
+        var tagEditItems: [MacSyncedTagEditItem] = []
+        var wroteAudioFilesToDisk = false
+        if !req.tagEdits.isEmpty {
+            let writePolicy = await tagWritePolicyProvider()
+            for tagEdit in req.tagEdits {
+                guard let currentTrack = workingTracks[tagEdit.trackID] else { continue }
+                let outcome = SyncMergeEngine.mergeTagEdit(
+                    local: currentTrack,
+                    localOriginDeviceID: serverPeerID,
+                    incoming: tagEdit,
+                    writePolicy: writePolicy
+                )
+                if outcome.didChange {
+                    workingTracks[currentTrack.id] = outcome.mergedTrack
+                    tagEditItems.append(MacSyncedTagEditItem(
+                        originalTrack: currentTrack,
+                        outcome: outcome,
+                        writePolicy: writePolicy
+                    ))
+                    appliedCount += 1
+                }
+            }
+
+            if !tagEditItems.isEmpty {
+                if let onTagEditsMerged {
+                    try await onTagEditsMerged(tagEditItems)
+                    wroteAudioFilesToDisk = tagEditItems.contains { $0.outcome.shouldWriteToAudioFile }
+                } else {
+                    // Standalone server path (e.g. headless tests without AppState): strictly enforce policy.
+                    let diskEligible = tagEditItems.filter {
+                        $0.outcome.shouldWriteToAudioFile
+                            && $0.writePolicy == .canWriteTags
+                            && $0.outcome.mergedTrack.cueSheetPath == nil
+                            && $0.outcome.mergedTrack.cueTrackNumber == nil
+                    }
+                    var finalMergedTracks = tagEditItems.map(\.outcome.mergedTrack)
+                    if !diskEligible.isEmpty {
+                        let writer = SafeTagWriter(
+                            snapshotDirectory: stateDirectory.appendingPathComponent("SyncTagSnapshots", isDirectory: true),
+                            backupRawFiles: false
+                        )
+                        _ = try writer.writeTracks(
+                            diskEligible.map(\.outcome.mergedTrack),
+                            policy: .canWriteTags,
+                            operationName: "iPhone Sync Tag Edit"
+                        )
+                        wroteAudioFilesToDisk = true
+                        let writtenIDs = Set(diskEligible.map(\.outcome.mergedTrack.id))
+                        for idx in finalMergedTracks.indices where writtenIDs.contains(finalMergedTracks[idx].id) {
+                            let url = URL(fileURLWithPath: finalMergedTracks[idx].filePath)
+                            if let newSHA = try? SyncSHA256.hashFile(at: url) {
+                                finalMergedTracks[idx].contentSHA256 = newSHA
+                                sha256ToTrackID[newSHA] = finalMergedTracks[idx].id
+                            }
+                        }
+                    }
+                    try await database.upsertTracks(finalMergedTracks)
+                }
+            }
+        }
+
+        // Record batchID atomically so retries can never replay this batch.
+        fallbackAppliedBatchIDs[peerID, default: []].insert(req.batchID)
+        _ = try? await database.recordAppliedSyncBatch(peerID: peerID, batchID: req.batchID)
+
+        let latestSeq = try await database.latestChangeLogSeq()
+
+        telemetry.activePeerID = peerID
+        telemetry.connectedPeerIDs.insert(peerID)
+        telemetry.lastActivityAt = Date()
+        await emitTelemetry()
+
+        if appliedCount > 0 {
+            let summary = MacSyncMutationSummary(
+                peerID: peerID,
+                batchID: req.batchID,
+                playsAdded: totalPlaysAdded,
+                skipsAdded: totalSkipsAdded,
+                ratingsUpdated: ratingsUpdated,
+                lovedUpdated: lovedUpdated,
+                playlistsMerged: playlistsMerged,
+                tagEditsApplied: tagEditItems.count,
+                wroteAudioFilesToDisk: wroteAudioFilesToDisk
+            )
+            await onLibraryDidMutate?(summary)
+        }
+
+        return SyncMutationAckMessage(
+            batchID: req.batchID,
+            alreadyApplied: false,
+            appliedCount: appliedCount,
+            serverLatestSeq: latestSeq
+        )
+    }
+
+    public func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
+        let track = try await resolveTrack(forContentSHA256: req.contentSHA256)
+
+        // If transcoding lossless -> AAC 256, check whether SQLite artwork_cache has a cover to preserve.
+        var artworksOverride: [EmbeddedArtwork]? = nil
+        if MacSyncTranscodeCache.shouldTranscode(track: track, preferAAC256: req.preferAAC256),
+           let artHash = track.artworkHash, !artHash.isEmpty,
+           let cached = try? await database.fetchArtwork(hash: artHash) {
+            artworksOverride = [
+                EmbeddedArtwork(
+                    kind: .frontCover,
+                    mimeType: cached.mimeType,
+                    width: cached.width,
+                    height: cached.height,
+                    data: cached.data
+                )
+            ]
+        }
+
+        let prepared = try await transcodeCache.prepareFile(
+            for: track,
+            sourceContentSHA256: req.contentSHA256,
+            preferAAC256: req.preferAAC256,
+            artworksOverride: artworksOverride
+        )
+
+        let reader = try FileChunkReader(
+            fileURL: prepared.servedFileURL,
+            contentSHA256: req.contentSHA256,
+            servedFileSHA256: prepared.exportedContentSHA256,
+            isTranscodedAAC256: prepared.isTranscodedAAC256
+        )
+        let response = try reader.readChunk(byteOffset: req.byteOffset, maxLength: req.maxLength)
+
+        // Update live transfer telemetry
+        let now = CFAbsoluteTimeGetCurrent()
+        throughputSamples.append((now, Int64(response.chunkData.count)))
+        let windowCutoff = now - 3.0
+        throughputSamples.removeAll { $0.timestamp < windowCutoff }
+        let windowBytes = throughputSamples.reduce(Int64(0)) { $0 + $1.bytes }
+        let windowSpan = max(0.25, now - (throughputSamples.first?.timestamp ?? now))
+
+        telemetry.activePeerID = fromPeerID
+        telemetry.connectedPeerIDs.insert(fromPeerID)
+        telemetry.isSyncing = true
+        telemetry.currentTrackTitle = track.displayTitle
+        telemetry.bytesPerSecond = Double(windowBytes) / windowSpan
+        telemetry.lastActivityAt = Date()
+        if response.meta.isEOF {
+            if completedTrackHashesInBurst.insert(req.contentSHA256).inserted {
+                telemetry.completedTracks += 1
+                if telemetry.totalTracks < telemetry.completedTracks {
+                    telemetry.totalTracks = telemetry.completedTracks
+                }
+            }
+        }
+        scheduleTelemetryIdleReset()
+        await emitTelemetry()
+
+        return response
+    }
+
+    public func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        if let cached = try await database.fetchArtwork(hash: req.artworkSHA256) {
+            let meta = SyncArtworkMeta(
+                artworkSHA256: cached.hash,
+                mimeType: cached.mimeType,
+                width: cached.width,
+                height: cached.height,
+                byteCount: cached.data.count
+            )
+            return SyncArtworkResponseMessage(meta: meta, imageData: cached.data)
+        }
+
+        // Fallback: locate a track referencing this artwork hash, extract embedded front cover, and cache in SQLite.
+        let allTracks = try await database.fetchAllTracks()
+        if let match = allTracks.first(where: { $0.artworkHash == req.artworkSHA256 }) {
+            let sourceURL = URL(fileURLWithPath: match.filePath)
+            if let extracted = (try? MetadataIO.extractArtworks(from: sourceURL))?.first {
+                let info = ArtworkManager.inspectImage(extracted.data)
+                let mime = info?.mimeType ?? extracted.mimeType
+                let width = info?.width ?? extracted.width
+                let height = info?.height ?? extracted.height
+                try? await database.saveArtwork(
+                    hash: req.artworkSHA256,
+                    mimeType: mime,
+                    width: width,
+                    height: height,
+                    data: extracted.data
+                )
+                let meta = SyncArtworkMeta(
+                    artworkSHA256: req.artworkSHA256,
+                    mimeType: mime,
+                    width: width,
+                    height: height,
+                    byteCount: extracted.data.count
+                )
+                return SyncArtworkResponseMessage(meta: meta, imageData: extracted.data)
+            }
+        }
+
+        throw SyncErrorMessage(code: .artworkNotFound, message: "Artwork not found for \(req.artworkSHA256).")
+    }
+
+    public func handleStorageFull(_ notice: SyncStorageFullMessage, fromPeerID: String) async {
+        telemetry.activePeerID = fromPeerID
+        telemetry.isSyncing = false
+        telemetry.bytesPerSecond = 0
+        telemetry.storageFullNotice = notice
+        telemetry.storageFullPeerID = fromPeerID
+        telemetry.lastActivityAt = Date()
+        await emitTelemetry()
+    }
+
+    // MARK: - Scope Resolution & Lazy Content Hashing
+
+    public func resolveScopedLibrary(scope: SyncScopeConfiguration) async throws -> MacResolvedSyncScope {
+        let allTracks = try await database.fetchAllTracks().filter { !$0.isOffline }
+        let allManualPlaylists = try await database.fetchManualPlaylists()
+        let allSmartPlaylists = try await database.fetchSmartPlaylists()
+        let virtualTags = (try? await database.fetchVirtualTags()) ?? VirtualTagDefinition.builtIns
+        let sources = (try? await database.fetchSources()) ?? []
+        let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+
+        let selectedManualPlaylists: [ManualPlaylist] = scope.syncEntireLibrary
+            ? allManualPlaylists
+            : allManualPlaylists.filter { scope.manualPlaylistIDs.contains($0.id) }
+        let manualTrackIDs = Set(selectedManualPlaylists.flatMap(\.trackIDs))
+
+        let selectedSmartPlaylists: [SmartPlaylist] = scope.syncEntireLibrary
+            ? allSmartPlaylists
+            : allSmartPlaylists.filter { scope.smartPlaylistIDs.contains($0.id) }
+        var smartTrackIDs = Set<UUID>()
+        for sp in selectedSmartPlaylists {
+            let evaluated = smartPlaylistEvaluator.evaluate(
+                sp,
+                tracks: allTracks,
+                virtualTagDefinitions: virtualTags,
+                sourceNames: sourceNames
+            )
+            for t in evaluated {
+                smartTrackIDs.insert(t.id)
+            }
+        }
+
+        var mostPlayedTrackIDs = Set<UUID>()
+        if let count = scope.includeMostPlayedCount, count > 0 {
+            let supported = allTracks.filter {
+                SupportedMobileFormats.isSupported(format: MacSyncTranscodeCache.resolvedFormat(for: $0))
+            }
+            let ranked = supported.sorted { lhs, rhs in
+                if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
+                if lhs.rating != rhs.rating { return lhs.rating > rhs.rating }
+                let lDate = lhs.lastPlayed ?? .distantPast
+                let rDate = rhs.lastPlayed ?? .distantPast
+                if lDate != rDate { return lDate > rDate }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+            mostPlayedTrackIDs = Set(ranked.prefix(count).map(\.id))
+        }
+
+        var recentlyAddedTrackIDs = Set<UUID>()
+        if let count = scope.includeRecentlyAddedCount, count > 0 {
+            let supported = allTracks.filter {
+                SupportedMobileFormats.isSupported(format: MacSyncTranscodeCache.resolvedFormat(for: $0))
+            }
+            let ranked = supported.sorted { lhs, rhs in
+                if lhs.dateAdded != rhs.dateAdded { return lhs.dateAdded > rhs.dateAdded }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+            recentlyAddedTrackIDs = Set(ranked.prefix(count).map(\.id))
+        }
+
+        let normalizedArtists = Set(scope.artistNames.map { AlbumGrouper.normalizeGroupingToken($0) })
+        var matchedSupported: [Track] = []
+        var skippedDSD = 0
+        var skippedWMA = 0
+        var skippedOther = 0
+
+        for track in allTracks {
+            let format = MacSyncTranscodeCache.resolvedFormat(for: track)
+            if SupportedMobileFormats.isSupported(format: format) {
+                if scope.includes(
+                    track: track,
+                    manualPlaylistTrackIDs: manualTrackIDs,
+                    smartPlaylistTrackIDs: smartTrackIDs,
+                    mostPlayedTrackIDs: mostPlayedTrackIDs,
+                    recentlyAddedTrackIDs: recentlyAddedTrackIDs
+                ) {
+                    matchedSupported.append(track)
+                }
+            } else {
+                // Check whether this unsupported track would have matched the user's scope so we report it honestly.
+                let wouldMatch: Bool
+                if scope.syncEntireLibrary {
+                    wouldMatch = true
+                } else if manualTrackIDs.contains(track.id) || smartTrackIDs.contains(track.id) {
+                    wouldMatch = true
+                } else if !scope.albumKeys.isEmpty && scope.albumKeys.contains(AlbumGrouper.canonicalAlbumKey(for: track)) {
+                    wouldMatch = true
+                } else if !normalizedArtists.isEmpty {
+                    let albumArtist = AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: track))
+                    wouldMatch = normalizedArtists.contains(albumArtist)
+                        || track.artists.contains(where: { normalizedArtists.contains(AlbumGrouper.normalizeGroupingToken($0)) })
+                } else {
+                    wouldMatch = false
+                }
+
+                if wouldMatch {
+                    switch format {
+                    case .dsf, .dff: skippedDSD += 1
+                    case .wma: skippedWMA += 1
+                    default: skippedOther += 1
+                    }
+                }
+            }
+        }
+
+        // Apply space limit deterministically if configured.
+        let finalTracks: [Track]
+        let totalEstimatedBytes: Int64
+        if let limitBytes = scope.spaceLimitBytes, limitBytes > 0 {
+            let prioritized = matchedSupported.sorted { lhs, rhs in
+                if lhs.isLoved != rhs.isLoved { return lhs.isLoved }
+                if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
+                if lhs.dateAdded != rhs.dateAdded { return lhs.dateAdded > rhs.dateAdded }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+            var kept: [Track] = []
+            var running: Int64 = 0
+            for track in prioritized {
+                let est = MacSyncTranscodeCache.estimateTransferBytes(
+                    for: track,
+                    saveSpaceAAC256: scope.saveSpaceTranscodeAAC256
+                )
+                if running + est <= limitBytes {
+                    kept.append(track)
+                    running += est
+                }
+            }
+            finalTracks = kept
+            totalEstimatedBytes = running
+        } else {
+            finalTracks = matchedSupported
+            totalEstimatedBytes = matchedSupported.reduce(Int64(0)) { sum, track in
+                sum + MacSyncTranscodeCache.estimateTransferBytes(
+                    for: track,
+                    saveSpaceAAC256: scope.saveSpaceTranscodeAAC256
+                )
+            }
+        }
+
+        let skippedCount = skippedDSD + skippedWMA + skippedOther
+        let skippedSummary = Self.formatSkippedUnsupportedSummary(
+            dsdCount: skippedDSD,
+            wmaCount: skippedWMA,
+            otherCount: skippedOther
+        )
+
+        return MacResolvedSyncScope(
+            tracks: finalTracks,
+            manualPlaylists: selectedManualPlaylists,
+            smartPlaylists: selectedSmartPlaylists,
+            estimatedTransferBytes: totalEstimatedBytes,
+            skippedUnsupportedCount: skippedCount,
+            skippedUnsupportedSummary: skippedSummary
+        )
+    }
+
+    /// Lazily backfills missing `contentSHA256` into SQLite and deduplicates album cover artwork hashes
+    /// once per canonical album (never once per song).
+    private func backfillContentHashesAndAlbumArtwork(for tracks: [Track]) async throws -> [Track] {
+        guard !tracks.isEmpty else { return [] }
+
+        var result = tracks
+        // Track canonical album artwork hash once per album so all tracks of an album share one deduplicated hash.
+        var albumArtworkHashByKey: [String: String] = [:]
+        var inspectedAlbumKeys = Set<String>()
+
+        for idx in result.indices {
+            var track = result[idx]
+            let fileURL = URL(fileURLWithPath: track.filePath)
+
+            // 1. Lazy contentSHA256 backfill (cached in SQLite so subsequent syncs are O(1) without hashing)
+            if let existingSHA = track.contentSHA256, !existingSHA.isEmpty {
+                sha256ToTrackID[existingSHA] = track.id
+            } else if FileManager.default.fileExists(atPath: fileURL.path) {
+                if let computed = try? SyncSHA256.hashFile(at: fileURL) {
+                    track.contentSHA256 = computed
+                    sha256ToTrackID[computed] = track.id
+                    try? await database.updateTrackContentSHA256(trackID: track.id, sha256: computed)
+                }
+            }
+
+            // 2. Deduplicated album artwork hash (resolved & cached ONCE per album, not per song)
+            let albumKey = AlbumGrouper.canonicalAlbumKey(for: track)
+            if let knownHash = albumArtworkHashByKey[albumKey] {
+                if track.artworkHash == nil || track.artworkHash?.isEmpty == true {
+                    track.artworkHash = knownHash
+                }
+            } else if let existingArtHash = track.artworkHash, !existingArtHash.isEmpty {
+                albumArtworkHashByKey[albumKey] = existingArtHash
+                inspectedAlbumKeys.insert(albumKey)
+            } else if !inspectedAlbumKeys.contains(albumKey) {
+                inspectedAlbumKeys.insert(albumKey)
+                if FileManager.default.fileExists(atPath: fileURL.path),
+                   let embedded = (try? MetadataIO.extractArtworks(from: fileURL))?.first,
+                   let info = ArtworkManager.inspectImage(embedded.data) {
+                    try? await database.saveArtwork(
+                        hash: info.sha256,
+                        mimeType: info.mimeType,
+                        width: info.width,
+                        height: info.height,
+                        data: embedded.data
+                    )
+                    albumArtworkHashByKey[albumKey] = info.sha256
+                    track.artworkHash = info.sha256
+                    track.artworkWidth = info.width
+                    track.artworkHeight = info.height
+                    track.hasFrontCover = true
+                }
+            }
+
+            result[idx] = track
+        }
+
+        // Second pass to ensure earlier tracks in an album inherit the canonical album hash if discovered on a later track
+        for idx in result.indices {
+            if result[idx].artworkHash == nil || result[idx].artworkHash?.isEmpty == true {
+                let albumKey = AlbumGrouper.canonicalAlbumKey(for: result[idx])
+                if let hash = albumArtworkHashByKey[albumKey] {
+                    result[idx].artworkHash = hash
+                }
+            }
+        }
+
+        return result
+    }
+
+    private func resolveTrack(forContentSHA256 contentSHA256: String) async throws -> Track {
+        if let direct = try await database.fetchTrack(contentSHA256: contentSHA256) {
+            sha256ToTrackID[contentSHA256] = direct.id
+            return direct
+        }
+        if let cachedID = sha256ToTrackID[contentSHA256],
+           let byID = try await database.fetchTrack(id: cachedID) {
+            return byID
+        }
+        throw SyncErrorMessage(code: .fileNotFound, message: "No track found for content hash \(contentSHA256).")
+    }
+
+    // MARK: - Playlist Snapshot Helpers
+
+    private func buildLocalPlaylistSnapshot(
+        playlistID: UUID,
+        existingManual: ManualPlaylist?
+    ) -> SyncPlaylistSnapshot {
+        if let cached = playlistSnapshotsByID[playlistID] {
+            guard let existingManual else { return cached }
+            // Reconcile if Mac edited the manual playlist since our last synced snapshot
+            if existingManual.dateModified > cached.metadataUpdatedAt {
+                var mergedEntries = cached.entries
+                let liveTrackSet = Set(cached.liveTrackIDs)
+                var nextOrder = (mergedEntries.map(\.orderKey).max() ?? 0.0) + 1.0
+                for tid in existingManual.trackIDs where !liveTrackSet.contains(tid) {
+                    mergedEntries.append(SyncPlaylistEntry(
+                        trackID: tid,
+                        orderKey: nextOrder,
+                        addedAt: existingManual.dateModified,
+                        updatedAt: existingManual.dateModified,
+                        originDeviceID: serverPeerID
+                    ))
+                    nextOrder += 1.0
+                }
+                return SyncPlaylistSnapshot(
+                    playlistID: playlistID,
+                    name: existingManual.name,
+                    description: existingManual.description,
+                    metadataUpdatedAt: existingManual.dateModified,
+                    originDeviceID: serverPeerID,
+                    entries: mergedEntries
+                )
+            }
+            return cached
+        }
+
+        guard let existingManual else {
+            return SyncPlaylistSnapshot(
+                playlistID: playlistID,
+                name: "",
+                description: "",
+                metadataUpdatedAt: .distantPast,
+                originDeviceID: serverPeerID,
+                entries: []
+            )
+        }
+
+        let entries: [SyncPlaylistEntry] = existingManual.trackIDs.enumerated().map { idx, tid in
+            SyncPlaylistEntry(
+                entryID: Self.deterministicEntryID(playlistID: playlistID, trackID: tid, position: idx),
+                trackID: tid,
+                orderKey: Double(idx + 1),
+                addedAt: existingManual.dateCreated,
+                updatedAt: existingManual.dateModified,
+                originDeviceID: serverPeerID
+            )
+        }
+        return SyncPlaylistSnapshot(
+            playlistID: playlistID,
+            name: existingManual.name,
+            description: existingManual.description,
+            metadataUpdatedAt: existingManual.dateModified,
+            originDeviceID: serverPeerID,
+            entries: entries
+        )
+    }
+
+    private static func deterministicEntryID(playlistID: UUID, trackID: UUID, position: Int) -> UUID {
+        let material = "\(playlistID.uuidString)|\(trackID.uuidString)|\(position)"
+        let hex = SyncSHA256.hashData(Data(material.utf8))
+        let chars = Array(hex.prefix(32))
+        let uuidStr = "\(String(chars[0..<8]))-\(String(chars[8..<12]))-\(String(chars[12..<16]))-\(String(chars[16..<20]))-\(String(chars[20..<32]))"
+        return UUID(uuidString: uuidStr) ?? UUID()
+    }
+
+    private func persistPlaylistSnapshots() {
+        let url = stateDirectory.appendingPathComponent("playlist-sync-snapshots.json")
+        try? FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
+        let array = Array(playlistSnapshotsByID.values)
+        if let data = try? JSONEncoder().encode(array) {
+            try? data.write(to: url, options: [.atomic])
+        }
+    }
+
+    private static func loadPlaylistSnapshots(in dir: URL) -> [UUID: SyncPlaylistSnapshot] {
+        let url = dir.appendingPathComponent("playlist-sync-snapshots.json")
+        guard let data = try? Data(contentsOf: url),
+              let array = try? JSONDecoder().decode([SyncPlaylistSnapshot].self, from: data) else {
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: array.map { ($0.playlistID, $0) })
+    }
+
+    // MARK: - Telemetry & Utilities
+
+    private func ensureListener() -> SyncServerListener {
+        if let existing = listener {
+            return existing
+        }
+        let bridge = MacServerHandlerBridge(
+            server: self,
+            serverPeerID: serverPeerID,
+            serverDisplayName: serverDisplayName,
+            serverDeviceModel: serverDeviceModel
+        )
+        let created = SyncServerListener(handler: bridge, pskStore: pskStore)
+        self.listener = created
+        return created
+    }
+
+    private func scheduleTelemetryIdleReset() {
+        idleResetTask?.cancel()
+        idleResetTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.markTransferIdle()
+        }
+    }
+
+    private func markTransferIdle() async {
+        telemetry.isSyncing = false
+        telemetry.bytesPerSecond = 0
+        telemetry.currentTrackTitle = nil
+        await emitTelemetry()
+    }
+
+    private func emitTelemetry() async {
+        let snapshot = telemetry
+        await onTelemetryChanged?(snapshot)
+    }
+
+    private static func formatSkippedUnsupportedSummary(dsdCount: Int, wmaCount: Int, otherCount: Int) -> String? {
+        var parts: [String] = []
+        if dsdCount > 0 {
+            parts.append("\(dsdCount) DSD \(dsdCount == 1 ? "file" : "files")")
+        }
+        if wmaCount > 0 {
+            parts.append("\(wmaCount) WMA \(wmaCount == 1 ? "file" : "files")")
+        }
+        if otherCount > 0 {
+            parts.append("\(otherCount) unsupported \(otherCount == 1 ? "file" : "files")")
+        }
+        guard !parts.isEmpty else { return nil }
+        let list = parts.joined(separator: " and ")
+        return "Skipped \(list) not supported on iPhone and iPad."
+    }
+
+    private static func loadOrCreateServerPeerID(in dir: URL) -> String {
+        let url = dir.appendingPathComponent("mac-sync-peer-id.txt")
+        if let existing = try? String(contentsOf: url, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !existing.isEmpty {
+            return existing
+        }
+        let created = UUID().uuidString
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? created.write(to: url, atomically: true, encoding: .utf8)
+        return created
+    }
+
+    private static func currentHardwareModel() -> String {
+        var size = 0
+        sysctlbyname("hw.model", nil, &size, nil, 0)
+        guard size > 0 else { return "Mac" }
+        var buf = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("hw.model", &buf, &size, nil, 0) == 0 else { return "Mac" }
+        let model = String(cString: buf).trimmingCharacters(in: .whitespacesAndNewlines)
+        return model.isEmpty ? "Mac" : model
+    }
+}
