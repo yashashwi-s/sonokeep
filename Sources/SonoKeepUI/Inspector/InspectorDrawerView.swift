@@ -34,9 +34,10 @@ internal final class InspectorTagsDraftCoordinator: ObservableObject {
 }
 
 public struct InspectorDrawerView: View {
-    private enum PendingUnsavedAction: Equatable {
+    private enum PendingUnsavedAction {
         case switchTab(InspectorTab)
         case closeInspector
+        case externalTransition(@MainActor () -> Void)
     }
 
     @EnvironmentObject var appState: AppState
@@ -170,6 +171,17 @@ public struct InspectorDrawerView: View {
         .background(palette.background)
         .onAppear {
             lastObservedInspectorTab = appState.inspectorTab
+            appState.hasUnsavedInspectorChanges = tagsDraftCoordinator.hasUnsavedChanges
+            appState.inspectorUnsavedTransitionHandler = { continuation in
+                if appState.inspectorTab == .tags && tagsDraftCoordinator.hasUnsavedChanges && !allowLeaveWithoutPrompt {
+                    pendingUnsavedAction = .externalTransition(continuation)
+                } else {
+                    continuation()
+                }
+            }
+        }
+        .onChange(of: tagsDraftCoordinator.hasUnsavedChanges) { _, dirty in
+            appState.hasUnsavedInspectorChanges = dirty
         }
         .onChange(of: appState.inspectorTab) { _, newTab in
             let oldTab = lastObservedInspectorTab
@@ -188,6 +200,8 @@ public struct InspectorDrawerView: View {
             }
         }
         .onDisappear {
+            appState.inspectorUnsavedTransitionHandler = nil
+            appState.hasUnsavedInspectorChanges = false
             if !appState.showInspector
                 && appState.inspectorTab == .tags
                 && tagsDraftCoordinator.hasUnsavedChanges
@@ -235,11 +249,14 @@ public struct InspectorDrawerView: View {
 
     private func performPendingUnsavedAction(_ action: PendingUnsavedAction) {
         allowLeaveWithoutPrompt = true
+        appState.hasUnsavedInspectorChanges = false
         switch action {
         case .switchTab(let targetTab):
             appState.inspectorTab = targetTab
         case .closeInspector:
             appState.showInspector = false
+        case .externalTransition(let continuation):
+            continuation()
         }
         Task { @MainActor in
             allowLeaveWithoutPrompt = false
@@ -2115,7 +2132,7 @@ private extension ArtworkKind {
 
 // MARK: - 3. Inspector Lyrics Tab (Zero 5Hz Parent Re-render, Cached LRC Parse)
 
-private struct InspectorLyricsTab: View {
+internal struct InspectorLyricsTab: View {
     @EnvironmentObject var appState: AppState
     let track: Track
     @Binding var followSelection: Bool
@@ -2385,6 +2402,7 @@ private struct InspectorLyricsTab: View {
         let cleanPlain = plainText.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.lyricsSyncedLRC = cleanSynced.isEmpty ? nil : cleanSynced
         updated.lyricsPlain = cleanPlain.isEmpty ? (cleanSynced.isEmpty ? nil : LyricsManager.stripTimestamps(from: cleanSynced)) : cleanPlain
+        updated.hasLyricsFlag = (updated.lyricsPlain != nil || updated.lyricsSyncedLRC != nil)
 
         _ = await appState.requestTagEditCommit(
             updatedTracks: [updated],

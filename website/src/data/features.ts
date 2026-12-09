@@ -37,9 +37,9 @@ export const GUIDE_CARDS: FeatureGuideCard[] = [
   },
   {
     href: "/changelog",
-    title: "Version 1.0.0 Changelog",
+    title: "Version 1.1.0 Changelog",
     description:
-      "Complete release notes covering 12 built-in formats, 500,000-track virtualized scale, New Music Inbox, Spectrogram integrity, Year in Review, Sonic Radio, and Portable Sync.",
+      "Release notes for 1.1.0: read-only edit preservation, one-screen setup, Albums/Songs picker, play while scanning, unified layouts and customisation, 5 free accents, album grid arrow navigation, and SQLite album scaling.",
   },
 ];
 

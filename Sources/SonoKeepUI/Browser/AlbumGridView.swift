@@ -4,44 +4,208 @@ import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepIntegrations
 
+// MARK: - Pure Unit-Testable Album Grid Keyboard Navigator
+
+public struct AlbumGridNavigator: Sendable, Equatable {
+    public enum Direction: Sendable, Equatable {
+        case left
+        case right
+        case up
+        case down
+        case home
+        case end
+    }
+
+    public enum ReturnAction: Sendable, Equatable {
+        case openDetail(index: Int)
+        case playFocusedAlbum(index: Int)
+        case none
+    }
+
+    public enum SpaceAction: Sendable, Equatable {
+        case togglePlayPause
+        case playFocusedAlbum(index: Int)
+        case ignored
+    }
+
+    public struct EscapeResult: Sendable, Equatable {
+        public let focusedIndex: Int?
+        public let expandedIndex: Int?
+        public let handled: Bool
+
+        public init(focusedIndex: Int?, expandedIndex: Int?, handled: Bool) {
+            self.focusedIndex = focusedIndex
+            self.expandedIndex = expandedIndex
+            self.handled = handled
+        }
+    }
+
+    public init() {}
+
+    /// Computes dynamic grid column count from available viewport width, card size, and spacing.
+    public static func columnsCount(
+        availableWidth: CGFloat,
+        cardSize: CGFloat,
+        spacing: CGFloat = 14,
+        minColumns: Int = 2
+    ) -> Int {
+        let clampedWidth = max(200, availableWidth)
+        let clampedCard = max(80, cardSize)
+        let computed = Int((clampedWidth + spacing) / (clampedCard + spacing))
+        return max(max(1, minColumns), computed)
+    }
+
+    /// Computes exact fixed tile width for `columnCount` cards fitting within `availableWidth`.
+    public static func tileWidth(
+        availableWidth: CGFloat,
+        columnCount: Int,
+        spacing: CGFloat = 14,
+        minTileWidth: CGFloat = 116
+    ) -> CGFloat {
+        let cols = max(1, columnCount)
+        let clampedWidth = max(200, availableWidth)
+        return max(minTileWidth, floor((clampedWidth - spacing * CGFloat(cols - 1)) / CGFloat(cols)))
+    }
+
+    /// Moves selection index cleanly across a 2D album grid, clamped to `[0, itemCount - 1]`.
+    public static func move(
+        currentIndex: Int?,
+        direction: Direction,
+        itemCount: Int,
+        columnsCount: Int
+    ) -> Int? {
+        guard itemCount > 0 else { return nil }
+        let lastIndex = itemCount - 1
+        let cols = max(1, columnsCount)
+
+        switch direction {
+        case .home:
+            return 0
+        case .end:
+            return lastIndex
+        case .left, .right, .up, .down:
+            guard let rawCurrent = currentIndex else {
+                return 0
+            }
+            let current = max(0, min(lastIndex, rawCurrent))
+            switch direction {
+            case .left:
+                return max(0, current - 1)
+            case .right:
+                return min(lastIndex, current + 1)
+            case .up:
+                return max(0, current - cols)
+            case .down:
+                return min(lastIndex, current + cols)
+            case .home, .end:
+                return current
+            }
+        }
+    }
+
+    /// Convenience ID-based wrapper over `move(currentIndex:direction:itemCount:columnsCount:)`.
+    public static func moveID(
+        currentID: String?,
+        in ids: [String],
+        direction: Direction,
+        columnsCount: Int
+    ) -> String? {
+        let currentIndex = currentID.flatMap { ids.firstIndex(of: $0) }
+        guard let nextIndex = move(
+            currentIndex: currentIndex,
+            direction: direction,
+            itemCount: ids.count,
+            columnsCount: columnsCount
+        ) else {
+            return nil
+        }
+        return ids[nextIndex]
+    }
+
+    /// Evaluates Return/Enter: opens detail when closed (or for a different album), plays focused album when detail is open.
+    public static func handleReturn(
+        focusedIndex: Int?,
+        expandedIndex: Int?,
+        itemCount: Int
+    ) -> ReturnAction {
+        guard itemCount > 0, let focused = focusedIndex, focused >= 0, focused < itemCount else {
+            return .none
+        }
+        if expandedIndex == focused {
+            return .playFocusedAlbum(index: focused)
+        }
+        return .openDetail(index: focused)
+    }
+
+    /// Evaluates Escape: closes inline detail panel while preserving keyboard focus on the selected album card.
+    public static func handleEscape(
+        focusedIndex: Int?,
+        expandedIndex: Int?
+    ) -> EscapeResult {
+        guard let expanded = expandedIndex else {
+            return EscapeResult(focusedIndex: focusedIndex, expandedIndex: nil, handled: false)
+        }
+        return EscapeResult(focusedIndex: focusedIndex ?? expanded, expandedIndex: nil, handled: true)
+    }
+
+    /// Evaluates Spacebar: ignores when editing text, toggles play/pause if the focused album is currently loaded,
+    /// otherwise plays the focused album.
+    public static func handleSpace(
+        focusedIndex: Int?,
+        itemCount: Int,
+        isEditingText: Bool,
+        isFocusedAlbumCurrent: Bool
+    ) -> SpaceAction {
+        guard !isEditingText else { return .ignored }
+        if isFocusedAlbumCurrent {
+            return .togglePlayPause
+        }
+        guard itemCount > 0, let focused = focusedIndex, focused >= 0, focused < itemCount else {
+            return .ignored
+        }
+        return .playFocusedAlbum(index: focused)
+    }
+
+    /// Computes the index immediately after the row containing `expandedIndex` for inline detail panel insertion.
+    public static func inlineDetailSplitIndex(
+        expandedIndex: Int,
+        itemCount: Int,
+        columnsCount: Int
+    ) -> Int {
+        guard itemCount > 0 else { return 0 }
+        let cols = max(1, columnsCount)
+        let clamped = max(0, min(itemCount - 1, expandedIndex))
+        return min(itemCount, ((clamped / cols) + 1) * cols)
+    }
+}
+
+// MARK: - Album Grid View
+
 public struct AlbumGridView: View {
     @EnvironmentObject private var appState: AppState
 
-    private enum AlbumSortOption: String, CaseIterable, Identifiable {
-        case artist = "Album Artist"
-        case title = "Album Title"
-        case yearNewest = "Year (Newest)"
-        case yearOldest = "Year (Oldest)"
-        case trackCount = "Track Count"
-        var id: String { rawValue }
-    }
-
-    private enum AlbumQualityFilter: String, CaseIterable, Identifiable {
-        case all = "All"
-        case hiRes = "Hi-Res"
-        case lossless = "Lossless"
-        var id: String { rawValue }
-    }
-
-    private struct AlbumQueryKey: Equatable {
-        let token: TrackCollectionToken
-        let artworkRevision: Int
-        let filter: AlbumQualityFilter
-        let sort: AlbumSortOption
+    private struct AlbumRefreshTrigger: Equatable {
+        let qualityFilter: AlbumGridQualityFilter
+        let sortOption: AlbumGridSortOption
         let selectedTypes: Set<AlbumType>
+        let searchQuery: String
+        let artworkRevision: Int
+        let libraryDataRevision: Int
+        let displayedTracksRevision: Int
+        let isVirtualized: Bool
+        let totalTracks: Int
     }
 
     @AppStorage("albumGrid.cardSize") private var cardSize: Double = 160
-    @AppStorage("albumGrid.sortOption") private var sortOptionRaw: String = AlbumSortOption.artist.rawValue
-    @AppStorage("albumGrid.qualityFilter") private var qualityFilterRaw: String = AlbumQualityFilter.all.rawValue
+    @AppStorage("albumGrid.sortOption") private var sortOptionRaw: String = AlbumGridSortOption.artist.rawValue
+    @AppStorage("albumGrid.qualityFilter") private var qualityFilterRaw: String = AlbumGridQualityFilter.all.rawValue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
-    @State private var selectedAlbumID: String?
-    @State private var displayedAlbums: [AlbumSummary] = []
+
+    @StateObject private var viewModel = AlbumGridViewModel()
+    @State private var focusedAlbumID: String?
     @State private var selectedAlbumTypes: Set<AlbumType> = []
-    @State private var presentTypeCounts: [AlbumTypeCount] = []
-    @State private var anniversaries: [OnThisDayAnniversary] = []
     @State private var currentColumnCount: Int = 4
     @FocusState private var isGridFocused: Bool
 
@@ -51,28 +215,53 @@ public struct AlbumGridView: View {
     }
 
     private var shouldShowOnThisDayShelf: Bool {
-        !anniversaries.isEmpty && appState.preferences.dismissedOnThisDayDateKey != Self.todayDateKey
+        !viewModel.anniversaries.isEmpty && appState.preferences.dismissedOnThisDayDateKey != Self.todayDateKey
     }
 
-    private var sortOption: AlbumSortOption {
-        AlbumSortOption(rawValue: sortOptionRaw) ?? .artist
+    private var sortOption: AlbumGridSortOption {
+        AlbumGridSortOption(rawValue: sortOptionRaw) ?? .artist
     }
 
-    private var qualityFilter: AlbumQualityFilter {
-        AlbumQualityFilter(rawValue: qualityFilterRaw) ?? .all
+    private var qualityFilter: AlbumGridQualityFilter {
+        AlbumGridQualityFilter(rawValue: qualityFilterRaw) ?? .all
     }
 
-    private var sortOptionBinding: Binding<AlbumSortOption> {
+    private var sortOptionBinding: Binding<AlbumGridSortOption> {
         Binding(
             get: { sortOption },
             set: { sortOptionRaw = $0.rawValue }
         )
     }
 
-    private var qualityFilterBinding: Binding<AlbumQualityFilter> {
+    private var qualityFilterBinding: Binding<AlbumGridQualityFilter> {
         Binding(
             get: { qualityFilter },
             set: { qualityFilterRaw = $0.rawValue }
+        )
+    }
+
+    private var currentQueryState: AlbumGridQueryState {
+        AlbumGridQueryState(
+            qualityFilter: qualityFilter,
+            sortOption: sortOption,
+            selectedTypes: selectedAlbumTypes,
+            searchQuery: appState.searchQuery,
+            sourceID: nil,
+            includeOffline: false
+        )
+    }
+
+    private var refreshTrigger: AlbumRefreshTrigger {
+        AlbumRefreshTrigger(
+            qualityFilter: qualityFilter,
+            sortOption: sortOption,
+            selectedTypes: selectedAlbumTypes,
+            searchQuery: appState.searchQuery,
+            artworkRevision: appState.artworkCacheRevision,
+            libraryDataRevision: appState.libraryDataRevision,
+            displayedTracksRevision: appState.displayedTracksRevision,
+            isVirtualized: appState.isVirtualizedLibraryMode,
+            totalTracks: appState.libraryStats.totalTracks
         )
     }
 
@@ -95,35 +284,39 @@ public struct AlbumGridView: View {
 
     public init() {}
 
-    private var queryKey: AlbumQueryKey {
-        AlbumQueryKey(
-            token: TrackCollectionToken(tracks: appState.displayedTracks, revisionHint: appState.displayedTracksRevision),
-            artworkRevision: appState.artworkCacheRevision,
-            filter: qualityFilter,
-            sort: sortOption,
-            selectedTypes: selectedAlbumTypes
-        )
-    }
-
     public var body: some View {
         VStack(spacing: 0) {
-            if !appState.allTracks.isEmpty {
+            if !appState.shouldShowEmptyLibrary {
                 headerToolbar
                 Divider()
             }
 
-            if displayedAlbums.isEmpty {
+            if viewModel.albums.isEmpty {
                 emptyState
             } else {
                 GeometryReader { geo in
                     let horizontalPadding: CGFloat = 16
                     let spacing: CGFloat = 14
                     let availableWidth = max(200, geo.size.width - horizontalPadding * 2)
-                    let columnCount = max(2, Int((availableWidth + spacing) / (cardSize + spacing)))
-                    let tileWidth = max(116, floor((availableWidth - spacing * CGFloat(columnCount - 1)) / CGFloat(columnCount)))
-                    let gridColumns = Array(repeating: GridItem(.fixed(tileWidth), spacing: spacing, alignment: .top), count: columnCount)
+                    let columnCount = AlbumGridNavigator.columnsCount(
+                        availableWidth: availableWidth,
+                        cardSize: cardSize,
+                        spacing: spacing
+                    )
+                    let tileWidth = AlbumGridNavigator.tileWidth(
+                        availableWidth: availableWidth,
+                        columnCount: columnCount,
+                        spacing: spacing
+                    )
+                    let gridColumns = Array(
+                        repeating: GridItem(.fixed(tileWidth), spacing: spacing, alignment: .top),
+                        count: columnCount
+                    )
 
-                    let selectedIndex = selectedAlbumID.flatMap { id in displayedAlbums.firstIndex(where: { $0.id == id }) }
+                    let rendered = viewModel.renderedAlbums
+                    let expandedIndex = viewModel.expandedAlbumID.flatMap { id in
+                        rendered.firstIndex(where: { $0.id == id })
+                    }
 
                     ScrollViewReader { proxy in
                         ScrollView {
@@ -131,56 +324,85 @@ public struct AlbumGridView: View {
                                 if shouldShowOnThisDayShelf {
                                     onThisDayShelf
                                 }
-                                if let selectedIndex {
-                                    let splitPoint = min(displayedAlbums.count, ((selectedIndex / columnCount) + 1) * columnCount)
-                                    let topSlice = Array(displayedAlbums[0..<splitPoint])
-                                    let bottomSlice = Array(displayedAlbums[splitPoint..<displayedAlbums.count])
-                                    let selectedAlbum = displayedAlbums[selectedIndex]
+
+                                if let expandedIndex {
+                                    let splitPoint = AlbumGridNavigator.inlineDetailSplitIndex(
+                                        expandedIndex: expandedIndex,
+                                        itemCount: rendered.count,
+                                        columnsCount: columnCount
+                                    )
+                                    let expandedAlbum = rendered[expandedIndex]
 
                                     LazyVGrid(columns: gridColumns, spacing: 16) {
-                                        ForEach(topSlice) { album in
-                                            albumCard(album, tileWidth: tileWidth, isSelected: album.id == selectedAlbum.id)
+                                        ForEach(rendered.prefix(splitPoint)) { album in
+                                            albumCard(album, tileWidth: tileWidth)
                                                 .id(album.id)
                                         }
                                     }
 
                                     AlbumInlineDetailPanel(
-                                        album: selectedAlbum,
-                                        tracks: tracksForAlbum(selectedAlbum),
+                                        album: expandedAlbum,
+                                        tracks: viewModel.expandedAlbumTracks,
+                                        isLoadingTracks: viewModel.isLoadingExpandedTracks,
+                                        onPlayAlbum: {
+                                            Task { await viewModel.playAlbum(expandedAlbum, appState: appState) }
+                                        },
+                                        onPlayNext: {
+                                            Task { await viewModel.queueAlbum(expandedAlbum, appState: appState, playNext: true) }
+                                        },
+                                        onQueueAlbum: {
+                                            Task { await viewModel.queueAlbum(expandedAlbum, appState: appState, playNext: false) }
+                                        },
                                         onFindCover: {
-                                            openCoverFinder(for: selectedAlbum, pickLocalFirst: false)
+                                            openCoverFinder(for: expandedAlbum, pickLocalFirst: false)
                                         },
                                         onChooseCover: {
-                                            openCoverFinder(for: selectedAlbum, pickLocalFirst: true)
+                                            openCoverFinder(for: expandedAlbum, pickLocalFirst: true)
+                                        },
+                                        onEditTags: {
+                                            Task { await viewModel.openAlbumInTagWorkbench(expandedAlbum, appState: appState) }
                                         },
                                         onClose: {
-                                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                                                selectedAlbumID = nil
-                                            }
+                                            closeExpandedDetail(preserveFocusOn: expandedAlbum.id)
                                         }
                                     )
                                     .transition(.opacity)
 
-                                    if !bottomSlice.isEmpty {
+                                    if splitPoint < rendered.count {
                                         LazyVGrid(columns: gridColumns, spacing: 16) {
-                                            ForEach(bottomSlice) { album in
-                                                albumCard(album, tileWidth: tileWidth, isSelected: false)
+                                            ForEach(rendered.dropFirst(splitPoint)) { album in
+                                                albumCard(album, tileWidth: tileWidth)
                                                     .id(album.id)
                                             }
                                         }
                                     }
                                 } else {
                                     LazyVGrid(columns: gridColumns, spacing: 16) {
-                                        ForEach(displayedAlbums) { album in
-                                            albumCard(album, tileWidth: tileWidth, isSelected: false)
+                                        ForEach(rendered) { album in
+                                            albumCard(album, tileWidth: tileWidth)
                                                 .id(album.id)
                                         }
                                     }
                                 }
+
+                                if rendered.count < viewModel.albums.count {
+                                    Color.clear
+                                        .frame(height: 1)
+                                        .onAppear {
+                                            viewModel.loadMoreRenderedIfNeeded(nearIndex: rendered.count - 1)
+                                        }
+                                }
                             }
                             .padding(horizontalPadding)
                         }
-                        .onChange(of: selectedAlbumID) { _, newID in
+                        .onChange(of: focusedAlbumID) { _, newID in
+                            if let newID {
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.14)) {
+                                    proxy.scrollTo(newID, anchor: .center)
+                                }
+                            }
+                        }
+                        .onChange(of: viewModel.expandedAlbumID) { _, newID in
                             if let newID {
                                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.14)) {
                                     proxy.scrollTo(newID, anchor: .center)
@@ -201,45 +423,52 @@ public struct AlbumGridView: View {
         .focusable()
         .focused($isGridFocused)
         .focusEffectDisabledIfAvailable()
-        .onKeyPressIfAvailable(.leftArrow) {
-            moveAlbumSelection(delta: -1)
-            return .handled
+        .onKeyPress(.leftArrow, phases: [.down, .repeat]) { _ in
+            navigateGrid(.left)
         }
-        .onKeyPressIfAvailable(.rightArrow) {
-            moveAlbumSelection(delta: 1)
-            return .handled
+        .onKeyPress(.rightArrow, phases: [.down, .repeat]) { _ in
+            navigateGrid(.right)
         }
-        .onKeyPressIfAvailable(.upArrow) {
-            moveAlbumSelection(delta: -max(1, currentColumnCount))
-            return .handled
+        .onKeyPress(.upArrow, phases: [.down, .repeat]) { _ in
+            navigateGrid(.up)
         }
-        .onKeyPressIfAvailable(.downArrow) {
-            moveAlbumSelection(delta: max(1, currentColumnCount))
-            return .handled
+        .onKeyPress(.downArrow, phases: [.down, .repeat]) { _ in
+            navigateGrid(.down)
         }
-        .onKeyPressIfAvailable(.return) {
-            if let id = selectedAlbumID, let album = displayedAlbums.first(where: { $0.id == id }) {
-                let tracks = tracksForAlbum(album)
-                Task { await appState.playTracks(tracks) }
-                return .handled
-            }
-            return .ignored
+        .onKeyPress(.home, phases: .down) { _ in
+            navigateGrid(.home)
         }
-        .onKeyPressIfAvailable(.escape) {
-            if selectedAlbumID != nil {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                    selectedAlbumID = nil
-                }
-                return .handled
-            }
-            return .ignored
+        .onKeyPress(.end, phases: .down) { _ in
+            navigateGrid(.end)
+        }
+        .onKeyPress(.return, phases: .down) { _ in
+            handleReturnKey()
+        }
+        .onKeyPress(.space, phases: .down) { _ in
+            handleSpaceKey()
+        }
+        .onKeyPress(.escape, phases: .down) { _ in
+            handleEscapeKey()
         }
         .onAppear {
-            rebuildAlbums()
+            viewModel.refresh(appState: appState, query: currentQueryState, debounce: false)
             applyPendingAlbumSelectionIfNeeded()
         }
-        .onChange(of: queryKey) { _, _ in
-            rebuildAlbums()
+        .onChange(of: refreshTrigger) { oldValue, newValue in
+            let isSearchOnlyChange =
+                oldValue.searchQuery != newValue.searchQuery &&
+                oldValue.qualityFilter == newValue.qualityFilter &&
+                oldValue.sortOption == newValue.sortOption &&
+                oldValue.selectedTypes == newValue.selectedTypes &&
+                oldValue.artworkRevision == newValue.artworkRevision &&
+                oldValue.libraryDataRevision == newValue.libraryDataRevision &&
+                oldValue.displayedTracksRevision == newValue.displayedTracksRevision &&
+                oldValue.isVirtualized == newValue.isVirtualized &&
+                oldValue.totalTracks == newValue.totalTracks
+            viewModel.refresh(appState: appState, query: currentQueryState, debounce: isSearchOnlyChange)
+        }
+        .onChange(of: viewModel.loadGeneration) { _, _ in
+            reconcileFocusAfterReload()
             applyPendingAlbumSelectionIfNeeded()
         }
         .onChange(of: appState.pendingAlbumSelection) { _, _ in
@@ -247,125 +476,173 @@ public struct AlbumGridView: View {
         }
     }
 
-    private func openCoverFinder(for album: AlbumSummary, pickLocalFirst: Bool) {
-        let tracks = tracksForAlbum(album)
-        let req = CoverTargetResolver.request(for: album, tracks: tracks)
-        if pickLocalFirst {
-            guard let imgURL = NativeFilePanels.chooseFile(
-                title: "Choose Cover Art Image",
-                allowedContentTypes: [.jpeg, .png, .webP]
-            ) else { return }
-            let model = CoverMatchPreviewModel(
-                requests: [req],
-                musicBrainzClient: appState.musicBrainzClient,
-                coverArtClient: appState.coverArtClient,
-                autoSearchOnAppear: false
-            )
-            if model.addLocalImage(url: imgURL) {
-                appState.presentCoverPreview(model)
-            } else if let err = model.errorMessage {
-                appState.showToast("Invalid Image", detail: err, isError: true)
+    // MARK: - Keyboard Navigation Handlers
+
+    private func navigateGrid(_ direction: AlbumGridNavigator.Direction) -> KeyPress.Result {
+        guard !viewModel.albums.isEmpty else { return .ignored }
+        isGridFocused = true
+        let currentIndex = focusedAlbumID.flatMap { id in
+            viewModel.albums.firstIndex(where: { $0.id == id })
+        }
+        guard let nextIndex = AlbumGridNavigator.move(
+            currentIndex: currentIndex,
+            direction: direction,
+            itemCount: viewModel.albums.count,
+            columnsCount: currentColumnCount
+        ) else {
+            return .ignored
+        }
+        viewModel.ensureRendered(through: nextIndex)
+        focusedAlbumID = viewModel.albums[nextIndex].id
+        return .handled
+    }
+
+    private func handleReturnKey() -> KeyPress.Result {
+        let focusedIndex = focusedAlbumID.flatMap { id in
+            viewModel.albums.firstIndex(where: { $0.id == id })
+        }
+        let expandedIndex = viewModel.expandedAlbumID.flatMap { id in
+            viewModel.albums.firstIndex(where: { $0.id == id })
+        }
+        switch AlbumGridNavigator.handleReturn(
+            focusedIndex: focusedIndex,
+            expandedIndex: expandedIndex,
+            itemCount: viewModel.albums.count
+        ) {
+        case .openDetail(let index):
+            let album = viewModel.albums[index]
+            viewModel.ensureRendered(through: index)
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                viewModel.scheduleExpandAlbum(album, appState: appState)
             }
-        } else {
-            let model = CoverMatchPreviewModel(
-                requests: [req],
-                musicBrainzClient: appState.musicBrainzClient,
-                coverArtClient: appState.coverArtClient,
-                autoSearchOnAppear: true
+            return .handled
+        case .playFocusedAlbum(let index):
+            let album = viewModel.albums[index]
+            Task { await viewModel.playAlbum(album, appState: appState) }
+            return .handled
+        case .none:
+            return .ignored
+        }
+    }
+
+    private func handleSpaceKey() -> KeyPress.Result {
+        let isEditingText = SKGlobalKeyMonitorPolicy.isEditableTextResponder(NSApp?.keyWindow?.firstResponder)
+        let focusedIndex = focusedAlbumID.flatMap { id in
+            viewModel.albums.firstIndex(where: { $0.id == id })
+        }
+        let focusedAlbum = focusedIndex.map { viewModel.albums[$0] }
+        let isCurrent = focusedAlbum.map {
+            appState.isAlbumCurrentlyLoaded(
+                album: $0.album,
+                albumArtist: $0.albumArtist,
+                isCompilation: $0.isCompilation
             )
-            appState.presentCoverPreview(model)
+        } ?? false
+
+        switch AlbumGridNavigator.handleSpace(
+            focusedIndex: focusedIndex,
+            itemCount: viewModel.albums.count,
+            isEditingText: isEditingText,
+            isFocusedAlbumCurrent: isCurrent
+        ) {
+        case .togglePlayPause:
+            appState.togglePlayPause()
+            return .handled
+        case .playFocusedAlbum(let index):
+            let album = viewModel.albums[index]
+            Task { await viewModel.playAlbum(album, appState: appState) }
+            return .handled
+        case .ignored:
+            return .ignored
+        }
+    }
+
+    private func handleEscapeKey() -> KeyPress.Result {
+        let focusedIndex = focusedAlbumID.flatMap { id in
+            viewModel.albums.firstIndex(where: { $0.id == id })
+        }
+        let expandedIndex = viewModel.expandedAlbumID.flatMap { id in
+            viewModel.albums.firstIndex(where: { $0.id == id })
+        }
+        let result = AlbumGridNavigator.handleEscape(
+            focusedIndex: focusedIndex,
+            expandedIndex: expandedIndex
+        )
+        guard result.handled else { return .ignored }
+        let keepID = result.focusedIndex.flatMap { idx in
+            viewModel.albums.indices.contains(idx) ? viewModel.albums[idx].id : nil
+        } ?? focusedAlbumID
+        closeExpandedDetail(preserveFocusOn: keepID)
+        return .handled
+    }
+
+    private func closeExpandedDetail(preserveFocusOn albumID: String?) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+            viewModel.scheduleExpandAlbum(nil, appState: appState)
+        }
+        if let albumID {
+            focusedAlbumID = albumID
+        }
+        isGridFocused = true
+    }
+
+    private func reconcileFocusAfterReload() {
+        guard let focusedID = focusedAlbumID else { return }
+        if !viewModel.albums.contains(where: { $0.id == focusedID }) {
+            focusedAlbumID = viewModel.albums.first?.id
+        }
+    }
+
+    // MARK: - Cover Finder & Pending Selection
+
+    private func openCoverFinder(for album: AlbumSummaryCardModel, pickLocalFirst: Bool) {
+        Task { @MainActor in
+            let tracks = await viewModel.loadTracks(for: album, appState: appState)
+            let req = CoverTargetResolver.request(for: album.asAlbumSummary, tracks: tracks)
+            if pickLocalFirst {
+                guard let imgURL = NativeFilePanels.chooseFile(
+                    title: "Choose Cover Art Image",
+                    allowedContentTypes: [.jpeg, .png, .webP]
+                ) else { return }
+                let model = CoverMatchPreviewModel(
+                    requests: [req],
+                    musicBrainzClient: appState.musicBrainzClient,
+                    coverArtClient: appState.coverArtClient,
+                    autoSearchOnAppear: false
+                )
+                if model.addLocalImage(url: imgURL) {
+                    appState.presentCoverPreview(model) {
+                        viewModel.refresh(appState: appState, query: currentQueryState, debounce: false)
+                    }
+                } else if let err = model.errorMessage {
+                    appState.showToast("Invalid Image", detail: err, isError: true)
+                }
+            } else {
+                let model = CoverMatchPreviewModel(
+                    requests: [req],
+                    musicBrainzClient: appState.musicBrainzClient,
+                    coverArtClient: appState.coverArtClient,
+                    autoSearchOnAppear: true
+                )
+                appState.presentCoverPreview(model) {
+                    viewModel.refresh(appState: appState, query: currentQueryState, debounce: false)
+                }
+            }
         }
     }
 
     private func applyPendingAlbumSelectionIfNeeded() {
         guard let pending = appState.pendingAlbumSelection else { return }
-        if let match = displayedAlbums.first(where: {
+        if let idx = viewModel.albums.firstIndex(where: {
             $0.album.caseInsensitiveCompare(pending.album) == .orderedSame &&
             (pending.albumArtist.isEmpty || $0.albumArtist.caseInsensitiveCompare(pending.albumArtist) == .orderedSame)
-        }) ?? displayedAlbums.first(where: { $0.album.caseInsensitiveCompare(pending.album) == .orderedSame }) {
-            selectedAlbumID = match.id
+        }) ?? viewModel.albums.firstIndex(where: { $0.album.caseInsensitiveCompare(pending.album) == .orderedSame }) {
+            let match = viewModel.albums[idx]
+            viewModel.ensureRendered(through: idx)
+            focusedAlbumID = match.id
+            viewModel.scheduleExpandAlbum(match, appState: appState)
             appState.pendingAlbumSelection = nil
         }
-    }
-
-    private func moveAlbumSelection(delta: Int) {
-        guard !displayedAlbums.isEmpty else { return }
-        if let currentID = selectedAlbumID,
-           let idx = displayedAlbums.firstIndex(where: { $0.id == currentID }) {
-            let nextIdx = max(0, min(displayedAlbums.count - 1, idx + delta))
-            selectedAlbumID = displayedAlbums[nextIdx].id
-        } else {
-            selectedAlbumID = displayedAlbums.first?.id
-        }
-    }
-
-    // MARK: - Memoized Sorting & Filtering
-
-    private func rebuildAlbums() {
-        var list = appState.albums
-
-        // Compute AlbumType classification per album (only present types populate Type ▾ menu, Opus §9.8)
-        var typeByAlbumID: [String: AlbumType] = [:]
-        var typeCounts: [AlbumType: Int] = [:]
-        for album in list {
-            let albumTracks = album.trackIDs.compactMap { appState.tracksByID[$0] }
-            let kind = albumTracks.isEmpty
-                ? AlbumTypeClassifier.classify(summary: album)
-                : AlbumTypeClassifier.classify(tracks: albumTracks)
-            typeByAlbumID[album.id] = kind
-            typeCounts[kind, default: 0] += 1
-        }
-        presentTypeCounts = AlbumType.allCases.compactMap { type in
-            guard let count = typeCounts[type], count > 0 else { return nil }
-            return AlbumTypeCount(type: type, count: count)
-        }
-        anniversaries = OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
-
-        switch qualityFilter {
-        case .all: break
-        case .hiRes: list = list.filter(\.isHiRes)
-        case .lossless: list = list.filter(\.isLossless)
-        }
-
-        if !selectedAlbumTypes.isEmpty {
-            list = list.filter { album in
-                guard let kind = typeByAlbumID[album.id] else { return false }
-                return selectedAlbumTypes.contains(kind)
-            }
-        }
-
-        switch sortOption {
-        case .artist:
-            list.sort { lhs, rhs in
-                let c = lhs.albumArtist.localizedStandardCompare(rhs.albumArtist)
-                if c != .orderedSame { return c == .orderedAscending }
-                if let y1 = lhs.year, let y2 = rhs.year, y1 != y2 { return y1 < y2 }
-                return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
-            }
-        case .title:
-            list.sort { $0.album.localizedStandardCompare($1.album) == .orderedAscending }
-        case .yearNewest:
-            list.sort { lhs, rhs in
-                let y1 = lhs.year ?? Int.min
-                let y2 = rhs.year ?? Int.min
-                if y1 != y2 { return y1 > y2 }
-                return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
-            }
-        case .yearOldest:
-            list.sort { lhs, rhs in
-                let y1 = lhs.year ?? Int.max
-                let y2 = rhs.year ?? Int.max
-                if y1 != y2 { return y1 < y2 }
-                return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
-            }
-        case .trackCount:
-            list.sort { lhs, rhs in
-                if lhs.trackCount != rhs.trackCount { return lhs.trackCount > rhs.trackCount }
-                return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
-            }
-        }
-
-        displayedAlbums = list
     }
 
     // MARK: - Scope Bar
@@ -373,7 +650,7 @@ public struct AlbumGridView: View {
     private var headerToolbar: some View {
         HStack(spacing: 12) {
             Picker("Filter", selection: qualityFilterBinding) {
-                ForEach(AlbumQualityFilter.allCases) { f in
+                ForEach(AlbumGridQualityFilter.allCases) { f in
                     Text(f.rawValue).tag(f)
                 }
             }
@@ -382,7 +659,7 @@ public struct AlbumGridView: View {
             .controlSize(.small)
             .accessibilityLabel("Filter albums by quality")
 
-            if presentTypeCounts.count > 1 {
+            if viewModel.presentTypeCounts.count > 1 {
                 albumTypeMenu
             }
 
@@ -407,7 +684,7 @@ public struct AlbumGridView: View {
                 selectedAlbumTypes.removeAll()
             }
             Divider()
-            ForEach(presentTypeCounts) { item in
+            ForEach(viewModel.presentTypeCounts) { item in
                 Toggle(
                     "\(item.type.displayName) (\(item.count))",
                     isOn: Binding(
@@ -455,14 +732,17 @@ public struct AlbumGridView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: SKTokens.space12) {
-                    ForEach(Array(anniversaries.prefix(8))) { item in
+                    ForEach(Array(viewModel.anniversaries.prefix(8))) { item in
                         let fallbackPath = item.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
                         Button {
-                            if let match = displayedAlbums.first(where: {
+                            if let idx = viewModel.albums.firstIndex(where: {
                                 $0.album.caseInsensitiveCompare(item.album) == .orderedSame
                                     && $0.albumArtist.caseInsensitiveCompare(item.albumArtist) == .orderedSame
                             }) {
-                                selectedAlbumID = match.id
+                                let match = viewModel.albums[idx]
+                                viewModel.ensureRendered(through: idx)
+                                focusedAlbumID = match.id
+                                viewModel.scheduleExpandAlbum(match, appState: appState)
                             } else {
                                 let tracks = item.trackIDs.compactMap { appState.tracksByID[$0] }
                                 Task { await appState.playTracks(tracks) }
@@ -515,7 +795,7 @@ public struct AlbumGridView: View {
     private var albumSortMenu: some View {
         Menu {
             Picker("Sort Albums", selection: sortOptionBinding) {
-                ForEach(AlbumSortOption.allCases) { opt in
+                ForEach(AlbumGridSortOption.allCases) { opt in
                     Text(opt.rawValue).tag(opt)
                 }
             }
@@ -552,28 +832,38 @@ public struct AlbumGridView: View {
 
     // MARK: - Album Card
 
-    private func albumCard(_ album: AlbumSummary, tileWidth: CGFloat, isSelected: Bool) -> some View {
-        let fallbackPath = album.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
+    private func albumCard(_ album: AlbumSummaryCardModel, tileWidth: CGFloat) -> some View {
+        let fallbackPath: String? = viewModel.isUsingSQLiteBacking
+            ? nil
+            : album.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
+        let isFocused = (focusedAlbumID == album.id)
+        let isExpanded = (viewModel.expandedAlbumID == album.id)
+
         return AlbumGridCard(
             album: album,
             fallbackPath: fallbackPath,
             artSize: max(108, tileWidth - 8),
-            isSelected: isSelected,
+            isFocused: isFocused,
+            isExpanded: isExpanded,
+            showKeyboardFocusRing: isFocused && isGridFocused,
             onSelect: {
                 isGridFocused = true
+                focusedAlbumID = album.id
+                let nextExpanded: AlbumSummaryCardModel? = (viewModel.expandedAlbumID == album.id) ? nil : album
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                    selectedAlbumID = (selectedAlbumID == album.id) ? nil : album.id
+                    viewModel.scheduleExpandAlbum(nextExpanded, appState: appState)
                 }
             },
             onPlay: {
-                let tracks = tracksForAlbum(album)
-                Task { await appState.playTracks(tracks) }
+                isGridFocused = true
+                focusedAlbumID = album.id
+                Task { await viewModel.playAlbum(album, appState: appState) }
             },
             onQueue: {
-                appState.appendToQueue(tracksForAlbum(album))
+                Task { await viewModel.queueAlbum(album, appState: appState, playNext: false) }
             },
             onPlayNext: {
-                appState.playNext(tracksForAlbum(album))
+                Task { await viewModel.queueAlbum(album, appState: appState, playNext: true) }
             },
             onAutoDJ: {
                 Task { await appState.startAutoDJ(seed: .album(album: album.album, albumArtist: album.albumArtist)) }
@@ -585,20 +875,15 @@ public struct AlbumGridView: View {
                 openCoverFinder(for: album, pickLocalFirst: true)
             },
             onOpenWorkbench: {
-                appState.selectedTrackIDs = Set(album.trackIDs)
-                appState.destination = .tagWorkbench
+                Task { await viewModel.openAlbumInTagWorkbench(album, appState: appState) }
             }
         )
         .frame(width: tileWidth, alignment: .topLeading)
     }
 
-    private func tracksForAlbum(_ album: AlbumSummary) -> [Track] {
-        album.trackIDs.compactMap { appState.tracksByID[$0] }
-    }
-
     @ViewBuilder
     private var emptyState: some View {
-        if appState.isHydratingLargeLibrary || (appState.isVirtualizedLibraryMode && appState.allTracks.isEmpty && appState.libraryStats.totalTracks > 0) {
+        if viewModel.isLoading || appState.isHydratingLargeLibrary {
             VStack(spacing: SKTokens.space12) {
                 ProgressView()
                     .controlSize(.regular)
@@ -607,7 +892,7 @@ public struct AlbumGridView: View {
                     .foregroundStyle(palette.secondaryInk)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if appState.allTracks.isEmpty {
+        } else if appState.shouldShowEmptyLibrary {
             LibraryEmptyStateView()
         } else if !appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             SonoKeepUnavailableView.search(text: appState.searchQuery)
@@ -619,7 +904,20 @@ public struct AlbumGridView: View {
                 description: Text("No albums match the current quality filter.")
             ) {
                 Button("Show All Albums") {
-                    qualityFilterRaw = AlbumQualityFilter.all.rawValue
+                    qualityFilterRaw = AlbumGridQualityFilter.all.rawValue
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !selectedAlbumTypes.isEmpty {
+            SonoKeepUnavailableView(
+                "No Matching Release Types",
+                systemImage: "square.stack",
+                description: Text("No albums match the selected release type filter.")
+            ) {
+                Button("Show All Types") {
+                    selectedAlbumTypes.removeAll()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -635,10 +933,12 @@ public struct AlbumGridView: View {
 // MARK: - Individual Album Card
 
 private struct AlbumGridCard: View {
-    let album: AlbumSummary
+    let album: AlbumSummaryCardModel
     let fallbackPath: String?
     let artSize: CGFloat
-    let isSelected: Bool
+    let isFocused: Bool
+    let isExpanded: Bool
+    let showKeyboardFocusRing: Bool
     let onSelect: () -> Void
     let onPlay: () -> Void
     let onQueue: () -> Void
@@ -652,10 +952,8 @@ private struct AlbumGridCard: View {
     @Environment(\.skTextSize) private var textSize
     @State private var isHovering = false
 
-    private var subtleFormatLabel: String? {
-        if album.isHiRes { return "Hi-Res" }
-        if album.isLossless { return "Lossless" }
-        return nil
+    private var isSelected: Bool {
+        isFocused || isExpanded
     }
 
     var body: some View {
@@ -697,7 +995,7 @@ private struct AlbumGridCard: View {
             }
             .overlay(
                 RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
-                    .strokeBorder(isSelected ? palette.accent : Color.clear, lineWidth: 2)
+                    .strokeBorder(isExpanded ? palette.accent : Color.clear, lineWidth: 2)
             )
             .onHover { hovering in
                 isHovering = hovering
@@ -709,7 +1007,7 @@ private struct AlbumGridCard: View {
                     .lineLimit(1)
                     .foregroundStyle(palette.ink)
 
-                Text(album.albumArtist.isEmpty ? "Unknown Artist" : album.albumArtist)
+                Text(album.displayArtist)
                     .font(SKTokens.captionFont(textSize))
                     .lineLimit(1)
                     .foregroundStyle(palette.secondaryInk)
@@ -724,7 +1022,7 @@ private struct AlbumGridCard: View {
                             .monospacedDigit()
                     }
                     Spacer(minLength: 2)
-                    if let fmt = subtleFormatLabel {
+                    if let fmt = album.subtleFormatLabel {
                         Text(fmt)
                     }
                     if album.isCompilation {
@@ -740,6 +1038,15 @@ private struct AlbumGridCard: View {
             isSelected ? palette.accent.opacity(0.08) : Color.clear,
             in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .strokeBorder(
+                    showKeyboardFocusRing
+                        ? palette.accent
+                        : (isFocused ? palette.accent.opacity(0.65) : Color.clear),
+                    lineWidth: showKeyboardFocusRing ? 2 : 1.5
+                )
+        )
         .contentShape(Rectangle())
         .onTapGesture {
             if NSApp.currentEvent?.clickCount == 2 {
@@ -749,7 +1056,10 @@ private struct AlbumGridCard: View {
             }
         }
         .onDrag {
-            let payload = album.trackIDs.map(\.uuidString).joined(separator: "\n")
+            let ids: [UUID] = !album.trackIDs.isEmpty
+                ? album.trackIDs
+                : (album.representativeTrackID.map { [$0] } ?? [])
+            let payload = ids.map(\.uuidString).joined(separator: "\n")
             return NSItemProvider(object: payload as NSString)
         }
         .contextMenu {
@@ -764,8 +1074,13 @@ private struct AlbumGridCard: View {
             Button("Open Tracks in Tag Workbench", action: onOpenWorkbench)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(album.album) by \(album.albumArtist), \(album.trackCount) tracks")
-        .accessibilityHint("Click to expand tracklist")
+        .accessibilityLabel(album.accessibilityLabel(isExpanded: isExpanded))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint(
+            isExpanded
+                ? "Press Return to play album, or Escape to close tracklist"
+                : "Press Return or click to expand tracklist"
+        )
     }
 }
 
@@ -773,10 +1088,15 @@ private struct AlbumGridCard: View {
 
 private struct AlbumInlineDetailPanel: View {
     @EnvironmentObject private var appState: AppState
-    let album: AlbumSummary
+    let album: AlbumSummaryCardModel
     let tracks: [Track]
+    let isLoadingTracks: Bool
+    let onPlayAlbum: () -> Void
+    let onPlayNext: () -> Void
+    let onQueueAlbum: () -> Void
     let onFindCover: () -> Void
     let onChooseCover: () -> Void
+    let onEditTags: () -> Void
     let onClose: () -> Void
     @State private var hasBooklet: Bool = false
 
@@ -787,6 +1107,16 @@ private struct AlbumInlineDetailPanel: View {
     private var albumDirectoryURL: URL? {
         guard let path = tracks.first(where: { !$0.filePath.isEmpty })?.filePath else { return nil }
         return URL(fileURLWithPath: path).deletingLastPathComponent()
+    }
+
+    private var effectiveDiscCount: Int {
+        max(album.discCount, tracks.compactMap(\.discNumber).max() ?? 1)
+    }
+
+    private var effectiveGenres: [String] {
+        if !album.genres.isEmpty { return album.genres }
+        return Array(Set(tracks.flatMap(\.genres).filter { !$0.isEmpty }))
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     private var groupedByDisc: [(disc: Int, tracks: [Track])] {
@@ -836,21 +1166,21 @@ private struct AlbumInlineDetailPanel: View {
                         .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
 
-                    Text(album.albumArtist.isEmpty ? "Unknown Artist" : album.albumArtist)
+                    Text(album.displayArtist)
                         .font(Font.callout)
                         .foregroundStyle(.secondary)
 
                     HStack(spacing: 6) {
-                        if let year = album.year {
+                        if let year = album.year, year > 0 {
                             Text(verbatim: String(year)).monospacedDigit()
                             Text("·")
                         }
                         Text("\(album.trackCount) tracks").monospacedDigit()
                         Text("·")
                         Text(SonoKeepFormatters.longDuration(album.totalDurationSeconds)).monospacedDigit()
-                        if album.discCount > 1 {
+                        if effectiveDiscCount > 1 {
                             Text("·")
-                            Text("\(album.discCount) discs").monospacedDigit()
+                            Text("\(effectiveDiscCount) discs").monospacedDigit()
                         }
                         if album.isHiRes {
                             Text("·")
@@ -863,9 +1193,9 @@ private struct AlbumInlineDetailPanel: View {
                             Text("·")
                             Text("Compilation")
                         }
-                        if !album.genres.isEmpty {
+                        if !effectiveGenres.isEmpty {
                             Text("·")
-                            Text(album.genres.prefix(3).joined(separator: ", "))
+                            Text(effectiveGenres.prefix(3).joined(separator: ", "))
                         }
                     }
                     .font(.system(size: 11))
@@ -873,25 +1203,19 @@ private struct AlbumInlineDetailPanel: View {
                     .lineLimit(1)
 
                     HStack(spacing: 6) {
-                        Button {
-                            Task { await appState.playTracks(tracks) }
-                        } label: {
+                        Button(action: onPlayAlbum) {
                             Label("Play Album", systemImage: "play.fill")
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
 
-                        Button {
-                            appState.playNext(tracks)
-                        } label: {
+                        Button(action: onPlayNext) {
                             Label("Play Next", systemImage: "text.insert")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
 
-                        Button {
-                            appState.appendToQueue(tracks)
-                        } label: {
+                        Button(action: onQueueAlbum) {
                             Label("Queue", systemImage: "text.badge.plus")
                         }
                         .buttonStyle(.bordered)
@@ -926,10 +1250,7 @@ private struct AlbumInlineDetailPanel: View {
                         .controlSize(.small)
                         .help(isMissingCover ? "Find or choose cover art for this album" : "Replace cover art for this album")
 
-                        Button {
-                            appState.selectedTrackIDs = Set(tracks.map(\.id))
-                            appState.destination = .tagWorkbench
-                        } label: {
+                        Button(action: onEditTags) {
                             Label("Edit Tags", systemImage: "tag")
                         }
                         .buttonStyle(.bordered)
@@ -953,18 +1274,29 @@ private struct AlbumInlineDetailPanel: View {
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(groupedByDisc, id: \.disc) { section in
-                    if groupedByDisc.count > 1 {
-                        Text("Disc \(section.disc)")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 2)
-                    }
+            if isLoadingTracks && tracks.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Loading tracklist…")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(groupedByDisc, id: \.disc) { section in
+                        if groupedByDisc.count > 1 {
+                            Text("Disc \(section.disc)")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 2)
+                        }
 
-                    VStack(spacing: 0) {
-                        ForEach(section.tracks) { track in
-                            albumTrackRow(track)
+                        VStack(spacing: 0) {
+                            ForEach(section.tracks) { track in
+                                albumTrackRow(track)
+                            }
                         }
                     }
                 }
@@ -976,7 +1308,7 @@ private struct AlbumInlineDetailPanel: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
         )
-        .task(id: album.id) {
+        .task(id: "\(album.id)-\(tracks.count)") {
             guard let dir = albumDirectoryURL else {
                 hasBooklet = false
                 return

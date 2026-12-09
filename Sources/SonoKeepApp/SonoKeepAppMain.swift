@@ -839,18 +839,35 @@ struct SonoKeepCommands: Commands {
                     inbox.inspectSelection()
                 } else {
                     targetState.inspectorTab = .tags
-                    targetState.showInspector = true
-                    targetState.persistActiveLayoutEdits()
+                    targetState.setRightPanel(.artworkInspector)
                 }
             }
             .keyboardShortcut("i", modifiers: .command)
             .disabled(inboxActions == nil && targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
-            Button(targetState.showInspector ? "Hide Inspector" : "Show Inspector") {
-                targetState.showInspector.toggle()
-                targetState.persistActiveLayoutEdits()
+            Button(targetState.rightPanel == .none ? "Show Right Panel" : "Hide Right Panel") {
+                targetState.toggleRightPanel()
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
+
+            Menu("Right Panel") {
+                ForEach(RightPanelMode.allCases) { mode in
+                    Button {
+                        targetState.setRightPanel(mode)
+                    } label: {
+                        if targetState.rightPanel == mode {
+                            Label(mode.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(mode.displayName)
+                        }
+                    }
+                }
+            }
+
+            Button("Columns…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.isColumnConfigSheetPresented = true
+            }
 
             Button("Show Spectrogram") {
                 if let inbox = inboxActions {
@@ -880,12 +897,83 @@ struct SonoKeepCommands: Commands {
             }
             .keyboardShortcut("-", modifiers: .command)
 
-            Menu("Layout") {
-                ForEach(SKLayoutPreset.allCases) { preset in
-                    Button(preset.displayName) {
-                        targetState.applyLayoutPreset(preset)
+            Menu("Row Density") {
+                ForEach(SKRowDensity.allCases) { density in
+                    Button {
+                        targetState.setRowDensity(density)
+                    } label: {
+                        if targetState.preferences.rowDensity == density {
+                            Label(density.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(density.displayName)
+                        }
                     }
-                    .keyboardShortcut(KeyEquivalent(Character("\(preset.shortcutDigit)")), modifiers: [.command, .control])
+                }
+            }
+
+            Menu("Layouts") {
+                let builtIns = targetState.savedLayouts.filter(\.isBuiltIn)
+                let customLayouts = targetState.savedLayouts.filter { !$0.isBuiltIn }
+                let activeID = targetState.effectiveActiveLayoutID
+
+                ForEach(builtIns) { layout in
+                    if let kind = layout.builtInKind {
+                        Button {
+                            targetState.applyLayout(layout)
+                        } label: {
+                            if activeID == layout.id {
+                                Label(layout.name, systemImage: "checkmark")
+                            } else {
+                                Text(layout.name)
+                            }
+                        }
+                        .keyboardShortcut(KeyEquivalent(Character("\(kind.shortcutDigit)")), modifiers: [.command, .control])
+                    } else {
+                        Button(layout.name) {
+                            targetState.applyLayout(layout)
+                        }
+                    }
+                }
+
+                if !customLayouts.isEmpty {
+                    Divider()
+                    ForEach(customLayouts) { layout in
+                        Button {
+                            targetState.applyLayout(layout)
+                        } label: {
+                            if activeID == layout.id {
+                                Label(layout.name, systemImage: "checkmark")
+                            } else {
+                                Text(layout.name)
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+
+                Button("Save Current Layout…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.activeSheet = .saveLayout
+                }
+
+                if !targetState.isInNowPlaying && !targetState.activeLayout.isBuiltIn {
+                    Button("Update “\(targetState.activeLayout.name)”") {
+                        let id = targetState.activeLayout.id
+                        Task { await targetState.updateLayout(id: id) }
+                    }
+                }
+
+                if !targetState.isInNowPlaying && targetState.activeLayout.isBuiltIn && targetState.activeLayout.isModifiedFromDefault {
+                    Button("Reset “\(targetState.activeLayout.name)” to Default") {
+                        let id = targetState.activeLayout.id
+                        Task { await targetState.resetBuiltInLayout(id: id) }
+                    }
+                }
+
+                Button("Manage Layouts…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.isManageLayoutsSheetPresented = true
                 }
             }
 
@@ -940,19 +1028,6 @@ struct SonoKeepCommands: Commands {
                     )
                 }
                 .keyboardShortcut("e", modifiers: .command)
-            }
-
-            Menu("Saved Layouts") {
-                ForEach(targetState.savedLayouts) { layout in
-                    Button(layout.name) {
-                        targetState.applyLayout(layout)
-                    }
-                }
-                Divider()
-                Button("Save Current Layout…") {
-                    appDelegate.openOrFrontBrowserWindow()
-                    targetState.activeSheet = .saveLayout
-                }
             }
         }
 

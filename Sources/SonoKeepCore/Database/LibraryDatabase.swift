@@ -76,7 +76,15 @@ public actor LibraryDatabase {
     public nonisolated let databaseURL: URL?
     internal nonisolated let isInMemory: Bool
 
-    public static let currentSchemaVersion: Int = 4
+    public static let currentSchemaVersion: Int = 5
+
+    /// Canonical sibling path for the verified pre-migration SQLite backup created before upgrading an on-disk database.
+    public static func preMigrationBackupURL(for dbURL: URL, targetVersion: Int) -> URL {
+        let parent = dbURL.deletingLastPathComponent()
+        let baseName = dbURL.deletingPathExtension().lastPathComponent
+        let stem = baseName.isEmpty ? dbURL.lastPathComponent : baseName
+        return parent.appendingPathComponent("\(stem).pre-v\(targetVersion)-backup.sqlite")
+    }
 
     /// Opens or creates a portable SQLite database at `url`.
     public init(url: URL) throws {
@@ -98,7 +106,7 @@ public actor LibraryDatabase {
         handleLock.withLock { $0.handle = wrappedOpened }
         do {
             try Self.configureConnection(opened, isInMemory: false)
-            try Self.createSchemaAndSeed(opened)
+            try Self.createSchemaAndSeed(opened, databaseURL: url)
         } catch {
             handleLock.withLock { $0.handle = nil }
             sqlite3_close_v2(opened)
@@ -126,7 +134,7 @@ public actor LibraryDatabase {
         handleLock.withLock { $0.handle = wrappedOpened }
         do {
             try Self.configureConnection(opened, isInMemory: true)
-            try Self.createSchemaAndSeed(opened)
+            try Self.createSchemaAndSeed(opened, databaseURL: nil)
         } catch {
             handleLock.withLock { $0.handle = nil }
             sqlite3_close_v2(opened)
@@ -233,12 +241,141 @@ public actor LibraryDatabase {
         return sqlite3_step(ss) == SQLITE_ROW && columnInt(ss, 0) == 1
     }
 
-    private static func createSchemaAndSeed(_ handle: OpaquePointer) throws {
+    private static func storedSchemaVersion(_ handle: OpaquePointer) -> Int? {
+        var verStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT MAX(version) FROM schema_version;", -1, &verStmt, nil) == SQLITE_OK,
+              let vs = verStmt else {
+            return nil
+        }
+        defer { sqlite3_finalize(vs) }
+        guard sqlite3_step(vs) == SQLITE_ROW,
+              sqlite3_column_type(vs, 0) != SQLITE_NULL else {
+            return nil
+        }
+        return columnInt(vs, 0)
+    }
+
+    private static func tableExists(_ handle: OpaquePointer, name: String) -> Bool {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1;", -1, &stmt, nil) == SQLITE_OK,
+              let prepared = stmt else {
+            return false
+        }
+        defer { sqlite3_finalize(prepared) }
+        bindText(prepared, 1, name)
+        return sqlite3_step(prepared) == SQLITE_ROW
+    }
+
+    /// Checkpoints WAL and writes an integrity-verified online SQLite backup to `preMigrationBackupURL(for:targetVersion:)`
+    /// before running any schema upgrade on an existing on-disk database.
+    private static func createPreMigrationBackupIfNeeded(
+        _ handle: OpaquePointer,
+        databaseURL: URL?
+    ) throws -> (existingVersion: Int?, hadTracksTable: Bool) {
+        let existingVersion = storedSchemaVersion(handle)
+        let hadTracksTable = tableExists(handle, name: "tracks")
+        let needsUpgrade = (existingVersion != nil && existingVersion! < currentSchemaVersion)
+            || (existingVersion == nil && hadTracksTable)
+
+        guard needsUpgrade, let dbURL = databaseURL else {
+            return (existingVersion, hadTracksTable)
+        }
+
+        // Flush WAL frames into the main DB file cleanly before taking the snapshot.
+        _ = sqlite3_wal_checkpoint_v2(handle, nil, SQLITE_CHECKPOINT_TRUNCATE, nil, nil)
+
+        let backupURL = preMigrationBackupURL(for: dbURL, targetVersion: currentSchemaVersion)
+        let parentDir = backupURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
+
+        let tempURL = parentDir.appendingPathComponent(".\(backupURL.lastPathComponent).tmp-\(UUID().uuidString)")
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        var destHandle: OpaquePointer?
+        let openRC = sqlite3_open_v2(
+            tempURL.path,
+            &destHandle,
+            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
+            nil
+        )
+        guard openRC == SQLITE_OK, let dest = destHandle else {
+            let msg = destHandle.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "Unable to open pre-migration backup destination"
+            if let destHandle { sqlite3_close_v2(destHandle) }
+            throw SonoKeepError.databaseError("Pre-migration backup open failed: \(msg)")
+        }
+
+        var backupError: Error?
+        do {
+            guard let backup = sqlite3_backup_init(dest, "main", handle, "main") else {
+                throw SonoKeepError.databaseError("Pre-migration sqlite3_backup_init failed: \(errorMessage(dest))")
+            }
+
+            var stepRC: Int32 = SQLITE_OK
+            repeat {
+                stepRC = sqlite3_backup_step(backup, 256)
+                if stepRC == SQLITE_BUSY || stepRC == SQLITE_LOCKED {
+                    sqlite3_sleep(10)
+                }
+            } while stepRC == SQLITE_OK || stepRC == SQLITE_BUSY || stepRC == SQLITE_LOCKED
+
+            let finishRC = sqlite3_backup_finish(backup)
+            if stepRC != SQLITE_DONE {
+                throw SonoKeepError.databaseError("Pre-migration sqlite3_backup_step failed (code \(stepRC)): \(errorMessage(dest))")
+            }
+            if finishRC != SQLITE_OK {
+                throw SonoKeepError.databaseError("Pre-migration sqlite3_backup_finish failed (code \(finishRC)): \(errorMessage(dest))")
+            }
+
+            // Convert the standalone backup snapshot out of WAL mode so it is a clean single-file
+            // SQLite database readable even in read-only mode without -wal/-shm sidecar files.
+            try executeRaw(dest, sql: "PRAGMA journal_mode = DELETE;")
+
+            // Verify backup integrity before promoting the temp file.
+            var checkStmt: OpaquePointer?
+            guard sqlite3_prepare_v2(dest, "PRAGMA quick_check;", -1, &checkStmt, nil) == SQLITE_OK,
+                  let cs = checkStmt else {
+                throw SonoKeepError.databaseError("Pre-migration backup verification prepare failed: \(errorMessage(dest))")
+            }
+            defer { sqlite3_finalize(cs) }
+            var checkRows: [String] = []
+            while sqlite3_step(cs) == SQLITE_ROW {
+                checkRows.append(columnString(cs, 0))
+            }
+            guard checkRows.count == 1 && checkRows[0].lowercased() == "ok" else {
+                throw SonoKeepError.databaseError("Pre-migration backup failed integrity check: \(checkRows.joined(separator: "; "))")
+            }
+        } catch {
+            backupError = error
+        }
+
+        sqlite3_close_v2(dest)
+        if let backupError {
+            throw backupError
+        }
+
+        let fm = FileManager.default
+        if fm.fileExists(atPath: backupURL.path) {
+            _ = try fm.replaceItemAt(backupURL, withItemAt: tempURL)
+        } else {
+            try fm.moveItem(at: tempURL, to: backupURL)
+        }
+
+        return (existingVersion, hadTracksTable)
+    }
+
+    private static func createSchemaAndSeed(_ handle: OpaquePointer, databaseURL: URL?) throws {
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
         // avoids redundant write-lock transactions, DDL parsing, and re-seeding on startup.
         if isAlreadyAtCurrentSchemaVersion(handle) {
             return
         }
+
+        // Create a verified pre-migration backup on disk BEFORE running any DDL or migration statements.
+        let preState = try createPreMigrationBackupIfNeeded(handle, databaseURL: databaseURL)
+        let isUpgradingFromPreV5 = (preState.existingVersion != nil && preState.existingVersion! < 5)
+            || (preState.existingVersion == nil && preState.hadTracksTable)
 
         try executeRaw(handle, sql: """
         BEGIN IMMEDIATE;
@@ -370,7 +507,9 @@ public actor LibraryDatabase {
             spectral_verdict TEXT,
             effective_cutoff_hz REAL,
             resume_position_seconds REAL,
-            album_type TEXT
+            album_type TEXT,
+            user_edited_fields TEXT NOT NULL DEFAULT '',
+            legacy_metadata_guard INTEGER NOT NULL DEFAULT 0
         );
 
         CREATE INDEX IF NOT EXISTS idx_tracks_file_path ON tracks(file_path);
@@ -492,7 +631,8 @@ public actor LibraryDatabase {
             created_at REAL NOT NULL,
             operation_name TEXT NOT NULL,
             previous_track_json TEXT NOT NULL,
-            raw_tag_backup_path TEXT
+            raw_tag_backup_path TEXT,
+            updated_track_json TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_tag_snap_tx ON tag_snapshots(transaction_id);
         CREATE INDEX IF NOT EXISTS idx_tag_snap_track ON tag_snapshots(track_id);
@@ -551,7 +691,9 @@ public actor LibraryDatabase {
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL COLLATE MAC_LOCALIZED,
             layout_json TEXT NOT NULL,
-            is_built_in INTEGER NOT NULL DEFAULT 0
+            is_built_in INTEGER NOT NULL DEFAULT 0,
+            sort_order INTEGER NOT NULL DEFAULT 100,
+            built_in_kind TEXT
         );
 
         CREATE TABLE IF NOT EXISTS app_preferences (
@@ -620,29 +762,44 @@ public actor LibraryDatabase {
         COMMIT;
         """)
 
-        // Apply idempotent migrations for existing databases before creating indexes on new columns
-        try runColumnMigrations(handle)
+        // Upgrade FTS5 table if needed (runs in its own transaction when required)
         try runFTSMigrations(handle)
 
-        try executeRaw(handle, sql: """
-        BEGIN IMMEDIATE;
-        CREATE INDEX IF NOT EXISTS idx_tracks_dynamic_range ON tracks(dynamic_range_dr);
-        CREATE INDEX IF NOT EXISTS idx_tracks_source_offline ON tracks(source_id, is_offline);
-        CREATE INDEX IF NOT EXISTS idx_tracks_source_path ON tracks(source_id, file_path);
-        CREATE INDEX IF NOT EXISTS idx_tracks_genre_display ON tracks(genre_display);
-        CREATE INDEX IF NOT EXISTS idx_tracks_genre_localized ON tracks(genre_display COLLATE MAC_LOCALIZED);
-        CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks(duration_seconds);
-        CREATE INDEX IF NOT EXISTS idx_tracks_album_type ON tracks(album_type);
-        CREATE INDEX IF NOT EXISTS idx_tracks_spectral_verdict ON tracks(spectral_verdict);
-        CREATE INDEX IF NOT EXISTS idx_tracks_resume_position ON tracks(resume_position_seconds) WHERE resume_position_seconds IS NOT NULL;
-        CREATE INDEX IF NOT EXISTS idx_tracks_v4_effective_hires ON tracks(is_hires = is_hires)
-            WHERE (is_hires = 1 OR format IN ('dsf','dff') OR ((is_lossless = 1 OR format IN ('flac','alac','wav','aiff','wavpack','ape','dsf','dff')) AND (sample_rate > 48000 OR bit_depth > 16)));
-        CREATE INDEX IF NOT EXISTS idx_tracks_loved ON tracks(is_loved);
-        CREATE INDEX IF NOT EXISTS idx_tracks_artwork_hash ON tracks(artwork_hash);
-        CREATE INDEX IF NOT EXISTS idx_scrobble_service_played ON scrobble_queue(service, played_at);
-        INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (\(currentSchemaVersion), strftime('%s','now'));
-        COMMIT;
-        """)
+        // Apply idempotent column migrations, v4 -> v5 backfill/legacy-guard, indexes, and version stamp atomically
+        try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
+        do {
+            try runColumnMigrations(handle)
+
+            if isUpgradingFromPreV5 {
+                try backfillV5UserEditedFieldsAndLegacyGuard(handle)
+            }
+            try migrateSavedLayoutsToUnifiedV5(handle, isUpgradingFromPreV5: isUpgradingFromPreV5)
+
+            try executeRaw(handle, sql: """
+            CREATE INDEX IF NOT EXISTS idx_tracks_dynamic_range ON tracks(dynamic_range_dr);
+            CREATE INDEX IF NOT EXISTS idx_tracks_source_offline ON tracks(source_id, is_offline);
+            CREATE INDEX IF NOT EXISTS idx_tracks_source_path ON tracks(source_id, file_path);
+            CREATE INDEX IF NOT EXISTS idx_tracks_genre_display ON tracks(genre_display);
+            CREATE INDEX IF NOT EXISTS idx_tracks_genre_localized ON tracks(genre_display COLLATE MAC_LOCALIZED);
+            CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks(duration_seconds);
+            CREATE INDEX IF NOT EXISTS idx_tracks_album_type ON tracks(album_type);
+            CREATE INDEX IF NOT EXISTS idx_tracks_spectral_verdict ON tracks(spectral_verdict);
+            CREATE INDEX IF NOT EXISTS idx_tracks_resume_position ON tracks(resume_position_seconds) WHERE resume_position_seconds IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS idx_tracks_v4_effective_hires ON tracks(is_hires = is_hires)
+                WHERE (is_hires = 1 OR format IN ('dsf','dff') OR ((is_lossless = 1 OR format IN ('flac','alac','wav','aiff','wavpack','ape','dsf','dff')) AND (sample_rate > 48000 OR bit_depth > 16)));
+            CREATE INDEX IF NOT EXISTS idx_tracks_loved ON tracks(is_loved);
+            CREATE INDEX IF NOT EXISTS idx_tracks_artwork_hash ON tracks(artwork_hash);
+            CREATE INDEX IF NOT EXISTS idx_tracks_album_group ON tracks(is_offline, album, album_artist_display);
+            CREATE INDEX IF NOT EXISTS idx_tracks_album_group_nocase ON tracks(is_offline, album COLLATE NOCASE, album_artist_display COLLATE NOCASE);
+            CREATE INDEX IF NOT EXISTS idx_scrobble_service_played ON scrobble_queue(service, played_at);
+            INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (\(currentSchemaVersion), strftime('%s','now'));
+            """)
+
+            try executeRaw(handle, sql: "COMMIT;")
+        } catch {
+            try? executeRaw(handle, sql: "ROLLBACK;")
+            throw error
+        }
 
         // Ensure transactional library stats cache is initialized (rebuilding once if migrating a populated v1 DB)
         try ensureLibraryStatsInitialized(handle)
@@ -685,6 +842,12 @@ public actor LibraryDatabase {
         if !trackCols.contains("album_type") {
             try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN album_type TEXT;")
         }
+        if !trackCols.contains("user_edited_fields") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN user_edited_fields TEXT NOT NULL DEFAULT '';")
+        }
+        if !trackCols.contains("legacy_metadata_guard") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN legacy_metadata_guard INTEGER NOT NULL DEFAULT 0;")
+        }
 
         let sourceCols = try existingColumnNames(handle, table: "sources")
         if !sourceCols.contains("is_inbox") {
@@ -700,6 +863,459 @@ public actor LibraryDatabase {
         }
         if !txCols.contains("modified_files_on_disk") {
             try executeRaw(handle, sql: "ALTER TABLE tag_transactions ADD COLUMN modified_files_on_disk INTEGER NOT NULL DEFAULT 1;")
+        }
+
+        let snapCols = try existingColumnNames(handle, table: "tag_snapshots")
+        if !snapCols.contains("updated_track_json") {
+            try executeRaw(handle, sql: "ALTER TABLE tag_snapshots ADD COLUMN updated_track_json TEXT;")
+        }
+
+        let layoutCols = try existingColumnNames(handle, table: "saved_layouts")
+        if !layoutCols.contains("sort_order") {
+            try executeRaw(handle, sql: "ALTER TABLE saved_layouts ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 100;")
+        }
+        if !layoutCols.contains("built_in_kind") {
+            try executeRaw(handle, sql: "ALTER TABLE saved_layouts ADD COLUMN built_in_kind TEXT;")
+        }
+    }
+
+    /// Schema v4 -> v5 old-library upgrade protection:
+    /// 1. Marks pre-existing tracks with `legacy_metadata_guard = 1` ONLY when the upgraded Build 4
+    ///    library was in read-only mode (`tagWritePolicy == .neverModifyFiles`) or preferences are absent/unreadable
+    ///    (plus CUE tracks which are always library-only).
+    /// 2. Backfills `user_edited_fields` for any track that has non-undone/non-restored library-only
+    ///    `tag_snapshots` (`tx.modified_files_on_disk = 0`) by diffing `previous_track_json` against
+    ///    `updated_track_json` (or the track's current DB row).
+    private static func backfillV5UserEditedFieldsAndLegacyGuard(_ handle: OpaquePointer) throws {
+        // H1: Apply `legacy_metadata_guard = 1` only when upgrading from a Build 4 read-only library
+        // (or when `app_preferences` is missing/unreadable so we cannot tell read-only edits from scanned tags).
+        var shouldGuardAllTracks = true
+        if tableExists(handle, name: "app_preferences") {
+            var pStmt: OpaquePointer?
+            if sqlite3_prepare_v2(
+                handle,
+                "SELECT value_json FROM app_preferences WHERE key = 'app_preferences' LIMIT 1;",
+                -1,
+                &pStmt,
+                nil
+            ) == SQLITE_OK, let ps = pStmt {
+                defer { sqlite3_finalize(ps) }
+                if sqlite3_step(ps) == SQLITE_ROW {
+                    let json = columnString(ps, 0)
+                    if let data = json.data(using: .utf8),
+                       let prefs = try? JSONDecoder().decode(AppPreferences.self, from: data) {
+                        shouldGuardAllTracks = (prefs.tagWritePolicy == .neverModifyFiles)
+                    }
+                }
+            }
+        }
+        if shouldGuardAllTracks {
+            try executeRaw(handle, sql: "UPDATE tracks SET legacy_metadata_guard = 1;")
+        } else {
+            // CUE sub-tracks are always library-only even under Safe Tag Writing
+            try executeRaw(handle, sql: "UPDATE tracks SET legacy_metadata_guard = 1 WHERE cue_sheet_path IS NOT NULL;")
+        }
+
+        guard tableExists(handle, name: "tag_snapshots"),
+              tableExists(handle, name: "tag_transactions") else {
+            return
+        }
+
+        let txCols = try existingColumnNames(handle, table: "tag_transactions")
+        let snapCols = try existingColumnNames(handle, table: "tag_snapshots")
+
+        var whereClauses: [String] = []
+        if txCols.contains("is_restored") {
+            whereClauses.append("tx.is_restored = 0")
+        }
+        if txCols.contains("is_undone") {
+            whereClauses.append("tx.is_undone = 0")
+        }
+        // M2: Only backfill library-only edits; edits already written to disk via Safe Tag Writing must NOT pin `user_edited_fields`.
+        if txCols.contains("modified_files_on_disk") {
+            whereClauses.append("tx.modified_files_on_disk = 0")
+        }
+        let whereSQL = whereClauses.isEmpty ? "" : "WHERE " + whereClauses.joined(separator: " AND ")
+        let updatedColSQL = snapCols.contains("updated_track_json") ? "s.updated_track_json" : "NULL"
+
+        let snapSQL = """
+        SELECT s.track_id, s.previous_track_json, \(updatedColSQL)
+        FROM tag_snapshots s
+        INNER JOIN tag_transactions tx ON tx.id = s.transaction_id
+        \(whereSQL)
+        ORDER BY s.created_at ASC;
+        """
+
+        var snapStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, snapSQL, -1, &snapStmt, nil) == SQLITE_OK,
+              let ss = snapStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(ss) }
+
+        var snapshotsByTrackID: [String: [(prevJSON: String, updatedJSON: String?)]] = [:]
+        while sqlite3_step(ss) == SQLITE_ROW {
+            let trackID = columnString(ss, 0)
+            let prevJSON = columnString(ss, 1)
+            let updatedJSON = columnOptionalString(ss, 2)
+            guard !trackID.isEmpty, !prevJSON.isEmpty else { continue }
+            snapshotsByTrackID[trackID, default: []].append((prevJSON, updatedJSON))
+        }
+
+        guard !snapshotsByTrackID.isEmpty else { return }
+
+        let fetchSQL = "SELECT \(trackSelectColumnsSQL) FROM tracks t WHERE t.id = ? LIMIT 1;"
+        var fetchStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, fetchSQL, -1, &fetchStmt, nil) == SQLITE_OK,
+              let fs = fetchStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(fs) }
+
+        let updSQL = "UPDATE tracks SET user_edited_fields = ? WHERE id = ?;"
+        var updStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, updSQL, -1, &updStmt, nil) == SQLITE_OK,
+              let us = updStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(us) }
+
+        let decoder = JSONDecoder()
+        for (trackID, entries) in snapshotsByTrackID {
+            sqlite3_reset(fs)
+            sqlite3_clear_bindings(fs)
+            bindText(fs, 1, trackID)
+            guard sqlite3_step(fs) == SQLITE_ROW else { continue }
+            let currentTrack = readTrack(from: fs, hasOmittedBlobs: false)
+
+            var editedFields = currentTrack.userEditedFields
+            for entry in entries {
+                guard let prevData = entry.prevJSON.data(using: .utf8),
+                      let prevTrack = try? decoder.decode(Track.self, from: prevData) else {
+                    continue
+                }
+                let comparisonTarget: Track
+                if let updatedJSON = entry.updatedJSON,
+                   !updatedJSON.isEmpty,
+                   let updData = updatedJSON.data(using: .utf8),
+                   let decodedUpdated = try? decoder.decode(Track.self, from: updData) {
+                    comparisonTarget = decodedUpdated
+                } else {
+                    comparisonTarget = currentTrack
+                }
+                editedFields.formUnion(Track.diffEditableFields(from: prevTrack, to: comparisonTarget))
+            }
+
+            guard !editedFields.isEmpty else { continue }
+            sqlite3_reset(us)
+            sqlite3_clear_bindings(us)
+            bindText(us, 1, encodeEditedFields(editedFields))
+            bindText(us, 2, trackID)
+            guard sqlite3_step(us) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+        }
+    }
+
+    /// Zero-loss v4 -> v5 migration for `saved_layouts` and `app_preferences` into the unified `WorkspaceLayout` schema.
+    /// Safe to run idempotently on both pre-v5 databases and v5 databases seeded with legacy 1.0.x built-ins.
+    private static func migrateSavedLayoutsToUnifiedV5(
+        _ handle: OpaquePointer,
+        isUpgradingFromPreV5: Bool
+    ) throws {
+        guard tableExists(handle, name: "saved_layouts") else { return }
+
+        struct RawLayoutRow {
+            let id: String
+            let name: String
+            let json: String
+            let isBuiltIn: Bool
+            let sortOrder: Int
+            let builtInKind: String?
+        }
+
+        var rows: [RawLayoutRow] = []
+        do {
+            var stmt: OpaquePointer?
+            let sql = "SELECT id, name, layout_json, is_built_in, sort_order, built_in_kind FROM saved_layouts;"
+            guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let s = stmt else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+            defer { sqlite3_finalize(s) }
+            while sqlite3_step(s) == SQLITE_ROW {
+                rows.append(RawLayoutRow(
+                    id: columnString(s, 0),
+                    name: columnString(s, 1),
+                    json: columnString(s, 2),
+                    isBuiltIn: columnInt(s, 3) != 0,
+                    sortOrder: columnInt(s, 4),
+                    builtInKind: columnOptionalString(s, 5)
+                ))
+            }
+        }
+
+        // Brand-new database: seedBuiltIns will insert the 4 canonical WorkspaceLayouts.
+        guard !rows.isEmpty else { return }
+
+        let validBuiltInKinds = Set(BuiltInLayoutKind.allCases.map(\.rawValue))
+        let hasLegacyBuiltInRow = rows.contains { row in
+            if row.isBuiltIn {
+                guard let kind = row.builtInKind, validBuiltInKinds.contains(kind) else {
+                    return true
+                }
+            }
+            if row.isBuiltIn && (
+                row.id.caseInsensitiveCompare(WorkspaceLayout.legacyClassicalCollectorID.uuidString) == .orderedSame ||
+                row.id.caseInsensitiveCompare(WorkspaceLayout.legacyTagWorkbenchID.uuidString) == .orderedSame
+            ) {
+                return true
+            }
+            return false
+        }
+
+        guard isUpgradingFromPreV5 || hasLegacyBuiltInRow else { return }
+
+        // Read existing app_preferences if present so we preserve active legacy layouts and reconcile presets.
+        var existingPrefsData: Data?
+        if tableExists(handle, name: "app_preferences") {
+            var pStmt: OpaquePointer?
+            if sqlite3_prepare_v2(handle, "SELECT value_json FROM app_preferences WHERE key = 'app_preferences' LIMIT 1;", -1, &pStmt, nil) == SQLITE_OK,
+               let ps = pStmt {
+                defer { sqlite3_finalize(ps) }
+                if sqlite3_step(ps) == SQLITE_ROW {
+                    existingPrefsData = columnString(ps, 0).data(using: .utf8)
+                }
+            }
+        }
+
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
+        var storedPrefs: AppPreferences? = existingPrefsData.flatMap { try? decoder.decode(AppPreferences.self, from: $0) }
+        if storedPrefs == nil, let data = existingPrefsData,
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            var fallback = AppPreferences()
+            if let idStr = obj["activeLayoutID"] as? String, let uuid = UUID(uuidString: idStr) {
+                fallback.activeLayoutID = uuid
+            }
+            if let presetStr = obj["activeLayoutPreset"] as? String, let preset = SKLayoutPreset(rawValue: presetStr) {
+                fallback.activeLayoutPreset = preset
+            }
+            if let themeStr = obj["themePreset"] as? String, let theme = SKThemePreset(rawValue: themeStr) {
+                fallback.themePreset = theme
+                fallback.accentColor = SKAccentColor.defaultAccent(for: theme)
+            }
+            storedPrefs = fallback
+        }
+        let activeIDBeforeMigration = storedPrefs?.activeLayoutID
+
+        var updStmt: OpaquePointer?
+        let updSQL = """
+        UPDATE saved_layouts
+        SET name = ?, layout_json = ?, is_built_in = ?, sort_order = ?, built_in_kind = ?
+        WHERE id = ?;
+        """
+        guard sqlite3_prepare_v2(handle, updSQL, -1, &updStmt, nil) == SQLITE_OK, let us = updStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(us) }
+
+        var delStmt: OpaquePointer?
+        let delSQL = "DELETE FROM saved_layouts WHERE id = ?;"
+        guard sqlite3_prepare_v2(handle, delSQL, -1, &delStmt, nil) == SQLITE_OK, let ds = delStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(ds) }
+
+        var survivingNonNowPlayingIDs = Set<UUID>()
+        var survivingByID: [UUID: WorkspaceLayout] = [:]
+
+        func persistUpdatedRow(_ layout: WorkspaceLayout) throws {
+            let json = String(data: try encoder.encode(layout), encoding: .utf8) ?? "{}"
+            sqlite3_reset(us)
+            sqlite3_clear_bindings(us)
+            bindText(us, 1, layout.name)
+            bindText(us, 2, json)
+            sqlite3_bind_int(us, 3, layout.isBuiltIn ? 1 : 0)
+            sqlite3_bind_int(us, 4, Int32(layout.sortOrder))
+            bindOptionalText(us, 5, layout.builtInKind?.rawValue)
+            bindText(us, 6, layout.id.uuidString)
+            guard sqlite3_step(us) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+        }
+
+        for row in rows {
+            guard let data = row.json.data(using: .utf8),
+                  var layout = try? decoder.decode(WorkspaceLayout.self, from: data) else {
+                continue
+            }
+
+            if layout.id == WorkspaceLayout.songsID {
+                layout.builtInKind = .songs
+                layout.name = "Songs"
+                layout.sortOrder = BuiltInLayoutKind.songs.defaultSortOrder
+                layout.presentationMode = .standard
+                layout.showSidebar = true
+                if layout.primaryDestination == .preserveCurrent {
+                    layout.primaryDestination = .allTracks
+                }
+                try persistUpdatedRow(layout)
+                survivingNonNowPlayingIDs.insert(layout.id)
+                survivingByID[layout.id] = layout
+            } else if layout.id == WorkspaceLayout.albumsID {
+                layout.builtInKind = .albums
+                layout.name = "Albums"
+                layout.sortOrder = BuiltInLayoutKind.albums.defaultSortOrder
+                layout.presentationMode = .gallery
+                layout.primaryDestination = .albums
+                layout.showSidebar = true
+                // Upgrade unmodified legacy Album Gallery (which had showInspector == false) to default Queue right panel
+                if layout.rightPanel == .none {
+                    layout.rightPanel = .queue
+                }
+                try persistUpdatedRow(layout)
+                survivingNonNowPlayingIDs.insert(layout.id)
+                survivingByID[layout.id] = layout
+            } else if layout.id == WorkspaceLayout.legacyClassicalCollectorID ||
+                      layout.id == WorkspaceLayout.legacyTagWorkbenchID {
+                if row.isBuiltIn {
+                    let wasActive = (activeIDBeforeMigration == layout.id)
+                    let wasModified = layout.isModifiedFromLegacyBuiltInDefault()
+                    if wasActive || wasModified {
+                        // Zero-loss conversion to user-owned layout (now renameable & deletable)
+                        layout.builtInKind = nil
+                        layout.sortOrder = max(100, row.sortOrder)
+                        layout.presentationMode = .standard
+                        layout.showSidebar = true
+                        try persistUpdatedRow(layout)
+                        survivingNonNowPlayingIDs.insert(layout.id)
+                        survivingByID[layout.id] = layout
+                    } else {
+                        sqlite3_reset(ds)
+                        sqlite3_clear_bindings(ds)
+                        bindText(ds, 1, row.id)
+                        guard sqlite3_step(ds) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(errorMessage(handle))
+                        }
+                    }
+                } else {
+                    layout.builtInKind = nil
+                    layout.sortOrder = max(100, row.sortOrder)
+                    layout.showSidebar = true
+                    try persistUpdatedRow(layout)
+                    survivingNonNowPlayingIDs.insert(layout.id)
+                    survivingByID[layout.id] = layout
+                }
+            } else if layout.id == WorkspaceLayout.classicID {
+                layout.builtInKind = .classic
+                layout.name = "Classic"
+                layout.sortOrder = BuiltInLayoutKind.classic.defaultSortOrder
+                layout.presentationMode = .standard
+                layout.showSidebar = true
+                try persistUpdatedRow(layout)
+                survivingNonNowPlayingIDs.insert(layout.id)
+                survivingByID[layout.id] = layout
+            } else if layout.id == WorkspaceLayout.nowPlayingID {
+                layout.builtInKind = .nowPlaying
+                layout.name = "Now Playing"
+                layout.sortOrder = BuiltInLayoutKind.nowPlaying.defaultSortOrder
+                layout.presentationMode = .nowPlaying
+                layout.showSidebar = false
+                try persistUpdatedRow(layout)
+                survivingByID[layout.id] = layout
+            } else {
+                // User-created layout: preserve 100% of fields and upgrade JSON schema in place
+                layout.builtInKind = nil
+                layout.sortOrder = max(100, row.sortOrder)
+                layout.showSidebar = (layout.presentationMode != .nowPlaying)
+                try persistUpdatedRow(layout)
+                if layout.presentationMode != .nowPlaying {
+                    survivingNonNowPlayingIDs.insert(layout.id)
+                }
+                survivingByID[layout.id] = layout
+            }
+        }
+
+        // Seed any missing canonical built-ins inside the same transaction
+        var insStmt: OpaquePointer?
+        let insSQL = """
+        INSERT OR IGNORE INTO saved_layouts (id, name, layout_json, is_built_in, sort_order, built_in_kind)
+        VALUES (?, ?, ?, ?, ?, ?);
+        """
+        guard sqlite3_prepare_v2(handle, insSQL, -1, &insStmt, nil) == SQLITE_OK, let isStmt = insStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(isStmt) }
+
+        for builtIn in WorkspaceLayout.builtIns {
+            let json = String(data: try encoder.encode(builtIn), encoding: .utf8) ?? "{}"
+            sqlite3_reset(isStmt)
+            sqlite3_clear_bindings(isStmt)
+            bindText(isStmt, 1, builtIn.id.uuidString)
+            bindText(isStmt, 2, builtIn.name)
+            bindText(isStmt, 3, json)
+            sqlite3_bind_int(isStmt, 4, 1)
+            sqlite3_bind_int(isStmt, 5, Int32(builtIn.sortOrder))
+            bindOptionalText(isStmt, 6, builtIn.builtInKind?.rawValue)
+            guard sqlite3_step(isStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+            if builtIn.builtInKind != .nowPlaying {
+                survivingNonNowPlayingIDs.insert(builtIn.id)
+            }
+            if survivingByID[builtIn.id] == nil {
+                survivingByID[builtIn.id] = builtIn
+            }
+        }
+
+        // Reconcile AppPreferences activeLayoutID & activeLayoutPreset
+        if var prefs = storedPrefs {
+            var prefsChanged = false
+            if prefs.activeLayoutPreset == .focus || prefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
+                // Never reopen trapped on an empty Now Playing screen when upgrading from Build 4
+                let targetID = (prefs.activeLayoutID != WorkspaceLayout.nowPlayingID && survivingNonNowPlayingIDs.contains(prefs.activeLayoutID))
+                    ? prefs.activeLayoutID
+                    : WorkspaceLayout.songsID
+                prefs.activeLayoutID = targetID
+                if let resolved = survivingByID[targetID], let kind = resolved.builtInKind {
+                    prefs.activeLayoutPreset = kind.legacyPreset
+                } else {
+                    prefs.activeLayoutPreset = .browser
+                }
+                prefsChanged = true
+            } else if prefs.activeLayoutPreset == .gallery && prefs.activeLayoutID == WorkspaceLayout.songsID {
+                prefs.activeLayoutID = WorkspaceLayout.albumsID
+                prefsChanged = true
+            } else if prefs.activeLayoutPreset == .classic && prefs.activeLayoutID == WorkspaceLayout.songsID {
+                prefs.activeLayoutID = WorkspaceLayout.classicID
+                prefsChanged = true
+            } else if !survivingNonNowPlayingIDs.contains(prefs.activeLayoutID) {
+                prefs.activeLayoutID = WorkspaceLayout.songsID
+                prefs.activeLayoutPreset = .browser
+                prefsChanged = true
+            }
+
+            if prefsChanged || isUpgradingFromPreV5 {
+                let encodedPrefs = String(data: try encoder.encode(prefs), encoding: .utf8) ?? "{}"
+                var savePrefsStmt: OpaquePointer?
+                let savePrefsSQL = """
+                INSERT INTO app_preferences (key, value_json, updated_at)
+                VALUES ('app_preferences', ?, ?)
+                ON CONFLICT(key) DO UPDATE SET
+                    value_json = excluded.value_json,
+                    updated_at = excluded.updated_at;
+                """
+                guard sqlite3_prepare_v2(handle, savePrefsSQL, -1, &savePrefsStmt, nil) == SQLITE_OK,
+                      let sp = savePrefsStmt else {
+                    throw SonoKeepError.databaseError(errorMessage(handle))
+                }
+                defer { sqlite3_finalize(sp) }
+                bindText(sp, 1, encodedPrefs)
+                sqlite3_bind_double(sp, 2, Date().timeIntervalSince1970)
+                guard sqlite3_step(sp) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(errorMessage(handle))
+                }
+            }
         }
     }
 
@@ -913,8 +1529,8 @@ public actor LibraryDatabase {
 
         var layoutStmt: OpaquePointer?
         let layoutSQL = """
-        INSERT OR IGNORE INTO saved_layouts (id, name, layout_json, is_built_in)
-        VALUES (?, ?, ?, ?);
+        INSERT OR IGNORE INTO saved_layouts (id, name, layout_json, is_built_in, sort_order, built_in_kind)
+        VALUES (?, ?, ?, ?, ?, ?);
         """
         guard sqlite3_prepare_v2(handle, layoutSQL, -1, &layoutStmt, nil) == SQLITE_OK, let ls = layoutStmt else {
             throw SonoKeepError.databaseError(errorMessage(handle))
@@ -922,7 +1538,7 @@ public actor LibraryDatabase {
         defer { sqlite3_finalize(ls) }
 
         let encoder = JSONEncoder()
-        for layout in SavedLayout.builtIns {
+        for layout in WorkspaceLayout.builtIns {
             sqlite3_reset(ls)
             sqlite3_clear_bindings(ls)
             let json = String(data: try encoder.encode(layout), encoding: .utf8) ?? "{}"
@@ -930,6 +1546,8 @@ public actor LibraryDatabase {
             bindText(ls, 2, layout.name)
             bindText(ls, 3, json)
             sqlite3_bind_int(ls, 4, layout.isBuiltIn ? 1 : 0)
+            sqlite3_bind_int(ls, 5, Int32(layout.sortOrder))
+            bindOptionalText(ls, 6, layout.builtInKind?.rawValue)
             guard sqlite3_step(ls) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(errorMessage(handle))
             }
@@ -1134,6 +1752,23 @@ public actor LibraryDatabase {
     }
 
     // MARK: - Fast Compact Codecs for High-Scale Track Inserts/Reads
+
+    internal static func encodeEditedFields(_ fields: Set<String>) -> String {
+        guard !fields.isEmpty else { return "" }
+        return fields.sorted().joined(separator: ",")
+    }
+
+    internal static func decodeEditedFields(_ raw: String) -> Set<String> {
+        guard !raw.isEmpty else { return [] }
+        var out: Set<String> = []
+        for part in raw.split(separator: ",") {
+            let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                out.insert(trimmed)
+            }
+        }
+        return out
+    }
 
     internal static func encodeStringArray(_ array: [String]) -> String {
         guard !array.isEmpty else { return "[]" }

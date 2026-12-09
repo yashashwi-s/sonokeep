@@ -1,0 +1,867 @@
+import AppKit
+import Foundation
+import SwiftUI
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepIntegrations
+
+// MARK: - Album Grid Filter & Sort Models
+
+public enum AlbumGridSortOption: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case artist = "Album Artist"
+    case title = "Album Title"
+    case yearNewest = "Year (Newest)"
+    case yearOldest = "Year (Oldest)"
+    case trackCount = "Track Count"
+
+    public var id: String { rawValue }
+
+    public var albumSortOrder: AlbumSortOrder {
+        switch self {
+        case .artist: return .albumArtist
+        case .title: return .albumTitle
+        case .yearNewest: return .yearNewest
+        case .yearOldest: return .yearOldest
+        case .trackCount: return .trackCount
+        }
+    }
+}
+
+public enum AlbumGridQualityFilter: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case all = "All"
+    case hiRes = "Hi-Res"
+    case lossless = "Lossless"
+
+    public var id: String { rawValue }
+
+    public var albumQualityTier: AlbumQualityTier {
+        switch self {
+        case .all: return .all
+        case .hiRes: return .hiRes
+        case .lossless: return .lossless
+        }
+    }
+}
+
+public struct AlbumGridQueryState: Equatable, Sendable, Hashable {
+    public var qualityFilter: AlbumGridQualityFilter
+    public var sortOption: AlbumGridSortOption
+    public var selectedTypes: Set<AlbumType>
+    public var searchQuery: String
+    public var sourceID: UUID?
+    public var includeOffline: Bool
+
+    public init(
+        qualityFilter: AlbumGridQualityFilter = .all,
+        sortOption: AlbumGridSortOption = .artist,
+        selectedTypes: Set<AlbumType> = [],
+        searchQuery: String = "",
+        sourceID: UUID? = nil,
+        includeOffline: Bool = false
+    ) {
+        self.qualityFilter = qualityFilter
+        self.sortOption = sortOption
+        self.selectedTypes = selectedTypes
+        self.searchQuery = searchQuery
+        self.sourceID = sourceID
+        self.includeOffline = includeOffline
+    }
+
+    public var trimmedSearch: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public func makeAlbumQueryFilter(includeReleaseTypes: Bool = true) -> AlbumQueryFilter {
+        AlbumQueryFilter(
+            quality: qualityFilter.albumQualityTier,
+            releaseTypes: includeReleaseTypes ? Set(selectedTypes.map(\.rawValue)) : [],
+            sourceID: sourceID,
+            includeOffline: includeOffline
+        )
+    }
+}
+
+// MARK: - Lightweight Album Card Model
+
+/// Lightweight value model for `LazyVGrid` album cards that scales smoothly to 5,000–20,000+ albums
+/// without retaining full `Track` structs or per-album `[UUID]` arrays in virtualized libraries.
+public struct AlbumSummaryCardModel: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let album: String
+    public let albumArtist: String
+    public let year: Int?
+    public let trackCount: Int
+    public let totalDurationSeconds: Double
+    public let artworkHash: String?
+    public let isLossless: Bool
+    public let isHiRes: Bool
+    public let isCompilation: Bool
+    public let discCount: Int
+    public let releaseType: AlbumType
+    public let dateAdded: Date
+    public let maxSampleRate: Int
+    public let maxBitDepth: Int
+    public let representativeTrackID: UUID?
+    public let genres: [String]
+    /// Populated only in small-library in-memory mode; empty in SQLite-backed large-library mode.
+    public let trackIDs: [UUID]
+
+    public init(
+        id: String? = nil,
+        album: String,
+        albumArtist: String,
+        year: Int? = nil,
+        trackCount: Int = 0,
+        totalDurationSeconds: Double = 0,
+        artworkHash: String? = nil,
+        isLossless: Bool = false,
+        isHiRes: Bool = false,
+        isCompilation: Bool = false,
+        discCount: Int = 1,
+        releaseType: AlbumType = .studio,
+        dateAdded: Date = Date(timeIntervalSince1970: 0),
+        maxSampleRate: Int = 44_100,
+        maxBitDepth: Int = 16,
+        representativeTrackID: UUID? = nil,
+        genres: [String] = [],
+        trackIDs: [UUID] = []
+    ) {
+        self.id = id ?? Self.canonicalID(album: album, albumArtist: albumArtist)
+        self.album = album
+        self.albumArtist = albumArtist
+        self.year = year
+        self.trackCount = trackCount
+        self.totalDurationSeconds = totalDurationSeconds
+        self.artworkHash = artworkHash
+        self.isLossless = isLossless
+        self.isHiRes = isHiRes
+        self.isCompilation = isCompilation
+        self.discCount = max(1, discCount)
+        self.releaseType = releaseType
+        self.dateAdded = dateAdded
+        self.maxSampleRate = maxSampleRate
+        self.maxBitDepth = maxBitDepth
+        self.representativeTrackID = representativeTrackID
+        self.genres = genres
+        self.trackIDs = trackIDs
+    }
+
+    public init(row: AlbumSummaryRow) {
+        let normalizedType = row.releaseType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isVarious = row.albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+            .caseInsensitiveCompare("Various Artists") == .orderedSame
+        let parsedType = AlbumType(rawValue: normalizedType) ?? (isVarious ? .compilation : .studio)
+        let compilation = (parsedType == .compilation) || isVarious
+
+        self.id = row.id
+        self.album = row.album
+        self.albumArtist = row.albumArtist
+        self.year = row.year
+        self.trackCount = row.trackCount
+        self.totalDurationSeconds = row.totalDuration
+        self.artworkHash = row.artworkHash
+        self.isLossless = row.isLossless
+        self.isHiRes = row.isHiRes
+        self.isCompilation = compilation
+        self.discCount = 1
+        self.releaseType = parsedType
+        self.dateAdded = row.dateAdded
+        self.maxSampleRate = row.maxSampleRate
+        self.maxBitDepth = row.maxBitDepth
+        self.representativeTrackID = row.representativeTrackID
+        self.genres = []
+        self.trackIDs = []
+    }
+
+    public init(summary: AlbumSummary, releaseType: AlbumType) {
+        self.id = Self.canonicalID(album: summary.album, albumArtist: summary.albumArtist)
+        self.album = summary.album
+        self.albumArtist = summary.albumArtist
+        self.year = summary.year
+        self.trackCount = summary.trackCount
+        self.totalDurationSeconds = summary.totalDurationSeconds
+        self.artworkHash = summary.artworkHash
+        self.isLossless = summary.isLossless
+        self.isHiRes = summary.isHiRes
+        self.isCompilation = summary.isCompilation
+        self.discCount = max(1, summary.discCount)
+        self.releaseType = releaseType
+        self.dateAdded = Date(timeIntervalSince1970: 0)
+        self.maxSampleRate = 44_100
+        self.maxBitDepth = 16
+        self.representativeTrackID = summary.trackIDs.first
+        self.genres = summary.genres
+        self.trackIDs = summary.trackIDs
+    }
+
+    public static func canonicalID(album: String, albumArtist: String) -> String {
+        "\(albumArtist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    }
+
+    public var displayArtist: String {
+        albumArtist.isEmpty ? "Unknown Artist" : albumArtist
+    }
+
+    public var subtleFormatLabel: String? {
+        if isHiRes { return "Hi-Res" }
+        if isLossless { return "Lossless" }
+        return nil
+    }
+
+    public var asAlbumSummary: AlbumSummary {
+        AlbumSummary(
+            album: album,
+            albumArtist: albumArtist,
+            year: year,
+            trackCount: trackCount,
+            totalDurationSeconds: totalDurationSeconds,
+            artworkHash: artworkHash,
+            isHiRes: isHiRes,
+            isLossless: isLossless,
+            isCompilation: isCompilation,
+            discCount: discCount,
+            genres: genres,
+            trackIDs: trackIDs
+        )
+    }
+
+    public func accessibilityLabel(isExpanded: Bool = false) -> String {
+        let trackNoun = trackCount == 1 ? "track" : "tracks"
+        var parts: [String] = [
+            "\(album) by \(displayArtist)",
+            "\(trackCount) \(trackNoun)"
+        ]
+        if let year, year > 0 {
+            parts.append(String(year))
+        }
+        if let format = subtleFormatLabel {
+            parts.append(format)
+        }
+        if isExpanded {
+            parts.append("expanded")
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+// MARK: - SQLite-Backed Album Grid ViewModel (50k–200k+ Scale)
+
+@MainActor
+public final class AlbumGridViewModel: ObservableObject {
+    public static let defaultRenderBatchSize: Int = 240
+    public static let maxCachedExpandedAlbums: Int = 24
+
+    @Published public private(set) var albums: [AlbumSummaryCardModel] = []
+    @Published public private(set) var presentTypeCounts: [AlbumTypeCount] = []
+    @Published public private(set) var anniversaries: [OnThisDayAnniversary] = []
+    @Published public private(set) var isLoading: Bool = false
+    @Published public private(set) var isUsingSQLiteBacking: Bool = false
+    @Published public private(set) var renderedCount: Int = AlbumGridViewModel.defaultRenderBatchSize
+    @Published public private(set) var expandedAlbumID: String? = nil
+    @Published public private(set) var expandedAlbumTracks: [Track] = []
+    @Published public private(set) var isLoadingExpandedTracks: Bool = false
+    @Published public private(set) var lastQueryDurationMs: Double = 0
+    @Published public private(set) var lastDetailLoadDurationMs: Double = 0
+    @Published public private(set) var loadGeneration: UInt64 = 0
+
+    /// Debounce delay applied to typing in search queries before querying SQLite.
+    public var searchDebounceNanoseconds: UInt64 = 75_000_000
+
+    private var refreshTask: Task<Void, Never>?
+    private var detailTask: Task<Void, Never>?
+    private var detailGeneration: UInt64 = 0
+
+    private var expandedTracksCache: [String: [Track]] = [:]
+    private var expandedTracksOrder: [String] = []
+    private var cachedRevisions: (library: Int, artwork: Int) = (-1, -1)
+
+    private struct TypeCountsCacheKey: Equatable {
+        let quality: AlbumGridQualityFilter
+        let search: String
+        let sourceID: UUID?
+        let includeOffline: Bool
+        let libraryRevision: Int
+    }
+    private var cachedTypeCountsKey: TypeCountsCacheKey?
+    private var cachedUnfilteredTypeCounts: [AlbumTypeCount] = []
+
+    public init() {}
+
+    deinit {
+        refreshTask?.cancel()
+        detailTask?.cancel()
+    }
+
+    /// Cancels any in-flight refresh or album-detail task.
+    public func cancelPendingTasks() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        detailTask?.cancel()
+        detailTask = nil
+    }
+
+    /// Returns the currently rendered prefix of albums for smooth progressive `LazyVGrid` painting.
+    public var renderedAlbums: ArraySlice<AlbumSummaryCardModel> {
+        let count = min(albums.count, max(renderedCount, Self.defaultRenderBatchSize))
+        return albums.prefix(count)
+    }
+
+    /// Returns an O(1) slice of loaded albums for viewport / scroll window inspection.
+    public func visibleSlice(offset: Int, limit: Int) -> ArraySlice<AlbumSummaryCardModel> {
+        guard !albums.isEmpty, limit > 0 else { return [] }
+        let start = max(0, min(offset, albums.count))
+        let end = max(start, min(start + limit, albums.count))
+        return albums[start..<end]
+    }
+
+    /// Ensures the progressive `LazyVGrid` render window covers `index` (e.g. for arrow keys, `End`, or Go-to-Album).
+    public func ensureRendered(through index: Int) {
+        guard !albums.isEmpty else { return }
+        let needed = min(albums.count, max(Self.defaultRenderBatchSize, index + Self.defaultRenderBatchSize / 2))
+        if needed > renderedCount {
+            renderedCount = needed
+        }
+    }
+
+    /// Expands the render window smoothly as the user scrolls near the tail of currently rendered cards.
+    public func loadMoreRenderedIfNeeded(nearIndex index: Int) {
+        guard renderedCount < albums.count else { return }
+        if index >= max(0, renderedCount - 48) {
+            renderedCount = min(albums.count, renderedCount + Self.defaultRenderBatchSize)
+        }
+    }
+
+    /// Schedules an asynchronous refresh with cancellation and optional search debouncing.
+    public func refresh(appState: AppState, query: AlbumGridQueryState, debounce: Bool = false) {
+        refreshTask?.cancel()
+        let delayNs = debounce ? searchDebounceNanoseconds : 0
+        refreshTask = Task { @MainActor [weak self] in
+            if delayNs > 0 {
+                try? await Task.sleep(nanoseconds: delayNs)
+                guard !Task.isCancelled else { return }
+            }
+            guard let self else { return }
+            await self.performRefresh(appState: appState, query: query)
+        }
+    }
+
+    /// Executes a refresh immediately and awaits completion (ideal for initial open, filters, and benchmarks).
+    public func loadNow(appState: AppState, query: AlbumGridQueryState) async {
+        refreshTask?.cancel()
+        refreshTask = nil
+        await performRefresh(appState: appState, query: query)
+    }
+
+    /// Directly queries a paginated SQLite slice (or in-memory slice for small libraries) without loading full tracks.
+    public func fetchPage(
+        appState: AppState,
+        query: AlbumGridQueryState,
+        offset: Int,
+        limit: Int
+    ) async -> [AlbumSummaryCardModel] {
+        guard limit > 0 else { return [] }
+        if appState.shouldUseSQLiteAlbumSummaries {
+            let filter = query.makeAlbumQueryFilter(includeReleaseTypes: true)
+            let search = query.trimmedSearch.isEmpty ? nil : query.trimmedSearch
+            let rows = (try? await appState.database.fetchAlbumSummaries(
+                filter: filter,
+                sort: query.sortOption.albumSortOrder,
+                search: search,
+                limit: limit,
+                offset: max(0, offset)
+            )) ?? []
+            return rows.map(AlbumSummaryCardModel.init(row:))
+        }
+        let all = buildSmallLibraryAlbums(appState: appState, query: query).albums
+        let start = max(0, min(offset, all.count))
+        let end = max(start, min(start + limit, all.count))
+        return Array(all[start..<end])
+    }
+
+    /// Loads the tracks for a specific album on demand via indexed SQLite lookup (`fetchTracksForAlbum`)
+    /// or `tracksByID` in small-library mode, with a bounded LRU cache.
+    public func loadTracks(for album: AlbumSummaryCardModel, appState: AppState) async -> [Track] {
+        invalidateTrackCacheIfRevisionsChanged(appState: appState)
+        if let cached = expandedTracksCache[album.id] {
+            return cached
+        }
+
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let tracks: [Track]
+        if !appState.shouldUseSQLiteAlbumSummaries, !album.trackIDs.isEmpty {
+            let resolved = album.trackIDs.compactMap { appState.tracksByID[$0] }
+            if resolved.count == album.trackIDs.count {
+                tracks = resolved
+            } else {
+                tracks = await appState.fetchTracksForAlbum(
+                    album: album.album,
+                    albumArtist: album.albumArtist,
+                    includeOffline: true
+                )
+            }
+        } else {
+            tracks = await appState.fetchTracksForAlbum(
+                album: album.album,
+                albumArtist: album.albumArtist,
+                includeOffline: true
+            )
+        }
+        lastDetailLoadDurationMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+        cacheExpandedTracks(tracks, forAlbumID: album.id)
+        return tracks
+    }
+
+    /// Expands or collapses the inline album detail panel, fetching tracks on demand without blocking the main thread.
+    public func expandAlbum(_ album: AlbumSummaryCardModel?, appState: AppState) async {
+        detailTask?.cancel()
+        detailTask = nil
+        detailGeneration &+= 1
+        let gen = detailGeneration
+
+        guard let album else {
+            expandedAlbumID = nil
+            expandedAlbumTracks = []
+            isLoadingExpandedTracks = false
+            return
+        }
+
+        expandedAlbumID = album.id
+        invalidateTrackCacheIfRevisionsChanged(appState: appState)
+        if let cached = expandedTracksCache[album.id] {
+            expandedAlbumTracks = cached
+            isLoadingExpandedTracks = false
+            lastDetailLoadDurationMs = 0
+            return
+        }
+
+        // Fast synchronous path for small in-memory libraries
+        if !appState.shouldUseSQLiteAlbumSummaries, !album.trackIDs.isEmpty {
+            let inMemory = album.trackIDs.compactMap { appState.tracksByID[$0] }
+            if inMemory.count == album.trackIDs.count {
+                cacheExpandedTracks(inMemory, forAlbumID: album.id)
+                expandedAlbumTracks = inMemory
+                isLoadingExpandedTracks = false
+                lastDetailLoadDurationMs = 0
+                return
+            }
+        }
+
+        isLoadingExpandedTracks = true
+        expandedAlbumTracks = []
+        let tracks = await loadTracks(for: album, appState: appState)
+        guard !Task.isCancelled, detailGeneration == gen, expandedAlbumID == album.id else { return }
+        expandedAlbumTracks = tracks
+        isLoadingExpandedTracks = false
+    }
+
+    /// Schedules expansion from synchronous SwiftUI event handlers.
+    public func scheduleExpandAlbum(_ album: AlbumSummaryCardModel?, appState: AppState) {
+        detailTask?.cancel()
+        detailTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.expandAlbum(album, appState: appState)
+        }
+    }
+
+    /// Plays an album cleanly by loading its tracks on demand (or using cached tracks).
+    @discardableResult
+    public func playAlbum(_ album: AlbumSummaryCardModel, appState: AppState) async -> [Track] {
+        let tracks = await loadTracks(for: album, appState: appState)
+        guard !tracks.isEmpty else { return [] }
+        await appState.playTracks(tracks)
+        return tracks
+    }
+
+    /// Queues an album cleanly ("Play Next" or "Add to Queue") via on-demand track lookup.
+    @discardableResult
+    public func queueAlbum(_ album: AlbumSummaryCardModel, appState: AppState, playNext: Bool = false) async -> [Track] {
+        let tracks = await loadTracks(for: album, appState: appState)
+        guard !tracks.isEmpty else { return [] }
+        if playNext {
+            appState.playNext(tracks)
+        } else {
+            appState.appendToQueue(tracks)
+        }
+        return tracks
+    }
+
+    /// Selects an album's tracks (loaded on demand) and opens Tag Workbench.
+    public func openAlbumInTagWorkbench(_ album: AlbumSummaryCardModel, appState: AppState) async {
+        let tracks = await loadTracks(for: album, appState: appState)
+        guard !tracks.isEmpty else { return }
+        appState.selectedTrackIDs = Set(tracks.map(\.id))
+        appState.destination = .tagWorkbench
+    }
+
+    /// Invalidates cached album tracks (e.g. after cover update or metadata edit).
+    public func invalidateTrackCache() {
+        expandedTracksCache.removeAll()
+        expandedTracksOrder.removeAll()
+    }
+
+    // MARK: - Internal Refresh Implementation
+
+    private func performRefresh(appState: AppState, query: AlbumGridQueryState) async {
+        let t0 = CFAbsoluteTimeGetCurrent()
+        loadGeneration &+= 1
+        let gen = loadGeneration
+        let revisionsChanged = invalidateTrackCacheIfRevisionsChanged(appState: appState)
+
+        let useSQLite = appState.shouldUseSQLiteAlbumSummaries
+        isUsingSQLiteBacking = useSQLite
+
+        if useSQLite {
+            let hadAlbums = !albums.isEmpty
+            if !hadAlbums {
+                isLoading = true
+            }
+
+            let db = appState.database
+            let filter = query.makeAlbumQueryFilter(includeReleaseTypes: true)
+            let sortOrder = query.sortOption.albumSortOrder
+            let search = query.trimmedSearch.isEmpty ? nil : query.trimmedSearch
+            let typeCacheKey = TypeCountsCacheKey(
+                quality: query.qualityFilter,
+                search: query.trimmedSearch,
+                sourceID: query.sourceID,
+                includeOffline: query.includeOffline,
+                libraryRevision: appState.libraryDataRevision
+            )
+
+            let fetchedRows: [AlbumSummaryRow]
+            do {
+                fetchedRows = try await db.fetchAlbumSummaries(
+                    filter: filter,
+                    sort: sortOrder,
+                    search: search
+                )
+            } catch {
+                if loadGeneration == gen {
+                    isLoading = false
+                }
+                return
+            }
+
+            guard !Task.isCancelled, loadGeneration == gen else { return }
+
+            let cards = fetchedRows.map(AlbumSummaryCardModel.init(row:))
+            let typeCounts: [AlbumTypeCount]
+            if query.selectedTypes.isEmpty {
+                typeCounts = Self.computeTypeCounts(from: cards)
+                cachedTypeCountsKey = typeCacheKey
+                cachedUnfilteredTypeCounts = typeCounts
+            } else if cachedTypeCountsKey == typeCacheKey {
+                typeCounts = cachedUnfilteredTypeCounts
+            } else {
+                // Compute unfiltered type counts once so the Type filter menu still lists sibling types.
+                let unfilteredRows = (try? await db.fetchAlbumSummaries(
+                    filter: query.makeAlbumQueryFilter(includeReleaseTypes: false),
+                    sort: sortOrder,
+                    search: search
+                )) ?? fetchedRows
+                guard !Task.isCancelled, loadGeneration == gen else { return }
+                typeCounts = Self.computeTypeCounts(from: unfilteredRows.map(AlbumSummaryCardModel.init(row:)))
+                cachedTypeCountsKey = typeCacheKey
+                cachedUnfilteredTypeCounts = typeCounts
+            }
+
+            albums = cards
+            presentTypeCounts = typeCounts
+            // Never scan 50k-200k full Track rows for On This Day in virtualized mode
+            anniversaries = (appState.isVirtualizedLibraryMode || appState.allTracks.isEmpty)
+                ? []
+                : OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
+            renderedCount = min(cards.count, max(Self.defaultRenderBatchSize, min(renderedCount, cards.count)))
+            isLoading = false
+            lastQueryDurationMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+
+            if let expandedID = expandedAlbumID {
+                if let matchingCard = cards.first(where: { $0.id == expandedID }) {
+                    if revisionsChanged || expandedAlbumTracks.isEmpty {
+                        await expandAlbum(matchingCard, appState: appState)
+                    }
+                } else {
+                    expandedAlbumID = nil
+                    expandedAlbumTracks = []
+                    isLoadingExpandedTracks = false
+                }
+            }
+            return
+        }
+
+        // Small-library instant in-memory path
+        let built = buildSmallLibraryAlbums(appState: appState, query: query)
+        albums = built.albums
+        presentTypeCounts = built.typeCounts
+        anniversaries = OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
+        renderedCount = built.albums.count
+        isLoading = false
+        lastQueryDurationMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+
+        if let expandedID = expandedAlbumID {
+            if let matchingCard = built.albums.first(where: { $0.id == expandedID }) {
+                if revisionsChanged || expandedAlbumTracks.isEmpty {
+                    await expandAlbum(matchingCard, appState: appState)
+                }
+            } else {
+                expandedAlbumID = nil
+                expandedAlbumTracks = []
+                isLoadingExpandedTracks = false
+            }
+        }
+    }
+
+    private func buildSmallLibraryAlbums(
+        appState: AppState,
+        query: AlbumGridQueryState
+    ) -> (albums: [AlbumSummaryCardModel], typeCounts: [AlbumTypeCount]) {
+        let summaries = appState.albums
+        let trimmedSearch = query.trimmedSearch.lowercased()
+        let appTrimmedSearch = appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let needsExplicitSearchFilter = !trimmedSearch.isEmpty && trimmedSearch != appTrimmedSearch
+
+        var cards: [AlbumSummaryCardModel] = []
+        cards.reserveCapacity(summaries.count)
+        var typeCounts: [AlbumType: Int] = [:]
+
+        for summary in summaries {
+            if needsExplicitSearchFilter {
+                let matchesAlbum = summary.album.lowercased().contains(trimmedSearch)
+                let matchesArtist = summary.albumArtist.lowercased().contains(trimmedSearch)
+                if !matchesAlbum && !matchesArtist { continue }
+            }
+
+            let albumTracks = summary.trackIDs.compactMap { appState.tracksByID[$0] }
+            let kind = albumTracks.isEmpty
+                ? AlbumTypeClassifier.classify(summary: summary)
+                : AlbumTypeClassifier.classify(tracks: albumTracks)
+            typeCounts[kind, default: 0] += 1
+
+            switch query.qualityFilter {
+            case .all: break
+            case .hiRes: if !summary.isHiRes { continue }
+            case .lossless: if !summary.isLossless { continue }
+            }
+
+            if !query.selectedTypes.isEmpty && !query.selectedTypes.contains(kind) {
+                continue
+            }
+
+            cards.append(AlbumSummaryCardModel(summary: summary, releaseType: kind))
+        }
+
+        let presentCounts = AlbumType.allCases.compactMap { type -> AlbumTypeCount? in
+            guard let count = typeCounts[type], count > 0 else { return nil }
+            return AlbumTypeCount(type: type, count: count)
+        }
+
+        switch query.sortOption {
+        case .artist:
+            cards.sort { lhs, rhs in
+                let c = lhs.albumArtist.localizedStandardCompare(rhs.albumArtist)
+                if c != .orderedSame { return c == .orderedAscending }
+                if let y1 = lhs.year, let y2 = rhs.year, y1 != y2 { return y1 < y2 }
+                return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
+            }
+        case .title:
+            cards.sort { $0.album.localizedStandardCompare($1.album) == .orderedAscending }
+        case .yearNewest:
+            cards.sort { lhs, rhs in
+                let y1 = lhs.year ?? Int.min
+                let y2 = rhs.year ?? Int.min
+                if y1 != y2 { return y1 > y2 }
+                return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
+            }
+        case .yearOldest:
+            cards.sort { lhs, rhs in
+                let y1 = lhs.year ?? Int.max
+                let y2 = rhs.year ?? Int.max
+                if y1 != y2 { return y1 < y2 }
+                return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
+            }
+        case .trackCount:
+            cards.sort { lhs, rhs in
+                if lhs.trackCount != rhs.trackCount { return lhs.trackCount > rhs.trackCount }
+                return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
+            }
+        }
+
+        return (cards, presentCounts)
+    }
+
+    private static func computeTypeCounts(from cards: [AlbumSummaryCardModel]) -> [AlbumTypeCount] {
+        var counts: [AlbumType: Int] = [:]
+        for card in cards {
+            counts[card.releaseType, default: 0] += 1
+        }
+        return AlbumType.allCases.compactMap { type in
+            guard let count = counts[type], count > 0 else { return nil }
+            return AlbumTypeCount(type: type, count: count)
+        }
+    }
+
+    @discardableResult
+    private func invalidateTrackCacheIfRevisionsChanged(appState: AppState) -> Bool {
+        let current = (library: appState.libraryDataRevision, artwork: appState.artworkCacheRevision)
+        guard current != cachedRevisions else { return false }
+        cachedRevisions = current
+        invalidateTrackCache()
+        return true
+    }
+
+    private func cacheExpandedTracks(_ tracks: [Track], forAlbumID albumID: String) {
+        if expandedTracksCache[albumID] == nil {
+            expandedTracksOrder.append(albumID)
+            if expandedTracksOrder.count > Self.maxCachedExpandedAlbums {
+                let evicted = expandedTracksOrder.removeFirst()
+                expandedTracksCache.removeValue(forKey: evicted)
+            }
+        }
+        expandedTracksCache[albumID] = tracks
+    }
+}
+
+// MARK: - AppState SQLite Album Helpers
+
+@MainActor
+public extension AppState {
+    /// True when the Albums Grid / Gallery should query indexed SQLite album summaries directly
+    /// rather than grouping full `Track` structs in memory.
+    var shouldUseSQLiteAlbumSummaries: Bool {
+        isVirtualizedLibraryMode
+            || libraryStats.totalTracks > 5_000
+            || (allTracks.isEmpty && libraryStats.totalTracks > 0)
+    }
+
+    /// Queries SQLite album summaries directly without hydrating `allTracks`.
+    func fetchAlbumSummaries(
+        filter: AlbumQueryFilter = .all,
+        sort: AlbumSortOrder = .albumArtist,
+        search: String? = nil,
+        limit: Int? = nil,
+        offset: Int? = nil
+    ) async -> [AlbumSummaryCardModel] {
+        let rows = (try? await database.fetchAlbumSummaries(
+            filter: filter,
+            sort: sort,
+            search: search,
+            limit: limit,
+            offset: offset
+        )) ?? []
+        return rows.map(AlbumSummaryCardModel.init(row:))
+    }
+
+    /// Loads all tracks belonging to `(album, albumArtist)` on demand via the indexed SQLite album query.
+    func fetchTracksForAlbum(
+        album: String,
+        albumArtist: String,
+        includeOffline: Bool = true
+    ) async -> [Track] {
+        (try? await database.fetchTracksForAlbum(
+            album: album,
+            albumArtist: albumArtist,
+            includeOffline: includeOffline
+        )) ?? []
+    }
+
+    /// Plays an album by resolving its tracks on demand from SQLite when not preloaded.
+    @discardableResult
+    func playAlbum(
+        _ album: String,
+        albumArtist: String,
+        preloadedTracks: [Track]? = nil
+    ) async -> [Track] {
+        let tracks: [Track]
+        if let preloadedTracks, !preloadedTracks.isEmpty {
+            tracks = preloadedTracks
+        } else {
+            tracks = await fetchTracksForAlbum(album: album, albumArtist: albumArtist, includeOffline: false)
+        }
+        guard !tracks.isEmpty else { return [] }
+        await playTracks(tracks)
+        return tracks
+    }
+
+    /// Queues an album ("Play Next" or "Add to Queue") via on-demand SQLite track lookup.
+    @discardableResult
+    func queueAlbum(
+        _ album: String,
+        albumArtist: String,
+        playNext: Bool = false,
+        preloadedTracks: [Track]? = nil
+    ) async -> [Track] {
+        let tracks: [Track]
+        if let preloadedTracks, !preloadedTracks.isEmpty {
+            tracks = preloadedTracks
+        } else {
+            tracks = await fetchTracksForAlbum(album: album, albumArtist: albumArtist, includeOffline: false)
+        }
+        guard !tracks.isEmpty else { return [] }
+        if playNext {
+            self.playNext(tracks)
+        } else {
+            appendToQueue(tracks)
+        }
+        return tracks
+    }
+
+    /// Checks whether `currentTrack` belongs to the specified album card (used for Spacebar play/pause toggle).
+    func isAlbumCurrentlyLoaded(album: String, albumArtist: String, isCompilation: Bool) -> Bool {
+        guard let current = currentTrack else { return false }
+        guard current.album.caseInsensitiveCompare(album) == .orderedSame else { return false }
+        if isCompilation || albumArtist.caseInsensitiveCompare("Various Artists") == .orderedSame {
+            return current.isCompilation || current.albumArtistDisplay.caseInsensitiveCompare("Various Artists") == .orderedSame
+        }
+        return current.albumArtistDisplay.caseInsensitiveCompare(albumArtist) == .orderedSame
+    }
+
+    /// Applies a read-only (library-only) cover update to all tracks of `(album, albumArtist)` directly via SQLite
+    /// without touching audio files on disk or hydrating 50k–200k tracks into memory.
+    @discardableResult
+    func applyReadOnlyAlbumCover(
+        imageData: Data,
+        album: String,
+        albumArtist: String
+    ) async -> String? {
+        guard let info = ArtworkManager.inspectImage(imageData) else { return nil }
+        let existingTracks = await fetchTracksForAlbum(
+            album: album,
+            albumArtist: albumArtist,
+            includeOffline: true
+        )
+        guard !existingTracks.isEmpty else { return nil }
+
+        do {
+            try await database.saveArtwork(
+                hash: info.sha256,
+                mimeType: info.mimeType,
+                width: info.width,
+                height: info.height,
+                data: imageData
+            )
+
+            var affectedHashes: Set<String> = [info.sha256]
+            let updatedTracks: [Track] = existingTracks.map { track in
+                var copy = track
+                if let oldHash = copy.artworkHash, !oldHash.isEmpty {
+                    affectedHashes.insert(oldHash)
+                }
+                copy.artworkHash = info.sha256
+                copy.artworkWidth = info.width
+                copy.artworkHeight = info.height
+                copy.hasFrontCover = true
+                copy.userEditedFields.insert(TrackMetadataField.artwork.rawValue)
+                return copy
+            }
+
+            try await database.upsertTracks(updatedTracks)
+            artworkCache.invalidate(hashes: affectedHashes)
+            artworkCache.store(hash: info.sha256, data: imageData)
+            artworkCacheRevision &+= 1
+            applyUpsertedTracks(updatedTracks)
+            return info.sha256
+        } catch {
+            return nil
+        }
+    }
+}

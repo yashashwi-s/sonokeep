@@ -10,15 +10,15 @@ public struct SidebarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @Environment(\.skRowDensity) private var rowDensity
 
     @AppStorage("sidebar.library.expanded") private var libraryExpanded = true
     @AppStorage("sidebar.listen.expanded") private var listenExpanded = true
-    @AppStorage("sidebar.browse.expanded") private var browseExpanded = false
+    @AppStorage("sidebar.browse.expanded") private var browseExpanded = true
     @AppStorage("sidebar.playlists.expanded") private var playlistsExpanded = true
     @AppStorage("sidebar.smartPlaylists.expanded") private var smartPlaylistsExpanded = true
     @AppStorage("sidebar.devices.expanded") private var devicesExpanded = true
     @AppStorage("sidebar.tools.expanded") private var toolsExpanded = false
-    @AppStorage("sidebar.tools.more.expanded") private var moreToolsExpanded = false
     @AppStorage("sidebar.sources.expanded") private var sourcesExpanded = true
 
     private enum PendingDestructiveAction: Identifiable {
@@ -112,14 +112,9 @@ public struct SidebarView: View {
             if shouldShowInboxRow {
                 inboxSection
             }
-            librarySection
-            listenSection
-            browseSection
-            playlistsSection
-            smartPlaylistsSection
-            devicesSection
-            toolsSection
-            sourcesSection
+            ForEach(appState.preferences.sidebarConfig.visibleSections()) { sectionID in
+                sectionView(for: sectionID)
+            }
         }
         .listStyle(.sidebar)
         .listItemTint(.monochrome)
@@ -281,20 +276,58 @@ public struct SidebarView: View {
         }
     }
 
+    // MARK: - Dynamic Section Dispatcher
+
+    @ViewBuilder
+    private func sectionView(for sectionID: SidebarSectionID) -> some View {
+        switch sectionID {
+        case .library:
+            librarySection
+        case .listen:
+            listenSection
+        case .browse:
+            browseSection
+        case .playlists:
+            playlistsSection
+        case .smartPlaylists:
+            smartPlaylistsSection
+        case .devices:
+            devicesSection
+        case .tools:
+            toolsSection
+        case .sources:
+            sourcesSection
+        }
+    }
+
+    private var sidebarConfig: SidebarCustomization {
+        appState.preferences.sidebarConfig
+    }
+
+    @ViewBuilder
+    private func sectionHeaderContextMenu(for sectionID: SidebarSectionID) -> some View {
+        if sidebarConfig.canHideSection(sectionID) {
+            Button("Hide “\(sectionID.displayName)” Section") {
+                _ = appState.setSidebarSectionVisible(sectionID, visible: false)
+            }
+        }
+        Button("Customize Sidebar…") {
+            appState.isSidebarCustomizationSheetPresented = true
+        }
+    }
+
     private var librarySection: some View {
         Section {
             if libraryExpanded {
-                sidebarRow(.allTracks, title: "All Tracks", icon: "music.note.list")
-                sidebarRow(.recentlyAdded, title: "Recently Added", icon: "clock")
-                sidebarRow(.albums, title: "Albums", icon: "square.stack")
-                sidebarRow(.artists, title: "Artists", icon: "music.mic")
-                sidebarRow(.genres, title: "Genres", icon: "guitars")
-                if shouldShowClassicalRow {
-                    sidebarRow(.classical, title: "Classical", icon: "music.quarternote.3")
+                ForEach(sidebarConfig.visibleItems(in: .library)) { item in
+                    configuredItemRow(item)
                 }
             }
         } header: {
             collapsibleSectionHeader("Library", isExpanded: $libraryExpanded)
+                .contextMenu {
+                    sectionHeaderContextMenu(for: .library)
+                }
         }
         .sectionNonCollapsibleIfAvailable()
     }
@@ -302,11 +335,15 @@ public struct SidebarView: View {
     private var listenSection: some View {
         Section {
             if listenExpanded {
-                sidebarRow(.radio, title: "Radio", icon: "dot.radiowaves.left.and.right")
-                sidebarRow(.insights(.overview), title: "Insights", icon: "chart.bar.xaxis")
+                ForEach(sidebarConfig.visibleItems(in: .listen)) { item in
+                    configuredItemRow(item)
+                }
             }
         } header: {
             collapsibleSectionHeader("Listen", isExpanded: $listenExpanded)
+                .contextMenu {
+                    sectionHeaderContextMenu(for: .listen)
+                }
         }
         .sectionNonCollapsibleIfAvailable()
     }
@@ -328,6 +365,9 @@ public struct SidebarView: View {
             }
         } header: {
             collapsibleSectionHeader("Devices", isExpanded: $devicesExpanded)
+                .contextMenu {
+                    sectionHeaderContextMenu(for: .devices)
+                }
         }
         .sectionNonCollapsibleIfAvailable()
     }
@@ -398,6 +438,8 @@ public struct SidebarView: View {
                     Button("New Playlist Folder…") {
                         appState.activeSheet = .newPlaylistFolder
                     }
+                    Divider()
+                    sectionHeaderContextMenu(for: .playlists)
                 }
         }
         .sectionNonCollapsibleIfAvailable()
@@ -446,6 +488,8 @@ public struct SidebarView: View {
                     Button("New Smart Playlist…") {
                         appState.activeSheet = .smartPlaylistEditor(nil)
                     }
+                    Divider()
+                    sectionHeaderContextMenu(for: .smartPlaylists)
                 }
         }
         .sectionNonCollapsibleIfAvailable()
@@ -454,12 +498,15 @@ public struct SidebarView: View {
     private var browseSection: some View {
         Section {
             if browseExpanded {
-                sidebarRow(.folders, title: "Folders", icon: "folder")
-                sidebarRow(.yearsAndDecades, title: "Years & Decades", icon: "calendar")
-                sidebarRow(.hiResAndFormats, title: "Formats & Hi-Res", icon: "hifispeaker")
+                ForEach(sidebarConfig.visibleItems(in: .browse)) { item in
+                    configuredItemRow(item)
+                }
             }
         } header: {
             collapsibleSectionHeader("Browse", isExpanded: $browseExpanded)
+                .contextMenu {
+                    sectionHeaderContextMenu(for: .browse)
+                }
         }
         .sectionNonCollapsibleIfAvailable()
     }
@@ -467,33 +514,15 @@ public struct SidebarView: View {
     private var toolsSection: some View {
         Section {
             if toolsExpanded {
-                sidebarRow(.tagWorkbench, title: "Tag Workbench", icon: "tag")
-                sidebarRow(
-                    .libraryHealth,
-                    title: "Library Health",
-                    icon: "checkmark.seal",
-                    badgeCount: appState.latestHealthReport?.issues.count ?? 0
-                )
-                sidebarRow(
-                    .duplicateFinder,
-                    title: "Duplicates",
-                    icon: "doc.on.doc",
-                    badgeCount: appState.latestDuplicateGroups.count
-                )
-                sidebarRow(.importExport, title: "Import & Export", icon: "arrow.left.arrow.right.square")
-
-                DisclosureGroup(isExpanded: $moreToolsExpanded) {
-                    sidebarRow(.genreCleanup, title: "Genre Cleanup", icon: "text.badge.checkmark")
-                    sidebarRow(.virtualTags, title: "Virtual Tags", icon: "tag.square")
-                    sidebarRow(.cueAndConverter, title: "CUE & Convert", icon: "arrow.triangle.2.circlepath")
-                } label: {
-                    Text("More")
-                        .font(SKTokens.bodyFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                ForEach(sidebarConfig.visibleItems(in: .tools)) { item in
+                    configuredItemRow(item)
                 }
             }
         } header: {
             collapsibleSectionHeader("Tools", isExpanded: $toolsExpanded)
+                .contextMenu {
+                    sectionHeaderContextMenu(for: .tools)
+                }
         }
         .sectionNonCollapsibleIfAvailable()
         .listItemTint(.monochrome)
@@ -580,6 +609,8 @@ public struct SidebarView: View {
                     Button("Add Music Folder…") {
                         appState.activeSheet = .addSource
                     }
+                    Divider()
+                    sectionHeaderContextMenu(for: .sources)
                 }
         }
         .sectionNonCollapsibleIfAvailable()
@@ -587,11 +618,68 @@ public struct SidebarView: View {
 
     // MARK: - Row Helper
 
+    @ViewBuilder
+    private func configuredItemRow(_ item: SidebarItemID) -> some View {
+        switch item {
+        case .allTracks:
+            sidebarRow(.allTracks, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .recentlyAdded:
+            sidebarRow(.recentlyAdded, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .albums:
+            sidebarRow(.albums, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .artists:
+            sidebarRow(.artists, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .genres:
+            sidebarRow(.genres, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .classical:
+            if shouldShowClassicalRow {
+                sidebarRow(.classical, title: item.displayName, icon: item.systemImage, itemID: item)
+            }
+        case .radio:
+            sidebarRow(.radio, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .insights:
+            sidebarRow(.insights(.overview), title: item.displayName, icon: item.systemImage, itemID: item)
+        case .folders:
+            sidebarRow(.folders, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .yearsAndDecades:
+            sidebarRow(.yearsAndDecades, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .hiResAndFormats:
+            sidebarRow(.hiResAndFormats, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .tagWorkbench:
+            sidebarRow(.tagWorkbench, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .libraryHealth:
+            sidebarRow(
+                .libraryHealth,
+                title: item.displayName,
+                icon: item.systemImage,
+                badgeCount: appState.latestHealthReport?.issues.count ?? 0,
+                itemID: item
+            )
+        case .duplicateFinder:
+            sidebarRow(
+                .duplicateFinder,
+                title: item.displayName,
+                icon: item.systemImage,
+                badgeCount: appState.latestDuplicateGroups.count,
+                itemID: item
+            )
+        case .importExport:
+            sidebarRow(.importExport, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .genreCleanup:
+            sidebarRow(.genreCleanup, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .virtualTags:
+            sidebarRow(.virtualTags, title: item.displayName, icon: item.systemImage, itemID: item)
+        case .cueAndConverter:
+            sidebarRow(.cueAndConverter, title: item.displayName, icon: item.systemImage, itemID: item)
+        }
+    }
+
     private func sidebarRow(
         _ destination: SidebarDestination,
         title: String,
         icon: String,
-        badgeCount: Int = 0
+        badgeCount: Int = 0,
+        itemID: SidebarItemID? = nil
     ) -> some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
@@ -601,8 +689,21 @@ public struct SidebarView: View {
                 .font(SKTokens.bodyFont(textSize))
                 .lineLimit(1)
         }
+        .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding))
         .badge(badgeCount)
         .tag(destination)
+        .contextMenu {
+            if let itemID {
+                Button("Hide from Sidebar") {
+                    _ = appState.setSidebarItemVisible(itemID, visible: false)
+                }
+                .disabled(!sidebarConfig.canHideItem(itemID))
+                Divider()
+            }
+            Button("Customize Sidebar…") {
+                appState.isSidebarCustomizationSheetPresented = true
+            }
+        }
     }
 
     private func sourceIcon(for source: LibrarySource) -> String {

@@ -129,11 +129,13 @@ export default function FeaturesPage() {
         <div className="wrap">
           <div className="section-header">
             <h2 id="tags-h2">
-              Read-only by default, atomic rollback when editing
+              Your files stay yours, with read-only edit preservation
             </h2>
             <p>
-              Folders open in Library Only mode out of the box. Enable Safe Tag
-              Writing only when you choose to write metadata back to disk.
+              SonoKeep reads your folders where they are and does not change
+              them. Edited tags and covers stay in SonoKeep through rescans and
+              file changes. If you choose to write tags, it saves a backup first
+              so you can undo the edit.
             </p>
           </div>
 
@@ -148,16 +150,16 @@ export default function FeaturesPage() {
               </p>
               <ul className="plain-list">
                 <li>
-                  Read-only Library Only mode protects external drives by
-                  default
+                  Read-only mode protects external drives by default and keeps
+                  your tag and cover edits through rescans and file changes
+                </li>
+                <li>
+                  Find missing covers: see the matches before you choose one,
+                  saved in SonoKeep in read-only mode
                 </li>
                 <li>
                   Side Inspector (<kbd>⌥⌘I</kbd>) for Tags, Artwork, Lyrics, and
                   stream details
-                </li>
-                <li>
-                  Virtual Tags and Genre Cleanup for standardizing multi-source
-                  rips
                 </li>
               </ul>
             </div>
@@ -175,14 +177,13 @@ export default function FeaturesPage() {
                 </li>
                 <li>
                   Multi-tab browser windows (<kbd>⌘T</kbd>, <kbd>⇧⌘N</kbd>) with
-                  saved layouts
+                  saved named layouts (<kbd>^⌘1</kbd> to <kbd>^⌘4</kbd>)
                 </li>
                 <li>
-                  Direct migration from MusicBee, foobar2000 (
+                  Direct migration from Apple Music, MusicBee, foobar2000 (
                   <span className="mono">.fpl</span> and{" "}
-                  <span className="mono">foo_playcount</span>), Swinsian 3, and
-                  Apple Music (incremental re-import never overwrites custom
-                  artwork you set by hand)
+                  <span className="mono">foo_playcount</span>), and Swinsian 3
+                  (what carries over depends on what your old app can share)
                 </li>
               </ul>
             </div>
@@ -468,12 +469,13 @@ export default function FeaturesPage() {
               </p>
             </article>
             <article className="three-item">
-              <h3>Safe incremental sync; mobile coming soon</h3>
+              <h3>Safe incremental sync; what&apos;s next</h3>
               <p>
                 Tracks synced files via{" "}
                 <span className="mono">.sonokeep-sync-manifest.json</span> so
                 unchanged tracks skip fast and unrelated drive files are never
-                touched. iPhone and Android companion sync are coming soon.
+                touched. iPhone sync is what&apos;s next. It is not in SonoKeep
+                yet. I will give a date when it works.
               </p>
             </article>
           </div>
@@ -487,37 +489,45 @@ export default function FeaturesPage() {
       >
         <div className="wrap">
           <div className="section-header">
-            <h2 id="craft-h2">Layouts, themes, and everyday tools</h2>
+            <h2 id="craft-h2">Make it yours: layouts, accents, and everyday tools</h2>
             <p>
-              Switch freely between album grids, dense song lists, and folder
-              trees without forcing one way of listening.
+              Choose what&apos;s in the sidebar, how dense the list is, which
+              columns you see and what sits beside your music. Save it as a
+              layout and switch any time. Every feature in 1.1 is free,
+              including all 5 accents.
             </p>
           </div>
 
           <div className="three-grid">
             <article className="three-item">
-              <h3>4 themes, 4 layouts, and text scaling</h3>
+              <h3>Unified Layouts &amp; Customisation</h3>
               <p>
-                Choose between Classic, Browser, Gallery, and Focus layouts, 4
-                themes (Paper, Graphite, Studio, and Studio Mono), and 4 text
-                sizes with <kbd>⌘=</kbd> and <kbd>⌘-</kbd>.
+                Show, hide, and reorder sidebar items (Folders visible by
+                default), pick Compact, Standard, or Comfortable row density,
+                set per-layout columns, choose the right side panel (Queue,
+                Lyrics, Artwork/Inspector, or None), and Save, Rename,
+                Duplicate, Delete, or Reset named layouts. Jump between the 4
+                built-in layouts with <kbd>^⌘1</kbd> to <kbd>^⌘4</kbd>.
               </p>
             </article>
             <article className="three-item">
-              <h3>Digital Booklets, Resume, and On This Day</h3>
+              <h3>5 free accents, themes, and keyboard navigation</h3>
+              <p>
+                Every accent in 1.1 is free: System, Vermilion, Slate Blue,
+                Forest, and Graphite. Pair them with Paper, Graphite, Studio, or
+                Studio Mono themes, 4 text sizes (<kbd>⌘=</kbd> and{" "}
+                <kbd>⌘-</kbd>), Album Grid arrow-key navigation, one-screen
+                setup, and play while scanning.
+              </p>
+            </article>
+            <article className="three-item">
+              <h3>Booklets, Resume, and AccurateRip</h3>
               <p>
                 Open album PDFs and scan booklets (<kbd>⌥⌘B</kbd>), resume long
-                live sets and classical works where you left off, filter by
-                Album Type, and revisit releases on the On This Day shelf.
-              </p>
-            </article>
-            <article className="three-item">
-              <h3>Opt-in AccurateRip and EAC/XLD logs</h3>
-              <p>
-                Verify existing lossless rips against AccurateRip when you opt
-                in, or parse local EAC and XLD{" "}
-                <span className="mono">.log</span> files completely offline
-                inside Library Health.
+                live sets where you left off, filter by Album Type, verify
+                lossless rips against opt-in AccurateRip, or parse local EAC and
+                XLD <span className="mono">.log</span> files offline inside
+                Library Health.
               </p>
             </article>
           </div>

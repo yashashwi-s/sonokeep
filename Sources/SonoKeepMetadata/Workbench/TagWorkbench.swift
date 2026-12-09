@@ -949,8 +949,12 @@ public enum TagWorkbench {
         case .sortAlbum: track.sortAlbum = trimmed.isEmpty ? nil : trimmed
         case .sortAlbumArtist: track.sortAlbumArtist = trimmed.isEmpty ? nil : trimmed
         case .sortComposer: track.sortComposer = trimmed.isEmpty ? nil : trimmed
-        case .lyricsPlain: track.lyricsPlain = value.isEmpty ? nil : value
-        case .lyricsSynced: track.lyricsSyncedLRC = value.isEmpty ? nil : value
+        case .lyricsPlain:
+            track.lyricsPlain = value.isEmpty ? nil : value
+            track.hasLyricsFlag = (track.lyricsPlain != nil || track.lyricsSyncedLRC != nil)
+        case .lyricsSynced:
+            track.lyricsSyncedLRC = value.isEmpty ? nil : value
+            track.hasLyricsFlag = (track.lyricsPlain != nil || track.lyricsSyncedLRC != nil)
         case .rating: if let r = Int(trimmed) { track.rating = max(0, min(100, r)) }
         case .playCount: if let p = Int(trimmed) { track.playCount = max(0, p) }
         case .compilation: track.isCompilation = TagParseHelpers.parseBoolFlag(trimmed)

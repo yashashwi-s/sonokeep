@@ -10,11 +10,11 @@ import {
 export const metadata = buildPageMetadata({
   title: "SonoKeep Changelog: Release Notes & Version History",
   description:
-    "Official SonoKeep release notes. Version 1.0.0 brings 12 built-in sandbox-native formats, 500,000-track virtualized scale, New Music Inbox, fake-lossless Spectrogram, Year in Review, Sonic Radio, and Portable Sync.",
+    "Official SonoKeep release notes. Version 1.1.0 brings read-only edit preservation, one-screen setup with play while scanning, unified layouts and customisation, all 5 free accents, Album Grid arrow navigation, and 50k/200k SQLite album scaling.",
   ogDescription:
-    "Version 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel).",
+    "Version 1.1.0 and 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel).",
   twitterDescription:
-    "SonoKeep 1.0.0 release notes: 12 built-in formats, 500,000-track scale, New Music Inbox, Spectrogram integrity, Year in Review, Sonic Radio, and Portable Sync.",
+    "SonoKeep 1.1.0 release notes: read-only edit preservation, one-screen setup, unified layouts, 5 free accents, Album Grid arrow navigation, and SQLite album scaling.",
   path: "/changelog",
 });
 
@@ -22,7 +22,7 @@ const jsonLd = buildJsonLdGraph({
   path: "/changelog",
   pageName: "SonoKeep Changelog: Release Notes & Version History",
   dateModified: "2026-12-08",
-  softwareVersion: "1.0.0",
+  softwareVersion: "1.1.0",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Changelog", item: `${SITE_URL}/changelog` },
@@ -47,15 +47,107 @@ export default function ChangelogPage() {
             (Universal: Apple Silicon &amp; Intel). Full source history is
             available on <a href={GITHUB_URL}>GitHub</a>.
           </p>
+          <nav className="jump-rail" aria-label="Release versions">
+            <a href="#v1-1-0">Version 1.1.0</a>
+            <a href="#v1-0-0">Version 1.0.0</a>
+          </nav>
         </div>
       </section>
 
-      <section className="section" id="v1-0-0" aria-labelledby="v1-h2">
+      <section className="section" id="v1-1-0" aria-labelledby="v11-h2">
+        <div className="wrap">
+          <article className="prose">
+            <h2 id="v11-h2">Version 1.1.0 (December 2026, includes 1.0.1 fixes)</h2>
+            <p>
+              Free. No subscription, no account. Every feature in 1.1 is free,
+              including all 5 accents. Version 1.1.0 folds in all 1.0.1 fixes
+              and focuses on getting you into your music faster, keeping your
+              read-only edits intact across rescans, letting you shape the whole
+              window into saved layouts, and scaling Album views cleanly across
+              huge SQLite libraries.
+            </p>
+
+            <h3>First-Minute Experience &amp; Browsing</h3>
+            <ul>
+              <li>
+                <strong>One-screen setup &amp; Albums/Songs picker:</strong>{" "}
+                Tell SonoKeep where your music is on one clear screen and choose
+                to start with a wall of albums or a fast song list. SonoKeep
+                opens where you left off.
+              </li>
+              <li>
+                <strong>Play while scanning:</strong> Start playing tracks as
+                soon as they appear while SonoKeep finishes indexing the rest of
+                your folders in the background.
+              </li>
+              <li>
+                <strong>Album Grid arrow navigation:</strong> Move cleanly
+                across album covers with the arrow keys without reaching for the
+                pointer.
+              </li>
+            </ul>
+
+            <h3>Unified Layouts, Customisation &amp; 5 Free Accents</h3>
+            <ul>
+              <li>
+                <strong>Sidebar customization:</strong> Show, hide, and reorder
+                sidebar items so only the views you use stay on screen. Folders
+                is visible by default.
+              </li>
+              <li>
+                <strong>Row density, columns &amp; right side panel:</strong>{" "}
+                Switch between Compact, Standard, and Comfortable row density,
+                choose columns per layout, and pick what sits beside your music
+                in the right side panel: Queue, Lyrics, Artwork/Inspector, or
+                None.
+              </li>
+              <li>
+                <strong>Named layouts:</strong> Save, Rename, Duplicate, Delete,
+                and Reset custom layouts, and switch between the 4 built-in
+                layouts any time with <kbd>^⌘1</kbd> through <kbd>^⌘4</kbd>.
+              </li>
+              <li>
+                <strong>All 5 accents included free:</strong> System, Vermilion,
+                Slate Blue, Forest, and Graphite are all included free in 1.1.
+              </li>
+            </ul>
+
+            <h3>Read-Only Edit Preservation &amp; 50k/200k SQLite Album Scaling</h3>
+            <ul>
+              <li>
+                <strong>Read-only edit preservation:</strong> Edited tags and
+                chosen covers stay in SonoKeep through rescans and file changes
+                without touching your files on disk. Cover lookups show the
+                matches before you pick one. If you opt into Safe Tag Writing,
+                SonoKeep saves a <code>.sktagbak</code> backup first so every
+                edit is undoable.
+              </li>
+              <li>
+                <strong>50k and 200k SQLite Album scaling:</strong> Album view
+                queries run directly against the SQLite WAL catalog so browsing
+                50,000-track and 200,000-track libraries stays fast and light on
+                memory.
+              </li>
+              <li>
+                <strong>What&apos;s next:</strong> iPhone sync is next. Take
+                your albums and playlists with you, without a streaming
+                subscription. It is not in SonoKeep yet. I will give a date when
+                it works.
+              </li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section
+        className="section section-surface"
+        id="v1-0-0"
+        aria-labelledby="v1-h2"
+      >
         <div className="wrap">
           <article className="prose">
             <h2 id="v1-h2">
-              Version 1.0.0 (Upcoming Initial Mac App Store Release, December
-              2026)
+              Version 1.0.0 (Initial Mac App Store Submission, December 2026)
             </h2>
             <p>
               Initial release of SonoKeep for macOS 14.0 Sonoma or later
@@ -191,8 +283,7 @@ export default function ChangelogPage() {
                 players (DAPs), SD cards, USB drives, car drives, and Rockbox
                 iPods with per-device sandbox-native AAC/ALAC transcoding,
                 FAT32-safe filenames, relative <code>.m3u8</code> playlists, and
-                manifest-tracked incremental updates. iPhone and Android
-                companion sync are coming soon.
+                manifest-tracked incremental updates.
               </li>
               <li>
                 <strong>Navigation, themes &amp; craft:</strong> Paper,

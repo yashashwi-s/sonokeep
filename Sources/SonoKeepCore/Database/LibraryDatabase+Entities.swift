@@ -515,7 +515,10 @@ extension LibraryDatabase {
 
     // MARK: - Tag Edit Transactions & Snapshots
 
-    public func saveTagTransaction(_ transaction: TagEditTransaction) throws {
+    public func saveTagTransaction(
+        _ transaction: TagEditTransaction,
+        updatedTracksByID: [UUID: Track] = [:]
+    ) throws {
         let handle = try requireHandle()
         let encoder = JSONEncoder()
         let movesJSON = String(data: try encoder.encode(transaction.fileMoves), encoding: .utf8) ?? "[]"
@@ -557,12 +560,18 @@ extension LibraryDatabase {
                 let snapStmt = try prepare("""
                 INSERT INTO tag_snapshots (
                     id, transaction_id, track_id, file_path, created_at,
-                    operation_name, previous_track_json, raw_tag_backup_path
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                    operation_name, previous_track_json, raw_tag_backup_path, updated_track_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """)
                 defer { sqlite3_finalize(snapStmt) }
                 for snap in transaction.snapshots {
                     let prevJSON = String(data: try encoder.encode(snap.previousTrack), encoding: .utf8) ?? "{}"
+                    let updatedJSON: String?
+                    if let updated = updatedTracksByID[snap.trackID] {
+                        updatedJSON = String(data: try encoder.encode(updated), encoding: .utf8)
+                    } else {
+                        updatedJSON = nil
+                    }
                     sqlite3_reset(snapStmt)
                     sqlite3_clear_bindings(snapStmt)
                     Self.bindText(snapStmt, 1, snap.id.uuidString)
@@ -573,6 +582,7 @@ extension LibraryDatabase {
                     Self.bindText(snapStmt, 6, snap.operationName)
                     Self.bindText(snapStmt, 7, prevJSON)
                     Self.bindOptionalText(snapStmt, 8, snap.rawTagBackupPath)
+                    Self.bindOptionalText(snapStmt, 9, updatedJSON)
                     guard sqlite3_step(snapStmt) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(Self.errorMessage(handle))
                     }
@@ -659,6 +669,31 @@ extension LibraryDatabase {
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
+    }
+
+    /// Returns any stored post-edit `updated_track_json` rows for `transactionID` so undo can compute
+    /// exact reverted fields without clobbering earlier edits on the same track (M3).
+    public func fetchSnapshotUpdatedTracks(transactionID: UUID) throws -> [UUID: Track] {
+        let stmt = try prepare("""
+        SELECT track_id, updated_track_json
+        FROM tag_snapshots
+        WHERE transaction_id = ? AND updated_track_json IS NOT NULL AND updated_track_json != '';
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, transactionID.uuidString)
+
+        let decoder = JSONDecoder()
+        var out: [UUID: Track] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let trackID = UUID(uuidString: Self.columnString(stmt, 0)),
+                  let json = Self.columnOptionalString(stmt, 1),
+                  let data = json.data(using: .utf8),
+                  let decoded = try? decoder.decode(Track.self, from: data) else {
+                continue
+            }
+            out[trackID] = decoded
+        }
+        return out
     }
 
     private func fetchSnapshots(forTransactionID txID: UUID) throws -> [TagSnapshot] {
@@ -922,43 +957,99 @@ extension LibraryDatabase {
         return Self.columnInt64(stmt, 0)
     }
 
-    /// Removes cached artwork entries that are no longer referenced by any track.
+    /// Removes cached artwork entries that are referenced by neither any track NOR any non-purged `tag_snapshots`
+    /// (`previous_track_json` / `updated_track_json`), ensuring undoable and redoable user covers are never deleted.
     /// Returns the number of pruned artwork rows.
     @discardableResult
     public func pruneOrphanedArtwork() throws -> Int {
         let handle = try requireHandle()
-        let stmt = try prepare("""
-        DELETE FROM artwork_cache
-        WHERE NOT EXISTS (
-            SELECT 1 FROM tracks t WHERE t.artwork_hash = artwork_cache.hash
-        );
-        """)
-        defer { sqlite3_finalize(stmt) }
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        return try withTransaction {
+            var referencedHashes = Set<String>()
+
+            // 1. Hashes referenced by active tracks
+            let trackStmt = try prepare("SELECT DISTINCT artwork_hash FROM tracks WHERE artwork_hash IS NOT NULL AND artwork_hash != '';")
+            defer { sqlite3_finalize(trackStmt) }
+            while sqlite3_step(trackStmt) == SQLITE_ROW {
+                let h = Self.columnString(trackStmt, 0)
+                if !h.isEmpty { referencedHashes.insert(h) }
+            }
+
+            // 2. Hashes referenced by non-purged tag_snapshots (both previous and updated track JSON)
+            let snapStmt = try prepare("""
+            SELECT s.previous_track_json, s.updated_track_json
+            FROM tag_snapshots s
+            INNER JOIN tag_transactions tx ON tx.id = s.transaction_id;
+            """)
+            defer { sqlite3_finalize(snapStmt) }
+
+            func extractArtworkHash(from json: String?) {
+                guard let json, !json.isEmpty, json.contains("artworkHash"),
+                      let data = json.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let hash = obj["artworkHash"] as? String,
+                      !hash.isEmpty else {
+                    return
+                }
+                referencedHashes.insert(hash)
+            }
+
+            while sqlite3_step(snapStmt) == SQLITE_ROW {
+                extractArtworkHash(from: Self.columnOptionalString(snapStmt, 0))
+                extractArtworkHash(from: Self.columnOptionalString(snapStmt, 1))
+            }
+
+            // 3. Identify cached artwork rows not referenced anywhere
+            let cacheStmt = try prepare("SELECT hash FROM artwork_cache;")
+            defer { sqlite3_finalize(cacheStmt) }
+            var orphanedHashes: [String] = []
+            while sqlite3_step(cacheStmt) == SQLITE_ROW {
+                let h = Self.columnString(cacheStmt, 0)
+                if !referencedHashes.contains(h) {
+                    orphanedHashes.append(h)
+                }
+            }
+
+            guard !orphanedHashes.isEmpty else { return 0 }
+
+            let delStmt = try prepare("DELETE FROM artwork_cache WHERE hash = ?;")
+            defer { sqlite3_finalize(delStmt) }
+            var deleted = 0
+            for h in orphanedHashes {
+                sqlite3_reset(delStmt)
+                sqlite3_clear_bindings(delStmt)
+                Self.bindText(delStmt, 1, h)
+                guard sqlite3_step(delStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+                deleted += Int(sqlite3_changes(handle))
+            }
+            return deleted
         }
-        return Int(sqlite3_changes(handle))
     }
 
     // MARK: - Saved Layouts & App Preferences
 
-    public func upsertSavedLayout(_ layout: SavedLayout) throws {
+    public func upsertSavedLayout(_ layout: WorkspaceLayout) throws {
         let handle = try requireHandle()
         let jsonData = try JSONEncoder().encode(layout)
         let json = String(data: jsonData, encoding: .utf8) ?? "{}"
         let stmt = try prepare("""
-        INSERT INTO saved_layouts (id, name, layout_json, is_built_in)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO saved_layouts (id, name, layout_json, is_built_in, sort_order, built_in_kind)
+        VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
             layout_json = excluded.layout_json,
-            is_built_in = excluded.is_built_in;
+            is_built_in = excluded.is_built_in,
+            sort_order = excluded.sort_order,
+            built_in_kind = excluded.built_in_kind;
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, layout.id.uuidString)
         Self.bindText(stmt, 2, layout.name)
         Self.bindText(stmt, 3, json)
         sqlite3_bind_int(stmt, 4, layout.isBuiltIn ? 1 : 0)
+        sqlite3_bind_int(stmt, 5, Int32(layout.sortOrder))
+        Self.bindOptionalText(stmt, 6, layout.builtInKind?.rawValue)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
@@ -974,14 +1065,17 @@ extension LibraryDatabase {
         }
     }
 
-    public func fetchSavedLayouts() throws -> [SavedLayout] {
-        let stmt = try prepare("SELECT layout_json FROM saved_layouts ORDER BY is_built_in DESC, name COLLATE MAC_LOCALIZED ASC;")
+    public func fetchSavedLayouts() throws -> [WorkspaceLayout] {
+        let stmt = try prepare("""
+        SELECT layout_json FROM saved_layouts
+        ORDER BY is_built_in DESC, sort_order ASC, name COLLATE MAC_LOCALIZED ASC;
+        """)
         defer { sqlite3_finalize(stmt) }
         let decoder = JSONDecoder()
-        var layouts: [SavedLayout] = []
+        var layouts: [WorkspaceLayout] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             if let data = Self.columnString(stmt, 0).data(using: .utf8),
-               let decoded = try? decoder.decode(SavedLayout.self, from: data) {
+               let decoded = try? decoder.decode(WorkspaceLayout.self, from: data) {
                 layouts.append(decoded)
             }
         }

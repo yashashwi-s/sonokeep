@@ -11,6 +11,7 @@ public struct TrackScanFingerprint: Sendable, Hashable {
     public let cueTrackNumber: Int?
     public let isOffline: Bool
     public let sourceID: UUID?
+    public let hasLegacyMetadataGuard: Bool
 
     public init(
         id: UUID,
@@ -20,7 +21,8 @@ public struct TrackScanFingerprint: Sendable, Hashable {
         cueSheetPath: String? = nil,
         cueTrackNumber: Int? = nil,
         isOffline: Bool = false,
-        sourceID: UUID? = nil
+        sourceID: UUID? = nil,
+        hasLegacyMetadataGuard: Bool = false
     ) {
         self.id = id
         self.filePath = filePath
@@ -30,6 +32,7 @@ public struct TrackScanFingerprint: Sendable, Hashable {
         self.cueTrackNumber = cueTrackNumber
         self.isOffline = isOffline
         self.sourceID = sourceID
+        self.hasLegacyMetadataGuard = hasLegacyMetadataGuard
     }
 }
 
@@ -60,10 +63,11 @@ extension LibraryDatabase {
         "effective_sort_title", "effective_sort_album", "effective_sort_artist",
         "effective_sort_album_artist", "effective_sort_composer",
         "dynamic_range_dr", "peak_to_loudness_ratio",
-        "spectral_verdict", "effective_cutoff_hz", "resume_position_seconds", "album_type"
+        "spectral_verdict", "effective_cutoff_hz", "resume_position_seconds", "album_type",
+        "user_edited_fields", "legacy_metadata_guard"
     ]
 
-    private static let trackSelectColumnsSQL: String = trackColumnsList.map { "t.\($0)" }.joined(separator: ", ")
+    internal static let trackSelectColumnsSQL: String = trackColumnsList.map { "t.\($0)" }.joined(separator: ", ")
 
     /// Lightweight column projection for bulk list & search queries that omits `waveform_blob`,
     /// `lyrics_plain`, and `lyrics_synced_lrc`, appending a boolean `has_lyrics` indicator at column 100.
@@ -81,6 +85,23 @@ extension LibraryDatabase {
     }()
 
     private static let trackUpsertSQL: String = {
+        let cols = trackColumnsList.joined(separator: ", ")
+        let placeholders = Array(repeating: "?", count: trackColumnsList.count).joined(separator: ", ")
+        let updates = trackColumnsList.dropFirst().map { col -> String in
+            switch col {
+            case "waveform_blob":
+                return "\(col) = COALESCE(excluded.\(col), tracks.\(col))"
+            default:
+                return "\(col) = excluded.\(col)"
+            }
+        }.joined(separator: ", ")
+        return "INSERT INTO tracks (\(cols)) VALUES (\(placeholders)) ON CONFLICT(id) DO UPDATE SET \(updates);"
+    }()
+
+    /// Used ONLY when saving a lightweight list-loaded `Track` whose lyrics blobs were intentionally omitted
+    /// (`track.hasLyricsFlag == true && track.lyricsPlain == nil && track.lyricsSyncedLRC == nil`),
+    /// so intentionally cleared or undone lyrics (`hasLyricsFlag != true`) overwrite `lyrics_plain`/`lyrics_synced_lrc` with `NULL` (M1).
+    private static let trackUpsertPreservingOmittedLyricsSQL: String = {
         let cols = trackColumnsList.joined(separator: ", ")
         let placeholders = Array(repeating: "?", count: trackColumnsList.count).joined(separator: ", ")
         let updates = trackColumnsList.dropFirst().map { col -> String in
@@ -117,6 +138,9 @@ extension LibraryDatabase {
 
             let upsertStmt = try prepare(Self.trackUpsertSQL)
             defer { sqlite3_finalize(upsertStmt) }
+
+            let upsertPreserveLyricsStmt = try prepare(Self.trackUpsertPreservingOmittedLyricsSQL)
+            defer { sqlite3_finalize(upsertPreserveLyricsStmt) }
 
             let delFtsStmt = try prepare("DELETE FROM tracks_fts WHERE rowid = ?;")
             defer { sqlite3_finalize(delFtsStmt) }
@@ -174,11 +198,13 @@ extension LibraryDatabase {
                     }
                 }
 
-                // Upsert main track row
-                sqlite3_reset(upsertStmt)
-                sqlite3_clear_bindings(upsertStmt)
-                Self.bindTrack(track, to: upsertStmt)
-                guard sqlite3_step(upsertStmt) == SQLITE_DONE else {
+                // Upsert main track row (preserve existing DB lyrics ONLY when incoming Track omitted lyrics blobs)
+                let preserveOmittedLyrics = (track.hasLyricsFlag == true && track.lyricsPlain == nil && track.lyricsSyncedLRC == nil)
+                let activeUpsertStmt = preserveOmittedLyrics ? upsertPreserveLyricsStmt : upsertStmt
+                sqlite3_reset(activeUpsertStmt)
+                sqlite3_clear_bindings(activeUpsertStmt)
+                Self.bindTrack(track, to: activeUpsertStmt)
+                guard sqlite3_step(activeUpsertStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError("Track upsert failed: \(Self.errorMessage(handle))")
                 }
 
@@ -424,7 +450,7 @@ extension LibraryDatabase {
     /// Single-query scan manifest for a source, keyed by `file_path`, for fast incremental rescans.
     public func fetchScanManifest(sourceID: UUID) throws -> [String: [TrackScanFingerprint]] {
         let stmt = try prepare("""
-        SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id
+        SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id, legacy_metadata_guard
         FROM tracks
         WHERE source_id = ?
         ORDER BY file_path ASC, COALESCE(cue_track_number, 0) ASC;
@@ -444,7 +470,8 @@ extension LibraryDatabase {
                 cueSheetPath: Self.columnOptionalString(stmt, 4),
                 cueTrackNumber: Self.columnOptionalInt(stmt, 5),
                 isOffline: Self.columnBool(stmt, 6),
-                sourceID: Self.columnOptionalString(stmt, 7).flatMap(UUID.init(uuidString:))
+                sourceID: Self.columnOptionalString(stmt, 7).flatMap(UUID.init(uuidString:)),
+                hasLegacyMetadataGuard: Self.columnBool(stmt, 8)
             )
             manifest[filePath, default: []].append(fp)
         }
@@ -2303,6 +2330,271 @@ extension LibraryDatabase {
         }
     }
 
+    // MARK: - Indexed SQLite Album Summaries (50k–200k+ Track Scale)
+
+    /// Aggregates albums directly inside SQLite via indexed `GROUP BY` without loading full `Track` structs into RAM.
+    public func fetchAlbumSummaries(
+        filter: AlbumQueryFilter = AlbumQueryFilter(),
+        sort: AlbumSortOrder = .albumArtist,
+        search: String? = nil,
+        limit: Int? = nil,
+        offset: Int? = nil
+    ) throws -> [AlbumSummaryRow] {
+        var whereClauses: [String] = []
+        var whereBinds: [(OpaquePointer, Int32) -> Void] = []
+
+        if !filter.includeOffline {
+            whereClauses.append("t.is_offline = 0")
+        }
+        whereClauses.append("t.album != ''")
+
+        if let sourceID = filter.sourceID {
+            whereClauses.append("t.source_id = ?")
+            let sid = sourceID.uuidString
+            whereBinds.append { stmt, idx in Self.bindText(stmt, idx, sid) }
+        }
+
+        if let genre = filter.genre?.trimmingCharacters(in: .whitespacesAndNewlines), !genre.isEmpty {
+            whereClauses.append("""
+            EXISTS (
+                SELECT 1 FROM track_multi_values tmv
+                WHERE tmv.track_id = t.id AND tmv.field = 'genre' AND tmv.value = ?
+            )
+            """)
+            whereBinds.append { stmt, idx in Self.bindText(stmt, idx, genre) }
+        }
+
+        if let artist = filter.artist?.trimmingCharacters(in: .whitespacesAndNewlines), !artist.isEmpty {
+            whereClauses.append("(t.album_artist_display COLLATE NOCASE = ? OR t.artist_display COLLATE NOCASE = ?)")
+            whereBinds.append { stmt, idx in Self.bindText(stmt, idx, artist) }
+            whereBinds.append { stmt, idx in Self.bindText(stmt, idx, artist) }
+        }
+
+        if let rawSearch = search?.trimmingCharacters(in: .whitespacesAndNewlines), !rawSearch.isEmpty {
+            let escaped = rawSearch
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "%", with: "\\%")
+                .replacingOccurrences(of: "_", with: "\\_")
+            let pattern = "%\(escaped)%"
+            whereClauses.append("(t.album LIKE ? ESCAPE '\\' OR t.album_artist_display LIKE ? ESCAPE '\\' OR t.artist_display LIKE ? ESCAPE '\\')")
+            whereBinds.append { stmt, idx in Self.bindText(stmt, idx, pattern) }
+            whereBinds.append { stmt, idx in Self.bindText(stmt, idx, pattern) }
+            whereBinds.append { stmt, idx in Self.bindText(stmt, idx, pattern) }
+        }
+
+        var havingClauses: [String] = []
+        var havingBinds: [(OpaquePointer, Int32) -> Void] = []
+
+        switch filter.quality {
+        case .all:
+            break
+        case .lossless:
+            havingClauses.append("all_lossless = 1")
+        case .hiRes:
+            havingClauses.append("any_hires = 1")
+        }
+
+        var wantedReleaseTypes = Set(
+            filter.releaseTypes
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { !$0.isEmpty }
+        )
+        if let singleType = filter.releaseType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           !singleType.isEmpty {
+            wantedReleaseTypes.insert(singleType)
+        }
+        if !wantedReleaseTypes.isEmpty {
+            let sortedTypes = wantedReleaseTypes.sorted()
+            let placeholders = Array(repeating: "?", count: sortedTypes.count).joined(separator: ", ")
+            havingClauses.append("LOWER(release_type) IN (\(placeholders))")
+            for rt in sortedTypes {
+                havingBinds.append { stmt, idx in Self.bindText(stmt, idx, rt) }
+            }
+        }
+
+        let orderBySQL: String
+        switch sort {
+        case .albumArtist:
+            orderBySQL = "eff_artist COLLATE NOCASE ASC, CASE WHEN album_year IS NULL OR album_year <= 0 THEN 999999 ELSE album_year END ASC, t.album COLLATE NOCASE ASC"
+        case .albumTitle:
+            orderBySQL = "t.album COLLATE NOCASE ASC, eff_artist COLLATE NOCASE ASC"
+        case .yearNewest:
+            orderBySQL = "COALESCE(album_year, 0) DESC, t.album COLLATE NOCASE ASC"
+        case .yearOldest:
+            orderBySQL = "CASE WHEN album_year IS NULL OR album_year <= 0 THEN 999999 ELSE album_year END ASC, t.album COLLATE NOCASE ASC"
+        case .dateAddedNewest:
+            orderBySQL = "latest_added DESC, t.album COLLATE NOCASE ASC"
+        case .dateAddedOldest:
+            orderBySQL = "latest_added ASC, t.album COLLATE NOCASE ASC"
+        case .trackCount:
+            orderBySQL = "track_count DESC, t.album COLLATE NOCASE ASC"
+        case .duration:
+            orderBySQL = "total_duration DESC, t.album COLLATE NOCASE ASC"
+        }
+
+        var sql = """
+        SELECT
+            t.album,
+            CASE WHEN t.is_compilation = 1 THEN 'Various Artists' ELSE t.album_artist_display END AS eff_artist,
+            MIN(CASE WHEN t.year > 0 THEN t.year END) AS album_year,
+            COUNT(*) AS track_count,
+            SUM(CASE WHEN t.cue_start_seconds IS NOT NULL AND t.cue_end_seconds IS NOT NULL AND t.cue_end_seconds > t.cue_start_seconds
+                     THEN t.cue_end_seconds - t.cue_start_seconds
+                     ELSE t.duration_seconds END) AS total_duration,
+            MAX(CASE WHEN t.artwork_hash IS NOT NULL AND t.artwork_hash != '' THEN t.artwork_hash END) AS artwork_hash,
+            MIN(CASE WHEN t.is_lossless = 1 OR t.format IN ('flac','alac','wav','aiff','wavpack','ape','dsf','dff') THEN 1 ELSE 0 END) AS all_lossless,
+            MAX(CASE WHEN t.is_hires = 1 OR t.format IN ('dsf','dff') OR ((t.is_lossless = 1 OR t.format IN ('flac','alac','wav','aiff','wavpack','ape','dsf','dff')) AND (t.sample_rate > 48000 OR t.bit_depth > 16)) THEN 1 ELSE 0 END) AS any_hires,
+            COALESCE(MAX(CASE WHEN t.album_type IS NOT NULL AND t.album_type != '' THEN t.album_type END), CASE WHEN MAX(t.is_compilation) = 1 THEN 'compilation' ELSE 'studio' END) AS release_type,
+            MAX(t.date_added) AS latest_added,
+            MAX(t.sample_rate) AS max_sr,
+            MAX(t.bit_depth) AS max_bd,
+            MIN(t.id) AS rep_track_id
+        FROM tracks t
+        WHERE \(whereClauses.joined(separator: " AND "))
+        GROUP BY t.album COLLATE NOCASE, CASE WHEN t.is_compilation = 1 THEN 'Various Artists' ELSE t.album_artist_display END COLLATE NOCASE
+        """
+
+        if !havingClauses.isEmpty {
+            sql += "\nHAVING \(havingClauses.joined(separator: " AND "))"
+        }
+        sql += "\nORDER BY \(orderBySQL)"
+
+        let safeLimit = limit.map { max(0, $0) }
+        let safeOffset = offset.map { max(0, $0) }
+        if safeLimit == 0 {
+            return []
+        }
+        if safeLimit != nil && safeOffset != nil {
+            sql += " LIMIT ? OFFSET ?"
+        } else if safeLimit != nil {
+            sql += " LIMIT ?"
+        } else if safeOffset != nil {
+            sql += " LIMIT -1 OFFSET ?"
+        }
+        sql += ";"
+
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+
+        var bindIdx: Int32 = 1
+        for bind in whereBinds {
+            bind(stmt, bindIdx)
+            bindIdx += 1
+        }
+        for bind in havingBinds {
+            bind(stmt, bindIdx)
+            bindIdx += 1
+        }
+        if let safeLimit {
+            sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
+            bindIdx += 1
+        }
+        if let safeOffset {
+            sqlite3_bind_int64(stmt, bindIdx, Int64(safeOffset))
+        }
+
+        let handle = try requireHandle()
+        var rows: [AlbumSummaryRow] = []
+        if let safeLimit {
+            rows.reserveCapacity(min(safeLimit, 4096))
+        }
+
+        while true {
+            let rc = sqlite3_step(stmt)
+            if rc == SQLITE_ROW {
+                let albumName = Self.columnString(stmt, 0)
+                let albumArtist = Self.columnString(stmt, 1)
+                let year = Self.columnOptionalInt(stmt, 2)
+                let trackCount = Self.columnInt(stmt, 3)
+                let totalDuration = Self.columnDouble(stmt, 4)
+                let artworkHash = Self.columnOptionalString(stmt, 5)
+                let isLossless = Self.columnBool(stmt, 6)
+                let isHiRes = Self.columnBool(stmt, 7)
+                let releaseType = Self.columnString(stmt, 8)
+                let dateAdded = Self.columnDate(stmt, 9)
+                let maxSampleRate = Self.columnInt(stmt, 10)
+                let maxBitDepth = Self.columnInt(stmt, 11)
+                let repID = UUID(uuidString: Self.columnString(stmt, 12)) ?? UUID()
+                let canonicalID = "\(albumArtist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(albumName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+
+                rows.append(AlbumSummaryRow(
+                    id: canonicalID,
+                    album: albumName,
+                    albumArtist: albumArtist,
+                    year: year,
+                    trackCount: trackCount,
+                    totalDuration: totalDuration,
+                    artworkHash: artworkHash,
+                    isLossless: isLossless,
+                    isHiRes: isHiRes,
+                    releaseType: releaseType.isEmpty ? "studio" : releaseType,
+                    dateAdded: dateAdded,
+                    maxSampleRate: maxSampleRate,
+                    maxBitDepth: maxBitDepth,
+                    representativeTrackID: repID
+                ))
+            } else if rc == SQLITE_DONE {
+                break
+            } else {
+                throw SonoKeepError.databaseError("fetchAlbumSummaries failed (code \(rc)): \(Self.errorMessage(handle))")
+            }
+        }
+        return rows
+    }
+
+    /// Fetches all tracks belonging to a specific `(album, albumArtist)` using the composite album index,
+    /// ordered by disc number, track number, and title.
+    public func fetchTracksForAlbum(
+        album: String,
+        albumArtist: String,
+        includeOffline: Bool = true
+    ) throws -> [Track] {
+        let offlineClause = includeOffline ? "t.is_offline IN (0, 1)" : "t.is_offline = 0"
+        let isVarious = albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+            .caseInsensitiveCompare("Various Artists") == .orderedSame
+
+        let sql: String
+        if isVarious {
+            sql = """
+            SELECT \(Self.trackListSelectColumnsSQL)
+            FROM tracks t
+            WHERE \(offlineClause)
+              AND t.album COLLATE NOCASE = ?
+              AND (t.is_compilation = 1 OR t.album_artist_display COLLATE NOCASE = 'Various Artists')
+            ORDER BY COALESCE(t.disc_number, 1) ASC,
+                     COALESCE(t.track_number, 999999) ASC,
+                     t.effective_sort_title COLLATE MAC_LOCALIZED ASC,
+                     t.rowid ASC;
+            """
+        } else {
+            sql = """
+            SELECT \(Self.trackListSelectColumnsSQL)
+            FROM tracks t
+            WHERE \(offlineClause)
+              AND t.album COLLATE NOCASE = ?
+              AND t.album_artist_display COLLATE NOCASE = ?
+              AND t.is_compilation = 0
+            ORDER BY COALESCE(t.disc_number, 1) ASC,
+                     COALESCE(t.track_number, 999999) ASC,
+                     t.effective_sort_title COLLATE MAC_LOCALIZED ASC,
+                     t.rowid ASC;
+            """
+        }
+
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, album)
+        if !isVarious {
+            Self.bindText(stmt, 2, albumArtist)
+        }
+
+        var tracks: [Track] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            tracks.append(Self.readTrack(from: stmt, hasOmittedBlobs: true))
+        }
+        return tracks
+    }
+
     public func fetchClassicalWorks(tracks: [Track]? = nil) throws -> [ClassicalWorkSummary] {
         let sourceTracks = try tracks ?? fetchAllTracks()
         return Self.buildClassicalWorks(from: sourceTracks)
@@ -2747,6 +3039,8 @@ extension LibraryDatabase {
         bindOptionalDouble(stmt, 102, track.effectiveCutoffHz)
         bindOptionalDouble(stmt, 103, track.resumePositionSeconds)
         bindOptionalText(stmt, 104, track.albumType)
+        bindText(stmt, 105, encodeEditedFields(track.userEditedFields))
+        sqlite3_bind_int(stmt, 106, track.hasLegacyMetadataGuard ? 1 : 0)
     }
 
     internal static func readTrack(from stmt: OpaquePointer, hasOmittedBlobs: Bool = false) -> Track {
@@ -2758,7 +3052,7 @@ extension LibraryDatabase {
         let waveformPeaks: [Float] = hasOmittedBlobs ? [] : decodeWaveform(columnData(stmt, 31))
         let lyricsPlain: String? = hasOmittedBlobs ? nil : columnOptionalString(stmt, 38)
         let lyricsSyncedLRC: String? = hasOmittedBlobs ? nil : columnOptionalString(stmt, 39)
-        let hasLyricsFlag: Bool? = hasOmittedBlobs ? (columnBool(stmt, 104) ? true : nil) : nil
+        let hasLyricsFlag: Bool? = hasOmittedBlobs ? (columnBool(stmt, Int32(trackColumnsList.count)) ? true : nil) : nil
 
         return Track(
             id: id,
@@ -2856,7 +3150,9 @@ extension LibraryDatabase {
             spectralVerdict: columnOptionalString(stmt, 100),
             effectiveCutoffHz: columnOptionalDouble(stmt, 101),
             resumePositionSeconds: columnOptionalDouble(stmt, 102),
-            albumType: columnOptionalString(stmt, 103)
+            albumType: columnOptionalString(stmt, 103),
+            userEditedFields: decodeEditedFields(columnString(stmt, 104)),
+            hasLegacyMetadataGuard: columnBool(stmt, 105)
         )
     }
 }

@@ -176,8 +176,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var smartPlaylists: [SmartPlaylist] = []
     @Published public var virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
     @Published public var tagActionGroups: [TagActionGroup] = TagActionGroup.builtIns
-    @Published public var savedLayouts: [SavedLayout] = SavedLayout.builtIns
-    @Published public var activeLayout: SavedLayout = SavedLayout.builtIns[0]
+    @Published public var savedLayouts: [WorkspaceLayout] = WorkspaceLayout.builtIns
+    @Published public var activeLayout: WorkspaceLayout = WorkspaceLayout.canonicalBuiltIn(for: .songs)
     @Published public var preferences: AppPreferences = AppPreferences()
     @Published public var libraryStats: LibraryStats = LibraryStats()
     @Published public var tagTransactions: [TagEditTransaction] = []
@@ -295,36 +295,78 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
     }
-    @Published public var showInspector: Bool = false {
+    private var isSyncingRightPanel: Bool = false
+    @Published public var rightPanel: RightPanelMode = .none {
         didSet {
-            if showInspector != oldValue {
-                scheduleSessionViewStatePersistence()
+            guard rightPanel != oldValue else { return }
+            if rightPanel != .none {
+                lastNonNoneRightPanel = rightPanel
             }
+            if !isSyncingRightPanel {
+                isSyncingRightPanel = true
+                let nextShowInspector = (rightPanel == .artworkInspector)
+                if showInspector != nextShowInspector {
+                    showInspector = nextShowInspector
+                }
+                isSyncingRightPanel = false
+            }
+            scheduleSessionViewStatePersistence()
         }
     }
+    @Published public var lastNonNoneRightPanel: RightPanelMode = .artworkInspector
+    @Published public var showInspector: Bool = false {
+        didSet {
+            guard showInspector != oldValue else { return }
+            if !isSyncingRightPanel {
+                isSyncingRightPanel = true
+                if showInspector {
+                    rightPanel = .artworkInspector
+                } else if rightPanel == .artworkInspector {
+                    rightPanel = .none
+                }
+                isSyncingRightPanel = false
+            }
+            scheduleSessionViewStatePersistence()
+        }
+    }
+    @Published public var isColumnConfigSheetPresented: Bool = false
+    @Published public var isManageLayoutsSheetPresented: Bool = false
+    @Published public var isSidebarCustomizationSheetPresented: Bool = false
+    @Published public var hasUnsavedInspectorChanges: Bool = false
+    public var inspectorUnsavedTransitionHandler: ((@escaping @MainActor () -> Void) -> Void)? = nil
+    public var pendingInspectorGuardedAction: (@MainActor () -> Void)? = nil
+
     public struct NowPlayingReturnSnapshot: Equatable, Sendable {
+        public let activeLayoutID: UUID
         public let activeLayoutPreset: SKLayoutPreset
         public let destination: SidebarDestination
         public let showColumnBrowser: Bool
         public let showInspector: Bool
+        public let rightPanel: RightPanelMode
         public let selectedTrackIDs: Set<UUID>
 
         public init(
+            activeLayoutID: UUID = WorkspaceLayout.songsID,
             activeLayoutPreset: SKLayoutPreset,
             destination: SidebarDestination,
             showColumnBrowser: Bool,
             showInspector: Bool,
+            rightPanel: RightPanelMode? = nil,
             selectedTrackIDs: Set<UUID>
         ) {
+            self.activeLayoutID = activeLayoutID
             self.activeLayoutPreset = activeLayoutPreset
             self.destination = destination
             self.showColumnBrowser = showColumnBrowser
             self.showInspector = showInspector
+            self.rightPanel = rightPanel ?? (showInspector ? .artworkInspector : .none)
             self.selectedTrackIDs = selectedTrackIDs
         }
     }
     @Published public private(set) var nowPlayingReturnSnapshot: NowPlayingReturnSnapshot? = nil
-    public var isInNowPlaying: Bool { preferences.activeLayoutPreset == .focus }
+    @Published public private(set) var isInNowPlayingMode: Bool = false
+    public var isInNowPlaying: Bool { isInNowPlayingMode || preferences.activeLayoutPreset == .focus }
+    public var effectiveActiveLayoutID: UUID { isInNowPlaying ? WorkspaceLayout.nowPlayingID : activeLayout.id }
     @Published public var inspectorTab: InspectorTab = .tags
     @Published public var workbenchTab: WorkbenchToolTab = .findReplace
 
@@ -1093,6 +1135,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private var searchDebounceTask: Task<Void, Never>?
     private var sessionStatePersistTask: Task<Void, Never>?
+    private var preferencesPersistTask: Task<Void, Never>?
+    private var activeLayoutPersistTask: Task<Void, Never>?
     private var watcherTask: Task<Void, Never>?
     private var backupTask: Task<Void, Never>?
     private var autoDJTopUpTask: Task<Void, Never>?
@@ -1350,9 +1394,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.headphoneProfiles = primary.headphoneProfiles
         self.isScanning = primary.isScanning
         self.scanStatusText = primary.scanStatusText
-        self.showColumnBrowser = primary.activeLayout.showColumnBrowser
-        self.showInspector = primary.activeLayout.showInspector
-        self.sortSpec = TrackSortSpec(field: primary.activeLayout.sortColumnID, ascending: primary.activeLayout.sortAscending)
+        self.showColumnBrowser = primary.showColumnBrowser
+        self.lastNonNoneRightPanel = primary.lastNonNoneRightPanel
+        self.rightPanel = primary.rightPanel
+        self.showInspector = primary.showInspector
+        self.sortSpec = primary.sortSpec
         self.isSyncingFromPrimary = false
 
         bindToPrimary(primary)
@@ -1447,6 +1493,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 var merged = val
                 merged.activeLayoutPreset = self.preferences.activeLayoutPreset
+                merged.activeLayoutID = self.preferences.activeLayoutID
                 self.preferences = merged
             }
             .store(in: &cancellables)
@@ -1643,40 +1690,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             var loadedLayouts = try await database.fetchSavedLayouts()
             if loadedLayouts.isEmpty {
-                loadedLayouts = SavedLayout.builtIns
+                loadedLayouts = WorkspaceLayout.builtIns
             }
 
-            // One-shot migration: hide inspector by default on unmodified built-in browser layouts
-            // without touching user-customized or custom layouts.
             if !loadedPrefs.hasMigratedBuiltInInspectorDefaults {
-                let targetBuiltInIDs: Set<UUID> = [
-                    SavedLayout.builtIns[0].id, // Standard Browser
-                    SavedLayout.builtIns[1].id  // Classical Collector
-                ]
-                let builtInsByID = Dictionary(uniqueKeysWithValues: SavedLayout.builtIns.map { ($0.id, $0) })
-                for idx in loadedLayouts.indices {
-                    var layout = loadedLayouts[idx]
-                    guard layout.isBuiltIn,
-                          targetBuiltInIDs.contains(layout.id),
-                          layout.showInspector == true,
-                          let canonical = builtInsByID[layout.id] else {
-                        continue
-                    }
-                    // Only migrate if the user hasn't customized this built-in layout
-                    let isUnmodified = layout.name == canonical.name
-                        && layout.showColumnBrowser == canonical.showColumnBrowser
-                        && layout.columnBrowserPanes == canonical.columnBrowserPanes
-                        && layout.defaultViewMode == canonical.defaultViewMode
-                        && layout.groupByField == canonical.groupByField
-                        && layout.sortColumnID == canonical.sortColumnID
-                        && layout.sortAscending == canonical.sortAscending
-                        && layout.columns == canonical.columns
-                    if isUnmodified {
-                        layout.showInspector = false
-                        loadedLayouts[idx] = layout
-                        try? await database.upsertSavedLayout(layout)
-                    }
-                }
                 loadedPrefs.hasMigratedBuiltInInspectorDefaults = true
                 try? await database.savePreferences(loadedPrefs)
             }
@@ -1717,12 +1734,44 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
 
-            self.preferences = loadedPrefs
+            // Never reopen trapped inside Now Playing (.focus / ...0206) even if upgrading from a Build 4 DB
+            var sanitizedPrefs = loadedPrefs
+            if sanitizedPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID || sanitizedPrefs.activeLayoutPreset == .focus {
+                let fallbackID = (sanitizedPrefs.activeLayoutID != WorkspaceLayout.nowPlayingID
+                    && loadedLayouts.contains(where: { $0.id == sanitizedPrefs.activeLayoutID }))
+                    ? sanitizedPrefs.activeLayoutID
+                    : WorkspaceLayout.songsID
+                sanitizedPrefs.activeLayoutID = fallbackID
+                if let resolved = loadedLayouts.first(where: { $0.id == fallbackID }), let kind = resolved.builtInKind {
+                    sanitizedPrefs.activeLayoutPreset = kind.legacyPreset
+                } else {
+                    sanitizedPrefs.activeLayoutPreset = .browser
+                }
+            } else if sanitizedPrefs.lastDestinationKey == nil
+                && sanitizedPrefs.lastShowColumnBrowser == nil
+                && sanitizedPrefs.lastShowInspector == nil
+                && sanitizedPrefs.lastSortSpec == nil
+                && sanitizedPrefs.activeLayoutID == WorkspaceLayout.songsID
+            {
+                // Backwards-compatible upgrade from 1.0.0 where only activeLayoutPreset was set
+                switch sanitizedPrefs.activeLayoutPreset {
+                case .gallery:
+                    sanitizedPrefs.activeLayoutID = WorkspaceLayout.albumsID
+                case .classic:
+                    sanitizedPrefs.activeLayoutID = WorkspaceLayout.classicID
+                case .browser, .focus:
+                    break
+                }
+            }
+
+            self.preferences = sanitizedPrefs
             self.savedLayouts = loadedLayouts
-            if let match = self.savedLayouts.first(where: { $0.id == loadedPrefs.activeLayoutID }) {
-                applyLayout(match, persist: false)
-            } else if let first = self.savedLayouts.first {
-                applyLayout(first, persist: false)
+            if let match = self.savedLayouts.first(where: { $0.id == sanitizedPrefs.activeLayoutID && $0.builtInKind != .nowPlaying }) {
+                applyLayout(match, persist: false, recordUndo: false)
+            } else if let songs = self.savedLayouts.first(where: { $0.id == WorkspaceLayout.songsID }) {
+                applyLayout(songs, persist: false, recordUndo: false)
+            } else if let first = self.savedLayouts.first(where: { $0.builtInKind != .nowPlaying }) {
+                applyLayout(first, persist: false, recordUndo: false)
             }
 
             let loadedVTags = try await database.fetchVirtualTags()
@@ -1744,7 +1793,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             loadPersistedPairedDevices()
 
             if launchOverrides.scanFolderPath == nil && !launchOverrides.loadDemoLibrary {
-                restoreSessionViewState(from: loadedPrefs)
+                restoreSessionViewState(from: sanitizedPrefs)
             }
 
             refreshInboxWatchBadgeInBackground()
@@ -2246,6 +2295,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
             return
+        }
+
+        // C1: In virtualized mode (> 10k tracks), `.albums` (SQLite-backed AlbumGridViewModel) and
+        // `.inbox` (SQLite-backed Inbox) must never trigger full `allTracks` hydration.
+        if isVirtualizedLibraryMode {
+            switch destination {
+            case .albums, .inbox:
+                filterTask?.cancel()
+                if !displayedTracks.isEmpty {
+                    displayedTracksRevision &+= 1
+                    displayedTracks = []
+                }
+                return
+            default:
+                break
+            }
         }
 
         let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
@@ -4420,6 +4485,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             guard let expectedSize = sizeByKey[CanonicalPath.key(fp.filePath)] else { return false }
                             return fp.fileSize == expectedSize
                                 && abs(fp.dateModified.timeIntervalSince(latestDiskMod)) < 1.0
+                                && !fp.hasLegacyMetadataGuard
                         }
 
                     if isUnchanged {
@@ -4451,7 +4517,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 $0.cueTrackNumber == ct.cueTrackNumber &&
                                 ($0.cueSheetPath == ct.cueSheetPath || $0.cueStartSeconds == ct.cueStartSeconds)
                             }) {
-                                Self.preserveDBMetadata(from: existing, into: &ct)
+                                Self.preserveDBMetadata(from: existing, into: &ct, readOnlyMode: policy == .neverModifyFiles)
                             }
                             pendingBatch.append(ct)
                             try await flushIfBatchThresholdReached()
@@ -4485,6 +4551,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
 
                     if let fp = existingFPs.first(where: { $0.cueSheetPath == nil }),
+                       !fp.hasLegacyMetadataGuard,
                        let attrs = Self.fileAttributes(at: stdURL),
                        fp.fileSize == attrs.fileSize,
                        abs(fp.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0 {
@@ -4527,16 +4594,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 }
                             }
                         }
-                        let existingAtPath = (try? await db.fetchTracks(filePath: t.filePath)) ?? []
-                        if let existing = existingAtPath.first(where: { $0.cueSheetPath == nil }) {
-                            Self.preserveDBMetadata(from: existing, into: &t)
-                        }
-                        if let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
-                           let info = ArtworkManager.inspectImage(front.data) {
+                        // Populate disk artwork hash/dimensions BEFORE `preserveDBMetadata` so H1 can compare
+                        // disk cover vs DB cover accurately and clear `legacy_metadata_guard` when matching.
+                        let frontCoverArtwork = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first
+                        let frontCoverInfo = frontCoverArtwork.flatMap { ArtworkManager.inspectImage($0.data) }
+                        if let info = frontCoverInfo {
                             t.artworkHash = info.sha256
                             t.artworkWidth = info.width
                             t.artworkHeight = info.height
                             t.hasFrontCover = true
+                        }
+                        let existingAtPath = (try? await db.fetchTracks(filePath: t.filePath)) ?? []
+                        let existingTrack = existingAtPath.first(where: { $0.cueSheetPath == nil })
+                        if let existing = existingTrack {
+                            Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: policy == .neverModifyFiles)
+                        }
+                        let shouldSaveDiskArtwork =
+                            !t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) &&
+                            !(t.hasLegacyMetadataGuard && !(existingTrack?.artworkHash?.isEmpty ?? true) && existingTrack?.artworkHash != frontCoverInfo?.sha256)
+                        if shouldSaveDiskArtwork,
+                           let front = frontCoverArtwork,
+                           let info = frontCoverInfo {
                             try? await db.saveArtwork(
                                 hash: info.sha256,
                                 mimeType: info.mimeType,
@@ -4951,7 +5029,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return (Int64(size), mod)
     }
 
-    private nonisolated static func preserveDBMetadata(from existing: Track, into target: inout Track) {
+    internal nonisolated static func preserveDBMetadata(
+        from existing: Track,
+        into target: inout Track,
+        readOnlyMode: Bool = true
+    ) {
+        _ = readOnlyMode
+        // 1. Always preserve DB-only identity, stats, and analysis fields
         target.id = existing.id
         target.dateAdded = existing.dateAdded
         target.playCount = max(existing.playCount, target.playCount)
@@ -4967,6 +5051,243 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         if target.peakToLoudnessRatio == nil {
             target.peakToLoudnessRatio = existing.peakToLoudnessRatio
+        }
+        if target.spectralVerdict == nil {
+            target.spectralVerdict = existing.spectralVerdict
+        }
+        if target.effectiveCutoffHz == nil {
+            target.effectiveCutoffHz = existing.effectiveCutoffHz
+        }
+        if target.resumePositionSeconds == nil {
+            target.resumePositionSeconds = existing.resumePositionSeconds
+        }
+        if target.albumType == nil {
+            target.albumType = existing.albumType
+        }
+
+        // 2. Always carry forward edit-tracking state
+        target.userEditedFields = existing.userEditedFields
+        target.hasLegacyMetadataGuard = existing.hasLegacyMetadataGuard
+
+        // 3. Preserve every explicitly user-edited field from SQLite (unedited fields stay from disk)
+        if !existing.userEditedFields.isEmpty {
+            for fieldName in existing.userEditedFields {
+                guard let field = TrackMetadataField(rawValue: fieldName) else { continue }
+                switch field {
+                case .title:
+                    target.title = existing.title
+                case .artist, .artists:
+                    target.artists = existing.artists
+                case .albumArtist, .albumArtists:
+                    target.albumArtists = existing.albumArtists
+                case .album:
+                    target.album = existing.album
+                case .composer:
+                    target.composers = existing.composers
+                case .conductor:
+                    target.conductors = existing.conductors
+                case .orchestra:
+                    target.orchestra = existing.orchestra
+                case .work:
+                    target.work = existing.work
+                case .movement:
+                    target.movement = existing.movement
+                case .movementNumber:
+                    target.movementNumber = existing.movementNumber
+                case .movementTotal:
+                    target.movementTotal = existing.movementTotal
+                case .genre, .genres:
+                    target.genres = existing.genres
+                case .year:
+                    target.year = existing.year
+                case .trackNumber:
+                    target.trackNumber = existing.trackNumber
+                case .trackTotal:
+                    target.trackTotal = existing.trackTotal
+                case .discNumber:
+                    target.discNumber = existing.discNumber
+                case .discTotal:
+                    target.discTotal = existing.discTotal
+                case .comment:
+                    target.comment = existing.comment
+                case .bpm:
+                    target.bpm = existing.bpm
+                case .grouping:
+                    target.grouping = existing.grouping
+                case .lyrics:
+                    target.lyricsPlain = existing.lyricsPlain
+                    target.lyricsSyncedLRC = existing.lyricsSyncedLRC
+                    target.hasLyricsFlag = existing.hasLyricsFlag
+                case .artwork:
+                    target.artworkHash = existing.artworkHash
+                    target.artworkWidth = existing.artworkWidth
+                    target.artworkHeight = existing.artworkHeight
+                    target.hasFrontCover = existing.hasFrontCover
+                    target.hasBackCover = existing.hasBackCover
+                    target.hasBooklet = existing.hasBooklet
+                case .customTags:
+                    target.customFields = existing.customFields
+                case .originalYear:
+                    target.originalYear = existing.originalYear
+                case .releaseDate:
+                    target.releaseDate = existing.releaseDate
+                case .copyright:
+                    target.copyright = existing.copyright
+                case .isrc:
+                    target.isrc = existing.isrc
+                case .barcode:
+                    target.barcode = existing.barcode
+                case .catalogNumber:
+                    target.catalogNumber = existing.catalogNumber
+                case .recordLabel:
+                    target.recordLabel = existing.recordLabel
+                case .musicalKey:
+                    target.musicalKey = existing.musicalKey
+                case .isCompilation:
+                    target.isCompilation = existing.isCompilation
+                case .isGapless:
+                    target.isGapless = existing.isGapless
+                case .sortTitle:
+                    target.sortTitle = existing.sortTitle
+                case .sortArtist:
+                    target.sortArtist = existing.sortArtist
+                case .sortAlbum:
+                    target.sortAlbum = existing.sortAlbum
+                case .sortAlbumArtist:
+                    target.sortAlbumArtist = existing.sortAlbumArtist
+                case .sortComposer:
+                    target.sortComposer = existing.sortComposer
+                case .performers:
+                    target.performers = existing.performers
+                case .moods:
+                    target.moods = existing.moods
+                case .styles:
+                    target.styles = existing.styles
+                case .musicBrainzTrackID:
+                    target.musicBrainzTrackID = existing.musicBrainzTrackID
+                case .musicBrainzRecordingID:
+                    target.musicBrainzRecordingID = existing.musicBrainzRecordingID
+                case .musicBrainzReleaseID:
+                    target.musicBrainzReleaseID = existing.musicBrainzReleaseID
+                case .musicBrainzArtistID:
+                    target.musicBrainzArtistID = existing.musicBrainzArtistID
+                case .discogsReleaseID:
+                    target.discogsReleaseID = existing.discogsReleaseID
+                case .albumType:
+                    target.albumType = existing.albumType
+                }
+            }
+        }
+
+        // 4. Upgraded pre-v5 library protection: when we cannot distinguish Build 4 user edits
+        // from previously scanned tags, never throw away non-empty DB tag values or a non-empty DB cover
+        // that differ from disk (empty DB fields and technical audio properties still update from disk).
+        // H1: If disk tags + cover already match the DB row (`!anyLegacyDivergence`), automatically clear
+        // `hasLegacyMetadataGuard = false` so untouched tracks immediately return to normal disk-sync.
+        if existing.hasLegacyMetadataGuard {
+            var anyLegacyDivergence = false
+            if !existing.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing.title != target.title {
+                target.title = existing.title
+                anyLegacyDivergence = true
+            }
+            if !existing.artists.isEmpty && existing.artists != target.artists {
+                target.artists = existing.artists
+                anyLegacyDivergence = true
+            }
+            if !existing.albumArtists.isEmpty && existing.albumArtists != target.albumArtists {
+                target.albumArtists = existing.albumArtists
+                anyLegacyDivergence = true
+            }
+            if !existing.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing.album != target.album {
+                target.album = existing.album
+                anyLegacyDivergence = true
+            }
+            if !existing.genres.isEmpty && existing.genres != target.genres {
+                target.genres = existing.genres
+                anyLegacyDivergence = true
+            }
+            if let year = existing.year, year > 0, existing.year != target.year {
+                target.year = year
+                anyLegacyDivergence = true
+            }
+            if !existing.composers.isEmpty && existing.composers != target.composers {
+                target.composers = existing.composers
+                anyLegacyDivergence = true
+            }
+            if !existing.conductors.isEmpty && existing.conductors != target.conductors {
+                target.conductors = existing.conductors
+                anyLegacyDivergence = true
+            }
+            if let orchestra = existing.orchestra, !orchestra.isEmpty, orchestra != target.orchestra {
+                target.orchestra = orchestra
+                anyLegacyDivergence = true
+            }
+            if let work = existing.work, !work.isEmpty, work != target.work {
+                target.work = work
+                anyLegacyDivergence = true
+            }
+            if let movement = existing.movement, !movement.isEmpty, movement != target.movement {
+                target.movement = movement
+                anyLegacyDivergence = true
+            }
+            if let movNum = existing.movementNumber, movNum > 0, movNum != target.movementNumber {
+                target.movementNumber = movNum
+                anyLegacyDivergence = true
+            }
+            if let movTotal = existing.movementTotal, movTotal > 0, movTotal != target.movementTotal {
+                target.movementTotal = movTotal
+                anyLegacyDivergence = true
+            }
+            if let comment = existing.comment, !comment.isEmpty, comment != target.comment {
+                target.comment = comment
+                anyLegacyDivergence = true
+            }
+            if let bpm = existing.bpm, bpm > 0, bpm != target.bpm {
+                target.bpm = bpm
+                anyLegacyDivergence = true
+            }
+            if let grouping = existing.grouping, !grouping.isEmpty, grouping != target.grouping {
+                target.grouping = grouping
+                anyLegacyDivergence = true
+            }
+            if let plain = existing.lyricsPlain, !plain.isEmpty, plain != target.lyricsPlain {
+                target.lyricsPlain = plain
+                anyLegacyDivergence = true
+            }
+            if let synced = existing.lyricsSyncedLRC, !synced.isEmpty, synced != target.lyricsSyncedLRC {
+                target.lyricsSyncedLRC = synced
+                anyLegacyDivergence = true
+            }
+            if let trackNumber = existing.trackNumber, trackNumber > 0, trackNumber != target.trackNumber {
+                target.trackNumber = trackNumber
+                anyLegacyDivergence = true
+            }
+            if let trackTotal = existing.trackTotal, trackTotal > 0, trackTotal != target.trackTotal {
+                target.trackTotal = trackTotal
+                anyLegacyDivergence = true
+            }
+            if let discNumber = existing.discNumber, discNumber > 0, discNumber != target.discNumber {
+                target.discNumber = discNumber
+                anyLegacyDivergence = true
+            }
+            if let discTotal = existing.discTotal, discTotal > 0, discTotal != target.discTotal {
+                target.discTotal = discTotal
+                anyLegacyDivergence = true
+            }
+            if !existing.customFields.isEmpty && existing.customFields != target.customFields {
+                target.customFields = existing.customFields
+                anyLegacyDivergence = true
+            }
+            if let artHash = existing.artworkHash, !artHash.isEmpty, artHash != target.artworkHash {
+                target.artworkHash = existing.artworkHash
+                target.artworkWidth = existing.artworkWidth
+                target.artworkHeight = existing.artworkHeight
+                target.hasFrontCover = existing.hasFrontCover
+                anyLegacyDivergence = true
+            }
+            if !anyLegacyDivergence {
+                target.hasLegacyMetadataGuard = false
+            }
         }
     }
 
@@ -5023,10 +5344,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    private func handleFileWatchEvent(_ event: FileWatchEvent) async {
+    internal func handleFileWatchEvent(_ event: FileWatchEvent) async {
         let db = self.database
         let spotlightEnabled = self.preferences.spotlightIndexingEnabled
         let spotlight = self.spotlightIndexer
+        let readOnlyMode = (self.preferences.tagWritePolicy == .neverModifyFiles)
 
         switch event {
         case .added(let url, let sourceID), .modified(let url, let sourceID):
@@ -5070,6 +5392,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                            return tr.fileSize == expectedSize
                                && abs(tr.dateModified.timeIntervalSince(latestDiskMod)) < 1.0
                                && !tr.isOffline
+                               && !tr.hasLegacyMetadataGuard
                        }) {
                         return []
                     }
@@ -5086,7 +5409,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             $0.cueTrackNumber == ct.cueTrackNumber &&
                             ($0.cueSheetPath == ct.cueSheetPath || $0.cueStartSeconds == ct.cueStartSeconds)
                         }) {
-                            Self.preserveDBMetadata(from: existing, into: &ct)
+                            Self.preserveDBMetadata(from: existing, into: &ct, readOnlyMode: readOnlyMode)
                         }
                         toSave.append(ct)
                     }
@@ -5109,6 +5432,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 if let existing = existingAtPath.first(where: { $0.cueSheetPath == nil }),
+                   !existing.hasLegacyMetadataGuard,
                    let attrs = Self.fileAttributes(at: stdURL),
                    existing.fileSize == attrs.fileSize,
                    abs(existing.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0 {
@@ -5128,15 +5452,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if let minBitrate = sourceFilter?.minBitrateKbps, minBitrate > 0, !t.isLossless, t.bitrateKbps > 0, t.bitrateKbps < minBitrate {
                     return []
                 }
-                if let existing = existingAtPath.first(where: { $0.cueSheetPath == nil }) {
-                    Self.preserveDBMetadata(from: existing, into: &t)
-                }
-                if let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
-                   let info = ArtworkManager.inspectImage(front.data) {
+                let frontCoverArtwork = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first
+                let frontCoverInfo = frontCoverArtwork.flatMap { ArtworkManager.inspectImage($0.data) }
+                if let info = frontCoverInfo {
                     t.artworkHash = info.sha256
                     t.artworkWidth = info.width
                     t.artworkHeight = info.height
                     t.hasFrontCover = true
+                }
+                let existingTrack = existingAtPath.first(where: { $0.cueSheetPath == nil })
+                if let existing = existingTrack {
+                    Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: readOnlyMode)
+                }
+                let shouldSaveDiskArtwork =
+                    !t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) &&
+                    !(t.hasLegacyMetadataGuard && !(existingTrack?.artworkHash?.isEmpty ?? true) && existingTrack?.artworkHash != frontCoverInfo?.sha256)
+                if shouldSaveDiskArtwork,
+                   let front = frontCoverArtwork,
+                   let info = frontCoverInfo {
                     try? await db.saveArtwork(hash: info.sha256, mimeType: info.mimeType, width: info.width, height: info.height, data: front.data)
                 }
                 try? await db.upsertTrack(t)
@@ -5501,6 +5834,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             track.artworkWidth = info.width
             track.artworkHeight = info.height
             track.hasFrontCover = true
+            if !shouldEmbedOnDisk {
+                track.userEditedFields.insert(TrackMetadataField.artwork.rawValue)
+            }
             updatedTracks.append(track)
             artworksByTrackID[tid] = [embeddedArt]
         }
@@ -5587,6 +5923,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let diskEligibleTracks = updatedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
         let cueLibraryOnlyTracks = updatedTracks.filter { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
         let modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
+        var writtenDiskTrackIDs = Set<UUID>()
 
         if policy == .canWriteTags && !diskEligibleTracks.isEmpty {
             let writer = safeTagWriter
@@ -5633,6 +5970,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         id3Version: id3Version
                     )
                 }.value
+                writtenDiskTrackIDs = Set(tx.snapshots.map(\.trackID))
                 snapshots = tx.snapshots.map { snap in
                     guard let existing = previousTracksByID[snap.trackID] else { return snap }
                     var enrichedSnap = snap
@@ -5646,6 +5984,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     prev.rating = existing.rating
                     prev.dynamicRangeDR = existing.dynamicRangeDR
                     prev.peakToLoudnessRatio = existing.peakToLoudnessRatio
+                    prev.userEditedFields = existing.userEditedFields
+                    prev.hasLegacyMetadataGuard = existing.hasLegacyMetadataGuard
                     enrichedSnap.previousTrack = prev
                     return enrichedSnap
                 }
@@ -5691,6 +6031,37 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
+        // Update `userEditedFields` & `hasLegacyMetadataGuard` cleanly per track:
+        // - Tracks written to disk in Safe Tag Writing mode clear written fields and `hasLegacyMetadataGuard`
+        //   (preserving `"artwork"` only if artwork was not embedded in this write).
+        // - Library-only edits (read-only mode, CUE sub-tracks, or unwritten tracks) record exact changed fields
+        //   into `userEditedFields` so rescans and folder-watcher events preserve them.
+        let finalTracks: [Track] = updatedTracks.map { rawUpdated in
+            var track = rawUpdated
+            let prev = previousTracksByID[track.id]
+            if writtenDiskTrackIDs.contains(track.id) {
+                var remainingEdited = (prev?.userEditedFields ?? []).union(track.userEditedFields)
+                remainingEdited.subtract(TrackMetadataField.nonArtworkRawValues)
+                if artworksByTrackID[track.id] != nil {
+                    remainingEdited.remove(TrackMetadataField.artwork.rawValue)
+                }
+                track.userEditedFields = remainingEdited
+                track.hasLegacyMetadataGuard = false
+            } else {
+                var edited = (prev?.userEditedFields ?? []).union(track.userEditedFields)
+                if let prev {
+                    edited.formUnion(Track.diffEditableFields(from: prev, to: track))
+                    track.hasLegacyMetadataGuard = prev.hasLegacyMetadataGuard
+                }
+                if artworksByTrackID[track.id] != nil {
+                    edited.insert(TrackMetadataField.artwork.rawValue)
+                }
+                track.userEditedFields = edited
+            }
+            return track
+        }
+        let finalTracksByID = Dictionary(finalTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
         let transaction = TagEditTransaction(
             id: txID,
             operationName: operationName,
@@ -5700,17 +6071,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             modifiedFilesOnDisk: modifiedDisk
         )
         do {
-            try await database.upsertTracks(updatedTracks)
-            try await database.saveTagTransaction(transaction)
+            try await database.upsertTracks(finalTracks)
+            try await database.saveTagTransaction(transaction, updatedTracksByID: finalTracksByID)
             if modifiedDisk {
                 try? safeTagWriter.persistTransactionManifest(transaction)
             }
             if preferences.spotlightIndexingEnabled {
-                try? await spotlightIndexer.indexTracks(updatedTracks)
+                try? await spotlightIndexer.indexTracks(finalTracks)
             }
             if artworkDidChange {
                 artworkCache.invalidate(hashes: affectedArtworkHashes)
-                for updated in updatedTracks {
+                for updated in finalTracks {
                     if let hash = updated.artworkHash, !hash.isEmpty,
                        let arts = artworksByTrackID[updated.id],
                        let front = arts.first(where: { $0.kind == .frontCover }) ?? arts.first {
@@ -5720,21 +6091,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 artworkCacheRevision &+= 1
             }
             self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
-            if updatedTracks.count <= 500 {
+            if finalTracks.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
-                applyUpsertedTracks(updatedTracks, refreshedStats: stats)
+                applyUpsertedTracks(finalTracks, refreshedStats: stats)
             } else {
                 await reloadTracksFromDatabase()
             }
             if artworkDidChange,
                let currentID = currentTrack?.id,
-               updatedTracks.contains(where: { $0.id == currentID }) {
+               finalTracks.contains(where: { $0.id == currentID }) {
                 updateExternalNowPlaying()
             }
             if let undoManager {
                 registerTagCommitUndo(
                     transaction: transaction,
-                    redoTracks: updatedTracks,
+                    redoTracks: finalTracks,
                     operationName: operationName,
                     artworksByTrackID: artworksByTrackID,
                     forceLibraryOnly: forceLibraryOnly,
@@ -5743,9 +6114,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             let detail: String
             if !cueLibraryOnlyTracks.isEmpty && diskEligibleTracks.isEmpty {
-                detail = "Updated \(updatedTracks.count) CUE track(s) in library only"
+                detail = "Updated \(finalTracks.count) CUE track(s) in library only"
             } else {
-                detail = "Updated \(updatedTracks.count) track(s) (undo snapshot saved)"
+                detail = "Updated \(finalTracks.count) track(s) (undo snapshot saved)"
             }
             if !suppressToast {
                 showToast(operationName, detail: detail)
@@ -5901,12 +6272,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         do {
             let previousByID = Dictionary(transaction.snapshots.map { ($0.trackID, $0.previousTrack) }, uniquingKeysWith: { first, _ in first })
+            let resolvedCurrentTracks = await resolveFullTracks(ids: transaction.snapshots.map(\.trackID), includeBlobs: true)
+            let currentTracksByID = Dictionary(
+                resolvedCurrentTracks.map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let snapshotUpdatedByID = (try? await database.fetchSnapshotUpdatedTracks(transactionID: transaction.id)) ?? [:]
             let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
             let restored: [Track]
 
             if !requiresDiskRestore {
-                // Transaction never touched audio files on disk -> safe DB-only restore under any policy
-                restored = transaction.snapshots.map(\.previousTrack)
+                // Transaction never touched audio files on disk -> safe DB-only restore under any policy.
+                // M3: Preserve earlier library-only edits & legacy guard when undoing a pre-v5 snapshot or
+                // one of multiple sequential edits on the same track.
+                restored = transaction.snapshots.map { snap in
+                    var target = snap.previousTrack
+                    if let current = currentTracksByID[snap.trackID] {
+                        let comparisonTarget = snapshotUpdatedByID[snap.trackID] ?? current
+                        let revertedFields = Track.diffEditableFields(from: snap.previousTrack, to: comparisonTarget)
+                        target.userEditedFields = current.userEditedFields
+                            .subtracting(revertedFields)
+                            .union(snap.previousTrack.userEditedFields)
+                        target.hasLegacyMetadataGuard = snap.previousTrack.hasLegacyMetadataGuard || current.hasLegacyMetadataGuard
+                    }
+                    return target
+                }
             } else if preferences.tagWritePolicy == .neverModifyFiles {
                 showToast(
                     "Library Only Mode",
@@ -5940,15 +6330,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     merged.rating = snap.rating
                     merged.dynamicRangeDR = snap.dynamicRangeDR
                     merged.peakToLoudnessRatio = snap.peakToLoudnessRatio
+                    merged.userEditedFields = snap.userEditedFields
+                    merged.hasLegacyMetadataGuard = snap.hasLegacyMetadataGuard
                     return merged
                 }
             }
 
-            let resolvedCurrentTracks = await resolveFullTracks(ids: restored.map(\.id))
-            let currentTracksByID = Dictionary(
-                resolvedCurrentTracks.map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first }
-            )
             var artworkDidChange = false
             var affectedArtworkHashes: Set<String> = []
             for track in restored {
@@ -5990,6 +6377,136 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return true
         } catch {
             showToast("Restore Failed", detail: error.localizedDescription, isError: true)
+            return false
+        }
+    }
+
+    /// Explicitly re-reads metadata and artwork from disk for `trackIDs`, clearing library-only
+    /// `userEditedFields` overrides and `hasLegacyMetadataGuard` while preserving DB-only stats.
+    @discardableResult
+    public func resyncTracksFromDisk(_ trackIDs: [UUID]) async -> Bool {
+        if let primary = primaryState {
+            return await primary.resyncTracksFromDisk(trackIDs)
+        }
+        guard !trackIDs.isEmpty else { return false }
+        let existingTracks = await resolveFullTracks(ids: trackIDs, includeBlobs: true)
+        guard !existingTracks.isEmpty else { return false }
+
+        let db = self.database
+        let refreshed: [Track] = await Task.detached(priority: .userInitiated) {
+            var out: [Track] = []
+            let fm = FileManager.default
+            var expandedCueCache: [String: (tracks: [Track], latestMod: Date)] = [:]
+
+            for existing in existingTracks {
+                // H1: For CUE sub-tracks, re-expand the `.cue` sheet and match the exact `cueTrackNumber`
+                // instead of reading the whole backing audio file (which would clobber CUE offsets & titles).
+                if let cuePath = existing.cueSheetPath, !cuePath.isEmpty {
+                    let cueURL = URL(fileURLWithPath: cuePath).standardizedFileURL
+                    let cacheKey = CanonicalPath.key(cueURL.path)
+                    let cached: (tracks: [Track], latestMod: Date)?
+                    if let hit = expandedCueCache[cacheKey] {
+                        cached = hit
+                    } else if fm.fileExists(atPath: cueURL.path),
+                              let sheet = try? CueSheetEngine.parse(url: cueURL) {
+                        let cueDir = cueURL.deletingLastPathComponent()
+                        let referencedNames = CueSheetEngine.referencedAudioFiles(in: sheet)
+                        let resolvedAudioURLs: [URL] = referencedNames.compactMap { name in
+                            let normalized = name.replacingOccurrences(of: "\\", with: "/")
+                            let direct = cueDir.appendingPathComponent(normalized).standardizedFileURL
+                            if fm.fileExists(atPath: direct.path) { return direct }
+                            let fallback = cueDir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
+                            return fm.fileExists(atPath: fallback.path) ? fallback : nil
+                        }
+                        if !resolvedAudioURLs.isEmpty {
+                            var latestDiskMod = Self.fileAttributes(at: cueURL)?.dateModified ?? .distantPast
+                            for audioURL in resolvedAudioURLs {
+                                if let attrs = Self.fileAttributes(at: audioURL), attrs.dateModified > latestDiskMod {
+                                    latestDiskMod = attrs.dateModified
+                                }
+                            }
+                            let expandTarget = resolvedAudioURLs.count > 1 ? cueDir : resolvedAudioURLs[0]
+                            if let expanded = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: expandTarget, sourceID: existing.sourceID) {
+                                let entry = (expanded, latestDiskMod)
+                                expandedCueCache[cacheKey] = entry
+                                cached = entry
+                            } else {
+                                cached = nil
+                            }
+                        } else {
+                            cached = nil
+                        }
+                    } else {
+                        cached = nil
+                    }
+
+                    guard let cueResult = cached,
+                          let matched = cueResult.tracks.first(where: { candidate in
+                              candidate.cueTrackNumber == existing.cueTrackNumber &&
+                              CanonicalPath.key(candidate.filePath) == CanonicalPath.key(existing.filePath)
+                          }) ?? cueResult.tracks.first(where: { $0.cueTrackNumber == existing.cueTrackNumber }) else {
+                        continue
+                    }
+
+                    var diskTrack = matched
+                    if cueResult.latestMod > .distantPast {
+                        diskTrack.dateModified = cueResult.latestMod
+                    }
+                    var cleared = existing
+                    cleared.userEditedFields = []
+                    cleared.hasLegacyMetadataGuard = false
+                    Self.preserveDBMetadata(from: cleared, into: &diskTrack, readOnlyMode: false)
+                    out.append(diskTrack)
+                    continue
+                }
+
+                let url = URL(fileURLWithPath: existing.filePath)
+                guard fm.fileExists(atPath: url.path),
+                      let (rawDiskTrack, artworks) = try? MetadataIO.readTrack(at: url, sourceID: existing.sourceID) else {
+                    continue
+                }
+                var diskTrack = rawDiskTrack
+                var cleared = existing
+                cleared.userEditedFields = []
+                cleared.hasLegacyMetadataGuard = false
+                Self.preserveDBMetadata(from: cleared, into: &diskTrack, readOnlyMode: false)
+                if let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
+                   let info = ArtworkManager.inspectImage(front.data) {
+                    diskTrack.artworkHash = info.sha256
+                    diskTrack.artworkWidth = info.width
+                    diskTrack.artworkHeight = info.height
+                    diskTrack.hasFrontCover = true
+                    try? await db.saveArtwork(
+                        hash: info.sha256,
+                        mimeType: info.mimeType,
+                        width: info.width,
+                        height: info.height,
+                        data: front.data
+                    )
+                }
+                out.append(diskTrack)
+            }
+            return out
+        }.value
+
+        guard !refreshed.isEmpty else { return false }
+        var affectedHashes: Set<String> = []
+        for old in existingTracks {
+            if let h = old.artworkHash, !h.isEmpty { affectedHashes.insert(h) }
+        }
+        for updated in refreshed {
+            if let h = updated.artworkHash, !h.isEmpty { affectedHashes.insert(h) }
+        }
+        do {
+            try await database.upsertTracks(refreshed)
+            let stats = try? await database.fetchLibraryStats()
+            applyUpsertedTracks(refreshed, refreshedStats: stats)
+            if !affectedHashes.isEmpty {
+                artworkCache.invalidate(hashes: affectedHashes)
+            }
+            artworkCacheRevision &+= 1
+            return true
+        } catch {
             return false
         }
     }
@@ -6407,67 +6924,606 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         recomputeDisplayedTracks()
     }
 
-    public func applyLayout(_ layout: SavedLayout, persist: Bool = true) {
+    // MARK: - Unified Workspace Layouts & Customisation
+
+    private func registerCustomisationUndo(
+        actionName: String,
+        _ handler: @escaping @MainActor (AppState) -> Void
+    ) {
+        guard let um = undoManager else { return }
+        let needsExplicitGroup = !um.groupsByEvent
+        if needsExplicitGroup { um.beginUndoGrouping() }
+        um.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated {
+                handler(target)
+            }
+        }
+        um.setActionName(actionName)
+        if needsExplicitGroup { um.endUndoGrouping() }
+    }
+
+    public func runGuardingUnsavedInspectorChanges(_ action: @escaping @MainActor () -> Void) {
+        if rightPanel == .artworkInspector && hasUnsavedInspectorChanges {
+            if let handler = inspectorUnsavedTransitionHandler {
+                handler(action)
+            } else {
+                pendingInspectorGuardedAction = action
+            }
+            return
+        }
+        action()
+    }
+
+    public func resolvePendingInspectorGuardedAction(proceed: Bool) {
+        let action = pendingInspectorGuardedAction
+        pendingInspectorGuardedAction = nil
+        if proceed {
+            hasUnsavedInspectorChanges = false
+            action?()
+        }
+    }
+
+    public func applyLayout(
+        _ layout: WorkspaceLayout,
+        persist: Bool = true,
+        recordUndo: Bool = true
+    ) {
+        if persist && layout.id != effectiveActiveLayoutID {
+            runGuardingUnsavedInspectorChanges { [weak self] in
+                self?.commitApplyLayout(layout, persist: persist, recordUndo: recordUndo)
+            }
+            return
+        }
+        commitApplyLayout(layout, persist: persist, recordUndo: recordUndo)
+    }
+
+    public func applyBuiltInLayout(
+        _ kind: BuiltInLayoutKind,
+        persist: Bool = true,
+        recordUndo: Bool = true
+    ) {
+        let target = savedLayouts.first(where: { $0.id == kind.canonicalID || $0.builtInKind == kind })
+            ?? WorkspaceLayout.canonicalBuiltIn(for: kind)
+        applyLayout(target, persist: persist, recordUndo: recordUndo)
+    }
+
+    private func commitApplyLayout(
+        _ layout: WorkspaceLayout,
+        persist: Bool,
+        recordUndo: Bool
+    ) {
+        if layout.builtInKind == .nowPlaying || layout.presentationMode == .nowPlaying {
+            let prevWasNowPlaying = isInNowPlaying
+            if recordUndo && !prevWasNowPlaying {
+                registerCustomisationUndo(actionName: "Switch Layout") { target in
+                    target.exitNowPlaying()
+                }
+            }
+            enterNowPlaying()
+            return
+        }
+
+        let prevLayout = activeLayout
+        let prevWasNowPlaying = isInNowPlaying
+        let prevDest = destination
+        let prevColBrowser = showColumnBrowser
+        let prevRightPanel = rightPanel
+        let prevSort = sortSpec
+
+        isInNowPlayingMode = false
+        nowPlayingReturnSnapshot = nil
+
         self.activeLayout = layout
         self.showColumnBrowser = layout.showColumnBrowser
-        self.showInspector = layout.showInspector
-        self.sortSpec = TrackSortSpec(field: layout.sortColumnID, ascending: layout.sortAscending)
-        switch layout.defaultViewMode {
-        case "albums": destination = .albums
-        case "artists": destination = .artists
-        case "classical": destination = .classical
-        case "workbench": destination = .tagWorkbench
-        default: if case .tagWorkbench = destination { destination = .allTracks }
+        self.rightPanel = layout.rightPanel
+        if let tab = InspectorTab(rawValue: layout.inspectorTabRawValue) {
+            self.inspectorTab = tab
         }
+        self.sortSpec = TrackSortSpec(field: layout.sortColumnID, ascending: layout.sortAscending)
+
+        switch layout.primaryDestination {
+        case .albums:
+            destination = .albums
+        case .artists:
+            destination = .artists
+        case .classical:
+            destination = .classical
+        case .tagWorkbench:
+            destination = .tagWorkbench
+        case .allTracks:
+            if layout.builtInKind == .classic {
+                if case .albums = destination { destination = .allTracks }
+                if case .tagWorkbench = destination { destination = .allTracks }
+            } else if !destination.supportsColumnBrowser {
+                destination = .allTracks
+            }
+        case .preserveCurrent:
+            break
+        }
+
+        preferences.activeLayoutID = layout.id
+        preferences.activeLayoutPreset = layout.builtInKind?.legacyPreset
+            ?? (layout.presentationMode == .gallery ? .gallery : .browser)
+
         if persist && !isSecondaryWindow {
-            preferences.activeLayoutID = layout.id
             savePreferences()
+        }
+
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Switch Layout") { target in
+                if prevWasNowPlaying {
+                    target.enterNowPlaying()
+                } else {
+                    target.commitApplyLayout(prevLayout, persist: persist, recordUndo: true)
+                    target.destination = prevDest
+                    target.showColumnBrowser = prevColBrowser
+                    target.rightPanel = prevRightPanel
+                    target.sortSpec = prevSort
+                }
+            }
         }
     }
 
     public func persistActiveLayoutEdits() {
         // M10: Entering Now Playing (.focus) or restoring session state must never overwrite
-        // the user's saved layout inspector/column-browser configuration.
-        guard !isInNowPlaying, !isRestoringSessionState else { return }
+        // the user's saved non-Now-Playing layout configuration.
+        guard !isRestoringSessionState else { return }
+        if isInNowPlaying {
+            guard !isSecondaryWindow else { return }
+            let nowPlayingPanel = rightPanel
+            Task {
+                var npLayout = self.savedLayouts.first(where: { $0.id == WorkspaceLayout.nowPlayingID })
+                    ?? WorkspaceLayout.canonicalBuiltIn(for: .nowPlaying)
+                guard npLayout.rightPanel != nowPlayingPanel else { return }
+                npLayout.rightPanel = nowPlayingPanel
+                try? await database.upsertSavedLayout(npLayout)
+                let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+                self.savedLayouts = fetched
+            }
+            return
+        }
         var layout = activeLayout
         layout.showColumnBrowser = showColumnBrowser
-        layout.showInspector = showInspector
+        layout.rightPanel = rightPanel
+        layout.inspectorTabRawValue = inspectorTab.rawValue
         layout.sortColumnID = sortSpec.field
         layout.sortAscending = sortSpec.ascending
         self.activeLayout = layout
+        if let idx = savedLayouts.firstIndex(where: { $0.id == layout.id }) {
+            savedLayouts[idx] = layout
+        }
         guard !isSecondaryWindow else { return }
-        Task {
-            try? await database.upsertSavedLayout(layout)
-            self.savedLayouts = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        activeLayoutPersistTask?.cancel()
+        activeLayoutPersistTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            try? await self.database.upsertSavedLayout(layout)
+            guard !Task.isCancelled else { return }
+            if let fetched = try? await self.database.fetchSavedLayouts(), !Task.isCancelled {
+                self.savedLayouts = fetched
+            }
         }
     }
 
-    public func saveCurrentAsLayout(name: String) async {
+    private func buildSnapshotLayout(named name: String, id: UUID = UUID(), sortOrder: Int = 100) -> WorkspaceLayout {
         var layout = activeLayout
-        layout.id = UUID()
+        layout.id = id
         layout.name = name
-        layout.isBuiltIn = false
+        layout.builtInKind = nil
+        layout.sortOrder = sortOrder
+        layout.showSidebar = !isInNowPlaying
         layout.showColumnBrowser = showColumnBrowser
-        layout.showInspector = showInspector
+        layout.rightPanel = rightPanel
+        layout.inspectorTabRawValue = inspectorTab.rawValue
         layout.sortColumnID = sortSpec.field
         layout.sortAscending = sortSpec.ascending
         switch destination {
-        case .albums: layout.defaultViewMode = "albums"
-        case .artists: layout.defaultViewMode = "artists"
-        case .classical: layout.defaultViewMode = "classical"
-        case .tagWorkbench: layout.defaultViewMode = "workbench"
-        default: layout.defaultViewMode = "tracks"
+        case .albums:
+            layout.primaryDestination = .albums
+            layout.presentationMode = .gallery
+        case .artists:
+            layout.primaryDestination = .artists
+            layout.presentationMode = .standard
+        case .classical:
+            layout.primaryDestination = .classical
+            layout.presentationMode = .standard
+        case .tagWorkbench:
+            layout.primaryDestination = .tagWorkbench
+            layout.presentationMode = .standard
+        default:
+            layout.primaryDestination = .allTracks
+            layout.presentationMode = .standard
         }
+        return layout
+    }
+
+    @discardableResult
+    public func saveCurrentAsLayout(name: String, recordUndo: Bool = true) async -> WorkspaceLayout? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let prevActive = activeLayout
+        let layout = buildSnapshotLayout(named: trimmed)
         try? await database.upsertSavedLayout(layout)
         let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
         self.savedLayouts = fetched
         if let primary = primaryState {
             primary.savedLayouts = fetched
         }
+        self.isInNowPlayingMode = false
+        self.nowPlayingReturnSnapshot = nil
         self.activeLayout = layout
-        preferences.activeLayoutID = layout.id
+        self.preferences.activeLayoutID = layout.id
+        self.preferences.activeLayoutPreset = (layout.presentationMode == .gallery) ? .gallery : .browser
+        if !isSecondaryWindow {
+            savePreferences()
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Save Layout") { target in
+                Task {
+                    _ = await target.deleteLayout(id: layout.id, recordUndo: false)
+                    target.applyLayout(prevActive, persist: !target.isSecondaryWindow, recordUndo: false)
+                }
+            }
+        }
+        showToast("Layout Saved", detail: trimmed)
+        return layout
+    }
+
+    public func updateLayout(id: UUID, recordUndo: Bool = true) async {
+        guard let existing = savedLayouts.first(where: { $0.id == id }), !existing.isBuiltIn else { return }
+        let updated = buildSnapshotLayout(named: existing.name, id: existing.id, sortOrder: existing.sortOrder)
+        try? await database.upsertSavedLayout(updated)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if activeLayout.id == updated.id {
+            self.activeLayout = updated
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Update Layout") { target in
+                Task {
+                    try? await target.database.upsertSavedLayout(existing)
+                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
+                    target.savedLayouts = reloaded
+                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
+                    if target.activeLayout.id == existing.id {
+                        target.applyLayout(existing, persist: false, recordUndo: false)
+                    }
+                }
+            }
+        }
+        showToast("Layout Updated", detail: existing.name)
+    }
+
+    public func renameLayout(id: UUID, to newName: String, recordUndo: Bool = true) async {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let existing = savedLayouts.first(where: { $0.id == id }),
+              !existing.isBuiltIn else {
+            return
+        }
+        let previousName = existing.name
+        guard trimmed != previousName else { return }
+        var updated = existing
+        updated.name = trimmed
+        try? await database.upsertSavedLayout(updated)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if activeLayout.id == updated.id {
+            self.activeLayout = updated
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Rename Layout") { target in
+                Task { await target.renameLayout(id: id, to: previousName, recordUndo: true) }
+            }
+        }
+        showToast("Layout Renamed", detail: trimmed)
+    }
+
+    @discardableResult
+    public func duplicateLayout(id: UUID, recordUndo: Bool = true) async -> WorkspaceLayout? {
+        guard let source = savedLayouts.first(where: { $0.id == id }) else { return nil }
+        var copy = source
+        copy.id = UUID()
+        copy.name = "\(source.name) Copy"
+        copy.builtInKind = nil
+        copy.sortOrder = 100
+        if copy.presentationMode == .nowPlaying {
+            copy.presentationMode = .standard
+            copy.showSidebar = true
+        }
+        try? await database.upsertSavedLayout(copy)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Duplicate Layout") { target in
+                Task { _ = await target.deleteLayout(id: copy.id, recordUndo: false) }
+            }
+        }
+        showToast("Layout Duplicated", detail: copy.name)
+        return copy
+    }
+
+    @discardableResult
+    public func deleteLayout(id: UUID, recordUndo: Bool = true) async -> Bool {
+        guard let existing = savedLayouts.first(where: { $0.id == id }),
+              !existing.isBuiltIn else {
+            return false
+        }
+        let wasActive = (activeLayout.id == id)
+        try? await database.deleteSavedLayout(id: id)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if wasActive {
+            applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Delete Layout") { target in
+                Task {
+                    try? await target.database.upsertSavedLayout(existing)
+                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
+                    target.savedLayouts = reloaded
+                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
+                    if wasActive {
+                        target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
+                    }
+                }
+            }
+        }
+        showToast("Layout Deleted", detail: existing.name)
+        return true
+    }
+
+    public func resetBuiltInLayout(id: UUID, recordUndo: Bool = true) async {
+        guard let existing = savedLayouts.first(where: { $0.id == id }),
+              let kind = existing.builtInKind else {
+            return
+        }
+        let canonical = WorkspaceLayout.canonicalBuiltIn(for: kind)
+        try? await database.upsertSavedLayout(canonical)
+        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
+        self.savedLayouts = fetched
+        if let primary = primaryState {
+            primary.savedLayouts = fetched
+        }
+        if activeLayout.id == canonical.id {
+            applyLayout(canonical, persist: !isSecondaryWindow, recordUndo: false)
+        } else if kind == .nowPlaying && isInNowPlaying {
+            rightPanel = canonical.rightPanel
+        }
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Reset Layout") { target in
+                Task {
+                    try? await target.database.upsertSavedLayout(existing)
+                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
+                    target.savedLayouts = reloaded
+                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
+                    if target.activeLayout.id == existing.id {
+                        target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
+                    }
+                }
+            }
+        }
+        showToast("Layout Reset", detail: canonical.name)
+    }
+
+    // MARK: - Undoable Customisation Setters
+
+    public func setRightPanel(_ mode: RightPanelMode, recordUndo: Bool = true) {
+        guard mode != rightPanel else { return }
+        if rightPanel == .artworkInspector && mode != .artworkInspector {
+            runGuardingUnsavedInspectorChanges { [weak self] in
+                self?.commitRightPanelChange(mode, recordUndo: recordUndo)
+            }
+            return
+        }
+        commitRightPanelChange(mode, recordUndo: recordUndo)
+    }
+
+    private func commitRightPanelChange(_ mode: RightPanelMode, recordUndo: Bool) {
+        let previous = rightPanel
+        guard mode != previous else { return }
+        rightPanel = mode
+        persistActiveLayoutEdits()
+        if recordUndo {
+            registerCustomisationUndo(actionName: mode == .none ? "Hide Right Panel" : "Show \(mode.shortDisplayName)") { target in
+                target.setRightPanel(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func toggleRightPanel() {
+        if rightPanel == .none {
+            setRightPanel(lastNonNoneRightPanel == .none ? .artworkInspector : lastNonNoneRightPanel)
+        } else {
+            setRightPanel(.none)
+        }
+    }
+
+    public func setThemePreset(_ preset: SKThemePreset, recordUndo: Bool = true) {
+        let previous = preferences.themePreset
+        guard preset != previous else { return }
+        preferences.themePreset = preset
         savePreferences()
-        showToast("Layout Saved", detail: name)
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Change Surface") { target in
+                target.setThemePreset(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func setAccentColor(_ accent: SKAccentColor, recordUndo: Bool = true) {
+        let previous = preferences.accentColor
+        guard accent != previous else { return }
+        preferences.accentColor = accent
+        savePreferences()
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Change Accent Color") { target in
+                target.setAccentColor(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func setTextSize(_ size: SKTextSize, recordUndo: Bool = true) {
+        let previous = preferences.textSize
+        guard size != previous else { return }
+        preferences.textSize = size
+        savePreferences()
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Change Text Size") { target in
+                target.setTextSize(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func setRowDensity(_ density: SKRowDensity, recordUndo: Bool = true) {
+        let previous = preferences.rowDensity
+        guard density != previous else { return }
+        preferences.rowDensity = density
+        savePreferences()
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Change Row Density") { target in
+                target.setRowDensity(previous, recordUndo: true)
+            }
+        }
+    }
+
+    public func resetAppearanceToDefault(recordUndo: Bool = true) {
+        let prevTheme = preferences.themePreset
+        let prevAccent = preferences.accentColor
+        let prevText = preferences.textSize
+        let prevDensity = preferences.rowDensity
+        guard prevTheme != .studio || prevAccent != .system || prevText != .standard || prevDensity != .standard else { return }
+
+        preferences.themePreset = .studio
+        preferences.accentColor = .system
+        preferences.textSize = .standard
+        preferences.rowDensity = .standard
+        savePreferences()
+
+        if recordUndo {
+            registerCustomisationUndo(actionName: "Reset Appearance") { target in
+                let curTheme = target.preferences.themePreset
+                let curAccent = target.preferences.accentColor
+                let curText = target.preferences.textSize
+                let curDensity = target.preferences.rowDensity
+                target.preferences.themePreset = prevTheme
+                target.preferences.accentColor = prevAccent
+                target.preferences.textSize = prevText
+                target.preferences.rowDensity = prevDensity
+                target.savePreferences()
+                target.registerCustomisationUndo(actionName: "Reset Appearance") { redoTarget in
+                    redoTarget.preferences.themePreset = curTheme
+                    redoTarget.preferences.accentColor = curAccent
+                    redoTarget.preferences.textSize = curText
+                    redoTarget.preferences.rowDensity = curDensity
+                    redoTarget.savePreferences()
+                }
+            }
+        }
+    }
+
+    public func updateSidebarConfig(
+        _ next: SidebarCustomization,
+        actionName: String = "Customize Sidebar",
+        recordUndo: Bool = true
+    ) {
+        var normalized = next
+        normalized.normalize()
+        let previous = preferences.sidebarConfig
+        guard normalized != previous else { return }
+        preferences.sidebarConfig = normalized
+        savePreferences()
+        if recordUndo {
+            registerCustomisationUndo(actionName: actionName) { target in
+                target.updateSidebarConfig(previous, actionName: actionName, recordUndo: true)
+            }
+        }
+    }
+
+    @discardableResult
+    public func setSidebarItemVisible(_ item: SidebarItemID, visible: Bool, recordUndo: Bool = true) -> Bool {
+        var next = preferences.sidebarConfig
+        guard next.setItemVisible(item, visible: visible) else { return false }
+        updateSidebarConfig(next, actionName: visible ? "Show Sidebar Item" : "Hide Sidebar Item", recordUndo: recordUndo)
+        return true
+    }
+
+    @discardableResult
+    public func setSidebarSectionVisible(_ section: SidebarSectionID, visible: Bool, recordUndo: Bool = true) -> Bool {
+        var next = preferences.sidebarConfig
+        guard next.setSectionVisible(section, visible: visible) else { return false }
+        updateSidebarConfig(next, actionName: visible ? "Show Sidebar Section" : "Hide Sidebar Section", recordUndo: recordUndo)
+        return true
+    }
+
+    public func moveSidebarSections(fromOffsets source: IndexSet, toOffset destination: Int, recordUndo: Bool = true) {
+        var next = preferences.sidebarConfig
+        next.moveSections(fromOffsets: source, toOffset: destination)
+        updateSidebarConfig(next, actionName: "Reorder Sidebar Sections", recordUndo: recordUndo)
+    }
+
+    public func moveSidebarItems(in section: SidebarSectionID, fromOffsets source: IndexSet, toOffset destination: Int, recordUndo: Bool = true) {
+        var next = preferences.sidebarConfig
+        next.moveItems(in: section, fromOffsets: source, toOffset: destination)
+        updateSidebarConfig(next, actionName: "Reorder Sidebar Items", recordUndo: recordUndo)
+    }
+
+    public func resetSidebarToDefault(recordUndo: Bool = true) {
+        updateSidebarConfig(.default, actionName: "Reset Sidebar", recordUndo: recordUndo)
+    }
+
+    public func updateActiveLayoutColumns(
+        _ columns: [TableColumnConfig],
+        actionName: String = "Configure Columns",
+        recordUndo: Bool = true
+    ) {
+        // Guardrail: at least one column must remain visible and widths clamped to 40...480 pt
+        var sanitized = columns.map { col -> TableColumnConfig in
+            var c = col
+            c.width = max(40, min(480, c.width.rounded()))
+            return c
+        }
+        if !sanitized.contains(where: \.isVisible), !sanitized.isEmpty {
+            sanitized[0].isVisible = true
+        }
+        let previous = activeLayout.columns
+        guard sanitized != previous else { return }
+        activeLayout.columns = sanitized
+        persistActiveLayoutEdits()
+        if recordUndo {
+            registerCustomisationUndo(actionName: actionName) { target in
+                target.updateActiveLayoutColumns(previous, actionName: actionName, recordUndo: true)
+            }
+        }
+    }
+
+    public func resetActiveLayoutColumnsToDefault(recordUndo: Bool = true) {
+        var defaults = TableColumnConfig.defaults
+        let defaultIDs = Set(defaults.map(\.id))
+        for vtag in virtualTags {
+            let colID = "virtual:\(vtag.key)"
+            if !defaultIDs.contains(colID) {
+                defaults.append(TableColumnConfig(
+                    id: colID,
+                    title: vtag.displayName,
+                    width: 110,
+                    isVisible: false,
+                    isVirtualTag: true
+                ))
+            }
+        }
+        updateActiveLayoutColumns(defaults, actionName: "Reset Columns", recordUndo: recordUndo)
     }
 
     // MARK: - Custom EQ & Headphone Profile Persistence
@@ -6649,22 +7705,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             loadedPrefs.lastSortSpec != nil
 
         if !hasExplicitSessionState {
-            // Backwards-compatible upgrade from 1.0.0: restore saved SKLayoutPreset defaults if non-default.
-            switch loadedPrefs.activeLayoutPreset {
-            case .classic:
-                showColumnBrowser = false
-                showInspector = true
-                if case .albums = destination { destination = .allTracks }
-            case .browser:
-                break
-            case .gallery:
-                destination = .albums
-                showColumnBrowser = false
-                showInspector = false
-            case .focus:
-                showColumnBrowser = false
-                showInspector = false
-            }
+            // Backwards-compatible upgrade from 1.0.0: layout was already resolved in bootstrap().
             syncActiveTab()
             return
         }
@@ -6685,7 +7726,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showColumnBrowser = savedColumnBrowser
         }
         if let savedInspector = loadedPrefs.lastShowInspector {
-            showInspector = savedInspector
+            if savedInspector {
+                rightPanel = .artworkInspector
+            } else if rightPanel == .artworkInspector {
+                rightPanel = .none
+            }
         }
         if let savedSort = loadedPrefs.lastSortSpec {
             sortSpec = savedSort
@@ -6715,16 +7760,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private func makeDiskSafePreferences(_ source: AppPreferences) -> AppPreferences {
         var diskPrefs = source
-        // M10: Never persist transient Now Playing (.focus) as the relaunch preset or overwrite
-        // the user's real prior destination/layout toggles when quitting inside Now Playing.
-        if diskPrefs.activeLayoutPreset == .focus {
+        // M10 & v1.1: Never persist transient Now Playing (.focus / ...0206) as the relaunch layout
+        // or overwrite the user's real prior destination/layout toggles when quitting inside Now Playing.
+        if isInNowPlaying || diskPrefs.activeLayoutPreset == .focus || diskPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
             if let snapshot = nowPlayingReturnSnapshot {
-                diskPrefs.activeLayoutPreset = snapshot.activeLayoutPreset
+                let safeID = (snapshot.activeLayoutID == WorkspaceLayout.nowPlayingID)
+                    ? WorkspaceLayout.songsID
+                    : snapshot.activeLayoutID
+                diskPrefs.activeLayoutID = safeID
+                diskPrefs.activeLayoutPreset = (snapshot.activeLayoutPreset == .focus) ? .browser : snapshot.activeLayoutPreset
                 diskPrefs.lastDestinationKey = snapshot.destination.persistenceKey
                 diskPrefs.lastShowColumnBrowser = snapshot.showColumnBrowser
                 diskPrefs.lastShowInspector = snapshot.showInspector
             } else {
-                diskPrefs.activeLayoutPreset = .browser
+                let fallbackID = (activeLayout.id == WorkspaceLayout.nowPlayingID)
+                    ? WorkspaceLayout.songsID
+                    : activeLayout.id
+                diskPrefs.activeLayoutID = fallbackID
+                let fallbackPreset = activeLayout.builtInKind?.legacyPreset
+                diskPrefs.activeLayoutPreset = (fallbackPreset == nil || fallbackPreset == .focus) ? .browser : fallbackPreset!
             }
         }
         if !isUsingInMemoryDatabase {
@@ -6793,6 +7847,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard !isSecondaryWindow, !isRestoringSessionState, hasCompletedBootstrap else { return }
         sessionStatePersistTask?.cancel()
         sessionStatePersistTask = nil
+        preferencesPersistTask?.cancel()
+        preferencesPersistTask = nil
         _ = syncSessionViewStateIntoPreferences()
         let prefsToPersist = makeDiskSafePreferences(preferences)
         let db = database
@@ -6812,12 +7868,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             merged.lastShowInspector = primary.preferences.lastShowInspector
             merged.lastSortSpec = primary.preferences.lastSortSpec
             merged.activeLayoutPreset = primary.preferences.activeLayoutPreset
+            merged.activeLayoutID = primary.preferences.activeLayoutID
             primary.preferences = merged
             primary.savePreferences()
             return
         }
         sessionStatePersistTask?.cancel()
         sessionStatePersistTask = nil
+        preferencesPersistTask?.cancel()
         _ = syncSessionViewStateIntoPreferences()
         if !isUsingInMemoryDatabase {
             let pairs: [(String, String)] = [
@@ -6836,9 +7894,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
         let prefsToPersist = makeDiskSafePreferences(preferences)
-        Task {
-            try? await database.savePreferences(prefsToPersist)
-            await applyPreferencesToEngines()
+        preferencesPersistTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            try? await self.database.savePreferences(prefsToPersist)
+            guard !Task.isCancelled else { return }
+            await self.applyPreferencesToEngines()
         }
     }
 
@@ -7008,27 +8068,48 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - SonoKeep v2 Helpers (Layouts, Text Size, Resume, Spectrogram, Radio, Booklet, Devices)
 
     public func enterNowPlaying() {
-        guard preferences.activeLayoutPreset != .focus else { return }
+        guard !isInNowPlaying else { return }
+        runGuardingUnsavedInspectorChanges { [weak self] in
+            self?.commitEnterNowPlaying()
+        }
+    }
+
+    private func commitEnterNowPlaying() {
+        guard !isInNowPlaying else { return }
         nowPlayingReturnSnapshot = NowPlayingReturnSnapshot(
+            activeLayoutID: activeLayout.id,
             activeLayoutPreset: preferences.activeLayoutPreset,
             destination: destination,
             showColumnBrowser: showColumnBrowser,
             showInspector: showInspector,
+            rightPanel: rightPanel,
             selectedTrackIDs: selectedTrackIDs
         )
-        applyLayoutPresetInternal(.focus)
+        isInNowPlayingMode = true
+        preferences.activeLayoutPreset = .focus
+        showColumnBrowser = false
+        let npLayout = savedLayouts.first(where: { $0.id == WorkspaceLayout.nowPlayingID })
+            ?? WorkspaceLayout.canonicalBuiltIn(for: .nowPlaying)
+        rightPanel = (npLayout.rightPanel == .artworkInspector) ? .queue : npLayout.rightPanel
     }
 
     public func exitNowPlaying() {
         if let snapshot = nowPlayingReturnSnapshot {
             nowPlayingReturnSnapshot = nil
+            isInNowPlayingMode = false
             do {
                 isRestoringSessionState = true
                 defer { isRestoringSessionState = false }
-                preferences.activeLayoutPreset = snapshot.activeLayoutPreset
+                if let prior = savedLayouts.first(where: { $0.id == snapshot.activeLayoutID }) {
+                    activeLayout = prior
+                }
+                preferences.activeLayoutID = (snapshot.activeLayoutID == WorkspaceLayout.nowPlayingID)
+                    ? WorkspaceLayout.songsID
+                    : snapshot.activeLayoutID
+                preferences.activeLayoutPreset = (snapshot.activeLayoutPreset == .focus) ? .browser : snapshot.activeLayoutPreset
                 destination = snapshot.destination
                 showColumnBrowser = snapshot.showColumnBrowser
-                showInspector = snapshot.showInspector
+                rightPanel = snapshot.rightPanel
                 selectedTrackIDs = snapshot.selectedTrackIDs
             }
             if !isSecondaryWindow {
@@ -7037,8 +8118,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             return
         }
-        if preferences.activeLayoutPreset == .focus {
-            applyLayoutPreset(.browser)
+        if isInNowPlaying {
+            isInNowPlayingMode = false
+            applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
         }
     }
 
@@ -7047,45 +8129,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             enterNowPlaying()
             return
         }
-        nowPlayingReturnSnapshot = nil
-        applyLayoutPresetInternal(preset)
-    }
-
-    private func applyLayoutPresetInternal(_ preset: SKLayoutPreset) {
-        preferences.activeLayoutPreset = preset
-        switch preset {
-        case .classic:
-            showColumnBrowser = false
-            showInspector = true
-            if case .albums = destination { destination = .allTracks }
-        case .browser:
-            showColumnBrowser = true
-            if !destination.supportsColumnBrowser { destination = .allTracks }
-        case .gallery:
-            destination = .albums
-            showColumnBrowser = false
-            showInspector = false
-        case .focus:
-            showColumnBrowser = false
-            showInspector = false
-        }
-        if !isSecondaryWindow {
-            savePreferences()
-        }
+        applyBuiltInLayout(BuiltInLayoutKind(legacyPreset: preset), persist: true, recordUndo: true)
     }
 
     public func increaseTextSize() {
         let next = preferences.textSize.nextLarger
         guard next != preferences.textSize else { return }
-        preferences.textSize = next
-        savePreferences()
+        setTextSize(next)
     }
 
     public func decreaseTextSize() {
         let next = preferences.textSize.nextSmaller
         guard next != preferences.textSize else { return }
-        preferences.textSize = next
-        savePreferences()
+        setTextSize(next)
     }
 
     public func openSpectrogram(for track: Track? = nil) {

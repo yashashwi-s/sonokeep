@@ -533,20 +533,117 @@ public struct CommandPaletteView: View {
             ) {})
         }
 
-        // Built-in v2 Workspace Layouts (⌃⌘1-4)
-        for preset in SKLayoutPreset.allCases {
+        // Unified Workspace Layouts (Built-in ^⌘1-4 + User Saved Layouts)
+        let activeLayoutID = appState.effectiveActiveLayoutID
+        for layout in appState.savedLayouts {
+            let isActive = (layout.id == activeLayoutID)
+            let shortcutHint: String?
+            if let kind = layout.builtInKind {
+                shortcutHint = "⌃⌘\(kind.shortcutDigit)"
+            } else {
+                shortcutHint = isActive ? "Active" : nil
+            }
+            let subtitle = isActive
+                ? "Active · \(layout.summaryDescription)"
+                : layout.summaryDescription
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
-                    id: "preset-layout-\(preset.rawValue)",
-                    title: "Layout: \(preset.displayName)",
-                    subtitle: "Switch workspace layout mode",
+                    id: "layout-\(layout.id.uuidString)",
+                    title: "Layout: \(layout.name)",
+                    subtitle: subtitle,
                     category: "Layout",
                     systemImage: "rectangle.3.group",
-                    shortcutHint: "⌃⌘\(preset.shortcutDigit)"
+                    shortcutHint: shortcutHint
                 ),
                 score: 0
             ) {
-                appState.applyLayoutPreset(preset)
+                appState.applyLayout(layout)
+            })
+        }
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-save-layout",
+                title: "Save Current Layout…",
+                subtitle: "Save columns, browser panes, right panel, and sort order",
+                category: "Layout",
+                systemImage: "square.and.arrow.down"
+            ),
+            score: 0
+        ) {
+            appState.activeSheet = .saveLayout
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-manage-layouts",
+                title: "Manage Layouts…",
+                subtitle: "Rename, duplicate, reset, or delete saved layouts",
+                category: "Layout",
+                systemImage: "slider.horizontal.3"
+            ),
+            score: 0
+        ) {
+            appState.isManageLayoutsSheetPresented = true
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-configure-columns",
+                title: "Configure Table Columns…",
+                subtitle: "Toggle, reorder, and set column widths for \(appState.activeLayout.name)",
+                category: "Appearance",
+                systemImage: "tablecells"
+            ),
+            score: 0
+        ) {
+            appState.isColumnConfigSheetPresented = true
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-customize-sidebar",
+                title: "Customize Sidebar…",
+                subtitle: "Show, hide, or reorder sidebar sections and destinations",
+                category: "Appearance",
+                systemImage: "sidebar.leading"
+            ),
+            score: 0
+        ) {
+            appState.isSidebarCustomizationSheetPresented = true
+        })
+
+        for mode in RightPanelMode.allCases {
+            let isCurrent = (appState.rightPanel == mode)
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-right-panel-\(mode.rawValue)",
+                    title: mode == .none ? "Right Panel: Hide" : "Right Panel: \(mode.displayName)",
+                    subtitle: "Switch trailing side panel",
+                    category: "View",
+                    systemImage: mode.systemImage,
+                    shortcutHint: isCurrent ? "Active" : nil
+                ),
+                score: 0
+            ) {
+                appState.setRightPanel(mode)
+            })
+        }
+
+        for density in SKRowDensity.allCases {
+            let isCurrent = (appState.preferences.rowDensity == density)
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-row-density-\(density.rawValue)",
+                    title: "Row Density: \(density.displayName)",
+                    subtitle: "Adjust vertical row spacing across tables, sidebar, and queue",
+                    category: "Appearance",
+                    systemImage: "line.3.horizontal",
+                    shortcutHint: isCurrent ? "Active" : nil
+                ),
+                score: 0
+            ) {
+                appState.setRowDensity(density)
             })
         }
 
@@ -705,23 +802,6 @@ public struct CommandPaletteView: View {
                 )
             }
         })
-
-        for layout in appState.savedLayouts {
-            let activeTag = layout.id == appState.activeLayout.id ? "Active" : nil
-            list.append(ResolvedEntry(
-                item: CommandPaletteItem(
-                    id: "layout-\(layout.id.uuidString)",
-                    title: "Layout: \(layout.name)",
-                    subtitle: layout.columnBrowserPanes.map(\.displayName).joined(separator: " → "),
-                    category: "Layout",
-                    systemImage: "rectangle.3.group",
-                    shortcutHint: activeTag
-                ),
-                score: 0
-            ) {
-                appState.applyLayout(layout)
-            })
-        }
 
         list.append(ResolvedEntry(
             item: CommandPaletteItem(

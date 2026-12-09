@@ -25,6 +25,7 @@ export const KEYBOARD_SHORTCUTS: ShortcutEntry[] = [
   { action: "Quick Look Preview", keys: ["⌘Y"] },
   { action: "Spectrogram", keys: ["⇧⌘Y"] },
   { action: "Digital Booklet", keys: ["⌥⌘B"] },
+  { action: "Built-In Layouts (1 to 4)", keys: ["^⌘1", "^⌘4"] },
   { action: "Text Size", keys: ["⌘=", "⌘-"] },
   { action: "Help", keys: ["⌘?"] },
   { action: "Keyboard Shortcuts", keys: ["⌘/"] },

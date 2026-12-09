@@ -112,7 +112,7 @@ final class LookupServicesTests: XCTestCase {
         let requests = mockHTTP.recordedRequests
         XCTAssertEqual(requests.count, 2)
         for req in requests {
-            XCTAssertTrue(req.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("SonoKeep/1.0") == true)
+            XCTAssertTrue(req.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("SonoKeep/\(SonoKeepIntegrationsModule.version)") == true)
             XCTAssertTrue(req.url?.absoluteString.contains("fmt=json") == true)
         }
     }

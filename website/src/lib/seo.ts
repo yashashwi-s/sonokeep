@@ -60,10 +60,10 @@ export function buildPageMetadata({
           description: resolvedOgDesc,
           images: [
             {
-              url: `${SITE_URL}/assets/og-card.png`,
+              url: `${SITE_URL}/assets/og-image.png`,
               width: 1200,
               height: 630,
-              alt: "SonoKeep for Mac app icon and overview",
+              alt: "SonoKeep: Your music library, back on your Mac.",
             },
           ],
         }
@@ -75,8 +75,8 @@ export function buildPageMetadata({
           description: resolvedTwDesc,
           images: [
             {
-              url: `${SITE_URL}/assets/og-card.png`,
-              alt: "SonoKeep for Mac app icon and overview",
+              url: `${SITE_URL}/assets/og-image.png`,
+              alt: "SonoKeep: Your music library, back on your Mac.",
             },
           ],
         }
@@ -153,7 +153,7 @@ export function buildJsonLdGraph({
       `${SITE_URL}/assets/screenshot-dark.png`,
     ];
     softwareNode.description =
-      "Free, native macOS 14 Sonoma+ Universal (Apple Silicon and Intel) music player for local libraries with 12 built-in formats, 500,000-track scale, CoreAudio HAL Exclusive Hog Mode, DoP v1.1 DSD64/128, FFT spectrogram, and Safe Tag Writing.";
+      "Play the music you own, as a wall of albums or a fast song list. Free, native macOS 14 Sonoma+ Universal (Apple Silicon and Intel) music player with 12 built-in formats, 500,000-track scale, CoreAudio HAL Exclusive Mode, DoP v1.1 DSD64/128, customizable layouts, and read-only default with Safe Tag Writing.";
   }
 
   const graph: Record<string, unknown>[] = [
@@ -221,7 +221,7 @@ export function buildJsonLdGraph({
       "@id": articleId,
       headline: article.headline,
       description: article.description,
-      image: `${SITE_URL}/assets/og-card.png`,
+      image: `${SITE_URL}/assets/og-image.png`,
       datePublished: article.datePublished,
       dateModified: article.dateModified,
       author: { "@id": `${SITE_URL}/#author` },

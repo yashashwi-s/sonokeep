@@ -264,6 +264,67 @@ public struct LyricsData: Codable, Sendable, Hashable {
     }
 }
 
+/// Canonical user-editable metadata fields tracked in `Track.userEditedFields`
+/// so read-only (library-only) edits survive rescans and watcher updates.
+public enum TrackMetadataField: String, Codable, Sendable, CaseIterable, Hashable {
+    case title
+    case artist
+    case albumArtist
+    case album
+    case composer
+    case conductor
+    case orchestra
+    case work
+    case movement
+    case movementNumber
+    case movementTotal
+    case genre
+    case genres
+    case artists
+    case albumArtists
+    case year
+    case trackNumber
+    case trackTotal
+    case discNumber
+    case discTotal
+    case comment
+    case bpm
+    case grouping
+    case lyrics
+    case artwork
+    case customTags
+    // Additional editable tag fields supported by Inspector / Tag Workbench
+    case originalYear
+    case releaseDate
+    case copyright
+    case isrc
+    case barcode
+    case catalogNumber
+    case recordLabel
+    case musicalKey
+    case isCompilation
+    case isGapless
+    case sortTitle
+    case sortArtist
+    case sortAlbum
+    case sortAlbumArtist
+    case sortComposer
+    case performers
+    case moods
+    case styles
+    case musicBrainzTrackID
+    case musicBrainzRecordingID
+    case musicBrainzReleaseID
+    case musicBrainzArtistID
+    case discogsReleaseID
+    case albumType
+
+    /// All editable metadata field raw values excluding `.artwork`.
+    public static let nonArtworkRawValues: Set<String> = Set(
+        allCases.filter { $0 != .artwork }.map(\.rawValue)
+    )
+}
+
 public struct Track: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID
     public var sourceID: UUID?
@@ -387,6 +448,10 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
     public var resumePositionSeconds: Double?
     public var albumType: String?
 
+    // Schema v5 read-only edit tracking & legacy upgrade protection
+    public var userEditedFields: Set<String>
+    public var hasLegacyMetadataGuard: Bool
+
     public init(
         id: UUID = UUID(),
         sourceID: UUID? = nil,
@@ -483,7 +548,9 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         spectralVerdict: String? = nil,
         effectiveCutoffHz: Double? = nil,
         resumePositionSeconds: Double? = nil,
-        albumType: String? = nil
+        albumType: String? = nil,
+        userEditedFields: Set<String> = [],
+        hasLegacyMetadataGuard: Bool = false
     ) {
         self.id = id
         self.sourceID = sourceID
@@ -581,6 +648,230 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         self.effectiveCutoffHz = effectiveCutoffHz
         self.resumePositionSeconds = resumePositionSeconds
         self.albumType = albumType
+        self.userEditedFields = userEditedFields
+        self.hasLegacyMetadataGuard = hasLegacyMetadataGuard
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, sourceID, filePath, volumeUUID, relativePath, isOffline
+        case fileSize, fileHash, audioFingerprint, dateAdded, dateModified, isCorrupt, corruptionReason
+        case format, tagTypes, codecName, sampleRate, bitDepth, channels, bitrateKbps, durationSeconds, isLossless, isHiRes
+        case cueSheetPath, cueTrackNumber, cueStartSeconds, cueEndSeconds
+        case replayGainTrackDb, replayGainTrackPeak, replayGainAlbumDb, replayGainAlbumPeak
+        case dynamicRangeDR, peakToLoudnessRatio, waveformPeaks
+        case artworkHash, artworkWidth, artworkHeight, hasFrontCover, hasBackCover, hasBooklet
+        case lyricsPlain, lyricsSyncedLRC, hasLyricsFlag
+        case title, artists, album, albumArtists, genres
+        case trackNumber, trackTotal, discNumber, discTotal, year, originalYear, releaseDate
+        case comment, grouping, copyright, isrc, barcode, catalogNumber, recordLabel, bpm, musicalKey
+        case isCompilation, isGapless
+        case sortTitle, sortArtist, sortAlbum, sortAlbumArtist, sortComposer
+        case composers, work, movement, movementNumber, movementTotal, conductors, performers, orchestra
+        case moods, styles, customFields
+        case musicBrainzTrackID, musicBrainzRecordingID, musicBrainzReleaseID, musicBrainzArtistID, discogsReleaseID
+        case rating, playCount, skipCount, lastPlayed, isLoved
+        case spectralVerdict, effectiveCutoffHz, resumePositionSeconds, albumType
+        case userEditedFields, hasLegacyMetadataGuard
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.sourceID = try c.decodeIfPresent(UUID.self, forKey: .sourceID)
+        self.filePath = try c.decode(String.self, forKey: .filePath)
+        self.volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
+        self.relativePath = try c.decodeIfPresent(String.self, forKey: .relativePath)
+        self.isOffline = try c.decodeIfPresent(Bool.self, forKey: .isOffline) ?? false
+
+        self.fileSize = try c.decodeIfPresent(Int64.self, forKey: .fileSize) ?? 0
+        self.fileHash = try c.decodeIfPresent(String.self, forKey: .fileHash)
+        self.audioFingerprint = try c.decodeIfPresent(String.self, forKey: .audioFingerprint)
+        self.dateAdded = try c.decodeIfPresent(Date.self, forKey: .dateAdded) ?? Date()
+        self.dateModified = try c.decodeIfPresent(Date.self, forKey: .dateModified) ?? Date()
+        self.isCorrupt = try c.decodeIfPresent(Bool.self, forKey: .isCorrupt) ?? false
+        self.corruptionReason = try c.decodeIfPresent(String.self, forKey: .corruptionReason)
+
+        self.format = try c.decodeIfPresent(AudioFormat.self, forKey: .format) ?? .unknown
+        self.tagTypes = try c.decodeIfPresent([TagContainerType].self, forKey: .tagTypes) ?? []
+        self.codecName = try c.decodeIfPresent(String.self, forKey: .codecName) ?? ""
+        self.sampleRate = try c.decodeIfPresent(Int.self, forKey: .sampleRate) ?? 44100
+        self.bitDepth = try c.decodeIfPresent(Int.self, forKey: .bitDepth) ?? 16
+        self.channels = try c.decodeIfPresent(Int.self, forKey: .channels) ?? 2
+        self.bitrateKbps = try c.decodeIfPresent(Int.self, forKey: .bitrateKbps) ?? 0
+        self.durationSeconds = try c.decodeIfPresent(Double.self, forKey: .durationSeconds) ?? 0
+        self.isLossless = try c.decodeIfPresent(Bool.self, forKey: .isLossless) ?? false
+        self.isHiRes = try c.decodeIfPresent(Bool.self, forKey: .isHiRes) ?? false
+
+        self.cueSheetPath = try c.decodeIfPresent(String.self, forKey: .cueSheetPath)
+        self.cueTrackNumber = try c.decodeIfPresent(Int.self, forKey: .cueTrackNumber)
+        self.cueStartSeconds = try c.decodeIfPresent(Double.self, forKey: .cueStartSeconds)
+        self.cueEndSeconds = try c.decodeIfPresent(Double.self, forKey: .cueEndSeconds)
+
+        self.replayGainTrackDb = try c.decodeIfPresent(Double.self, forKey: .replayGainTrackDb)
+        self.replayGainTrackPeak = try c.decodeIfPresent(Double.self, forKey: .replayGainTrackPeak)
+        self.replayGainAlbumDb = try c.decodeIfPresent(Double.self, forKey: .replayGainAlbumDb)
+        self.replayGainAlbumPeak = try c.decodeIfPresent(Double.self, forKey: .replayGainAlbumPeak)
+        self.dynamicRangeDR = try c.decodeIfPresent(Int.self, forKey: .dynamicRangeDR)
+        self.peakToLoudnessRatio = try c.decodeIfPresent(Double.self, forKey: .peakToLoudnessRatio)
+        self.waveformPeaks = try c.decodeIfPresent([Float].self, forKey: .waveformPeaks) ?? []
+
+        self.artworkHash = try c.decodeIfPresent(String.self, forKey: .artworkHash)
+        self.artworkWidth = try c.decodeIfPresent(Int.self, forKey: .artworkWidth) ?? 0
+        self.artworkHeight = try c.decodeIfPresent(Int.self, forKey: .artworkHeight) ?? 0
+        self.hasFrontCover = try c.decodeIfPresent(Bool.self, forKey: .hasFrontCover) ?? false
+        self.hasBackCover = try c.decodeIfPresent(Bool.self, forKey: .hasBackCover) ?? false
+        self.hasBooklet = try c.decodeIfPresent(Bool.self, forKey: .hasBooklet) ?? false
+        self.lyricsPlain = try c.decodeIfPresent(String.self, forKey: .lyricsPlain)
+        self.lyricsSyncedLRC = try c.decodeIfPresent(String.self, forKey: .lyricsSyncedLRC)
+        self.hasLyricsFlag = try c.decodeIfPresent(Bool.self, forKey: .hasLyricsFlag)
+
+        self.title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        self.artists = try c.decodeIfPresent([String].self, forKey: .artists) ?? []
+        self.album = try c.decodeIfPresent(String.self, forKey: .album) ?? ""
+        self.albumArtists = try c.decodeIfPresent([String].self, forKey: .albumArtists) ?? []
+        self.genres = try c.decodeIfPresent([String].self, forKey: .genres) ?? []
+        self.trackNumber = try c.decodeIfPresent(Int.self, forKey: .trackNumber)
+        self.trackTotal = try c.decodeIfPresent(Int.self, forKey: .trackTotal)
+        self.discNumber = try c.decodeIfPresent(Int.self, forKey: .discNumber)
+        self.discTotal = try c.decodeIfPresent(Int.self, forKey: .discTotal)
+        self.year = try c.decodeIfPresent(Int.self, forKey: .year)
+        self.originalYear = try c.decodeIfPresent(Int.self, forKey: .originalYear)
+        self.releaseDate = try c.decodeIfPresent(String.self, forKey: .releaseDate)
+        self.comment = try c.decodeIfPresent(String.self, forKey: .comment)
+        self.grouping = try c.decodeIfPresent(String.self, forKey: .grouping)
+        self.copyright = try c.decodeIfPresent(String.self, forKey: .copyright)
+        self.isrc = try c.decodeIfPresent(String.self, forKey: .isrc)
+        self.barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
+        self.catalogNumber = try c.decodeIfPresent(String.self, forKey: .catalogNumber)
+        self.recordLabel = try c.decodeIfPresent(String.self, forKey: .recordLabel)
+        self.bpm = try c.decodeIfPresent(Int.self, forKey: .bpm)
+        self.musicalKey = try c.decodeIfPresent(String.self, forKey: .musicalKey)
+        self.isCompilation = try c.decodeIfPresent(Bool.self, forKey: .isCompilation) ?? false
+        self.isGapless = try c.decodeIfPresent(Bool.self, forKey: .isGapless) ?? false
+
+        self.sortTitle = try c.decodeIfPresent(String.self, forKey: .sortTitle)
+        self.sortArtist = try c.decodeIfPresent(String.self, forKey: .sortArtist)
+        self.sortAlbum = try c.decodeIfPresent(String.self, forKey: .sortAlbum)
+        self.sortAlbumArtist = try c.decodeIfPresent(String.self, forKey: .sortAlbumArtist)
+        self.sortComposer = try c.decodeIfPresent(String.self, forKey: .sortComposer)
+
+        self.composers = try c.decodeIfPresent([String].self, forKey: .composers) ?? []
+        self.work = try c.decodeIfPresent(String.self, forKey: .work)
+        self.movement = try c.decodeIfPresent(String.self, forKey: .movement)
+        self.movementNumber = try c.decodeIfPresent(Int.self, forKey: .movementNumber)
+        self.movementTotal = try c.decodeIfPresent(Int.self, forKey: .movementTotal)
+        self.conductors = try c.decodeIfPresent([String].self, forKey: .conductors) ?? []
+        self.performers = try c.decodeIfPresent([String].self, forKey: .performers) ?? []
+        self.orchestra = try c.decodeIfPresent(String.self, forKey: .orchestra)
+
+        self.moods = try c.decodeIfPresent([String].self, forKey: .moods) ?? []
+        self.styles = try c.decodeIfPresent([String].self, forKey: .styles) ?? []
+        self.customFields = try c.decodeIfPresent([String: [String]].self, forKey: .customFields) ?? [:]
+
+        self.musicBrainzTrackID = try c.decodeIfPresent(String.self, forKey: .musicBrainzTrackID)
+        self.musicBrainzRecordingID = try c.decodeIfPresent(String.self, forKey: .musicBrainzRecordingID)
+        self.musicBrainzReleaseID = try c.decodeIfPresent(String.self, forKey: .musicBrainzReleaseID)
+        self.musicBrainzArtistID = try c.decodeIfPresent(String.self, forKey: .musicBrainzArtistID)
+        self.discogsReleaseID = try c.decodeIfPresent(String.self, forKey: .discogsReleaseID)
+
+        self.rating = try c.decodeIfPresent(Int.self, forKey: .rating) ?? 0
+        self.playCount = try c.decodeIfPresent(Int.self, forKey: .playCount) ?? 0
+        self.skipCount = try c.decodeIfPresent(Int.self, forKey: .skipCount) ?? 0
+        self.lastPlayed = try c.decodeIfPresent(Date.self, forKey: .lastPlayed)
+        self.isLoved = try c.decodeIfPresent(Bool.self, forKey: .isLoved) ?? false
+
+        self.spectralVerdict = try c.decodeIfPresent(String.self, forKey: .spectralVerdict)
+        self.effectiveCutoffHz = try c.decodeIfPresent(Double.self, forKey: .effectiveCutoffHz)
+        self.resumePositionSeconds = try c.decodeIfPresent(Double.self, forKey: .resumePositionSeconds)
+        self.albumType = try c.decodeIfPresent(String.self, forKey: .albumType)
+
+        self.userEditedFields = try c.decodeIfPresent(Set<String>.self, forKey: .userEditedFields) ?? []
+        self.hasLegacyMetadataGuard = try c.decodeIfPresent(Bool.self, forKey: .hasLegacyMetadataGuard) ?? false
+    }
+
+    /// Computes canonical `TrackMetadataField` raw values for every user-editable field
+    /// that changed between `old` and `new`.
+    public static func diffEditableFields(from old: Track, to new: Track) -> Set<String> {
+        var changed: Set<String> = []
+        if old.title != new.title { changed.insert(TrackMetadataField.title.rawValue) }
+        if old.artists != new.artists {
+            changed.insert(TrackMetadataField.artist.rawValue)
+            changed.insert(TrackMetadataField.artists.rawValue)
+        }
+        if old.albumArtists != new.albumArtists {
+            changed.insert(TrackMetadataField.albumArtist.rawValue)
+            changed.insert(TrackMetadataField.albumArtists.rawValue)
+        }
+        if old.album != new.album { changed.insert(TrackMetadataField.album.rawValue) }
+        if old.composers != new.composers { changed.insert(TrackMetadataField.composer.rawValue) }
+        if old.conductors != new.conductors { changed.insert(TrackMetadataField.conductor.rawValue) }
+        if old.orchestra != new.orchestra { changed.insert(TrackMetadataField.orchestra.rawValue) }
+        if old.work != new.work { changed.insert(TrackMetadataField.work.rawValue) }
+        if old.movement != new.movement { changed.insert(TrackMetadataField.movement.rawValue) }
+        if old.movementNumber != new.movementNumber { changed.insert(TrackMetadataField.movementNumber.rawValue) }
+        if old.movementTotal != new.movementTotal { changed.insert(TrackMetadataField.movementTotal.rawValue) }
+        if old.genres != new.genres {
+            changed.insert(TrackMetadataField.genre.rawValue)
+            changed.insert(TrackMetadataField.genres.rawValue)
+        }
+        if old.year != new.year { changed.insert(TrackMetadataField.year.rawValue) }
+        if old.trackNumber != new.trackNumber { changed.insert(TrackMetadataField.trackNumber.rawValue) }
+        if old.trackTotal != new.trackTotal { changed.insert(TrackMetadataField.trackTotal.rawValue) }
+        if old.discNumber != new.discNumber { changed.insert(TrackMetadataField.discNumber.rawValue) }
+        if old.discTotal != new.discTotal { changed.insert(TrackMetadataField.discTotal.rawValue) }
+        if old.comment != new.comment { changed.insert(TrackMetadataField.comment.rawValue) }
+        if old.bpm != new.bpm { changed.insert(TrackMetadataField.bpm.rawValue) }
+        if old.grouping != new.grouping { changed.insert(TrackMetadataField.grouping.rawValue) }
+
+        let oldOmittedLyrics = (old.hasLyricsFlag == true && old.lyricsPlain == nil && old.lyricsSyncedLRC == nil)
+        let newOmittedLyrics = (new.hasLyricsFlag == true && new.lyricsPlain == nil && new.lyricsSyncedLRC == nil)
+        if !newOmittedLyrics {
+            if oldOmittedLyrics {
+                if new.lyricsPlain != nil || new.lyricsSyncedLRC != nil || new.hasLyricsFlag == false {
+                    changed.insert(TrackMetadataField.lyrics.rawValue)
+                }
+            } else if old.lyricsPlain != new.lyricsPlain || old.lyricsSyncedLRC != new.lyricsSyncedLRC {
+                changed.insert(TrackMetadataField.lyrics.rawValue)
+            }
+        }
+
+        if old.artworkHash != new.artworkHash ||
+            old.artworkWidth != new.artworkWidth ||
+            old.artworkHeight != new.artworkHeight ||
+            old.hasFrontCover != new.hasFrontCover ||
+            old.hasBackCover != new.hasBackCover ||
+            old.hasBooklet != new.hasBooklet {
+            changed.insert(TrackMetadataField.artwork.rawValue)
+        }
+
+        if old.customFields != new.customFields { changed.insert(TrackMetadataField.customTags.rawValue) }
+
+        if old.originalYear != new.originalYear { changed.insert(TrackMetadataField.originalYear.rawValue) }
+        if old.releaseDate != new.releaseDate { changed.insert(TrackMetadataField.releaseDate.rawValue) }
+        if old.copyright != new.copyright { changed.insert(TrackMetadataField.copyright.rawValue) }
+        if old.isrc != new.isrc { changed.insert(TrackMetadataField.isrc.rawValue) }
+        if old.barcode != new.barcode { changed.insert(TrackMetadataField.barcode.rawValue) }
+        if old.catalogNumber != new.catalogNumber { changed.insert(TrackMetadataField.catalogNumber.rawValue) }
+        if old.recordLabel != new.recordLabel { changed.insert(TrackMetadataField.recordLabel.rawValue) }
+        if old.musicalKey != new.musicalKey { changed.insert(TrackMetadataField.musicalKey.rawValue) }
+        if old.isCompilation != new.isCompilation { changed.insert(TrackMetadataField.isCompilation.rawValue) }
+        if old.isGapless != new.isGapless { changed.insert(TrackMetadataField.isGapless.rawValue) }
+        if old.sortTitle != new.sortTitle { changed.insert(TrackMetadataField.sortTitle.rawValue) }
+        if old.sortArtist != new.sortArtist { changed.insert(TrackMetadataField.sortArtist.rawValue) }
+        if old.sortAlbum != new.sortAlbum { changed.insert(TrackMetadataField.sortAlbum.rawValue) }
+        if old.sortAlbumArtist != new.sortAlbumArtist { changed.insert(TrackMetadataField.sortAlbumArtist.rawValue) }
+        if old.sortComposer != new.sortComposer { changed.insert(TrackMetadataField.sortComposer.rawValue) }
+        if old.performers != new.performers { changed.insert(TrackMetadataField.performers.rawValue) }
+        if old.moods != new.moods { changed.insert(TrackMetadataField.moods.rawValue) }
+        if old.styles != new.styles { changed.insert(TrackMetadataField.styles.rawValue) }
+        if old.musicBrainzTrackID != new.musicBrainzTrackID { changed.insert(TrackMetadataField.musicBrainzTrackID.rawValue) }
+        if old.musicBrainzRecordingID != new.musicBrainzRecordingID { changed.insert(TrackMetadataField.musicBrainzRecordingID.rawValue) }
+        if old.musicBrainzReleaseID != new.musicBrainzReleaseID { changed.insert(TrackMetadataField.musicBrainzReleaseID.rawValue) }
+        if old.musicBrainzArtistID != new.musicBrainzArtistID { changed.insert(TrackMetadataField.musicBrainzArtistID.rawValue) }
+        if old.discogsReleaseID != new.discogsReleaseID { changed.insert(TrackMetadataField.discogsReleaseID.rawValue) }
+        if old.albumType != new.albumType { changed.insert(TrackMetadataField.albumType.rawValue) }
+
+        return changed
     }
 
     // Convenience display accessors
@@ -794,5 +1085,107 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
             return "\(format.displayName) \(bitrateKbps)k"
         }
         return "\(format.displayName) \(khz)k"
+    }
+}
+
+/// Quality filter applied to indexed SQLite album summary queries.
+public enum AlbumQualityTier: String, Codable, CaseIterable, Sendable, Hashable {
+    case all
+    case lossless
+    case hiRes
+}
+
+/// Filter specification for `LibraryDatabase.fetchAlbumSummaries(...)`.
+public struct AlbumQueryFilter: Codable, Sendable, Hashable {
+    public var quality: AlbumQualityTier
+    public var releaseType: String?
+    public var releaseTypes: Set<String>
+    public var sourceID: UUID?
+    public var genre: String?
+    public var artist: String?
+    public var includeOffline: Bool
+
+    public init(
+        quality: AlbumQualityTier = .all,
+        releaseType: String? = nil,
+        releaseTypes: Set<String> = [],
+        sourceID: UUID? = nil,
+        genre: String? = nil,
+        artist: String? = nil,
+        includeOffline: Bool = false
+    ) {
+        self.quality = quality
+        self.releaseType = releaseType
+        self.releaseTypes = releaseTypes
+        self.sourceID = sourceID
+        self.genre = genre
+        self.artist = artist
+        self.includeOffline = includeOffline
+    }
+
+    public static let all = AlbumQueryFilter()
+    public static let lossless = AlbumQueryFilter(quality: .lossless)
+    public static let hiRes = AlbumQueryFilter(quality: .hiRes)
+}
+
+/// Sort order for indexed SQLite album summary queries.
+public enum AlbumSortOrder: String, Codable, CaseIterable, Sendable, Hashable {
+    case albumArtist
+    case albumTitle
+    case yearNewest
+    case yearOldest
+    case dateAddedNewest
+    case dateAddedOldest
+    case trackCount
+    case duration
+}
+
+/// Lightweight SQLite-aggregated album summary row for 50k–200k+ track Album Grid & Gallery scaling.
+public struct AlbumSummaryRow: Codable, Sendable, Hashable, Identifiable {
+    public let id: String
+    public let album: String
+    public let albumArtist: String
+    public let year: Int?
+    public let trackCount: Int
+    public let totalDuration: Double
+    public let artworkHash: String?
+    public let isLossless: Bool
+    public let isHiRes: Bool
+    public let releaseType: String
+    public let dateAdded: Date
+    public let maxSampleRate: Int
+    public let maxBitDepth: Int
+    public let representativeTrackID: UUID
+
+    public init(
+        id: String? = nil,
+        album: String,
+        albumArtist: String,
+        year: Int? = nil,
+        trackCount: Int,
+        totalDuration: Double,
+        artworkHash: String? = nil,
+        isLossless: Bool = false,
+        isHiRes: Bool = false,
+        releaseType: String = "studio",
+        dateAdded: Date = Date(timeIntervalSince1970: 0),
+        maxSampleRate: Int = 44100,
+        maxBitDepth: Int = 16,
+        representativeTrackID: UUID
+    ) {
+        self.id = id ?? "\(albumArtist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+        self.album = album
+        self.albumArtist = albumArtist
+        self.year = year
+        self.trackCount = trackCount
+        self.totalDuration = totalDuration
+        self.artworkHash = artworkHash
+        self.isLossless = isLossless
+        self.isHiRes = isHiRes
+        self.releaseType = releaseType
+        self.dateAdded = dateAdded
+        self.maxSampleRate = maxSampleRate
+        self.maxBitDepth = maxBitDepth
+        self.representativeTrackID = representativeTrackID
     }
 }

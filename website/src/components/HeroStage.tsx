@@ -13,9 +13,10 @@ export function HeroStage() {
         <div className="hero-inner">
           <h1 id="hero-title">Your music library, back on your Mac.</h1>
           <p className="hero-lead">
-            Browse albums, song lists, or folders in one native Mac app. Import
-            from Apple Music, MusicBee, foobar2000, or Swinsian. Your files stay
-            read-only.
+            Play the music you own, as a wall of albums or a fast song list.
+            Bring your playlists, ratings and play counts from the app you use
+            now. No subscription, and your files stay untouched unless you say
+            so.
           </p>
           <div className="hero-actions">
             <span className="status-badge">
@@ -25,8 +26,27 @@ export function HeroStage() {
             <Link className="text-link" href="/compare">
               Compare 17 players
             </Link>
-            <a className="text-link" href={GITHUB_URL}>
-              Source on GitHub (Apache-2.0)
+            <a
+              className="star-inline-link"
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M8 1.75l1.87 3.79 4.18.61-3.02 2.95.71 4.16L8 11.3l-3.74 1.96.71-4.16-3.02-2.95 4.18-.61L8 1.75z"
+                  stroke="currentColor"
+                  strokeWidth="1.35"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>Star on GitHub (Apache-2.0)</span>
             </a>
           </div>
           <p className="hero-meta">
