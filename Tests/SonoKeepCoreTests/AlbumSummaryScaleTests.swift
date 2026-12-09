@@ -44,6 +44,7 @@ final class AlbumSummaryScaleTests: XCTestCase {
             throw SonoKeepError.databaseError("Unable to open DB for bulk seed")
         }
         defer { sqlite3_close_v2(h) }
+        sqlite3_busy_timeout(h, 5_000)
 
         // Register MAC_LOCALIZED collation on raw handle so indexed inserts succeed
         sqlite3_create_collation_v2(h, "MAC_LOCALIZED", SQLITE_UTF8, nil, { _, l1, p1, l2, p2 -> Int32 in
@@ -279,7 +280,6 @@ final class AlbumSummaryScaleTests: XCTestCase {
         try bulkSeedTracks(dbURL: dbURL, albumStartIndex: 0, albumCount: 5_000, tracksPerAlbum: 10)
         do {
             let db50k = try LibraryDatabase(url: dbURL)
-            defer { Task { await db50k.close() } }
 
             let count50k = try await db50k.fetchTrackCount()
             XCTAssertEqual(count50k, 50_000)
@@ -309,13 +309,13 @@ final class AlbumSummaryScaleTests: XCTestCase {
             let isCI = ProcessInfo.processInfo.environment["CI"] != nil
             XCTAssertLessThan(elapsed50kAllMs, isCI ? 1500.0 : 500.0, "50k fetchAlbumSummaries must stay fast")
             XCTAssertLessThan(elapsed50kTracksMs, isCI ? 150.0 : 25.0, "Indexed fetchTracksForAlbum at 50k must stay fast")
+            await db50k.close()
         }
 
         // --- Stage B: Extend to 200,000 tracks (20,000 albums x 10 tracks) ---
         try bulkSeedTracks(dbURL: dbURL, albumStartIndex: 5_000, albumCount: 15_000, tracksPerAlbum: 10)
         do {
             let db200k = try LibraryDatabase(url: dbURL)
-            defer { Task { await db200k.close() } }
 
             let count200k = try await db200k.fetchTrackCount()
             XCTAssertEqual(count200k, 200_000)
@@ -362,6 +362,7 @@ final class AlbumSummaryScaleTests: XCTestCase {
             XCTAssertLessThan(elapsed200kTracksMs, isCI ? 150.0 : 25.0, "Indexed fetchTracksForAlbum at 200k must stay fast")
             XCTAssertLessThan(rssQueryDelta200k, 64.0, "200k album summary query heap RSS growth must remain bounded")
             XCTAssertLessThan(rssAfter200k, 350.0, "Total 200k process RSS (including 256 MB SQLite mmap) must remain bounded")
+            await db200k.close()
         }
     }
 }
