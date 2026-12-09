@@ -568,7 +568,9 @@ public final class AlbumGridViewModel: ObservableObject {
             albums = cards
             presentTypeCounts = typeCounts
             // Never scan 50k-200k full Track rows for On This Day in virtualized mode
-            anniversaries = appState.allTracks.isEmpty ? [] : OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
+            anniversaries = (appState.isVirtualizedLibraryMode || appState.allTracks.isEmpty)
+                ? []
+                : OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
             renderedCount = min(cards.count, max(Self.defaultRenderBatchSize, min(renderedCount, cards.count)))
             isLoading = false
             lastQueryDurationMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0

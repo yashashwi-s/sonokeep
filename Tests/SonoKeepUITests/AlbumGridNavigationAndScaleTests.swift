@@ -660,4 +660,59 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
             await state200k.database.close()
         }
     }
+
+    // MARK: - 5. C1: Virtualized 50k Library `.albums` (and ^⌘3 Albums Layout) & `.inbox` Never Hydrate `allTracks`
+
+    func testC1Virtualized50kAlbumsAndInboxNeverHydrateAllTracks() async throws {
+        let dataDir = tempDir.appendingPathComponent("C1Virtualized50kAlbums")
+        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        let dbURL = dataDir.appendingPathComponent("library.sqlite")
+
+        do {
+            let initDB = try LibraryDatabase(url: dbURL)
+            await initDB.close()
+        }
+
+        // Seed 50,000 tracks (5,000 albums x 10 tracks)
+        try bulkSeedTracks(dbURL: dbURL, albumStartIndex: 0, albumCount: 5_000, tracksPerAlbum: 10)
+
+        let state = AppState(
+            appDataDirectory: dataDir,
+            inMemory: false,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        defer { Task { await state.database.close() } }
+
+        XCTAssertEqual(state.libraryStats.totalTracks, 50_000)
+        XCTAssertTrue(state.isVirtualizedLibraryMode, "50k library must launch in virtualized mode")
+        XCTAssertTrue(state.allTracks.isEmpty, "Launch must keep allTracks empty")
+
+        // 1. Direct navigation to `.albums` must NOT trigger `ensureAllTracksHydratedIfNeeded()`
+        state.destination = .albums
+        try await Task.sleep(nanoseconds: 250_000_000)
+        XCTAssertTrue(state.allTracks.isEmpty, "C1: Setting destination = .albums must NEVER hydrate allTracks")
+        XCTAssertTrue(state.displayedTracks.isEmpty, "C1: .albums must keep displayedTracks empty in virtualized mode")
+
+        // 2. Switching via ^⌘3 / Albums built-in layout must ALSO keep `allTracks` empty
+        state.applyBuiltInLayout(.songs, persist: false, recordUndo: false)
+        state.applyBuiltInLayout(.albums, persist: false, recordUndo: false)
+        XCTAssertEqual(state.destination, .albums)
+        try await Task.sleep(nanoseconds: 250_000_000)
+        XCTAssertTrue(state.allTracks.isEmpty, "C1: Switching to Albums layout (^⌘3) must NEVER hydrate allTracks")
+
+        // 3. AlbumGridViewModel loads all 5,000 albums directly from SQLite without touching allTracks
+        let vm = AlbumGridViewModel()
+        await vm.loadNow(appState: state, query: AlbumGridQueryState(sortOption: .artist))
+        XCTAssertTrue(vm.isUsingSQLiteBacking)
+        XCTAssertEqual(vm.albums.count, 5_000, "AlbumGridViewModel must load all 5,000 albums from SQLite")
+        XCTAssertTrue(vm.anniversaries.isEmpty, "Virtualized AlbumGridViewModel must not run OnThisDay over allTracks")
+        XCTAssertTrue(state.allTracks.isEmpty, "Loading 5,000 albums must keep allTracks empty")
+
+        // 4. Switching to `.inbox` must ALSO stay virtualized without hydrating allTracks
+        state.destination = .inbox
+        try await Task.sleep(nanoseconds: 250_000_000)
+        XCTAssertTrue(state.allTracks.isEmpty, "C1: Setting destination = .inbox must NEVER hydrate allTracks")
+        XCTAssertTrue(state.displayedTracks.isEmpty)
+    }
 }

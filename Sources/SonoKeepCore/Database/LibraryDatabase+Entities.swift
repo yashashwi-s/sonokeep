@@ -671,6 +671,31 @@ extension LibraryDatabase {
         }
     }
 
+    /// Returns any stored post-edit `updated_track_json` rows for `transactionID` so undo can compute
+    /// exact reverted fields without clobbering earlier edits on the same track (M3).
+    public func fetchSnapshotUpdatedTracks(transactionID: UUID) throws -> [UUID: Track] {
+        let stmt = try prepare("""
+        SELECT track_id, updated_track_json
+        FROM tag_snapshots
+        WHERE transaction_id = ? AND updated_track_json IS NOT NULL AND updated_track_json != '';
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, transactionID.uuidString)
+
+        let decoder = JSONDecoder()
+        var out: [UUID: Track] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let trackID = UUID(uuidString: Self.columnString(stmt, 0)),
+                  let json = Self.columnOptionalString(stmt, 1),
+                  let data = json.data(using: .utf8),
+                  let decoded = try? decoder.decode(Track.self, from: data) else {
+                continue
+            }
+            out[trackID] = decoded
+        }
+        return out
+    }
+
     private func fetchSnapshots(forTransactionID txID: UUID) throws -> [TagSnapshot] {
         let stmt = try prepare("""
         SELECT id, transaction_id, track_id, file_path, created_at,

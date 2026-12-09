@@ -11,6 +11,7 @@ public struct TrackScanFingerprint: Sendable, Hashable {
     public let cueTrackNumber: Int?
     public let isOffline: Bool
     public let sourceID: UUID?
+    public let hasLegacyMetadataGuard: Bool
 
     public init(
         id: UUID,
@@ -20,7 +21,8 @@ public struct TrackScanFingerprint: Sendable, Hashable {
         cueSheetPath: String? = nil,
         cueTrackNumber: Int? = nil,
         isOffline: Bool = false,
-        sourceID: UUID? = nil
+        sourceID: UUID? = nil,
+        hasLegacyMetadataGuard: Bool = false
     ) {
         self.id = id
         self.filePath = filePath
@@ -30,6 +32,7 @@ public struct TrackScanFingerprint: Sendable, Hashable {
         self.cueTrackNumber = cueTrackNumber
         self.isOffline = isOffline
         self.sourceID = sourceID
+        self.hasLegacyMetadataGuard = hasLegacyMetadataGuard
     }
 }
 
@@ -86,6 +89,23 @@ extension LibraryDatabase {
         let placeholders = Array(repeating: "?", count: trackColumnsList.count).joined(separator: ", ")
         let updates = trackColumnsList.dropFirst().map { col -> String in
             switch col {
+            case "waveform_blob":
+                return "\(col) = COALESCE(excluded.\(col), tracks.\(col))"
+            default:
+                return "\(col) = excluded.\(col)"
+            }
+        }.joined(separator: ", ")
+        return "INSERT INTO tracks (\(cols)) VALUES (\(placeholders)) ON CONFLICT(id) DO UPDATE SET \(updates);"
+    }()
+
+    /// Used ONLY when saving a lightweight list-loaded `Track` whose lyrics blobs were intentionally omitted
+    /// (`track.hasLyricsFlag == true && track.lyricsPlain == nil && track.lyricsSyncedLRC == nil`),
+    /// so intentionally cleared or undone lyrics (`hasLyricsFlag != true`) overwrite `lyrics_plain`/`lyrics_synced_lrc` with `NULL` (M1).
+    private static let trackUpsertPreservingOmittedLyricsSQL: String = {
+        let cols = trackColumnsList.joined(separator: ", ")
+        let placeholders = Array(repeating: "?", count: trackColumnsList.count).joined(separator: ", ")
+        let updates = trackColumnsList.dropFirst().map { col -> String in
+            switch col {
             case "waveform_blob", "lyrics_plain", "lyrics_synced_lrc":
                 return "\(col) = COALESCE(excluded.\(col), tracks.\(col))"
             default:
@@ -118,6 +138,9 @@ extension LibraryDatabase {
 
             let upsertStmt = try prepare(Self.trackUpsertSQL)
             defer { sqlite3_finalize(upsertStmt) }
+
+            let upsertPreserveLyricsStmt = try prepare(Self.trackUpsertPreservingOmittedLyricsSQL)
+            defer { sqlite3_finalize(upsertPreserveLyricsStmt) }
 
             let delFtsStmt = try prepare("DELETE FROM tracks_fts WHERE rowid = ?;")
             defer { sqlite3_finalize(delFtsStmt) }
@@ -175,11 +198,13 @@ extension LibraryDatabase {
                     }
                 }
 
-                // Upsert main track row
-                sqlite3_reset(upsertStmt)
-                sqlite3_clear_bindings(upsertStmt)
-                Self.bindTrack(track, to: upsertStmt)
-                guard sqlite3_step(upsertStmt) == SQLITE_DONE else {
+                // Upsert main track row (preserve existing DB lyrics ONLY when incoming Track omitted lyrics blobs)
+                let preserveOmittedLyrics = (track.hasLyricsFlag == true && track.lyricsPlain == nil && track.lyricsSyncedLRC == nil)
+                let activeUpsertStmt = preserveOmittedLyrics ? upsertPreserveLyricsStmt : upsertStmt
+                sqlite3_reset(activeUpsertStmt)
+                sqlite3_clear_bindings(activeUpsertStmt)
+                Self.bindTrack(track, to: activeUpsertStmt)
+                guard sqlite3_step(activeUpsertStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError("Track upsert failed: \(Self.errorMessage(handle))")
                 }
 
@@ -425,7 +450,7 @@ extension LibraryDatabase {
     /// Single-query scan manifest for a source, keyed by `file_path`, for fast incremental rescans.
     public func fetchScanManifest(sourceID: UUID) throws -> [String: [TrackScanFingerprint]] {
         let stmt = try prepare("""
-        SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id
+        SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id, legacy_metadata_guard
         FROM tracks
         WHERE source_id = ?
         ORDER BY file_path ASC, COALESCE(cue_track_number, 0) ASC;
@@ -445,7 +470,8 @@ extension LibraryDatabase {
                 cueSheetPath: Self.columnOptionalString(stmt, 4),
                 cueTrackNumber: Self.columnOptionalInt(stmt, 5),
                 isOffline: Self.columnBool(stmt, 6),
-                sourceID: Self.columnOptionalString(stmt, 7).flatMap(UUID.init(uuidString:))
+                sourceID: Self.columnOptionalString(stmt, 7).flatMap(UUID.init(uuidString:)),
+                hasLegacyMetadataGuard: Self.columnBool(stmt, 8)
             )
             manifest[filePath, default: []].append(fp)
         }

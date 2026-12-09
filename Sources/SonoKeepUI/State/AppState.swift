@@ -2297,6 +2297,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
 
+        // C1: In virtualized mode (> 10k tracks), `.albums` (SQLite-backed AlbumGridViewModel) and
+        // `.inbox` (SQLite-backed Inbox) must never trigger full `allTracks` hydration.
+        if isVirtualizedLibraryMode {
+            switch destination {
+            case .albums, .inbox:
+                filterTask?.cancel()
+                if !displayedTracks.isEmpty {
+                    displayedTracksRevision &+= 1
+                    displayedTracks = []
+                }
+                return
+            default:
+                break
+            }
+        }
+
         let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
         let inboxSourceIDs = Set(sources.filter(\.isInbox).map(\.id))
         let capturedFocus = focusFilter
@@ -4469,6 +4485,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             guard let expectedSize = sizeByKey[CanonicalPath.key(fp.filePath)] else { return false }
                             return fp.fileSize == expectedSize
                                 && abs(fp.dateModified.timeIntervalSince(latestDiskMod)) < 1.0
+                                && !fp.hasLegacyMetadataGuard
                         }
 
                     if isUnchanged {
@@ -4534,6 +4551,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
 
                     if let fp = existingFPs.first(where: { $0.cueSheetPath == nil }),
+                       !fp.hasLegacyMetadataGuard,
                        let attrs = Self.fileAttributes(at: stdURL),
                        fp.fileSize == attrs.fileSize,
                        abs(fp.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0 {
@@ -4576,21 +4594,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 }
                             }
                         }
+                        // Populate disk artwork hash/dimensions BEFORE `preserveDBMetadata` so H1 can compare
+                        // disk cover vs DB cover accurately and clear `legacy_metadata_guard` when matching.
+                        let frontCoverArtwork = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first
+                        let frontCoverInfo = frontCoverArtwork.flatMap { ArtworkManager.inspectImage($0.data) }
+                        if let info = frontCoverInfo {
+                            t.artworkHash = info.sha256
+                            t.artworkWidth = info.width
+                            t.artworkHeight = info.height
+                            t.hasFrontCover = true
+                        }
                         let existingAtPath = (try? await db.fetchTracks(filePath: t.filePath)) ?? []
                         let existingTrack = existingAtPath.first(where: { $0.cueSheetPath == nil })
                         if let existing = existingTrack {
                             Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: policy == .neverModifyFiles)
                         }
-                        let shouldPreserveExistingArtwork =
-                            t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) ||
-                            (existingTrack?.hasLegacyMetadataGuard == true && !(existingTrack?.artworkHash?.isEmpty ?? true))
-                        if !shouldPreserveExistingArtwork,
-                           let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
-                           let info = ArtworkManager.inspectImage(front.data) {
-                            t.artworkHash = info.sha256
-                            t.artworkWidth = info.width
-                            t.artworkHeight = info.height
-                            t.hasFrontCover = true
+                        let shouldSaveDiskArtwork =
+                            !t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) &&
+                            !(t.hasLegacyMetadataGuard && !(existingTrack?.artworkHash?.isEmpty ?? true) && existingTrack?.artworkHash != frontCoverInfo?.sha256)
+                        if shouldSaveDiskArtwork,
+                           let front = frontCoverArtwork,
+                           let info = frontCoverInfo {
                             try? await db.saveArtwork(
                                 hash: info.sha256,
                                 mimeType: info.mimeType,
@@ -5158,81 +5182,111 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // 4. Upgraded pre-v5 library protection: when we cannot distinguish Build 4 user edits
         // from previously scanned tags, never throw away non-empty DB tag values or a non-empty DB cover
         // that differ from disk (empty DB fields and technical audio properties still update from disk).
+        // H1: If disk tags + cover already match the DB row (`!anyLegacyDivergence`), automatically clear
+        // `hasLegacyMetadataGuard = false` so untouched tracks immediately return to normal disk-sync.
         if existing.hasLegacyMetadataGuard {
+            var anyLegacyDivergence = false
             if !existing.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing.title != target.title {
                 target.title = existing.title
+                anyLegacyDivergence = true
             }
             if !existing.artists.isEmpty && existing.artists != target.artists {
                 target.artists = existing.artists
+                anyLegacyDivergence = true
             }
             if !existing.albumArtists.isEmpty && existing.albumArtists != target.albumArtists {
                 target.albumArtists = existing.albumArtists
+                anyLegacyDivergence = true
             }
             if !existing.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing.album != target.album {
                 target.album = existing.album
+                anyLegacyDivergence = true
             }
             if !existing.genres.isEmpty && existing.genres != target.genres {
                 target.genres = existing.genres
+                anyLegacyDivergence = true
             }
             if let year = existing.year, year > 0, existing.year != target.year {
                 target.year = year
+                anyLegacyDivergence = true
             }
             if !existing.composers.isEmpty && existing.composers != target.composers {
                 target.composers = existing.composers
+                anyLegacyDivergence = true
             }
             if !existing.conductors.isEmpty && existing.conductors != target.conductors {
                 target.conductors = existing.conductors
+                anyLegacyDivergence = true
             }
             if let orchestra = existing.orchestra, !orchestra.isEmpty, orchestra != target.orchestra {
                 target.orchestra = orchestra
+                anyLegacyDivergence = true
             }
             if let work = existing.work, !work.isEmpty, work != target.work {
                 target.work = work
+                anyLegacyDivergence = true
             }
             if let movement = existing.movement, !movement.isEmpty, movement != target.movement {
                 target.movement = movement
+                anyLegacyDivergence = true
             }
             if let movNum = existing.movementNumber, movNum > 0, movNum != target.movementNumber {
                 target.movementNumber = movNum
+                anyLegacyDivergence = true
             }
             if let movTotal = existing.movementTotal, movTotal > 0, movTotal != target.movementTotal {
                 target.movementTotal = movTotal
+                anyLegacyDivergence = true
             }
             if let comment = existing.comment, !comment.isEmpty, comment != target.comment {
                 target.comment = comment
+                anyLegacyDivergence = true
             }
             if let bpm = existing.bpm, bpm > 0, bpm != target.bpm {
                 target.bpm = bpm
+                anyLegacyDivergence = true
             }
             if let grouping = existing.grouping, !grouping.isEmpty, grouping != target.grouping {
                 target.grouping = grouping
+                anyLegacyDivergence = true
             }
             if let plain = existing.lyricsPlain, !plain.isEmpty, plain != target.lyricsPlain {
                 target.lyricsPlain = plain
+                anyLegacyDivergence = true
             }
             if let synced = existing.lyricsSyncedLRC, !synced.isEmpty, synced != target.lyricsSyncedLRC {
                 target.lyricsSyncedLRC = synced
+                anyLegacyDivergence = true
             }
             if let trackNumber = existing.trackNumber, trackNumber > 0, trackNumber != target.trackNumber {
                 target.trackNumber = trackNumber
+                anyLegacyDivergence = true
             }
             if let trackTotal = existing.trackTotal, trackTotal > 0, trackTotal != target.trackTotal {
                 target.trackTotal = trackTotal
+                anyLegacyDivergence = true
             }
             if let discNumber = existing.discNumber, discNumber > 0, discNumber != target.discNumber {
                 target.discNumber = discNumber
+                anyLegacyDivergence = true
             }
             if let discTotal = existing.discTotal, discTotal > 0, discTotal != target.discTotal {
                 target.discTotal = discTotal
+                anyLegacyDivergence = true
             }
             if !existing.customFields.isEmpty && existing.customFields != target.customFields {
                 target.customFields = existing.customFields
+                anyLegacyDivergence = true
             }
             if let artHash = existing.artworkHash, !artHash.isEmpty, artHash != target.artworkHash {
                 target.artworkHash = existing.artworkHash
                 target.artworkWidth = existing.artworkWidth
                 target.artworkHeight = existing.artworkHeight
                 target.hasFrontCover = existing.hasFrontCover
+                anyLegacyDivergence = true
+            }
+            if !anyLegacyDivergence {
+                target.hasLegacyMetadataGuard = false
             }
         }
     }
@@ -5338,6 +5392,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                            return tr.fileSize == expectedSize
                                && abs(tr.dateModified.timeIntervalSince(latestDiskMod)) < 1.0
                                && !tr.isOffline
+                               && !tr.hasLegacyMetadataGuard
                        }) {
                         return []
                     }
@@ -5377,6 +5432,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 if let existing = existingAtPath.first(where: { $0.cueSheetPath == nil }),
+                   !existing.hasLegacyMetadataGuard,
                    let attrs = Self.fileAttributes(at: stdURL),
                    existing.fileSize == attrs.fileSize,
                    abs(existing.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0 {
@@ -5396,20 +5452,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if let minBitrate = sourceFilter?.minBitrateKbps, minBitrate > 0, !t.isLossless, t.bitrateKbps > 0, t.bitrateKbps < minBitrate {
                     return []
                 }
-                let existingTrack = existingAtPath.first(where: { $0.cueSheetPath == nil })
-                if let existing = existingTrack {
-                    Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: readOnlyMode)
-                }
-                let shouldPreserveExistingArtwork =
-                    t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) ||
-                    (existingTrack?.hasLegacyMetadataGuard == true && !(existingTrack?.artworkHash?.isEmpty ?? true))
-                if !shouldPreserveExistingArtwork,
-                   let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
-                   let info = ArtworkManager.inspectImage(front.data) {
+                let frontCoverArtwork = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first
+                let frontCoverInfo = frontCoverArtwork.flatMap { ArtworkManager.inspectImage($0.data) }
+                if let info = frontCoverInfo {
                     t.artworkHash = info.sha256
                     t.artworkWidth = info.width
                     t.artworkHeight = info.height
                     t.hasFrontCover = true
+                }
+                let existingTrack = existingAtPath.first(where: { $0.cueSheetPath == nil })
+                if let existing = existingTrack {
+                    Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: readOnlyMode)
+                }
+                let shouldSaveDiskArtwork =
+                    !t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) &&
+                    !(t.hasLegacyMetadataGuard && !(existingTrack?.artworkHash?.isEmpty ?? true) && existingTrack?.artworkHash != frontCoverInfo?.sha256)
+                if shouldSaveDiskArtwork,
+                   let front = frontCoverArtwork,
+                   let info = frontCoverInfo {
                     try? await db.saveArtwork(hash: info.sha256, mimeType: info.mimeType, width: info.width, height: info.height, data: front.data)
                 }
                 try? await db.upsertTrack(t)
@@ -6212,12 +6272,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         do {
             let previousByID = Dictionary(transaction.snapshots.map { ($0.trackID, $0.previousTrack) }, uniquingKeysWith: { first, _ in first })
+            let resolvedCurrentTracks = await resolveFullTracks(ids: transaction.snapshots.map(\.trackID), includeBlobs: true)
+            let currentTracksByID = Dictionary(
+                resolvedCurrentTracks.map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let snapshotUpdatedByID = (try? await database.fetchSnapshotUpdatedTracks(transactionID: transaction.id)) ?? [:]
             let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
             let restored: [Track]
 
             if !requiresDiskRestore {
-                // Transaction never touched audio files on disk -> safe DB-only restore under any policy
-                restored = transaction.snapshots.map(\.previousTrack)
+                // Transaction never touched audio files on disk -> safe DB-only restore under any policy.
+                // M3: Preserve earlier library-only edits & legacy guard when undoing a pre-v5 snapshot or
+                // one of multiple sequential edits on the same track.
+                restored = transaction.snapshots.map { snap in
+                    var target = snap.previousTrack
+                    if let current = currentTracksByID[snap.trackID] {
+                        let comparisonTarget = snapshotUpdatedByID[snap.trackID] ?? current
+                        let revertedFields = Track.diffEditableFields(from: snap.previousTrack, to: comparisonTarget)
+                        target.userEditedFields = current.userEditedFields
+                            .subtracting(revertedFields)
+                            .union(snap.previousTrack.userEditedFields)
+                        target.hasLegacyMetadataGuard = snap.previousTrack.hasLegacyMetadataGuard || current.hasLegacyMetadataGuard
+                    }
+                    return target
+                }
             } else if preferences.tagWritePolicy == .neverModifyFiles {
                 showToast(
                     "Library Only Mode",
@@ -6257,11 +6336,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
 
-            let resolvedCurrentTracks = await resolveFullTracks(ids: restored.map(\.id))
-            let currentTracksByID = Dictionary(
-                resolvedCurrentTracks.map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first }
-            )
             var artworkDidChange = false
             var affectedArtworkHashes: Set<String> = []
             for track in restored {
@@ -6321,9 +6395,73 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let db = self.database
         let refreshed: [Track] = await Task.detached(priority: .userInitiated) {
             var out: [Track] = []
+            let fm = FileManager.default
+            var expandedCueCache: [String: (tracks: [Track], latestMod: Date)] = [:]
+
             for existing in existingTracks {
+                // H1: For CUE sub-tracks, re-expand the `.cue` sheet and match the exact `cueTrackNumber`
+                // instead of reading the whole backing audio file (which would clobber CUE offsets & titles).
+                if let cuePath = existing.cueSheetPath, !cuePath.isEmpty {
+                    let cueURL = URL(fileURLWithPath: cuePath).standardizedFileURL
+                    let cacheKey = CanonicalPath.key(cueURL.path)
+                    let cached: (tracks: [Track], latestMod: Date)?
+                    if let hit = expandedCueCache[cacheKey] {
+                        cached = hit
+                    } else if fm.fileExists(atPath: cueURL.path),
+                              let sheet = try? CueSheetEngine.parse(url: cueURL) {
+                        let cueDir = cueURL.deletingLastPathComponent()
+                        let referencedNames = CueSheetEngine.referencedAudioFiles(in: sheet)
+                        let resolvedAudioURLs: [URL] = referencedNames.compactMap { name in
+                            let normalized = name.replacingOccurrences(of: "\\", with: "/")
+                            let direct = cueDir.appendingPathComponent(normalized).standardizedFileURL
+                            if fm.fileExists(atPath: direct.path) { return direct }
+                            let fallback = cueDir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
+                            return fm.fileExists(atPath: fallback.path) ? fallback : nil
+                        }
+                        if !resolvedAudioURLs.isEmpty {
+                            var latestDiskMod = Self.fileAttributes(at: cueURL)?.dateModified ?? .distantPast
+                            for audioURL in resolvedAudioURLs {
+                                if let attrs = Self.fileAttributes(at: audioURL), attrs.dateModified > latestDiskMod {
+                                    latestDiskMod = attrs.dateModified
+                                }
+                            }
+                            let expandTarget = resolvedAudioURLs.count > 1 ? cueDir : resolvedAudioURLs[0]
+                            if let expanded = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: expandTarget, sourceID: existing.sourceID) {
+                                let entry = (expanded, latestDiskMod)
+                                expandedCueCache[cacheKey] = entry
+                                cached = entry
+                            } else {
+                                cached = nil
+                            }
+                        } else {
+                            cached = nil
+                        }
+                    } else {
+                        cached = nil
+                    }
+
+                    guard let cueResult = cached,
+                          let matched = cueResult.tracks.first(where: { candidate in
+                              candidate.cueTrackNumber == existing.cueTrackNumber &&
+                              CanonicalPath.key(candidate.filePath) == CanonicalPath.key(existing.filePath)
+                          }) ?? cueResult.tracks.first(where: { $0.cueTrackNumber == existing.cueTrackNumber }) else {
+                        continue
+                    }
+
+                    var diskTrack = matched
+                    if cueResult.latestMod > .distantPast {
+                        diskTrack.dateModified = cueResult.latestMod
+                    }
+                    var cleared = existing
+                    cleared.userEditedFields = []
+                    cleared.hasLegacyMetadataGuard = false
+                    Self.preserveDBMetadata(from: cleared, into: &diskTrack, readOnlyMode: false)
+                    out.append(diskTrack)
+                    continue
+                }
+
                 let url = URL(fileURLWithPath: existing.filePath)
-                guard FileManager.default.fileExists(atPath: url.path),
+                guard fm.fileExists(atPath: url.path),
                       let (rawDiskTrack, artworks) = try? MetadataIO.readTrack(at: url, sourceID: existing.sourceID) else {
                     continue
                 }
@@ -6352,10 +6490,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }.value
 
         guard !refreshed.isEmpty else { return false }
+        var affectedHashes: Set<String> = []
+        for old in existingTracks {
+            if let h = old.artworkHash, !h.isEmpty { affectedHashes.insert(h) }
+        }
+        for updated in refreshed {
+            if let h = updated.artworkHash, !h.isEmpty { affectedHashes.insert(h) }
+        }
         do {
             try await database.upsertTracks(refreshed)
             let stats = try? await database.fetchLibraryStats()
             applyUpsertedTracks(refreshed, refreshedStats: stats)
+            if !affectedHashes.isEmpty {
+                artworkCache.invalidate(hashes: affectedHashes)
+            }
             artworkCacheRevision &+= 1
             return true
         } catch {

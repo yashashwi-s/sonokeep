@@ -967,4 +967,584 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
         XCTAssertNotNil(cachedAAfterUndo)
         XCTAssertNotNil(cachedBAfterUndo)
     }
+
+    // MARK: - 8. M2: Build 4 Safe Tag Writing Transaction (`modified_files_on_disk = 1`) Must NOT Pin `user_edited_fields`
+
+    func testM2Build4SafeTagWritingTransactionDoesNotPinUserEditedFields() async throws {
+        let dbURL = tempDir.appendingPathComponent("V4SafeWriteMigration.sqlite")
+        var rawHandle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(dbURL.path, &rawHandle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil), SQLITE_OK)
+        let h = try XCTUnwrap(rawHandle)
+
+        let diskWrittenTrackID = UUID()
+        let libraryOnlyTrackID = UUID()
+        let txSafeWriteID = UUID()
+        let txLibraryOnlyID = UUID()
+
+        let encoder = JSONEncoder()
+        let prevSafeWriteJSON = String(
+            data: try encoder.encode(Track(
+                id: diskWrittenTrackID,
+                filePath: "/Music/safe_written.flac",
+                format: .flac,
+                title: "Pre-Write Disk Title",
+                artists: ["Artist"],
+                album: "Album"
+            )),
+            encoding: .utf8
+        )!.replacingOccurrences(of: "'", with: "''")
+
+        let prevLibraryOnlyJSON = String(
+            data: try encoder.encode(Track(
+                id: libraryOnlyTrackID,
+                filePath: "/Music/lib_only.flac",
+                format: .flac,
+                title: "Original Library Only Title",
+                artists: ["Artist"],
+                album: "Album"
+            )),
+            encoding: .utf8
+        )!.replacingOccurrences(of: "'", with: "''")
+
+        var prefs = AppPreferences()
+        prefs.tagWritePolicy = .canWriteTags
+        let prefsJSON = String(data: try encoder.encode(prefs), encoding: .utf8)!.replacingOccurrences(of: "'", with: "''")
+
+        let seedSQL = """
+        PRAGMA journal_mode = WAL;
+        CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
+        INSERT INTO schema_version(version, applied_at) VALUES (4, 1700000000);
+
+        CREATE TABLE app_preferences (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at REAL NOT NULL);
+        INSERT INTO app_preferences(key, value_json, updated_at) VALUES ('app_preferences', '\(prefsJSON)', 1700000000);
+
+        CREATE TABLE tracks (
+            id TEXT PRIMARY KEY, source_id TEXT, file_path TEXT NOT NULL, volume_uuid TEXT, relative_path TEXT,
+            is_offline INTEGER NOT NULL DEFAULT 0, file_size INTEGER NOT NULL DEFAULT 0, file_hash TEXT, audio_fingerprint TEXT,
+            date_added REAL NOT NULL, date_modified REAL NOT NULL, is_corrupt INTEGER NOT NULL DEFAULT 0, corruption_reason TEXT,
+            format TEXT NOT NULL, tag_types_json TEXT NOT NULL, codec_name TEXT NOT NULL,
+            sample_rate INTEGER NOT NULL DEFAULT 44100, bit_depth INTEGER NOT NULL DEFAULT 16, channels INTEGER NOT NULL DEFAULT 2,
+            bitrate_kbps INTEGER NOT NULL DEFAULT 0, duration_seconds REAL NOT NULL DEFAULT 0,
+            is_lossless INTEGER NOT NULL DEFAULT 0, is_hires INTEGER NOT NULL DEFAULT 0,
+            cue_sheet_path TEXT, cue_track_number INTEGER, cue_start_seconds REAL, cue_end_seconds REAL,
+            replaygain_track_db REAL, replaygain_track_peak REAL, replaygain_album_db REAL, replaygain_album_peak REAL,
+            dynamic_range_dr INTEGER, peak_to_loudness_ratio REAL, waveform_blob BLOB,
+            artwork_hash TEXT, artwork_width INTEGER NOT NULL DEFAULT 0, artwork_height INTEGER NOT NULL DEFAULT 0,
+            has_front_cover INTEGER NOT NULL DEFAULT 0, has_back_cover INTEGER NOT NULL DEFAULT 0, has_booklet INTEGER NOT NULL DEFAULT 0,
+            lyrics_plain TEXT, lyrics_synced_lrc TEXT,
+            title TEXT NOT NULL, artists_json TEXT NOT NULL, album TEXT NOT NULL, album_artists_json TEXT NOT NULL, genres_json TEXT NOT NULL,
+            track_number INTEGER, track_total INTEGER, disc_number INTEGER, disc_total INTEGER, year INTEGER, original_year INTEGER,
+            release_date TEXT, comment TEXT, grouping TEXT, copyright TEXT, isrc TEXT, barcode TEXT, catalog_number TEXT, record_label TEXT,
+            bpm INTEGER, musical_key TEXT, is_compilation INTEGER NOT NULL DEFAULT 0, is_gapless INTEGER NOT NULL DEFAULT 0,
+            sort_title TEXT, sort_artist TEXT, sort_album TEXT, sort_album_artist TEXT, sort_composer TEXT,
+            composers_json TEXT NOT NULL, work TEXT, movement TEXT, movement_number INTEGER, movement_total INTEGER,
+            conductors_json TEXT NOT NULL, performers_json TEXT NOT NULL, orchestra TEXT,
+            moods_json TEXT NOT NULL, styles_json TEXT NOT NULL, custom_fields_json TEXT NOT NULL,
+            mb_track_id TEXT, mb_recording_id TEXT, mb_release_id TEXT, mb_artist_id TEXT, discogs_release_id TEXT,
+            rating INTEGER NOT NULL DEFAULT 0, play_count INTEGER NOT NULL DEFAULT 0, skip_count INTEGER NOT NULL DEFAULT 0,
+            last_played REAL, is_loved INTEGER NOT NULL DEFAULT 0,
+            artist_display TEXT NOT NULL, album_artist_display TEXT NOT NULL, genre_display TEXT NOT NULL, composer_display TEXT NOT NULL,
+            effective_sort_title TEXT NOT NULL, effective_sort_album TEXT NOT NULL, effective_sort_artist TEXT NOT NULL,
+            effective_sort_album_artist TEXT NOT NULL, effective_sort_composer TEXT NOT NULL,
+            spectral_verdict TEXT, effective_cutoff_hz REAL, resume_position_seconds REAL, album_type TEXT
+        );
+
+        CREATE TABLE tag_transactions (
+            id TEXT PRIMARY KEY, operation_name TEXT NOT NULL, created_at REAL NOT NULL, file_moves_json TEXT NOT NULL,
+            is_restored INTEGER NOT NULL DEFAULT 0, write_policy_at_commit TEXT NOT NULL DEFAULT 'canWriteTags',
+            modified_files_on_disk INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE tag_snapshots (
+            id TEXT PRIMARY KEY, transaction_id TEXT NOT NULL REFERENCES tag_transactions(id) ON DELETE CASCADE,
+            track_id TEXT NOT NULL, file_path TEXT NOT NULL, created_at REAL NOT NULL, operation_name TEXT NOT NULL,
+            previous_track_json TEXT NOT NULL, raw_tag_backup_path TEXT
+        );
+
+        INSERT INTO tracks (
+            id, file_path, is_offline, file_size, date_added, date_modified, is_corrupt,
+            format, tag_types_json, codec_name, sample_rate, bit_depth, channels, bitrate_kbps, duration_seconds,
+            is_lossless, is_hires, artwork_hash, artwork_width, artwork_height, has_front_cover, has_back_cover, has_booklet,
+            title, artists_json, album, album_artists_json, genres_json, year, is_compilation, is_gapless,
+            composers_json, conductors_json, performers_json, moods_json, styles_json, custom_fields_json,
+            rating, play_count, skip_count, is_loved,
+            artist_display, album_artist_display, genre_display, composer_display,
+            effective_sort_title, effective_sort_album, effective_sort_artist, effective_sort_album_artist, effective_sort_composer
+        ) VALUES
+        (
+            '\(diskWrittenTrackID.uuidString)', '/Music/safe_written.flac', 0, 1000, 1700000000, 1700000000, 0,
+            'flac', '["vorbis"]', 'FLAC', 44100, 16, 2, 900, 200.0,
+            1, 0, NULL, 0, 0, 0, 0, 0,
+            'Written To Disk Title', '["Artist"]', 'Album', '["Artist"]', '["Jazz"]', 2020, 0, 0,
+            '[]', '[]', '[]', '[]', '[]', '{}',
+            0, 0, 0, 0, 'Artist', 'Artist', 'Jazz', '',
+            'Written To Disk Title', 'Album', 'Artist', 'Artist', ''
+        ),
+        (
+            '\(libraryOnlyTrackID.uuidString)', '/Music/lib_only.flac', 0, 1000, 1700000000, 1700000000, 0,
+            'flac', '["vorbis"]', 'FLAC', 44100, 16, 2, 900, 200.0,
+            1, 0, NULL, 0, 0, 0, 0, 0,
+            'Edited Library Only Title', '["Artist"]', 'Album', '["Artist"]', '["Jazz"]', 2020, 0, 0,
+            '[]', '[]', '[]', '[]', '[]', '{}',
+            0, 0, 0, 0, 'Artist', 'Artist', 'Jazz', '',
+            'Edited Library Only Title', 'Album', 'Artist', 'Artist', ''
+        );
+
+        INSERT INTO tag_transactions (id, operation_name, created_at, file_moves_json, is_restored, write_policy_at_commit, modified_files_on_disk)
+        VALUES
+            ('\(txSafeWriteID.uuidString)', 'Safe Disk Write', 1700000100, '[]', 0, 'canWriteTags', 1),
+            ('\(txLibraryOnlyID.uuidString)', 'Library Only Edit', 1700000200, '[]', 0, 'neverModifyFiles', 0);
+
+        INSERT INTO tag_snapshots (id, transaction_id, track_id, file_path, created_at, operation_name, previous_track_json, raw_tag_backup_path)
+        VALUES
+            ('\(UUID().uuidString)', '\(txSafeWriteID.uuidString)', '\(diskWrittenTrackID.uuidString)', '/Music/safe_written.flac', 1700000100, 'Safe Disk Write', '\(prevSafeWriteJSON)', NULL),
+            ('\(UUID().uuidString)', '\(txLibraryOnlyID.uuidString)', '\(libraryOnlyTrackID.uuidString)', '/Music/lib_only.flac', 1700000200, 'Library Only Edit', '\(prevLibraryOnlyJSON)', NULL);
+        """
+
+        var errMsg: UnsafeMutablePointer<CChar>?
+        let rc = sqlite3_exec(h, seedSQL, nil, nil, &errMsg)
+        if rc != SQLITE_OK {
+            let msg = errMsg.map { String(cString: $0) } ?? "unknown"
+            if let errMsg { sqlite3_free(errMsg) }
+            sqlite3_close_v2(h)
+            XCTFail("Failed to seed v4 DB: \(msg)")
+            return
+        }
+        sqlite3_close_v2(h)
+
+        let db = try LibraryDatabase(url: dbURL)
+        defer { Task { await db.close() } }
+
+        let diskWritten = try await fetchTrackOrFail(db, id: diskWrittenTrackID)
+        XCTAssertTrue(diskWritten.userEditedFields.isEmpty, "M2: Safe Tag Writing tx (modified_files_on_disk = 1) must NOT pin user_edited_fields")
+        XCTAssertFalse(diskWritten.hasLegacyMetadataGuard, "H1: Upgraded Build 4 Safe Tag Writing library must NOT set legacy_metadata_guard on standalone tracks")
+
+        let libraryOnly = try await fetchTrackOrFail(db, id: libraryOnlyTrackID)
+        XCTAssertTrue(libraryOnly.userEditedFields.contains(TrackMetadataField.title.rawValue), "Library-only tx (modified_files_on_disk = 0) must still backfill user_edited_fields")
+    }
+
+    // MARK: - 9. H1: Legacy Guard Auto-Clears on Matching Rescan & Preserves Differing Read-Only Edits
+
+    func testH1LegacyGuardClearsOnMatchingRescanAndPreservesDifferingReadOnlyEdit() async throws {
+        let musicDir = tempDir.appendingPathComponent("H1Music", isDirectory: true)
+        try FileManager.default.createDirectory(at: musicDir, withIntermediateDirectories: true)
+
+        let untouchedURL = musicDir.appendingPathComponent("untouched.wav")
+        let editedURL = musicDir.appendingPathComponent("edited.wav")
+        try writeTaggedWAV(to: untouchedURL, title: "Untouched Original", artist: "Bill Evans", album: "Waltz for Debby", genre: "Jazz", year: 1961)
+        try writeTaggedWAV(to: editedURL, title: "Disk Title Before Edit", artist: "Bill Evans", album: "Waltz for Debby", genre: "Jazz", year: 1961)
+
+        let state = try await makeAppState(folderName: "AppData_H1LegacyGuardClear")
+        defer { Task { await state.database.close() } }
+
+        let source = LibrarySource(name: "H1 Source", rootPath: musicDir.path, watchEnabled: false)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        await state.scanSource(source)
+
+        var untouched = try XCTUnwrap(state.allTracks.first(where: { $0.filePath == untouchedURL.path }))
+        var edited = try XCTUnwrap(state.allTracks.first(where: { $0.filePath == editedURL.path }))
+
+        // Simulate Build 4 upgraded state: both tracks have `hasLegacyMetadataGuard = true` and empty `userEditedFields`,
+        // where `edited` carries an un-snapshotted Build 4 read-only title edit.
+        untouched.hasLegacyMetadataGuard = true
+        edited.hasLegacyMetadataGuard = true
+        edited.title = "Build 4 Unsnapshotted Read-Only Title"
+        try await state.database.upsertTracks([untouched, edited])
+        await state.reloadTracksFromDatabase()
+
+        // First rescan: untouched matches disk -> legacy_metadata_guard auto-clears to false;
+        // edited differs from disk -> Build 4 read-only title is preserved!
+        await state.scanSource(source)
+        let untouchedAfterScan1 = try await fetchTrackOrFail(state.database, id: untouched.id)
+        let editedAfterScan1 = try await fetchTrackOrFail(state.database, id: edited.id)
+
+        XCTAssertFalse(untouchedAfterScan1.hasLegacyMetadataGuard, "H1: Matching disk tags + cover must automatically clear legacy_metadata_guard")
+        XCTAssertEqual(untouchedAfterScan1.title, "Untouched Original")
+        XCTAssertEqual(editedAfterScan1.title, "Build 4 Unsnapshotted Read-Only Title", "H1: Differing Build 4 read-only edit must NEVER be lost on rescan")
+        XCTAssertTrue(editedAfterScan1.hasLegacyMetadataGuard)
+
+        // Subsequent external retag (e.g. Mp3tag/Picard) on untouched track MUST now update normally!
+        try writeTaggedWAV(to: untouchedURL, title: "Retagged Externally In Mp3tag", artist: "Bill Evans", album: "Waltz for Debby", genre: "Post-Bop", year: 1961)
+        let futureDate = Date().addingTimeInterval(60)
+        try FileManager.default.setAttributes([.modificationDate: futureDate], ofItemAtPath: untouchedURL.path)
+        try FileManager.default.setAttributes([.modificationDate: futureDate], ofItemAtPath: editedURL.path)
+
+        await state.scanSource(source)
+        let untouchedAfterScan2 = try await fetchTrackOrFail(state.database, id: untouched.id)
+        let editedAfterScan2 = try await fetchTrackOrFail(state.database, id: edited.id)
+
+        XCTAssertEqual(untouchedAfterScan2.title, "Retagged Externally In Mp3tag", "Cleared legacy_metadata_guard must allow normal external retag sync")
+        XCTAssertEqual(untouchedAfterScan2.genres, ["Post-Bop"])
+        XCTAssertEqual(editedAfterScan2.title, "Build 4 Unsnapshotted Read-Only Title", "Differing Build 4 edit must remain protected across future rescans")
+    }
+
+    // MARK: - 10. H1: `resyncTracksFromDisk` Updates Standalone & CUE Sub-Tracks + Context Menu Action
+
+    func testH1ResyncTracksFromDiskUpdatesStandaloneAndCueSubTracksAndExposesContextMenuAction() async throws {
+        let musicDir = tempDir.appendingPathComponent("H1ResyncCueAndStandalone", isDirectory: true)
+        try FileManager.default.createDirectory(at: musicDir, withIntermediateDirectories: true)
+
+        let standaloneURL = musicDir.appendingPathComponent("standalone.wav")
+        try writeTaggedWAV(to: standaloneURL, title: "Standalone Disk V1", artist: "Miles Davis", album: "Sketches", genre: "Jazz", year: 1960)
+
+        let cueBackingURL = musicDir.appendingPathComponent("concert.wav")
+        try writeTaggedWAV(to: cueBackingURL, title: "WHOLE BACKING FILE TITLE", artist: "Backing Artist", album: "Concert Image", genre: "Classical", year: 1975)
+
+        let cueURL = musicDir.appendingPathComponent("concert.cue")
+        let cueV1 = """
+        PERFORMER "Keith Jarrett"
+        TITLE "The Koln Concert"
+        FILE "concert.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "Part I"
+            PERFORMER "Keith Jarrett"
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            TITLE "Part IIa"
+            PERFORMER "Keith Jarrett"
+            INDEX 01 00:00:02
+        """
+        try cueV1.write(to: cueURL, atomically: true, encoding: .utf8)
+
+        let state = try await makeAppState(folderName: "AppData_H1Resync")
+        defer { Task { await state.database.close() } }
+
+        let source = LibrarySource(name: "Resync Source", rootPath: musicDir.path, watchEnabled: false)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        await state.scanSource(source)
+
+        let standalone = try XCTUnwrap(state.allTracks.first(where: { $0.filePath == standaloneURL.path && $0.cueSheetPath == nil }))
+        let cueTrack1 = try XCTUnwrap(state.allTracks.first(where: { $0.cueSheetPath != nil && $0.cueTrackNumber == 1 }))
+        let cueTrack2 = try XCTUnwrap(state.allTracks.first(where: { $0.cueSheetPath != nil && $0.cueTrackNumber == 2 }))
+        let originalCue2Start = cueTrack2.cueStartSeconds
+
+        // Apply library-only edits to both standalone and CUE track 2
+        var editedStandalone = standalone
+        editedStandalone.title = "My Library-Only Standalone Override"
+        var editedCue2 = cueTrack2
+        editedCue2.title = "My Library-Only CUE Override"
+        _ = await state.commitTagEdits(updatedTracks: [editedStandalone, editedCue2], operationName: "Library Overrides")
+
+        // Verify unified TrackContextMenuDescriptor exposes "Reload Tags from File"
+        let menuContext = TrackContextMenuContext.forTracks(
+            primary: editedCue2,
+            targets: [editedStandalone, editedCue2],
+            destination: .allTracks,
+            manualPlaylists: [],
+            visibleColumnIDs: ["title", "artist"],
+            resumeThresholdMinutes: 15
+        )
+        let menuItems = TrackContextMenuDescriptor.build(context: menuContext)
+        let reloadItem = menuItems.first(where: { $0.action == .reloadTagsFromFile })
+        XCTAssertNotNil(reloadItem, "Unified right-click Track Context Menu must include Reload Tags from File")
+        XCTAssertEqual(reloadItem?.title, "Reload Tags from File")
+        XCTAssertEqual(reloadItem?.isEnabled, true)
+
+        // Externally update both the standalone WAV tags AND the `.cue` sheet track 2 title on disk
+        try writeTaggedWAV(to: standaloneURL, title: "Standalone Disk V2", artist: "Miles Davis", album: "Sketches", genre: "Modal Jazz", year: 1960)
+        let cueV2 = """
+        PERFORMER "Keith Jarrett"
+        TITLE "The Koln Concert (Remastered)"
+        FILE "concert.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "Part I"
+            PERFORMER "Keith Jarrett"
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            TITLE "Part IIa (Updated CUE)"
+            PERFORMER "Keith Jarrett"
+            INDEX 01 00:00:02
+        """
+        try cueV2.write(to: cueURL, atomically: true, encoding: .utf8)
+
+        // Explicitly invoke Reload Tags from File (`resyncTracksFromDisk`)
+        let ok = await state.resyncTracksFromDisk([standalone.id, cueTrack2.id])
+        XCTAssertTrue(ok)
+
+        let syncedStandalone = try await fetchTrackOrFail(state.database, id: standalone.id)
+        let syncedCue2 = try await fetchTrackOrFail(state.database, id: cueTrack2.id)
+        let untouchedCue1 = try await fetchTrackOrFail(state.database, id: cueTrack1.id)
+
+        XCTAssertEqual(syncedStandalone.title, "Standalone Disk V2")
+        XCTAssertEqual(syncedStandalone.genres, ["Modal Jazz"])
+        XCTAssertTrue(syncedStandalone.userEditedFields.isEmpty)
+        XCTAssertFalse(syncedStandalone.hasLegacyMetadataGuard)
+
+        XCTAssertEqual(syncedCue2.title, "Part IIa (Updated CUE)", "H1: CUE resync MUST read from .cue sheet, NOT backing file title")
+        XCTAssertNotEqual(syncedCue2.title, "WHOLE BACKING FILE TITLE")
+        XCTAssertEqual(syncedCue2.cueTrackNumber, 2, "CUE track number must remain intact")
+        XCTAssertEqual(syncedCue2.cueStartSeconds, originalCue2Start, "CUE start offset must remain intact")
+        XCTAssertNotNil(syncedCue2.cueSheetPath)
+        XCTAssertTrue(syncedCue2.userEditedFields.isEmpty)
+        XCTAssertFalse(syncedCue2.hasLegacyMetadataGuard)
+        XCTAssertEqual(untouchedCue1.title, "Part I")
+    }
+
+    // MARK: - 11. M1: Clearing & Undoing Lyrics in Library-Only Mode Persists `NULL` in SQLite
+
+    func testM1ClearingAndUndoingLyricsInReadOnlyModePersistsNullAcrossReload() async throws {
+        let state = try await makeAppState(folderName: "AppData_M1LyricsClearUndo")
+        defer { Task { await state.database.close() } }
+        state.preferences.tagWritePolicy = .neverModifyFiles
+
+        let track = Track(
+            filePath: tempDir.appendingPathComponent("lyrics_test.flac").path,
+            format: .flac,
+            title: "Lyrics Track",
+            artists: ["Artist"],
+            album: "Album"
+        )
+        try await state.database.upsertTrack(track)
+        await state.reloadTracksFromDatabase()
+
+        // 1. Add plain + synced lyrics in read-only mode
+        var withLyrics = try await fetchTrackOrFail(state.database, id: track.id)
+        withLyrics.lyricsPlain = "Line one\nLine two"
+        withLyrics.lyricsSyncedLRC = "[00:01.00]Line one\n[00:05.00]Line two"
+        withLyrics.hasLyricsFlag = true
+        let addResult = await state.commitTagEdits(updatedTracks: [withLyrics], operationName: "Add Lyrics")
+        XCTAssertTrue(addResult)
+        let addTx = try XCTUnwrap(state.tagTransactions.first(where: { $0.operationName == "Add Lyrics" }))
+
+        let afterAdd = try await fetchTrackOrFail(state.database, id: track.id)
+        XCTAssertEqual(afterAdd.lyricsPlain, "Line one\nLine two")
+        XCTAssertEqual(afterAdd.lyricsSyncedLRC, "[00:01.00]Line one\n[00:05.00]Line two")
+
+        // 2. Undo adding lyrics -> MUST persist NULL in SQLite!
+        let undone = await state.restoreTagTransaction(addTx)
+        XCTAssertTrue(undone)
+        let afterUndo = try await fetchTrackOrFail(state.database, id: track.id)
+        XCTAssertNil(afterUndo.lyricsPlain, "M1: Undoing lyrics add must clear lyrics_plain to NULL in SQLite")
+        XCTAssertNil(afterUndo.lyricsSyncedLRC, "M1: Undoing lyrics add must clear lyrics_synced_lrc to NULL in SQLite")
+
+        // 3. Re-add lyrics, verify lightweight omitted-blob save preserves lyrics, then explicitly clear lyrics -> persists NULL!
+        let reAddResult = await state.commitTagEdits(updatedTracks: [withLyrics], operationName: "Re-Add Lyrics")
+        XCTAssertTrue(reAddResult)
+
+        // Lightweight list-loaded track omits lyrics blobs (`hasLyricsFlag == true`, plain/synced == nil) -> must preserve SQLite lyrics
+        let listLoaded = try await state.database.fetchAllTracks(limit: 10)
+        var lightEdit = try XCTUnwrap(listLoaded.first(where: { $0.id == track.id }))
+        XCTAssertEqual(lightEdit.hasLyricsFlag, true)
+        XCTAssertNil(lightEdit.lyricsPlain)
+        lightEdit.title = "Renamed Without Touching Lyrics"
+        try await state.database.upsertTrack(lightEdit)
+        let afterLightEdit = try await fetchTrackOrFail(state.database, id: track.id)
+        XCTAssertEqual(afterLightEdit.lyricsPlain, "Line one\nLine two", "Omitted-blob list upsert must still preserve existing SQLite lyrics")
+
+        // Explicit clear sets plain/synced to nil and hasLyricsFlag to false -> MUST persist NULL across reload!
+        var cleared = afterLightEdit
+        cleared.lyricsPlain = nil
+        cleared.lyricsSyncedLRC = nil
+        cleared.hasLyricsFlag = false
+        let clearResult = await state.commitTagEdits(updatedTracks: [cleared], operationName: "Clear Lyrics")
+        XCTAssertTrue(clearResult)
+
+        await state.reloadTracksFromDatabase()
+        let afterClear = try await fetchTrackOrFail(state.database, id: track.id)
+        XCTAssertNil(afterClear.lyricsPlain, "M1: Explicitly cleared plain lyrics must persist as NULL across reload")
+        XCTAssertNil(afterClear.lyricsSyncedLRC, "M1: Explicitly cleared synced lyrics must persist as NULL across reload")
+    }
+
+    // MARK: - 12. M3: Undoing a Build 4 Transaction Preserves Earlier Build 4 Edits Across Rescan
+
+    func testM3UndoingBuild4TransactionPreservesEarlierBuild4EditsAcrossRescan() async throws {
+        let appDataDir = tempDir.appendingPathComponent("AppData_M3Build4Undo", isDirectory: true)
+        let musicDir = tempDir.appendingPathComponent("M3Music", isDirectory: true)
+        try FileManager.default.createDirectory(at: appDataDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: musicDir, withIntermediateDirectories: true)
+
+        let wavURL = musicDir.appendingPathComponent("track_m3.wav")
+        try writeTaggedWAV(to: wavURL, title: "Original Disk Title", artist: "Miles Davis", album: "Kind of Blue", genre: "Rock", year: 1959)
+        let attrs = try FileManager.default.attributesOfItem(atPath: wavURL.path)
+        let fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 1000
+        let modTime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 1_700_000_000
+
+        let dbURL = appDataDir.appendingPathComponent("library.sqlite")
+        var rawHandle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(dbURL.path, &rawHandle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil), SQLITE_OK)
+        let h = try XCTUnwrap(rawHandle)
+
+        let sourceID = UUID()
+        let trackID = UUID()
+        let tx1ID = UUID()
+        let tx2ID = UUID()
+
+        // Encode genuine pre-v5 snapshots (WITHOUT `userEditedFields` or `hasLegacyMetadataGuard` keys!)
+        func encodeLegacyTrackJSON(_ track: Track) throws -> String {
+            let data = try JSONEncoder().encode(track)
+            var dict = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            dict.removeValue(forKey: "userEditedFields")
+            dict.removeValue(forKey: "hasLegacyMetadataGuard")
+            let stripped = try JSONSerialization.data(withJSONObject: dict)
+            return String(data: stripped, encoding: .utf8)!.replacingOccurrences(of: "'", with: "''")
+        }
+
+        let tx1Prev = Track(
+            id: trackID,
+            sourceID: sourceID,
+            filePath: wavURL.path,
+            fileSize: fileSize,
+            dateModified: Date(timeIntervalSince1970: modTime),
+            format: .wav,
+            title: "Original Disk Title",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue",
+            albumArtists: ["Miles Davis"],
+            genres: ["Rock"],
+            year: 1959
+        )
+        var tx2Prev = tx1Prev
+        tx2Prev.title = "Build 4 Tx1 Custom Title"
+
+        let tx1PrevJSON = try encodeLegacyTrackJSON(tx1Prev)
+        let tx2PrevJSON = try encodeLegacyTrackJSON(tx2Prev)
+        let escapedWavPath = wavURL.path.replacingOccurrences(of: "'", with: "''")
+        let escapedMusicDir = musicDir.path.replacingOccurrences(of: "'", with: "''")
+
+        let v4SQL = """
+        PRAGMA journal_mode = WAL;
+        CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
+        INSERT INTO schema_version(version, applied_at) VALUES (4, 1700000000);
+
+        CREATE TABLE sources (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            root_path TEXT NOT NULL UNIQUE,
+            volume_uuid TEXT,
+            volume_name TEXT,
+            is_external INTEGER NOT NULL DEFAULT 0,
+            is_network INTEGER NOT NULL DEFAULT 0,
+            is_online INTEGER NOT NULL DEFAULT 1,
+            management_mode TEXT NOT NULL DEFAULT 'reference',
+            managed_pattern TEXT NOT NULL DEFAULT '',
+            filter_json TEXT NOT NULL DEFAULT '{}',
+            watch_enabled INTEGER NOT NULL DEFAULT 1,
+            is_inbox INTEGER NOT NULL DEFAULT 0,
+            last_scan_date REAL,
+            bookmark_data BLOB
+        );
+
+        INSERT INTO sources (id, name, root_path, watch_enabled, is_online, management_mode, managed_pattern, filter_json)
+        VALUES ('\(sourceID.uuidString)', 'M3 Source', '\(escapedMusicDir)', 0, 1, 'reference', '', '{}');
+
+        CREATE TABLE tracks (
+            id TEXT PRIMARY KEY, source_id TEXT, file_path TEXT NOT NULL, volume_uuid TEXT, relative_path TEXT,
+            is_offline INTEGER NOT NULL DEFAULT 0, file_size INTEGER NOT NULL DEFAULT 0, file_hash TEXT, audio_fingerprint TEXT,
+            date_added REAL NOT NULL, date_modified REAL NOT NULL, is_corrupt INTEGER NOT NULL DEFAULT 0, corruption_reason TEXT,
+            format TEXT NOT NULL, tag_types_json TEXT NOT NULL, codec_name TEXT NOT NULL,
+            sample_rate INTEGER NOT NULL DEFAULT 44100, bit_depth INTEGER NOT NULL DEFAULT 16, channels INTEGER NOT NULL DEFAULT 2,
+            bitrate_kbps INTEGER NOT NULL DEFAULT 0, duration_seconds REAL NOT NULL DEFAULT 0,
+            is_lossless INTEGER NOT NULL DEFAULT 0, is_hires INTEGER NOT NULL DEFAULT 0,
+            cue_sheet_path TEXT, cue_track_number INTEGER, cue_start_seconds REAL, cue_end_seconds REAL,
+            replaygain_track_db REAL, replaygain_track_peak REAL, replaygain_album_db REAL, replaygain_album_peak REAL,
+            dynamic_range_dr INTEGER, peak_to_loudness_ratio REAL, waveform_blob BLOB,
+            artwork_hash TEXT, artwork_width INTEGER NOT NULL DEFAULT 0, artwork_height INTEGER NOT NULL DEFAULT 0,
+            has_front_cover INTEGER NOT NULL DEFAULT 0, has_back_cover INTEGER NOT NULL DEFAULT 0, has_booklet INTEGER NOT NULL DEFAULT 0,
+            lyrics_plain TEXT, lyrics_synced_lrc TEXT,
+            title TEXT NOT NULL, artists_json TEXT NOT NULL, album TEXT NOT NULL, album_artists_json TEXT NOT NULL, genres_json TEXT NOT NULL,
+            track_number INTEGER, track_total INTEGER, disc_number INTEGER, disc_total INTEGER, year INTEGER, original_year INTEGER,
+            release_date TEXT, comment TEXT, grouping TEXT, copyright TEXT, isrc TEXT, barcode TEXT, catalog_number TEXT, record_label TEXT,
+            bpm INTEGER, musical_key TEXT, is_compilation INTEGER NOT NULL DEFAULT 0, is_gapless INTEGER NOT NULL DEFAULT 0,
+            sort_title TEXT, sort_artist TEXT, sort_album TEXT, sort_album_artist TEXT, sort_composer TEXT,
+            composers_json TEXT NOT NULL, work TEXT, movement TEXT, movement_number INTEGER, movement_total INTEGER,
+            conductors_json TEXT NOT NULL, performers_json TEXT NOT NULL, orchestra TEXT,
+            moods_json TEXT NOT NULL, styles_json TEXT NOT NULL, custom_fields_json TEXT NOT NULL,
+            mb_track_id TEXT, mb_recording_id TEXT, mb_release_id TEXT, mb_artist_id TEXT, discogs_release_id TEXT,
+            rating INTEGER NOT NULL DEFAULT 0, play_count INTEGER NOT NULL DEFAULT 0, skip_count INTEGER NOT NULL DEFAULT 0,
+            last_played REAL, is_loved INTEGER NOT NULL DEFAULT 0,
+            artist_display TEXT NOT NULL, album_artist_display TEXT NOT NULL, genre_display TEXT NOT NULL, composer_display TEXT NOT NULL,
+            effective_sort_title TEXT NOT NULL, effective_sort_album TEXT NOT NULL, effective_sort_artist TEXT NOT NULL,
+            effective_sort_album_artist TEXT NOT NULL, effective_sort_composer TEXT NOT NULL,
+            spectral_verdict TEXT, effective_cutoff_hz REAL, resume_position_seconds REAL, album_type TEXT
+        );
+
+        CREATE TABLE tag_transactions (
+            id TEXT PRIMARY KEY, operation_name TEXT NOT NULL, created_at REAL NOT NULL, file_moves_json TEXT NOT NULL,
+            is_restored INTEGER NOT NULL DEFAULT 0, write_policy_at_commit TEXT NOT NULL DEFAULT 'neverModifyFiles',
+            modified_files_on_disk INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE tag_snapshots (
+            id TEXT PRIMARY KEY, transaction_id TEXT NOT NULL REFERENCES tag_transactions(id) ON DELETE CASCADE,
+            track_id TEXT NOT NULL, file_path TEXT NOT NULL, created_at REAL NOT NULL, operation_name TEXT NOT NULL,
+            previous_track_json TEXT NOT NULL, raw_tag_backup_path TEXT
+        );
+
+        INSERT INTO tracks (
+            id, source_id, file_path, is_offline, file_size, date_added, date_modified, is_corrupt,
+            format, tag_types_json, codec_name, sample_rate, bit_depth, channels, bitrate_kbps, duration_seconds,
+            is_lossless, is_hires, artwork_hash, artwork_width, artwork_height, has_front_cover, has_back_cover, has_booklet,
+            title, artists_json, album, album_artists_json, genres_json, year, is_compilation, is_gapless,
+            composers_json, conductors_json, performers_json, moods_json, styles_json, custom_fields_json,
+            rating, play_count, skip_count, is_loved,
+            artist_display, album_artist_display, genre_display, composer_display,
+            effective_sort_title, effective_sort_album, effective_sort_artist, effective_sort_album_artist, effective_sort_composer
+        ) VALUES (
+            '\(trackID.uuidString)', '\(sourceID.uuidString)', '\(escapedWavPath)', 0, \(fileSize), 1700000000, \(modTime), 0,
+            'wav', '["riff"]', 'WAV', 44100, 16, 2, 1411, 0.1,
+            1, 0, NULL, 0, 0, 0, 0, 0,
+            'Build 4 Tx1 Custom Title', '["Miles Davis"]', 'Kind of Blue', '["Miles Davis"]', '["Ambient"]', 1959, 0, 0,
+            '[]', '[]', '[]', '[]', '[]', '{}',
+            0, 0, 0, 0, 'Miles Davis', 'Miles Davis', 'Ambient', '',
+            'Build 4 Tx1 Custom Title', 'Kind of Blue', 'Miles Davis', 'Miles Davis', ''
+        );
+
+        INSERT INTO tag_transactions (id, operation_name, created_at, file_moves_json, is_restored, write_policy_at_commit, modified_files_on_disk)
+        VALUES
+            ('\(tx1ID.uuidString)', 'Build 4 Edit Title', 1700000100, '[]', 0, 'neverModifyFiles', 0),
+            ('\(tx2ID.uuidString)', 'Build 4 Edit Genre', 1700000200, '[]', 0, 'neverModifyFiles', 0);
+
+        INSERT INTO tag_snapshots (id, transaction_id, track_id, file_path, created_at, operation_name, previous_track_json, raw_tag_backup_path)
+        VALUES
+            ('\(UUID().uuidString)', '\(tx1ID.uuidString)', '\(trackID.uuidString)', '\(escapedWavPath)', 1700000100, 'Build 4 Edit Title', '\(tx1PrevJSON)', NULL),
+            ('\(UUID().uuidString)', '\(tx2ID.uuidString)', '\(trackID.uuidString)', '\(escapedWavPath)', 1700000200, 'Build 4 Edit Genre', '\(tx2PrevJSON)', NULL);
+        """
+
+        var errMsg: UnsafeMutablePointer<CChar>?
+        let rc = sqlite3_exec(h, v4SQL, nil, nil, &errMsg)
+        if rc != SQLITE_OK {
+            let msg = errMsg.map { String(cString: $0) } ?? "unknown"
+            if let errMsg { sqlite3_free(errMsg) }
+            sqlite3_close_v2(h)
+            XCTFail("Failed to seed M3 v4 DB: \(msg)")
+            return
+        }
+        sqlite3_close_v2(h)
+
+        // Open upgraded DB via AppState
+        let state = AppState(
+            appDataDirectory: appDataDir,
+            inMemory: false,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        defer { Task { await state.database.close() } }
+
+        let beforeUndo = try await fetchTrackOrFail(state.database, id: trackID)
+        XCTAssertTrue(beforeUndo.userEditedFields.contains(TrackMetadataField.title.rawValue))
+        XCTAssertTrue(beforeUndo.userEditedFields.contains(TrackMetadataField.genre.rawValue))
+
+        // Undo tx2 (Genre) — must NOT wipe protection for tx1 (Title)!
+        let tx2 = try XCTUnwrap(state.tagTransactions.first(where: { $0.id == tx2ID }))
+        let restored = await state.restoreTagTransaction(tx2)
+        XCTAssertTrue(restored)
+
+        let afterUndo = try await fetchTrackOrFail(state.database, id: trackID)
+        XCTAssertEqual(afterUndo.title, "Build 4 Tx1 Custom Title")
+        XCTAssertEqual(afterUndo.genres, ["Rock"])
+        XCTAssertTrue(afterUndo.userEditedFields.contains(TrackMetadataField.title.rawValue), "M3: Undoing tx2 (Genre) must preserve title in userEditedFields")
+        XCTAssertFalse(afterUndo.userEditedFields.contains(TrackMetadataField.genre.rawValue), "M3: Reverted genre field should be removed from userEditedFields")
+
+        // Touch file on disk & rescan -> Title from tx1 MUST still be preserved while Genre stays reverted!
+        let touchedDate = Date().addingTimeInterval(90)
+        try FileManager.default.setAttributes([.modificationDate: touchedDate], ofItemAtPath: wavURL.path)
+        let source = try XCTUnwrap(state.sources.first(where: { $0.id == sourceID }))
+        await state.scanSource(source)
+
+        let afterRescan = try await fetchTrackOrFail(state.database, id: trackID)
+        XCTAssertEqual(afterRescan.title, "Build 4 Tx1 Custom Title", "M3: Title from Build 4 tx1 MUST survive touch + rescan after undoing tx2")
+        XCTAssertEqual(afterRescan.genres, ["Rock"], "Genre reverted by tx2 undo must remain Rock")
+    }
 }
