@@ -1,0 +1,525 @@
+import CoreGraphics
+import ImageIO
+import SonoKeepCore
+import SonoKeepMetadata
+import UIKit
+import UniformTypeIdentifiers
+import XCTest
+@testable import SonoKeep
+
+final class MobileLibraryTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    private func makeIsolatedDefaults() -> UserDefaults {
+        let suiteName = "audio.sonokeep.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        return defaults
+    }
+
+    private func makeTempDirectory() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepMobileTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func makeSyntheticPNG(width: Int, height: Int, r: UInt8, g: UInt8, b: UInt8) throws -> Data {
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for idx in stride(from: 0, to: pixels.count, by: 4) {
+            pixels[idx] = r
+            pixels[idx + 1] = g
+            pixels[idx + 2] = b
+            pixels[idx + 3] = 255
+        }
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let cgImage = ctx.makeImage() else {
+            XCTFail("Failed to build synthetic CGImage")
+            return Data()
+        }
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+            XCTFail("Failed to create CGImageDestination")
+            return Data()
+        }
+        CGImageDestinationAddImage(dest, cgImage, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        return data as Data
+    }
+
+    private func makeTrack(
+        id: UUID = UUID(),
+        title: String,
+        artists: [String],
+        album: String,
+        albumArtists: [String] = [],
+        genres: [String] = ["Jazz"],
+        composers: [String] = [],
+        trackNumber: Int? = 1,
+        trackTotal: Int? = nil,
+        discNumber: Int? = 1,
+        discTotal: Int? = 1,
+        year: Int? = 1959,
+        durationSeconds: Double = 240,
+        isCompilation: Bool = false,
+        format: AudioFormat = .flac,
+        isLossless: Bool = true,
+        sampleRate: Int = 96000,
+        bitDepth: Int = 24,
+        playCount: Int = 0,
+        isLoved: Bool = false,
+        rating: Int = 0,
+        lyricsPlain: String? = nil,
+        filePath: String? = nil,
+        sourceID: UUID? = nil,
+        albumType: String? = nil
+    ) -> Track {
+        Track(
+            id: id,
+            sourceID: sourceID,
+            filePath: filePath ?? "/Music/\(albumArtists.first ?? artists.first ?? "Artist")/\(album)/\(title).flac",
+            format: format,
+            codecName: format.displayName,
+            sampleRate: sampleRate,
+            bitDepth: bitDepth,
+            durationSeconds: durationSeconds,
+            isLossless: isLossless,
+            lyricsPlain: lyricsPlain,
+            title: title,
+            artists: artists,
+            album: album,
+            albumArtists: albumArtists,
+            genres: genres,
+            trackNumber: trackNumber,
+            trackTotal: trackTotal,
+            discNumber: discNumber,
+            discTotal: discTotal,
+            year: year,
+            isCompilation: isCompilation,
+            composers: composers,
+            rating: rating,
+            playCount: playCount,
+            isLoved: isLoved,
+            albumType: albumType
+        )
+    }
+
+    // MARK: - 1. Off-Main-Thread Artwork Cache & Downscaling
+
+    func testArtworkCacheDownscalesExactPixelsAndExtractsSubtleTint() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let db = try LibraryDatabase.inMemory()
+        let cache = MobileArtworkCache(
+            cacheDirectory: dir,
+            memoryLimitBytes: 8 * 1024 * 1024,
+            countLimit: 64,
+            database: db
+        )
+
+        let pngData = try makeSyntheticPNG(width: 1024, height: 1024, r: 42, g: 118, b: 176)
+        let dims = try XCTUnwrap(cache.storeArtworkData(pngData))
+        XCTAssertEqual(dims.width, 1024)
+        XCTAssertEqual(dims.height, 1024)
+
+        let downscaled = await cache.loadImage(artworkHash: dims.sha256, maxPixelSize: 120)
+        let image = try XCTUnwrap(downscaled)
+        let cg = try XCTUnwrap(image.cgImage)
+        XCTAssertLessThanOrEqual(cg.width, 128)
+        XCTAssertLessThanOrEqual(cg.height, 128)
+
+        // Synchronous memory hit on second read
+        XCTAssertNotNil(cache.cachedImage(forHash: dims.sha256, maxPixelSize: 120))
+
+        // Dominant subtle accent tint extraction
+        let tint = await cache.dominantTint(artworkHash: dims.sha256)
+        XCTAssertNotNil(tint)
+
+        // Reloads cleanly from disk after memory cache eviction
+        cache.clearMemoryCache()
+        XCTAssertNil(cache.cachedImage(forHash: dims.sha256, maxPixelSize: 120))
+        let reloaded = await cache.loadImage(artworkHash: dims.sha256, maxPixelSize: 120)
+        XCTAssertNotNil(reloaded)
+    }
+
+    // MARK: - 2. Album Grouping (Multi-Disc Unified, Release Types Separated)
+
+    @MainActor
+    func testAlbumGrouperUnifiesMultiDiscAndSeparatesReleaseTypes() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cacheDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: cacheDir) }
+
+        // Multi-disc studio album with guest artist variation and dirty "(Disc 2)" suffix
+        let disc1Track = makeTrack(
+            title: "Speak to Me",
+            artists: ["Pink Floyd"],
+            album: "The Wall (Disc 1)",
+            albumArtists: ["Pink Floyd"],
+            trackNumber: 1,
+            discNumber: 1,
+            discTotal: 2,
+            durationSeconds: 300
+        )
+        let disc2Track = makeTrack(
+            title: "Comfortably Numb",
+            artists: ["Pink Floyd feat. Guest"],
+            album: "The Wall (Disc 2)",
+            albumArtists: ["Pink Floyd"],
+            trackNumber: 6,
+            discNumber: 2,
+            discTotal: 2,
+            durationSeconds: 380
+        )
+
+        // Single (1 track)
+        let singleTrack = makeTrack(
+            title: "Midnight Signal",
+            artists: ["Nova"],
+            album: "Midnight Signal (Single)",
+            albumArtists: ["Nova"],
+            trackNumber: 1,
+            trackTotal: 1,
+            durationSeconds: 215
+        )
+
+        // EP (4 short tracks)
+        let epTracks = (1...4).map { (idx: Int) in
+            makeTrack(
+                title: "Sketch \(idx)",
+                artists: ["Kira"],
+                album: "Morning Sketches EP",
+                albumArtists: ["Kira"],
+                trackNumber: idx,
+                trackTotal: 4,
+                durationSeconds: 200
+            )
+        }
+
+        // Compilation (Various Artists)
+        let comp1 = makeTrack(
+            title: "Track A",
+            artists: ["Artist One"],
+            album: "Late Night Jazz Sessions",
+            albumArtists: ["Various Artists"],
+            trackNumber: 1,
+            isCompilation: true
+        )
+        let comp2 = makeTrack(
+            title: "Track B",
+            artists: ["Artist Two"],
+            album: "Late Night Jazz Sessions",
+            albumArtists: ["Various Artists"],
+            trackNumber: 2,
+            isCompilation: true
+        )
+
+        try await db.upsertTracks([disc1Track, disc2Track, singleTrack, comp1, comp2] + epTracks)
+
+        let store = MobileLibraryStore(
+            database: db,
+            artworkCache: MobileArtworkCache(cacheDirectory: cacheDir, database: db),
+            userDefaults: makeIsolatedDefaults()
+        )
+        await store.reload()
+
+        // Multi-disc stays unified as exactly ONE album
+        let wallAlbums = store.groupedAlbums.filter { $0.title == "The Wall" }
+        XCTAssertEqual(wallAlbums.count, 1)
+        XCTAssertEqual(wallAlbums.first?.discCount, 2)
+        XCTAssertEqual(wallAlbums.first?.trackCount, 2)
+        XCTAssertEqual(wallAlbums.first?.releaseType, .album)
+
+        // Release types stay cleanly separated
+        let byType = Dictionary(grouping: store.groupedAlbums, by: \.releaseType)
+        XCTAssertEqual(byType[.album]?.count, 1)
+        XCTAssertEqual(byType[.ep]?.count, 1)
+        XCTAssertEqual(byType[.single]?.count, 1)
+        XCTAssertEqual(byType[.compilation]?.count, 1)
+    }
+
+    // MARK: - 3. Rating, Loved, Tag & Artwork Editing (Sync Metadata + Change Log)
+
+    @MainActor
+    func testRatingLovedAndBatchTagEditsRecordSyncMetadataAndChangeLog() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cacheDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: cacheDir) }
+
+        let t1 = makeTrack(title: "So What", artists: ["Miles Davis"], album: "Kind of Blue", trackNumber: 1)
+        let t2 = makeTrack(title: "Freddie Freeloader", artists: ["Miles Davis"], album: "Kind of Blue", trackNumber: 2)
+        try await db.upsertTracks([t1, t2])
+
+        let baselineSeq = try await db.latestChangeLogSeq()
+
+        let store = MobileLibraryStore(
+            database: db,
+            artworkCache: MobileArtworkCache(cacheDirectory: cacheDir, database: db),
+            userDefaults: makeIsolatedDefaults()
+        )
+        await store.reload()
+
+        // Love & 5-star rate t1
+        await store.setLoved(true, for: [t1.id])
+        await store.setStarRating(5, for: [t1.id])
+
+        let afterStats = try XCTUnwrap(store.track(by: t1.id))
+        XCTAssertTrue(afterStats.isLoved)
+        XCTAssertNotNil(afterStats.lovedUpdatedAt)
+        XCTAssertEqual(afterStats.rating, 100)
+        XCTAssertNotNil(afterStats.ratingUpdatedAt)
+
+        // Batch edit Genre, Year, and replace Artwork on both tracks without overwriting individual Titles
+        let coverPNG = try makeSyntheticPNG(width: 512, height: 512, r: 194, g: 67, b: 14)
+        var draft = MobileTagEditDraft()
+        draft.genres = .set(["Modal Jazz"])
+        draft.year = .set(1959)
+        draft.replacementArtworkData = coverPNG
+        try await store.applyTagEdits(draft, to: [t1.id, t2.id])
+
+        let updated1 = try XCTUnwrap(store.track(by: t1.id))
+        let updated2 = try XCTUnwrap(store.track(by: t2.id))
+        XCTAssertEqual(updated1.title, "So What")
+        XCTAssertEqual(updated2.title, "Freddie Freeloader")
+        XCTAssertEqual(updated1.genres, ["Modal Jazz"])
+        XCTAssertEqual(updated2.genres, ["Modal Jazz"])
+        XCTAssertTrue(updated1.userEditedFields.contains(TrackMetadataField.genre.rawValue))
+        XCTAssertTrue(updated1.userEditedFields.contains(TrackMetadataField.artwork.rawValue))
+        XCTAssertNotNil(updated1.tagsUpdatedAt)
+        XCTAssertNotNil(updated1.artworkHash)
+        XCTAssertEqual(updated1.artworkHash, updated2.artworkHash)
+
+        let changes = try await db.fetchChangeLog(afterSeq: baselineSeq)
+        XCTAssertTrue(changes.contains(where: { $0.op == .loved && $0.entityID == t1.id.uuidString }))
+        XCTAssertTrue(changes.contains(where: { $0.op == .rating && $0.entityID == t1.id.uuidString }))
+        XCTAssertTrue(changes.contains(where: { $0.op == .tagEdit && $0.entityID == t1.id.uuidString }))
+        XCTAssertTrue(changes.contains(where: { $0.op == .tagEdit && $0.entityID == t2.id.uuidString }))
+        XCTAssertTrue(changes.contains(where: { $0.entityType == .artwork }))
+    }
+
+    // MARK: - 4. Manual & Smart Playlists + Customizable Home + Folders + Listening Stats
+
+    @MainActor
+    func testPlaylistsHomeCustomizationFoldersAndOnDeviceStats() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cacheDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: cacheDir) }
+        let defaults = makeIsolatedDefaults()
+
+        let linkedSource = LibrarySource(name: "USB FLAC", rootPath: "/Volumes/Music")
+        try await db.upsertSource(linkedSource)
+
+        let t1 = makeTrack(
+            title: "Blue in Green",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue",
+            genres: ["Jazz"],
+            composers: ["Bill Evans"],
+            isLoved: true,
+            rating: 100,
+            filePath: "/Volumes/Music/Jazz/Kind of Blue/03 Blue in Green.flac",
+            sourceID: linkedSource.id
+        )
+        let t2 = makeTrack(
+            title: "Airbag",
+            artists: ["Radiohead"],
+            album: "OK Computer",
+            genres: ["Alternative"],
+            composers: ["Thom Yorke"],
+            isLoved: false,
+            rating: 80,
+            filePath: "/Volumes/Music/Rock/OK Computer/01 Airbag.flac",
+            sourceID: linkedSource.id
+        )
+        try await db.upsertTracks([t1, t2])
+        try await db.insertPlayHistoryEntry(PlayHistoryEntry(
+            trackID: t1.id,
+            trackTitle: t1.title,
+            artistDisplay: t1.artistDisplay,
+            album: t1.album,
+            durationPlayedSeconds: 327,
+            completed: true
+        ))
+
+        let store = MobileLibraryStore(
+            database: db,
+            artworkCache: MobileArtworkCache(cacheDirectory: cacheDir, database: db),
+            userDefaults: defaults
+        )
+        await store.reload()
+
+        // On-device listening stats
+        XCTAssertEqual(store.playHistoryStats.totalPlays, 1)
+        XCTAssertEqual(store.playHistoryStats.topTracks.first?.trackID, t1.id)
+
+        // Hierarchical folder tree preserves linked source and nested folders
+        XCTAssertEqual(store.folders.count, 1)
+        XCTAssertEqual(store.folders.first?.name, "USB FLAC")
+        XCTAssertEqual(store.folders.first?.subfolders.map(\.name), ["Jazz", "Rock"])
+        XCTAssertEqual(store.folders.first?.totalTrackCount, 2)
+
+        // Manual playlist create + reorder + delete
+        let manual = try await store.createManualPlaylist(name: "Late Night", trackIDs: [t1.id, t2.id])
+        XCTAssertEqual(store.manualPlaylists.count, 1)
+        try await store.moveTracks(from: IndexSet(integer: 1), to: 0, inManualPlaylist: manual.id)
+        XCTAssertEqual(store.manualPlaylist(by: manual.id)?.trackIDs, [t2.id, t1.id])
+
+        // Smart playlist using shared SmartPlaylistEvaluator rules
+        let smart = SmartPlaylist(
+            name: "Loved Jazz",
+            rootGroup: SmartRuleGroup(
+                matchMode: .all,
+                children: [
+                    .predicate(SmartRulePredicate(field: .isLoved, op: .isTrue, value: "true")),
+                    .predicate(SmartRulePredicate(field: .genre, op: .equals, value: "Jazz"))
+                ]
+            )
+        )
+        try await store.upsertSmartPlaylist(smart)
+        XCTAssertEqual(store.tracks(for: smart).map(\.id), [t1.id])
+
+        // Home section customization persists cleanly
+        var config = store.homeConfig
+        config.addSmartPlaylist(id: smart.id, title: smart.name)
+        config.addGenre("Jazz")
+        config.move(fromOffsets: IndexSet(integer: config.sections.count - 1), toOffset: 0)
+        store.updateHomeConfig(config)
+
+        let reloadedStore = MobileLibraryStore(
+            database: db,
+            artworkCache: MobileArtworkCache(cacheDirectory: cacheDir, database: db),
+            userDefaults: defaults
+        )
+        XCTAssertEqual(reloadedStore.homeConfig.sections.first?.kind, .genre("Jazz"))
+        XCTAssertTrue(reloadedStore.homeConfig.sections.contains(where: { $0.kind == .smartPlaylist(smart.id) }))
+    }
+
+    // MARK: - 5. Fuzzy Search Accuracy & 50k-Track Latency
+
+    @MainActor
+    func testFuzzySearchHandlesTyposAccentsLeadingTheAndLyrics() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cacheDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: cacheDir) }
+
+        let tracks = [
+            makeTrack(
+                title: "Clair de Lune",
+                artists: ["Claude Debussy"],
+                album: "Suite bergamasque",
+                composers: ["Claude Debussy"]
+            ),
+            makeTrack(
+                title: "Here Comes the Sun",
+                artists: ["The Beatles"],
+                album: "Abbey Road",
+                lyricsPlain: "Little darling, it has been a long cold lonely winter"
+            ),
+            makeTrack(
+                title: "Jóga",
+                artists: ["Björk"],
+                album: "Homogenic"
+            )
+        ]
+        try await db.upsertTracks(tracks)
+
+        let store = MobileLibraryStore(
+            database: db,
+            artworkCache: MobileArtworkCache(cacheDirectory: cacheDir, database: db),
+            userDefaults: makeIsolatedDefaults()
+        )
+        await store.reload()
+
+        // Leading "the" ignored
+        let beatlesRes = await store.search(query: "beatles")
+        XCTAssertTrue(beatlesRes.artists.contains(where: { $0.name == "The Beatles" }))
+
+        // Diacritic folding
+        let bjorkRes = await store.search(query: "bjork joga")
+        XCTAssertTrue(bjorkRes.songs.contains(where: { $0.title == "Jóga" }))
+
+        // Small typo in composer
+        let typoRes = await store.search(query: "debusy")
+        XCTAssertTrue(typoRes.composers.contains(where: { $0.name == "Claude Debussy" }))
+
+        // Lyrics search with snippet
+        let lyricRes = await store.search(query: "lonely winter")
+        XCTAssertTrue(lyricRes.lyricsMatches.contains(where: { $0.title == "Here Comes the Sun" }))
+        XCTAssertNotNil(lyricRes.lyricsMatches.first?.matchedLyricSnippet)
+    }
+
+    func testFuzzySearchIndexScalesTo50kTracksUnderBudget() {
+        var records: [FuzzyTrackRecord] = []
+        records.reserveCapacity(50_000)
+        for i in 0..<50_000 {
+            records.append(FuzzyTrackRecord(
+                id: UUID(),
+                title: i == 42_123 ? "Bohemian Rhapsody" : "Track Number \(i)",
+                artist: i == 42_123 ? "Queen" : "Artist \(i % 1200)",
+                album: i == 42_123 ? "A Night at the Opera" : "Album \(i % 4500)",
+                albumArtist: i == 42_123 ? "Queen" : "Artist \(i % 1200)"
+            ))
+        }
+
+        let index = FuzzyLibrarySearchIndex(tracks: records)
+        let results = index.search(query: "bohemien rapsody")
+        XCTAssertEqual(results.songs.first?.title, "Bohemian Rhapsody")
+        XCTAssertLessThan(results.elapsedMilliseconds, 50.0, "Expected fast fuzzy search on 50k tracks (got \(results.elapsedMilliseconds) ms)")
+    }
+
+    // MARK: - 6. Supporter Store & Zero Functional Feature Gating
+
+    @MainActor
+    func testSupporterUnlocksCosmeticsOnlyAndAllFiveMacAccentsStayFree() {
+        let manager = SupporterStoreManager(
+            userDefaults: makeIsolatedDefaults(),
+            initialEntitlement: .free,
+            startStoreKitListeners: false
+        )
+
+        // All 5 Mac accents are permanently free
+        XCTAssertEqual(CosmeticPreferences.freeAccents, [.system, .vermilion, .slateBlue, .forest, .graphite])
+        XCTAssertEqual(SupporterProduct.productID, "audio.sonokeep.supporter")
+        XCTAssertTrue(SupporterProduct.isFamilyShareable)
+
+        // Zero functional features are gated
+        for feature in MobileFunctionalFeature.allCases {
+            XCTAssertTrue(manager.isFunctionalFeatureUnlocked(feature), "\(feature) must always be free")
+        }
+
+        // Supporter cosmetics remain locked until entitled
+        var prefs = CosmeticPreferences(
+            freeTheme: .studio,
+            freeAccent: .vermilion,
+            supporterTheme: .midnightOLED,
+            supporterAccent: .amber,
+            appIcon: .braunDial,
+            nowPlayingStyle: .vinylDisc
+        )
+        XCTAssertNil(prefs.activeSupporterTheme(entitlement: manager.entitlement))
+        XCTAssertNil(prefs.activeSupporterAccent(entitlement: manager.entitlement))
+        XCTAssertEqual(prefs.effectiveAppIcon(entitlement: manager.entitlement), .standard)
+        XCTAssertEqual(prefs.effectiveNowPlayingStyle(entitlement: manager.entitlement), .standard)
+
+        // Unlocking Supporter enables cosmetic preferences only
+        manager.setEntitlementForTesting(SupporterEntitlement(isSupporter: true, purchasedAt: Date(), transactionID: "tx-1", isFamilyShared: true))
+        XCTAssertEqual(prefs.activeSupporterTheme(entitlement: manager.entitlement), .midnightOLED)
+        XCTAssertEqual(prefs.activeSupporterAccent(entitlement: manager.entitlement), .amber)
+        XCTAssertEqual(prefs.effectiveAppIcon(entitlement: manager.entitlement), .braunDial)
+        XCTAssertEqual(prefs.effectiveNowPlayingStyle(entitlement: manager.entitlement), .vinylDisc)
+
+        // Modifying free accent works identically regardless of Supporter status
+        prefs.freeAccent = .slateBlue
+        XCTAssertEqual(prefs.freeAccent, .slateBlue)
+    }
+}

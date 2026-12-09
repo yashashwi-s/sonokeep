@@ -1,0 +1,95 @@
+import SwiftUI
+import UIKit
+
+/// Smooth, off-main-thread downscaled album artwork view backed by `MobileArtworkCache`.
+/// Uses native system placeholder fills with zero custom glass, gradients, or glows.
+public struct MobileArtworkImage: View {
+    public let artworkHash: String?
+    public let trackFilePath: String?
+    public let targetPointSize: CGFloat
+    public let cornerRadius: CGFloat
+    public let cache: MobileArtworkCache
+    public let accessibilityLabelText: String?
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var loadedImage: UIImage?
+
+    public init(
+        artworkHash: String?,
+        trackFilePath: String? = nil,
+        size: CGFloat = 160,
+        cornerRadius: CGFloat = 8,
+        cache: MobileArtworkCache = .shared,
+        accessibilityLabelText: String? = nil
+    ) {
+        self.artworkHash = artworkHash
+        self.trackFilePath = trackFilePath
+        self.targetPointSize = max(16, size)
+        self.cornerRadius = cornerRadius
+        self.cache = cache
+        self.accessibilityLabelText = accessibilityLabelText
+    }
+
+    private var maxPixelSize: Int {
+        max(32, Int((targetPointSize * displayScale).rounded(.up)))
+    }
+
+    private var loadTaskID: String {
+        "\(artworkHash ?? "")|\(trackFilePath ?? "")|\(maxPixelSize)"
+    }
+
+    public var body: some View {
+        let displayImage = loadedImage ?? cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize)
+
+        Group {
+            if let displayImage {
+                Image(uiImage: displayImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    Color(uiColor: .secondarySystemFill)
+                    Image(systemName: "music.note")
+                        .font(.system(size: max(14, targetPointSize * 0.28), weight: .regular))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .aspectRatio(1, contentMode: .fill)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+        )
+        .task(id: loadTaskID) {
+            if let cached = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) {
+                loadedImage = cached
+                return
+            }
+            let image = await cache.loadImage(
+                artworkHash: artworkHash,
+                trackFilePath: trackFilePath,
+                maxPixelSize: maxPixelSize
+            )
+            if !Task.isCancelled {
+                loadedImage = image
+            }
+        }
+        .modifier(ArtworkAccessibilityModifier(label: accessibilityLabelText))
+    }
+}
+
+private struct ArtworkAccessibilityModifier: ViewModifier {
+    let label: String?
+
+    func body(content: Content) -> some View {
+        if let label, !label.isEmpty {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityAddTraits(.isImage)
+        } else {
+            content.accessibilityHidden(true)
+        }
+    }
+}

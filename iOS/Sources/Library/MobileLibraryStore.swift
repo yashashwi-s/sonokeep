@@ -1,0 +1,1320 @@
+import Combine
+import Foundation
+import SonoKeepCore
+import SonoKeepMetadata
+import SwiftUI
+
+// MARK: - Library Grouping Models
+
+public struct MobileArtistGroup: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let albums: [GroupedAlbum]
+    public let tracks: [Track]
+    public let artworkHash: String?
+
+    public init(
+        id: String,
+        name: String,
+        albums: [GroupedAlbum],
+        tracks: [Track],
+        artworkHash: String?
+    ) {
+        self.id = id
+        self.name = name
+        self.albums = albums
+        self.tracks = tracks
+        self.artworkHash = artworkHash
+    }
+}
+
+public struct MobileCategoryGroup: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let albums: [GroupedAlbum]
+    public let tracks: [Track]
+    public let artworkHash: String?
+
+    public init(
+        id: String,
+        name: String,
+        albums: [GroupedAlbum],
+        tracks: [Track],
+        artworkHash: String?
+    ) {
+        self.id = id
+        self.name = name
+        self.albums = albums
+        self.tracks = tracks
+        self.artworkHash = artworkHash
+    }
+}
+
+public struct MobileFolderNode: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let path: String
+    public let isLinkedSource: Bool
+    public let subfolders: [MobileFolderNode]
+    public let tracks: [Track]
+    public let totalTrackCount: Int
+
+    public init(
+        id: String,
+        name: String,
+        path: String,
+        isLinkedSource: Bool = false,
+        subfolders: [MobileFolderNode],
+        tracks: [Track],
+        totalTrackCount: Int
+    ) {
+        self.id = id
+        self.name = name
+        self.path = path
+        self.isLinkedSource = isLinkedSource
+        self.subfolders = subfolders
+        self.tracks = tracks
+        self.totalTrackCount = totalTrackCount
+    }
+
+    /// Flattens all tracks in this folder and all descendant folders in display order.
+    public var allTracksRecursive: [Track] {
+        var result = tracks
+        for child in subfolders {
+            result.append(contentsOf: child.allTracksRecursive)
+        }
+        return result
+    }
+}
+
+// MARK: - Single & Batch Tag Edit Draft
+
+public enum MobileTagFieldUpdate<Value: Sendable & Hashable>: Sendable, Hashable {
+    case unchanged
+    case set(Value)
+}
+
+public struct MobileTagEditDraft: Sendable, Hashable {
+    public var title: MobileTagFieldUpdate<String> = .unchanged
+    public var artists: MobileTagFieldUpdate<[String]> = .unchanged
+    public var album: MobileTagFieldUpdate<String> = .unchanged
+    public var albumArtists: MobileTagFieldUpdate<[String]> = .unchanged
+    public var composers: MobileTagFieldUpdate<[String]> = .unchanged
+    public var genres: MobileTagFieldUpdate<[String]> = .unchanged
+    public var year: MobileTagFieldUpdate<Int?> = .unchanged
+    public var trackNumber: MobileTagFieldUpdate<Int?> = .unchanged
+    public var trackTotal: MobileTagFieldUpdate<Int?> = .unchanged
+    public var discNumber: MobileTagFieldUpdate<Int?> = .unchanged
+    public var discTotal: MobileTagFieldUpdate<Int?> = .unchanged
+    public var isCompilation: MobileTagFieldUpdate<Bool> = .unchanged
+    public var lyricsPlain: MobileTagFieldUpdate<String?> = .unchanged
+    public var replacementArtworkData: Data? = nil
+    public var removeArtwork: Bool = false
+
+    public init() {}
+
+    public var hasChanges: Bool {
+        title != .unchanged
+            || artists != .unchanged
+            || album != .unchanged
+            || albumArtists != .unchanged
+            || composers != .unchanged
+            || genres != .unchanged
+            || year != .unchanged
+            || trackNumber != .unchanged
+            || trackTotal != .unchanged
+            || discNumber != .unchanged
+            || discTotal != .unchanged
+            || isCompilation != .unchanged
+            || lyricsPlain != .unchanged
+            || replacementArtworkData != nil
+            || removeArtwork
+    }
+}
+
+// MARK: - Empty State Actions
+
+public enum MobileEmptyStateAction: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case fromMac
+    case fromFiles
+    case trySampleMusic
+
+    public var id: String { rawValue }
+}
+
+// MARK: - Formatting Helpers
+
+public enum MobileLibraryFormatting {
+    public static func trackDuration(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds > 0 else { return "0:00" }
+        let total = Int(seconds.rounded())
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+        }
+        return String(format: "%d:%02d", minutes, secs)
+    }
+
+    public static func totalDurationSummary(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds > 0 else { return "0 min" }
+        let totalMinutes = max(1, Int((seconds / 60.0).rounded()))
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours > 0 && minutes > 0 {
+            return "\(hours) hr \(minutes) min"
+        }
+        if hours > 0 {
+            return "\(hours) hr"
+        }
+        return "\(minutes) min"
+    }
+
+    public static func songCountLabel(_ count: Int) -> String {
+        count == 1 ? "1 song" : "\(count) songs"
+    }
+
+    public static func albumCountLabel(_ count: Int) -> String {
+        count == 1 ? "1 album" : "\(count) albums"
+    }
+
+    public static func formatSummary(for album: GroupedAlbum) -> String {
+        var parts: [String] = []
+        if let first = album.tracks.first {
+            let codecs = Set(album.tracks.map { $0.format.displayName })
+            if codecs.count == 1 {
+                parts.append(first.format.displayName)
+            } else {
+                parts.append("Mixed Formats")
+            }
+            if album.isHiRes {
+                let maxDepth = album.tracks.map(\.bitDepth).max() ?? first.bitDepth
+                let maxRate = album.tracks.map(\.sampleRate).max() ?? first.sampleRate
+                let khz = maxRate % 1000 == 0
+                    ? "\(maxRate / 1000) kHz"
+                    : String(format: "%.1f kHz", Double(maxRate) / 1000.0)
+                parts.append("\(maxDepth)-bit / \(khz) Hi-Res")
+            } else if album.isLossless {
+                let maxDepth = album.tracks.map(\.bitDepth).max() ?? first.bitDepth
+                let maxRate = album.tracks.map(\.sampleRate).max() ?? first.sampleRate
+                let khz = maxRate % 1000 == 0
+                    ? "\(maxRate / 1000) kHz"
+                    : String(format: "%.1f kHz", Double(maxRate) / 1000.0)
+                parts.append("\(maxDepth)-bit / \(khz) Lossless")
+            } else if first.bitrateKbps > 0 {
+                parts.append("\(first.bitrateKbps) kbps")
+            }
+        }
+        parts.append(songCountLabel(album.trackCount))
+        parts.append(totalDurationSummary(album.totalDurationSeconds))
+        return parts.joined(separator: " · ")
+    }
+
+    public static func stars(fromRating rating: Int) -> Int {
+        max(0, min(5, Int((Double(max(0, min(100, rating))) / 20.0).rounded())))
+    }
+
+    public static func rawRating(fromStars stars: Int) -> Int {
+        max(0, min(5, stars)) * 20
+    }
+
+    public static func parseMultiValueTag(_ raw: String) -> [String] {
+        raw.split(separator: ";")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+}
+
+// MARK: - MobileLibraryStore
+
+@MainActor
+public final class MobileLibraryStore: ObservableObject {
+    private static let homeConfigDefaultsKey = "audio.sonokeep.mobile.homeSectionConfig.v1"
+    private static let cosmeticsDefaultsKey = "audio.sonokeep.mobile.cosmeticPreferences.v1"
+    private static let recentSearchesDefaultsKey = "audio.sonokeep.mobile.recentSearches.v1"
+
+    public let database: LibraryDatabase
+    public let artworkCache: MobileArtworkCache
+    private let userDefaults: UserDefaults
+    private let originDeviceID: String
+
+    @Published public private(set) var tracks: [Track] = []
+    @Published public private(set) var groupedAlbums: [GroupedAlbum] = []
+    @Published public private(set) var artists: [MobileArtistGroup] = []
+    @Published public private(set) var genres: [MobileCategoryGroup] = []
+    @Published public private(set) var composers: [MobileCategoryGroup] = []
+    @Published public private(set) var folders: [MobileFolderNode] = []
+    @Published public private(set) var sources: [LibrarySource] = []
+    @Published public private(set) var manualPlaylists: [ManualPlaylist] = []
+    @Published public private(set) var smartPlaylists: [SmartPlaylist] = []
+    @Published public private(set) var savedQueues: [SavedQueue] = []
+    @Published public var homeConfig: HomeSectionConfig {
+        didSet {
+            persistHomeConfig(homeConfig)
+        }
+    }
+    @Published public private(set) var playHistoryStats: ListeningStatsSummary = ListeningStatsSummary()
+    @Published public private(set) var thisTimeLastYearTracks: [Track] = []
+    @Published public var cosmetics: CosmeticPreferences {
+        didSet {
+            persistCosmetics(cosmetics)
+        }
+    }
+    @Published public private(set) var recentSearches: [String] = []
+    @Published public private(set) var isLoading: Bool = false
+    @Published public private(set) var lastErrorMessage: String?
+    @Published public private(set) var searchIndexVersion: Int = 0
+
+    public var isEmpty: Bool {
+        tracks.isEmpty
+    }
+
+    // Playback integration closures (wired via attachPlaybackController or directly by SonoKeepMobileApp)
+    public var onPlayTracks: (([Track], Int) async -> Void)?
+    public var onEnqueueNext: (([Track]) -> Void)?
+    public var onEnqueueLast: (([Track]) -> Void)?
+    public var onSwitchSavedQueue: ((UUID) async -> Void)?
+    public var onDeleteSavedQueue: ((UUID) async -> Void)?
+
+    private var tracksByID: [UUID: Track] = [:]
+    private var albumsByID: [String: GroupedAlbum] = [:]
+    private var sourceNamesByID: [UUID: String] = [:]
+    private var fuzzyIndex: FuzzyLibrarySearchIndex = FuzzyLibrarySearchIndex(tracks: [], playlists: [])
+    private let smartEvaluator = SmartPlaylistEvaluator()
+    private var notificationCancellable: AnyCancellable?
+    private var isPostingInternalLibraryChange = false
+    private var activeReloadGeneration: UInt64 = 0
+
+    public init(
+        database: LibraryDatabase? = nil,
+        inMemory: Bool = false,
+        artworkCache: MobileArtworkCache = .shared,
+        userDefaults: UserDefaults? = nil,
+        originDeviceID: String = "ios-local"
+    ) {
+        if let database {
+            self.database = database
+        } else if inMemory {
+            self.database = (try? LibraryDatabase.inMemory()) ?? {
+                fatalError("Unable to initialize in-memory LibraryDatabase")
+            }()
+        } else {
+            if let diskDB = try? LibraryDatabase(url: MobileAppGroup.databaseURL) {
+                self.database = diskDB
+            } else {
+                self.database = (try? LibraryDatabase.inMemory()) ?? {
+                    fatalError("Unable to initialize fallback LibraryDatabase")
+                }()
+            }
+        }
+
+        self.artworkCache = artworkCache
+        self.userDefaults = userDefaults ?? UserDefaults(suiteName: MobileAppGroup.identifier) ?? .standard
+        self.originDeviceID = originDeviceID
+        self.homeConfig = Self.loadHomeConfig(from: self.userDefaults)
+        self.cosmetics = Self.loadCosmetics(from: self.userDefaults)
+        self.recentSearches = self.userDefaults.stringArray(forKey: Self.recentSearchesDefaultsKey) ?? []
+
+        artworkCache.configure(database: self.database)
+
+        notificationCancellable = NotificationCenter.default
+            .publisher(for: .sonoKeepMobileLibraryDidChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, !self.isPostingInternalLibraryChange else { return }
+                Task { [weak self] in
+                    await self?.reload()
+                }
+            }
+    }
+
+    /// Convenience helper for binding a concrete `MobilePlaybackControlling` service to store playback actions.
+    public func attachPlaybackController<P: MobilePlaybackControlling>(_ controller: P) {
+        onPlayTracks = { [weak controller] tracks, startIndex in
+            guard let controller, !tracks.isEmpty else { return }
+            let clamped = max(0, min(tracks.count - 1, startIndex))
+            await controller.play(tracks: tracks, startingAt: clamped)
+        }
+        onEnqueueNext = { [weak controller] tracks in
+            guard let controller, !tracks.isEmpty else { return }
+            controller.enqueueNext(tracks)
+        }
+        onEnqueueLast = { [weak controller] tracks in
+            guard let controller, !tracks.isEmpty else { return }
+            controller.enqueueLast(tracks)
+        }
+        onSwitchSavedQueue = { [weak controller] queueID in
+            guard let controller else { return }
+            await controller.switchToSavedQueue(queueID)
+        }
+        onDeleteSavedQueue = { [weak controller] queueID in
+            guard let controller else { return }
+            await controller.deleteSavedQueue(queueID)
+        }
+    }
+
+    // MARK: - Reload & Derived Library Projections
+
+    private struct ReloadSnapshot: Sendable {
+        let tracks: [Track]
+        let tracksByID: [UUID: Track]
+        let groupedAlbums: [GroupedAlbum]
+        let albumsByID: [String: GroupedAlbum]
+        let artists: [MobileArtistGroup]
+        let genres: [MobileCategoryGroup]
+        let composers: [MobileCategoryGroup]
+        let folders: [MobileFolderNode]
+        let sources: [LibrarySource]
+        let sourceNamesByID: [UUID: String]
+        let manualPlaylists: [ManualPlaylist]
+        let smartPlaylists: [SmartPlaylist]
+        let savedQueues: [SavedQueue]
+        let playHistoryStats: ListeningStatsSummary
+        let thisTimeLastYearTracks: [Track]
+        let fuzzyIndex: FuzzyLibrarySearchIndex
+    }
+
+    public func reload() async {
+        activeReloadGeneration &+= 1
+        let generation = activeReloadGeneration
+        isLoading = true
+        lastErrorMessage = nil
+
+        let db = self.database
+        let musicRootPath = MobileAppGroup.musicDirectoryURL.path
+
+        do {
+            let snapshot = try await Task.detached(priority: .userInitiated) { () throws -> ReloadSnapshot in
+                let allTracks = try await db.fetchAllTracks(sort: TrackSortSpec(field: "albumArtist", ascending: true))
+                let sources = try await db.fetchSources()
+                let manual = try await db.fetchManualPlaylists()
+                let smart = try await db.fetchSmartPlaylists()
+                let queues = try await db.fetchSavedQueues()
+                let stats = try await db.fetchListeningStats(topLimit: 25)
+                let index = try await db.buildFuzzySearchIndex()
+
+                let now = Date()
+                let calendar = Calendar.current
+                var lastYearHistoryIDs: [UUID] = []
+                if let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: now),
+                   let windowStart = calendar.date(byAdding: .day, value: -14, to: oneYearAgo),
+                   let windowEnd = calendar.date(byAdding: .day, value: 14, to: oneYearAgo) {
+                    let entries = (try? await db.fetchPlayHistory(from: windowStart, to: windowEnd, limit: 200)) ?? []
+                    var seen = Set<UUID>()
+                    for entry in entries where seen.insert(entry.trackID).inserted {
+                        lastYearHistoryIDs.append(entry.trackID)
+                    }
+                }
+
+                var byID: [UUID: Track] = [:]
+                byID.reserveCapacity(allTracks.count)
+                for t in allTracks { byID[t.id] = t }
+
+                let grouped = AlbumGrouper.group(tracks: allTracks)
+                var albumMap: [String: GroupedAlbum] = [:]
+                albumMap.reserveCapacity(grouped.count)
+                for a in grouped { albumMap[a.id] = a }
+
+                let artistGroups = Self.buildArtistGroups(tracks: allTracks, albums: grouped)
+                let genreGroups = Self.buildCategoryGroups(tracks: allTracks, albums: grouped) { $0.genres }
+                let composerGroups = Self.buildCategoryGroups(tracks: allTracks, albums: grouped) { $0.composers }
+                let folderTree = Self.buildFolderTree(tracks: allTracks, sources: sources, musicRootPath: musicRootPath)
+
+                var sourceNames: [UUID: String] = [:]
+                for s in sources { sourceNames[s.id] = s.name }
+
+                var lastYearTracks = lastYearHistoryIDs.compactMap { byID[$0] }
+                if lastYearTracks.isEmpty, let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: now) {
+                    let targetYear = calendar.component(.year, from: oneYearAgo)
+                    let targetMonth = calendar.component(.month, from: oneYearAgo)
+                    lastYearTracks = allTracks.filter { track in
+                        let addedYear = calendar.component(.year, from: track.dateAdded)
+                        let addedMonth = calendar.component(.month, from: track.dateAdded)
+                        if addedYear == targetYear && addedMonth == targetMonth {
+                            return true
+                        }
+                        if let lp = track.lastPlayed {
+                            let lpYear = calendar.component(.year, from: lp)
+                            let lpMonth = calendar.component(.month, from: lp)
+                            if lpYear == targetYear && lpMonth == targetMonth {
+                                return true
+                            }
+                        }
+                        return false
+                    }
+                }
+
+                return ReloadSnapshot(
+                    tracks: allTracks,
+                    tracksByID: byID,
+                    groupedAlbums: grouped,
+                    albumsByID: albumMap,
+                    artists: artistGroups,
+                    genres: genreGroups,
+                    composers: composerGroups,
+                    folders: folderTree,
+                    sources: sources,
+                    sourceNamesByID: sourceNames,
+                    manualPlaylists: manual,
+                    smartPlaylists: smart,
+                    savedQueues: queues,
+                    playHistoryStats: stats,
+                    thisTimeLastYearTracks: Array(lastYearTracks.prefix(30)),
+                    fuzzyIndex: index
+                )
+            }.value
+
+            guard generation == activeReloadGeneration else { return }
+
+            self.tracks = snapshot.tracks
+            self.tracksByID = snapshot.tracksByID
+            self.groupedAlbums = snapshot.groupedAlbums
+            self.albumsByID = snapshot.albumsByID
+            self.artists = snapshot.artists
+            self.genres = snapshot.genres
+            self.composers = snapshot.composers
+            self.folders = snapshot.folders
+            self.sources = snapshot.sources
+            self.sourceNamesByID = snapshot.sourceNamesByID
+            self.manualPlaylists = snapshot.manualPlaylists
+            self.smartPlaylists = snapshot.smartPlaylists
+            self.savedQueues = snapshot.savedQueues
+            self.playHistoryStats = snapshot.playHistoryStats
+            self.thisTimeLastYearTracks = snapshot.thisTimeLastYearTracks
+            self.fuzzyIndex = snapshot.fuzzyIndex
+            self.searchIndexVersion &+= 1
+            self.isLoading = false
+        } catch {
+            guard generation == activeReloadGeneration else { return }
+            self.lastErrorMessage = error.localizedDescription
+            self.isLoading = false
+        }
+    }
+
+    // MARK: - Lookup & Home Data Helpers
+
+    public func track(by id: UUID) -> Track? {
+        tracksByID[id]
+    }
+
+    public func album(by id: String) -> GroupedAlbum? {
+        albumsByID[id]
+    }
+
+    public func artist(byNormalizedKey key: String) -> MobileArtistGroup? {
+        if let direct = artists.first(where: { $0.id == key }) {
+            return direct
+        }
+        return artists.first { FuzzySearchMatcher.normalize($0.name) == key }
+    }
+
+    public func composer(byNormalizedKey key: String) -> MobileCategoryGroup? {
+        if let direct = composers.first(where: { $0.id == key }) {
+            return direct
+        }
+        return composers.first { FuzzySearchMatcher.normalize($0.name) == key }
+    }
+
+    public func manualPlaylist(by id: UUID) -> ManualPlaylist? {
+        manualPlaylists.first { $0.id == id }
+    }
+
+    public func smartPlaylist(by id: UUID) -> SmartPlaylist? {
+        smartPlaylists.first { $0.id == id }
+    }
+
+    public func recentlyAddedAlbums(limit: Int = 16) -> [GroupedAlbum] {
+        let sorted = groupedAlbums.sorted { lhs, rhs in
+            let lDate = lhs.tracks.map(\.dateAdded).max() ?? .distantPast
+            let rDate = rhs.tracks.map(\.dateAdded).max() ?? .distantPast
+            if lDate != rDate { return lDate > rDate }
+            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+        }
+        return Array(sorted.prefix(max(1, limit)))
+    }
+
+    public func recentlyAddedTracks(limit: Int = 24) -> [Track] {
+        let sorted = tracks.sorted { lhs, rhs in
+            if lhs.dateAdded != rhs.dateAdded { return lhs.dateAdded > rhs.dateAdded }
+            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+        }
+        return Array(sorted.prefix(max(1, limit)))
+    }
+
+    public func mostPlayedTracks(limit: Int = 20) -> [Track] {
+        let played = tracks.filter { $0.playCount > 0 }.sorted { lhs, rhs in
+            if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
+            let lDate = lhs.lastPlayed ?? .distantPast
+            let rDate = rhs.lastPlayed ?? .distantPast
+            if lDate != rDate { return lDate > rDate }
+            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+        }
+        return Array(played.prefix(max(1, limit)))
+    }
+
+    public func lovedTracks(limit: Int = 50) -> [Track] {
+        let loved = tracks.filter(\.isLoved).sorted { lhs, rhs in
+            let lDate = lhs.lovedUpdatedAt ?? lhs.dateAdded
+            let rDate = rhs.lovedUpdatedAt ?? rhs.dateAdded
+            if lDate != rDate { return lDate > rDate }
+            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+        }
+        return Array(loved.prefix(max(1, limit)))
+    }
+
+    public func tracks(for smartPlaylist: SmartPlaylist) -> [Track] {
+        smartEvaluator.evaluate(
+            smartPlaylist,
+            tracks: tracks,
+            sourceNames: sourceNamesByID
+        )
+    }
+
+    public func tracks(for manualPlaylist: ManualPlaylist) -> [Track] {
+        manualPlaylist.trackIDs.compactMap { tracksByID[$0] }
+    }
+
+    public func tracks(inGenre genre: String) -> [Track] {
+        let key = AlbumGrouper.normalizeGroupingToken(genre)
+        return genres.first(where: { $0.id == key })?.tracks ?? []
+    }
+
+    public func albums(inGenre genre: String) -> [GroupedAlbum] {
+        let key = AlbumGrouper.normalizeGroupingToken(genre)
+        return genres.first(where: { $0.id == key })?.albums ?? []
+    }
+
+    public func categoryCount(for category: MobileLibraryCategory) -> Int {
+        switch category {
+        case .albums: return groupedAlbums.count
+        case .artists: return artists.count
+        case .songs: return tracks.count
+        case .playlists: return manualPlaylists.count + smartPlaylists.count
+        case .genres: return genres.count
+        case .composers: return composers.count
+        case .folders: return folders.count
+        }
+    }
+
+    // MARK: - Off-Main-Thread Fuzzy Search (<16 ms at 50k tracks)
+
+    public func search(query: String, limitPerCategory: Int = 25) async -> FuzzyLibrarySearchResults {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return FuzzyLibrarySearchResults(query: query, elapsedMilliseconds: 0)
+        }
+        let currentIndex = self.fuzzyIndex
+        return await Task.detached(priority: .userInitiated) {
+            currentIndex.search(query: trimmed, limitPerCategory: limitPerCategory)
+        }.value
+    }
+
+    public func recordRecentSearch(_ query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else { return }
+        var updated = recentSearches.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }
+        updated.insert(trimmed, at: 0)
+        if updated.count > 12 {
+            updated = Array(updated.prefix(12))
+        }
+        recentSearches = updated
+        userDefaults.set(updated, forKey: Self.recentSearchesDefaultsKey)
+    }
+
+    public func clearRecentSearches() {
+        recentSearches = []
+        userDefaults.removeObject(forKey: Self.recentSearchesDefaultsKey)
+    }
+
+    // MARK: - Playback Actions
+
+    public func play(tracks: [Track], startingAt index: Int = 0) {
+        guard !tracks.isEmpty else { return }
+        let clamped = max(0, min(tracks.count - 1, index))
+        guard let handler = onPlayTracks else { return }
+        Task {
+            await handler(tracks, clamped)
+        }
+    }
+
+    public func playAlbum(_ album: GroupedAlbum, shuffled: Bool = false) {
+        guard !album.tracks.isEmpty else { return }
+        let list = shuffled ? album.tracks.shuffled() : album.tracks
+        play(tracks: list, startingAt: 0)
+    }
+
+    public func playNext(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        onEnqueueNext?(tracks)
+    }
+
+    public func addToQueue(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        onEnqueueLast?(tracks)
+    }
+
+    public func activateSavedQueue(_ queue: SavedQueue) {
+        if let onSwitchSavedQueue {
+            Task {
+                await onSwitchSavedQueue(queue.id)
+            }
+            return
+        }
+        let resolved = queue.trackIDs.compactMap { tracksByID[$0] }
+        guard !resolved.isEmpty else { return }
+        let idx = max(0, min(resolved.count - 1, queue.currentIndex))
+        play(tracks: resolved, startingAt: idx)
+    }
+
+    public func deleteSavedQueue(id: UUID) async {
+        do {
+            if let onDeleteSavedQueue {
+                await onDeleteSavedQueue(id)
+            } else {
+                try await database.deleteSavedQueue(id: id)
+            }
+            await reload()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Track Rating & Loved Mutations (Synced LWW + Change Log)
+
+    public func toggleLoved(for track: Track) async {
+        await setLoved(!track.isLoved, for: [track.id])
+    }
+
+    public func setLoved(_ isLoved: Bool, for trackIDs: [UUID]) async {
+        guard !trackIDs.isEmpty else { return }
+        do {
+            if trackIDs.count == 1, let single = trackIDs.first {
+                try await database.setLoved(trackID: single, isLoved: isLoved)
+            } else {
+                try await database.setTracksLoved(trackIDs: trackIDs, isLoved: isLoved)
+            }
+            await reload()
+            postLibraryDidChangeNotification()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func setStarRating(_ stars: Int, for trackIDs: [UUID]) async {
+        let raw = MobileLibraryFormatting.rawRating(fromStars: stars)
+        await setRawRating(raw, for: trackIDs)
+    }
+
+    public func setRawRating(_ rating0to100: Int, for trackIDs: [UUID]) async {
+        guard !trackIDs.isEmpty else { return }
+        let clamped = max(0, min(100, rating0to100))
+        do {
+            if trackIDs.count == 1, let single = trackIDs.first {
+                try await database.setRating(trackID: single, rating: clamped)
+            } else {
+                try await database.setTracksRating(trackIDs: trackIDs, rating: clamped)
+            }
+            await reload()
+            postLibraryDidChangeNotification()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Tag & Artwork Editing (Single & Batch, Syncs Back to Mac)
+
+    public func fetchFullLyrics(for trackID: UUID) async -> (plain: String?, syncedLRC: String?) {
+        (try? await database.fetchLyrics(trackID: trackID)) ?? (nil, nil)
+    }
+
+    public func applyTagEdits(_ draft: MobileTagEditDraft, to trackIDs: [UUID]) async throws {
+        guard !trackIDs.isEmpty, draft.hasChanges else { return }
+
+        let existingTracks = try await database.fetchTracks(ids: trackIDs, includeBlobs: true)
+        guard !existingTracks.isEmpty else { return }
+
+        var newArtworkMeta: ArtworkDimensions? = nil
+        if let artworkData = draft.replacementArtworkData, !artworkData.isEmpty {
+            let stored = artworkCache.storeArtworkData(artworkData)
+            let dims = stored ?? ArtworkDimensions(
+                width: 0,
+                height: 0,
+                mimeType: "image/jpeg",
+                sha256: MobileArtworkCache.sha256Hex(artworkData)
+            )
+            try await database.saveArtwork(
+                hash: dims.sha256,
+                mimeType: dims.mimeType,
+                width: dims.width,
+                height: dims.height,
+                data: artworkData
+            )
+            try await database.appendChangeLog(
+                entityType: .artwork,
+                entityID: dims.sha256,
+                op: .upsert,
+                payloadJSON: "{\"mimeType\":\"\(dims.mimeType)\",\"width\":\(dims.width),\"height\":\(dims.height)}",
+                originDeviceID: originDeviceID,
+                updatedAt: Date()
+            )
+            newArtworkMeta = dims
+        }
+
+        var updatedTracks: [Track] = []
+        var syncEdits: [SyncTrackTagEdit] = []
+        updatedTracks.reserveCapacity(existingTracks.count)
+
+        for original in existingTracks {
+            var edited = original
+            var explicitChangedFields: Set<String> = []
+
+            if case .set(let val) = draft.title {
+                edited.title = val
+            }
+            if case .set(let val) = draft.artists {
+                edited.artists = val
+            }
+            if case .set(let val) = draft.album {
+                edited.album = val
+            }
+            if case .set(let val) = draft.albumArtists {
+                edited.albumArtists = val
+            }
+            if case .set(let val) = draft.composers {
+                edited.composers = val
+            }
+            if case .set(let val) = draft.genres {
+                edited.genres = val
+            }
+            if case .set(let val) = draft.year {
+                edited.year = val
+            }
+            if case .set(let val) = draft.trackNumber {
+                edited.trackNumber = val
+            }
+            if case .set(let val) = draft.trackTotal {
+                edited.trackTotal = val
+            }
+            if case .set(let val) = draft.discNumber {
+                edited.discNumber = val
+            }
+            if case .set(let val) = draft.discTotal {
+                edited.discTotal = val
+            }
+            if case .set(let val) = draft.isCompilation {
+                edited.isCompilation = val
+            }
+            if case .set(let val) = draft.lyricsPlain {
+                let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
+                edited.lyricsPlain = (cleaned?.isEmpty == false) ? val : nil
+                edited.hasLyricsFlag = !(edited.lyricsPlain?.isEmpty ?? true) || !(edited.lyricsSyncedLRC?.isEmpty ?? true)
+                explicitChangedFields.insert(TrackMetadataField.lyrics.rawValue)
+            }
+
+            if let art = newArtworkMeta {
+                edited.artworkHash = art.sha256
+                edited.artworkWidth = art.width
+                edited.artworkHeight = art.height
+                edited.hasFrontCover = true
+                explicitChangedFields.insert(TrackMetadataField.artwork.rawValue)
+            } else if draft.removeArtwork {
+                edited.artworkHash = nil
+                edited.artworkWidth = 0
+                edited.artworkHeight = 0
+                edited.hasFrontCover = false
+                explicitChangedFields.insert(TrackMetadataField.artwork.rawValue)
+            }
+
+            var diffed = Track.diffEditableFields(from: original, to: edited)
+            diffed.formUnion(explicitChangedFields)
+            guard !diffed.isEmpty else { continue }
+
+            let ts = SyncMergeEngine.nextMonotonicTimestamp(after: original.tagsUpdatedAt)
+            edited.userEditedFields.formUnion(diffed)
+            edited.tagsUpdatedAt = ts
+            edited.dateModified = max(original.dateModified, ts)
+            edited.albumReleaseType = AlbumGrouper.classifyReleaseType(for: [edited])
+            updatedTracks.append(edited)
+
+            syncEdits.append(SyncTrackTagEdit(
+                trackID: edited.id,
+                userEditedFields: diffed,
+                updatedAt: ts,
+                originDeviceID: originDeviceID,
+                title: diffed.contains(TrackMetadataField.title.rawValue) ? edited.title : nil,
+                artists: diffed.contains(TrackMetadataField.artist.rawValue) ? edited.artists : nil,
+                album: diffed.contains(TrackMetadataField.album.rawValue) ? edited.album : nil,
+                albumArtists: diffed.contains(TrackMetadataField.albumArtist.rawValue) ? edited.albumArtists : nil,
+                genres: diffed.contains(TrackMetadataField.genre.rawValue) ? edited.genres : nil,
+                composers: diffed.contains(TrackMetadataField.composer.rawValue) ? edited.composers : nil,
+                year: diffed.contains(TrackMetadataField.year.rawValue) ? edited.year : nil,
+                trackNumber: diffed.contains(TrackMetadataField.trackNumber.rawValue) ? edited.trackNumber : nil,
+                trackTotal: diffed.contains(TrackMetadataField.trackTotal.rawValue) ? edited.trackTotal : nil,
+                discNumber: diffed.contains(TrackMetadataField.discNumber.rawValue) ? edited.discNumber : nil,
+                discTotal: diffed.contains(TrackMetadataField.discTotal.rawValue) ? edited.discTotal : nil,
+                lyricsPlain: diffed.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsPlain : nil,
+                lyricsSyncedLRC: diffed.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsSyncedLRC : nil,
+                isCompilation: diffed.contains(TrackMetadataField.isCompilation.rawValue) ? edited.isCompilation : nil
+            ))
+        }
+
+        guard !updatedTracks.isEmpty else { return }
+
+        try await database.upsertTracks(updatedTracks)
+
+        let encoder = JSONEncoder()
+        for edit in syncEdits {
+            let payloadJSON: String
+            if let encoded = try? encoder.encode(edit),
+               let json = String(data: encoded, encoding: .utf8) {
+                payloadJSON = json
+            } else {
+                payloadJSON = "{}"
+            }
+            try await database.appendChangeLog(
+                entityType: .track,
+                entityID: edit.trackID.uuidString,
+                op: .tagEdit,
+                payloadJSON: payloadJSON,
+                originDeviceID: originDeviceID,
+                updatedAt: edit.updatedAt
+            )
+        }
+
+        await reload()
+        postLibraryDidChangeNotification()
+    }
+
+    // MARK: - Manual & Smart Playlists CRUD
+
+    @discardableResult
+    public func createManualPlaylist(
+        name: String,
+        description: String = "",
+        trackIDs: [UUID] = []
+    ) async throws -> ManualPlaylist {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalName = trimmed.isEmpty ? "Untitled Playlist" : trimmed
+        let now = Date()
+        let playlist = ManualPlaylist(
+            name: finalName,
+            trackIDs: trackIDs,
+            dateCreated: now,
+            dateModified: now,
+            description: description.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        try await database.upsertManualPlaylist(playlist)
+        await reload()
+        postLibraryDidChangeNotification()
+        return playlist
+    }
+
+    public func updateManualPlaylist(_ playlist: ManualPlaylist) async throws {
+        var updated = playlist
+        updated.dateModified = Date()
+        try await database.upsertManualPlaylist(updated)
+        await reload()
+        postLibraryDidChangeNotification()
+    }
+
+    public func addTracks(_ trackIDs: [UUID], toManualPlaylist playlistID: UUID) async throws {
+        guard !trackIDs.isEmpty, var playlist = try await database.fetchManualPlaylist(id: playlistID) else {
+            return
+        }
+        playlist.trackIDs.append(contentsOf: trackIDs)
+        playlist.dateModified = Date()
+        try await database.upsertManualPlaylist(playlist)
+        await reload()
+        postLibraryDidChangeNotification()
+    }
+
+    public func removeTracks(at offsets: IndexSet, fromManualPlaylist playlistID: UUID) async throws {
+        guard var playlist = try await database.fetchManualPlaylist(id: playlistID) else { return }
+        for index in offsets.sorted(by: >) where playlist.trackIDs.indices.contains(index) {
+            playlist.trackIDs.remove(at: index)
+        }
+        playlist.dateModified = Date()
+        try await database.upsertManualPlaylist(playlist)
+        await reload()
+        postLibraryDidChangeNotification()
+    }
+
+    public func moveTracks(
+        from source: IndexSet,
+        to destination: Int,
+        inManualPlaylist playlistID: UUID
+    ) async throws {
+        guard var playlist = try await database.fetchManualPlaylist(id: playlistID) else { return }
+        let moving = source.sorted().compactMap { playlist.trackIDs.indices.contains($0) ? playlist.trackIDs[$0] : nil }
+        for idx in source.sorted(by: >) where playlist.trackIDs.indices.contains(idx) {
+            playlist.trackIDs.remove(at: idx)
+        }
+        let adjusted = min(max(0, destination - source.filter { $0 < destination }.count), playlist.trackIDs.count)
+        playlist.trackIDs.insert(contentsOf: moving, at: adjusted)
+        playlist.dateModified = Date()
+        try await database.upsertManualPlaylist(playlist)
+        await reload()
+        postLibraryDidChangeNotification()
+    }
+
+    public func deleteManualPlaylist(id: UUID) async throws {
+        try await database.deleteManualPlaylist(id: id)
+        await reload()
+        postLibraryDidChangeNotification()
+    }
+
+    public func upsertSmartPlaylist(_ playlist: SmartPlaylist) async throws {
+        var updated = playlist
+        let trimmed = updated.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.name = trimmed.isEmpty ? "Untitled Smart Playlist" : trimmed
+        updated.dateModified = Date()
+        try await database.upsertSmartPlaylist(updated)
+        await reload()
+        postLibraryDidChangeNotification()
+    }
+
+    public func deleteSmartPlaylist(id: UUID) async throws {
+        try await database.deleteSmartPlaylist(id: id)
+        var nextConfig = homeConfig
+        nextConfig.remove(kind: .smartPlaylist(id))
+        homeConfig = nextConfig
+        await reload()
+        postLibraryDidChangeNotification()
+    }
+
+    // MARK: - Explicit-Confirmation Track Deletion
+
+    /// Removes tracks from the local library (and optionally removes managed local files inside `MobileAppGroup.musicDirectoryURL`).
+    /// UI callers must always require explicit user confirmation before invoking this method.
+    public func deleteTracks(ids: [UUID], removeManagedLocalFiles: Bool = false) async throws {
+        guard !ids.isEmpty else { return }
+        if removeManagedLocalFiles {
+            let musicRoot = MobileAppGroup.musicDirectoryURL.standardizedFileURL.path
+            let toRemove = ids.compactMap { tracksByID[$0] }
+            for track in toRemove {
+                let candidate = URL(fileURLWithPath: track.filePath).standardizedFileURL
+                if candidate.path.hasPrefix(musicRoot) {
+                    try? FileManager.default.removeItem(at: candidate)
+                }
+            }
+        }
+        try await database.deleteTracks(ids: ids)
+        await reload()
+        postLibraryDidChangeNotification()
+    }
+
+    // MARK: - Home Config & Cosmetics Persistence
+
+    public func updateHomeConfig(_ config: HomeSectionConfig) {
+        homeConfig = config
+    }
+
+    public func resetHomeConfigToDefault() {
+        homeConfig = .default
+    }
+
+    public func updateCosmetics(_ prefs: CosmeticPreferences) {
+        cosmetics = prefs
+    }
+
+    private func postLibraryDidChangeNotification() {
+        isPostingInternalLibraryChange = true
+        NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+        isPostingInternalLibraryChange = false
+    }
+
+    private static func loadHomeConfig(from defaults: UserDefaults) -> HomeSectionConfig {
+        guard let data = defaults.data(forKey: homeConfigDefaultsKey),
+              let decoded = try? JSONDecoder().decode(HomeSectionConfig.self, from: data) else {
+            return .default
+        }
+        return decoded
+    }
+
+    private func persistHomeConfig(_ config: HomeSectionConfig) {
+        guard let data = try? JSONEncoder().encode(config) else { return }
+        userDefaults.set(data, forKey: Self.homeConfigDefaultsKey)
+    }
+
+    private static func loadCosmetics(from defaults: UserDefaults) -> CosmeticPreferences {
+        guard let data = defaults.data(forKey: cosmeticsDefaultsKey),
+              let decoded = try? JSONDecoder().decode(CosmeticPreferences.self, from: data) else {
+            return CosmeticPreferences()
+        }
+        return decoded
+    }
+
+    private func persistCosmetics(_ prefs: CosmeticPreferences) {
+        guard let data = try? JSONEncoder().encode(prefs) else { return }
+        userDefaults.set(data, forKey: Self.cosmeticsDefaultsKey)
+    }
+
+    // MARK: - Pure Static Library Group Builders (Off-Main-Thread Safe)
+
+    private nonisolated static func buildArtistGroups(
+        tracks: [Track],
+        albums: [GroupedAlbum]
+    ) -> [MobileArtistGroup] {
+        var tracksByArtist: [String: (name: String, tracks: [Track])] = [:]
+        var albumsByArtist: [String: [GroupedAlbum]] = [:]
+
+        for album in albums {
+            let key = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+            guard !key.isEmpty else { continue }
+            albumsByArtist[key, default: []].append(album)
+            if tracksByArtist[key] == nil {
+                tracksByArtist[key] = (album.albumArtist, [])
+            }
+        }
+
+        for track in tracks {
+            let resolvedArtist = AlbumGrouper.resolvedAlbumArtist(for: track)
+            let key = AlbumGrouper.normalizeGroupingToken(resolvedArtist)
+            guard !key.isEmpty else { continue }
+            if var entry = tracksByArtist[key] {
+                entry.tracks.append(track)
+                tracksByArtist[key] = entry
+            } else {
+                tracksByArtist[key] = (resolvedArtist, [track])
+            }
+        }
+
+        return tracksByArtist.map { key, value in
+            let artistAlbums = (albumsByArtist[key] ?? []).sorted { lhs, rhs in
+                let y1 = lhs.year ?? Int.max
+                let y2 = rhs.year ?? Int.max
+                if y1 != y2 { return y1 < y2 }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+            let art = artistAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+                ?? value.tracks.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+            return MobileArtistGroup(
+                id: key,
+                name: value.name,
+                albums: artistAlbums,
+                tracks: value.tracks,
+                artworkHash: art
+            )
+        }.sorted { lhs, rhs in
+            lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+    }
+
+    private nonisolated static func buildCategoryGroups(
+        tracks: [Track],
+        albums: [GroupedAlbum],
+        extractValues: (Track) -> [String]
+    ) -> [MobileCategoryGroup] {
+        var bucket: [String: (name: String, tracks: [Track], albumIDs: Set<String>)] = [:]
+        var albumsByID: [String: GroupedAlbum] = [:]
+        for album in albums { albumsByID[album.id] = album }
+
+        for track in tracks {
+            let albumKey = AlbumGrouper.canonicalAlbumKey(for: track)
+            for raw in extractValues(track) {
+                let cleaned = AlbumGrouper.cleanDisplayString(raw)
+                guard !cleaned.isEmpty else { continue }
+                let key = AlbumGrouper.normalizeGroupingToken(cleaned)
+                if var entry = bucket[key] {
+                    entry.tracks.append(track)
+                    if albumsByID[albumKey] != nil {
+                        entry.albumIDs.insert(albumKey)
+                    }
+                    bucket[key] = entry
+                } else {
+                    var set = Set<String>()
+                    if albumsByID[albumKey] != nil { set.insert(albumKey) }
+                    bucket[key] = (cleaned, [track], set)
+                }
+            }
+        }
+
+        return bucket.map { key, value in
+            let matchingAlbums = value.albumIDs.compactMap { albumsByID[$0] }.sorted {
+                $0.title.localizedStandardCompare($1.title) == .orderedAscending
+            }
+            let art = matchingAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+                ?? value.tracks.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+            return MobileCategoryGroup(
+                id: key,
+                name: value.name,
+                albums: matchingAlbums,
+                tracks: value.tracks,
+                artworkHash: art
+            )
+        }.sorted { lhs, rhs in
+            lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+    }
+
+    private final class MutableFolderBuilder {
+        let name: String
+        let path: String
+        var isLinkedSource: Bool
+        var children: [String: MutableFolderBuilder] = [:]
+        var tracks: [Track] = []
+
+        init(name: String, path: String, isLinkedSource: Bool = false) {
+            self.name = name
+            self.path = path
+            self.isLinkedSource = isLinkedSource
+        }
+
+        func freeze() -> MobileFolderNode {
+            let sortedChildren = children.values
+                .map { $0.freeze() }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            let sortedTracks = tracks.sorted { lhs, rhs in
+                let d1 = lhs.discNumber ?? 1
+                let d2 = rhs.discNumber ?? 1
+                if d1 != d2 { return d1 < d2 }
+                let t1 = lhs.trackNumber ?? Int.max
+                let t2 = rhs.trackNumber ?? Int.max
+                if t1 != t2 { return t1 < t2 }
+                return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+            }
+            let childCount = sortedChildren.reduce(0) { $0 + $1.totalTrackCount }
+            return MobileFolderNode(
+                id: path,
+                name: name,
+                path: path,
+                isLinkedSource: isLinkedSource,
+                subfolders: sortedChildren,
+                tracks: sortedTracks,
+                totalTrackCount: sortedTracks.count + childCount
+            )
+        }
+    }
+
+    /// Builds a clean hierarchical folder tree from linked `LibrarySource` entries and track file paths.
+    public nonisolated static func buildFolderTree(
+        tracks: [Track],
+        sources: [LibrarySource],
+        musicRootPath: String = MobileAppGroup.musicDirectoryURL.path
+    ) -> [MobileFolderNode] {
+        let root = MutableFolderBuilder(name: "Root", path: "/")
+        let normalizedMusicRoot = normalizeDirPath(musicRootPath)
+        var sourceByID: [UUID: LibrarySource] = [:]
+        for source in sources {
+            sourceByID[source.id] = source
+            let cleanRoot = normalizeDirPath(source.rootPath)
+            let label = source.name.isEmpty ? URL(fileURLWithPath: cleanRoot).lastPathComponent : source.name
+            if root.children[cleanRoot] == nil {
+                root.children[cleanRoot] = MutableFolderBuilder(
+                    name: label.isEmpty ? "Folder" : label,
+                    path: cleanRoot,
+                    isLinkedSource: true
+                )
+            }
+        }
+
+        for track in tracks {
+            let fileURL = URL(fileURLWithPath: track.filePath)
+            let dirPath = normalizeDirPath(fileURL.deletingLastPathComponent().path)
+
+            if let sourceID = track.sourceID, let source = sourceByID[sourceID] {
+                let sourceRoot = normalizeDirPath(source.rootPath)
+                let topNode = root.children[sourceRoot] ?? {
+                    let label = source.name.isEmpty ? URL(fileURLWithPath: sourceRoot).lastPathComponent : source.name
+                    let created = MutableFolderBuilder(
+                        name: label.isEmpty ? "Linked Folder" : label,
+                        path: sourceRoot,
+                        isLinkedSource: true
+                    )
+                    root.children[sourceRoot] = created
+                    return created
+                }()
+                let relativeComponents = relativeFolderComponents(from: dirPath, strippingPrefix: sourceRoot)
+                insert(track: track, under: topNode, relativeComponents: relativeComponents)
+                continue
+            }
+
+            if dirPath == normalizedMusicRoot || dirPath.hasPrefix(normalizedMusicRoot + "/") {
+                let libraryKey = normalizedMusicRoot
+                let topNode = root.children[libraryKey] ?? {
+                    let created = MutableFolderBuilder(
+                        name: "On This Device",
+                        path: libraryKey,
+                        isLinkedSource: false
+                    )
+                    root.children[libraryKey] = created
+                    return created
+                }()
+                let relativeComponents = relativeFolderComponents(from: dirPath, strippingPrefix: normalizedMusicRoot)
+                insert(track: track, under: topNode, relativeComponents: relativeComponents)
+                continue
+            }
+
+            let components = dirPath
+                .split(separator: "/")
+                .map(String.init)
+                .filter { !$0.isEmpty }
+            if components.isEmpty {
+                let fallback = root.children["/Library"] ?? {
+                    let created = MutableFolderBuilder(name: "Library", path: "/Library")
+                    root.children["/Library"] = created
+                    return created
+                }()
+                fallback.tracks.append(track)
+            } else {
+                let topName = components[0]
+                let topPath = "/\(topName)"
+                let topNode = root.children[topPath] ?? {
+                    let created = MutableFolderBuilder(name: topName, path: topPath)
+                    root.children[topPath] = created
+                    return created
+                }()
+                insert(track: track, under: topNode, relativeComponents: Array(components.dropFirst()))
+            }
+        }
+
+        return root.children.values
+            .map { $0.freeze() }
+            .filter { $0.totalTrackCount > 0 || $0.isLinkedSource }
+            .sorted { lhs, rhs in
+                if lhs.isLinkedSource != rhs.isLinkedSource {
+                    return lhs.isLinkedSource && !rhs.isLinkedSource
+                }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+    }
+
+    private nonisolated static func insert(
+        track: Track,
+        under node: MutableFolderBuilder,
+        relativeComponents: [String]
+    ) {
+        var current = node
+        for component in relativeComponents where !component.isEmpty {
+            let childPath = current.path == "/" ? "/\(component)" : "\(current.path)/\(component)"
+            if let existing = current.children[component] {
+                current = existing
+            } else {
+                let created = MutableFolderBuilder(name: component, path: childPath)
+                current.children[component] = created
+                current = created
+            }
+        }
+        current.tracks.append(track)
+    }
+
+    private nonisolated static func normalizeDirPath(_ raw: String) -> String {
+        var path = raw
+        while path.count > 1 && path.hasSuffix("/") {
+            path.removeLast()
+        }
+        return path
+    }
+
+    private nonisolated static func relativeFolderComponents(from dirPath: String, strippingPrefix prefix: String) -> [String] {
+        guard dirPath != prefix else { return [] }
+        let stripped: String
+        if dirPath.hasPrefix(prefix + "/") {
+            stripped = String(dirPath.dropFirst(prefix.count + 1))
+        } else {
+            stripped = dirPath
+        }
+        return stripped.split(separator: "/").map(String.init).filter { !$0.isEmpty }
+    }
+}
