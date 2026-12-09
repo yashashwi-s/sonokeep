@@ -552,4 +552,54 @@ final class SonoKeepSyncTests: XCTestCase {
         XCTAssertEqual(baseline.payloadBytes, 4 * 1024 * 1024)
         XCTAssertGreaterThan(baseline.throughputMBps, 1.0)
     }
+
+    func testBonjourTXTRecordAndDiscoveredMacPairingEndpointResolution() {
+        let openTXT = SyncServerListener.makeBonjourTXTRecord(
+            serverPeerID: "mac-peer-1",
+            serverDisplayName: "Studio Mac",
+            pairingOpen: true,
+            pairingPort: 51234
+        )
+        XCTAssertEqual(openTXT.dictionary["pair"], "1")
+        XCTAssertEqual(openTXT.dictionary["pairPort"], "51234")
+
+        let closedTXT = SyncServerListener.makeBonjourTXTRecord(
+            serverPeerID: "mac-peer-1",
+            serverDisplayName: "Studio Mac",
+            pairingOpen: false,
+            pairingPort: 51234
+        )
+        XCTAssertEqual(closedTXT.dictionary["pair"], "0")
+        XCTAssertNil(closedTXT.dictionary["pairPort"])
+
+        // Bonjour service endpoint redirects `_sonokeep-sync._tcp` -> `_sonokeep-pair._tcp`
+        let serviceMac = SyncDiscoveredMac(
+            peerID: "mac-peer-1",
+            displayName: "Studio Mac",
+            endpoint: .service(name: "Studio Mac", type: SyncWireConstants.bonjourServiceType, domain: "local.", interface: nil),
+            txtRecords: ["ver": "2", "id": "mac-peer-1", "name": "Studio Mac", "pair": "1", "pairPort": "51234"]
+        )
+        XCTAssertTrue(serviceMac.isPairingOpen)
+        XCTAssertEqual(serviceMac.pairingPort, 51234)
+        if case .service(let name, let type, let domain, _) = serviceMac.pairingEndpoint {
+            XCTAssertEqual(name, "Studio Mac")
+            XCTAssertEqual(type, SyncWireConstants.bonjourPairingServiceType)
+            XCTAssertEqual(domain, "local.")
+        } else {
+            XCTFail("Expected redirected .service pairing endpoint")
+        }
+
+        // Direct hostPort endpoint substitutes `pairPort`
+        let hostMac = SyncDiscoveredMac(
+            peerID: "mac-peer-1",
+            displayName: "Studio Mac",
+            endpoint: .hostPort(host: .ipv4(.loopback), port: 40000),
+            txtRecords: ["ver": "2", "id": "mac-peer-1", "pair": "1", "pairPort": "51234"]
+        )
+        if case .hostPort(_, let port) = hostMac.pairingEndpoint {
+            XCTAssertEqual(port.rawValue, 51234)
+        } else {
+            XCTFail("Expected .hostPort pairing endpoint with pairPort")
+        }
+    }
 }

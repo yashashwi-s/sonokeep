@@ -14,20 +14,21 @@ This document specifies the local-network synchronization protocol between SonoK
 
 ## 2. Discovery (Bonjour + Peer-to-Peer)
 
-- **Service type**: `_sonokeep-sync._tcp`
+- **Service type**: `_sonokeep-sync._tcp` (authenticated sync listener) and `_sonokeep-pair._tcp` (temporary isolated pairing listener advertised only while a single-use 6-digit pairing window is open)
 - **Domain**: `local.`
 - **Peer-to-peer**: Both `NWListener` and `NWBrowser` / `NWConnection` enable `NWParameters.includePeerToPeer = true`. This supports standard LAN Wi-Fi and direct peer-to-peer Wi-Fi when devices are not on the same access point.
 - **macOS Entitlement**: The macOS app requires `com.apple.security.network.server = true` alongside `com.apple.security.network.client = true`.
-- **iOS Info.plist**: The iOS/iPadOS app declares `NSLocalNetworkUsageDescription` and includes `_sonokeep-sync._tcp` in `NSBonjourServices`.
+- **iOS Info.plist**: The iOS/iPadOS app declares `NSLocalNetworkUsageDescription` and includes `_sonokeep-sync._tcp` and `_sonokeep-pair._tcp` in `NSBonjourServices`.
 
 ### TXT Record Keys
 
 | Key | Example | Description |
 | --- | --- | --- |
-| `ver` | `2` | Protocol version (`SyncWireProtocol.protocolVersion`). |
+| `ver` | `2` | Protocol version (`SyncWireConstants.protocolVersion`). |
 | `id` | `E621E1F8-C36C-...` | Stable peer identifier (`peerID`) of the Mac library. |
 | `name` | `Studio MacBook Pro` | Human-readable display name (truncated to 63 UTF-8 bytes). |
 | `pair` | `1` or `0` | `1` when a single-use 6-digit pairing window is open; `0` otherwise. |
+| `pairPort` | `54321` | Present only while `pair=1`; TCP port of the isolated ephemeral pairing listener. |
 | `caps` | `tcp-pool,quic,aac256` | Comma-separated transport and transcode capabilities. |
 
 ---
@@ -58,7 +59,7 @@ Both Mac (while the pairing session is open) and Phone (after the user types the
 - **Output length**: 32 bytes (256 bits).
 - **PSK Identity**: UTF-8 bytes of `"sonokeep-pair-v2"`.
 
-The Mac opens a temporary pairing listener (or accepts the `"sonokeep-pair-v2"` PSK identity on its TLS PSK callback while a pairing session is active) using TLS 1.2 PSK with this ephemeral key.
+The Mac opens an isolated temporary pairing listener using TLS 1.2 PSK with this ephemeral key, advertised as `_sonokeep-pair._tcp` (and with `pair=1` + `pairPort=<port>` in the `_sonokeep-sync._tcp` TXT record) only while a pairing window is active. Keeping the pairing listener separate from the authenticated sync listener guarantees that an ephemeral 6-digit code connection can never reach sync RPCs (`hello`, `changeLogReq`, `mutationPush`, `fileChunkReq`). `SyncClientSession.pair(with:)` accepts either `discoveredMac.endpoint` (automatically redirecting `_sonokeep-sync._tcp` to `_sonokeep-pair._tcp`), `discoveredMac.pairingEndpoint`, or a direct `.hostPort` pairing endpoint.
 
 ### 3.3 X25519 Key Exchange & Persistent PSK Derivation
 
@@ -281,10 +282,12 @@ All merge rules are pure, deterministic, and shared identically between macOS an
   - `userEditedFields: Set<String>` (canonical `TrackMetadataField` raw values)
   - `tagsUpdatedAt: Date`
 - When Mac receives a mobile tag edit:
-  - If `incoming.tagsUpdatedAt > (local.tagsUpdatedAt ?? .distantPast)` (or deterministic tie-break), Mac merges only the fields listed in `incoming.userEditedFields`, unions `userEditedFields`, and updates `tagsUpdatedAt`.
+  - Only fields listed in `incoming.userEditedFields` are modified.
+  - Disjoint fields absent from `local.userEditedFields` are applied regardless of delivery order, while overlapping fields resolve via Last-Write-Wins timestamp (with deterministic `originDeviceID` tie-break) and full per-field LWW stamps are supported via `SyncMergeEngine.mergeTagEdits` / `SyncFieldLWWStamp`.
+  - `merged.userEditedFields` unions applied fields and `tagsUpdatedAt` advances monotonically (`max`).
   - **Write Policy enforcement**:
-    - If Mac's `AppPreferences.tagWritePolicy == .neverModifyFiles` (Read-Only Library mode): Mac updates SQLite ONLY (`shouldWriteToDisk = false`) and never touches audio files on disk.
-    - If Mac's `AppPreferences.tagWritePolicy == .canWriteTags` (Safe Tag Writing mode): Mac updates SQLite AND returns `shouldWriteToDisk = true` with the exact changed field set so Mac's `SafeTagWriter` writes them atomically with undo snapshots.
+    - If Mac's `AppPreferences.tagWritePolicy == .neverModifyFiles` (Read-Only Library mode): Mac updates SQLite ONLY (`shouldWriteToAudioFile = false`) and never touches audio files on disk.
+    - If Mac's `AppPreferences.tagWritePolicy == .canWriteTags` (Safe Tag Writing mode): Mac updates SQLite AND returns `shouldWriteToAudioFile = true` with the exact changed field set so Mac's `SafeTagWriter` writes them atomically with undo snapshots (and clears disk-written fields from `userEditedFields` after disk commit).
 
 ---
 

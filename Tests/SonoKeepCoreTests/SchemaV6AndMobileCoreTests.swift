@@ -278,9 +278,16 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
             album: "Back in Black",
             albumArtists: ["AC/DC"]
         )
+        let t6 = Track(
+            filePath: "/m/6.flac",
+            title: "What's the Frequency, Kenneth?",
+            artists: ["R.E.M."],
+            album: "Monster",
+            albumArtists: ["R.E.M."]
+        )
         let pl = ManualPlaylist(name: "Late Night Acoustic", trackIDs: [t1.id, t2.id])
 
-        let index = FuzzyLibrarySearchIndex(tracks: [t1, t2, t3, t4, t5], manualPlaylists: [pl])
+        let index = FuzzyLibrarySearchIndex(tracks: [t1, t2, t3, t4, t5, t6], manualPlaylists: [pl])
 
         // Diacritic folding
         let bjork = index.search(query: "Bjork")
@@ -291,9 +298,16 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
         let beatles = index.search(query: "Beatles")
         XCTAssertEqual(beatles.artists.first?.name, "The Beatles")
 
-        // Punctuation stripping
+        // Punctuation stripping (slash, periods/initialisms, apostrophes)
         let acdc = index.search(query: "AC DC")
         XCTAssertEqual(acdc.artists.first?.name, "AC/DC")
+
+        let remDot = index.search(query: "R.E.M.")
+        XCTAssertEqual(remDot.artists.first?.name, "R.E.M.")
+        let remPlain = index.search(query: "REM")
+        XCTAssertEqual(remPlain.artists.first?.name, "R.E.M.")
+        let whats = index.search(query: "Whats the Frequency")
+        XCTAssertEqual(whats.songs.first?.trackID, t6.id)
 
         // Typo tolerance (<= 2 edits for >=6 chars)
         let typoSong = index.search(query: "Bohemian Rapsody")
@@ -510,6 +524,75 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
         )
         XCTAssertTrue(safeWriteOutcome.didChange)
         XCTAssertTrue(safeWriteOutcome.shouldWriteToAudioFile, "Safe Tag Writing policy must allow file write")
+        XCTAssertTrue(safeWriteOutcome.mergedTrack.userEditedFields.contains(TrackMetadataField.title.rawValue))
+
+        // 4b. Disjoint concurrent tag edits preserve BOTH edits regardless of delivery order under both policies
+        let editTitleEarlier = SyncTrackTagEdit(
+            trackID: trackID,
+            userEditedFields: [TrackMetadataField.title.rawValue],
+            updatedAt: t1,
+            originDeviceID: "peer-a",
+            title: "Peer A Title"
+        )
+        let editCommentLater = SyncTrackTagEdit(
+            trackID: trackID,
+            userEditedFields: [TrackMetadataField.comment.rawValue],
+            updatedAt: t2,
+            originDeviceID: "peer-b",
+            comment: "Peer B Note"
+        )
+        for policy in [TagWritePolicy.neverModifyFiles, TagWritePolicy.canWriteTags] {
+            // Order A -> B
+            let ab1 = SyncMergeEngine.mergeTagEdit(local: baseTrack, localOriginDeviceID: "mac-1", incoming: editTitleEarlier, writePolicy: policy)
+            let ab2 = SyncMergeEngine.mergeTagEdit(local: ab1.mergedTrack, localOriginDeviceID: "mac-1", incoming: editCommentLater, writePolicy: policy)
+            // Order B -> A
+            let ba1 = SyncMergeEngine.mergeTagEdit(local: baseTrack, localOriginDeviceID: "mac-1", incoming: editCommentLater, writePolicy: policy)
+            let ba2 = SyncMergeEngine.mergeTagEdit(local: ba1.mergedTrack, localOriginDeviceID: "mac-1", incoming: editTitleEarlier, writePolicy: policy)
+
+            XCTAssertEqual(ab2.mergedTrack.title, "Peer A Title")
+            XCTAssertEqual(ab2.mergedTrack.comment, "Peer B Note")
+            XCTAssertEqual(ba2.mergedTrack.title, "Peer A Title")
+            XCTAssertEqual(ba2.mergedTrack.comment, "Peer B Note")
+            XCTAssertEqual(ab2.mergedTrack.tagsUpdatedAt, t2)
+            XCTAssertEqual(ba2.mergedTrack.tagsUpdatedAt, t2)
+            XCTAssertEqual(ab2.mergedTrack.userEditedFields, ba2.mergedTrack.userEditedFields)
+        }
+
+        // 4c. Per-field LWW batch merge converges identically across all 6 permutations of overlapping + disjoint edits
+        let t3 = Date(timeIntervalSince1970: 1_700_000_300)
+        let editTitleMid = SyncTrackTagEdit(
+            trackID: trackID,
+            userEditedFields: [TrackMetadataField.title.rawValue],
+            updatedAt: t2,
+            originDeviceID: "peer-c",
+            title: "Winning Title"
+        )
+        let editCommentLatest = SyncTrackTagEdit(
+            trackID: trackID,
+            userEditedFields: [TrackMetadataField.comment.rawValue],
+            updatedAt: t3,
+            originDeviceID: "peer-b",
+            comment: "Latest Comment"
+        )
+        let permutations: [[SyncTrackTagEdit]] = [
+            [editTitleEarlier, editTitleMid, editCommentLatest],
+            [editTitleEarlier, editCommentLatest, editTitleMid],
+            [editTitleMid, editTitleEarlier, editCommentLatest],
+            [editTitleMid, editCommentLatest, editTitleEarlier],
+            [editCommentLatest, editTitleEarlier, editTitleMid],
+            [editCommentLatest, editTitleMid, editTitleEarlier]
+        ]
+        for perm in permutations {
+            let outcome = SyncMergeEngine.mergeTagEdits(
+                base: baseTrack,
+                baseOriginDeviceID: "mac-1",
+                edits: perm,
+                writePolicy: .neverModifyFiles
+            )
+            XCTAssertEqual(outcome.mergedTrack.title, "Winning Title")
+            XCTAssertEqual(outcome.mergedTrack.comment, "Latest Comment")
+            XCTAssertEqual(outcome.mergedTrack.tagsUpdatedAt, t3)
+        }
 
         // 5. Explicit-consent deletion policy (zero silent deletes)
         let keepID = UUID()

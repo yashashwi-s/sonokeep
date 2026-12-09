@@ -57,6 +57,7 @@ targets:
         NSAppleMusicUsageDescription: "SonoKeep can import local, DRM-free audio files you already own in the Music app."
         NSBonjourServices:
           - _sonokeep-sync._tcp
+          - _sonokeep-pair._tcp
           - _http._tcp
         LSSupportsOpeningDocumentsInPlace: true
         UIFileSharingEnabled: true

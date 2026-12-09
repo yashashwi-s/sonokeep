@@ -12,6 +12,9 @@ public enum SyncWireConstants {
     /// Maximum single-frame payload (8 MiB) to guard against malformed frames or OOM.
     public static let maxPayloadLength: UInt32 = 8 * 1024 * 1024
     public static let bonjourServiceType: String = "_sonokeep-sync._tcp"
+    /// Dedicated Bonjour service type advertised only while a single-use 6-digit pairing window is open.
+    /// Keeps the ephemeral pairing TLS-PSK listener cryptographically isolated from the authenticated sync listener.
+    public static let bonjourPairingServiceType: String = "_sonokeep-pair._tcp"
     public static let quicALPN: String = "sonokeep-sync-v2"
     public static let defaultChunkSize: Int = 512 * 1024
 }

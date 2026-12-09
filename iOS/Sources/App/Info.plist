@@ -58,6 +58,7 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_sonokeep-sync._tcp</string>
+		<string>_sonokeep-pair._tcp</string>
 		<string>_http._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>

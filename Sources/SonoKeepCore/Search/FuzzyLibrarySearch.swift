@@ -206,6 +206,11 @@ public enum FuzzySearchMatcher {
                 } else if (b >= 97 && b <= 122) || (b >= 48 && b <= 57) { // a-z, 0-9
                     outBytes.append(b)
                     lastWasSpace = false
+                } else if b == 39 || b == 46 {
+                    // Elide apostrophes (`'`) and periods (`.`) without inserting a space so
+                    // contractions ("What's" -> "whats") and initialisms ("R.E.M." -> "rem",
+                    // "B.B. King" -> "bb king") match both punctuated and unpunctuated queries.
+                    continue
                 } else if !lastWasSpace {
                     outBytes.append(32)
                     lastWasSpace = true
@@ -227,6 +232,8 @@ public enum FuzzySearchMatcher {
             if CharacterSet.alphanumerics.contains(scalar) {
                 scalars.append(scalar)
                 lastWasSpace = false
+            } else if scalar == "'" || scalar == "\u{2019}" || scalar == "\u{2018}" || scalar == "." {
+                continue
             } else if !lastWasSpace {
                 scalars.append(" ")
                 lastWasSpace = true
@@ -257,63 +264,82 @@ public enum FuzzySearchMatcher {
     }
 
     /// Optimal String Alignment (Damerau-Levenshtein) distance on UTF-8 byte arrays with early cutoff.
-    /// Returns `nil` immediately when the distance strictly exceeds `maxDistance`.
+    /// Uses stack-allocated temporary buffers (zero heap allocation) and returns `nil` immediately when
+    /// the distance strictly exceeds `maxDistance`.
     public static func damerauLevenshtein(
         _ a: [UInt8],
         _ b: [UInt8],
         maxDistance: Int
     ) -> Int? {
-        let n = a.count
-        let m = b.count
+        damerauLevenshteinBytes(a, aCount: a.count, b, bCount: b.count, maxDistance: maxDistance)
+    }
+
+    @inline(__always)
+    private static func damerauLevenshteinBytes(
+        _ a: [UInt8],
+        aCount n: Int,
+        _ b: [UInt8],
+        bCount m: Int,
+        maxDistance: Int
+    ) -> Int? {
         if abs(n - m) > maxDistance { return nil }
         if n == 0 { return m <= maxDistance ? m : nil }
         if m == 0 { return n <= maxDistance ? n : nil }
-        if a == b { return 0 }
-        if maxDistance == 0 { return nil }
-
-        var prevPrev = [Int](repeating: 0, count: m + 1)
-        var prev = [Int](repeating: 0, count: m + 1)
-        var curr = [Int](repeating: 0, count: m + 1)
-        for j in 0...m { prev[j] = j }
-
-        let inf = maxDistance + 1
-
-        for i in 1...n {
-            curr[0] = i
-            let low = max(1, i - maxDistance)
-            let high = min(m, i + maxDistance)
-            if low > 1 { curr[low - 1] = inf }
-            var rowMin = inf
-
-            let ai = a[i - 1]
-            for j in low...high {
-                let cost = (ai == b[j - 1]) ? 0 : 1
-                var best = prev[j] + 1
-                let ins = curr[j - 1] + 1
-                if ins < best { best = ins }
-                let sub = prev[j - 1] + cost
-                if sub < best { best = sub }
-
-                if i > 1 && j > 1 && ai == b[j - 2] && a[i - 2] == b[j - 1] {
-                    let trans = prevPrev[j - 2] + 1
-                    if trans < best { best = trans }
-                }
-
-                curr[j] = best
-                if best < rowMin { rowMin = best }
-            }
-            if high < m { curr[high + 1] = inf }
-
-            if rowMin > maxDistance {
-                return nil
-            }
-
-            swap(&prevPrev, &prev)
-            swap(&prev, &curr)
+        if maxDistance == 0 {
+            if n != m { return nil }
+            for i in 0..<n where a[i] != b[i] { return nil }
+            return 0
         }
 
-        let finalDist = prev[m]
-        return finalDist <= maxDistance ? finalDist : nil
+        let stride = m + 1
+        return withUnsafeTemporaryAllocation(of: Int.self, capacity: stride * 3) { buf in
+            let base = buf.baseAddress!
+            var prevPrev = base
+            var prev = base.advanced(by: stride)
+            var curr = base.advanced(by: stride * 2)
+
+            for j in 0...m { prev[j] = j }
+            let inf = maxDistance + 1
+
+            for i in 1...n {
+                curr[0] = i
+                let low = max(1, i - maxDistance)
+                let high = min(m, i + maxDistance)
+                if low > 1 { curr[low - 1] = inf }
+                var rowMin = inf
+
+                let ai = a[i - 1]
+                for j in low...high {
+                    let cost = (ai == b[j - 1]) ? 0 : 1
+                    var best = prev[j] + 1
+                    let ins = curr[j - 1] + 1
+                    if ins < best { best = ins }
+                    let sub = prev[j - 1] + cost
+                    if sub < best { best = sub }
+
+                    if i > 1 && j > 1 && ai == b[j - 2] && a[i - 2] == b[j - 1] {
+                        let trans = prevPrev[j - 2] + 1
+                        if trans < best { best = trans }
+                    }
+
+                    curr[j] = best
+                    if best < rowMin { rowMin = best }
+                }
+                if high < m { curr[high + 1] = inf }
+
+                if rowMin > maxDistance {
+                    return nil
+                }
+
+                let tmp = prevPrev
+                prevPrev = prev
+                prev = curr
+                curr = tmp
+            }
+
+            let finalDist = prev[m]
+            return finalDist <= maxDistance ? finalDist : nil
+        }
     }
 
     /// Scores how well `queryTokens` match a candidate normalized string and its tokenized words.
@@ -338,26 +364,29 @@ public enum FuzzySearchMatcher {
 
         var totalScore: Double = 0
         for qBytes in queryTokenBytes {
-            let maxDist = maxAllowedDistance(forTokenLength: qBytes.count)
+            let qLen = qBytes.count
+            let maxDist = maxAllowedDistance(forTokenLength: qLen)
             var bestTokenScore: Double = -1.0
 
             for cBytes in candidateTokens {
-                if cBytes == qBytes {
+                let cLen = cBytes.count
+                if cLen == qLen && startsWithBytes(cBytes, prefix: qBytes) {
                     bestTokenScore = max(bestTokenScore, 140.0)
                     break
                 }
-                if cBytes.count > qBytes.count && startsWithBytes(cBytes, prefix: qBytes) {
+                if cLen > qLen && startsWithBytes(cBytes, prefix: qBytes) {
                     bestTokenScore = max(bestTokenScore, 115.0)
                     continue
                 }
-                // Check fuzzy prefix match for longer candidate words (e.g., typing "bethov" for "beethoven")
+                // Check fuzzy match & fuzzy prefix match without temporary Array allocations
                 if maxDist > 0 {
-                    if let dist = damerauLevenshtein(qBytes, cBytes, maxDistance: maxDist) {
+                    if abs(cLen - qLen) <= maxDist,
+                       let dist = damerauLevenshteinBytes(qBytes, aCount: qLen, cBytes, bCount: cLen, maxDistance: maxDist) {
                         let s = 95.0 - Double(dist) * 28.0
                         if s > bestTokenScore { bestTokenScore = s }
-                    } else if cBytes.count > qBytes.count + 1 {
-                        let prefixSlice = Array(cBytes.prefix(qBytes.count + maxDist))
-                        if let dist = damerauLevenshtein(qBytes, prefixSlice, maxDistance: maxDist) {
+                    } else if cLen > qLen + 1 {
+                        let prefixLen = min(cLen, qLen + maxDist)
+                        if let dist = damerauLevenshteinBytes(qBytes, aCount: qLen, cBytes, bCount: prefixLen, maxDistance: maxDist) {
                             let s = 78.0 - Double(dist) * 26.0
                             if s > bestTokenScore { bestTokenScore = s }
                         }
@@ -381,13 +410,20 @@ public enum FuzzySearchMatcher {
         return true
     }
 
+    /// Strips an optional leading LRC timestamp `[mm:ss.xx]` without regex compilation overhead.
+    @inline(__always)
+    private static func stripLRCPrefix(_ line: String) -> String {
+        guard line.first == "[", let closeIdx = line.firstIndex(of: "]") else {
+            return line.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return line[line.index(after: closeIdx)...].trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Extracts a concise matching snippet around a query token inside lyrics text.
     public static func lyricSnippet(from lyrics: String, queryTokens: [String], maxLength: Int = 90) -> String? {
-        let lines = lyrics.components(separatedBy: .newlines)
-        for rawLine in lines {
-            let trimmed = rawLine
-                .replacingOccurrences(of: #"^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]"#, with: "", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = lyrics.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline)
+        for rawSub in lines {
+            let trimmed = stripLRCPrefix(String(rawSub))
             guard !trimmed.isEmpty else { continue }
             let normLine = normalize(trimmed, stripLeadingThe: false)
             for token in queryTokens where token.count >= 2 {
@@ -397,10 +433,8 @@ public enum FuzzySearchMatcher {
             }
         }
         // Fallback: return first non-empty lyric line if matched via fuzzy typo
-        for rawLine in lines {
-            let trimmed = rawLine
-                .replacingOccurrences(of: #"^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]"#, with: "", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        for rawSub in lines {
+            let trimmed = stripLRCPrefix(String(rawSub))
             if !trimmed.isEmpty {
                 return String(trimmed.prefix(maxLength))
             }
@@ -491,33 +525,47 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         /// so even common letters complete in sub-millisecond time at 50,000 tracks.
         func candidateDocIDs(
             for queryTokens: [[UInt8]],
-            maxCandidates: Int = 600
+            maxCandidates: Int = 250
         ) -> [Int32] {
             guard !queryTokens.isEmpty else { return [] }
 
             // Sort tokens by selectivity (longest token first) to narrow the candidate pool immediately.
             let orderedTokens = queryTokens.sorted { $0.count > $1.count }
             var votes: [Int32: Int] = [:]
-            votes.reserveCapacity(min(maxCandidates * 2, 2048))
+            votes.reserveCapacity(min(maxCandidates * 2, 1024))
 
             let primary = orderedTokens[0]
-            collectVotes(for: primary, into: &votes, maxPerPosting: 2500)
+            collectVotes(for: primary, into: &votes, maxPerPosting: 600)
 
             // If a second token exists and votes are large, boost overlap from second token.
-            if orderedTokens.count > 1 && votes.count > 32 {
+            if orderedTokens.count > 1 && votes.count > 24 {
                 var secondVotes: [Int32: Int] = [:]
-                collectVotes(for: orderedTokens[1], into: &secondVotes, maxPerPosting: 2500)
+                collectVotes(for: orderedTokens[1], into: &secondVotes, maxPerPosting: 600)
                 if !secondVotes.isEmpty {
                     for (doc, v2) in secondVotes where votes[doc] != nil {
-                        votes[doc]! += v2 + 4
+                        votes[doc]! += v2 + 6
                     }
                 }
             }
 
-            if votes.count <= maxCandidates {
-                return votes.sorted { $0.value > $1.value }.map(\.key)
+            guard !votes.isEmpty else { return [] }
+
+            // Drop low-vote stop-posting noise when high-confidence multi-trigram candidates exist.
+            var maxVote = 0
+            for v in votes.values where v > maxVote { maxVote = v }
+            let minThreshold = maxVote >= 8 ? (maxVote / 2) : 1
+
+            var filtered: [(Int32, Int)] = []
+            filtered.reserveCapacity(min(votes.count, maxCandidates * 2))
+            for (doc, v) in votes where v >= minThreshold {
+                filtered.append((doc, v))
             }
-            return Array(votes.sorted { $0.value > $1.value }.prefix(maxCandidates)).map(\.key)
+            if filtered.count > maxCandidates {
+                filtered.sort { $0.1 > $1.1 }
+                return filtered.prefix(maxCandidates).map(\.0)
+            }
+            filtered.sort { $0.1 > $1.1 }
+            return filtered.map(\.0)
         }
 
         private func collectVotes(
@@ -539,6 +587,8 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
                 return
             }
 
+            var rareHitDocs = 0
+
             // 1. Trigrams (highest selectivity + tolerates typos at char 0 or char 1!)
             if len >= 3 {
                 let trigramCount = min(len - 2, 12)
@@ -553,38 +603,44 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
                 // Process rarest trigrams first for instant high-precision recall
                 postingLists.sort { $0.count < $1.count }
                 for list in postingLists {
-                    let weight = list.count < 256 ? 4 : (list.count < 1024 ? 2 : 1)
-                    if list.count <= maxPerPosting {
-                        for doc in list {
-                            votes[doc, default: 0] += weight
-                        }
-                    } else {
-                        for doc in list.prefix(maxPerPosting) {
-                            votes[doc, default: 0] += weight
-                        }
+                    // Once rare trigrams already surfaced strong candidates, skip broad generic trigrams
+                    // (like "ing", "the", "ent") so we don't bloat the candidate set.
+                    if rareHitDocs >= 1 && list.count > 256 {
+                        continue
+                    }
+                    let weight = list.count < 128 ? 6 : (list.count < 512 ? 3 : 1)
+                    if list.count < 256 { rareHitDocs += list.count }
+                    let sliceCount = min(list.count, maxPerPosting)
+                    for i in 0..<sliceCount {
+                        votes[list[i], default: 0] += weight
                     }
                 }
             }
 
-            // 2. 2-char prefix + transposed first-two-char prefix (catches "htis" -> "this" & short words)
+            // 2. 2-char prefix + transposed/skip prefix fallback.
+            // Skip huge stop-word prefix lists when rare trigrams already matched cleanly.
             let p2 = (UInt16(token[0]) << 8) | UInt16(token[1])
-            if let list = prefix2[p2] {
-                for doc in list.prefix(maxPerPosting) {
-                    votes[doc, default: 0] += 3
+            if let list = prefix2[p2], (rareHitDocs == 0 || list.count <= maxPerPosting) {
+                let sliceCount = min(list.count, maxPerPosting)
+                for i in 0..<sliceCount {
+                    votes[list[i], default: 0] += 3
                 }
             }
-            if len >= 3 && token[0] != token[1] {
-                let swapped = (UInt16(token[1]) << 8) | UInt16(token[0])
-                if let list = prefix2[swapped] {
-                    for doc in list.prefix(maxPerPosting / 2) {
-                        votes[doc, default: 0] += 2
+            if len >= 3 && (len <= 4 || rareHitDocs == 0) {
+                if token[0] != token[1] {
+                    let swapped = (UInt16(token[1]) << 8) | UInt16(token[0])
+                    if let list = prefix2[swapped], list.count <= maxPerPosting * 2 {
+                        let sliceCount = min(list.count, maxPerPosting / 2)
+                        for i in 0..<sliceCount {
+                            votes[list[i], default: 0] += 2
+                        }
                     }
                 }
-                // Skip-bigram (char0, char2) catches 1-char deletion/substitution at index 1
                 let skip = (UInt16(token[0]) << 8) | UInt16(token[2])
-                if let list = prefix2[skip] {
-                    for doc in list.prefix(maxPerPosting / 2) {
-                        votes[doc, default: 0] += 2
+                if let list = prefix2[skip], list.count <= maxPerPosting * 2 {
+                    let sliceCount = min(list.count, maxPerPosting / 2)
+                    for i in 0..<sliceCount {
+                        votes[list[i], default: 0] += 2
                     }
                 }
             }
@@ -770,7 +826,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         let cap = max(1, limitPerCategory)
 
         // 1. Songs
-        let songCandidates = songTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 500)
+        let songCandidates = songTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 220)
         var songHits: [FuzzyTrackMatch] = []
         songHits.reserveCapacity(min(cap, songCandidates.count))
         for docID in songCandidates {
@@ -805,7 +861,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         if songHits.count > cap { songHits.removeSubrange(cap..<songHits.count) }
 
         // 2. Albums
-        let albumCandidates = albumTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 300)
+        let albumCandidates = albumTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 150)
         var albumHits: [FuzzyAlbumMatch] = []
         for docID in albumCandidates {
             let item = albums[Int(docID)]
@@ -828,7 +884,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         if albumHits.count > cap { albumHits.removeSubrange(cap..<albumHits.count) }
 
         // 3. Artists
-        let artistCandidates = artistTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 250)
+        let artistCandidates = artistTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 150)
         var artistHits: [FuzzyNameMatch] = []
         for docID in artistCandidates {
             let item = artists[Int(docID)]
@@ -850,7 +906,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         if artistHits.count > cap { artistHits.removeSubrange(cap..<artistHits.count) }
 
         // 4. Composers
-        let composerCandidates = composerTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 250)
+        let composerCandidates = composerTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 150)
         var composerHits: [FuzzyNameMatch] = []
         for docID in composerCandidates {
             let item = composers[Int(docID)]
@@ -899,7 +955,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         if playlistHits.count > cap { playlistHits.removeSubrange(cap..<playlistHits.count) }
 
         // 6. Lyrics
-        let lyricCandidates = lyricTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 250)
+        let lyricCandidates = lyricTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 150)
         var lyricHits: [FuzzyTrackMatch] = []
         for docID in lyricCandidates {
             let item = lyrics[Int(docID)]

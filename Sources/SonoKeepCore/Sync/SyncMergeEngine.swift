@@ -492,11 +492,131 @@ public enum SyncMergeEngine {
 
     // MARK: 4. Mobile Tag Edit Merge (Respecting Mac Read-Only vs Safe Tag Writing)
 
+    /// Per-field Last-Write-Wins stamp for full delivery-order-independent multi-peer tag merges.
+    public struct SyncFieldLWWStamp: Codable, Sendable, Hashable {
+        public let updatedAt: Date
+        public let originDeviceID: String
+
+        public init(updatedAt: Date, originDeviceID: String) {
+            self.updatedAt = updatedAt
+            self.originDeviceID = originDeviceID
+        }
+    }
+
+    private static func canonicalFieldKey(_ field: TrackMetadataField) -> String {
+        switch field {
+        case .artist, .artists: return TrackMetadataField.artists.rawValue
+        case .albumArtist, .albumArtists: return TrackMetadataField.albumArtists.rawValue
+        case .genre, .genres: return TrackMetadataField.genres.rawValue
+        default: return field.rawValue
+        }
+    }
+
+    private static func fieldKeyVariants(_ field: TrackMetadataField) -> [String] {
+        switch field {
+        case .artist, .artists:
+            return [TrackMetadataField.artist.rawValue, TrackMetadataField.artists.rawValue]
+        case .albumArtist, .albumArtists:
+            return [TrackMetadataField.albumArtist.rawValue, TrackMetadataField.albumArtists.rawValue]
+        case .genre, .genres:
+            return [TrackMetadataField.genre.rawValue, TrackMetadataField.genres.rawValue]
+        default:
+            return [field.rawValue]
+        }
+    }
+
     /// Applies an incoming mobile tag edit onto `local` while respecting Mac's `TagWritePolicy`.
     /// Only fields explicitly listed in `incoming.userEditedFields` are modified.
+    ///
+    /// Delivery-order independence:
+    /// - If `local.userEditedFields` records previously edited fields, any incoming field absent from
+    ///   `local.userEditedFields` (disjoint field) is preserved even when `incoming.updatedAt < local.tagsUpdatedAt`.
+    /// - Overlapping fields (and legacy tracks with `tagsUpdatedAt != nil` and empty `userEditedFields`)
+    ///   resolve by monotonic Last-Write-Wins timestamp with deterministic `originDeviceID` tie-break.
+    /// - `merged.userEditedFields` unions applied fields under both policies (on Mac, `SafeTagWriter`
+    ///   clears disk-written fields only after file commit succeeds) and `merged.tagsUpdatedAt` never moves backward.
     public static func mergeTagEdit(
         local: Track,
         localOriginDeviceID: String,
+        incoming: SyncTrackTagEdit,
+        writePolicy: TagWritePolicy
+    ) -> TagEditMergeOutcome {
+        var ignoredStamps: [String: SyncFieldLWWStamp] = [:]
+        return mergeTagEditInternal(
+            local: local,
+            localOriginDeviceID: localOriginDeviceID,
+            fieldStamps: &ignoredStamps,
+            useFieldStamps: false,
+            incoming: incoming,
+            writePolicy: writePolicy
+        )
+    }
+
+    /// Per-field LWW variant that updates `fieldStamps` in place so arbitrary multi-peer permutations
+    /// of overlapping and disjoint tag edits converge identically regardless of delivery order.
+    public static func mergeTagEdit(
+        local: Track,
+        localOriginDeviceID: String,
+        fieldStamps: inout [String: SyncFieldLWWStamp],
+        incoming: SyncTrackTagEdit,
+        writePolicy: TagWritePolicy
+    ) -> TagEditMergeOutcome {
+        mergeTagEditInternal(
+            local: local,
+            localOriginDeviceID: localOriginDeviceID,
+            fieldStamps: &fieldStamps,
+            useFieldStamps: true,
+            incoming: incoming,
+            writePolicy: writePolicy
+        )
+    }
+
+    /// Applies a batch of tag edits using per-field LWW stamps, yielding identical results for any
+    /// permutation of `edits`.
+    public static func mergeTagEdits(
+        base: Track,
+        baseOriginDeviceID: String,
+        edits: [SyncTrackTagEdit],
+        writePolicy: TagWritePolicy
+    ) -> TagEditMergeOutcome {
+        var current = base
+        var stamps: [String: SyncFieldLWWStamp] = [:]
+        if let baseTS = base.tagsUpdatedAt {
+            for raw in base.userEditedFields {
+                if let field = TrackMetadataField(rawValue: raw) {
+                    stamps[canonicalFieldKey(field)] = SyncFieldLWWStamp(
+                        updatedAt: baseTS,
+                        originDeviceID: baseOriginDeviceID
+                    )
+                }
+            }
+        }
+        var totalApplied = Set<String>()
+        for edit in edits {
+            let outcome = mergeTagEdit(
+                local: current,
+                localOriginDeviceID: baseOriginDeviceID,
+                fieldStamps: &stamps,
+                incoming: edit,
+                writePolicy: writePolicy
+            )
+            current = outcome.mergedTrack
+            totalApplied.formUnion(outcome.appliedFields)
+        }
+        let didChange = !totalApplied.isEmpty
+        return TagEditMergeOutcome(
+            mergedTrack: current,
+            appliedFields: totalApplied,
+            didChange: didChange,
+            shouldWriteToAudioFile: didChange && writePolicy == .canWriteTags
+        )
+    }
+
+    private static func mergeTagEditInternal(
+        local: Track,
+        localOriginDeviceID: String,
+        fieldStamps: inout [String: SyncFieldLWWStamp],
+        useFieldStamps: Bool,
         incoming: SyncTrackTagEdit,
         writePolicy: TagWritePolicy
     ) -> TagEditMergeOutcome {
@@ -509,109 +629,192 @@ public enum SyncMergeEngine {
             )
         }
 
-        guard shouldIncomingWin(
+        let trackLevelIncomingWins = shouldIncomingWin(
             localTimestamp: local.tagsUpdatedAt,
             localOrigin: localOriginDeviceID,
             incomingTimestamp: incoming.updatedAt,
             incomingOrigin: incoming.originDeviceID
-        ) else {
-            return TagEditMergeOutcome(
-                mergedTrack: local,
-                appliedFields: [],
-                didChange: false,
-                shouldWriteToAudioFile: false
-            )
-        }
+        )
 
         var merged = local
         var applied = Set<String>()
+        var acceptedAnyField = false
 
         for rawField in incoming.userEditedFields {
             guard let field = TrackMetadataField(rawValue: rawField) else { continue }
+            let canonical = canonicalFieldKey(field)
+            let variants = fieldKeyVariants(field)
+
+            let fieldAllowed: Bool
+            if useFieldStamps {
+                if let existingStamp = fieldStamps[canonical] {
+                    fieldAllowed = shouldIncomingWin(
+                        localTimestamp: existingStamp.updatedAt,
+                        localOrigin: existingStamp.originDeviceID,
+                        incomingTimestamp: incoming.updatedAt,
+                        incomingOrigin: incoming.originDeviceID
+                    )
+                } else if local.tagsUpdatedAt != nil && local.userEditedFields.isEmpty {
+                    fieldAllowed = trackLevelIncomingWins
+                } else {
+                    fieldAllowed = true
+                }
+            } else {
+                let locallyEditedField = variants.contains { local.userEditedFields.contains($0) }
+                if locallyEditedField {
+                    fieldAllowed = trackLevelIncomingWins
+                } else if local.tagsUpdatedAt != nil && local.userEditedFields.isEmpty {
+                    fieldAllowed = trackLevelIncomingWins
+                } else {
+                    // Disjoint field not edited locally: preserve regardless of delivery order.
+                    fieldAllowed = true
+                }
+            }
+
+            guard fieldAllowed else { continue }
+            acceptedAnyField = true
+            if useFieldStamps {
+                fieldStamps[canonical] = SyncFieldLWWStamp(
+                    updatedAt: incoming.updatedAt,
+                    originDeviceID: incoming.originDeviceID
+                )
+            }
+
             switch field {
             case .title:
-                if let val = incoming.title, merged.title != val {
-                    merged.title = val
-                    applied.insert(rawField)
+                if let val = incoming.title {
+                    if merged.title != val {
+                        merged.title = val
+                        applied.insert(rawField)
+                    } else {
+                        merged.userEditedFields.insert(rawField)
+                    }
                 }
             case .artist, .artists:
-                if let val = incoming.artists, merged.artists != val {
-                    merged.artists = val
-                    applied.insert(TrackMetadataField.artist.rawValue)
-                    applied.insert(TrackMetadataField.artists.rawValue)
+                if let val = incoming.artists {
+                    if merged.artists != val {
+                        merged.artists = val
+                        applied.insert(TrackMetadataField.artist.rawValue)
+                        applied.insert(TrackMetadataField.artists.rawValue)
+                    } else {
+                        merged.userEditedFields.insert(TrackMetadataField.artist.rawValue)
+                        merged.userEditedFields.insert(TrackMetadataField.artists.rawValue)
+                    }
                 }
             case .album:
-                if let val = incoming.album, merged.album != val {
-                    merged.album = val
-                    applied.insert(rawField)
+                if let val = incoming.album {
+                    if merged.album != val {
+                        merged.album = val
+                        applied.insert(rawField)
+                    } else {
+                        merged.userEditedFields.insert(rawField)
+                    }
                 }
             case .albumArtist, .albumArtists:
-                if let val = incoming.albumArtists, merged.albumArtists != val {
-                    merged.albumArtists = val
-                    applied.insert(TrackMetadataField.albumArtist.rawValue)
-                    applied.insert(TrackMetadataField.albumArtists.rawValue)
+                if let val = incoming.albumArtists {
+                    if merged.albumArtists != val {
+                        merged.albumArtists = val
+                        applied.insert(TrackMetadataField.albumArtist.rawValue)
+                        applied.insert(TrackMetadataField.albumArtists.rawValue)
+                    } else {
+                        merged.userEditedFields.insert(TrackMetadataField.albumArtist.rawValue)
+                        merged.userEditedFields.insert(TrackMetadataField.albumArtists.rawValue)
+                    }
                 }
             case .genre, .genres:
-                if let val = incoming.genres, merged.genres != val {
-                    merged.genres = val
-                    applied.insert(TrackMetadataField.genre.rawValue)
-                    applied.insert(TrackMetadataField.genres.rawValue)
+                if let val = incoming.genres {
+                    if merged.genres != val {
+                        merged.genres = val
+                        applied.insert(TrackMetadataField.genre.rawValue)
+                        applied.insert(TrackMetadataField.genres.rawValue)
+                    } else {
+                        merged.userEditedFields.insert(TrackMetadataField.genre.rawValue)
+                        merged.userEditedFields.insert(TrackMetadataField.genres.rawValue)
+                    }
                 }
             case .composer:
-                if let val = incoming.composers, merged.composers != val {
-                    merged.composers = val
-                    applied.insert(rawField)
+                if let val = incoming.composers {
+                    if merged.composers != val {
+                        merged.composers = val
+                        applied.insert(rawField)
+                    } else {
+                        merged.userEditedFields.insert(rawField)
+                    }
                 }
             case .year:
                 if merged.year != incoming.year {
                     merged.year = incoming.year
                     applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
                 }
             case .trackNumber:
                 if merged.trackNumber != incoming.trackNumber {
                     merged.trackNumber = incoming.trackNumber
                     applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
                 }
             case .trackTotal:
                 if merged.trackTotal != incoming.trackTotal {
                     merged.trackTotal = incoming.trackTotal
                     applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
                 }
             case .discNumber:
                 if merged.discNumber != incoming.discNumber {
                     merged.discNumber = incoming.discNumber
                     applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
                 }
             case .discTotal:
                 if merged.discTotal != incoming.discTotal {
                     merged.discTotal = incoming.discTotal
                     applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
                 }
             case .comment:
                 if merged.comment != incoming.comment {
                     merged.comment = incoming.comment
                     applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
                 }
             case .grouping:
                 if merged.grouping != incoming.grouping {
                     merged.grouping = incoming.grouping
                     applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
                 }
             case .lyrics:
                 if merged.lyricsPlain != incoming.lyricsPlain || merged.lyricsSyncedLRC != incoming.lyricsSyncedLRC {
                     merged.lyricsPlain = incoming.lyricsPlain
                     merged.lyricsSyncedLRC = incoming.lyricsSyncedLRC
                     applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
                 }
             case .isCompilation:
-                if let val = incoming.isCompilation, merged.isCompilation != val {
-                    merged.isCompilation = val
-                    applied.insert(rawField)
+                if let val = incoming.isCompilation {
+                    if merged.isCompilation != val {
+                        merged.isCompilation = val
+                        applied.insert(rawField)
+                    } else {
+                        merged.userEditedFields.insert(rawField)
+                    }
                 }
             case .customTags:
-                if let val = incoming.customFields, merged.customFields != val {
-                    merged.customFields = val
-                    applied.insert(rawField)
+                if let val = incoming.customFields {
+                    if merged.customFields != val {
+                        merged.customFields = val
+                        applied.insert(rawField)
+                    } else {
+                        merged.userEditedFields.insert(rawField)
+                    }
                 }
             default:
                 break
@@ -620,11 +823,15 @@ public enum SyncMergeEngine {
 
         let didChange = !applied.isEmpty
         if didChange {
-            merged.tagsUpdatedAt = incoming.updatedAt
-            merged.dateModified = max(merged.dateModified, incoming.updatedAt)
-            if writePolicy == .neverModifyFiles {
-                merged.userEditedFields.formUnion(applied)
+            merged.userEditedFields.formUnion(applied)
+        }
+        if acceptedAnyField {
+            if let existingTS = merged.tagsUpdatedAt {
+                merged.tagsUpdatedAt = max(existingTS, incoming.updatedAt)
+            } else {
+                merged.tagsUpdatedAt = incoming.updatedAt
             }
+            merged.dateModified = max(merged.dateModified, incoming.updatedAt)
         }
 
         return TagEditMergeOutcome(

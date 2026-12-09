@@ -12,6 +12,7 @@ public struct SyncDiscoveredMac: Sendable, Hashable, Identifiable {
     public let txtRecords: [String: String]
     public let protocolVersion: Int
     public let isPairingOpen: Bool
+    public let pairingPort: UInt16?
 
     public init(
         peerID: String,
@@ -25,6 +26,36 @@ public struct SyncDiscoveredMac: Sendable, Hashable, Identifiable {
         self.txtRecords = txtRecords
         self.protocolVersion = Int(txtRecords["ver"] ?? "") ?? Int(SyncWireConstants.protocolVersion)
         self.isPairingOpen = (txtRecords["pair"] == "1")
+        if let rawPort = txtRecords["pairPort"], let parsed = UInt16(rawPort), parsed > 0 {
+            self.pairingPort = parsed
+        } else {
+            self.pairingPort = nil
+        }
+    }
+
+    /// Resolves the appropriate endpoint for the temporary single-use pairing listener:
+    /// - Bonjour/AWDL `.service` endpoints redirect from `_sonokeep-sync._tcp` to `_sonokeep-pair._tcp`.
+    /// - `.hostPort` endpoints substitute `pairingPort` when advertised in TXT.
+    public var pairingEndpoint: NWEndpoint {
+        switch endpoint {
+        case .service(let name, let type, let domain, let interface):
+            if type == SyncWireConstants.bonjourServiceType {
+                return .service(
+                    name: name,
+                    type: SyncWireConstants.bonjourPairingServiceType,
+                    domain: domain,
+                    interface: interface
+                )
+            }
+            return endpoint
+        case .hostPort(let host, _):
+            if let pairingPort, let nwPort = NWEndpoint.Port(rawValue: pairingPort) {
+                return .hostPort(host: host, port: nwPort)
+            }
+            return endpoint
+        default:
+            return endpoint
+        }
     }
 }
 
@@ -97,7 +128,7 @@ public final class SyncPeerBrowser: @unchecked Sendable {
         for result in results {
             var txtMap: [String: String] = [:]
             if case .bonjour(let txt) = result.metadata {
-                for key in ["ver", "id", "name", "pair", "caps"] {
+                for key in ["ver", "id", "name", "pair", "pairPort", "caps"] {
                     if let val = txt.dictionary[key] {
                         txtMap[key] = val
                     }
@@ -187,13 +218,17 @@ public actor SyncServerListener {
     public static func makeBonjourTXTRecord(
         serverPeerID: String,
         serverDisplayName: String,
-        pairingOpen: Bool
+        pairingOpen: Bool,
+        pairingPort: UInt16? = nil
     ) -> NWTXTRecord {
         var txt = NWTXTRecord()
         txt["ver"] = String(SyncWireConstants.protocolVersion)
         txt["id"] = serverPeerID
         txt["name"] = String(serverDisplayName.prefix(63))
         txt["pair"] = pairingOpen ? "1" : "0"
+        if pairingOpen, let pairingPort, pairingPort > 0 {
+            txt["pairPort"] = String(pairingPort)
+        }
         txt["caps"] = "tcp-pool,quic,aac256"
         return txt
     }
@@ -224,7 +259,8 @@ public actor SyncServerListener {
                 txtRecord: Self.makeBonjourTXTRecord(
                     serverPeerID: handler.serverPeerID,
                     serverDisplayName: handler.serverDisplayName,
-                    pairingOpen: pairingOpen
+                    pairingOpen: pairingOpen,
+                    pairingPort: pairingOpen ? self.pairingPort : nil
                 )
             )
         }
@@ -260,13 +296,19 @@ public actor SyncServerListener {
             includeFramer: true
         )
         let listener = try NWListener(using: params)
+        if advertiseBonjour {
+            listener.service = NWListener.Service(
+                name: handler.serverDisplayName,
+                type: SyncWireConstants.bonjourPairingServiceType
+            )
+        }
         let port = try await SyncTransportBenchmark.startListenerAndGetPort(listener, queue: queue) { [weak self] conn in
             Task { await self?.acceptPairingConnection(conn) }
         }
         self.pairingListener = listener
         self.pairingPort = port.rawValue
 
-        // Refresh Bonjour TXT record to advertise `pair=1`
+        // Refresh Bonjour TXT record to advertise `pair=1` and `pairPort=<port>`
         if advertiseBonjour, let activeSync = syncListener {
             activeSync.service = NWListener.Service(
                 name: handler.serverDisplayName,
@@ -274,7 +316,8 @@ public actor SyncServerListener {
                 txtRecord: Self.makeBonjourTXTRecord(
                     serverPeerID: handler.serverPeerID,
                     serverDisplayName: handler.serverDisplayName,
-                    pairingOpen: true
+                    pairingOpen: true,
+                    pairingPort: port.rawValue
                 )
             )
         }
@@ -489,6 +532,11 @@ public actor SyncClientSession {
 
     /// Performs the 6-digit single-use pairing handshake over ephemeral TLS 1.2 PSK + X25519
     /// and stores the resulting fresh 256-bit persistent PSK in `pskStore`.
+    ///
+    /// If `pairingEndpoint` is a Bonjour `_sonokeep-sync._tcp` service endpoint (such as
+    /// `discoveredMac.endpoint`), this automatically targets the Mac's isolated `_sonokeep-pair._tcp`
+    /// Bonjour pairing service so LAN and peer-to-peer Wi-Fi (AWDL) pairing work out of the box
+    /// without sharing the authenticated sync listener's PSK set.
     public static func pair(
         with pairingEndpoint: NWEndpoint,
         sixDigitCode: String,
@@ -497,6 +545,19 @@ public actor SyncClientSession {
         clientDeviceModel: String,
         pskStore: any SyncPSKStore = SyncKeychainStore()
     ) async throws -> SyncPairingResult {
+        let resolvedEndpoint: NWEndpoint
+        if case .service(let name, let type, let domain, let interface) = pairingEndpoint,
+           type == SyncWireConstants.bonjourServiceType {
+            resolvedEndpoint = .service(
+                name: name,
+                type: SyncWireConstants.bonjourPairingServiceType,
+                domain: domain,
+                interface: interface
+            )
+        } else {
+            resolvedEndpoint = pairingEndpoint
+        }
+
         let handshake = SyncPairingManager.ClientHandshake(
             sixDigitCode: sixDigitCode,
             clientPeerID: clientPeerID,
@@ -509,7 +570,7 @@ public actor SyncClientSession {
             includeFramer: true
         )
         let queue = DispatchQueue(label: "audio.sonokeep.sync.pairclient", qos: .userInitiated)
-        let nwConn = NWConnection(to: pairingEndpoint, using: params)
+        let nwConn = NWConnection(to: resolvedEndpoint, using: params)
         let framed = SyncFramedConnection(connection: nwConn, queue: queue)
         defer { framed.close() }
 
@@ -521,6 +582,25 @@ public actor SyncClientSession {
         }
         let completeMsg = try respFrame.decodeJSON(SyncPairCompleteMessage.self)
         return try handshake.complete(with: completeMsg, pskStore: pskStore)
+    }
+
+    /// Convenience pairing overload accepting a `SyncDiscoveredMac` from `SyncPeerBrowser`.
+    public static func pair(
+        with discoveredMac: SyncDiscoveredMac,
+        sixDigitCode: String,
+        clientPeerID: String,
+        clientDisplayName: String,
+        clientDeviceModel: String,
+        pskStore: any SyncPSKStore = SyncKeychainStore()
+    ) async throws -> SyncPairingResult {
+        try await pair(
+            with: discoveredMac.pairingEndpoint,
+            sixDigitCode: sixDigitCode,
+            clientPeerID: clientPeerID,
+            clientDisplayName: clientDisplayName,
+            clientDeviceModel: clientDeviceModel,
+            pskStore: pskStore
+        )
     }
 
     /// Connects the authenticated TLS 1.2 PSK control lane using the persistent 256-bit PSK from Keychain.
