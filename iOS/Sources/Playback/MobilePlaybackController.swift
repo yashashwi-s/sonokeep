@@ -121,6 +121,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // Async asset loading & lifecycle observers
     private var assetLoadTask: Task<Void, Never>?
+    private var persistSavedQueueTask: Task<Void, Never>?
+    private var deletedSavedQueueIDs: Set<UUID> = []
     private var currentWidgetArtworkPath: String?
     private var lastWidgetReloadDate: Date = .distantPast
     private var lastNowPlayingProgressPush: Date = .distantPast
@@ -426,7 +428,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func refreshSavedQueues() async {
         guard let database else { return }
         if let loaded = try? await database.fetchSavedQueues() {
-            savedQueues = loaded
+            savedQueues = loaded.filter { !deletedSavedQueueIDs.contains($0.id) }
         }
     }
 
@@ -510,14 +512,21 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func deleteSavedQueue(_ id: UUID) async {
+        deletedSavedQueueIDs.insert(id)
+        if activeSavedQueueID == id {
+            activeSavedQueueID = nil
+        }
+        savedQueues.removeAll { $0.id == id }
+
+        if let pendingTask = persistSavedQueueTask {
+            pendingTask.cancel()
+            await pendingTask.value
+            persistSavedQueueTask = nil
+        }
+
         if let database {
             try? await database.deleteSavedQueue(id: id)
             await refreshSavedQueues()
-        } else {
-            savedQueues.removeAll { $0.id == id }
-        }
-        if activeSavedQueueID == id {
-            activeSavedQueueID = nil
         }
     }
 
@@ -1421,13 +1430,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func persistActiveSavedQueueSnapshotAsync() {
-        Task { @MainActor [weak self] in
+        persistSavedQueueTask?.cancel()
+        persistSavedQueueTask = Task { @MainActor [weak self] in
             await self?.persistActiveSavedQueueSnapshotIfNeeded()
         }
     }
 
     private func persistActiveSavedQueueSnapshotIfNeeded() async {
-        guard let activeID = activeSavedQueueID,
+        guard !Task.isCancelled,
+              let activeID = activeSavedQueueID,
+              !deletedSavedQueueIDs.contains(activeID),
               var saved = savedQueues.first(where: { $0.id == activeID }) else {
             return
         }
@@ -1437,6 +1449,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         saved.updatedAt = Date()
         if let database {
             try? await database.upsertSavedQueue(saved)
+            if deletedSavedQueueIDs.contains(activeID) {
+                try? await database.deleteSavedQueue(id: activeID)
+                return
+            }
             await refreshSavedQueues()
         } else if let idx = savedQueues.firstIndex(where: { $0.id == activeID }) {
             savedQueues[idx] = saved

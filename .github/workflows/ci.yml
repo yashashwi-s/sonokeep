@@ -103,3 +103,35 @@ jobs:
       - name: Run website verification gate
         working-directory: website
         run: node verify.mjs
+
+  ios-build-and-bench:
+    name: iOS Simulator Build, Sync Bench & Section 6 Gate
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install xcodegen and ffmpeg for full mobile codec and benchmark suite
+        run: brew install xcodegen ffmpeg
+
+      - name: Print toolchain and available iOS Simulator runtimes
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version
+          swift --version
+          xcrun simctl list runtimes
+
+      - name: Generate iOS Xcode project and verify generic iOS Simulator build-for-testing
+        run: |
+          xcodegen generate --spec iOS/project.yml
+          xcodebuild \
+            -project iOS/SonoKeepMobile.xcodeproj \
+            -scheme SonoKeepMobile \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build-for-testing
+
+      - name: Run Sync, Fault-Injection, Throughput & Section 6 Performance Budget Gate (>10% slip fails CI)
+        run: ./scripts/ci-ios-bench.sh
