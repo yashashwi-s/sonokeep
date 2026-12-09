@@ -1271,4 +1271,54 @@ final class LibraryDatabaseTests: XCTestCase {
 
         await db.close()
     }
+
+    func testPreMigrationBackupRegistersMacLocalizedCollationForIndexedV4Database() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepMacLocalizedBackupTest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let dbURL = dir.appendingPathComponent("library.sqlite")
+
+        // Create a real populated database with all MAC_LOCALIZED indexes, then stamp schema_version = 4
+        // to reproduce opening a real Build 4 database on macOS with active MAC_LOCALIZED indexes.
+        let seededID = UUID()
+        do {
+            let db = try LibraryDatabase(url: dbURL)
+            try await db.upsertTrack(Track(
+                id: seededID,
+                filePath: "/Volumes/Music/CollationTest/01-Cafe.flac",
+                format: .flac,
+                sampleRate: 44100,
+                bitDepth: 16,
+                durationSeconds: 185.0,
+                isLossless: true,
+                title: "Café del Mar",
+                artists: ["Älpha Trio"],
+                album: "Überblick",
+                albumArtists: ["Älpha Trio"],
+                genres: ["Ambient"],
+                year: 2024
+            ))
+            await db.close()
+        }
+
+        // Simulate a v4 database waiting to migrate to v5
+        var raw: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(dbURL.path, &raw, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
+        let h = try XCTUnwrap(raw)
+        XCTAssertEqual(sqlite3_exec(h, "DELETE FROM schema_version; INSERT INTO schema_version(version, applied_at) VALUES (4, 1700000000);", nil, nil, nil), SQLITE_OK)
+        sqlite3_close_v2(h)
+
+        // Reopening must succeed (registering MAC_LOCALIZED on the backup handle before PRAGMA quick_check)
+        let migrated = try LibraryDatabase(url: dbURL)
+        let backupURL = LibraryDatabase.preMigrationBackupURL(for: dbURL, targetVersion: LibraryDatabase.currentSchemaVersion)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backupURL.path), "Pre-migration backup file must be created")
+
+        let fetched = try await migrated.fetchTrack(id: seededID)
+        XCTAssertEqual(fetched?.title, "Café del Mar")
+        let healthy = try await migrated.checkIntegrity(full: true)
+        XCTAssertTrue(healthy)
+        await migrated.close()
+    }
 }

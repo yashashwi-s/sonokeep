@@ -33,6 +33,7 @@ extension LibraryDatabase {
 
         var backupError: Error?
         do {
+            try Self.registerMacLocalizedCollation(on: dest)
             guard let backup = sqlite3_backup_init(dest, "main", sourceHandle, "main") else {
                 throw SonoKeepError.databaseError("sqlite3_backup_init failed: \(Self.errorMessage(dest))")
             }

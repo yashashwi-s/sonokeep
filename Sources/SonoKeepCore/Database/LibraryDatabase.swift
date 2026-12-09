@@ -188,7 +188,7 @@ public actor LibraryDatabase {
 
     // MARK: - Connection Configuration & Schema Creation
 
-    private static func configureConnection(_ handle: OpaquePointer, isInMemory: Bool) throws {
+    internal static func registerMacLocalizedCollation(on handle: OpaquePointer) throws {
         let rc = sqlite3_create_collation_v2(
             handle,
             "MAC_LOCALIZED",
@@ -200,6 +200,10 @@ public actor LibraryDatabase {
         guard rc == SQLITE_OK else {
             throw SonoKeepError.databaseError("Failed to register MAC_LOCALIZED collation: \(errorMessage(handle))")
         }
+    }
+
+    private static func configureConnection(_ handle: OpaquePointer, isInMemory: Bool) throws {
+        try registerMacLocalizedCollation(on: handle)
 
         var pragmas: [String] = []
         if !isInMemory {
@@ -308,6 +312,7 @@ public actor LibraryDatabase {
 
         var backupError: Error?
         do {
+            try registerMacLocalizedCollation(on: dest)
             guard let backup = sqlite3_backup_init(dest, "main", handle, "main") else {
                 throw SonoKeepError.databaseError("Pre-migration sqlite3_backup_init failed: \(errorMessage(dest))")
             }
