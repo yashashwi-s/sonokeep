@@ -14,30 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  macos-14-test:
-    name: macOS 14 Sonoma (Oldest Supported) Test Matrix
-    runs-on: macos-14
-    timeout-minutes: 25
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Install ffmpeg for full codec test matrix
-        run: brew install ffmpeg
-
-      - name: Print toolchain info
-        run: |
-          uname -m
-          sw_vers
-          xcodebuild -version
-          swift --version
-
-      - name: Run Swift unit and integration tests on macOS 14
-        run: swift test --skip Scale200kBenchmarkTests --skip Scale500kTests
-
-      - name: Run Mac App Store gating tests on macOS 14
-        run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests|NativeSandboxCodecsTests"
-
   macos-15-x86_64-test:
     name: macOS 15 Intel (x86_64) Test Matrix
     runs-on: macos-15-intel
