@@ -1,0 +1,375 @@
+import CarPlay
+import Foundation
+import SonoKeepCore
+import UIKit
+
+/// CarPlay scene delegate wired via `CPTemplateApplicationScene` in `Info.plist`.
+/// Hosts a 4-tab `CPTabBarTemplate` (Library, Playlists, Queue, Search) working completely offline
+/// from `MobileAppGroup.databaseURL` and routing playback through `MobileIntentRouter`.
+@MainActor
+public final class CarPlaySceneDelegate: UIResponder,
+    CPTemplateApplicationSceneDelegate,
+    CPTabBarTemplateDelegate,
+    CPSearchTemplateDelegate,
+    CPNowPlayingTemplateObserver {
+
+    private let router: MobileIntentRouter
+    private let templateBuilder: CarPlayTemplateBuilder
+
+    private var interfaceController: CPInterfaceController?
+    private var tabBarTemplate: CPTabBarTemplate?
+    private var libraryTab: CPListTemplate?
+    private var playlistsTab: CPListTemplate?
+    private var queueTab: CPListTemplate?
+    private var searchTab: CPSearchTemplate?
+
+    private var cachedSearchIndex: FuzzyLibrarySearchIndex?
+    private var lastSearchQuery: String = ""
+    private var lastSearchResults: FuzzyLibrarySearchResults?
+    private var searchGeneration: UInt64 = 0
+    private var pendingSearchCompletion: (([CPListItem]) -> Void)?
+    private var searchTask: Task<Void, Never>?
+    private var indexBuildTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
+    private var notificationTokens: [NSObjectProtocol] = []
+
+    public override init() {
+        self.router = .shared
+        self.templateBuilder = CarPlayTemplateBuilder(router: .shared)
+        super.init()
+    }
+
+    public init(router: MobileIntentRouter) {
+        self.router = router
+        self.templateBuilder = CarPlayTemplateBuilder(router: router)
+        super.init()
+    }
+
+    // MARK: - CPTemplateApplicationSceneDelegate
+
+    public func templateApplicationScene(
+        _ templateApplicationScene: CPTemplateApplicationScene,
+        didConnect interfaceController: CPInterfaceController
+    ) {
+        self.interfaceController = interfaceController
+
+        configureNowPlayingTemplate()
+        installNotifications()
+
+        let library = templateBuilder.makeLibraryTab(
+            onPushTemplate: { [weak self] template in
+                self?.pushTemplate(template)
+            },
+            onPresentNowPlaying: { [weak self] in
+                self?.presentNowPlaying()
+            }
+        )
+        let playlists = templateBuilder.makePlaylistsTab()
+        let queue = templateBuilder.makeQueueTab()
+        let search = templateBuilder.makeSearchTab(delegate: self)
+
+        self.libraryTab = library
+        self.playlistsTab = playlists
+        self.queueTab = queue
+        self.searchTab = search
+
+        let maxTabs = max(1, Int(CPTabBarTemplate.maximumTabCount))
+        let allTabs: [CPTemplate] = [library, playlists, queue, search]
+        let tabBar = CPTabBarTemplate(templates: Array(allTabs.prefix(maxTabs)))
+        tabBar.delegate = self
+        self.tabBarTemplate = tabBar
+
+        interfaceController.setRootTemplate(tabBar, animated: false, completion: nil)
+
+        refreshDynamicTabs()
+        rebuildSearchIndexInBackground()
+    }
+
+    public func templateApplicationScene(
+        _ templateApplicationScene: CPTemplateApplicationScene,
+        didDisconnectInterfaceController interfaceController: CPInterfaceController
+    ) {
+        searchTask?.cancel()
+        indexBuildTask?.cancel()
+        refreshTask?.cancel()
+
+        CPNowPlayingTemplate.shared.remove(self)
+        removeNotifications()
+
+        self.interfaceController = nil
+        self.tabBarTemplate = nil
+        self.libraryTab = nil
+        self.playlistsTab = nil
+        self.queueTab = nil
+        self.searchTab = nil
+        self.cachedSearchIndex = nil
+        self.lastSearchResults = nil
+    }
+
+    // MARK: - CPTabBarTemplateDelegate
+
+    public func tabBarTemplate(
+        _ tabBarTemplate: CPTabBarTemplate,
+        didSelect selectedTemplate: CPTemplate
+    ) {
+        if selectedTemplate === playlistsTab, let playlistsTab {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.templateBuilder.refreshPlaylistsTab(
+                    playlistsTab,
+                    onPushTemplate: { [weak self] template in
+                        self?.pushTemplate(template)
+                    },
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+            }
+        } else if selectedTemplate === queueTab, let queueTab {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.templateBuilder.refreshQueueTab(
+                    queueTab,
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+            }
+        }
+    }
+
+    // MARK: - CPSearchTemplateDelegate
+
+    public func searchTemplate(
+        _ searchTemplate: CPSearchTemplate,
+        updatedSearchText searchText: String,
+        completionHandler: @escaping ([CPListItem]) -> Void
+    ) {
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        lastSearchQuery = trimmed
+        searchGeneration &+= 1
+        let generation = searchGeneration
+        searchTask?.cancel()
+
+        // Complete any superseded search request immediately so an older async task
+        // can never overwrite a newer query's results.
+        if let previousCompletion = pendingSearchCompletion {
+            pendingSearchCompletion = nil
+            previousCompletion([])
+        }
+
+        guard !trimmed.isEmpty else {
+            lastSearchResults = nil
+            completionHandler([])
+            return
+        }
+
+        pendingSearchCompletion = completionHandler
+        let existingIndex = cachedSearchIndex
+        let limit = max(4, CarPlayTemplateBuilder.effectiveItemLimit)
+
+        searchTask = Task { [weak self] in
+            guard let self else { return }
+
+            let results: FuzzyLibrarySearchResults
+            if let existingIndex {
+                results = await Task.detached(priority: .userInitiated) {
+                    existingIndex.search(query: trimmed, limitPerCategory: limit)
+                }.value
+            } else if let db = try? self.router.resolveDatabase() {
+                if let built = try? await db.buildFuzzySearchIndex() {
+                    self.cachedSearchIndex = built
+                    results = built.search(query: trimmed, limitPerCategory: limit)
+                } else {
+                    results = (try? await db.fuzzySearch(query: trimmed, limitPerCategory: limit))
+                        ?? FuzzyLibrarySearchResults(query: trimmed)
+                }
+            } else {
+                results = FuzzyLibrarySearchResults(query: trimmed)
+            }
+
+            guard !Task.isCancelled, self.searchGeneration == generation else {
+                return
+            }
+
+            self.lastSearchResults = results
+            let items = self.templateBuilder.buildFlatSearchItems(from: results)
+            if let completion = self.pendingSearchCompletion {
+                self.pendingSearchCompletion = nil
+                completion(items)
+            }
+        }
+    }
+
+    public func searchTemplate(
+        _ searchTemplate: CPSearchTemplate,
+        selectedResult item: CPListItem,
+        completionHandler: @escaping () -> Void
+    ) {
+        guard let selection = item.userInfo as? CarPlaySearchSelection else {
+            completionHandler()
+            return
+        }
+        Task { @MainActor in
+            defer { completionHandler() }
+            await handleSearchSelection(selection)
+        }
+    }
+
+    public func searchTemplateSearchButtonPressed(_ searchTemplate: CPSearchTemplate) {
+        guard let results = lastSearchResults, !results.isEmpty else {
+            return
+        }
+        let template = templateBuilder.buildSearchResultsTemplate(
+            query: lastSearchQuery,
+            results: results
+        ) { [weak self] selection in
+            await self?.handleSearchSelection(selection)
+        }
+        pushTemplate(template)
+    }
+
+    // MARK: - CPNowPlayingTemplateObserver
+
+    nonisolated public func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let template = await self.templateBuilder.buildUpNextTemplate { [weak self] in
+                self?.presentNowPlaying()
+            }
+            self.pushTemplate(template)
+        }
+    }
+
+    nonisolated public func nowPlayingTemplateAlbumArtistButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard let albumTemplate = await self.templateBuilder.buildCurrentAlbumTemplate(
+                onPresentNowPlaying: { [weak self] in
+                    self?.presentNowPlaying()
+                }
+            ) else {
+                return
+            }
+            self.pushTemplate(albumTemplate)
+        }
+    }
+
+    // MARK: - Navigation & Playback Helpers
+
+    private func handleSearchSelection(_ selection: CarPlaySearchSelection) async {
+        let didPlay: Bool
+        switch selection {
+        case .song(let trackID):
+            didPlay = await router.playTrack(id: trackID)
+        case .album(let albumKey):
+            didPlay = await router.playAlbum(albumKey: albumKey, startingAt: 0)
+        case .artist(let artistName):
+            didPlay = await router.playArtist(name: artistName)
+        case .playlist(let playlistID, let isSmart):
+            didPlay = await router.playPlaylist(id: playlistID, isSmart: isSmart)
+        }
+        if didPlay {
+            presentNowPlaying()
+        }
+    }
+
+    private func pushTemplate(_ template: CPTemplate) {
+        guard let interfaceController else { return }
+        interfaceController.pushTemplate(template, animated: true, completion: nil)
+    }
+
+    private func presentNowPlaying() {
+        guard let interfaceController else { return }
+        let nowPlaying = CPNowPlayingTemplate.shared
+        if interfaceController.topTemplate === nowPlaying {
+            return
+        }
+        if interfaceController.templates.contains(nowPlaying) {
+            interfaceController.pop(to: nowPlaying, animated: true, completion: nil)
+        } else {
+            interfaceController.pushTemplate(nowPlaying, animated: true, completion: nil)
+        }
+    }
+
+    private func configureNowPlayingTemplate() {
+        let nowPlaying = CPNowPlayingTemplate.shared
+        nowPlaying.isUpNextButtonEnabled = true
+        nowPlaying.upNextTitle = "Up Next"
+        nowPlaying.isAlbumArtistButtonEnabled = true
+        nowPlaying.add(self)
+    }
+
+    private func refreshDynamicTabs() {
+        refreshTask?.cancel()
+        refreshTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let playlistsTab = self.playlistsTab {
+                await self.templateBuilder.refreshPlaylistsTab(
+                    playlistsTab,
+                    onPushTemplate: { [weak self] template in
+                        self?.pushTemplate(template)
+                    },
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+            }
+            if let queueTab = self.queueTab {
+                await self.templateBuilder.refreshQueueTab(
+                    queueTab,
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+            }
+        }
+    }
+
+    private func rebuildSearchIndexInBackground() {
+        indexBuildTask?.cancel()
+        indexBuildTask = Task { @MainActor [weak self] in
+            guard let self, let db = try? self.router.resolveDatabase() else { return }
+            if let index = try? await db.buildFuzzySearchIndex(), !Task.isCancelled {
+                self.cachedSearchIndex = index
+            }
+        }
+    }
+
+    private func installNotifications() {
+        removeNotifications()
+        let libraryToken = NotificationCenter.default.addObserver(
+            forName: .sonoKeepMobileLibraryDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshDynamicTabs()
+                self?.rebuildSearchIndexInBackground()
+            }
+        }
+        let playbackToken = NotificationCenter.default.addObserver(
+            forName: .sonoKeepMobilePlaybackCommand,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let queueTab = self.queueTab else { return }
+                await self.templateBuilder.refreshQueueTab(
+                    queueTab,
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+            }
+        }
+        notificationTokens = [libraryToken, playbackToken]
+    }
+
+    private func removeNotifications() {
+        for token in notificationTokens {
+            NotificationCenter.default.removeObserver(token)
+        }
+        notificationTokens.removeAll()
+    }
+}

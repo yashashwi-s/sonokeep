@@ -1,0 +1,526 @@
+import AppIntents
+import Foundation
+import SonoKeepCore
+
+// MARK: - Intent Errors
+
+public enum SonoKeepIntentError: Error, CustomLocalizedStringResourceConvertible, Sendable {
+    case libraryUnavailable
+    case notFound(String)
+
+    public var localizedStringResource: LocalizedStringResource {
+        switch self {
+        case .libraryUnavailable:
+            return "Could not open your SonoKeep library."
+        case .notFound(let message):
+            return "\(message)"
+        }
+    }
+}
+
+// MARK: - Shared Fuzzy Query Helper
+
+private enum IntentFuzzyRanking {
+    static func rank<T>(
+        items: [T],
+        query: String,
+        primaryText: (T) -> String,
+        secondaryText: (T) -> String = { _ in "" },
+        limit: Int = 25
+    ) -> [T] {
+        let normQuery = FuzzySearchMatcher.normalize(query, stripLeadingThe: true)
+        let queryTokens = FuzzySearchMatcher.tokenize(normQuery)
+        guard !queryTokens.isEmpty else {
+            return Array(items.prefix(limit))
+        }
+        let queryTokenBytes = queryTokens.map { Array($0.utf8) }
+
+        var scored: [(item: T, score: Double)] = []
+        scored.reserveCapacity(min(items.count, limit * 2))
+
+        for item in items {
+            let primary = primaryText(item)
+            let secondary = secondaryText(item)
+
+            let normPrimary = FuzzySearchMatcher.normalize(primary, stripLeadingThe: true)
+            let primaryTokens = FuzzySearchMatcher.tokenize(normPrimary).map { Array($0.utf8) }
+            var bestScore = FuzzySearchMatcher.scoreMatch(
+                normalizedQuery: normQuery,
+                queryTokenBytes: queryTokenBytes,
+                candidateNormalized: normPrimary,
+                candidateTokens: primaryTokens
+            ).map { $0 + 60.0 }
+
+            if bestScore == nil, !secondary.isEmpty {
+                let combined = FuzzySearchMatcher.normalize("\(primary) \(secondary)", stripLeadingThe: false)
+                let combinedTokens = FuzzySearchMatcher.tokenize(combined).map { Array($0.utf8) }
+                bestScore = FuzzySearchMatcher.scoreMatch(
+                    normalizedQuery: normQuery,
+                    queryTokenBytes: queryTokenBytes,
+                    candidateNormalized: combined,
+                    candidateTokens: combinedTokens
+                )
+            }
+
+            if let score = bestScore {
+                scored.append((item, score))
+            }
+        }
+
+        scored.sort { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return primaryText(lhs.item).localizedStandardCompare(primaryText(rhs.item)) == .orderedAscending
+        }
+        return scored.prefix(limit).map(\.item)
+    }
+}
+
+// MARK: - Album Entity & Query
+
+public struct AlbumAppEntity: AppEntity, Sendable, Hashable {
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation {
+        TypeDisplayRepresentation(name: "Album")
+    }
+
+    public static var defaultQuery = AlbumEntityQuery()
+
+    public let id: String
+    public let title: String
+    public let artist: String
+    public let trackCount: Int
+    public let year: Int?
+
+    public init(id: String, title: String, artist: String, trackCount: Int, year: Int? = nil) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.trackCount = trackCount
+        self.year = year
+    }
+
+    public var displayRepresentation: DisplayRepresentation {
+        let subtitleText: String
+        if let year {
+            subtitleText = "\(artist) · \(year)"
+        } else {
+            subtitleText = artist
+        }
+        return DisplayRepresentation(
+            title: "\(title)",
+            subtitle: "\(subtitleText)",
+            image: .init(systemName: "square.stack")
+        )
+    }
+}
+
+public struct AlbumEntityQuery: EntityStringQuery, Sendable {
+    public init() {}
+
+    public func entities(for identifiers: [String]) async throws -> [AlbumAppEntity] {
+        let wanted = Set(identifiers)
+        guard !wanted.isEmpty else { return [] }
+        let all = try await loadAlbums()
+        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        return identifiers.compactMap { byID[$0] }
+    }
+
+    public func entities(matching string: String) async throws -> [AlbumAppEntity] {
+        let all = try await loadAlbums()
+        return IntentFuzzyRanking.rank(
+            items: all,
+            query: string,
+            primaryText: \.title,
+            secondaryText: \.artist,
+            limit: 25
+        )
+    }
+
+    public func suggestedEntities() async throws -> [AlbumAppEntity] {
+        let all = try await loadAlbums()
+        return Array(all.prefix(25))
+    }
+
+    private func loadAlbums() async throws -> [AlbumAppEntity] {
+        let db = try await MainActor.run { try MobileIntentRouter.shared.resolveDatabase() }
+        let grouped = try await db.fetchGroupedAlbums(includeOffline: false)
+        return grouped.map { album in
+            AlbumAppEntity(
+                id: album.id,
+                title: album.title,
+                artist: album.albumArtist,
+                trackCount: album.trackCount,
+                year: album.year
+            )
+        }
+    }
+}
+
+// MARK: - Playlist Entity & Query
+
+public struct PlaylistAppEntity: AppEntity, Sendable, Hashable {
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation {
+        TypeDisplayRepresentation(name: "Playlist")
+    }
+
+    public static var defaultQuery = PlaylistEntityQuery()
+
+    public let id: String
+    public let playlistID: UUID
+    public let name: String
+    public let isSmart: Bool
+    public let subtitleText: String
+
+    public init(playlistID: UUID, name: String, isSmart: Bool, subtitleText: String) {
+        self.id = "\(isSmart ? "smart" : "manual"):\(playlistID.uuidString)"
+        self.playlistID = playlistID
+        self.name = name
+        self.isSmart = isSmart
+        self.subtitleText = subtitleText
+    }
+
+    public var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(
+            title: "\(name)",
+            subtitle: "\(subtitleText)",
+            image: .init(systemName: isSmart ? "gearshape.2" : "music.note.list")
+        )
+    }
+}
+
+public struct PlaylistEntityQuery: EntityStringQuery, Sendable {
+    public init() {}
+
+    public func entities(for identifiers: [String]) async throws -> [PlaylistAppEntity] {
+        guard !identifiers.isEmpty else { return [] }
+        let all = try await loadPlaylists()
+        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        return identifiers.compactMap { byID[$0] }
+    }
+
+    public func entities(matching string: String) async throws -> [PlaylistAppEntity] {
+        let all = try await loadPlaylists()
+        return IntentFuzzyRanking.rank(
+            items: all,
+            query: string,
+            primaryText: \.name,
+            limit: 25
+        )
+    }
+
+    public func suggestedEntities() async throws -> [PlaylistAppEntity] {
+        let all = try await loadPlaylists()
+        return Array(all.prefix(25))
+    }
+
+    private func loadPlaylists() async throws -> [PlaylistAppEntity] {
+        let db = try await MainActor.run { try MobileIntentRouter.shared.resolveDatabase() }
+        let manual = try await db.fetchManualPlaylists()
+        let smart = try await db.fetchSmartPlaylists()
+
+        let manualEntities = manual.map { playlist -> PlaylistAppEntity in
+            let noun = playlist.trackIDs.count == 1 ? "song" : "songs"
+            return PlaylistAppEntity(
+                playlistID: playlist.id,
+                name: playlist.name,
+                isSmart: false,
+                subtitleText: "\(playlist.trackIDs.count) \(noun)"
+            )
+        }
+        let smartEntities = smart.map { playlist in
+            PlaylistAppEntity(
+                playlistID: playlist.id,
+                name: playlist.name,
+                isSmart: true,
+                subtitleText: "Smart Playlist"
+            )
+        }
+        return (manualEntities + smartEntities).sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+}
+
+// MARK: - Artist Entity & Query
+
+public struct ArtistAppEntity: AppEntity, Sendable, Hashable {
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation {
+        TypeDisplayRepresentation(name: "Artist")
+    }
+
+    public static var defaultQuery = ArtistEntityQuery()
+
+    public let id: String
+    public let name: String
+    public let trackCount: Int
+    public let albumCount: Int
+
+    public init(id: String, name: String, trackCount: Int, albumCount: Int) {
+        self.id = id
+        self.name = name
+        self.trackCount = trackCount
+        self.albumCount = albumCount
+    }
+
+    public var displayRepresentation: DisplayRepresentation {
+        let albumNoun = albumCount == 1 ? "album" : "albums"
+        let songNoun = trackCount == 1 ? "song" : "songs"
+        return DisplayRepresentation(
+            title: "\(name)",
+            subtitle: "\(albumCount) \(albumNoun) · \(trackCount) \(songNoun)",
+            image: .init(systemName: "music.mic")
+        )
+    }
+}
+
+public struct ArtistEntityQuery: EntityStringQuery, Sendable {
+    public init() {}
+
+    public func entities(for identifiers: [String]) async throws -> [ArtistAppEntity] {
+        guard !identifiers.isEmpty else { return [] }
+        let all = try await loadArtists()
+        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        return identifiers.compactMap { byID[$0] }
+    }
+
+    public func entities(matching string: String) async throws -> [ArtistAppEntity] {
+        let all = try await loadArtists()
+        return IntentFuzzyRanking.rank(
+            items: all,
+            query: string,
+            primaryText: \.name,
+            limit: 25
+        )
+    }
+
+    public func suggestedEntities() async throws -> [ArtistAppEntity] {
+        let all = try await loadArtists()
+        return Array(all.prefix(25))
+    }
+
+    private func loadArtists() async throws -> [ArtistAppEntity] {
+        let db = try await MainActor.run { try MobileIntentRouter.shared.resolveDatabase() }
+        let albums = try await db.fetchGroupedAlbums(includeOffline: false)
+
+        var byKey: [String: (name: String, tracks: Int, albums: Int)] = [:]
+        for album in albums {
+            let key = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+            guard !key.isEmpty else { continue }
+            if let existing = byKey[key] {
+                byKey[key] = (existing.name, existing.tracks + album.trackCount, existing.albums + 1)
+            } else {
+                byKey[key] = (album.albumArtist, album.trackCount, 1)
+            }
+        }
+
+        return byKey.map { key, value in
+            ArtistAppEntity(
+                id: key,
+                name: value.name,
+                trackCount: value.tracks,
+                albumCount: value.albums
+            )
+        }.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+}
+
+// MARK: - Saved Queue Entity & Query
+
+public struct SavedQueueAppEntity: AppEntity, Sendable, Hashable {
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation {
+        TypeDisplayRepresentation(name: "Saved Queue")
+    }
+
+    public static var defaultQuery = SavedQueueEntityQuery()
+
+    public let id: UUID
+    public let name: String
+    public let trackCount: Int
+
+    public init(id: UUID, name: String, trackCount: Int) {
+        self.id = id
+        self.name = name
+        self.trackCount = trackCount
+    }
+
+    public var displayRepresentation: DisplayRepresentation {
+        let noun = trackCount == 1 ? "song" : "songs"
+        return DisplayRepresentation(
+            title: "\(name)",
+            subtitle: "\(trackCount) \(noun)",
+            image: .init(systemName: "list.bullet.rectangle.stack")
+        )
+    }
+}
+
+public struct SavedQueueEntityQuery: EntityStringQuery, Sendable {
+    public init() {}
+
+    public func entities(for identifiers: [UUID]) async throws -> [SavedQueueAppEntity] {
+        guard !identifiers.isEmpty else { return [] }
+        let all = try await loadQueues()
+        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        return identifiers.compactMap { byID[$0] }
+    }
+
+    public func entities(matching string: String) async throws -> [SavedQueueAppEntity] {
+        let all = try await loadQueues()
+        return IntentFuzzyRanking.rank(
+            items: all,
+            query: string,
+            primaryText: \.name,
+            limit: 25
+        )
+    }
+
+    public func suggestedEntities() async throws -> [SavedQueueAppEntity] {
+        let all = try await loadQueues()
+        return Array(all.prefix(25))
+    }
+
+    private func loadQueues() async throws -> [SavedQueueAppEntity] {
+        let db = try await MainActor.run { try MobileIntentRouter.shared.resolveDatabase() }
+        let saved = try await db.fetchSavedQueues()
+        return saved.map { queue in
+            SavedQueueAppEntity(
+                id: queue.id,
+                name: queue.name,
+                trackCount: queue.trackIDs.count
+            )
+        }
+    }
+}
+
+// MARK: - Playback App Intents
+
+public struct PlayAlbumIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Play Album in SonoKeep"
+    public static var description = IntentDescription("Plays an album from your local SonoKeep library.")
+    public static var supportedModes: IntentModes = .background
+
+    @Parameter(title: "Album", requestValueDialog: "Which album would you like to play?")
+    public var album: AlbumAppEntity
+
+    public init() {}
+
+    public init(album: AlbumAppEntity) {
+        self.album = album
+    }
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Play \(\.$album) in SonoKeep")
+    }
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let played = await MobileIntentRouter.shared.playAlbum(albumKey: album.id)
+        guard played else {
+            throw SonoKeepIntentError.notFound("No playable tracks found for \(album.title).")
+        }
+        return .result(dialog: "Playing \(album.title).")
+    }
+}
+
+public struct PlayPlaylistIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Play Playlist in SonoKeep"
+    public static var description = IntentDescription("Plays a manual or smart playlist from your SonoKeep library.")
+    public static var supportedModes: IntentModes = .background
+
+    @Parameter(title: "Playlist", requestValueDialog: "Which playlist would you like to play?")
+    public var playlist: PlaylistAppEntity
+
+    public init() {}
+
+    public init(playlist: PlaylistAppEntity) {
+        self.playlist = playlist
+    }
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Play \(\.$playlist) in SonoKeep")
+    }
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let played = await MobileIntentRouter.shared.playPlaylist(
+            id: playlist.playlistID,
+            isSmart: playlist.isSmart
+        )
+        guard played else {
+            throw SonoKeepIntentError.notFound("No playable tracks found in \(playlist.name).")
+        }
+        return .result(dialog: "Playing \(playlist.name).")
+    }
+}
+
+public struct PlayArtistIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Play Artist in SonoKeep"
+    public static var description = IntentDescription("Plays songs by an artist in your SonoKeep library.")
+    public static var supportedModes: IntentModes = .background
+
+    @Parameter(title: "Artist", requestValueDialog: "Which artist would you like to play?")
+    public var artist: ArtistAppEntity
+
+    public init() {}
+
+    public init(artist: ArtistAppEntity) {
+        self.artist = artist
+    }
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Play \(\.$artist) in SonoKeep")
+    }
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let played = await MobileIntentRouter.shared.playArtist(name: artist.name)
+        guard played else {
+            throw SonoKeepIntentError.notFound("No playable tracks found for \(artist.name).")
+        }
+        return .result(dialog: "Playing \(artist.name).")
+    }
+}
+
+public struct TogglePlaybackIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Play or Pause SonoKeep"
+    public static var description = IntentDescription("Toggles playback in SonoKeep.")
+    public static var supportedModes: IntentModes = .background
+
+    public init() {}
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Play or pause SonoKeep")
+    }
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        await MobileIntentRouter.shared.togglePlayPause()
+        let isPlaying = await MainActor.run {
+            MobileIntentRouter.shared.currentQueueSnapshot().isPlaying
+        }
+        return .result(dialog: isPlaying ? "Playing SonoKeep." : "Paused SonoKeep.")
+    }
+}
+
+public struct SwitchSavedQueueIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Switch Queue in SonoKeep"
+    public static var description = IntentDescription("Switches playback to one of your saved queues in SonoKeep.")
+    public static var supportedModes: IntentModes = .background
+
+    @Parameter(title: "Saved Queue", requestValueDialog: "Which saved queue would you like to switch to?")
+    public var savedQueue: SavedQueueAppEntity
+
+    public init() {}
+
+    public init(savedQueue: SavedQueueAppEntity) {
+        self.savedQueue = savedQueue
+    }
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Switch queue to \(\.$savedQueue) in SonoKeep")
+    }
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let switched = await MobileIntentRouter.shared.switchSavedQueue(id: savedQueue.id)
+        guard switched else {
+            throw SonoKeepIntentError.notFound("Saved queue \(savedQueue.name) was not found.")
+        }
+        return .result(dialog: "Switched to \(savedQueue.name).")
+    }
+}

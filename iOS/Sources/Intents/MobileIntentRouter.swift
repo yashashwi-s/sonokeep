@@ -1,0 +1,654 @@
+import Combine
+import Foundation
+import ImageIO
+import SonoKeepCore
+import UIKit
+
+/// Deep-link navigation targets routed from Widgets, Control Center, or external triggers.
+public enum MobileDeepLinkDestination: String, Codable, Sendable, Hashable {
+    case home
+    case library
+    case loved
+    case recentlyAdded
+    case search
+    case nowPlaying
+}
+
+/// Wire command written by WidgetKit and Control Center intents to `MobileAppGroup.pendingWidgetCommandURL`.
+public enum MobileWidgetCommandKind: String, Codable, Sendable, Hashable {
+    case togglePlayPause
+    case play
+    case pause
+    case nextTrack
+    case previousTrack
+    case openApp
+    case openLibrary
+    case openLoved
+    case openRecentlyAdded
+}
+
+/// JSON payload written atomically to `MobileAppGroup.pendingWidgetCommandURL`.
+public struct PendingWidgetCommand: Codable, Sendable, Equatable {
+    public var id: UUID
+    public var kind: MobileWidgetCommandKind
+    public var createdAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        kind: MobileWidgetCommandKind,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.kind = kind
+        self.createdAt = createdAt
+    }
+}
+
+/// Playback or navigation command buffered if triggered before `MobilePlaybackController` attaches.
+public enum MobileIntentCommand: Sendable, Equatable {
+    case playTracks(trackIDs: [UUID], startingAt: Int)
+    case playAlbum(albumKey: String, startingAt: Int)
+    case playPlaylist(playlistID: UUID, isSmart: Bool)
+    case playArtist(artistName: String)
+    case switchSavedQueue(queueID: UUID)
+    case togglePlayPause
+    case play
+    case pause
+    case nextTrack
+    case previousTrack
+    case openDestination(MobileDeepLinkDestination)
+}
+
+/// Read-only snapshot of live playback queue state exposed to CarPlay without coupling to a concrete controller.
+public struct MobileQueueStateSnapshot: Sendable {
+    public let queue: [Track]
+    public let currentIndex: Int
+    public let currentTrack: Track?
+    public let isPlaying: Bool
+    public let savedQueues: [SavedQueue]
+    public let activeSavedQueueID: UUID?
+
+    public static let empty = MobileQueueStateSnapshot(
+        queue: [],
+        currentIndex: 0,
+        currentTrack: nil,
+        isPlaying: false,
+        savedQueues: [],
+        activeSavedQueueID: nil
+    )
+}
+
+/// Shared `@MainActor` bridge connecting App Intents, Siri Shortcuts, CarPlay, Widgets, and Control Center
+/// to the live `MobilePlaybackControlling` controller and offline `LibraryDatabase`.
+@MainActor
+public final class MobileIntentRouter: ObservableObject {
+    public static let shared = MobileIntentRouter(registerSystemObservers: true)
+
+    public nonisolated static let darwinWidgetCommandNotification = "audio.sonokeep.mobile.widgetCommandPosted"
+
+    @Published public private(set) var pendingDestination: MobileDeepLinkDestination?
+    @Published public private(set) var lastCommandError: String?
+
+    public var onOpenDestination: ((MobileDeepLinkDestination) -> Void)?
+
+    private weak var playbackController: (any MobilePlaybackControlling)?
+    private var database: LibraryDatabase?
+    private var pendingCommands: [MobileIntentCommand] = []
+    private var lastProcessedWidgetCommandID: UUID?
+    private var notificationTokens: [NSObjectProtocol] = []
+    private var hasDarwinObserver = false
+
+    public init(
+        database: LibraryDatabase? = nil,
+        registerSystemObservers: Bool = false
+    ) {
+        self.database = database
+        if registerSystemObservers {
+            installObservers()
+        }
+    }
+
+    deinit {
+        for token in notificationTokens {
+            NotificationCenter.default.removeObserver(token)
+        }
+        if hasDarwinObserver {
+            let center = CFNotificationCenterGetDarwinNotifyCenter()
+            CFNotificationCenterRemoveObserver(
+                center,
+                Unmanaged.passUnretained(self).toOpaque(),
+                CFNotificationName(Self.darwinWidgetCommandNotification as CFString),
+                nil
+            )
+        }
+    }
+
+    // MARK: - Controller & Database Attachment
+
+    /// Attaches the live playback controller and drains any commands queued during cold launch.
+    public func attach(
+        playbackController: any MobilePlaybackControlling,
+        database: LibraryDatabase? = nil
+    ) {
+        self.playbackController = playbackController
+        if let database {
+            self.database = database
+        }
+        consumePendingWidgetCommandIfNeeded()
+        drainPendingCommands()
+    }
+
+    public func detachPlaybackController() {
+        playbackController = nil
+    }
+
+    public func configure(database: LibraryDatabase) {
+        self.database = database
+    }
+
+    /// Returns the injected database or lazily opens the shared App Group SQLite database.
+    public func resolveDatabase() throws -> LibraryDatabase {
+        if let database {
+            return database
+        }
+        let opened = try LibraryDatabase(url: MobileAppGroup.databaseURL)
+        self.database = opened
+        return opened
+    }
+
+    public var hasAttachedPlaybackController: Bool {
+        playbackController != nil
+    }
+
+    public var queuedCommandCount: Int {
+        pendingCommands.count
+    }
+
+    /// Snapshot of current queue and saved queues for CarPlay and intent queries.
+    public func currentQueueSnapshot() -> MobileQueueStateSnapshot {
+        guard let controller = playbackController else {
+            return .empty
+        }
+        return MobileQueueStateSnapshot(
+            queue: controller.queue,
+            currentIndex: controller.currentQueueIndex,
+            currentTrack: controller.currentTrack,
+            isPlaying: controller.isPlaying,
+            savedQueues: controller.savedQueues,
+            activeSavedQueueID: controller.activeSavedQueueID
+        )
+    }
+
+    // MARK: - Playback Routing
+
+    @discardableResult
+    public func play(tracks: [Track], startingAt index: Int = 0) async -> Bool {
+        let playable = tracks.filter { !$0.isOffline }
+        guard !playable.isEmpty else {
+            lastCommandError = "No local tracks available to play."
+            return false
+        }
+
+        let clampedIndex = max(0, min(index, playable.count - 1))
+        lastCommandError = nil
+
+        if let controller = playbackController {
+            await controller.play(tracks: playable, startingAt: clampedIndex)
+            postPlaybackCommandNotification(
+                action: "playTracks",
+                extra: [
+                    "trackIDs": playable.map(\.id.uuidString),
+                    "startingAt": clampedIndex
+                ]
+            )
+            return true
+        }
+
+        enqueueColdCommand(.playTracks(trackIDs: playable.map(\.id), startingAt: clampedIndex))
+        postPlaybackCommandNotification(
+            action: "playTracks",
+            extra: [
+                "trackIDs": playable.map(\.id.uuidString),
+                "startingAt": clampedIndex
+            ]
+        )
+        return true
+    }
+
+    @discardableResult
+    public func playTrack(id: UUID) async -> Bool {
+        do {
+            let db = try resolveDatabase()
+            guard let track = try await db.fetchTrack(id: id) else {
+                lastCommandError = "Track not found in library."
+                return false
+            }
+            return await play(tracks: [track], startingAt: 0)
+        } catch {
+            lastCommandError = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    public func playAlbum(albumKey: String, startingAt index: Int = 0) async -> Bool {
+        do {
+            let tracks = try await resolveAlbumTracks(albumKey: albumKey)
+            guard !tracks.isEmpty else {
+                lastCommandError = "Album not found in library."
+                return false
+            }
+            if playbackController != nil {
+                return await play(tracks: tracks, startingAt: index)
+            }
+            enqueueColdCommand(.playAlbum(albumKey: albumKey, startingAt: index))
+            postPlaybackCommandNotification(action: "playAlbum", extra: ["albumKey": albumKey])
+            return true
+        } catch {
+            lastCommandError = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    public func playPlaylist(id: UUID, isSmart: Bool) async -> Bool {
+        do {
+            let tracks = try await resolvePlaylistTracks(id: id, isSmart: isSmart)
+            guard !tracks.isEmpty else {
+                lastCommandError = "Playlist has no playable tracks."
+                return false
+            }
+            if playbackController != nil {
+                return await play(tracks: tracks, startingAt: 0)
+            }
+            enqueueColdCommand(.playPlaylist(playlistID: id, isSmart: isSmart))
+            postPlaybackCommandNotification(
+                action: "playPlaylist",
+                extra: ["playlistID": id.uuidString, "isSmart": isSmart]
+            )
+            return true
+        } catch {
+            lastCommandError = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    public func playArtist(name: String) async -> Bool {
+        do {
+            let tracks = try await resolveArtistTracks(artistName: name)
+            guard !tracks.isEmpty else {
+                lastCommandError = "No tracks found for \(name)."
+                return false
+            }
+            if playbackController != nil {
+                return await play(tracks: tracks, startingAt: 0)
+            }
+            enqueueColdCommand(.playArtist(artistName: name))
+            postPlaybackCommandNotification(action: "playArtist", extra: ["artistName": name])
+            return true
+        } catch {
+            lastCommandError = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    public func switchSavedQueue(id: UUID) async -> Bool {
+        if let controller = playbackController {
+            await controller.switchToSavedQueue(id)
+            postPlaybackCommandNotification(action: "switchSavedQueue", extra: ["queueID": id.uuidString])
+            return true
+        }
+
+        do {
+            let db = try resolveDatabase()
+            guard try await db.fetchSavedQueue(id: id) != nil else {
+                lastCommandError = "Saved queue not found."
+                return false
+            }
+            enqueueColdCommand(.switchSavedQueue(queueID: id))
+            postPlaybackCommandNotification(action: "switchSavedQueue", extra: ["queueID": id.uuidString])
+            return true
+        } catch {
+            lastCommandError = error.localizedDescription
+            return false
+        }
+    }
+
+    public func togglePlayPause() async {
+        if let controller = playbackController {
+            controller.togglePlayPause()
+            postPlaybackCommandNotification(action: "togglePlayPause")
+            return
+        }
+        enqueueColdCommand(.togglePlayPause)
+        postPlaybackCommandNotification(action: "togglePlayPause")
+    }
+
+    public func setPlaying(_ shouldPlay: Bool) async {
+        if let controller = playbackController {
+            if controller.isPlaying != shouldPlay {
+                controller.togglePlayPause()
+            }
+            postPlaybackCommandNotification(action: shouldPlay ? "play" : "pause")
+            return
+        }
+        enqueueColdCommand(shouldPlay ? .play : .pause)
+        postPlaybackCommandNotification(action: shouldPlay ? "play" : "pause")
+    }
+
+    public func nextTrack() async {
+        if let controller = playbackController {
+            await controller.nextTrack()
+            postPlaybackCommandNotification(action: "nextTrack")
+            return
+        }
+        enqueueColdCommand(.nextTrack)
+        postPlaybackCommandNotification(action: "nextTrack")
+    }
+
+    public func previousTrack() async {
+        if let controller = playbackController {
+            await controller.previousTrack()
+            postPlaybackCommandNotification(action: "previousTrack")
+            return
+        }
+        enqueueColdCommand(.previousTrack)
+        postPlaybackCommandNotification(action: "previousTrack")
+    }
+
+    // MARK: - Deep Link & Widget Command Bridge
+
+    public func openDestination(_ destination: MobileDeepLinkDestination) {
+        pendingDestination = destination
+        onOpenDestination?(destination)
+    }
+
+    public func consumePendingDestination() -> MobileDeepLinkDestination? {
+        let current = pendingDestination
+        pendingDestination = nil
+        return current
+    }
+
+    /// Routes `sonokeep://` links from Widgets, Control Center, or Shortcuts.
+    @discardableResult
+    public func handleURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "sonokeep" else {
+            return false
+        }
+        let host = (url.host ?? "").lowercased()
+        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+
+        switch host {
+        case "now-playing", "nowplaying":
+            openDestination(.nowPlaying)
+            return true
+        case "home":
+            openDestination(.home)
+            return true
+        case "library":
+            openDestination(.library)
+            return true
+        case "loved":
+            openDestination(.loved)
+            return true
+        case "recently-added", "recentlyadded":
+            openDestination(.recentlyAdded)
+            return true
+        case "search":
+            openDestination(.search)
+            return true
+        case "playback":
+            switch path {
+            case "toggle":
+                Task { await self.togglePlayPause() }
+                return true
+            case "play":
+                Task { await self.setPlaying(true) }
+                return true
+            case "pause":
+                Task { await self.setPlaying(false) }
+                return true
+            case "next":
+                Task { await self.nextTrack() }
+                return true
+            case "previous":
+                Task { await self.previousTrack() }
+                return true
+            default:
+                return false
+            }
+        default:
+            return false
+        }
+    }
+
+    /// Reads and executes any pending command file written by WidgetKit or Control Center.
+    public func consumePendingWidgetCommandIfNeeded() {
+        let url = MobileAppGroup.pendingWidgetCommandURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return
+        }
+        guard let data = try? Data(contentsOf: url),
+              let command = try? JSONDecoder().decode(PendingWidgetCommand.self, from: data) else {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        try? FileManager.default.removeItem(at: url)
+
+        guard command.id != lastProcessedWidgetCommandID else {
+            return
+        }
+        // Ignore stale commands left on disk for more than 10 minutes.
+        guard Date().timeIntervalSince(command.createdAt) < 600 else {
+            return
+        }
+        lastProcessedWidgetCommandID = command.id
+
+        Task { @MainActor in
+            await self.executeWidgetCommand(command.kind)
+        }
+    }
+
+    private func executeWidgetCommand(_ kind: MobileWidgetCommandKind) async {
+        switch kind {
+        case .togglePlayPause:
+            await togglePlayPause()
+        case .play:
+            await setPlaying(true)
+        case .pause:
+            await setPlaying(false)
+        case .nextTrack:
+            await nextTrack()
+        case .previousTrack:
+            await previousTrack()
+        case .openApp:
+            openDestination(.nowPlaying)
+        case .openLibrary:
+            openDestination(.library)
+        case .openLoved:
+            openDestination(.loved)
+        case .openRecentlyAdded:
+            openDestination(.recentlyAdded)
+        }
+    }
+
+    // MARK: - Shared Library Resolution Helpers
+
+    public func resolveAlbumTracks(albumKey: String) async throws -> [Track] {
+        let db = try resolveDatabase()
+        let albums = try await db.fetchGroupedAlbums(includeOffline: false)
+        if let exact = albums.first(where: { $0.id == albumKey }) {
+            return exact.tracks
+        }
+        let normalized = AlbumGrouper.normalizeGroupingToken(albumKey)
+        if let fallback = albums.first(where: { AlbumGrouper.normalizeGroupingToken($0.title) == normalized }) {
+            return fallback.tracks
+        }
+        return []
+    }
+
+    public func resolvePlaylistTracks(id: UUID, isSmart: Bool) async throws -> [Track] {
+        let db = try resolveDatabase()
+        if isSmart {
+            guard let smart = try await db.fetchSmartPlaylist(id: id) else {
+                return []
+            }
+            let allTracks = try await db.fetchAllTracks()
+            let virtualTags = (try? await db.fetchVirtualTags()) ?? VirtualTagDefinition.builtIns
+            return SmartPlaylistEvaluator().evaluate(
+                smart,
+                tracks: allTracks,
+                virtualTagDefinitions: virtualTags
+            ).filter { !$0.isOffline }
+        } else {
+            guard let manual = try await db.fetchManualPlaylist(id: id), !manual.trackIDs.isEmpty else {
+                return []
+            }
+            return try await db.fetchTracks(ids: manual.trackIDs).filter { !$0.isOffline }
+        }
+    }
+
+    public func resolveArtistTracks(artistName: String) async throws -> [Track] {
+        let targetKey = AlbumGrouper.normalizeGroupingToken(artistName)
+        guard !targetKey.isEmpty else { return [] }
+        let db = try resolveDatabase()
+        let allTracks = try await db.fetchAllTracks()
+        let matched = allTracks.filter { track in
+            guard !track.isOffline else { return false }
+            let albumArtistKey = AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: track))
+            if albumArtistKey == targetKey {
+                return true
+            }
+            return track.artists.contains { AlbumGrouper.normalizeGroupingToken($0) == targetKey }
+        }
+        return matched.sorted { lhs, rhs in
+            let aCmp = lhs.album.localizedStandardCompare(rhs.album)
+            if aCmp != .orderedSame { return aCmp == .orderedAscending }
+            let d1 = lhs.discNumber ?? 1
+            let d2 = rhs.discNumber ?? 1
+            if d1 != d2 { return d1 < d2 }
+            let t1 = lhs.trackNumber ?? Int.max
+            let t2 = rhs.trackNumber ?? Int.max
+            if t1 != t2 { return t1 < t2 }
+            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+        }
+    }
+
+    // MARK: - Private Cold-Queue & Observer Helpers
+
+    private func enqueueColdCommand(_ command: MobileIntentCommand) {
+        // Keep only the most recent playback start command plus trailing transport toggles.
+        switch command {
+        case .playTracks, .playAlbum, .playPlaylist, .playArtist, .switchSavedQueue:
+            pendingCommands.removeAll {
+                switch $0 {
+                case .playTracks, .playAlbum, .playPlaylist, .playArtist, .switchSavedQueue:
+                    return true
+                default:
+                    return false
+                }
+            }
+            pendingCommands.append(command)
+        case .togglePlayPause, .play, .pause, .nextTrack, .previousTrack, .openDestination:
+            pendingCommands.append(command)
+            if pendingCommands.count > 8 {
+                pendingCommands.removeFirst(pendingCommands.count - 8)
+            }
+        }
+    }
+
+    private func drainPendingCommands() {
+        guard playbackController != nil, !pendingCommands.isEmpty else {
+            return
+        }
+        let queued = pendingCommands
+        pendingCommands.removeAll()
+
+        Task { @MainActor in
+            for command in queued {
+                await self.executeQueuedCommand(command)
+            }
+        }
+    }
+
+    private func executeQueuedCommand(_ command: MobileIntentCommand) async {
+        switch command {
+        case .playTracks(let trackIDs, let startingAt):
+            guard let db = try? resolveDatabase(),
+                  let tracks = try? await db.fetchTracks(ids: trackIDs),
+                  !tracks.isEmpty else { return }
+            _ = await play(tracks: tracks, startingAt: startingAt)
+        case .playAlbum(let albumKey, let startingAt):
+            _ = await playAlbum(albumKey: albumKey, startingAt: startingAt)
+        case .playPlaylist(let playlistID, let isSmart):
+            _ = await playPlaylist(id: playlistID, isSmart: isSmart)
+        case .playArtist(let artistName):
+            _ = await playArtist(name: artistName)
+        case .switchSavedQueue(let queueID):
+            _ = await switchSavedQueue(id: queueID)
+        case .togglePlayPause:
+            await togglePlayPause()
+        case .play:
+            await setPlaying(true)
+        case .pause:
+            await setPlaying(false)
+        case .nextTrack:
+            await nextTrack()
+        case .previousTrack:
+            await previousTrack()
+        case .openDestination(let dest):
+            openDestination(dest)
+        }
+    }
+
+    private func postPlaybackCommandNotification(action: String, extra: [String: Any] = [:]) {
+        var info = extra
+        info["action"] = action
+        NotificationCenter.default.post(
+            name: .sonoKeepMobilePlaybackCommand,
+            object: self,
+            userInfo: info
+        )
+    }
+
+    private func installObservers() {
+        let activeToken = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.consumePendingWidgetCommandIfNeeded()
+            }
+        }
+        let foregroundToken = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.consumePendingWidgetCommandIfNeeded()
+            }
+        }
+        notificationTokens = [activeToken, foregroundToken]
+
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterAddObserver(
+            center,
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let router = Unmanaged<MobileIntentRouter>.fromOpaque(observer).takeUnretainedValue()
+                Task { @MainActor in
+                    router.consumePendingWidgetCommandIfNeeded()
+                }
+            },
+            Self.darwinWidgetCommandNotification as CFString,
+            nil,
+            .deliverImmediately
+        )
+        hasDarwinObserver = true
+    }
+}
