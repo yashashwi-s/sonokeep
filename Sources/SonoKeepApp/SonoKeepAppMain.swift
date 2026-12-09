@@ -17,7 +17,6 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     private var pendingExternalURLs: [URL] = []
     private var abLoopKeyMonitor: Any?
     private var hotkeyRecordingObserver: NSObjectProtocol?
-    private var menuDidAddObserver: NSObjectProtocol?
     private var isRecordingHotkey: Bool = false
     private let trackedWindowStates = NSHashTable<AppState>.weakObjects()
     private let trackedBrowserWindows = NSHashTable<NSWindow>.weakObjects()
@@ -33,10 +32,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         applyAppearanceOverrideIfNeeded()
         installGetURLEventHandler()
         installABLoopKeyMonitorIfNeeded()
-        installEditMenuClutterPruner()
         DispatchQueue.main.async { [weak self] in
             self?.installGetURLEventHandler()
-            self?.pruneSystemEditMenuClutter()
         }
     }
 
@@ -79,11 +76,14 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             let isBrowser = id.contains("browser")
                 || window.title == "SonoKeep"
                 || window.title == "SonoKeep Browser"
+            let isHelp = id.contains("help") || window.title == "SonoKeep Help"
             if isBrowser {
                 window.titlebarSeparatorStyle = .none
                 if !trackedBrowserWindows.contains(window) {
                     trackedBrowserWindows.add(window)
                 }
+            } else if isHelp {
+                window.titlebarSeparatorStyle = .none
             }
         }
     }
@@ -94,7 +94,6 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         applyAppearanceOverrideIfNeeded()
         installGetURLEventHandler()
         installABLoopKeyMonitorIfNeeded()
-        installEditMenuClutterPruner()
 
         appState.onOpenBrowserWindowRequested = { [weak self] in
             self?.openOrFrontBrowserWindow()
@@ -103,7 +102,6 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.configureBrowserWindows()
-            self.pruneSystemEditMenuClutter()
             if self.miniPlayerController == nil {
                 let controller = MenuBarMiniPlayerController(appState: appState)
                 controller.onOpenMainWindow = { [weak self] in
@@ -143,10 +141,6 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             NotificationCenter.default.removeObserver(observer)
             hotkeyRecordingObserver = nil
         }
-        if let observer = menuDidAddObserver {
-            NotificationCenter.default.removeObserver(observer)
-            menuDidAddObserver = nil
-        }
         floatingMiniPlayerController?.close()
         appState?.playbackEngine.stop()
         appState?.playbackEngine.deviceManager.releaseAllHogModes()
@@ -173,88 +167,6 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         handleIncomingURLs(urls)
-    }
-
-    private func installEditMenuClutterPruner() {
-        guard menuDidAddObserver == nil else { return }
-        menuDidAddObserver = NotificationCenter.default.addObserver(
-            forName: NSMenu.didAddItemNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] note in
-            guard let menu = note.object as? NSMenu else { return }
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if let editMenu = self.findEditSubmenu(), menu === editMenu || menu === NSApp.mainMenu {
-                    self.pruneSystemEditMenuClutter()
-                }
-            }
-        }
-    }
-
-    private func findEditSubmenu() -> NSMenu? {
-        guard let mainMenu = NSApp.mainMenu else { return nil }
-        for item in mainMenu.items {
-            if let sub = item.submenu {
-                if sub.items.contains(where: { $0.action == #selector(NSText.copy(_:)) || $0.action == NSSelectorFromString("undo:") }) {
-                    return sub
-                }
-            }
-        }
-        return nil
-    }
-
-    /// Removes macOS 15 system-injected Writing Tools and AutoFill items from the Edit menu.
-    private func pruneSystemEditMenuClutter() {
-        guard let editMenu = findEditSubmenu() else { return }
-        var indicesToRemove: [Int] = []
-        for (idx, item) in editMenu.items.enumerated() {
-            if shouldPruneEditMenuItem(item) {
-                indicesToRemove.append(idx)
-            }
-        }
-        for idx in indicesToRemove.reversed() {
-            editMenu.removeItem(at: idx)
-        }
-        // Collapse any consecutive or leading/trailing separators left behind.
-        var lastWasSeparator = true
-        for idx in stride(from: editMenu.items.count - 1, through: 0, by: -1) {
-            let isSep = editMenu.items[idx].isSeparatorItem
-            if isSep && lastWasSeparator {
-                editMenu.removeItem(at: idx)
-            }
-            lastWasSeparator = isSep
-        }
-        while let first = editMenu.items.first, first.isSeparatorItem {
-            editMenu.removeItem(at: 0)
-        }
-    }
-
-    private func shouldPruneEditMenuItem(_ item: NSMenuItem) -> Bool {
-        let idLower = (item.identifier?.rawValue ?? "").lowercased()
-        let actionName = item.action.map { NSStringFromSelector($0).lowercased() } ?? ""
-        if idLower.contains("writingtools") || actionName.contains("writingtools") {
-            return true
-        }
-        if idLower.contains("autofill") || actionName.contains("autofill") {
-            return true
-        }
-        if let sub = item.submenu {
-            let subIdLower = (sub.identifier?.rawValue ?? "").lowercased()
-            if subIdLower.contains("writingtools") || subIdLower.contains("autofill") {
-                return true
-            }
-            for child in sub.items {
-                let cAction = child.action.map { NSStringFromSelector($0).lowercased() } ?? ""
-                let cId = (child.identifier?.rawValue ?? "").lowercased()
-                if cAction.contains("writingtools") || cId.contains("writingtools")
-                    || cAction.contains("autofill") || cId.contains("autofill")
-                    || cAction.contains("insertfromcontacts") || cAction.contains("insertfrompasswords") {
-                    return true
-                }
-            }
-        }
-        return false
     }
 
     private func handleIncomingURLs(_ urls: [URL]) {
@@ -608,6 +520,8 @@ struct SonoKeepMacApp: App {
             .writingToolsDisabledIfAvailable()
         }
         .defaultSize(width: 820, height: 580)
+        .windowStyle(.automatic)
+        .windowToolbarStyle(.unified)
 
         Settings {
             PreferencesView()

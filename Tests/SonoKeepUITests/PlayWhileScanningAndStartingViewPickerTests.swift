@@ -209,6 +209,129 @@ final class PlayWhileScanningAndStartingViewPickerTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testReloadPreservingScrollOffsetRespectsHeaderContentInsetsAndNeverHidesRowOne() {
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 328))
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentView.contentInsets = NSEdgeInsets(top: 28, left: 0, bottom: 0, right: 0)
+
+        let tableView = NSTableView(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
+        tableView.rowHeight = 28
+        tableView.intercellSpacing = NSSize(width: 0, height: 0)
+        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("title"))
+        col.width = 400
+        tableView.addTableColumn(col)
+
+        final class MockDataSource: NSObject, NSTableViewDataSource {
+            var ids: [UUID]
+            init(count: Int) { self.ids = (0..<count).map { _ in UUID() } }
+            func numberOfRows(in tableView: NSTableView) -> Int { ids.count }
+        }
+
+        let ds = MockDataSource(count: 4)
+        tableView.dataSource = ds
+        scrollView.documentView = tableView
+        tableView.reloadData()
+        tableView.layoutSubtreeIfNeeded()
+
+        // Start scrolled at the true top (-insets.top = -28) so Row 0 sits flush under the 28pt header.
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: -28))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        XCTAssertEqual(scrollView.contentView.bounds.origin.y, -28, accuracy: 0.5)
+
+        // 1) Remove row 1 (like deleting a track from a 4-track library).
+        let oldIDs1 = ds.ids
+        ds.ids.remove(at: 1)
+        let map1 = Dictionary(uniqueKeysWithValues: ds.ids.enumerated().map { ($0.element, $0.offset) })
+        TrackTableView.reloadPreservingScrollOffset(
+            tableView: tableView,
+            preserveScroll: true,
+            previousTrackIDForRow: { oldIDs1.indices.contains($0) ? oldIDs1[$0] : nil },
+            newRowIndexForTrackID: { map1[$0] }
+        ) {
+            tableView.reloadData()
+        }
+        XCTAssertEqual(
+            scrollView.contentView.bounds.origin.y,
+            -28,
+            accuracy: 0.5,
+            "Removing a track at top of table must keep origin.y at -insets.top (-28), never 0 (which hides Row 1 under the header)"
+        )
+
+        // 2) Remove row 0 itself (the anchor track disappears).
+        let oldIDs2 = ds.ids
+        ds.ids.remove(at: 0)
+        let map2 = Dictionary(uniqueKeysWithValues: ds.ids.enumerated().map { ($0.element, $0.offset) })
+        TrackTableView.reloadPreservingScrollOffset(
+            tableView: tableView,
+            preserveScroll: true,
+            previousTrackIDForRow: { oldIDs2.indices.contains($0) ? oldIDs2[$0] : nil },
+            newRowIndexForTrackID: { map2[$0] }
+        ) {
+            tableView.reloadData()
+        }
+        XCTAssertEqual(
+            scrollView.contentView.bounds.origin.y,
+            -28,
+            accuracy: 0.5,
+            "Deleting row 0 must still keep the new row 0 visible right below the column header"
+        )
+
+        // 3) Grow to 100 rows, scroll down to y = 500, then filter down to 2 rows: must clamp back to -28.
+        ds.ids = (0..<100).map { _ in UUID() }
+        tableView.reloadData()
+        tableView.layoutSubtreeIfNeeded()
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 500))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+
+        let oldIDs3 = ds.ids
+        ds.ids = Array(ds.ids.prefix(2))
+        let map3 = Dictionary(uniqueKeysWithValues: ds.ids.enumerated().map { ($0.element, $0.offset) })
+        TrackTableView.reloadPreservingScrollOffset(
+            tableView: tableView,
+            preserveScroll: true,
+            previousTrackIDForRow: { oldIDs3.indices.contains($0) ? oldIDs3[$0] : nil },
+            newRowIndexForTrackID: { map3[$0] }
+        ) {
+            tableView.reloadData()
+        }
+        XCTAssertEqual(
+            scrollView.contentView.bounds.origin.y,
+            -28,
+            accuracy: 0.5,
+            "Shrinking the filtered list from 100 rows to 2 rows must clamp scroll back to -28 instead of showing blank zebra stripes"
+        )
+
+        // 4) Switching destination / sort (preserveScroll: false) resets scrolled table cleanly to -28.
+        ds.ids = (0..<100).map { _ in UUID() }
+        tableView.reloadData()
+        tableView.layoutSubtreeIfNeeded()
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 420))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+
+        TrackTableView.reloadPreservingScrollOffset(tableView: tableView, preserveScroll: false) {
+            tableView.reloadData()
+        }
+        XCTAssertEqual(
+            scrollView.contentView.bounds.origin.y,
+            -28,
+            accuracy: 0.5,
+            "Reloading with preserveScroll=false must reset scroll to -insets.top so row 1 is visible"
+        )
+    }
+
+    func testAppPreferencesConfirmBeforeRemovingFromLibraryBackwardsCompatibleDecoding() throws {
+        XCTAssertTrue(AppPreferences().confirmBeforeRemovingFromLibrary)
+
+        let legacy = try JSONDecoder().decode(AppPreferences.self, from: #"{}"#.data(using: .utf8)!)
+        XCTAssertTrue(legacy.confirmBeforeRemovingFromLibrary)
+
+        var custom = AppPreferences()
+        custom.confirmBeforeRemovingFromLibrary = false
+        let roundTrip = try JSONDecoder().decode(AppPreferences.self, from: JSONEncoder().encode(custom))
+        XCTAssertFalse(roundTrip.confirmBeforeRemovingFromLibrary)
+    }
+
     // MARK: - Phase 2 Item 2: Albums or Songs starting-view picker
 
     func testAppPreferencesHasChosenStartingViewBackwardsCompatibleDecoding() throws {

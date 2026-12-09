@@ -95,6 +95,7 @@ public struct TrackTableView: View {
         performReload: () -> Void
     ) {
         let scrollView = tableView.enclosingScrollView
+        let savedInsets = scrollView?.contentView.contentInsets ?? NSEdgeInsets()
         let savedOrigin = preserveScroll ? scrollView?.contentView.bounds.origin : nil
 
         var anchorTrackID: UUID? = nil
@@ -104,7 +105,10 @@ public struct TrackTableView: View {
            let scrollView,
            let previousTrackIDForRow
         {
-            let visibleRange = tableView.rows(in: scrollView.contentView.bounds)
+            var visibleDataRect = scrollView.contentView.bounds
+            visibleDataRect.origin.y += savedInsets.top
+            visibleDataRect.size.height = max(0, visibleDataRect.size.height - savedInsets.top - savedInsets.bottom)
+            let visibleRange = tableView.rows(in: visibleDataRect)
             if visibleRange.length > 0 {
                 let startRow = max(0, visibleRange.location)
                 let endRow = min(tableView.numberOfRows, visibleRange.location + visibleRange.length)
@@ -120,18 +124,40 @@ public struct TrackTableView: View {
 
         performReload()
 
-        guard preserveScroll, let savedOrigin, let scrollView else { return }
+        guard let scrollView else { return }
+        let insets = scrollView.contentView.contentInsets
+        let minY = -insets.top
+        let minX = -insets.left
+
+        guard preserveScroll, let savedOrigin else {
+            let currentOrigin = scrollView.contentView.bounds.origin
+            let topOrigin = NSPoint(x: minX, y: minY)
+            if abs(currentOrigin.y - topOrigin.y) > 0.5 || abs(currentOrigin.x - topOrigin.x) > 0.5 {
+                scrollView.contentView.scroll(to: topOrigin)
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+            }
+            return
+        }
+
         let rowStride = max(1, tableView.rowHeight + tableView.intercellSpacing.height)
-        let estimatedDocHeight = CGFloat(tableView.numberOfRows) * rowStride
-        let docHeight = max(scrollView.documentView?.frame.height ?? 0, estimatedDocHeight)
+        let rowCount = tableView.numberOfRows
+        let estimatedDocHeight = CGFloat(rowCount) * rowStride
+        let docHeight: CGFloat
+        if rowCount <= 0 {
+            docHeight = 0
+        } else {
+            let lastRowMaxY = tableView.rect(ofRow: rowCount - 1).maxY
+            docHeight = lastRowMaxY > 0 ? lastRowMaxY : estimatedDocHeight
+        }
         let clipHeight = scrollView.contentView.bounds.height
-        let maxY = max(0, docHeight - clipHeight)
+        let visibleViewportHeight = max(0, clipHeight - insets.top - insets.bottom)
+        let maxY = max(minY, minY + docHeight - visibleViewportHeight)
 
         let desiredY: CGFloat
         if let anchorTrackID,
            let newRow = newRowIndexForTrackID?(anchorTrackID),
            newRow >= 0,
-           newRow < tableView.numberOfRows
+           newRow < rowCount
         {
             let newRect = tableView.rect(ofRow: newRow)
             let rowOriginY = (newRect.height > 0 || newRow == 0) ? newRect.origin.y : (CGFloat(newRow) * rowStride)
@@ -140,8 +166,8 @@ public struct TrackTableView: View {
             desiredY = savedOrigin.y
         }
 
-        let clampedY = min(max(0, desiredY), maxY)
-        let targetOrigin = NSPoint(x: savedOrigin.x, y: clampedY)
+        let clampedY = min(max(minY, desiredY), maxY)
+        let targetOrigin = NSPoint(x: max(minX, savedOrigin.x), y: clampedY)
         if abs(scrollView.contentView.bounds.origin.y - targetOrigin.y) > 0.5
             || abs(scrollView.contentView.bounds.origin.x - targetOrigin.x) > 0.5 {
             scrollView.contentView.scroll(to: targetOrigin)
@@ -2689,6 +2715,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
         private func confirmAndRemoveFromLibrary(_ targets: [Track]) {
             guard !targets.isEmpty else { return }
+            let ids = Set(targets.map(\.id))
+            if !appState.preferences.confirmBeforeRemovingFromLibrary {
+                Task { await self.appState.removeTracksFromLibrary(ids) }
+                return
+            }
             let alert = NSAlert()
             alert.alertStyle = .warning
             if targets.count == 1 {
@@ -2699,9 +2730,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             alert.informativeText = "This removes the \(targets.count == 1 ? "track" : "tracks") from SonoKeep’s library and playlists. Your audio files on disk will not be deleted."
             alert.addButton(withTitle: "Remove from Library")
             alert.addButton(withTitle: "Cancel")
-            let ids = Set(targets.map(\.id))
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Do not ask again"
             let handleResponse: (NSApplication.ModalResponse) -> Void = { [weak self] response in
                 guard response == .alertFirstButtonReturn, let self else { return }
+                if alert.suppressionButton?.state == .on {
+                    self.appState.preferences.confirmBeforeRemovingFromLibrary = false
+                    self.appState.savePreferences()
+                }
                 Task { await self.appState.removeTracksFromLibrary(ids) }
             }
             if let window = tableView?.window {

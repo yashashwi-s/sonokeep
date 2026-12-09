@@ -211,29 +211,34 @@ public struct SonoKeepHelpView: View {
                 }
             }
         } detail: {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 10) {
-                        Image(systemName: navState.selectedTopic.icon)
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(navState.selectedTopic.title)
-                                .font(.title2.weight(.semibold))
-                            Text(navState.selectedTopic.summary)
-                                .font(.subheadline)
+            VStack(spacing: 0) {
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(spacing: 10) {
+                            Image(systemName: navState.selectedTopic.icon)
+                                .font(.title2)
                                 .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(navState.selectedTopic.title)
+                                    .font(.title2.weight(.semibold))
+                                Text(navState.selectedTopic.summary)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+
+                        Divider()
+
+                        topicBody(navState.selectedTopic)
                     }
-
-                    Divider()
-
-                    topicBody(navState.selectedTopic)
+                    .padding(24)
+                    .frame(maxWidth: 740, alignment: .leading)
                 }
-                .padding(24)
-                .frame(maxWidth: 740, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .navigationTitle("SonoKeep Help")
+            .hiddenWindowToolbarBackground()
         }
         .searchable(text: $searchQuery, prompt: "Search SonoKeep Help")
         .frame(minWidth: 760, minHeight: 520)

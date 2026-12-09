@@ -1201,6 +1201,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var hasCompletedOnboarding: Bool
     public var hasChosenStartingView: Bool
     public var hasAnsweredFirstTagEditPrompt: Bool
+    public var confirmBeforeRemovingFromLibrary: Bool
     public var tagWritePolicy: TagWritePolicy
     public var writeRatingsAndPlayCountsToTags: Bool
     public var crossfadeSeconds: Double
@@ -1250,6 +1251,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         hasCompletedOnboarding: Bool = false,
         hasChosenStartingView: Bool = false,
         hasAnsweredFirstTagEditPrompt: Bool = false,
+        confirmBeforeRemovingFromLibrary: Bool = true,
         tagWritePolicy: TagWritePolicy = .neverModifyFiles,
         writeRatingsAndPlayCountsToTags: Bool = false,
         crossfadeSeconds: Double = 0.0,
@@ -1298,6 +1300,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.hasChosenStartingView = hasChosenStartingView
         self.hasAnsweredFirstTagEditPrompt = hasAnsweredFirstTagEditPrompt
+        self.confirmBeforeRemovingFromLibrary = confirmBeforeRemovingFromLibrary
         self.tagWritePolicy = tagWritePolicy
         self.writeRatingsAndPlayCountsToTags = writeRatingsAndPlayCountsToTags
         self.crossfadeSeconds = crossfadeSeconds
@@ -1350,6 +1353,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case hasCompletedOnboarding
         case hasChosenStartingView
         case hasAnsweredFirstTagEditPrompt
+        case confirmBeforeRemovingFromLibrary
         case tagWritePolicy
         case writeRatingsAndPlayCountsToTags
         case crossfadeSeconds
@@ -1407,6 +1411,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
             self.hasChosenStartingView = self.hasCompletedOnboarding
         }
         self.tagWritePolicy = try c.decodeIfPresent(TagWritePolicy.self, forKey: .tagWritePolicy) ?? defaults.tagWritePolicy
+        self.confirmBeforeRemovingFromLibrary = try c.decodeIfPresent(Bool.self, forKey: .confirmBeforeRemovingFromLibrary) ?? defaults.confirmBeforeRemovingFromLibrary
         if let explicitFirstEditChoice = try c.decodeIfPresent(Bool.self, forKey: .hasAnsweredFirstTagEditPrompt) {
             self.hasAnsweredFirstTagEditPrompt = explicitFirstEditChoice
         } else {

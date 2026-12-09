@@ -80,6 +80,16 @@ public struct MainToolbarContent: CustomizableToolbarContent {
 
                 Divider()
 
+                Menu("Theme") {
+                    themeMenuItems
+                }
+
+                Menu("Accent") {
+                    accentMenuItems
+                }
+
+                Divider()
+
                 if appState.destination.supportsColumnBrowser {
                     Toggle("Show Column Browser", isOn: columnBrowserBinding)
                     Button("Configure Columns…") {
@@ -87,11 +97,15 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     }
                 }
 
+                Button("Customize Sidebar…") {
+                    appState.isSidebarCustomizationSheetPresented = true
+                }
+
                 Toggle("Show Filter Bar", isOn: $appState.showFocusBar)
             } label: {
                 Label("View", systemImage: "rectangle.3.group")
             }
-            .help("View Options, Grouping, Density & Layouts")
+            .help("Themes, Accents, Density, Layouts & View Options")
         }
 
         // Default Item 2: Column Browser toggle (always present to avoid toolbar reflow; disabled when unsupported)
@@ -189,6 +203,40 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         ) {
             ForEach(RightPanelMode.allCases) { mode in
                 Text(mode.displayName).tag(mode)
+            }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+    }
+
+    @ViewBuilder
+    private var themeMenuItems: some View {
+        Picker(
+            "Theme",
+            selection: Binding<SKThemePreset>(
+                get: { appState.preferences.themePreset },
+                set: { appState.setThemePreset($0) }
+            )
+        ) {
+            ForEach(SKThemePreset.allCases) { preset in
+                Text(preset.displayName).tag(preset)
+            }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+    }
+
+    @ViewBuilder
+    private var accentMenuItems: some View {
+        Picker(
+            "Accent",
+            selection: Binding<SKAccentColor>(
+                get: { appState.preferences.accentColor },
+                set: { appState.setAccentColor($0) }
+            )
+        ) {
+            ForEach(SKAccentColor.allCases) { accent in
+                Text(accent.displayName).tag(accent)
             }
         }
         .pickerStyle(.inline)

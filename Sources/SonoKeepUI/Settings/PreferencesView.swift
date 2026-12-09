@@ -127,6 +127,14 @@ private struct GeneralSettingsTab: View {
                     }
                 ))
                 .disabled(appState.preferences.tagWritePolicy == .neverModifyFiles)
+
+                Toggle("Confirm before removing tracks from Library", isOn: Binding(
+                    get: { appState.preferences.confirmBeforeRemovingFromLibrary },
+                    set: { val in
+                        appState.preferences.confirmBeforeRemovingFromLibrary = val
+                        appState.savePreferences()
+                    }
+                ))
             }
 
             Section("macOS Integration") {

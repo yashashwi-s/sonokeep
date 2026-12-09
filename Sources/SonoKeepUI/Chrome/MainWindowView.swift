@@ -52,6 +52,25 @@ public struct MainWindowView: View {
 
     public init() {}
 
+    private func syncAppAppearance(for scheme: ColorScheme?) {
+        let env = ProcessInfo.processInfo.environment
+        if let raw = (env["SONOKEEP_APPEARANCE"] ?? env["MUSICBEE_APPEARANCE"])?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty {
+            return
+        }
+        guard let app = NSApp else { return }
+        switch scheme {
+        case .dark:
+            app.appearance = NSAppearance(named: .darkAqua)
+        case .light:
+            app.appearance = NSAppearance(named: .aqua)
+        case nil:
+            app.appearance = nil
+        @unknown default:
+            app.appearance = nil
+        }
+    }
+
     private var resolvedPalette: SKTokens.Palette {
         SKTokens.palette(
             for: appState.preferences.themePreset,
@@ -232,9 +251,18 @@ public struct MainWindowView: View {
         .writingToolsDisabledIfAvailable()
         .onAppear {
             appState.undoManager = undoManager
+            syncAppAppearance(for: palette.preferredColorScheme)
             if appState.isInNowPlaying {
                 columnVisibility = .detailOnly
             }
+        }
+        .onChange(of: appState.preferences.themePreset) { _, newPreset in
+            let nextPalette = SKTokens.palette(
+                for: newPreset,
+                accent: appState.preferences.accentColor,
+                increaseContrast: colorSchemeContrast == .increased
+            )
+            syncAppAppearance(for: nextPalette.preferredColorScheme)
         }
         .onChange(of: undoManager) { _, newManager in
             appState.undoManager = newManager

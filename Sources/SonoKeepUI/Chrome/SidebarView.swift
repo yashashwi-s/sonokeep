@@ -284,16 +284,39 @@ public struct SidebarView: View {
         }
     }
 
+    @ViewBuilder
+    private func collapsibleSectionHeader<MenuContent: View>(
+        _ title: String,
+        isExpanded: Binding<Bool>,
+        @ViewBuilder contextMenuContent: () -> MenuContent
+    ) -> some View {
+        HStack(spacing: 0) {
+            Text(title)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                isExpanded.wrappedValue.toggle()
+            }
+        }
+        .padding(.trailing, 20)
+        .contextMenu {
+            contextMenuContent()
+        }
+    }
+
     private var librarySection: some View {
         Section(isExpanded: $libraryExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .library)) { item in
                 configuredItemRow(item)
             }
         } header: {
-            Text("Library")
-                .contextMenu {
-                    sectionHeaderContextMenu(for: .library)
-                }
+            collapsibleSectionHeader("Library", isExpanded: $libraryExpanded) {
+                sectionHeaderContextMenu(for: .library)
+            }
         }
     }
 
@@ -303,10 +326,9 @@ public struct SidebarView: View {
                 configuredItemRow(item)
             }
         } header: {
-            Text("Listen")
-                .contextMenu {
-                    sectionHeaderContextMenu(for: .listen)
-                }
+            collapsibleSectionHeader("Listen", isExpanded: $listenExpanded) {
+                sectionHeaderContextMenu(for: .listen)
+            }
         }
     }
 
@@ -324,10 +346,9 @@ public struct SidebarView: View {
                 }
             }
         } header: {
-            Text("Devices")
-                .contextMenu {
-                    sectionHeaderContextMenu(for: .devices)
-                }
+            collapsibleSectionHeader("Devices", isExpanded: $devicesExpanded) {
+                sectionHeaderContextMenu(for: .devices)
+            }
         }
     }
 
@@ -387,17 +408,16 @@ public struct SidebarView: View {
                 )
             }
         } header: {
-            Text("Playlists")
-                .contextMenu {
-                    Button("New Playlist…") {
-                        appState.activeSheet = .newManualPlaylist
-                    }
-                    Button("New Playlist Folder…") {
-                        appState.activeSheet = .newPlaylistFolder
-                    }
-                    Divider()
-                    sectionHeaderContextMenu(for: .playlists)
+            collapsibleSectionHeader("Playlists", isExpanded: $playlistsExpanded) {
+                Button("New Playlist…") {
+                    appState.activeSheet = .newManualPlaylist
                 }
+                Button("New Playlist Folder…") {
+                    appState.activeSheet = .newPlaylistFolder
+                }
+                Divider()
+                sectionHeaderContextMenu(for: .playlists)
+            }
         }
     }
 
@@ -437,14 +457,13 @@ public struct SidebarView: View {
                 .accessibilityLabel("Smart Playlist \(sp.name)")
             }
         } header: {
-            Text("Smart Playlists")
-                .contextMenu {
-                    Button("New Smart Playlist…") {
-                        appState.activeSheet = .smartPlaylistEditor(nil)
-                    }
-                    Divider()
-                    sectionHeaderContextMenu(for: .smartPlaylists)
+            collapsibleSectionHeader("Smart Playlists", isExpanded: $smartPlaylistsExpanded) {
+                Button("New Smart Playlist…") {
+                    appState.activeSheet = .smartPlaylistEditor(nil)
                 }
+                Divider()
+                sectionHeaderContextMenu(for: .smartPlaylists)
+            }
         }
     }
 
@@ -454,10 +473,9 @@ public struct SidebarView: View {
                 configuredItemRow(item)
             }
         } header: {
-            Text("Browse")
-                .contextMenu {
-                    sectionHeaderContextMenu(for: .browse)
-                }
+            collapsibleSectionHeader("Browse", isExpanded: $browseExpanded) {
+                sectionHeaderContextMenu(for: .browse)
+            }
         }
     }
 
@@ -467,10 +485,9 @@ public struct SidebarView: View {
                 configuredItemRow(item)
             }
         } header: {
-            Text("Tools")
-                .contextMenu {
-                    sectionHeaderContextMenu(for: .tools)
-                }
+            collapsibleSectionHeader("Tools", isExpanded: $toolsExpanded) {
+                sectionHeaderContextMenu(for: .tools)
+            }
         }
         .listItemTint(.monochrome)
     }
@@ -549,14 +566,13 @@ public struct SidebarView: View {
                 }
             }
         } header: {
-            Text("Sources")
-                .contextMenu {
-                    Button("Add Music Folder…") {
-                        appState.activeSheet = .addSource
-                    }
-                    Divider()
-                    sectionHeaderContextMenu(for: .sources)
+            collapsibleSectionHeader("Sources", isExpanded: $sourcesExpanded) {
+                Button("Add Music Folder…") {
+                    appState.activeSheet = .addSource
                 }
+                Divider()
+                sectionHeaderContextMenu(for: .sources)
+            }
         }
     }
 
