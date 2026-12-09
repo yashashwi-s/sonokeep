@@ -880,13 +880,41 @@ public actor LibraryDatabase {
     }
 
     /// Schema v4 -> v5 old-library upgrade protection:
-    /// 1. Marks all pre-existing tracks with `legacy_metadata_guard = 1` so future rescans never discard
-    ///    non-empty DB tags or covers when upgrading from Build 4.
-    /// 2. Backfills `user_edited_fields` for any track that has non-undone/non-restored `tag_snapshots`
-    ///    by diffing `previous_track_json` against `updated_track_json` (or the track's current DB row).
+    /// 1. Marks pre-existing tracks with `legacy_metadata_guard = 1` ONLY when the upgraded Build 4
+    ///    library was in read-only mode (`tagWritePolicy == .neverModifyFiles`) or preferences are absent/unreadable
+    ///    (plus CUE tracks which are always library-only).
+    /// 2. Backfills `user_edited_fields` for any track that has non-undone/non-restored library-only
+    ///    `tag_snapshots` (`tx.modified_files_on_disk = 0`) by diffing `previous_track_json` against
+    ///    `updated_track_json` (or the track's current DB row).
     private static func backfillV5UserEditedFieldsAndLegacyGuard(_ handle: OpaquePointer) throws {
-        // Guard every pre-existing track row in upgraded v1-v4 libraries.
-        try executeRaw(handle, sql: "UPDATE tracks SET legacy_metadata_guard = 1;")
+        // H1: Apply `legacy_metadata_guard = 1` only when upgrading from a Build 4 read-only library
+        // (or when `app_preferences` is missing/unreadable so we cannot tell read-only edits from scanned tags).
+        var shouldGuardAllTracks = true
+        if tableExists(handle, name: "app_preferences") {
+            var pStmt: OpaquePointer?
+            if sqlite3_prepare_v2(
+                handle,
+                "SELECT value_json FROM app_preferences WHERE key = 'app_preferences' LIMIT 1;",
+                -1,
+                &pStmt,
+                nil
+            ) == SQLITE_OK, let ps = pStmt {
+                defer { sqlite3_finalize(ps) }
+                if sqlite3_step(ps) == SQLITE_ROW {
+                    let json = columnString(ps, 0)
+                    if let data = json.data(using: .utf8),
+                       let prefs = try? JSONDecoder().decode(AppPreferences.self, from: data) {
+                        shouldGuardAllTracks = (prefs.tagWritePolicy == .neverModifyFiles)
+                    }
+                }
+            }
+        }
+        if shouldGuardAllTracks {
+            try executeRaw(handle, sql: "UPDATE tracks SET legacy_metadata_guard = 1;")
+        } else {
+            // CUE sub-tracks are always library-only even under Safe Tag Writing
+            try executeRaw(handle, sql: "UPDATE tracks SET legacy_metadata_guard = 1 WHERE cue_sheet_path IS NOT NULL;")
+        }
 
         guard tableExists(handle, name: "tag_snapshots"),
               tableExists(handle, name: "tag_transactions") else {
@@ -902,6 +930,10 @@ public actor LibraryDatabase {
         }
         if txCols.contains("is_undone") {
             whereClauses.append("tx.is_undone = 0")
+        }
+        // M2: Only backfill library-only edits; edits already written to disk via Safe Tag Writing must NOT pin `user_edited_fields`.
+        if txCols.contains("modified_files_on_disk") {
+            whereClauses.append("tx.modified_files_on_disk = 0")
         }
         let whereSQL = whereClauses.isEmpty ? "" : "WHERE " + whereClauses.joined(separator: " AND ")
         let updatedColSQL = snapCols.contains("updated_track_json") ? "s.updated_track_json" : "NULL"

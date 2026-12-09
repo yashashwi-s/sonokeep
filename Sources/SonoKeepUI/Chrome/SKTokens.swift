@@ -55,18 +55,19 @@ public enum SKTokens {
 
     // MARK: - Curated Accent Colors (WCAG AA >= 4.5:1 Verified, 100% Free)
 
+    /// White-text-safe solid button / swatch fill (>= 5.12:1 with white text, >= 4.53:1 on light surfaces).
     public static func accentFillNSColor(for accent: SKAccentColor) -> NSColor {
         switch accent {
         case .system:
             return NSColor.controlAccentColor
         case .vermilion:
-            return NSColor(srgbRed: 194.0 / 255.0, green: 67.0 / 255.0, blue: 14.0 / 255.0, alpha: 1.0) // #C2430E (5.12:1 white-on-fill)
+            return NSColor(srgbRed: 194.0 / 255.0, green: 67.0 / 255.0, blue: 14.0 / 255.0, alpha: 1.0) // #C2430E (5.12:1 white-on-fill, 4.53:1 on #F3F1EC)
         case .slateBlue:
-            return NSColor(srgbRed: 51.0 / 255.0, green: 92.0 / 255.0, blue: 142.0 / 255.0, alpha: 1.0) // #335C8E (6.86:1 white-on-fill)
+            return NSColor(srgbRed: 51.0 / 255.0, green: 92.0 / 255.0, blue: 142.0 / 255.0, alpha: 1.0) // #335C8E (6.86:1 white-on-fill, 6.08:1 on #F3F1EC)
         case .forest:
-            return NSColor(srgbRed: 40.0 / 255.0, green: 97.0 / 255.0, blue: 71.0 / 255.0, alpha: 1.0) // #286147 (7.26:1 white-on-fill)
+            return NSColor(srgbRed: 40.0 / 255.0, green: 97.0 / 255.0, blue: 71.0 / 255.0, alpha: 1.0) // #286147 (7.26:1 white-on-fill, 6.44:1 on #F3F1EC)
         case .graphite:
-            return NSColor(srgbRed: 75.0 / 255.0, green: 75.0 / 255.0, blue: 73.0 / 255.0, alpha: 1.0) // #4B4B49 (8.74:1 white-on-fill)
+            return NSColor(srgbRed: 75.0 / 255.0, green: 75.0 / 255.0, blue: 73.0 / 255.0, alpha: 1.0) // #4B4B49 (8.74:1 white-on-fill, 7.75:1 on #F3F1EC)
         }
     }
 
@@ -74,10 +75,63 @@ public enum SKTokens {
         accent == .system ? Color.accentColor : Color(nsColor: accentFillNSColor(for: accent))
     }
 
+    /// Prominent button fill color (always >= 5.12:1 with white foreground text in both Light & Dark appearances).
+    public static func buttonFillColor(for accent: SKAccentColor) -> Color {
+        accentFillColor(for: accent)
+    }
+
+    /// Light-appearance foreground accent (icons, toggles, stars, links, active highlights) — all >= 4.53:1 on #FAF9F6 / #F3F1EC / #FFFFFF.
+    public static func accentLightNSColor(for accent: SKAccentColor) -> NSColor {
+        switch accent {
+        case .system:
+            return NSColor.linkColor // >= 4.66:1 on #F3F1EC, 5.00:1 on #FAF9F6, 5.26:1 on #FFFFFF
+        case .vermilion, .slateBlue, .forest, .graphite:
+            return accentFillNSColor(for: accent)
+        }
+    }
+
+    /// Dark-appearance foreground accent (icons, toggles, stars, links, active highlights) — all >= 4.53:1 on #1B1B1A / #242422 / #1E1E1E / #323232.
+    public static func accentDarkNSColor(for accent: SKAccentColor) -> NSColor {
+        switch accent {
+        case .system:
+            return NSColor.linkColor // >= 4.53:1 on #323232, 5.50:1 on #242422, 5.89:1 on #1E1E1E, 6.09:1 on #1B1B1A
+        case .vermilion:
+            return NSColor(srgbRed: 245.0 / 255.0, green: 122.0 / 255.0, blue: 66.0 / 255.0, alpha: 1.0) // #F57A42 (4.73:1 on #323232, 5.74:1 on #242422, 6.15:1 on #1E1E1E, 6.36:1 on #1B1B1A)
+        case .slateBlue:
+            return NSColor(srgbRed: 121.0 / 255.0, green: 168.0 / 255.0, blue: 220.0 / 255.0, alpha: 1.0) // #79A8DC (5.16:1 on #323232, 6.26:1 on #242422, 6.71:1 on #1E1E1E, 6.93:1 on #1B1B1A)
+        case .forest:
+            return NSColor(srgbRed: 107.0 / 255.0, green: 184.0 / 255.0, blue: 148.0 / 255.0, alpha: 1.0) // #6BB894 (5.44:1 on #323232, 6.60:1 on #242422, 7.07:1 on #1E1E1E, 7.31:1 on #1B1B1A)
+        case .graphite:
+            return NSColor(srgbRed: 184.0 / 255.0, green: 182.0 / 255.0, blue: 176.0 / 255.0, alpha: 1.0) // #B8B6B0 (6.32:1 on #323232, 7.67:1 on #242422, 8.22:1 on #1E1E1E, 8.50:1 on #1B1B1A)
+        }
+    }
+
+    /// Adaptive Light/Dark foreground accent NSColor for Studio & Studio Mono themes (H2).
+    public static func adaptiveAccentNSColor(for accent: SKAccentColor) -> NSColor {
+        if accent == .system {
+            return NSColor.linkColor
+        }
+        let light = accentLightNSColor(for: accent)
+        let dark = accentDarkNSColor(for: accent)
+        return NSColor(name: nil) { appearance in
+            let match = appearance.bestMatch(from: [
+                .darkAqua, .aqua,
+                .vibrantDark, .vibrantLight,
+                .accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua
+            ])
+            switch match {
+            case .darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua:
+                return dark
+            default:
+                return light
+            }
+        }
+    }
+
     public static func accentTextLightNSColor(for accent: SKAccentColor) -> NSColor {
         switch accent {
         case .system:
-            return NSColor.controlAccentColor
+            return NSColor.linkColor
         case .vermilion:
             return NSColor(srgbRed: 184.0 / 255.0, green: 67.0 / 255.0, blue: 15.0 / 255.0, alpha: 1.0) // #B8430F (4.84:1 on Paper, 5.46:1 on White)
         case .slateBlue:
@@ -90,23 +144,12 @@ public enum SKTokens {
     }
 
     public static func accentTextDarkNSColor(for accent: SKAccentColor) -> NSColor {
-        switch accent {
-        case .system:
-            return NSColor.controlAccentColor
-        case .vermilion:
-            return NSColor(srgbRed: 240.0 / 255.0, green: 106.0 / 255.0, blue: 50.0 / 255.0, alpha: 1.0) // #F06A32 (5.59:1 on Graphite, 5.04:1 on Surface)
-        case .slateBlue:
-            return NSColor(srgbRed: 121.0 / 255.0, green: 168.0 / 255.0, blue: 220.0 / 255.0, alpha: 1.0) // #79A8DC (6.93:1 on Graphite, 6.26:1 on Surface)
-        case .forest:
-            return NSColor(srgbRed: 107.0 / 255.0, green: 184.0 / 255.0, blue: 148.0 / 255.0, alpha: 1.0) // #6BB894 (7.31:1 on Graphite, 6.60:1 on Surface)
-        case .graphite:
-            return NSColor(srgbRed: 184.0 / 255.0, green: 182.0 / 255.0, blue: 176.0 / 255.0, alpha: 1.0) // #B8B6B0 (8.50:1 on Graphite, 7.67:1 on Surface)
-        }
+        accentDarkNSColor(for: accent)
     }
 
     public static func adaptiveAccentTextNSColor(for accent: SKAccentColor) -> NSColor {
         if accent == .system {
-            return NSColor.controlAccentColor
+            return NSColor.linkColor
         }
         let light = accentTextLightNSColor(for: accent)
         let dark = accentTextDarkNSColor(for: accent)
@@ -138,22 +181,27 @@ public enum SKTokens {
         public let accent: Color
         public let preferredColorScheme: ColorScheme?
 
-        /// WCAG AA button fill tint for `.borderedProminent` buttons and window `.tint(...)` (C1).
-        /// Uses the curated WCAG AA fill (>= 5.12:1 with white text) when a curated accent is chosen,
+        /// Prominent button fill color with guaranteed >= 5.12:1 white-text contrast in both Light & Dark appearances.
+        public var buttonFillColor: Color {
+            SKTokens.buttonFillColor(for: accentColor)
+        }
+
+        /// WCAG AA button fill tint for `.borderedProminent` buttons and window `.tint(...)` (C1 / H2).
+        /// Uses the white-text-safe fill (`buttonFillColor`, >= 5.12:1 with white text) when a curated accent is chosen,
         /// and `nil` when using `.system` so macOS system accent renders legible prominent buttons.
         public var buttonTint: Color? {
             switch accentColor {
             case .system:
                 return nil
             case .vermilion, .slateBlue, .forest, .graphite:
-                return accent
+                return buttonFillColor
             }
         }
 
         /// WCAG AA accent text ink for small labels on light vs dark surfaces (P1-5 / P1-B / v1.1).
         public var accentText: Color {
             if accentColor == .system {
-                return preset == .studioMono ? Color(nsColor: .labelColor) : Color.accentColor
+                return preset == .studioMono ? Color(nsColor: .labelColor) : Color(nsColor: .linkColor)
             }
             switch preset {
             case .braunPaper:
@@ -217,11 +265,20 @@ public enum SKTokens {
             }
         }
 
-        let resolvedAccentFill: Color = {
+        // H2: Adaptive foreground accent tint so icons, stars, toggles, active pills, and links
+        // pass WCAG AA (>= 4.5:1) on BOTH Light and Dark backgrounds across all 5 accents.
+        let resolvedAccentForeground: Color = {
             if resolvedAccent == .system && preset == .studioMono {
                 return Color(nsColor: .labelColor)
             }
-            return accentFillColor(for: resolvedAccent)
+            switch preset {
+            case .braunPaper:
+                return Color(nsColor: accentLightNSColor(for: resolvedAccent))
+            case .braunGraphite:
+                return Color(nsColor: accentDarkNSColor(for: resolvedAccent))
+            case .studio, .studioMono:
+                return Color(nsColor: adaptiveAccentNSColor(for: resolvedAccent))
+            }
         }()
 
         switch preset {
@@ -236,7 +293,7 @@ public enum SKTokens {
                 secondaryInk: ink.opacity(increaseContrast ? 0.84 : 0.72),
                 tertiaryInk: ink.opacity(increaseContrast ? 0.74 : 0.64),
                 hairline: ink.opacity(increaseContrast ? 0.34 : 0.18),
-                accent: resolvedAccentFill,
+                accent: resolvedAccentForeground,
                 preferredColorScheme: .light
             )
         case .braunGraphite:
@@ -250,7 +307,7 @@ public enum SKTokens {
                 secondaryInk: ink.opacity(increaseContrast ? 0.84 : 0.72),
                 tertiaryInk: ink.opacity(increaseContrast ? 0.72 : 0.60),
                 hairline: ink.opacity(increaseContrast ? 0.34 : 0.18),
-                accent: resolvedAccentFill,
+                accent: resolvedAccentForeground,
                 preferredColorScheme: .dark
             )
         case .studio:
@@ -263,7 +320,7 @@ public enum SKTokens {
                 secondaryInk: Color(nsColor: .secondaryLabelColor),
                 tertiaryInk: Color(nsColor: increaseContrast ? .secondaryLabelColor : .tertiaryLabelColor),
                 hairline: Color(nsColor: .separatorColor),
-                accent: resolvedAccentFill,
+                accent: resolvedAccentForeground,
                 preferredColorScheme: nil
             )
         case .studioMono:
@@ -276,7 +333,7 @@ public enum SKTokens {
                 secondaryInk: Color(nsColor: .labelColor).opacity(increaseContrast ? 0.88 : 0.78),
                 tertiaryInk: Color(nsColor: .labelColor).opacity(increaseContrast ? 0.80 : 0.68),
                 hairline: Color(nsColor: .labelColor).opacity(increaseContrast ? 0.40 : 0.24),
-                accent: resolvedAccentFill,
+                accent: resolvedAccentForeground,
                 preferredColorScheme: nil
             )
         }

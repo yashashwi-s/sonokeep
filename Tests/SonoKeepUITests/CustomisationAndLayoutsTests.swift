@@ -809,4 +809,122 @@ final class CustomisationAndLayoutsTests: XCTestCase {
         XCTAssertEqual(session2.activeLayout.id, WorkspaceLayout.songsID)
         XCTAssertEqual(session2.activeLayout.columns[1].width, 480)
     }
+
+    // MARK: - 9. H2: All 5 Accents Pass WCAG AA (>= 4.5:1) on Explicit Light & Dark Backgrounds
+
+    func testH2AllFiveAccentsMeetWCAGAAOnAllLightAndDarkBackgrounds() {
+        let lightBackgrounds: [(name: String, color: NSColor)] = [
+            ("#FAF9F6", NSColor(srgbRed: 250.0 / 255.0, green: 249.0 / 255.0, blue: 246.0 / 255.0, alpha: 1.0)),
+            ("#F3F1EC", NSColor(srgbRed: 243.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0, alpha: 1.0)),
+            ("#FFFFFF", NSColor.white)
+        ]
+        let darkBackgrounds: [(name: String, color: NSColor)] = [
+            ("#1B1B1A", NSColor(srgbRed: 27.0 / 255.0, green: 27.0 / 255.0, blue: 26.0 / 255.0, alpha: 1.0)),
+            ("#242422", NSColor(srgbRed: 36.0 / 255.0, green: 36.0 / 255.0, blue: 34.0 / 255.0, alpha: 1.0)),
+            ("#1E1E1E", NSColor(srgbRed: 30.0 / 255.0, green: 30.0 / 255.0, blue: 30.0 / 255.0, alpha: 1.0)),
+            ("#323232", NSColor(srgbRed: 50.0 / 255.0, green: 50.0 / 255.0, blue: 50.0 / 255.0, alpha: 1.0))
+        ]
+
+        for accent in SKAccentColor.allCases {
+            // 1. Light appearances (Paper + Studio Light + Studio Mono Light)
+            let paperPalette = SKTokens.palette(for: .braunPaper, accent: accent, increaseContrast: false)
+            let studioPalette = SKTokens.palette(for: .studio, accent: accent, increaseContrast: false)
+            let monoPalette = SKTokens.palette(for: .studioMono, accent: accent, increaseContrast: false)
+
+            for (bgName, bgColor) in lightBackgrounds {
+                for (themeLabel, pal) in [("Paper", paperPalette), ("Studio Light", studioPalette), ("Studio Mono Light", monoPalette)] {
+                    let accentCR = contrastRatio(foreground: NSColor(pal.accent), background: bgColor, appearance: .aqua)
+                    XCTAssertGreaterThanOrEqual(
+                        accentCR, 4.5,
+                        "H2: \(accent.displayName) palette.accent on \(themeLabel) \(bgName) CR \(accentCR) must be >= 4.5:1"
+                    )
+                    let textCR = contrastRatio(foreground: NSColor(pal.accentText), background: bgColor, appearance: .aqua)
+                    XCTAssertGreaterThanOrEqual(
+                        textCR, 4.5,
+                        "H2: \(accent.displayName) palette.accentText on \(themeLabel) \(bgName) CR \(textCR) must be >= 4.5:1"
+                    )
+                }
+            }
+
+            // 2. Dark appearances (Graphite + Studio Dark + Studio Mono Dark)
+            let graphitePalette = SKTokens.palette(for: .braunGraphite, accent: accent, increaseContrast: false)
+            for (bgName, bgColor) in darkBackgrounds {
+                for (themeLabel, pal) in [("Graphite", graphitePalette), ("Studio Dark", studioPalette), ("Studio Mono Dark", monoPalette)] {
+                    let accentCR = contrastRatio(foreground: NSColor(pal.accent), background: bgColor, appearance: .darkAqua)
+                    XCTAssertGreaterThanOrEqual(
+                        accentCR, 4.5,
+                        "H2: \(accent.displayName) palette.accent on \(themeLabel) \(bgName) CR \(accentCR) must be >= 4.5:1"
+                    )
+                    let textCR = contrastRatio(foreground: NSColor(pal.accentText), background: bgColor, appearance: .darkAqua)
+                    XCTAssertGreaterThanOrEqual(
+                        textCR, 4.5,
+                        "H2: \(accent.displayName) palette.accentText on \(themeLabel) \(bgName) CR \(textCR) must be >= 4.5:1"
+                    )
+                }
+            }
+
+            // 3. Prominent button white-on-fill contrast stays >= 4.5:1 in BOTH Light and Dark appearances
+            if accent != .system {
+                for pal in [paperPalette, graphitePalette, studioPalette, monoPalette] {
+                    let tint = pal.buttonTint
+                    XCTAssertNotNil(tint)
+                    if let tint {
+                        let lightWhiteCR = contrastRatio(foreground: .white, background: NSColor(tint), appearance: .aqua)
+                        let darkWhiteCR = contrastRatio(foreground: .white, background: NSColor(tint), appearance: .darkAqua)
+                        XCTAssertGreaterThanOrEqual(lightWhiteCR, 4.5, "H2: \(accent.displayName) buttonTint white contrast (Light) must be >= 4.5:1")
+                        XCTAssertGreaterThanOrEqual(darkWhiteCR, 4.5, "H2: \(accent.displayName) buttonTint white contrast (Dark) must be >= 4.5:1")
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - 10. L1: Column Drag-Resize Is Undoable via Cmd-Z
+
+    func testL1ColumnDragResizeRegistersSingleUndoableAction() async throws {
+        let state = AppState(
+            appDataDirectory: tempDir.appendingPathComponent("L1ColumnDragResize", isDirectory: true),
+            inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        state.undoManager = undoManager
+        await state.ensureBootstrapped()
+
+        let titleColIndex = try XCTUnwrap(state.activeLayout.columns.firstIndex(where: { $0.id == "title" }))
+        let originalWidth = state.activeLayout.columns[titleColIndex].width
+
+        let coordinator = AppKitTrackTableRepresentable.Coordinator(appState: state)
+        let tableView = NSTableView()
+        let titleColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("title"))
+        tableView.addTableColumn(titleColumn)
+
+        // Simulate multiple live drag ticks (coalesced into one undoable Resize Column action)
+        for intermediateWidth: CGFloat in [CGFloat(originalWidth + 20), CGFloat(originalWidth + 45), CGFloat(originalWidth + 80)] {
+            titleColumn.width = intermediateWidth
+            let note = Notification(
+                name: NSTableView.columnDidResizeNotification,
+                object: tableView,
+                userInfo: ["NSTableColumn": titleColumn]
+            )
+            coordinator.tableViewColumnDidResize(note)
+        }
+
+        // Wait for debounce settle so `updateActiveLayoutColumns(..., actionName: "Resize Column")` commits
+        try await Task.sleep(nanoseconds: 350_000_000)
+
+        let expectedResizedWidth = max(40, min(480, (originalWidth + 80).rounded()))
+        XCTAssertEqual(state.activeLayout.columns[titleColIndex].width, expectedResizedWidth)
+        XCTAssertTrue(undoManager.canUndo, "L1: Column drag-resize must register an Undo action")
+        XCTAssertEqual(undoManager.undoActionName, "Resize Column")
+
+        // Single Cmd-Z cleanly restores exact pre-drag column width
+        undoManager.undo()
+        XCTAssertEqual(state.activeLayout.columns[titleColIndex].width, originalWidth, "L1: Cmd-Z must restore original column width")
+
+        // Cmd-Shift-Z redoes the drag-resize cleanly
+        undoManager.redo()
+        XCTAssertEqual(state.activeLayout.columns[titleColIndex].width, expectedResizedWidth, "L1: Redo must re-apply drag-resized column width")
+    }
 }

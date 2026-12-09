@@ -2402,6 +2402,7 @@ internal struct InspectorLyricsTab: View {
         let cleanPlain = plainText.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.lyricsSyncedLRC = cleanSynced.isEmpty ? nil : cleanSynced
         updated.lyricsPlain = cleanPlain.isEmpty ? (cleanSynced.isEmpty ? nil : LyricsManager.stripTimestamps(from: cleanSynced)) : cleanPlain
+        updated.hasLyricsFlag = (updated.lyricsPlain != nil || updated.lyricsSyncedLRC != nil)
 
         _ = await appState.requestTagEditCommit(
             updatedTracks: [updated],

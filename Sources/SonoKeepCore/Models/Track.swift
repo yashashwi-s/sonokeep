@@ -827,7 +827,7 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         let newOmittedLyrics = (new.hasLyricsFlag == true && new.lyricsPlain == nil && new.lyricsSyncedLRC == nil)
         if !newOmittedLyrics {
             if oldOmittedLyrics {
-                if new.lyricsPlain != nil || new.lyricsSyncedLRC != nil {
+                if new.lyricsPlain != nil || new.lyricsSyncedLRC != nil || new.hasLyricsFlag == false {
                     changed.insert(TrackMetadataField.lyrics.rawValue)
                 }
             } else if old.lyricsPlain != new.lyricsPlain || old.lyricsSyncedLRC != new.lyricsSyncedLRC {

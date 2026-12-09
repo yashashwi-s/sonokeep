@@ -205,6 +205,7 @@ public enum TrackContextMenuAction: Equatable, Hashable, Sendable {
     case editInline
     case openInTagWorkbench
     case autoTag
+    case reloadTagsFromFile
     case showInFinder
     case quickLook
     case copyFilePath
@@ -453,6 +454,7 @@ public enum TrackContextMenuDescriptor {
 
         items.append(.init(action: .openInTagWorkbench, title: "Open in Tag Workbench", symbolName: "tag"))
         items.append(.init(action: .autoTag, title: "Auto-Tag (MusicBrainz / Discogs)…", symbolName: "magnifyingglass"))
+        items.append(.init(action: .reloadTagsFromFile, title: "Reload Tags from File", symbolName: "arrow.clockwise", isEnabled: context.hasOnlineTarget))
 
         items.append(.init(action: .separator))
 
@@ -1305,6 +1307,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var editingOriginalText: String = ""
 
         private var columnResizePersistTask: Task<Void, Never>?
+        private var pendingResizedColumns: [TableColumnConfig]?
         private var revealObserverToken: NotificationObserverToken?
         private var pendingRevealTrackID: UUID?
         private var onRevealCompleted: (() -> Void)?
@@ -2493,11 +2496,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard !isUpdatingColumns,
                   let col = notification.userInfo?["NSTableColumn"] as? NSTableColumn else { return }
             let colID = col.identifier.rawValue
-            if let idx = appState.activeLayout.columns.firstIndex(where: { $0.id == colID }) {
-                let newWidth = Double(col.width)
-                if abs(appState.activeLayout.columns[idx].width - newWidth) > 1.0 {
-                    appState.activeLayout.columns[idx].width = newWidth
-                    lastColumns = appState.activeLayout.columns
+            var updated = pendingResizedColumns ?? appState.activeLayout.columns
+            if let idx = updated.firstIndex(where: { $0.id == colID }) {
+                let newWidth = max(40, min(480, Double(col.width).rounded()))
+                if abs(updated[idx].width - newWidth) >= 1.0 {
+                    updated[idx].width = newWidth
+                    pendingResizedColumns = updated
                     scheduleColumnResizePersist()
                 }
             }
@@ -2508,8 +2512,17 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             columnResizePersistTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 guard !Task.isCancelled else { return }
-                self?.appState.persistActiveLayoutEdits()
+                self?.commitPendingColumnResize()
             }
+        }
+
+        internal func commitPendingColumnResize() {
+            columnResizePersistTask?.cancel()
+            columnResizePersistTask = nil
+            guard let resized = pendingResizedColumns else { return }
+            pendingResizedColumns = nil
+            lastColumns = resized
+            appState.updateActiveLayoutColumns(resized, actionName: "Resize Column")
         }
 
         // MARK: - Double Click & Quick Look
@@ -3433,6 +3446,25 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                             }
                         }
                     })
+
+                case .reloadTagsFromFile:
+                    let reloadItem = makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            let orderedIDs = await resolver.resolveTargetIDs()
+                            if !orderedIDs.isEmpty {
+                                let ok = await self.appState.resyncTracksFromDisk(orderedIDs)
+                                if ok {
+                                    self.appState.showToast(
+                                        "Reloaded Tags from File",
+                                        detail: orderedIDs.count == 1 ? "Synced 1 track from disk" : "Synced \(orderedIDs.count) tracks from disk"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    reloadItem.isEnabled = entry.isEnabled
+                    menu.addItem(reloadItem)
 
                 case .showInFinder:
                     let revealItem = makeActionItem(entry.title, symbol: entry.symbolName) {
