@@ -219,6 +219,23 @@ private struct GeneralSettingsTab: View {
                     .disabled(appState.isScanning)
                 }
             }
+
+            Section("Open Source") {
+                LabeledContent("GitHub Repository") {
+                    Button {
+                        if let url = URL(string: "https://github.com/yashashwi-s/sonokeep") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        Label("Star on GitHub", systemImage: "star")
+                    }
+                    .help("Open SonoKeep's GitHub repository to leave a star")
+                }
+
+                Text("SonoKeep is open source under the Apache-2.0 license. Starring the repository helps other Mac listeners find it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }

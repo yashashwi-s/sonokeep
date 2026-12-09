@@ -20,7 +20,9 @@ export function SiteFooter() {
             <Link href="/changelog">Changelog</Link>
             <Link href="/support">Support</Link>
             <Link href="/privacy">Privacy</Link>
-            <a href={GITHUB_URL}>GitHub</a>
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+              Star on GitHub
+            </a>
           </nav>
         </div>
         <p className="footer-family">
