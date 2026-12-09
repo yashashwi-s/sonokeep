@@ -48,9 +48,10 @@ public enum SKGlobalKeyMonitorPolicy {
         return false
     }
 
-    /// Returns true ONLY when Spacebar should toggle playback rather than activate a focused control:
-    /// focus must be on the track table (`NSTableView`, excluding `NSOutlineView` disclosure lists)
-    /// or the window root / content view (with no focused interactive control).
+    /// Returns true when Spacebar should toggle playback rather than activate a focused interactive control:
+    /// allows table views, sidebar lists (`NSOutlineView` unless a disclosure triangle/button is focused),
+    /// window root, and content views, while never hijacking AppKit controls (`NSButton`, `NSSlider`,
+    /// `NSPopUpButton`, `NSSegmentedControl`), editable text fields, or focused SwiftUI interactive roles.
     @MainActor
     public static func allowsSpacebarPlaybackToggle(
         firstResponder responder: NSResponder?,
@@ -62,11 +63,16 @@ public enum SKGlobalKeyMonitorPolicy {
         guard let responder else {
             return true
         }
-        // Note: NSTableView inherits from NSControl and NSOutlineView inherits from NSTableView,
-        // so check NSOutlineView -> NSTableView -> NSControl in most-specific-first order.
-        if responder is NSOutlineView {
+        // Check focused accessibility element first so Full Keyboard Access never hijacks Spacebar
+        // from SwiftUI buttons, checkboxes, disclosure triangles, sliders, or text fields even when
+        // hosted inside an NSOutlineView, NSTableView, or window content view.
+        if let focused = NSApp?.accessibilityFocusedUIElement as? NSAccessibilityProtocol,
+           let role = focused.accessibilityRole(),
+           interactiveSpacebarRoles.contains(role) {
             return false
         }
+        // Track table and sidebar list (NSOutlineView inherits from NSTableView): pressing Spacebar
+        // after clicking a playlist or sidebar destination should immediately play/pause.
         if responder is NSTableView {
             return true
         }
@@ -78,16 +84,19 @@ public enum SKGlobalKeyMonitorPolicy {
                 return true
             }
             if let contentView = keyWindow.contentView, responder === contentView {
-                if let focused = NSApp?.accessibilityFocusedUIElement as? NSAccessibilityProtocol,
-                   let role = focused.accessibilityRole(),
-                   interactiveSpacebarRoles.contains(role) {
-                    return false
-                }
                 return true
             }
         }
-        // Any other focused subview (e.g. SwiftUI focusable button, disclosure, custom interactive control)
-        // must receive Spacebar directly under Full Keyboard Access.
+        // Allow passive container views (scroll/clip/split views) and non-control row/cell wrappers
+        // hosted inside a table/outline view so clicking a sidebar playlist or track row always lets
+        // Spacebar toggle playback, while keeping custom focusable subviews untouched.
+        if responder is NSScrollView || responder is NSClipView || responder is NSSplitView {
+            return true
+        }
+        if let view = responder as? NSView,
+           view.enclosingScrollView?.documentView is NSTableView {
+            return true
+        }
         return false
     }
 

@@ -124,7 +124,6 @@ final class Phase3AccessibilityTests: XCTestCase {
         let popup = NSPopUpButton(frame: .zero, pullsDown: false)
         let segmented = NSSegmentedControl()
         let slider = NSSlider()
-        let outlineView = NSOutlineView()
         let swiftUIFocusableSubview = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 30))
         window.contentView?.addSubview(swiftUIFocusableSubview)
 
@@ -134,9 +133,16 @@ final class Phase3AccessibilityTests: XCTestCase {
             popup,
             segmented,
             slider,
-            outlineView,
             swiftUIFocusableSubview
         ]
+
+        // Sidebar playlists live in NSOutlineView; pressing Spacebar after selecting a playlist
+        // must toggle playback instead of doing nothing.
+        let sidebarOutlineView = NSOutlineView()
+        XCTAssertTrue(
+            SKGlobalKeyMonitorPolicy.allowsSpacebarPlaybackToggle(firstResponder: sidebarOutlineView, keyWindow: window),
+            "Spacebar must toggle playback when sidebar NSOutlineView (e.g. a playlist row) has focus"
+        )
 
         for responder in nonPlaybackResponders {
             XCTAssertFalse(

@@ -3068,9 +3068,29 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.togglePlayPause()
             return
         }
-        if playbackStatus == .stopped, let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) {
-            Task { await playTrack(first) }
-            return
+        if playbackStatus == .stopped {
+            if let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) {
+                Task { await playTrack(first) }
+                return
+            }
+            if supportsVirtualizedTableForCurrentDestination && virtualizedRowCount > 0 {
+                Task { [weak self] in
+                    guard let self else { return }
+                    let firstIDs = (try? await self.virtualizedTrackStore.trackIDs(
+                        atRowIndexes: IndexSet(integer: 0),
+                        sort: self.sortSpec,
+                        query: self.searchQuery,
+                        sourceID: self.virtualizedActiveSourceID,
+                        virtualTags: self.virtualTags
+                    )) ?? []
+                    if let firstID = firstIDs.first,
+                       let track = try? await self.database.fetchTrack(id: firstID),
+                       !track.isOffline {
+                        await self.playTrack(track)
+                    }
+                }
+                return
+            }
         }
         if playbackStatus == .playing, let track = currentTrack {
             let elapsed = currentTimeSeconds
