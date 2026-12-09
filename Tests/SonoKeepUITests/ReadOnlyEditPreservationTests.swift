@@ -1,9 +1,5 @@
-import CoreGraphics
-import CryptoKit
 import Foundation
-import ImageIO
 import SQLite3
-import UniformTypeIdentifiers
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
@@ -29,30 +25,7 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
     // MARK: - Helpers
 
     private func makeSolidPNG(width: Int, height: Int, r: UInt8, g: UInt8, b: UInt8) throws -> Data {
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        guard let ctx = CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            throw XCTSkip("Failed to create CGContext")
-        }
-        ctx.setFillColor(red: CGFloat(r) / 255.0, green: CGFloat(g) / 255.0, blue: CGFloat(b) / 255.0, alpha: 1.0)
-        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        guard let image = ctx.makeImage() else {
-            throw XCTSkip("Failed to render CGImage")
-        }
-        let out = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else {
-            throw XCTSkip("Failed to create CGImageDestination")
-        }
-        CGImageDestinationAddImage(dest, image, nil)
-        XCTAssertTrue(CGImageDestinationFinalize(dest))
-        return out as Data
+        try TestFixtures.makeSolidPNG(width: width, height: height, r: r, g: g, b: b)
     }
 
     private func writeTaggedWAV(
@@ -67,70 +40,18 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
         trackNumber: Int? = 1,
         artworks: [EmbeddedArtwork] = []
     ) throws {
-        let sampleRate = 44_100
-        let channels = 2
-        let bitDepth = 16
-        let frameCount = 4_410
-        let blockAlign = channels * (bitDepth / 8)
-        let dataSize = frameCount * blockAlign
-
-        var wav = Data(capacity: 44 + dataSize)
-        func appendU32(_ v: UInt32) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 4)) }
-        func appendU16(_ v: UInt16) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 2)) }
-
-        wav.append(contentsOf: "RIFF".utf8)
-        appendU32(UInt32(36 + dataSize))
-        wav.append(contentsOf: "WAVE".utf8)
-        wav.append(contentsOf: "fmt ".utf8)
-        appendU32(16)
-        appendU16(1)
-        appendU16(UInt16(channels))
-        appendU32(UInt32(sampleRate))
-        appendU32(UInt32(sampleRate * blockAlign))
-        appendU16(UInt16(blockAlign))
-        appendU16(UInt16(bitDepth))
-        wav.append(contentsOf: "data".utf8)
-        appendU32(UInt32(dataSize))
-        wav.append(Data(count: dataSize))
-
-        let resolvedAlbumArtist = albumArtist ?? artist
-        let track = Track(
-            filePath: url.path,
-            format: .wav,
-            sampleRate: sampleRate,
-            bitDepth: bitDepth,
-            channels: channels,
-            durationSeconds: 0.1,
-            isLossless: true,
-            title: title,
-            artists: artist.isEmpty ? [] : [artist],
-            album: album,
-            albumArtists: resolvedAlbumArtist.isEmpty ? [] : [resolvedAlbumArtist],
-            genres: genre.isEmpty ? [] : [genre],
-            trackNumber: trackNumber,
-            discNumber: 1,
-            year: year,
-            comment: comment
+        try TestFixtures.writeTaggedWAV(
+            to: url, title: title, artist: artist, album: album, albumArtist: albumArtist,
+            genre: genre, year: year, comment: comment, trackNumber: trackNumber, artworks: artworks
         )
-        let tagged = try MetadataIO.serializeUpdatedFile(
-            originalData: wav,
-            fileExtension: "wav",
-            track: track,
-            artworks: artworks
-        )
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try tagged.write(to: url, options: .atomic)
     }
 
     private func bumpModificationDate(at url: URL, bySeconds delta: TimeInterval) throws {
-        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
-        let current = (attrs[.modificationDate] as? Date) ?? Date()
-        try FileManager.default.setAttributes([.modificationDate: current.addingTimeInterval(delta)], ofItemAtPath: url.path)
+        try TestFixtures.bumpModificationDate(at: url, bySeconds: delta)
     }
 
     private func sha256Hex(of url: URL) throws -> String {
-        let data = try Data(contentsOf: url)
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        try TestFixtures.sha256Hex(of: url)
     }
 
     private func fetchTrackOrFail(_ db: LibraryDatabase, id: UUID, file: StaticString = #filePath, line: UInt = #line) async throws -> Track {
@@ -613,141 +534,14 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
         PRAGMA journal_mode = WAL;
         CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
         INSERT INTO schema_version(version, applied_at) VALUES (4, 1700000000);
-
-        CREATE TABLE tracks (
-            id TEXT PRIMARY KEY,
-            source_id TEXT,
-            file_path TEXT NOT NULL,
-            volume_uuid TEXT,
-            relative_path TEXT,
-            is_offline INTEGER NOT NULL DEFAULT 0,
-            file_size INTEGER NOT NULL DEFAULT 0,
-            file_hash TEXT,
-            audio_fingerprint TEXT,
-            date_added REAL NOT NULL,
-            date_modified REAL NOT NULL,
-            is_corrupt INTEGER NOT NULL DEFAULT 0,
-            corruption_reason TEXT,
-            format TEXT NOT NULL,
-            tag_types_json TEXT NOT NULL,
-            codec_name TEXT NOT NULL,
-            sample_rate INTEGER NOT NULL DEFAULT 44100,
-            bit_depth INTEGER NOT NULL DEFAULT 16,
-            channels INTEGER NOT NULL DEFAULT 2,
-            bitrate_kbps INTEGER NOT NULL DEFAULT 0,
-            duration_seconds REAL NOT NULL DEFAULT 0,
-            is_lossless INTEGER NOT NULL DEFAULT 0,
-            is_hires INTEGER NOT NULL DEFAULT 0,
-            cue_sheet_path TEXT,
-            cue_track_number INTEGER,
-            cue_start_seconds REAL,
-            cue_end_seconds REAL,
-            replaygain_track_db REAL,
-            replaygain_track_peak REAL,
-            replaygain_album_db REAL,
-            replaygain_album_peak REAL,
-            dynamic_range_dr INTEGER,
-            peak_to_loudness_ratio REAL,
-            waveform_blob BLOB,
-            artwork_hash TEXT,
-            artwork_width INTEGER NOT NULL DEFAULT 0,
-            artwork_height INTEGER NOT NULL DEFAULT 0,
-            has_front_cover INTEGER NOT NULL DEFAULT 0,
-            has_back_cover INTEGER NOT NULL DEFAULT 0,
-            has_booklet INTEGER NOT NULL DEFAULT 0,
-            lyrics_plain TEXT,
-            lyrics_synced_lrc TEXT,
-            title TEXT NOT NULL,
-            artists_json TEXT NOT NULL,
-            album TEXT NOT NULL,
-            album_artists_json TEXT NOT NULL,
-            genres_json TEXT NOT NULL,
-            track_number INTEGER,
-            track_total INTEGER,
-            disc_number INTEGER,
-            disc_total INTEGER,
-            year INTEGER,
-            original_year INTEGER,
-            release_date TEXT,
-            comment TEXT,
-            grouping TEXT,
-            copyright TEXT,
-            isrc TEXT,
-            barcode TEXT,
-            catalog_number TEXT,
-            record_label TEXT,
-            bpm INTEGER,
-            musical_key TEXT,
-            is_compilation INTEGER NOT NULL DEFAULT 0,
-            is_gapless INTEGER NOT NULL DEFAULT 0,
-            sort_title TEXT,
-            sort_artist TEXT,
-            sort_album TEXT,
-            sort_album_artist TEXT,
-            sort_composer TEXT,
-            composers_json TEXT NOT NULL,
-            work TEXT,
-            movement TEXT,
-            movement_number INTEGER,
-            movement_total INTEGER,
-            conductors_json TEXT NOT NULL,
-            performers_json TEXT NOT NULL,
-            orchestra TEXT,
-            moods_json TEXT NOT NULL,
-            styles_json TEXT NOT NULL,
-            custom_fields_json TEXT NOT NULL,
-            mb_track_id TEXT,
-            mb_recording_id TEXT,
-            mb_release_id TEXT,
-            mb_artist_id TEXT,
-            discogs_release_id TEXT,
-            rating INTEGER NOT NULL DEFAULT 0,
-            play_count INTEGER NOT NULL DEFAULT 0,
-            skip_count INTEGER NOT NULL DEFAULT 0,
-            last_played REAL,
-            is_loved INTEGER NOT NULL DEFAULT 0,
-            artist_display TEXT NOT NULL,
-            album_artist_display TEXT NOT NULL,
-            genre_display TEXT NOT NULL,
-            composer_display TEXT NOT NULL,
-            effective_sort_title TEXT NOT NULL,
-            effective_sort_album TEXT NOT NULL,
-            effective_sort_artist TEXT NOT NULL,
-            effective_sort_album_artist TEXT NOT NULL,
-            effective_sort_composer TEXT NOT NULL,
-            spectral_verdict TEXT,
-            effective_cutoff_hz REAL,
-            resume_position_seconds REAL,
-            album_type TEXT
-        );
-
+        \(TestFixtures.v4TracksTableDDL)
         CREATE TABLE saved_layouts (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
             layout_json TEXT NOT NULL,
             is_built_in INTEGER NOT NULL DEFAULT 0
         );
-
-        CREATE TABLE tag_transactions (
-            id TEXT PRIMARY KEY,
-            operation_name TEXT NOT NULL,
-            created_at REAL NOT NULL,
-            file_moves_json TEXT NOT NULL,
-            is_restored INTEGER NOT NULL DEFAULT 0,
-            write_policy_at_commit TEXT NOT NULL DEFAULT 'neverModifyFiles',
-            modified_files_on_disk INTEGER NOT NULL DEFAULT 0
-        );
-
-        CREATE TABLE tag_snapshots (
-            id TEXT PRIMARY KEY,
-            transaction_id TEXT NOT NULL REFERENCES tag_transactions(id) ON DELETE CASCADE,
-            track_id TEXT NOT NULL,
-            file_path TEXT NOT NULL,
-            created_at REAL NOT NULL,
-            operation_name TEXT NOT NULL,
-            previous_track_json TEXT NOT NULL,
-            raw_tag_backup_path TEXT
-        );
+        \(TestFixtures.v4TagHistoryTablesDDL)
 
         INSERT INTO tracks (
             id, file_path, is_offline, file_size, date_added, date_modified, is_corrupt,
@@ -1014,52 +808,10 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
         PRAGMA journal_mode = WAL;
         CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
         INSERT INTO schema_version(version, applied_at) VALUES (4, 1700000000);
-
         CREATE TABLE app_preferences (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at REAL NOT NULL);
         INSERT INTO app_preferences(key, value_json, updated_at) VALUES ('app_preferences', '\(prefsJSON)', 1700000000);
-
-        CREATE TABLE tracks (
-            id TEXT PRIMARY KEY, source_id TEXT, file_path TEXT NOT NULL, volume_uuid TEXT, relative_path TEXT,
-            is_offline INTEGER NOT NULL DEFAULT 0, file_size INTEGER NOT NULL DEFAULT 0, file_hash TEXT, audio_fingerprint TEXT,
-            date_added REAL NOT NULL, date_modified REAL NOT NULL, is_corrupt INTEGER NOT NULL DEFAULT 0, corruption_reason TEXT,
-            format TEXT NOT NULL, tag_types_json TEXT NOT NULL, codec_name TEXT NOT NULL,
-            sample_rate INTEGER NOT NULL DEFAULT 44100, bit_depth INTEGER NOT NULL DEFAULT 16, channels INTEGER NOT NULL DEFAULT 2,
-            bitrate_kbps INTEGER NOT NULL DEFAULT 0, duration_seconds REAL NOT NULL DEFAULT 0,
-            is_lossless INTEGER NOT NULL DEFAULT 0, is_hires INTEGER NOT NULL DEFAULT 0,
-            cue_sheet_path TEXT, cue_track_number INTEGER, cue_start_seconds REAL, cue_end_seconds REAL,
-            replaygain_track_db REAL, replaygain_track_peak REAL, replaygain_album_db REAL, replaygain_album_peak REAL,
-            dynamic_range_dr INTEGER, peak_to_loudness_ratio REAL, waveform_blob BLOB,
-            artwork_hash TEXT, artwork_width INTEGER NOT NULL DEFAULT 0, artwork_height INTEGER NOT NULL DEFAULT 0,
-            has_front_cover INTEGER NOT NULL DEFAULT 0, has_back_cover INTEGER NOT NULL DEFAULT 0, has_booklet INTEGER NOT NULL DEFAULT 0,
-            lyrics_plain TEXT, lyrics_synced_lrc TEXT,
-            title TEXT NOT NULL, artists_json TEXT NOT NULL, album TEXT NOT NULL, album_artists_json TEXT NOT NULL, genres_json TEXT NOT NULL,
-            track_number INTEGER, track_total INTEGER, disc_number INTEGER, disc_total INTEGER, year INTEGER, original_year INTEGER,
-            release_date TEXT, comment TEXT, grouping TEXT, copyright TEXT, isrc TEXT, barcode TEXT, catalog_number TEXT, record_label TEXT,
-            bpm INTEGER, musical_key TEXT, is_compilation INTEGER NOT NULL DEFAULT 0, is_gapless INTEGER NOT NULL DEFAULT 0,
-            sort_title TEXT, sort_artist TEXT, sort_album TEXT, sort_album_artist TEXT, sort_composer TEXT,
-            composers_json TEXT NOT NULL, work TEXT, movement TEXT, movement_number INTEGER, movement_total INTEGER,
-            conductors_json TEXT NOT NULL, performers_json TEXT NOT NULL, orchestra TEXT,
-            moods_json TEXT NOT NULL, styles_json TEXT NOT NULL, custom_fields_json TEXT NOT NULL,
-            mb_track_id TEXT, mb_recording_id TEXT, mb_release_id TEXT, mb_artist_id TEXT, discogs_release_id TEXT,
-            rating INTEGER NOT NULL DEFAULT 0, play_count INTEGER NOT NULL DEFAULT 0, skip_count INTEGER NOT NULL DEFAULT 0,
-            last_played REAL, is_loved INTEGER NOT NULL DEFAULT 0,
-            artist_display TEXT NOT NULL, album_artist_display TEXT NOT NULL, genre_display TEXT NOT NULL, composer_display TEXT NOT NULL,
-            effective_sort_title TEXT NOT NULL, effective_sort_album TEXT NOT NULL, effective_sort_artist TEXT NOT NULL,
-            effective_sort_album_artist TEXT NOT NULL, effective_sort_composer TEXT NOT NULL,
-            spectral_verdict TEXT, effective_cutoff_hz REAL, resume_position_seconds REAL, album_type TEXT
-        );
-
-        CREATE TABLE tag_transactions (
-            id TEXT PRIMARY KEY, operation_name TEXT NOT NULL, created_at REAL NOT NULL, file_moves_json TEXT NOT NULL,
-            is_restored INTEGER NOT NULL DEFAULT 0, write_policy_at_commit TEXT NOT NULL DEFAULT 'canWriteTags',
-            modified_files_on_disk INTEGER NOT NULL DEFAULT 1
-        );
-
-        CREATE TABLE tag_snapshots (
-            id TEXT PRIMARY KEY, transaction_id TEXT NOT NULL REFERENCES tag_transactions(id) ON DELETE CASCADE,
-            track_id TEXT NOT NULL, file_path TEXT NOT NULL, created_at REAL NOT NULL, operation_name TEXT NOT NULL,
-            previous_track_json TEXT NOT NULL, raw_tag_backup_path TEXT
-        );
+        \(TestFixtures.v4TracksTableDDL)
+        \(TestFixtures.v4TagHistoryTablesDDL)
 
         INSERT INTO tracks (
             id, file_path, is_offline, file_size, date_added, date_modified, is_corrupt,
@@ -1428,49 +1180,8 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
 
         INSERT INTO sources (id, name, root_path, watch_enabled, is_online, management_mode, managed_pattern, filter_json)
         VALUES ('\(sourceID.uuidString)', 'M3 Source', '\(escapedMusicDir)', 0, 1, 'reference', '', '{}');
-
-        CREATE TABLE tracks (
-            id TEXT PRIMARY KEY, source_id TEXT, file_path TEXT NOT NULL, volume_uuid TEXT, relative_path TEXT,
-            is_offline INTEGER NOT NULL DEFAULT 0, file_size INTEGER NOT NULL DEFAULT 0, file_hash TEXT, audio_fingerprint TEXT,
-            date_added REAL NOT NULL, date_modified REAL NOT NULL, is_corrupt INTEGER NOT NULL DEFAULT 0, corruption_reason TEXT,
-            format TEXT NOT NULL, tag_types_json TEXT NOT NULL, codec_name TEXT NOT NULL,
-            sample_rate INTEGER NOT NULL DEFAULT 44100, bit_depth INTEGER NOT NULL DEFAULT 16, channels INTEGER NOT NULL DEFAULT 2,
-            bitrate_kbps INTEGER NOT NULL DEFAULT 0, duration_seconds REAL NOT NULL DEFAULT 0,
-            is_lossless INTEGER NOT NULL DEFAULT 0, is_hires INTEGER NOT NULL DEFAULT 0,
-            cue_sheet_path TEXT, cue_track_number INTEGER, cue_start_seconds REAL, cue_end_seconds REAL,
-            replaygain_track_db REAL, replaygain_track_peak REAL, replaygain_album_db REAL, replaygain_album_peak REAL,
-            dynamic_range_dr INTEGER, peak_to_loudness_ratio REAL, waveform_blob BLOB,
-            artwork_hash TEXT, artwork_width INTEGER NOT NULL DEFAULT 0, artwork_height INTEGER NOT NULL DEFAULT 0,
-            has_front_cover INTEGER NOT NULL DEFAULT 0, has_back_cover INTEGER NOT NULL DEFAULT 0, has_booklet INTEGER NOT NULL DEFAULT 0,
-            lyrics_plain TEXT, lyrics_synced_lrc TEXT,
-            title TEXT NOT NULL, artists_json TEXT NOT NULL, album TEXT NOT NULL, album_artists_json TEXT NOT NULL, genres_json TEXT NOT NULL,
-            track_number INTEGER, track_total INTEGER, disc_number INTEGER, disc_total INTEGER, year INTEGER, original_year INTEGER,
-            release_date TEXT, comment TEXT, grouping TEXT, copyright TEXT, isrc TEXT, barcode TEXT, catalog_number TEXT, record_label TEXT,
-            bpm INTEGER, musical_key TEXT, is_compilation INTEGER NOT NULL DEFAULT 0, is_gapless INTEGER NOT NULL DEFAULT 0,
-            sort_title TEXT, sort_artist TEXT, sort_album TEXT, sort_album_artist TEXT, sort_composer TEXT,
-            composers_json TEXT NOT NULL, work TEXT, movement TEXT, movement_number INTEGER, movement_total INTEGER,
-            conductors_json TEXT NOT NULL, performers_json TEXT NOT NULL, orchestra TEXT,
-            moods_json TEXT NOT NULL, styles_json TEXT NOT NULL, custom_fields_json TEXT NOT NULL,
-            mb_track_id TEXT, mb_recording_id TEXT, mb_release_id TEXT, mb_artist_id TEXT, discogs_release_id TEXT,
-            rating INTEGER NOT NULL DEFAULT 0, play_count INTEGER NOT NULL DEFAULT 0, skip_count INTEGER NOT NULL DEFAULT 0,
-            last_played REAL, is_loved INTEGER NOT NULL DEFAULT 0,
-            artist_display TEXT NOT NULL, album_artist_display TEXT NOT NULL, genre_display TEXT NOT NULL, composer_display TEXT NOT NULL,
-            effective_sort_title TEXT NOT NULL, effective_sort_album TEXT NOT NULL, effective_sort_artist TEXT NOT NULL,
-            effective_sort_album_artist TEXT NOT NULL, effective_sort_composer TEXT NOT NULL,
-            spectral_verdict TEXT, effective_cutoff_hz REAL, resume_position_seconds REAL, album_type TEXT
-        );
-
-        CREATE TABLE tag_transactions (
-            id TEXT PRIMARY KEY, operation_name TEXT NOT NULL, created_at REAL NOT NULL, file_moves_json TEXT NOT NULL,
-            is_restored INTEGER NOT NULL DEFAULT 0, write_policy_at_commit TEXT NOT NULL DEFAULT 'neverModifyFiles',
-            modified_files_on_disk INTEGER NOT NULL DEFAULT 0
-        );
-
-        CREATE TABLE tag_snapshots (
-            id TEXT PRIMARY KEY, transaction_id TEXT NOT NULL REFERENCES tag_transactions(id) ON DELETE CASCADE,
-            track_id TEXT NOT NULL, file_path TEXT NOT NULL, created_at REAL NOT NULL, operation_name TEXT NOT NULL,
-            previous_track_json TEXT NOT NULL, raw_tag_backup_path TEXT
-        );
+        \(TestFixtures.v4TracksTableDDL)
+        \(TestFixtures.v4TagHistoryTablesDDL)
 
         INSERT INTO tracks (
             id, source_id, file_path, is_offline, file_size, date_added, date_modified, is_corrupt,

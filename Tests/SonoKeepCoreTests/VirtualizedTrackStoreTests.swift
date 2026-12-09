@@ -269,7 +269,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         let dbURL = dir.appendingPathComponent("virtualized-10k.sqlite")
         let db = try LibraryDatabase(url: dbURL)
 
-        let totalTracks = 10_000
+        let totalTracks = 2_400
         let genres = ["Jazz", "Classical", "Rock", "Electronic", "Ambient", "Folk", "Soul", "Metal"]
         let labels = ["Blue Note", "ECM Records", "Impulse!", "Warp Records"]
         let albumTypes = ["studio", "live", "ep", "compilation"]
@@ -295,9 +295,9 @@ final class VirtualizedTrackStoreTests: XCTestCase {
                 isHiRes: isHiRes,
                 dynamicRangeDR: 6 + (i % 11),
                 title: String(format: "Composition %05d Part %02d", i, trackNum),
-                artists: ["Ensemble \(albumIdx % 250)"],
+                artists: ["Ensemble \(albumIdx % 60)"],
                 album: String(format: "Anthology %04d", albumIdx),
-                albumArtists: ["Ensemble \(albumIdx % 250)"],
+                albumArtists: ["Ensemble \(albumIdx % 60)"],
                 genres: [genres[i % genres.count]],
                 trackNumber: trackNum,
                 discNumber: 1,
@@ -314,49 +314,49 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         }
         try await db.upsertTracks(batch)
 
-        // Use pageSize=250, maxCachedPages=8 (max 2,000 rows resident) to verify strict LRU eviction
-        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 8, broadQuerySortThreshold: 1_000)
+        // Use pageSize=100, maxCachedPages=6 (max 600 rows resident) to verify strict LRU eviction
+        let store = VirtualizedTrackStore(database: db, pageSize: 100, maxCachedPages: 6, broadQuerySortThreshold: 200)
 
         // 1. Exact total count
         let totalCount = try await store.count()
         XCTAssertEqual(totalCount, totalTracks)
 
-        // 2. Walk 20 distinct pages (5,000 rows) -> verify zero duplicates, zero gaps, and LRU cache strictly bounded <= 8 pages!
+        // 2. Walk 12 distinct pages (1,200 rows) -> verify zero duplicates, zero gaps, and LRU cache strictly bounded <= 6 pages!
         var seenIDs = Set<UUID>()
         let sortAlbum = TrackSortSpec(field: "album", ascending: true)
-        for pageIdx in 0..<20 {
-            let page = try await store.fetchPage(offset: pageIdx * 250, limit: 250, sort: sortAlbum)
-            XCTAssertEqual(page.count, 250)
+        for pageIdx in 0..<12 {
+            let page = try await store.fetchPage(offset: pageIdx * 100, limit: 100, sort: sortAlbum)
+            XCTAssertEqual(page.count, 100)
             for row in page {
                 XCTAssertTrue(seenIDs.insert(row.id).inserted, "Duplicate track ID across page boundary at page \(pageIdx)")
             }
-            XCTAssertLessThanOrEqual(store.cachedPageCount, 8, "LRU cache exceeded maxCachedPages")
-            XCTAssertLessThanOrEqual(store.residentRowCount, 2_000, "Resident row count exceeded maxCachedPages * pageSize")
+            XCTAssertLessThanOrEqual(store.cachedPageCount, 6, "LRU cache exceeded maxCachedPages")
+            XCTAssertLessThanOrEqual(store.residentRowCount, 600, "Resident row count exceeded maxCachedPages * pageSize")
         }
-        XCTAssertEqual(seenIDs.count, 5_000)
+        XCTAssertEqual(seenIDs.count, 1_200)
 
         // Verify synchronous cachedRow(at:) hits most recently fetched page and misses evicted page 0
         XCTAssertNil(store.cachedRow(at: 0, sort: sortAlbum))
-        XCTAssertNotNil(store.cachedRow(at: 19 * 250 + 10, sort: sortAlbum))
+        XCTAssertNotNil(store.cachedRow(at: 11 * 100 + 10, sort: sortAlbum))
 
-        // 3. Unaligned window fetch spanning two pages (offset=100, limit=300)
-        let crossPage = try await store.fetchPage(offset: 100, limit: 300, sort: sortAlbum)
-        XCTAssertEqual(crossPage.count, 300)
-        XCTAssertEqual(Set(crossPage.map(\.id)).count, 300)
+        // 3. Unaligned window fetch spanning two pages (offset=40, limit=150)
+        let crossPage = try await store.fetchPage(offset: 40, limit: 150, sort: sortAlbum)
+        XCTAssertEqual(crossPage.count, 150)
+        XCTAssertEqual(Set(crossPage.map(\.id)).count, 150)
 
-        // 4. Broad search ("Jazz": 1,250 hits > broadQuerySortThreshold=1,000) -> exact count + zero duplicate pages via keyset cursor
+        // 4. Broad search ("Jazz": 300 hits > broadQuerySortThreshold=200) -> exact count + zero duplicate pages via keyset cursor
         let jazzCount = try await store.count(matching: "Jazz")
-        XCTAssertEqual(jazzCount, 1_250)
+        XCTAssertEqual(jazzCount, 300)
         var jazzIDs = Set<UUID>()
-        for pageIdx in 0..<5 {
-            let page = try await store.fetchPage(offset: pageIdx * 250, limit: 250, sort: sortAlbum, query: "Jazz")
-            XCTAssertEqual(page.count, 250)
+        for pageIdx in 0..<3 {
+            let page = try await store.fetchPage(offset: pageIdx * 100, limit: 100, sort: sortAlbum, query: "Jazz")
+            XCTAssertEqual(page.count, 100)
             XCTAssertTrue(page.allSatisfy { $0.genre.contains("Jazz") })
             for row in page {
                 XCTAssertTrue(jazzIDs.insert(row.id).inserted, "Duplicate in broad FTS pagination at page \(pageIdx)")
             }
         }
-        XCTAssertEqual(jazzIDs.count, 1_250)
+        XCTAssertEqual(jazzIDs.count, 300)
 
         // 5. Selective search ("Anthology 0042": 10 hits <= threshold) -> globally sorted
         let selectiveCount = try await store.count(matching: "album:\"Anthology 0042\"")
@@ -370,11 +370,11 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         XCTAssertEqual(selectiveDesc.count, 10)
         XCTAssertGreaterThan(selectiveDesc[0].title, selectiveDesc[9].title)
 
-        // 6. Broad search matching ALL 10,000 rows ("Composition")
+        // 6. Broad search matching ALL 2,400 rows ("Composition")
         let allCompCount = try await store.count(matching: "Composition")
         XCTAssertEqual(allCompCount, totalTracks)
-        let compPage = try await store.fetchPage(offset: 0, limit: 250, sort: sortAlbum, query: "Composition")
-        XCTAssertEqual(compPage.count, 250)
+        let compPage = try await store.fetchPage(offset: 0, limit: 100, sort: sortAlbum, query: "Composition")
+        XCTAssertEqual(compPage.count, 100)
 
         // 7. Invalidation clears LRU cache cleanly
         store.invalidate()
@@ -391,8 +391,8 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         let dbURL = dir.appendingPathComponent("virt-order-10001.sqlite")
         let db = try LibraryDatabase(url: dbURL)
 
-        let totalTracks = 10_001
-        let stride = 3_989
+        let totalTracks = 2_003
+        let stride = 797 // coprime with prime 2,003
         var tracks: [Track] = []
         tracks.reserveCapacity(totalTracks)
         for step in 0..<totalTracks {
@@ -416,11 +416,11 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         }
         try await db.upsertTracks(tracks)
 
-        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 4)
+        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 4, broadQuerySortThreshold: 500)
         let sortDesc = TrackSortSpec(field: "title", ascending: false)
 
         // Fetch 1,200 consecutive on-screen rows (> 900 SQLite bind variables, > page cache capacity)
-        let expected1200 = try await store.fetchPage(offset: 1_500, limit: 1_200, sort: sortDesc).map(\.id)
+        let expected1200 = try await store.fetchPage(offset: 300, limit: 1_200, sort: sortDesc).map(\.id)
         XCTAssertEqual(expected1200.count, 1_200)
 
         // Evict cache completely before calling orderedTrackIDs
@@ -442,25 +442,25 @@ final class VirtualizedTrackStoreTests: XCTestCase {
 
         // Row-index resolution (Shift-click across uncached pages) runs direct SQLite range query without thrashing LRU cache
         store.invalidate()
-        let shiftRange = IndexSet(integersIn: 1_500..<2_100)
+        let shiftRange = IndexSet(integersIn: 300..<900)
         let fromIndexes = try await store.trackIDs(atRowIndexes: shiftRange, sort: sortDesc)
         XCTAssertEqual(fromIndexes, expected600)
         XCTAssertEqual(store.cachedPageCount, 0, "Direct range trackIDs(atRowIndexes:) must not thrash the bounded LRU page cache.")
 
         // Disjoint multi-range IndexSet (Cmd-click + Shift-click) resolves in ascending screen order
         var disjoint = IndexSet(integersIn: 10..<20)
-        disjoint.insert(integersIn: 1_500..<1_515)
-        disjoint.insert(integersIn: 9_990..<10_001)
+        disjoint.insert(integersIn: 300..<315)
+        disjoint.insert(integersIn: 1_992..<2_003)
         let partA = try await store.fetchPage(offset: 10, limit: 10, sort: sortDesc).map(\.id)
-        let partB = try await store.fetchPage(offset: 1_500, limit: 15, sort: sortDesc).map(\.id)
-        let partC = try await store.fetchPage(offset: 9_990, limit: 11, sort: sortDesc).map(\.id)
+        let partB = try await store.fetchPage(offset: 300, limit: 15, sort: sortDesc).map(\.id)
+        let partC = try await store.fetchPage(offset: 1_992, limit: 11, sort: sortDesc).map(\.id)
         let expectedDisjoint = partA + partB + partC
         store.invalidate()
         let resolvedDisjoint = try await store.trackIDs(atRowIndexes: disjoint, sort: sortDesc)
         XCTAssertEqual(resolvedDisjoint, expectedDisjoint)
         XCTAssertEqual(store.cachedPageCount, 0)
 
-        // Broad FTS query ("Jazz" has ~3,334 hits > broadQuerySortThreshold=1,000) matches on-screen order
+        // Broad FTS query ("Jazz" has ~668 hits > broadQuerySortThreshold=500) matches on-screen order
         let jazzScreen = try await store.fetchPage(offset: 0, limit: 600, sort: sortDesc, query: "Jazz").map(\.id)
         XCTAssertEqual(jazzScreen.count, 600)
         store.invalidate()

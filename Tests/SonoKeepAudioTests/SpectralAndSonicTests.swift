@@ -52,18 +52,39 @@ final class SpectralAndSonicTests: XCTestCase {
         let normScale = freqs.isEmpty ? 1.0 : amplitude / sqrt(Float(freqs.count))
         let twoPiOverSR = 2.0 * Double.pi / sampleRate
 
-        for (hz, amp, phase) in freqs {
-            let w = twoPiOverSR * hz
-            let gain = amp * normScale
-            for n in 0..<frameCount {
-                mono[n] += gain * Float(sin(w * Double(n) + phase))
-            }
-        }
+        mono.withUnsafeMutableBufferPointer { monoBuf in
+            guard let ptr = monoBuf.baseAddress else { return }
 
-        for (hz, amp) in extraTones {
-            let w = twoPiOverSR * hz
-            for n in 0..<frameCount {
-                mono[n] += amp * Float(sin(w * Double(n)))
+            for (hz, amp, phase) in freqs {
+                let w = twoPiOverSR * hz
+                let c = cos(w)
+                let s = sin(w)
+                var re = cos(phase)
+                var im = sin(phase)
+                let gain = Double(amp * normScale)
+                for n in 0..<frameCount {
+                    ptr[n] += Float(gain * im)
+                    let nextRe = re * c - im * s
+                    let nextIm = re * s + im * c
+                    re = nextRe
+                    im = nextIm
+                }
+            }
+
+            for (hz, amp) in extraTones {
+                let w = twoPiOverSR * hz
+                let c = cos(w)
+                let s = sin(w)
+                var re = 1.0
+                var im = 0.0
+                let gain = Double(amp)
+                for n in 0..<frameCount {
+                    ptr[n] += Float(gain * im)
+                    let nextRe = re * c - im * s
+                    let nextIm = re * s + im * c
+                    re = nextRe
+                    im = nextIm
+                }
             }
         }
 
@@ -108,9 +129,8 @@ final class SpectralAndSonicTests: XCTestCase {
         appendUInt16LE(&data, bitsPerSample)
         data.append(contentsOf: "data".utf8)
         appendUInt32LE(&data, dataBytes)
-        for sample in interleavedStereo {
-            var bits = sample.bitPattern.littleEndian
-            withUnsafeBytes(of: &bits) { data.append(contentsOf: $0) }
+        interleavedStereo.withUnsafeBytes { raw in
+            data.append(raw.bindMemory(to: UInt8.self))
         }
         try data.write(to: url)
     }

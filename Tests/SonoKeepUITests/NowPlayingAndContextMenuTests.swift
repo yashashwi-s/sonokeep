@@ -240,10 +240,12 @@ final class NowPlayingAndContextMenuTests: XCTestCase {
         }
         let appState = env.appState
 
-        // Seed 10,001 tracks so default virtualizationThreshold (10,000) triggers automatically
+        // Verify default threshold (10,000), then lower to 100 so 150 tracks enter virtualized mode quickly
+        XCTAssertEqual(appState.virtualizationThreshold, 10_000)
+        appState.virtualizationThreshold = 100
         var seeded: [Track] = []
-        seeded.reserveCapacity(10_001)
-        for i in 0..<10_001 {
+        seeded.reserveCapacity(150)
+        for i in 0..<150 {
             seeded.append(Track(
                 filePath: "/Music/Archive/Album_\(i / 20)/Track_\(String(format: "%05d", i)).flac",
                 fileSize: 18_000_000,
@@ -267,10 +269,10 @@ final class NowPlayingAndContextMenuTests: XCTestCase {
         }
         try await appState.database.upsertTracks(seeded)
         await appState.reloadTracksFromDatabase()
-        await waitUntil { appState.virtualizedRowCount == 10_001 }
+        await waitUntil { appState.virtualizedRowCount == 150 }
 
         XCTAssertTrue(appState.isVirtualizedLibraryMode)
-        XCTAssertEqual(appState.virtualizedRowCount, 10_001)
+        XCTAssertEqual(appState.virtualizedRowCount, 150)
 
         await appState.createManualPlaylist(name: "Favorites", trackIDs: [])
         let playlists = appState.manualPlaylists.map {

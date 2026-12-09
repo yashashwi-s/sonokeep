@@ -29,30 +29,7 @@ final class ReadOnlyCoverTests: XCTestCase {
     // MARK: - Helpers
 
     private func makeSolidPNG(width: Int, height: Int, r: UInt8, g: UInt8, b: UInt8) throws -> Data {
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        guard let ctx = CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            throw XCTSkip("Failed to create CGContext")
-        }
-        ctx.setFillColor(red: CGFloat(r) / 255.0, green: CGFloat(g) / 255.0, blue: CGFloat(b) / 255.0, alpha: 1.0)
-        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        guard let image = ctx.makeImage() else {
-            throw XCTSkip("Failed to render CGImage")
-        }
-        let out = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else {
-            throw XCTSkip("Failed to create CGImageDestination")
-        }
-        CGImageDestinationAddImage(dest, image, nil)
-        XCTAssertTrue(CGImageDestinationFinalize(dest))
-        return out as Data
+        try TestFixtures.makeSolidPNG(width: width, height: height, r: r, g: g, b: b)
     }
 
     private func writeMinimalWAV(
@@ -63,58 +40,9 @@ final class ReadOnlyCoverTests: XCTestCase {
         albumArtist: String? = nil,
         trackNumber: Int? = 1
     ) throws {
-        let sampleRate = 44_100
-        let channels = 2
-        let bitDepth = 16
-        let frameCount = 4_410
-        let blockAlign = channels * (bitDepth / 8)
-        let dataSize = frameCount * blockAlign
-
-        var wav = Data()
-        func appendU32(_ v: UInt32) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 4)) }
-        func appendU16(_ v: UInt16) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 2)) }
-
-        wav.append(contentsOf: "RIFF".utf8)
-        appendU32(UInt32(36 + dataSize))
-        wav.append(contentsOf: "WAVE".utf8)
-        wav.append(contentsOf: "fmt ".utf8)
-        appendU32(16)
-        appendU16(1)
-        appendU16(UInt16(channels))
-        appendU32(UInt32(sampleRate))
-        appendU32(UInt32(sampleRate * blockAlign))
-        appendU16(UInt16(blockAlign))
-        appendU16(UInt16(bitDepth))
-        wav.append(contentsOf: "data".utf8)
-        appendU32(UInt32(dataSize))
-        wav.append(Data(count: dataSize))
-
-        let resolvedAlbumArtist = albumArtist ?? (album.isEmpty ? "" : artist)
-        let track = Track(
-            filePath: url.path,
-            format: .wav,
-            sampleRate: sampleRate,
-            bitDepth: bitDepth,
-            channels: channels,
-            durationSeconds: 0.1,
-            isLossless: true,
-            title: title,
-            artists: artist.isEmpty ? [] : [artist],
-            album: album,
-            albumArtists: resolvedAlbumArtist.isEmpty ? [] : [resolvedAlbumArtist],
-            genres: ["Jazz"],
-            trackNumber: trackNumber,
-            discNumber: 1,
-            year: 1959
+        try TestFixtures.writeTaggedWAV(
+            to: url, title: title, artist: artist, album: album, albumArtist: albumArtist, trackNumber: trackNumber
         )
-        let tagged = try MetadataIO.serializeUpdatedFile(
-            originalData: wav,
-            fileExtension: "wav",
-            track: track,
-            artworks: []
-        )
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try tagged.write(to: url, options: .atomic)
     }
 
     private func fileFingerprint(at url: URL) throws -> (bytes: Data, sha256: String, mtime: Date) {

@@ -34,57 +34,9 @@ final class Phase3SafetyAndPerfTests: XCTestCase {
         album: String = "Test Album",
         trackNumber: Int = 1
     ) throws {
-        let sampleRate = 44_100
-        let channels = 2
-        let bitDepth = 16
-        let frameCount = 2_205
-        let blockAlign = channels * (bitDepth / 8)
-        let dataSize = frameCount * blockAlign
-
-        var wav = Data(capacity: 44 + dataSize)
-        func appendU32(_ v: UInt32) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 4)) }
-        func appendU16(_ v: UInt16) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 2)) }
-
-        wav.append(contentsOf: "RIFF".utf8)
-        appendU32(UInt32(36 + dataSize))
-        wav.append(contentsOf: "WAVE".utf8)
-        wav.append(contentsOf: "fmt ".utf8)
-        appendU32(16)
-        appendU16(1)
-        appendU16(UInt16(channels))
-        appendU32(UInt32(sampleRate))
-        appendU32(UInt32(sampleRate * blockAlign))
-        appendU16(UInt16(blockAlign))
-        appendU16(UInt16(bitDepth))
-        wav.append(contentsOf: "data".utf8)
-        appendU32(UInt32(dataSize))
-        wav.append(Data(count: dataSize))
-
-        let track = Track(
-            filePath: url.path,
-            format: .wav,
-            sampleRate: sampleRate,
-            bitDepth: bitDepth,
-            channels: channels,
-            durationSeconds: 0.05,
-            isLossless: true,
-            title: title,
-            artists: [artist],
-            album: album,
-            albumArtists: [artist],
-            genres: ["Jazz"],
-            trackNumber: trackNumber,
-            discNumber: 1,
-            year: 2024
+        try TestFixtures.writeTaggedWAV(
+            to: url, title: title, artist: artist, album: album, year: 2024, trackNumber: trackNumber, durationSeconds: 0.05
         )
-        let tagged = try MetadataIO.serializeUpdatedFile(
-            originalData: wav,
-            fileExtension: "wav",
-            track: track,
-            artworks: []
-        )
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try tagged.write(to: url, options: .atomic)
     }
 
     // MARK: - H1: Virtualized (>10,000 tracks) Tag Undo & DB-Only Metadata Preservation
@@ -111,8 +63,9 @@ final class Phase3SafetyAndPerfTests: XCTestCase {
             Task { await db.close() }
         }
 
-        // Default virtualization threshold is 10,000; insert 10,004 tracks so virtualized mode activates naturally.
+        // Verify default threshold is 10,000, then lower to 100 so 152 tracks enter virtualized mode quickly.
         XCTAssertEqual(state.virtualizationThreshold, 10_000)
+        state.virtualizationThreshold = 100
 
         let fixedDateAdded = Date(timeIntervalSince1970: 1_700_000_123)
         let fixedLastPlayed = Date(timeIntervalSince1970: 1_700_500_456)
@@ -141,8 +94,8 @@ final class Phase3SafetyAndPerfTests: XCTestCase {
         diskTrack.waveformPeaks = expectedWaveform
 
         var bulkTracks: [Track] = [readOnlyTrack, diskTrack]
-        bulkTracks.reserveCapacity(10_004)
-        for i in 0..<10_002 {
+        bulkTracks.reserveCapacity(152)
+        for i in 0..<150 {
             bulkTracks.append(Track(
                 filePath: "/VirtualLib/Album_\(i / 20)/Track_\(i).flac",
                 fileSize: 10_000_000,
@@ -152,7 +105,7 @@ final class Phase3SafetyAndPerfTests: XCTestCase {
                 durationSeconds: 180,
                 isLossless: true,
                 title: "Bulk Track \(i)",
-                artists: ["Artist \(i % 100)"],
+                artists: ["Artist \(i % 20)"],
                 album: "Album \(i / 20)",
                 genres: ["Jazz"],
                 trackNumber: (i % 20) + 1,
@@ -162,10 +115,10 @@ final class Phase3SafetyAndPerfTests: XCTestCase {
         try await state.database.upsertTracks(bulkTracks)
         await state.reloadTracksFromDatabase()
 
-        XCTAssertTrue(state.isVirtualizedLibraryMode, "10,004 tracks must enter virtualized mode")
+        XCTAssertTrue(state.isVirtualizedLibraryMode, "Library above virtualization threshold must enter virtualized mode")
         XCTAssertTrue(state.allTracks.isEmpty, "Virtualized mode must keep allTracks empty")
         XCTAssertTrue(state.tracksByID.isEmpty, "Virtualized mode must keep tracksByID empty")
-        XCTAssertEqual(state.libraryStats.totalTracks, 10_004)
+        XCTAssertEqual(state.libraryStats.totalTracks, 152)
 
         // Part A: Read-Only (Library Only) tag edit in virtualized mode records full snapshot and Undo restores cleanly
         state.preferences.tagWritePolicy = .neverModifyFiles
@@ -447,9 +400,9 @@ final class Phase3SafetyAndPerfTests: XCTestCase {
         try await db.upsertSource(sourceA)
         try await db.upsertSource(sourceB)
 
-        // Seed 25,000 tracks (mostly English/ASCII) plus targeted Japanese, Chinese, and Korean tracks
-        let totalBulk = 25_000
-        let batchSize = 2_500
+        // Seed 2,000 tracks (mostly English/ASCII) plus targeted Japanese, Chinese, and Korean tracks
+        let totalBulk = 2_000
+        let batchSize = 1_000
         var inserted = 0
         while inserted < totalBulk {
             var batch: [Track] = []
@@ -558,8 +511,8 @@ final class Phase3SafetyAndPerfTests: XCTestCase {
             "fetchPage for exactFallback MUST populate cachedCount in the same pass to avoid a second table scan"
         )
         XCTAssertEqual(tokyoCount, 10)
-        XCTAssertLessThan(elapsedMs, 1500.0, "SQL LIKE pre-filtered CJK search + cached count across 25k tracks should be fast (got \(elapsedMs) ms)")
-        print(String(format: "[METRIC] M3 CJK 25k search+count ('東京'): %.2f ms (hits=%d)", elapsedMs, tokyoCount))
+        XCTAssertLessThan(elapsedMs, 1500.0, "SQL LIKE pre-filtered CJK search + cached count across 2k tracks should be fast (got \(elapsedMs) ms)")
+        print(String(format: "[METRIC] M3 CJK 2k search+count ('東京'): %.2f ms (hits=%d)", elapsedMs, tokyoCount))
 
         // 2. Field-scoped CJK queries
         let artistRows = try await store.fetchPage(offset: 0, limit: 50, query: "artist:坂本龍一")

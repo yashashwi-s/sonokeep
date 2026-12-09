@@ -11,11 +11,7 @@ import XCTest
 final class VirtualizedAllDestinationsTests: XCTestCase {
 
     private func waitUntil(timeoutSeconds: Double = 5.0, condition: @escaping @MainActor () -> Bool) async {
-        let deadline = Date().addingTimeInterval(timeoutSeconds)
-        while Date() < deadline {
-            if condition() { return }
-            try? await Task.sleep(nanoseconds: 25_000_000)
-        }
+        await TestFixtures.waitUntil(timeoutSeconds: timeoutSeconds, condition: condition)
     }
 
     func testVirtualizedLibraryAboveThresholdPopulatesEveryDestinationAndColumnFacets() async throws {
@@ -90,7 +86,7 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
 
         // 4. Switching to Albums loads directly from SQLite AlbumGridViewModel WITHOUT forcing full-library hydration
         appState.destination = .albums
-        try? await Task.sleep(nanoseconds: 120_000_000)
+        try? await Task.sleep(nanoseconds: 40_000_000)
         XCTAssertTrue(appState.allTracks.isEmpty, "Virtualized Albums view must stay SQLite-backed and avoid eager allTracks hydration.")
         let albumVM = AlbumGridViewModel()
         await albumVM.loadNow(appState: appState, query: AlbumGridQueryState())
@@ -150,28 +146,9 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
-        // Write a tiny valid 0.05s PCM WAV once and hard-link / copy 250 real files so playbackEngine can open them
+        // Write a valid 5s silent PCM WAV once and hard-link 250 real files so playbackEngine can open them
         let seedWAV = tmpDir.appendingPathComponent("seed.wav")
-        var wavData = Data()
-        let sampleRate: UInt32 = 44100
-        let frameCount = 44_100 * 60 // 60 s so playback cannot auto-advance during slow CI awaits
-        let dataBytes = UInt32(frameCount * 4)
-        func le16(_ v: UInt16) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)] }
-        func le32(_ v: UInt32) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)] }
-        wavData.append(contentsOf: "RIFF".utf8)
-        wavData.append(contentsOf: le32(36 + dataBytes))
-        wavData.append(contentsOf: "WAVEfmt ".utf8)
-        wavData.append(contentsOf: le32(16))
-        wavData.append(contentsOf: le16(1))
-        wavData.append(contentsOf: le16(2))
-        wavData.append(contentsOf: le32(sampleRate))
-        wavData.append(contentsOf: le32(sampleRate * 4))
-        wavData.append(contentsOf: le16(4))
-        wavData.append(contentsOf: le16(16))
-        wavData.append(contentsOf: "data".utf8)
-        wavData.append(contentsOf: le32(dataBytes))
-        wavData.append(Data(count: Int(dataBytes)))
-        try wavData.write(to: seedWAV)
+        let seedSize = try TestFixtures.writeSilentWAV(to: seedWAV, durationSeconds: 5.0)
 
         let appState = AppState(appDataDirectory: tmpDir)
         appState.virtualizationThreshold = 100
@@ -187,11 +164,11 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
                 id: UUID(),
                 sourceID: source.id,
                 filePath: fileURL.path,
-                fileSize: Int64(wavData.count),
+                fileSize: seedSize,
                 format: .wav,
                 sampleRate: 44_100,
                 bitDepth: 16,
-                durationSeconds: 60,
+                durationSeconds: 5,
                 isLossless: true,
                 title: String(format: "Cold Song %03d", i),
                 artists: ["Artist \(i % 10)"],

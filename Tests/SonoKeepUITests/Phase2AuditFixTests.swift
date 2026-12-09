@@ -35,96 +35,23 @@ final class Phase2AuditFixTests: XCTestCase {
         album: String = "Kind of Blue",
         trackNumber: Int = 1
     ) throws {
-        let sampleRate = 44_100
-        let channels = 2
-        let bitDepth = 16
-        let frameCount = 4_410
-        let blockAlign = channels * (bitDepth / 8)
-        let dataSize = frameCount * blockAlign
-
-        var wav = Data()
-        func appendU32(_ v: UInt32) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 4)) }
-        func appendU16(_ v: UInt16) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 2)) }
-
-        wav.append(contentsOf: "RIFF".utf8)
-        appendU32(UInt32(36 + dataSize))
-        wav.append(contentsOf: "WAVE".utf8)
-        wav.append(contentsOf: "fmt ".utf8)
-        appendU32(16)
-        appendU16(1)
-        appendU16(UInt16(channels))
-        appendU32(UInt32(sampleRate))
-        appendU32(UInt32(sampleRate * blockAlign))
-        appendU16(UInt16(blockAlign))
-        appendU16(UInt16(bitDepth))
-        wav.append(contentsOf: "data".utf8)
-        appendU32(UInt32(dataSize))
-        wav.append(Data(count: dataSize))
-
-        let track = Track(
-            filePath: url.path,
-            format: .wav,
-            sampleRate: sampleRate,
-            bitDepth: bitDepth,
-            channels: channels,
-            durationSeconds: 0.1,
-            isLossless: true,
-            title: title,
-            artists: [artist],
-            album: album,
-            albumArtists: [artist],
-            genres: ["Jazz"],
-            trackNumber: trackNumber,
-            discNumber: 1,
-            year: 1959
-        )
-        let tagged = try MetadataIO.serializeUpdatedFile(
-            originalData: wav,
-            fileExtension: "wav",
-            track: track,
-            artworks: []
-        )
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try tagged.write(to: url, options: .atomic)
+        try TestFixtures.writeTaggedWAV(to: url, title: title, artist: artist, album: album, trackNumber: trackNumber)
     }
 
     private func makeSolidPNG(width: Int, height: Int, r: UInt8, g: UInt8, b: UInt8) throws -> Data {
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        guard let ctx = CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            throw XCTSkip("Failed to create CGContext")
-        }
-        ctx.setFillColor(red: CGFloat(r) / 255.0, green: CGFloat(g) / 255.0, blue: CGFloat(b) / 255.0, alpha: 1.0)
-        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        guard let image = ctx.makeImage() else {
-            throw XCTSkip("Failed to create CGImage")
-        }
-        let out = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else {
-            throw XCTSkip("Failed to create CGImageDestination")
-        }
-        CGImageDestinationAddImage(dest, image, nil)
-        XCTAssertTrue(CGImageDestinationFinalize(dest))
-        return out as Data
+        try TestFixtures.makeSolidPNG(width: width, height: height, r: r, g: g, b: b)
     }
 
     private func waitUntil(
         timeoutSeconds: Double = 5.0,
-        pollIntervalNanoseconds: UInt64 = 20_000_000,
+        pollIntervalNanoseconds: UInt64 = 10_000_000,
         condition: @MainActor () -> Bool
     ) async {
-        let deadline = Date().addingTimeInterval(timeoutSeconds)
-        while Date() < deadline {
-            if condition() { return }
-            try? await Task.sleep(nanoseconds: pollIntervalNanoseconds)
-        }
+        await TestFixtures.waitUntil(
+            timeoutSeconds: timeoutSeconds,
+            pollIntervalNanoseconds: pollIntervalNanoseconds,
+            condition: condition
+        )
     }
 
     // MARK: - H1: Setup must never close Starting View Picker or mark it answered
@@ -192,9 +119,10 @@ final class Phase2AuditFixTests: XCTestCase {
             playCount: 5
         )
 
+        state.virtualizationThreshold = 100
         var bulk: [Track] = [existingAccented]
-        bulk.reserveCapacity(10_001)
-        for i in 1..<10_001 {
+        bulk.reserveCapacity(150)
+        for i in 1..<150 {
             bulk.append(Track(
                 sourceID: matchingSource.id,
                 filePath: "/Volumes/External/Music/Archive/Track_\(String(format: "%05d", i)).flac",
@@ -206,7 +134,7 @@ final class Phase2AuditFixTests: XCTestCase {
         }
         try await state.database.upsertTracks(bulk)
         await state.reloadTracksFromDatabase()
-        XCTAssertTrue(state.isVirtualizedLibraryMode, "10,001 tracks must enter virtualized mode")
+        XCTAssertTrue(state.isVirtualizedLibraryMode, "150 tracks (> threshold 100) must enter virtualized mode")
         XCTAssertTrue(state.allTracks.isEmpty, "allTracks must be empty in virtualized mode")
 
         // Incoming Apple Music import has:
@@ -260,7 +188,7 @@ final class Phase2AuditFixTests: XCTestCase {
         XCTAssertEqual(summary.addedNewCount, 2)
 
         let totalInDB = try await state.database.fetchTrackCount()
-        XCTAssertEqual(totalInDB, 10_003, "Must NOT duplicate existing accented track in SQLite")
+        XCTAssertEqual(totalInDB, 152, "Must NOT duplicate existing accented track in SQLite")
 
         let mergedDBTrack = try await state.database.fetchTrack(id: existingAccented.id)
         XCTAssertEqual(mergedDBTrack?.playCount, 42)
@@ -286,6 +214,7 @@ final class Phase2AuditFixTests: XCTestCase {
             launchOverrides: LaunchOverrides(suppressOnboarding: true)
         )
         await state.bootstrap()
+        state.virtualizationThreshold = 100
         state.sortSpec = TrackSortSpec(field: "title", ascending: true)
 
         // Start in normal mode with 10 tracks; select row 2 ("Track_Z_Target")
@@ -346,10 +275,10 @@ final class Phase2AuditFixTests: XCTestCase {
         // In normal mode sorted by title, ZZZ_Target_Track is at row 9
         XCTAssertEqual(tableView.selectedRowIndexes, IndexSet(integer: 9))
 
-        // Cross 10,000-track threshold so virtualized mode activates; ZZZ_Target_Track moves to row 10,000!
+        // Cross virtualizationThreshold (100) so virtualized mode activates; ZZZ_Target_Track moves to row 150!
         var extraTracks: [Track] = []
-        extraTracks.reserveCapacity(9_991)
-        for i in 0..<9_991 {
+        extraTracks.reserveCapacity(141)
+        for i in 0..<141 {
             extraTracks.append(Track(
                 filePath: "/Music/Bulk_\(i).flac",
                 format: .flac,
@@ -360,7 +289,7 @@ final class Phase2AuditFixTests: XCTestCase {
         }
         try await state.database.upsertTracks(extraTracks)
         await state.reloadTracksFromDatabase()
-        await waitUntil { state.virtualizedRowCount == 10_001 }
+        await waitUntil { state.virtualizedRowCount == 151 }
         XCTAssertTrue(state.isVirtualizedLibraryMode)
 
         coordinator.applyUpdate(
@@ -390,9 +319,9 @@ final class Phase2AuditFixTests: XCTestCase {
         // Immediately after mode switch, stale row 9 must NEVER stay highlighted!
         XCTAssertFalse(tableView.selectedRowIndexes.contains(9), "Stale normal-mode row 9 must be cleared immediately on virtualized mode switch")
 
-        // After async remap completes, selection MUST point at row 10,000 (ZZZ_Target_Track)
-        await waitUntil { tableView.selectedRowIndexes == IndexSet(integer: 10_000) }
-        XCTAssertEqual(tableView.selectedRowIndexes, IndexSet(integer: 10_000))
+        // After async remap completes, selection MUST point at row 150 (ZZZ_Target_Track)
+        await waitUntil { tableView.selectedRowIndexes == IndexSet(integer: 150) }
+        XCTAssertEqual(tableView.selectedRowIndexes, IndexSet(integer: 150))
         let resolvedIDs = try await state.virtualizedTrackStore.trackIDs(
             atRowIndexes: tableView.selectedRowIndexes,
             sort: state.sortSpec

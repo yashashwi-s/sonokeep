@@ -31,57 +31,9 @@ final class PlayWhileScanningAndStartingViewPickerTests: XCTestCase {
         trackNumber: Int = 1,
         year: Int = 2021
     ) throws {
-        let sampleRate = 44_100
-        let channels = 2
-        let bitDepth = 16
-        let frameCount = 4_410 // 0.1 s
-        let blockAlign = channels * (bitDepth / 8)
-        let dataSize = frameCount * blockAlign
-
-        var wav = Data()
-        func appendU32(_ v: UInt32) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 4)) }
-        func appendU16(_ v: UInt16) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 2)) }
-
-        wav.append(contentsOf: "RIFF".utf8)
-        appendU32(UInt32(36 + dataSize))
-        wav.append(contentsOf: "WAVE".utf8)
-        wav.append(contentsOf: "fmt ".utf8)
-        appendU32(16)
-        appendU16(1)
-        appendU16(UInt16(channels))
-        appendU32(UInt32(sampleRate))
-        appendU32(UInt32(sampleRate * blockAlign))
-        appendU16(UInt16(blockAlign))
-        appendU16(UInt16(bitDepth))
-        wav.append(contentsOf: "data".utf8)
-        appendU32(UInt32(dataSize))
-        wav.append(Data(count: dataSize))
-
-        let track = Track(
-            filePath: url.path,
-            format: .wav,
-            sampleRate: sampleRate,
-            bitDepth: bitDepth,
-            channels: channels,
-            durationSeconds: 0.1,
-            isLossless: true,
-            title: title,
-            artists: [artist],
-            album: album,
-            albumArtists: [artist],
-            genres: ["Jazz"],
-            trackNumber: trackNumber,
-            discNumber: 1,
-            year: year
+        try TestFixtures.writeTaggedWAV(
+            to: url, title: title, artist: artist, album: album, year: year, trackNumber: trackNumber
         )
-        let tagged = try MetadataIO.serializeUpdatedFile(
-            originalData: wav,
-            fileExtension: "wav",
-            track: track,
-            artworks: []
-        )
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try tagged.write(to: url, options: .atomic)
     }
 
     private func populateMusicFolder(at dir: URL, trackCount: Int) throws {

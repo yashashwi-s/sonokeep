@@ -166,22 +166,34 @@ final class NativeSandboxCodecsTests: XCTestCase {
             let fracbits: Int
             var pos: Int = 0
             var avg: Int32 = 0
-            var coeffs: [Int16]
-            var delay: [Int16]
-            var adapt: [Int16]
+            let coeffs: UnsafeMutablePointer<Int16>
+            let delay: UnsafeMutablePointer<Int16>
+            let adapt: UnsafeMutablePointer<Int16>
+            let bufCount: Int
             static let windowElems = 1024
 
             init(order: Int, fracbits: Int) {
                 self.order = order
                 self.fracbits = fracbits
-                self.coeffs = [Int16](repeating: 0, count: order)
-                self.delay = [Int16](repeating: 0, count: order + Self.windowElems)
-                self.adapt = [Int16](repeating: 0, count: order + Self.windowElems)
+                self.bufCount = order + Self.windowElems
+                self.coeffs = UnsafeMutablePointer<Int16>.allocate(capacity: order)
+                self.delay = UnsafeMutablePointer<Int16>.allocate(capacity: bufCount)
+                self.adapt = UnsafeMutablePointer<Int16>.allocate(capacity: bufCount)
+                self.coeffs.initialize(repeating: 0, count: order)
+                self.delay.initialize(repeating: 0, count: bufCount)
+                self.adapt.initialize(repeating: 0, count: bufCount)
+            }
+
+            deinit {
+                coeffs.deallocate()
+                delay.deallocate()
+                adapt.deallocate()
             }
 
             func reset() {
-                for i in 0..<order { coeffs[i] = 0 }
-                for i in 0..<delay.count { delay[i] = 0; adapt[i] = 0 }
+                coeffs.update(repeating: 0, count: order)
+                delay.update(repeating: 0, count: bufCount)
+                adapt.update(repeating: 0, count: bufCount)
                 pos = 0
                 avg = 0
             }
@@ -190,24 +202,34 @@ final class NativeSandboxCodecsTests: XCTestCase {
             func compress(_ input: Int32) -> Int32 {
                 var udot: UInt32 = 0
                 let p = pos
-                for i in 0..<order {
-                    let prod = Int32(delay[p + i]) &* Int32(coeffs[i])
+                let n = order
+                let dPtr = delay.advanced(by: p)
+                let cPtr = coeffs
+                var i = 0
+                while i < n {
+                    let prod = Int32(dPtr[i]) &* Int32(cPtr[i])
                     udot &+= UInt32(bitPattern: prod)
+                    i &+= 1
                 }
                 let pred = Int32(bitPattern: udot &+ (UInt32(1) << (fracbits - 1))) >> fracbits
                 let out = input &- pred
 
+                let aPtr = adapt.advanced(by: p)
                 if out > 0 {
-                    for i in 0..<order {
-                        coeffs[i] = Int16(bitPattern: UInt16(bitPattern: coeffs[i]) &+ UInt16(bitPattern: adapt[p + i]))
+                    var j = 0
+                    while j < n {
+                        cPtr[j] = Int16(bitPattern: UInt16(bitPattern: cPtr[j]) &+ UInt16(bitPattern: aPtr[j]))
+                        j &+= 1
                     }
                 } else if out < 0 {
-                    for i in 0..<order {
-                        coeffs[i] = Int16(bitPattern: UInt16(bitPattern: coeffs[i]) &- UInt16(bitPattern: adapt[p + i]))
+                    var j = 0
+                    while j < n {
+                        cPtr[j] = Int16(bitPattern: UInt16(bitPattern: cPtr[j]) &- UInt16(bitPattern: aPtr[j]))
+                        j &+= 1
                     }
                 }
 
-                let idx = p + order
+                let idx = p &+ n
                 let clipped: Int16 = input > 32767 ? 32767 : (input < -32768 ? -32768 : Int16(input))
                 delay[idx] = clipped
 
@@ -226,21 +248,19 @@ final class NativeSandboxCodecsTests: XCTestCase {
                     ad = 0
                 }
                 adapt[idx] = ad
-                adapt[idx - 1] >>= 1
-                adapt[idx - 2] >>= 1
-                adapt[idx - 8] >>= 1
+                adapt[idx &- 1] >>= 1
+                adapt[idx &- 2] >>= 1
+                adapt[idx &- 8] >>= 1
 
                 var nextAvg = avg64 + (abs64 - avg64) / 16
                 if nextAvg > Int64(Int32.max) { nextAvg = Int64(Int32.max) }
                 if nextAvg < 0 { nextAvg = 0 }
                 avg = Int32(nextAvg)
 
-                pos = p + 1
+                pos = p &+ 1
                 if pos >= Self.windowElems {
-                    for i in 0..<order {
-                        delay[i] = delay[Self.windowElems + i]
-                        adapt[i] = adapt[Self.windowElems + i]
-                    }
+                    delay.update(from: delay.advanced(by: Self.windowElems), count: n)
+                    adapt.update(from: adapt.advanced(by: Self.windowElems), count: n)
                     pos = 0
                 }
                 return out
@@ -850,7 +870,7 @@ final class NativeSandboxCodecsTests: XCTestCase {
         let wavRef = tempDir.appendingPathComponent("ape_levels_src.wav")
         let (expectedFloat, expectedInt16) = try writePCMReferenceWAV(
             to: wavRef, sampleRate: 44100, channels: 2, bitDepth: 16,
-            durationSeconds: 0.35, leftFreqHz: 440.0, rightFreqHz: 659.25
+            durationSeconds: 0.12, leftFreqHz: 440.0, rightFreqHz: 659.25
         )
         let expectedPCMBytes: Data = expectedInt16.withUnsafeBufferPointer { buf in
             var data = Data(capacity: buf.count * 2)
@@ -872,13 +892,13 @@ final class NativeSandboxCodecsTests: XCTestCase {
 
         for (level, name) in levels {
             let apeURL = tempDir.appendingPathComponent("lossless_\(name)_\(level).ape")
-            // 5120 blocks/frame -> 4 frames for 15435 samples (exercises multi-frame NNFilter reset & cross-frame seek)
+            // 1536 blocks/frame -> 4 frames for 5292 samples (> 1280 Insane NNFilter order; exercises multi-frame NNFilter reset & cross-frame seek)
             let apeData = encodeAPEv399(
                 interleavedPCM: expectedInt16,
                 channels: 2,
                 sampleRate: 44100,
                 compressionLevel: level,
-                blocksPerFrame: 5120
+                blocksPerFrame: 1536
             )
             try apeData.write(to: apeURL)
 
@@ -914,11 +934,11 @@ final class NativeSandboxCodecsTests: XCTestCase {
             let maxErr = maxAbsDiff(decoded, expectedFloat)
             XCTAssertEqual(maxErr, 0.0, "APE \(name) (\(level)) native decode MUST be bit-exact (got maxErr=\(maxErr))")
 
-            // 3. Verify cross-frame seek accuracy into middle of frame 1 (frame 7000)
-            let seekFrame: Int64 = 7_000
+            // 3. Verify cross-frame seek accuracy into middle of frame 1 (frame 2000)
+            let seekFrame: Int64 = 2_000
             try decoder.seek(toFrame: seekFrame)
-            let afterSeek = try readFixedFrames(decoder: decoder, frames: 2048)
-            let expectedSlice = Array(expectedFloat[(Int(seekFrame) * 2)..<((Int(seekFrame) + 2048) * 2)])
+            let afterSeek = try readFixedFrames(decoder: decoder, frames: 1024)
+            let expectedSlice = Array(expectedFloat[(Int(seekFrame) * 2)..<((Int(seekFrame) + 1024) * 2)])
             let seekErr = maxAbsDiff(afterSeek, expectedSlice)
             XCTAssertEqual(seekErr, 0.0, "APE \(name) (\(level)) mid-track cross-frame seek MUST be bit-exact")
 

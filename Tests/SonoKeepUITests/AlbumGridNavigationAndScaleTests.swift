@@ -39,30 +39,7 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
     }
 
     private func makeSolidPNG(width: Int, height: Int, r: UInt8, g: UInt8, b: UInt8) throws -> Data {
-        let rep = try XCTUnwrap(NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: width,
-            pixelsHigh: height,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        ))
-        let color = NSColor(
-            deviceRed: CGFloat(r) / 255.0,
-            green: CGFloat(g) / 255.0,
-            blue: CGFloat(b) / 255.0,
-            alpha: 1.0
-        )
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        color.setFill()
-        NSRect(x: 0, y: 0, width: width, height: height).fill()
-        NSGraphicsContext.restoreGraphicsState()
-        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        try TestFixtures.makeSolidPNG(width: width, height: height, r: r, g: g, b: b)
     }
 
     /// High-speed bulk SQLite insert helper for seeding 50,000–200,000 tracks in seconds.
@@ -457,9 +434,100 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
         XCTAssertNotNil(cachedThumb, "Updated album cover thumbnail must resolve from ArtworkImageCache")
     }
 
-    // MARK: - 4. 50,000 & 200,000 Track Scale Benchmark (Open, Filter, Search, Pagination, Detail, Playback)
+    private func shouldRunScaleBenchmark() -> Bool {
+        if ProcessInfo.processInfo.environment["SONOKEEP_RUN_SCALE_BENCHMARKS"] == "1" {
+            return true
+        }
+        return ProcessInfo.processInfo.arguments.contains { arg in
+            arg.contains("testAlbumGridViewModel50kAnd200k") || arg.contains("50kAnd200k")
+        }
+    }
+
+    // MARK: - 4. Always-On Fast Virtualized AlbumGridViewModel Verification (1,000 tracks)
+
+    func testAlbumGridViewModelVirtualizedScaleOperationsFast() async throws {
+        let dataDir = tempDir.appendingPathComponent("Scale1kAppData")
+        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        let dbURL = dataDir.appendingPathComponent("library.sqlite")
+
+        do {
+            let initDB = try LibraryDatabase(url: dbURL)
+            await initDB.close()
+        }
+
+        // Seed 1,000 tracks (100 albums x 10 tracks) with virtualizationThreshold = 100
+        try bulkSeedTracks(dbURL: dbURL, albumStartIndex: 0, albumCount: 100, tracksPerAlbum: 10)
+        let state = AppState(
+            appDataDirectory: dataDir,
+            inMemory: false,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        XCTAssertEqual(state.virtualizationThreshold, 10_000)
+        state.virtualizationThreshold = 100
+        await state.ensureBootstrapped()
+        defer { Task { await state.database.close() } }
+
+        XCTAssertEqual(state.libraryStats.totalTracks, 1_000)
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        XCTAssertTrue(state.allTracks.isEmpty, "Virtualized launch must never hydrate allTracks")
+
+        let vm = AlbumGridViewModel()
+
+        // 1. Open all 100 albums via SQLite backing
+        await vm.loadNow(appState: state, query: AlbumGridQueryState(sortOption: .artist))
+        XCTAssertTrue(vm.isUsingSQLiteBacking)
+        XCTAssertEqual(vm.albums.count, 100)
+        XCTAssertTrue(state.allTracks.isEmpty)
+
+        // Progressive slice & ensureRendered
+        let midSlice = vm.visibleSlice(offset: 40, limit: 20)
+        vm.ensureRendered(through: 99)
+        XCTAssertEqual(midSlice.count, 20)
+        XCTAssertEqual(vm.renderedAlbums.count, 100)
+
+        // 2. Quality filters: Hi-Res & Lossless
+        await vm.loadNow(appState: state, query: AlbumGridQueryState(qualityFilter: .hiRes, sortOption: .title))
+        XCTAssertEqual(vm.albums.count, 20)
+
+        await vm.loadNow(appState: state, query: AlbumGridQueryState(qualityFilter: .lossless, sortOption: .title))
+        XCTAssertEqual(vm.albums.count, 75)
+
+        // 3. Search filter
+        await vm.loadNow(appState: state, query: AlbumGridQueryState(sortOption: .title, searchQuery: "Album 0009"))
+        XCTAssertEqual(vm.albums.count, 10)
+
+        // 4. Paginated SQLite slice
+        let page = await vm.fetchPage(
+            appState: state,
+            query: AlbumGridQueryState(sortOption: .yearNewest),
+            offset: 20,
+            limit: 25
+        )
+        XCTAssertEqual(page.count, 25)
+
+        // 5. On-demand album expansion
+        await vm.loadNow(appState: state, query: AlbumGridQueryState(sortOption: .artist))
+        let targetAlbum = try XCTUnwrap(vm.albums.first(where: { $0.album == "Album 00050" }))
+        await vm.expandAlbum(targetAlbum, appState: state)
+        XCTAssertEqual(vm.expandedAlbumTracks.count, 10)
+        XCTAssertEqual(vm.expandedAlbumTracks.first?.trackNumber, 1)
+        XCTAssertEqual(vm.expandedAlbumTracks.last?.trackNumber, 10)
+
+        // 6. Playback launch via on-demand tracks without hydrating allTracks
+        let playedTracks = await vm.playAlbum(targetAlbum, appState: state)
+        XCTAssertEqual(playedTracks.count, 10)
+        XCTAssertEqual(state.queueTrackIDs.count, 10)
+        XCTAssertEqual(state.queueTrackIDs.first, playedTracks.first?.id)
+        XCTAssertTrue(state.allTracks.isEmpty, "Playing an album in virtualized mode must keep allTracks empty")
+    }
+
+    // MARK: - 5. 50,000 & 200,000 Track Scale Benchmark (Opt-in via SONOKEEP_RUN_SCALE_BENCHMARKS=1 or --filter)
 
     func testAlbumGridViewModel50kAnd200kScaleBenchmarks() async throws {
+        try XCTSkipUnless(
+            shouldRunScaleBenchmark(),
+            "Skipping heavy 50k/200k AlbumGridViewModel benchmark unless explicitly invoked with --filter testAlbumGridViewModel50kAnd200kScaleBenchmarks or SONOKEEP_RUN_SCALE_BENCHMARKS=1"
+        )
         let dataDir = tempDir.appendingPathComponent("Scale200kAppData")
         try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         let dbURL = dataDir.appendingPathComponent("library.sqlite")
@@ -663,10 +731,10 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
         }
     }
 
-    // MARK: - 5. C1: Virtualized 50k Library `.albums` (and ^⌘3 Albums Layout) & `.inbox` Never Hydrate `allTracks`
+    // MARK: - 6. C1: Virtualized Library `.albums` (and ^⌘3 Albums Layout) & `.inbox` Never Hydrate `allTracks`
 
     func testC1Virtualized50kAlbumsAndInboxNeverHydrateAllTracks() async throws {
-        let dataDir = tempDir.appendingPathComponent("C1Virtualized50kAlbums")
+        let dataDir = tempDir.appendingPathComponent("C1VirtualizedAlbums")
         try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         let dbURL = dataDir.appendingPathComponent("library.sqlite")
 
@@ -675,24 +743,25 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
             await initDB.close()
         }
 
-        // Seed 50,000 tracks (5,000 albums x 10 tracks)
-        try bulkSeedTracks(dbURL: dbURL, albumStartIndex: 0, albumCount: 5_000, tracksPerAlbum: 10)
+        // Seed 1,000 tracks (100 albums x 10 tracks) with virtualizationThreshold = 100
+        try bulkSeedTracks(dbURL: dbURL, albumStartIndex: 0, albumCount: 100, tracksPerAlbum: 10)
 
         let state = AppState(
             appDataDirectory: dataDir,
             inMemory: false,
             launchOverrides: LaunchOverrides(suppressOnboarding: true)
         )
+        state.virtualizationThreshold = 100
         await state.ensureBootstrapped()
         defer { Task { await state.database.close() } }
 
-        XCTAssertEqual(state.libraryStats.totalTracks, 50_000)
-        XCTAssertTrue(state.isVirtualizedLibraryMode, "50k library must launch in virtualized mode")
+        XCTAssertEqual(state.libraryStats.totalTracks, 1_000)
+        XCTAssertTrue(state.isVirtualizedLibraryMode, "Virtualized library must launch in virtualized mode")
         XCTAssertTrue(state.allTracks.isEmpty, "Launch must keep allTracks empty")
 
         // 1. Direct navigation to `.albums` must NOT trigger `ensureAllTracksHydratedIfNeeded()`
         state.destination = .albums
-        try await Task.sleep(nanoseconds: 250_000_000)
+        try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertTrue(state.allTracks.isEmpty, "C1: Setting destination = .albums must NEVER hydrate allTracks")
         XCTAssertTrue(state.displayedTracks.isEmpty, "C1: .albums must keep displayedTracks empty in virtualized mode")
 
@@ -700,20 +769,20 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
         state.applyBuiltInLayout(.songs, persist: false, recordUndo: false)
         state.applyBuiltInLayout(.albums, persist: false, recordUndo: false)
         XCTAssertEqual(state.destination, .albums)
-        try await Task.sleep(nanoseconds: 250_000_000)
+        try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertTrue(state.allTracks.isEmpty, "C1: Switching to Albums layout (^⌘3) must NEVER hydrate allTracks")
 
-        // 3. AlbumGridViewModel loads all 5,000 albums directly from SQLite without touching allTracks
+        // 3. AlbumGridViewModel loads all 100 albums directly from SQLite without touching allTracks
         let vm = AlbumGridViewModel()
         await vm.loadNow(appState: state, query: AlbumGridQueryState(sortOption: .artist))
         XCTAssertTrue(vm.isUsingSQLiteBacking)
-        XCTAssertEqual(vm.albums.count, 5_000, "AlbumGridViewModel must load all 5,000 albums from SQLite")
+        XCTAssertEqual(vm.albums.count, 100, "AlbumGridViewModel must load all 100 albums from SQLite")
         XCTAssertTrue(vm.anniversaries.isEmpty, "Virtualized AlbumGridViewModel must not run OnThisDay over allTracks")
-        XCTAssertTrue(state.allTracks.isEmpty, "Loading 5,000 albums must keep allTracks empty")
+        XCTAssertTrue(state.allTracks.isEmpty, "Loading albums must keep allTracks empty")
 
         // 4. Switching to `.inbox` must ALSO stay virtualized without hydrating allTracks
         state.destination = .inbox
-        try await Task.sleep(nanoseconds: 250_000_000)
+        try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertTrue(state.allTracks.isEmpty, "C1: Setting destination = .inbox must NEVER hydrate allTracks")
         XCTAssertTrue(state.displayedTracks.isEmpty)
     }

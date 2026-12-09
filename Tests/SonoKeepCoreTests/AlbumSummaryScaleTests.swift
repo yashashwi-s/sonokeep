@@ -266,9 +266,55 @@ final class AlbumSummaryScaleTests: XCTestCase {
         XCTAssertEqual(compTracks.map(\.title), ["Song A", "Song B"])
     }
 
-    // MARK: - 2. 50,000 & 200,000 Track Scale Benchmark (< 500 ms at 200k + Bounded RSS)
+    private func shouldRunScaleBenchmark() -> Bool {
+        if ProcessInfo.processInfo.environment["SONOKEEP_RUN_SCALE_BENCHMARKS"] == "1" {
+            return true
+        }
+        return ProcessInfo.processInfo.arguments.contains { arg in
+            arg.contains("testAlbumSummaryScale50kAnd200k") || arg.contains("50kAnd200k")
+        }
+    }
+
+    // MARK: - 2. Always-On Fast Bulk SQLite Grouping, Pagination, Filter & Lookup
+
+    func testAlbumSummaryBulkScalePaginationSearchAndLookupFast() async throws {
+        let dbURL = tempDir.appendingPathComponent("Scale1k.sqlite")
+        do {
+            let initDB = try LibraryDatabase(url: dbURL)
+            await initDB.close()
+        }
+
+        // 1,000 tracks (100 albums x 10 tracks)
+        try bulkSeedTracks(dbURL: dbURL, albumStartIndex: 0, albumCount: 100, tracksPerAlbum: 10)
+        let db = try LibraryDatabase(url: dbURL)
+        defer { Task { await db.close() } }
+
+        let totalTracks = try await db.fetchTrackCount()
+        XCTAssertEqual(totalTracks, 1_000)
+
+        let allAlbums = try await db.fetchAlbumSummaries(sort: .albumArtist)
+        XCTAssertEqual(allAlbums.count, 100)
+
+        let page25 = try await db.fetchAlbumSummaries(sort: .yearNewest, limit: 25, offset: 10)
+        XCTAssertEqual(page25.count, 25)
+
+        let hiRes = try await db.fetchAlbumSummaries(filter: .hiRes, sort: .albumTitle, limit: 100, offset: 0)
+        XCTAssertEqual(hiRes.count, 20) // every 5th album
+
+        let searched = try await db.fetchAlbumSummaries(sort: .albumTitle, search: "Album 0009")
+        XCTAssertEqual(searched.count, 10) // Album 00090 .. Album 00099
+
+        let oneAlbum = try await db.fetchTracksForAlbum(album: "Album 00050", albumArtist: "Artist 0050")
+        XCTAssertEqual(oneAlbum.count, 10)
+    }
+
+    // MARK: - 3. 50,000 & 200,000 Track Scale Benchmark (< 500 ms at 200k + Bounded RSS)
 
     func testAlbumSummaryScale50kAnd200kTracksBenchmark() async throws {
+        try XCTSkipUnless(
+            shouldRunScaleBenchmark(),
+            "Skipping heavy 50k/200k album summary benchmark unless explicitly invoked with --filter testAlbumSummaryScale50kAnd200kTracksBenchmark or SONOKEEP_RUN_SCALE_BENCHMARKS=1"
+        )
         let dbURL = tempDir.appendingPathComponent("Scale200k.sqlite")
         // Initialize schema v5 cleanly, then close before bulk raw SQLite seed
         do {

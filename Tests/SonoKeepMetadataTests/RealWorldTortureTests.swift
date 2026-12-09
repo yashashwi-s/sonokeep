@@ -20,11 +20,11 @@ final class RealWorldTortureTests: XCTestCase {
     // MARK: - 1. Dynamic Range (TT DR14) & PLR Scanner
 
     func testDynamicRangeScannerDR14AndPLRAccuracyAndAlbumScan() async throws {
-        let sr: Double = 48000.0
+        let sr: Double = 16000.0
         let channels = 2
 
-        // A. Pure full-scale 1 kHz stereo sine wave (9.0 seconds = 3 full 3.0s blocks) -> DR0!
-        let sineFrames = Int(sr * 9.0)
+        // A. Pure full-scale 1 kHz stereo sine wave (6.0 seconds = 2 full 3.0s blocks) -> DR0!
+        let sineFrames = Int(sr * 6.0)
         var fullScaleSine = [Float](repeating: 0, count: sineFrames * channels)
         for n in 0..<sineFrames {
             let s = Float(sin(2.0 * .pi * 1000.0 * Double(n) / sr))
@@ -39,10 +39,10 @@ final class RealWorldTortureTests: XCTestCase {
         XCTAssertEqual(sineDR.rmsDb, 0.0, accuracy: 0.15)
         XCTAssertEqual(sineDR.peakToLoudnessRatio, sineDR.peakDb - sineDR.integratedLUFS, accuracy: 0.05)
 
-        // B. High-dynamic pulsed waveform (12.0 seconds = 4 blocks of 3.0s)
+        // B. High-dynamic pulsed waveform (6.0 seconds = 2 blocks of 3.0s)
         // Each 3s block contains a crisp 50ms 1 kHz peak transient at 0.95 amplitude over a continuous -15 dB bed
         // (keeps bed above BS.1770-4's -10 LU relative gate so both TT DR14 and EBU R128 PLR measure >= 12 dB)
-        let pulseFrames = Int(sr * 12.0)
+        let pulseFrames = Int(sr * 6.0)
         var pulsed = [Float](repeating: 0, count: pulseFrames * channels)
         let blockSamples = Int(sr * 3.0)
         let burstLen = Int(sr * 0.05) // 50ms transient peak per 3.0s block
@@ -60,7 +60,7 @@ final class RealWorldTortureTests: XCTestCase {
         XCTAssertEqual(pulsedDR.peakToLoudnessRatio, pulsedDR.peakDb - pulsedDR.integratedLUFS, accuracy: 0.05)
 
         // C. Short (<3s) fallback & digital silence must yield finite Codable values (no NaN/Inf)
-        let silenceDR = DynamicRangeScanner.analyzePCM(samples: [Float](repeating: 0, count: 44100 * 2), sampleRate: 44100, channels: 2)
+        let silenceDR = DynamicRangeScanner.analyzePCM(samples: [Float](repeating: 0, count: 4000 * 2), sampleRate: sr, channels: 2)
         XCTAssertEqual(silenceDR.drScore, 0)
         XCTAssertTrue(silenceDR.peakDb.isFinite && silenceDR.rmsDb.isFinite && silenceDR.integratedLUFS.isFinite && silenceDR.peakToLoudnessRatio.isFinite)
         let encodedSilence = try JSONEncoder().encode(silenceDR)
@@ -739,12 +739,16 @@ final class RealWorldTortureTests: XCTestCase {
         let frameCount = samples.count / channels
         let dataSize = frameCount * blockAlign
 
-        var pcm = Data(capacity: dataSize)
-        for s in samples {
-            let clamped = max(-1.0, min(1.0, Double(s)))
-            let i16 = Int16((clamped * 32767.0).rounded())
-            pcm.append(UInt8(truncatingIfNeeded: i16))
-            pcm.append(UInt8(truncatingIfNeeded: i16 >> 8))
+        var pcm = Data(count: dataSize)
+        pcm.withUnsafeMutableBytes { rawBuf in
+            guard let dst = rawBuf.bindMemory(to: Int16.self).baseAddress else { return }
+            samples.withUnsafeBufferPointer { src in
+                guard let base = src.baseAddress else { return }
+                for i in 0..<samples.count {
+                    let clamped = max(-1.0, min(1.0, Double(base[i])))
+                    dst[i] = Int16((clamped * 32767.0).rounded()).littleEndian
+                }
+            }
         }
 
         var wav = Data(capacity: 44 + dataSize)

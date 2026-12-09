@@ -249,59 +249,6 @@ final class OnboardingAndFirstTagEditPromptTests: XCTestCase {
     // MARK: - Minimal WAV fixture helper
 
     private func writeMinimalWAV(to url: URL, title: String, artist: String, album: String) throws {
-        let pcm = Data(count: 1764) // 10ms silence 44.1kHz 16-bit stereo
-        func makeSubchunk(_ id: String, _ text: String) -> Data {
-            var payload = Data(text.utf8)
-            payload.append(0)
-            if payload.count % 2 == 1 { payload.append(0) }
-            var out = Data(id.utf8)
-            var len = UInt32(payload.count).littleEndian
-            out.append(Data(bytes: &len, count: 4))
-            out.append(payload)
-            return out
-        }
-
-        var infoBody = Data("INFO".utf8)
-        infoBody.append(makeSubchunk("INAM", title))
-        infoBody.append(makeSubchunk("IART", artist))
-        infoBody.append(makeSubchunk("IPRD", album))
-
-        var listChunk = Data("LIST".utf8)
-        var listLen = UInt32(infoBody.count).littleEndian
-        listChunk.append(Data(bytes: &listLen, count: 4))
-        listChunk.append(infoBody)
-
-        var fmt = Data()
-        var audioFormat: UInt16 = 1
-        var numChannels: UInt16 = 2
-        var sampleRate: UInt32 = 44100
-        var byteRate: UInt32 = 44100 * 4
-        var blockAlign: UInt16 = 4
-        var bitsPerSample: UInt16 = 16
-        fmt.append(Data(bytes: &audioFormat, count: 2))
-        fmt.append(Data(bytes: &numChannels, count: 2))
-        fmt.append(Data(bytes: &sampleRate, count: 4))
-        fmt.append(Data(bytes: &byteRate, count: 4))
-        fmt.append(Data(bytes: &blockAlign, count: 2))
-        fmt.append(Data(bytes: &bitsPerSample, count: 2))
-
-        var body = Data("WAVE".utf8)
-        body.append(Data("fmt ".utf8))
-        var fmtLen = UInt32(fmt.count).littleEndian
-        body.append(Data(bytes: &fmtLen, count: 4))
-        body.append(fmt)
-
-        body.append(Data("data".utf8))
-        var dataLen = UInt32(pcm.count).littleEndian
-        body.append(Data(bytes: &dataLen, count: 4))
-        body.append(pcm)
-        body.append(listChunk)
-
-        var riff = Data("RIFF".utf8)
-        var riffLen = UInt32(body.count).littleEndian
-        riff.append(Data(bytes: &riffLen, count: 4))
-        riff.append(body)
-
-        try riff.write(to: url)
+        try TestFixtures.writeTaggedWAV(to: url, title: title, artist: artist, album: album, durationSeconds: 0.05)
     }
 }

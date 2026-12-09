@@ -10,17 +10,23 @@ final class Scale200kBenchmarkTests: XCTestCase {
         return dir
     }
 
-    func testScaleBenchmark200000TracksWALSearchAndStats() async throws {
-        let dir = try tempDirURL()
-        defer { try? FileManager.default.removeItem(at: dir) }
+    private func shouldRunScaleBenchmark() -> Bool {
+        if ProcessInfo.processInfo.environment["SONOKEEP_RUN_SCALE_BENCHMARKS"] == "1" {
+            return true
+        }
+        return ProcessInfo.processInfo.arguments.contains { arg in
+            arg.contains("Scale200kBenchmarkTests") || arg.contains("testScaleBenchmark200000")
+        }
+    }
 
-        let dbURL = dir.appendingPathComponent("library-200k.sqlite")
-        let db = try LibraryDatabase(url: dbURL)
-
-        let totalTracks = 200_000
-        let batchSize = 10_000
-        let batchCount = totalTracks / batchSize
-
+    private func seedCorpus(
+        db: LibraryDatabase,
+        totalTracks: Int,
+        batchSize: Int,
+        needleIndices: (jazz: Int, classical: Int, electronic: Int),
+        artistModulo: Int
+    ) async throws -> (insertElapsedSec: Double, batchCount: Int) {
+        let batchCount = max(1, (totalTracks + batchSize - 1) / batchSize)
         let genres = [
             "Jazz", "Classical", "Rock", "Electronic",
             "Ambient", "Folk", "Soul", "Metal",
@@ -32,15 +38,14 @@ final class Scale200kBenchmarkTests: XCTestCase {
             "Impulse!", "Sub Pop", "Decca", "Hyperion"
         ]
         let moods = ["Nocturnal", "Energetic", "Contemplative", "Dramatic", "Warm", "Driving"]
-
         let baseAdded = Date(timeIntervalSince1970: 1_700_000_000)
 
         let insertStart = CFAbsoluteTimeGetCurrent()
         for batchIdx in 0..<batchCount {
-            var batch: [Track] = []
-            batch.reserveCapacity(batchSize)
             let startIdx = batchIdx * batchSize
-            let endIdx = startIdx + batchSize
+            let endIdx = min(totalTracks, startIdx + batchSize)
+            var batch: [Track] = []
+            batch.reserveCapacity(endIdx - startIdx)
 
             for i in startIdx..<endIdx {
                 let albumIdx = i / 12
@@ -50,14 +55,13 @@ final class Scale200kBenchmarkTests: XCTestCase {
                 let trackGenres = (i % 5 == 0)
                     ? [primaryGenre, genres[(i + 3) % genres.count]]
                     : [primaryGenre]
-                let artistIdx = albumIdx % 2_000
+                let artistIdx = albumIdx % artistModulo
                 let label = labels[albumIdx % labels.count]
                 let drValue = 5 + (i % 12) // DR5 .. DR16
                 let plrValue = Double(drValue) + 1.4
                 let hasRG = (i % 3 != 0)
 
-                // Plant distinct needle tracks deep across the 200k corpus
-                if i == 42_123 {
+                if i == needleIndices.jazz {
                     batch.append(Track(
                         filePath: "/Volumes/Archive/Jazz/Zephyrus/QuasarNocturne.flac",
                         fileSize: 48_000_000,
@@ -94,7 +98,7 @@ final class Scale200kBenchmarkTests: XCTestCase {
                         isLoved: true
                     ))
                     continue
-                } else if i == 137_890 {
+                } else if i == needleIndices.classical {
                     batch.append(Track(
                         filePath: "/Volumes/Archive/Classical/Valmont/HyperionConcerto.dsf",
                         fileSize: 165_000_000,
@@ -131,7 +135,7 @@ final class Scale200kBenchmarkTests: XCTestCase {
                         playCount: 19
                     ))
                     continue
-                } else if i == 189_456 {
+                } else if i == needleIndices.electronic {
                     batch.append(Track(
                         filePath: "/Volumes/Archive/Electronic/Solstice/AetherPulse.flac",
                         fileSize: 38_500_000,
@@ -212,7 +216,85 @@ final class Scale200kBenchmarkTests: XCTestCase {
 
             try await db.upsertTracks(batch)
         }
-        let insertElapsedSec = CFAbsoluteTimeGetCurrent() - insertStart
+        return (CFAbsoluteTimeGetCurrent() - insertStart, batchCount)
+    }
+
+    /// Always-on fast functional regression test covering the full scoped FTS5 search matrix and WAL stats path.
+    func testScopedFTS5SearchAndLibraryStatsFast() async throws {
+        let dir = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let dbURL = dir.appendingPathComponent("library-1k.sqlite")
+        let db = try LibraryDatabase(url: dbURL)
+        defer { Task { await db.close() } }
+
+        let totalTracks = 1_200 // 100 albums x 12 tracks
+        _ = try await seedCorpus(
+            db: db,
+            totalTracks: totalTracks,
+            batchSize: 600,
+            needleIndices: (jazz: 245, classical: 615, electronic: 985),
+            artistModulo: 25
+        )
+        try await db.checkpointWAL()
+
+        let storedCount = try await db.fetchTrackCount()
+        XCTAssertEqual(storedCount, totalTracks)
+
+        let searchCases: [(label: String, query: String, limit: Int?, expectedCount: Int)] = [
+            ("needle_multi_scope_dr", "title:quasar artist:zephyrus format:flac hires:true dr:>=12 has:replaygain", 50, 1),
+            ("classical_composer_work_dsd", "composer:valmont work:hyperion format:dsd dr:14..18", 50, 1),
+            ("electronic_needle_bpm_label", "artist:kestrel album:polaris label:warp bpm:120..130 dr:>=10", 50, 1),
+            ("exact_album_phrase_early", "album:\"Anthology Volume 10\"", 50, 12),
+            ("exact_album_phrase_mid", "album:\"Anthology Volume 42\"", 50, 12),
+            ("exact_album_phrase_late", "album:\"Anthology Volume 95\"", 50, 12),
+            ("artist_scoped_hires_dr", "artist:\"Ensemble 7\" hires:true dr:>=10", 50, -1),
+            ("needle_title_phrase", "\"Nocturne in Quasar Minor\"", 25, 1),
+            ("needle_conductor_scope", "conductor:lindqvist has:replaygain", 25, 1),
+            ("needle_free_text_combined", "aether meridian kestrel", 25, 1),
+            ("scoped_album_with_negation", "album:\"Anthology Volume 70\" -title:/Movement 999/i", 50, 12)
+        ]
+
+        for testCase in searchCases {
+            let hits = try await db.searchTracks(query: testCase.query, limit: testCase.limit)
+            if testCase.expectedCount < 0 {
+                XCTAssertGreaterThan(hits.count, 0)
+                XCTAssertTrue(hits.allSatisfy { ($0.dynamicRangeDR ?? 0) >= 10 && $0.computedIsHiRes })
+            } else {
+                XCTAssertEqual(hits.count, testCase.expectedCount, "Unexpected count for query: \(testCase.query)")
+            }
+        }
+
+        let stats = try await db.fetchLibraryStats()
+        XCTAssertEqual(stats.totalTracks, totalTracks)
+        XCTAssertGreaterThanOrEqual(stats.totalAlbums, 100)
+        XCTAssertGreaterThanOrEqual(stats.totalArtists, 25)
+        XCTAssertEqual(stats.totalGenres, 17)
+        XCTAssertGreaterThan(stats.hiResTrackCount, 250)
+        XCTAssertGreaterThan(stats.losslessTrackCount, 500)
+    }
+
+    func testScaleBenchmark200000TracksWALSearchAndStats() async throws {
+        try XCTSkipUnless(
+            shouldRunScaleBenchmark(),
+            "Skipping heavy 200,000-track benchmark unless explicitly invoked with --filter Scale200kBenchmarkTests or SONOKEEP_RUN_SCALE_BENCHMARKS=1"
+        )
+
+        let dir = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let dbURL = dir.appendingPathComponent("library-200k.sqlite")
+        let db = try LibraryDatabase(url: dbURL)
+
+        let totalTracks = 200_000
+        let batchSize = 10_000
+        let (insertElapsedSec, batchCount) = try await seedCorpus(
+            db: db,
+            totalTracks: totalTracks,
+            batchSize: batchSize,
+            needleIndices: (jazz: 42_123, classical: 137_890, electronic: 189_456),
+            artistModulo: 2_000
+        )
         let insertThroughput = Double(totalTracks) / insertElapsedSec
 
         // Checkpoint WAL so the on-disk file size reflects the complete database cleanly

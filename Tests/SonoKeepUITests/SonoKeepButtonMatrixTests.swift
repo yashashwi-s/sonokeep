@@ -101,7 +101,7 @@ final class SonoKeepButtonMatrixTests: XCTestCase {
         XCTAssertTrue(undo.canUndo)
 
         undo.undo()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await TestFixtures.waitUntil { state.tracksByID[t1.id]?.rating == 20 }
         XCTAssertEqual(state.tracksByID[t1.id]?.rating, 20)
 
         // 2. Love undo
@@ -111,7 +111,7 @@ final class SonoKeepButtonMatrixTests: XCTestCase {
         XCTAssertEqual(state.tracksByID[t1.id]?.isLoved, true)
 
         undo.undo()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await TestFixtures.waitUntil { state.tracksByID[t1.id]?.isLoved == false }
         XCTAssertEqual(state.tracksByID[t1.id]?.isLoved, false)
 
         // 3. Tag edit undo (Library Only)
@@ -124,7 +124,7 @@ final class SonoKeepButtonMatrixTests: XCTestCase {
         XCTAssertEqual(state.tracksByID[t1.id]?.title, "Alpha Remastered")
 
         undo.undo()
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await TestFixtures.waitUntil { state.tracksByID[t1.id]?.title == "Alpha" }
         XCTAssertEqual(state.tracksByID[t1.id]?.title, "Alpha")
 
         // 4. Playlist add / reorder / remove undo
@@ -142,11 +142,11 @@ final class SonoKeepButtonMatrixTests: XCTestCase {
         XCTAssertEqual(state.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs, [t2.id, t1.id])
 
         undo.undo()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await TestFixtures.waitUntil { state.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs == [t1.id, t2.id] }
         XCTAssertEqual(state.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs, [t1.id, t2.id])
 
         undo.undo()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await TestFixtures.waitUntil { state.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs == [t1.id] }
         XCTAssertEqual(state.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs, [t1.id])
     }
 

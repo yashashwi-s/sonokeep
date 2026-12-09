@@ -24,57 +24,7 @@ final class AppStateIntegrationTests: XCTestCase {
     }
 
     private func writeMinimalWAV(to url: URL, title: String, artist: String, album: String, year: Int = 2020) throws {
-        let sampleRate = 44_100
-        let channels = 2
-        let bitDepth = 16
-        let frameCount = 4_410 // 0.1 s
-        let blockAlign = channels * (bitDepth / 8)
-        let dataSize = frameCount * blockAlign
-
-        var wav = Data()
-        func appendU32(_ v: UInt32) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 4)) }
-        func appendU16(_ v: UInt16) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 2)) }
-
-        wav.append(contentsOf: "RIFF".utf8)
-        appendU32(UInt32(36 + dataSize))
-        wav.append(contentsOf: "WAVE".utf8)
-        wav.append(contentsOf: "fmt ".utf8)
-        appendU32(16)
-        appendU16(1)
-        appendU16(UInt16(channels))
-        appendU32(UInt32(sampleRate))
-        appendU32(UInt32(sampleRate * blockAlign))
-        appendU16(UInt16(blockAlign))
-        appendU16(UInt16(bitDepth))
-        wav.append(contentsOf: "data".utf8)
-        appendU32(UInt32(dataSize))
-        wav.append(Data(count: dataSize))
-
-        let track = Track(
-            filePath: url.path,
-            format: .wav,
-            sampleRate: sampleRate,
-            bitDepth: bitDepth,
-            channels: channels,
-            durationSeconds: 0.1,
-            isLossless: true,
-            title: title,
-            artists: [artist],
-            album: album,
-            albumArtists: [artist],
-            genres: ["Jazz"],
-            trackNumber: 1,
-            discNumber: 1,
-            year: year
-        )
-        let tagged = try MetadataIO.serializeUpdatedFile(
-            originalData: wav,
-            fileExtension: "wav",
-            track: track,
-            artworks: []
-        )
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try tagged.write(to: url, options: .atomic)
+        try TestFixtures.writeTaggedWAV(to: url, title: title, artist: artist, album: album, year: year)
     }
 
     func testDemoLibraryGenerationAndEndToEndAppStateFlow() async throws {
@@ -103,8 +53,8 @@ final class AppStateIntegrationTests: XCTestCase {
 
         // Verify async off-main-thread health scan detects intentional demo issues
         state.runHealthScan()
-        for _ in 0..<50 where state.isHealthScanning {
-            try await Task.sleep(nanoseconds: 20_000_000)
+        for _ in 0..<100 where state.isHealthScanning {
+            try await Task.sleep(nanoseconds: 10_000_000)
         }
         let report = try XCTUnwrap(state.latestHealthReport)
         XCTAssertFalse(report.issues.isEmpty)
@@ -229,7 +179,7 @@ final class AppStateIntegrationTests: XCTestCase {
         // Shared playback / A-B loop state propagates from primary to secondary
         state.playbackProgress.currentTimeSeconds = 12.0
         state.setLoopPointA()
-        try await Task.sleep(nanoseconds: 30_000_000)
+        await TestFixtures.waitUntil { secondary.abLoop.pointASeconds == 12.0 }
         XCTAssertEqual(secondary.abLoop.pointASeconds, 12.0)
 
         // Closing active Tab 2 switches cleanly back to remaining Tab 1
@@ -517,14 +467,14 @@ final class AppStateIntegrationTests: XCTestCase {
         // AppState actions delegate to playbackEngine (mirrored via RunLoop.main Combine sink)
         state.playbackProgress.currentTimeSeconds = 10.0
         state.setLoopPointA()
-        try await Task.sleep(nanoseconds: 30_000_000)
+        await TestFixtures.waitUntil { state.abLoop.pointASeconds == 10.0 }
         XCTAssertEqual(state.abLoop.pointASeconds, 10.0)
         XCTAssertNil(state.abLoop.pointBSeconds)
         XCTAssertFalse(state.abLoop.isActive)
 
         state.playbackProgress.currentTimeSeconds = 25.0
         state.setLoopPointB()
-        try await Task.sleep(nanoseconds: 30_000_000)
+        await TestFixtures.waitUntil { state.abLoop.pointBSeconds == 25.0 }
         XCTAssertEqual(state.abLoop.pointASeconds, 10.0)
         XCTAssertEqual(state.abLoop.pointBSeconds, 25.0)
         XCTAssertTrue(state.abLoop.isActive)
@@ -549,7 +499,7 @@ final class AppStateIntegrationTests: XCTestCase {
         XCTAssertFalse(state.playbackEngine.abLoop.isActive)
 
         state.clearABLoop()
-        try await Task.sleep(nanoseconds: 30_000_000)
+        await TestFixtures.waitUntil { state.abLoop.pointASeconds == nil && state.abLoop.pointBSeconds == nil }
         XCTAssertNil(state.abLoop.pointASeconds)
         XCTAssertNil(state.abLoop.pointBSeconds)
         XCTAssertFalse(state.abLoop.isActive)
@@ -588,7 +538,7 @@ final class AppStateIntegrationTests: XCTestCase {
         state.setGroupByField("composer")
         XCTAssertEqual(state.activeLayout.groupByField, "composer")
         // Allow async layout persistence task to flush before reload
-        try await Task.sleep(nanoseconds: 150_000_000)
+        try await Task.sleep(nanoseconds: 60_000_000)
 
         let reloaded = AppState(appDataDirectory: tempDir, inMemory: false)
         await reloaded.bootstrap()
@@ -614,17 +564,14 @@ final class AppStateIntegrationTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = hostingView
         hostingView.layoutSubtreeIfNeeded()
-        try await Task.sleep(nanoseconds: 80_000_000)
+        try await Task.sleep(nanoseconds: 25_000_000)
 
         NotificationCenter.default.post(
             name: Notification.Name("audio.sonokeep.revealCurrentTrack"),
             object: t1.id
         )
-        for _ in 0..<20 {
-            if reloaded.destination == .allTracks && reloaded.selectedTrackIDs == [t1.id] {
-                break
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
+        await TestFixtures.waitUntil(timeoutSeconds: 1.5) {
+            reloaded.destination == .allTracks && reloaded.selectedTrackIDs == [t1.id]
         }
 
         XCTAssertEqual(reloaded.destination, .allTracks)
@@ -738,7 +685,7 @@ final class AppStateIntegrationTests: XCTestCase {
             secondaryWindow.orderOut(nil)
         }
 
-        try await Task.sleep(nanoseconds: 80_000_000)
+        try await Task.sleep(nanoseconds: 25_000_000)
 
         NotificationCenter.default.post(
             name: Notification.Name("audio.sonokeep.revealCurrentTrack"),
@@ -749,11 +696,8 @@ final class AppStateIntegrationTests: XCTestCase {
             ]
         )
 
-        for _ in 0..<25 {
-            if primary.destination == .allTracks && primary.selectedTrackIDs == [t1.id] && primary.searchQuery.isEmpty {
-                break
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
+        await TestFixtures.waitUntil(timeoutSeconds: 1.5) {
+            primary.destination == .allTracks && primary.selectedTrackIDs == [t1.id] && primary.searchQuery.isEmpty
         }
 
         XCTAssertEqual(primary.destination, .allTracks)
@@ -1142,12 +1086,10 @@ final class AppStateIntegrationTests: XCTestCase {
         await relaunched.bootstrap()
 
         // Audit #5: Temp-file sweeping runs asynchronously at background priority after bootstrap returns.
-        let sweepDeadline = Date().addingTimeInterval(3.0)
-        while Date() < sweepDeadline &&
-              (FileManager.default.fileExists(atPath: staleTemp1.path) ||
-               FileManager.default.fileExists(atPath: staleTemp2.path) ||
-               FileManager.default.fileExists(atPath: snapTemp.path)) {
-            try? await Task.sleep(nanoseconds: 30_000_000)
+        await TestFixtures.waitUntil(timeoutSeconds: 3.0) {
+            !FileManager.default.fileExists(atPath: staleTemp1.path) &&
+            !FileManager.default.fileExists(atPath: staleTemp2.path) &&
+            !FileManager.default.fileExists(atPath: snapTemp.path)
         }
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: staleTemp1.path), "Bootstrap must sweep stale .sktmp in managed directory")
