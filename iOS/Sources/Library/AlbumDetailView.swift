@@ -10,6 +10,7 @@ public struct AlbumDetailView: View {
 
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var heroTint: Color?
     @State private var tracksToEditTags: [Track]?
@@ -54,7 +55,15 @@ public struct AlbumDetailView: View {
                 )
             }
         }
+        .navigationTitle(album?.title ?? "Album")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityHidden(true)
+            }
+        }
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
             set: { if !$0 { tracksToEditTags = nil } }
@@ -106,6 +115,7 @@ public struct AlbumDetailView: View {
                 albumHeroHeader(album)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
                     .listRowBackground(heroTintBackground)
+                    .listRowSeparator(.hidden)
             }
 
             ForEach(sections) { section in
@@ -202,59 +212,116 @@ public struct AlbumDetailView: View {
         return heroTint.opacity(0.08)
     }
 
+    @ViewBuilder
     private func albumHeroHeader(_ album: GroupedAlbum) -> some View {
-        VStack(spacing: 14) {
-            MobileArtworkImage(
-                artworkHash: album.artworkHash,
-                trackFilePath: album.tracks.first?.filePath,
-                size: dynamicTypeSize.isAccessibilitySize ? 200 : 220,
-                cornerRadius: 10,
-                cache: store.artworkCache,
-                accessibilityLabelText: "Album artwork for \(album.title)"
-            )
-            .frame(width: dynamicTypeSize.isAccessibilitySize ? 200 : 220, height: dynamicTypeSize.isAccessibilitySize ? 200 : 220)
+        if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+            HStack(alignment: .center, spacing: 24) {
+                MobileArtworkImage(
+                    artworkHash: album.artworkHash,
+                    trackFilePath: album.tracks.first?.filePath,
+                    size: 240,
+                    cornerRadius: 12,
+                    cache: store.artworkCache,
+                    accessibilityLabelText: "Album artwork for \(album.title)"
+                )
+                .frame(width: 240, height: 240)
 
-            VStack(spacing: 4) {
-                Text(album.title)
-                    .font(.title3.weight(.semibold))
-                    .multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(album.title)
+                        .font(.title2.weight(.semibold))
+                        .multilineTextAlignment(.leading)
 
-                Text(album.albumArtist)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                    Text(album.albumArtist)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
 
-                let metaLine = albumHeaderMetadataLine(album)
-                if !metaLine.isEmpty {
-                    Text(metaLine)
-                        .font(.caption)
+                    let metaLine = albumHeaderMetadataLine(album)
+                    if !metaLine.isEmpty {
+                        Text(metaLine)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                    }
+
+                    HStack(spacing: 12) {
+                        Button {
+                            store.playAlbum(album, shuffled: false)
+                        } label: {
+                            Label("Play", systemImage: "play.fill")
+                                .frame(minWidth: 112)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.regular)
+
+                        Button {
+                            store.playAlbum(album, shuffled: true)
+                        } label: {
+                            Label("Shuffle", systemImage: "shuffle")
+                                .frame(minWidth: 112)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                    }
+                    .padding(.top, 6)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 6)
+        } else {
+            VStack(spacing: 14) {
+                MobileArtworkImage(
+                    artworkHash: album.artworkHash,
+                    trackFilePath: album.tracks.first?.filePath,
+                    size: dynamicTypeSize.isAccessibilitySize ? 200 : 220,
+                    cornerRadius: 10,
+                    cache: store.artworkCache,
+                    accessibilityLabelText: "Album artwork for \(album.title)"
+                )
+                .frame(width: dynamicTypeSize.isAccessibilitySize ? 200 : 220, height: dynamicTypeSize.isAccessibilitySize ? 200 : 220)
+
+                VStack(spacing: 4) {
+                    Text(album.title)
+                        .font(.title3.weight(.semibold))
+                        .multilineTextAlignment(.center)
+
+                    Text(album.albumArtist)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                }
-            }
 
-            HStack(spacing: 12) {
-                Button {
-                    store.playAlbum(album, shuffled: false)
-                } label: {
-                    Label("Play", systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
+                    let metaLine = albumHeaderMetadataLine(album)
+                    if !metaLine.isEmpty {
+                        Text(metaLine)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.regular)
 
-                Button {
-                    store.playAlbum(album, shuffled: true)
-                } label: {
-                    Label("Shuffle", systemImage: "shuffle")
-                        .frame(maxWidth: .infinity)
+                HStack(spacing: 12) {
+                    Button {
+                        store.playAlbum(album, shuffled: false)
+                    } label: {
+                        Label("Play", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
+
+                    Button {
+                        store.playAlbum(album, shuffled: true)
+                    } label: {
+                        Label("Shuffle", systemImage: "shuffle")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
+                .padding(.top, 2)
             }
-            .padding(.top, 2)
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
     }
 
     private func albumHeaderMetadataLine(_ album: GroupedAlbum) -> String {
@@ -273,6 +340,7 @@ public struct AlbumDetailView: View {
 
     private func albumTrackRow(track: Track, album: GroupedAlbum) -> some View {
         let indexInAlbum = album.tracks.firstIndex(where: { $0.id == track.id }) ?? 0
+        let isPlayingThis = store.nowPlayingTrackID == track.id
         let showArtistSubtitle = album.isCompilation
             || (!track.artistDisplay.isEmpty
                 && AlbumGrouper.normalizeGroupingToken(track.artistDisplay) != AlbumGrouper.normalizeGroupingToken(album.albumArtist))
@@ -282,16 +350,24 @@ public struct AlbumDetailView: View {
                 store.play(tracks: album.tracks, startingAt: indexInAlbum)
             } label: {
                 HStack(spacing: 12) {
-                    Text(track.trackNumber.map(String.init) ?? "-")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .frame(minWidth: 24, alignment: .trailing)
+                    if isPlayingThis {
+                        Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.accentColor)
+                            .frame(minWidth: 24, alignment: .trailing)
+                            .accessibilityHidden(true)
+                    } else {
+                        Text(track.trackNumber.map(String.init) ?? "-")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .frame(minWidth: 24, alignment: .trailing)
+                    }
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.displayTitle)
-                            .font(.body)
-                            .foregroundStyle(.primary)
+                            .font(.body.weight(isPlayingThis ? .semibold : .regular))
+                            .foregroundStyle(isPlayingThis ? Color.accentColor : Color.primary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
 
                         if showArtistSubtitle {

@@ -522,4 +522,88 @@ final class MobileLibraryTests: XCTestCase {
         prefs.freeAccent = .slateBlue
         XCTAssertEqual(prefs.freeAccent, .slateBlue)
     }
+
+    func testAllUsedMobileSFSymbolsExistInUIKit() {
+        var symbolNames: [String] = [
+            "list.bullet.rectangle",
+            "shuffle",
+            "repeat",
+            "repeat.1",
+            "quote.bubble",
+            "quote.bubble.fill",
+            "slider.vertical.3",
+            "slider.horizontal.3",
+            "moon",
+            "moon.fill",
+            "moon.zzz",
+            "moon.zzz.fill",
+            "speaker.wave.2.fill",
+            "waveform",
+            "square.on.square",
+            "star",
+            "hand.raised",
+            "heart",
+            "heart.fill",
+            "chevron.down",
+            "macwindow.badge.plus",
+            "rectangle.grid.2x2",
+            "laptopcomputer.and.iphone",
+            "ellipsis.circle",
+            "tag"
+        ]
+        symbolNames.append(contentsOf: HomeSectionConfig.default.sections.map(\.kind.systemImage))
+        symbolNames.append(contentsOf: MobileLibraryCategory.allCases.map(\.systemImage))
+        symbolNames.append(contentsOf: IPadNowPlayingPanel.allCases.map(\.systemImage))
+        symbolNames.append(contentsOf: AudioOutputRouteKind.allCases.map(\.systemImage))
+
+        for name in Set(symbolNames) {
+            XCTAssertNotNil(UIImage(systemName: name), "SF Symbol '\(name)' does not exist in UIKit")
+        }
+    }
+
+    func testFuzzySearchTwoWordTypoFindsHarborNightAndRelevantLyricSnippet() {
+        let harborNightID = UUID()
+        let morningLightID = UUID()
+        let records: [FuzzyTrackRecord] = [
+            FuzzyTrackRecord(
+                id: morningLightID,
+                title: "Morning Light",
+                artist: "SonoKeep Studio Ensemble",
+                album: "Quiet Harbor",
+                albumArtist: "SonoKeep Studio Ensemble",
+                lyricsText: """
+                [ti:Morning Light]
+                [00:00.20]First light settles across the still water
+                [00:01.70]Warm wooden tones carry through the room
+                [00:03.30]Four slow chords open the quiet harbor
+                [00:04.80]Hold the note as the next movement begins
+                """
+            ),
+            FuzzyTrackRecord(
+                id: harborNightID,
+                title: "Harbor Night",
+                artist: "SonoKeep Studio Ensemble",
+                album: "Quiet Harbor",
+                albumArtist: "SonoKeep Studio Ensemble",
+                lyricsText: "[00:00.20]Lanterns fade across the midnight bay"
+            )
+        ]
+
+        let index = FuzzyLibrarySearchIndex(tracks: records)
+        for query in ["harbr nite", "harbor nite", "harbr night"] {
+            let results = index.search(query: query, limitPerCategory: 10)
+            XCTAssertEqual(
+                results.songs.first?.trackID,
+                harborNightID,
+                "Query '\(query)' should rank 'Harbor Night' first in songs"
+            )
+            if let lyricHit = results.lyricsMatches.first(where: { $0.trackID == morningLightID }),
+               let snippet = lyricHit.matchedLyricSnippet {
+                XCTAssertFalse(
+                    snippet.localizedCaseInsensitiveContains("First light settles"),
+                    "Lyric snippet for '\(query)' should highlight a matching line, not unrelated line 1"
+                )
+            }
+        }
+    }
 }

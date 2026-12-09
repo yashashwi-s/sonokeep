@@ -4,6 +4,7 @@ import SwiftUI
 /// Browse library tracks and albums grouped by Genre.
 public struct GenresListView: View {
     @ObservedObject private var store: MobileLibraryStore
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -17,6 +18,50 @@ public struct GenresListView: View {
                     systemImage: "guitars",
                     description: Text("Genres appear once songs have genre tags.")
                 )
+            } else if horizontalSizeClass == .regular {
+                ScrollView {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 16, alignment: .top)],
+                        spacing: 16
+                    ) {
+                        ForEach(store.genres) { genre in
+                            NavigationLink {
+                                MobileCategoryDetailView(
+                                    group: genre,
+                                    store: store,
+                                    allowPinGenreToHome: true
+                                )
+                            } label: {
+                                HStack(spacing: 14) {
+                                    MobileArtworkImage(
+                                        artworkHash: genre.artworkHash,
+                                        trackFilePath: genre.tracks.first?.filePath,
+                                        size: 56,
+                                        cornerRadius: 8,
+                                        cache: store.artworkCache
+                                    )
+                                    .frame(width: 56, height: 56)
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(genre.name)
+                                            .font(.headline)
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text("\(MobileLibraryFormatting.albumCountLabel(genre.albums.count)) · \(MobileLibraryFormatting.songCountLabel(genre.tracks.count))")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(12)
+                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(24)
+                }
             } else {
                 List(store.genres) { genre in
                     NavigationLink {
@@ -57,6 +102,7 @@ public struct GenresListView: View {
 /// Browse library tracks and albums grouped by Composer.
 public struct ComposersListView: View {
     @ObservedObject private var store: MobileLibraryStore
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -70,6 +116,50 @@ public struct ComposersListView: View {
                     systemImage: "music.quarternote.3",
                     description: Text("Composers appear once songs include composer metadata.")
                 )
+            } else if horizontalSizeClass == .regular {
+                ScrollView {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 16, alignment: .top)],
+                        spacing: 16
+                    ) {
+                        ForEach(store.composers) { composer in
+                            NavigationLink {
+                                MobileCategoryDetailView(
+                                    group: composer,
+                                    store: store,
+                                    allowPinGenreToHome: false
+                                )
+                            } label: {
+                                HStack(spacing: 14) {
+                                    MobileArtworkImage(
+                                        artworkHash: composer.artworkHash,
+                                        trackFilePath: composer.tracks.first?.filePath,
+                                        size: 56,
+                                        cornerRadius: 8,
+                                        cache: store.artworkCache
+                                    )
+                                    .frame(width: 56, height: 56)
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(composer.name)
+                                            .font(.headline)
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text("\(MobileLibraryFormatting.albumCountLabel(composer.albums.count)) · \(MobileLibraryFormatting.songCountLabel(composer.tracks.count))")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(12)
+                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(24)
+                }
             } else {
                 List(store.composers) { composer in
                     NavigationLink {

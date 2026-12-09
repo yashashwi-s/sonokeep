@@ -9,6 +9,7 @@ public struct NowPlayingView: View {
     @ObservedObject public var controller: MobilePlaybackController
     public var style: NowPlayingStyle
     public var onDismiss: (() -> Void)?
+    public var onEditTags: ((Track) -> Void)?
 
     @Environment(\.dismiss) private var environmentDismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -19,25 +20,16 @@ public struct NowPlayingView: View {
     @State private var showingEQSheet = false
     @State private var showingSleepTimerSheet = false
 
-    @State private var isScrubbing = false
-    @State private var scrubTime: Double = 0.0
-
     public init(
         controller: MobilePlaybackController,
         style: NowPlayingStyle = .standard,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        onEditTags: ((Track) -> Void)? = nil
     ) {
         self.controller = controller
         self.style = style
         self.onDismiss = onDismiss
-    }
-
-    private var displayedTime: Double {
-        isScrubbing ? scrubTime : controller.currentTime
-    }
-
-    private var effectiveDuration: Double {
-        max(controller.duration, controller.currentTrack?.effectiveDurationSeconds ?? 0.0)
+        self.onEditTags = onEditTags
     }
 
     private var hasActiveSleepTimer: Bool {
@@ -64,40 +56,44 @@ public struct NowPlayingView: View {
 
                 if let track = controller.currentTrack {
                     if showingLyrics {
-                        compactHeaderForLyrics(track: track)
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 8)
+                        VStack(spacing: 8) {
+                            compactHeaderForLyrics(track: track)
+                            formatTelemetryBadge
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 8)
 
-                        LyricsView(
+                        NowPlayingLiveLyricsView(
+                            clock: controller.clock,
                             lyrics: controller.currentLyrics,
                             syncedLines: controller.parsedSyncedLyrics,
-                            currentTime: controller.currentTime,
                             onSeek: { seconds in
                                 controller.seek(to: seconds)
                             }
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        ScrollView(.vertical, showsIndicators: false) {
-                            VStack(spacing: 18) {
-                                artworkSection(for: track)
-                                trackMetadataAndLoveRow(for: track)
-                                formatTelemetryBadge
-                            }
-                            .padding(.horizontal, 24)
-                            .padding(.top, 8)
-                            .padding(.bottom, 12)
+                        Spacer(minLength: 8)
+                        VStack(spacing: 16) {
+                            artworkSection(for: track)
+                            trackMetadataAndLoveRow(for: track)
+                            formatTelemetryBadge
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.horizontal, 24)
+                        Spacer(minLength: 12)
                     }
 
-                    VStack(spacing: 16) {
-                        scrubberSection
+                    VStack(spacing: 14) {
+                        NowPlayingScrubberView(
+                            clock: controller.clock,
+                            fallbackDuration: track.effectiveDurationSeconds,
+                            onSeek: { controller.seek(to: $0) }
+                        )
                         transportControls
                         utilityActionBar
                     }
                     .padding(.horizontal, 24)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
                     .padding(.bottom, 16)
                 } else {
                     ContentUnavailableView {
@@ -112,6 +108,7 @@ public struct NowPlayingView: View {
         .sheet(isPresented: $showingQueueSheet) {
             QueueAndSavedQueuesSheet(controller: controller)
                 .presentationDetents([.medium, .large])
+                .presentationBackground(.regularMaterial)
         }
         .sheet(isPresented: $showingEQSheet) {
             PerRouteEQSheet(controller: controller)
@@ -169,24 +166,43 @@ public struct NowPlayingView: View {
 
             Spacer()
 
-            Button {
-                showingQueueSheet = true
-            } label: {
-                Image(systemName: "list.bullet")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
+            if let track = controller.currentTrack, let onEditTags {
+                Menu {
+                    Button {
+                        onEditTags(track)
+                    } label: {
+                        Label("Edit Tags", systemImage: "tag")
+                    }
+                    Button {
+                        Task { await controller.toggleLoveCurrentTrack() }
+                    } label: {
+                        Label(
+                            controller.isCurrentTrackLoved ? "Remove from Loved" : "Love Song",
+                            systemImage: controller.isCurrentTrackLoved ? "heart.slash" : "heart"
+                        )
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("More song actions")
+            } else {
+                Color.clear
                     .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open queue and saved queues")
         }
         .padding(.horizontal, 12)
         .padding(.top, 4)
     }
 
     private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: 10) {
+        let canSkip = controller.currentQueueIndex + 1 < controller.queue.count
+            || (controller.repeatMode == .all && controller.queue.count > 1)
+        return HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
                 .accessibilityHidden(true)
@@ -195,6 +211,16 @@ public struct NowPlayingView: View {
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if canSkip {
+                Button("Skip") {
+                    Task {
+                        await controller.nextTrack()
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
             Button {
                 controller.clearPlaybackError()
             } label: {
@@ -210,7 +236,6 @@ public struct NowPlayingView: View {
         .padding(.vertical, 8)
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Artwork Presentation (Respects NowPlayingStyle)
@@ -361,87 +386,54 @@ public struct NowPlayingView: View {
     }
 
     private var formatTelemetryBadge: some View {
-        let badgeText = controller.telemetry.formattedBadge
+        let baseBadge = controller.telemetry.formattedBadge
+        let fullBadge: String = {
+            guard !baseBadge.isEmpty else { return "" }
+            if let rg = controller.telemetry.replayGainDB {
+                return "\(baseBadge) · Loudness \(String(format: "%+.1f dB", rg))"
+            }
+            return baseBadge
+        }()
         return Group {
-            if !badgeText.isEmpty {
-                HStack(spacing: 8) {
+            if !fullBadge.isEmpty {
+                HStack(spacing: 6) {
                     Image(systemName: controller.telemetry.outputRouteKind.systemImage)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
 
-                    Text(badgeText)
+                    Text(fullBadge)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-
-                    if let rg = controller.telemetry.replayGainDB {
-                        Text(String(format: "· %+.1f dB", rg))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                        .minimumScaleFactor(0.82)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(Color(.secondarySystemBackground))
                 .clipShape(Capsule())
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Audio format and output: \(badgeText)")
+                .accessibilityLabel("Audio format and output: \(fullBadge)")
             }
         }
     }
 
-    // MARK: - Timeline Scrubber & Transport Controls
-
-    private var scrubberSection: some View {
-        VStack(spacing: 4) {
-            Slider(
-                value: Binding(
-                    get: { displayedTime },
-                    set: { newVal in
-                        scrubTime = newVal
-                    }
-                ),
-                in: 0...max(1.0, effectiveDuration),
-                onEditingChanged: { editing in
-                    isScrubbing = editing
-                    if !editing {
-                        controller.seek(to: scrubTime)
-                    } else {
-                        scrubTime = controller.currentTime
-                    }
-                }
-            )
-            .accessibilityLabel("Playback position")
-            .accessibilityValue("\(formatTime(displayedTime)) of \(formatTime(effectiveDuration))")
-
-            HStack {
-                Text(formatTime(displayedTime))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("-\(formatTime(max(0.0, effectiveDuration - displayedTime)))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
+    // MARK: - Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat)
 
     private var transportControls: some View {
-        HStack(spacing: 28) {
+        HStack(spacing: 24) {
             Button {
-                controller.cycleRepeatMode()
+                controller.toggleShuffle()
             } label: {
-                Image(systemName: repeatSymbolName)
+                Image(systemName: "shuffle")
                     .font(.body)
-                    .foregroundStyle(controller.repeatMode == .off ? Color.secondary : Color.accentColor)
+                    .foregroundStyle(controller.isShuffleEnabled ? Color.accentColor : Color.secondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(repeatAccessibilityLabel)
+            .accessibilityLabel(controller.isShuffleEnabled ? "Shuffle on" : "Shuffle off")
+            .accessibilityAddTraits(controller.isShuffleEnabled ? [.isSelected] : [])
 
             Button {
                 Task {
@@ -485,21 +477,22 @@ public struct NowPlayingView: View {
             .accessibilityLabel("Next track")
 
             Button {
-                showingSleepTimerSheet = true
+                controller.cycleRepeatMode()
             } label: {
-                Image(systemName: hasActiveSleepTimer ? "moon.fill" : "moon")
+                Image(systemName: repeatSymbolName)
                     .font(.body)
-                    .foregroundStyle(hasActiveSleepTimer ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(controller.repeatMode == .off ? Color.secondary : Color.accentColor)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(sleepTimerAccessibilityLabel)
+            .accessibilityLabel(repeatAccessibilityLabel)
+            .accessibilityAddTraits(controller.repeatMode == .off ? [] : [.isSelected])
         }
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - Bottom Utility Bar (Lyrics, AirPlay, EQ, Sleep Timer, Queue)
+    // MARK: - Bottom Utility Bar (Lyrics, AirPlay, EQ, Sleep Timer, Queue — each once)
 
     private var utilityActionBar: some View {
         HStack {
@@ -561,9 +554,9 @@ public struct NowPlayingView: View {
                         .foregroundStyle(Color.accentColor)
                         .frame(minWidth: 44, minHeight: 44)
                 } else {
-                    Image(systemName: "timer")
+                    Image(systemName: hasActiveSleepTimer ? "moon.fill" : "moon")
                         .font(.body)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(hasActiveSleepTimer ? Color.accentColor : Color.secondary)
                         .frame(width: 44, height: 44)
                 }
             }
@@ -575,7 +568,7 @@ public struct NowPlayingView: View {
             Button {
                 showingQueueSheet = true
             } label: {
-                Image(systemName: "list.bullet.rectangle.stack")
+                Image(systemName: "list.bullet.rectangle")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .frame(width: 44, height: 44)
@@ -627,5 +620,76 @@ public struct NowPlayingView: View {
             return String(format: "%.0f kHz", khz)
         }
         return String(format: "%.1f kHz", khz)
+    }
+}
+
+/// Scrubber isolated onto `MobilePlaybackClock` so 10 Hz playback updates never re-render parent chrome.
+private struct NowPlayingScrubberView: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let fallbackDuration: Double
+    let onSeek: (Double) -> Void
+
+    @State private var isScrubbing = false
+    @State private var scrubTime: Double = 0.0
+
+    private var effectiveDuration: Double {
+        max(clock.duration, fallbackDuration)
+    }
+
+    private var displayedTime: Double {
+        min(max(0.0, isScrubbing ? scrubTime : clock.currentTime), max(0.0, effectiveDuration))
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Slider(
+                value: Binding(
+                    get: { displayedTime },
+                    set: { scrubTime = $0 }
+                ),
+                in: 0...max(1.0, effectiveDuration),
+                onEditingChanged: { editing in
+                    isScrubbing = editing
+                    if !editing {
+                        onSeek(scrubTime)
+                    } else {
+                        scrubTime = clock.currentTime
+                    }
+                }
+            )
+            .accessibilityLabel("Playback position")
+            .accessibilityValue("\(formatTime(displayedTime)) of \(formatTime(effectiveDuration))")
+
+            HStack {
+                Text(formatTime(displayedTime))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("-\(formatTime(max(0.0, effectiveDuration - displayedTime)))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded(.down)))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+private struct NowPlayingLiveLyricsView: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let lyrics: LyricsData
+    let syncedLines: [SyncedLyricLine]
+    let onSeek: (Double) -> Void
+
+    var body: some View {
+        LyricsView(
+            lyrics: lyrics,
+            syncedLines: syncedLines,
+            currentTime: clock.currentTime,
+            onSeek: onSeek
+        )
     }
 }

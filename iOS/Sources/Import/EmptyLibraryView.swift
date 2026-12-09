@@ -105,6 +105,8 @@ public struct EmptyLibraryView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .navigationTitle("SonoKeep")
+        .navigationBarTitleDisplayMode(.large)
     }
 
     private func choiceButton(

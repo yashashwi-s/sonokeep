@@ -32,7 +32,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         case .library(let category): return category.title
         case .playlist: return "Playlist"
         case .macSync: return "Mac Sync"
-        case .importMusic: return "Import Music"
+        case .importMusic: return "Add Music"
         case .settings: return "Settings"
         }
     }
@@ -87,6 +87,7 @@ public struct IPadWorkspaceView<
     public let syncPhase: MobileSyncPhase
     public let nowPlayingState: IPadNowPlayingState
     public let nowPlayingActions: IPadNowPlayingActions
+    public let playbackClock: MobilePlaybackClock?
     public let onDropAudioURLs: ([URL]) -> Void
     public let onDropTracksToPlaylist: ([UUID], UUID) -> Void
     public let onOpenNewWindow: (() -> Void)?
@@ -117,6 +118,7 @@ public struct IPadWorkspaceView<
         syncPhase: MobileSyncPhase = .idle,
         nowPlayingState: IPadNowPlayingState = .empty,
         nowPlayingActions: IPadNowPlayingActions = IPadNowPlayingActions(),
+        playbackClock: MobilePlaybackClock? = nil,
         onDropAudioURLs: @escaping ([URL]) -> Void = { _ in },
         onDropTracksToPlaylist: @escaping ([UUID], UUID) -> Void = { _, _ in },
         onOpenNewWindow: (() -> Void)? = nil,
@@ -140,6 +142,7 @@ public struct IPadWorkspaceView<
         self.syncPhase = syncPhase
         self.nowPlayingState = nowPlayingState
         self.nowPlayingActions = nowPlayingActions
+        self.playbackClock = playbackClock
         self.onDropAudioURLs = onDropAudioURLs
         self.onDropTracksToPlaylist = onDropTracksToPlaylist
         self.onOpenNewWindow = onOpenNewWindow
@@ -164,19 +167,23 @@ public struct IPadWorkspaceView<
         } detail: {
             GeometryReader { proxy in
                 let metrics = MobileLayoutMetrics(size: proxy.size)
-                NavigationStack {
-                    detailBody
-                        .environment(\.mobileLayoutMetrics, metrics)
-                        .toolbar {
-                            workspaceToolbar
-                        }
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    NavigationStack {
+                        detailBody
+                            .navigationBarTitleDisplayMode(.large)
+                            .environment(\.mobileLayoutMetrics, metrics)
+                            .toolbar {
+                                workspaceToolbar
+                            }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
                     if nowPlayingState.currentTrack != nil {
                         IPadMiniPlayerDockBar(
                             state: nowPlayingState,
                             actions: nowPlayingActions,
                             metrics: metrics,
+                            clock: playbackClock,
                             artwork: miniArtworkContent,
                             onExpandNowPlaying: {
                                 isPresentingNowPlaying = true
@@ -270,7 +277,7 @@ public struct IPadWorkspaceView<
                 .accessibilityLabel("Mac Sync")
                 .accessibilityValue(syncPhase.statusLine)
 
-                sidebarRow(title: "Import Music", systemImage: "square.and.arrow.down", destination: .importMusic)
+                sidebarRow(title: "Add Music", systemImage: "square.and.arrow.down", destination: .importMusic)
                 sidebarRow(title: "Settings", systemImage: "gearshape", destination: .settings)
             }
         }
@@ -379,7 +386,7 @@ public struct IPadWorkspaceView<
                         openWindow(id: MobileWindowID.nowPlaying)
                     }
                 } label: {
-                    Label("New Now Playing Window", systemImage: "rectangle.split.2x1")
+                    Label("Now Playing Window", systemImage: "rectangle.split.2x1")
                 }
             } label: {
                 Label("New Window", systemImage: "plus.rectangle.on.rectangle")
@@ -397,6 +404,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
     public let state: IPadNowPlayingState
     public let actions: IPadNowPlayingActions
     public let metrics: MobileLayoutMetrics
+    public let clock: MobilePlaybackClock?
     public let artwork: (Track?) -> ArtworkContent
     public let onExpandNowPlaying: () -> Void
     public let onOpenLyrics: () -> Void
@@ -409,6 +417,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
         state: IPadNowPlayingState,
         actions: IPadNowPlayingActions,
         metrics: MobileLayoutMetrics,
+        clock: MobilePlaybackClock? = nil,
         @ViewBuilder artwork: @escaping (Track?) -> ArtworkContent,
         onExpandNowPlaying: @escaping () -> Void,
         onOpenLyrics: @escaping () -> Void,
@@ -417,6 +426,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
         self.state = state
         self.actions = actions
         self.metrics = metrics
+        self.clock = clock
         self.artwork = artwork
         self.onExpandNowPlaying = onExpandNowPlaying
         self.onOpenLyrics = onOpenLyrics
@@ -424,105 +434,136 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
     }
 
     public var body: some View {
-        HStack(spacing: MobileDesignTokens.space12) {
-            Button {
-                onExpandNowPlaying()
-            } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    artwork(state.currentTrack)
-                        .frame(width: 44, height: 44)
-                        .mobileArtworkFrame(cornerRadius: MobileDesignTokens.artworkCompactRadius)
-                        .accessibilityHidden(true)
+        VStack(spacing: 0) {
+            if let clock {
+                IPadDockProgressLine(clock: clock, fallbackDuration: state.duration)
+            } else {
+                Divider()
+            }
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.primaryInk)
-                            .lineLimit(1)
+            HStack(spacing: MobileDesignTokens.space12) {
+                Button {
+                    onExpandNowPlaying()
+                } label: {
+                    HStack(spacing: MobileDesignTokens.space12) {
+                        artwork(state.currentTrack)
+                            .frame(width: 44, height: 44)
+                            .mobileArtworkFrame(cornerRadius: MobileDesignTokens.artworkCompactRadius)
+                            .accessibilityHidden(true)
 
-                        if let track = state.currentTrack {
-                            Text(subtitle(for: track))
-                                .font(.caption)
-                                .foregroundStyle(palette.secondaryInk)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(palette.primaryInk)
                                 .lineLimit(1)
+
+                            if let track = state.currentTrack {
+                                Text(subtitle(for: track))
+                                    .font(.caption)
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(1)
+                            }
                         }
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .mobilePointerHover(.highlight)
-            .accessibilityLabel("Now Playing: \(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")")
-            .accessibilityHint("Open full Now Playing view")
-
-            HStack(spacing: MobileDesignTokens.space4) {
-                if metrics.widthClass != .compact && !dynamicTypeSize.isAccessibilitySize {
-                    Button {
-                        actions.onPreviousTrack()
-                    } label: {
-                        Image(systemName: "backward.fill")
-                            .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
-                    }
-                    .buttonStyle(.plain)
-                    .mobilePointerHover(.highlight)
-                    .accessibilityLabel("Previous track")
-                }
-
-                Button {
-                    actions.onTogglePlayPause()
-                } label: {
-                    Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.title3)
-                        .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
-                .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
+                .accessibilityLabel("Now Playing: \(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")")
+                .accessibilityHint("Open full Now Playing view")
 
-                Button {
-                    actions.onNextTrack()
-                } label: {
-                    Image(systemName: "forward.fill")
-                        .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
-                }
-                .buttonStyle(.plain)
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("Next track")
+                HStack(spacing: MobileDesignTokens.space4) {
+                    if metrics.widthClass == .expanded && !dynamicTypeSize.isAccessibilitySize {
+                        Button {
+                            actions.onToggleShuffle()
+                        } label: {
+                            Image(systemName: "shuffle")
+                                .foregroundStyle(state.isShuffleEnabled ? palette.accentColor : palette.secondaryInk)
+                                .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        }
+                        .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel(state.isShuffleEnabled ? "Shuffle on" : "Shuffle off")
+                    }
 
-                if metrics.widthClass != .compact && !dynamicTypeSize.isAccessibilitySize {
-                    Divider()
-                        .frame(height: 20)
-                        .padding(.horizontal, MobileDesignTokens.space4)
+                    if metrics.containerWidth >= 460 && !dynamicTypeSize.isAccessibilitySize {
+                        Button {
+                            actions.onPreviousTrack()
+                        } label: {
+                            Image(systemName: "backward.fill")
+                                .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        }
+                        .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel("Previous track")
+                    }
 
                     Button {
-                        onOpenLyrics()
+                        actions.onTogglePlayPause()
                     } label: {
-                        Image(systemName: "quote.bubble")
+                        Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.title3)
                             .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
                     }
                     .buttonStyle(.plain)
                     .mobilePointerHover(.highlight)
-                    .accessibilityLabel("Show lyrics")
+                    .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
 
                     Button {
-                        onOpenQueue()
+                        actions.onNextTrack()
                     } label: {
-                        Image(systemName: "list.bullet")
+                        Image(systemName: "forward.fill")
                             .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
                     }
                     .buttonStyle(.plain)
                     .mobilePointerHover(.highlight)
-                    .accessibilityLabel("Show queue")
+                    .accessibilityLabel("Next track")
+
+                    if metrics.widthClass == .expanded && !dynamicTypeSize.isAccessibilitySize {
+                        Button {
+                            actions.onCycleRepeatMode()
+                        } label: {
+                            Image(systemName: state.repeatMode == .one ? "repeat.1" : "repeat")
+                                .foregroundStyle(state.repeatMode == .off ? palette.secondaryInk : palette.accentColor)
+                                .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        }
+                        .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel(state.repeatMode == .off ? "Repeat off" : (state.repeatMode == .one ? "Repeat current song" : "Repeat queue"))
+                    }
+
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Divider()
+                            .frame(height: 20)
+                            .padding(.horizontal, MobileDesignTokens.space4)
+
+                        Button {
+                            onOpenLyrics()
+                        } label: {
+                            Image(systemName: "quote.bubble")
+                                .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        }
+                        .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel("Show lyrics")
+
+                        Button {
+                            onOpenQueue()
+                        } label: {
+                            Image(systemName: "list.bullet")
+                                .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        }
+                        .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel("Show queue")
+                    }
                 }
             }
+            .padding(.horizontal, metrics.horizontalMargin)
+            .padding(.vertical, MobileDesignTokens.space8)
         }
-        .padding(.horizontal, metrics.horizontalMargin)
-        .padding(.vertical, MobileDesignTokens.space8)
         .background(.bar)
-        .overlay(alignment: .top) {
-            Divider()
-        }
     }
 
     private func subtitle(for track: Track) -> String {
@@ -531,5 +572,31 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
             return "\(artist) · \(state.telemetry.formattedBadge)"
         }
         return artist
+    }
+}
+
+private struct IPadDockProgressLine: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let fallbackDuration: Double
+    @Environment(\.mobileThemePalette) private var palette
+
+    private var fraction: CGFloat {
+        let total = max(clock.duration, fallbackDuration)
+        guard total > 0 else { return 0 }
+        return CGFloat(min(1.0, max(0.0, clock.currentTime / total)))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle()
+                    .fill(palette.separator.opacity(0.45))
+                Rectangle()
+                    .fill(palette.accentColor)
+                    .frame(width: geo.size.width * fraction)
+            }
+        }
+        .frame(height: 2)
+        .accessibilityHidden(true)
     }
 }

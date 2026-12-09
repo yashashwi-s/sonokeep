@@ -9,6 +9,7 @@ public struct MobileHomeView: View {
     private let onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showingSectionEditor = false
     @State private var queuePendingDeletion: SavedQueue?
 
@@ -21,7 +22,8 @@ public struct MobileHomeView: View {
     }
 
     private var albumCardWidth: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 190 : 156
+        if dynamicTypeSize.isAccessibilitySize { return 190 }
+        return horizontalSizeClass == .regular ? 182 : 156
     }
 
     public var body: some View {
@@ -33,18 +35,7 @@ public struct MobileHomeView: View {
             }
         }
         .navigationTitle("Home")
-        .toolbar {
-            if !store.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingSectionEditor = true
-                    } label: {
-                        Label("Customize Home", systemImage: "slider.horizontal.3")
-                    }
-                    .accessibilityLabel("Customize Home sections")
-                }
-            }
-        }
+        .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showingSectionEditor) {
             HomeSectionEditorSheet(store: store)
         }
@@ -166,6 +157,26 @@ public struct MobileHomeView: View {
                     }) {
                         defaultSmartPlaylistsShelf
                     }
+
+                    HStack(spacing: 12) {
+                        if !store.tracks.isEmpty {
+                            Button {
+                                store.play(tracks: store.tracks.shuffled(), startingAt: 0)
+                            } label: {
+                                Label("Shuffle Library", systemImage: "shuffle")
+                            }
+                            .buttonStyle(.bordered)
+                        }
+
+                        Button {
+                            showingSectionEditor = true
+                        } label: {
+                            Label("Customize Home", systemImage: "slider.horizontal.3")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
                 }
             }
             .padding(.vertical, 16)
@@ -226,21 +237,23 @@ public struct MobileHomeView: View {
         }
     }
 
+    @ViewBuilder
     private func albumsShelfSection(title: String) -> some View {
         let albums = Array(store.groupedAlbums.prefix(16))
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title: title, subtitle: nil) {
-                NavigationLink {
-                    AlbumsGridView(store: store)
-                } label: {
-                    Text("See All")
-                        .font(.subheadline)
+        let recentIDs = store.recentlyAddedAlbums(limit: 16).map(\.id)
+        let recentlyAddedIsVisible = store.homeConfig.visibleSections.contains { $0.kind == .recentlyAdded }
+        // Hide Albums shelf when it would simply mirror Recently Added verbatim
+        if !albums.isEmpty && !(recentlyAddedIsVisible && albums.map(\.id) == recentIDs) {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: title, subtitle: nil) {
+                    NavigationLink {
+                        AlbumsGridView(store: store)
+                    } label: {
+                        Text("See All")
+                            .font(.subheadline)
+                    }
                 }
-            }
 
-            if albums.isEmpty {
-                quietEmptyHint("No albums in your library yet.")
-            } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(albums) { album in
@@ -253,24 +266,21 @@ public struct MobileHomeView: View {
         }
     }
 
+    @ViewBuilder
     private func mostPlayedSection(title: String) -> some View {
         let topTracks = store.mostPlayedTracks(limit: 8)
-        let statsSubtitle: String? = store.playHistoryStats.totalPlays > 0
-            ? "\(store.playHistoryStats.totalPlays) plays on this device"
-            : nil
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title: title, subtitle: statsSubtitle) {
-                if !topTracks.isEmpty {
+        if !topTracks.isEmpty {
+            let statsSubtitle: String? = store.playHistoryStats.totalPlays > 0
+                ? "\(store.playHistoryStats.totalPlays) plays on this device"
+                : nil
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: title, subtitle: statsSubtitle) {
                     Button("Play All") {
                         store.play(tracks: topTracks, startingAt: 0)
                     }
                     .font(.subheadline)
                 }
-            }
 
-            if topTracks.isEmpty {
-                quietEmptyHint("Songs you play often will appear here.")
-            } else {
                 VStack(spacing: 0) {
                     ForEach(Array(topTracks.enumerated()), id: \.element.id) { index, track in
                         compactTrackRow(
@@ -291,21 +301,18 @@ public struct MobileHomeView: View {
         }
     }
 
+    @ViewBuilder
     private func lovedSection(title: String) -> some View {
         let loved = store.lovedTracks(limit: 12)
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title: title, subtitle: nil) {
-                if !loved.isEmpty {
+        if !loved.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: title, subtitle: nil) {
                     Button("Play All") {
                         store.play(tracks: loved, startingAt: 0)
                     }
                     .font(.subheadline)
                 }
-            }
 
-            if loved.isEmpty {
-                quietEmptyHint("Mark songs as Loved to keep them pinned here.")
-            } else {
                 VStack(spacing: 0) {
                     ForEach(Array(loved.prefix(6).enumerated()), id: \.element.id) { index, track in
                         compactTrackRow(
@@ -326,21 +333,18 @@ public struct MobileHomeView: View {
         }
     }
 
+    @ViewBuilder
     private func thisTimeLastYearSection(title: String) -> some View {
         let tracks = store.thisTimeLastYearTracks
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title: title, subtitle: nil) {
-                if !tracks.isEmpty {
+        if !tracks.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: title, subtitle: nil) {
                     Button("Play All") {
                         store.play(tracks: tracks, startingAt: 0)
                     }
                     .font(.subheadline)
                 }
-            }
 
-            if tracks.isEmpty {
-                quietEmptyHint("Listening history from this time last year will appear here.")
-            } else {
                 VStack(spacing: 0) {
                     ForEach(Array(tracks.prefix(6).enumerated()), id: \.element.id) { index, track in
                         compactTrackRow(
@@ -438,21 +442,20 @@ public struct MobileHomeView: View {
         }
     }
 
+    @ViewBuilder
     private func savedQueuesSection(title: String) -> some View {
         let queues = store.savedQueues
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title: title, subtitle: nil) { EmptyView() }
+        if !queues.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: title, subtitle: nil) { EmptyView() }
 
-            if queues.isEmpty {
-                quietEmptyHint("Save a listening queue from Now Playing to resume it here.")
-            } else {
                 VStack(spacing: 0) {
                     ForEach(Array(queues.enumerated()), id: \.element.id) { index, queue in
                         Button {
                             store.activateSavedQueue(queue)
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "list.bullet.rectangle.stack")
+                                Image(systemName: "list.bullet.rectangle")
                                     .font(.title3)
                                     .foregroundStyle(.secondary)
                                     .frame(width: 36, height: 36)

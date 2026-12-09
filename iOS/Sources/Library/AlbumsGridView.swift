@@ -14,7 +14,7 @@ public enum MobileAlbumReleaseFilter: String, CaseIterable, Identifiable, Sendab
     public var title: String {
         switch self {
         case .all: return "All"
-        case .album: return "Albums"
+        case .album: return "Full Albums"
         case .ep: return "EPs"
         case .single: return "Singles"
         case .compilation: return "Compilations"
@@ -228,8 +228,8 @@ public struct AlbumsGridView: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 16)
             }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
         }
     }
 
@@ -251,17 +251,17 @@ public struct AlbumsGridView: View {
                     .foregroundStyle(.primary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
 
-                HStack(spacing: 4) {
-                    Text(album.albumArtist)
-                        .lineLimit(1)
-                    if let year = album.year {
-                        Text("·")
-                        Text(String(year))
-                            .monospacedDigit()
-                    }
+                Text(album.albumArtist)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                if let year = album.year {
+                    Text(String(year))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .monospacedDigit()
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
 
                 if album.discCount > 1 || album.releaseType != .album {
                     Text(albumBadgeLine(for: album))

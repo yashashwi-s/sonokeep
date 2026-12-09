@@ -11,6 +11,7 @@ public struct LyricsView: View {
     public let onSeek: (Double) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var userIsScrollingManually = false
     @State private var resumeAutoScrollTask: Task<Void, Never>?
 
@@ -63,9 +64,10 @@ public struct LyricsView: View {
     }
 
     private var syncedLyricsScrollView: some View {
-        ScrollViewReader { proxy in
+        let isRegular = horizontalSizeClass == .regular
+        return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: isRegular ? 18 : 14) {
                     ForEach(Array(syncedLines.enumerated()), id: \.offset) { idx, line in
                         let isActive = (idx == activeIndex)
                         let isPast = (activeIndex != nil && idx < activeIndex!)
@@ -76,7 +78,11 @@ public struct LyricsView: View {
                             onSeek(line.timestampSeconds)
                         } label: {
                             Text(displayText)
-                                .font(isActive ? .title3.weight(.semibold) : .body)
+                                .font(
+                                    isRegular
+                                        ? (isActive ? .title2.weight(.semibold) : .title3)
+                                        : (isActive ? .title3.weight(.semibold) : .body)
+                                )
                                 .foregroundStyle(
                                     isActive ? Color.primary : (isPast ? Color.secondary.opacity(0.65) : Color.secondary)
                                 )

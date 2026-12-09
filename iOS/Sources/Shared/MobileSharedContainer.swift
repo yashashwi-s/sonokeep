@@ -52,6 +52,141 @@ public enum MobileAppGroup {
     }
 }
 
+/// Resolves and self-heals app-managed track file paths across iOS sandbox and App Group
+/// container UUID relocations (such as reinstalls, app updates, or device restores).
+public enum MobileTrackPathResolver {
+    private static let managedMusicMarkers: [String] = [
+        "/Library/Application Support/SonoKeepMobile/Music/",
+        "/SonoKeepMobile/Music/",
+        "/Music/"
+    ]
+
+    /// Resolves a track's playable URL on disk.
+    /// Returns `(url, didRelocate)` where `didRelocate` is true if the file was found at a
+    /// relocated path different from `track.filePath`.
+    public static func resolveFileURL(
+        for track: Track,
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL
+    ) -> (url: URL, didRelocate: Bool)? {
+        let fm = FileManager.default
+        if !track.filePath.isEmpty && fm.fileExists(atPath: track.filePath) {
+            return (URL(fileURLWithPath: track.filePath), false)
+        }
+
+        if let relative = sanitizedRelativePath(track.relativePath) {
+            let candidate = musicDirectoryURL.appendingPathComponent(relative)
+            if fm.fileExists(atPath: candidate.path) {
+                return (candidate, candidate.path != track.filePath)
+            }
+        }
+
+        if let suffix = extractManagedSuffix(from: track.filePath) {
+            let candidate = musicDirectoryURL.appendingPathComponent(suffix)
+            if fm.fileExists(atPath: candidate.path) {
+                return (candidate, candidate.path != track.filePath)
+            }
+        }
+
+        return nil
+    }
+
+    /// Detects and repairs stale sandbox container prefixes stored in `sources` and `tracks`.
+    /// Uses an O(sources) fast path with zero per-file filesystem syscalls when paths are already current.
+    @discardableResult
+    public static func repairRelocatedContainerPaths(
+        in database: LibraryDatabase,
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL
+    ) async -> Int {
+        let fm = FileManager.default
+        let currentMusicRoot = trimmedDirectoryPath(musicDirectoryURL.path)
+        let currentMusicPrefix = currentMusicRoot + "/"
+        var repairedCount = 0
+
+        if let sources = try? await database.fetchSources() {
+            for var source in sources {
+                let oldRoot = trimmedDirectoryPath(source.rootPath)
+                guard !oldRoot.isEmpty, oldRoot != currentMusicRoot else { continue }
+                let looksLikeRelocatedManagedRoot = oldRoot.hasSuffix("/Library/Application Support/SonoKeepMobile/Music")
+                    || oldRoot.hasSuffix("/SonoKeepMobile/Music")
+                    || (!fm.fileExists(atPath: oldRoot) && oldRoot.hasSuffix("/Music"))
+                guard looksLikeRelocatedManagedRoot else { continue }
+
+                if let moved = try? await database.updateTrackPathsForDirectoryRename(
+                    sourceID: source.id,
+                    oldPrefix: oldRoot,
+                    newPrefix: currentMusicRoot
+                ) {
+                    repairedCount += moved
+                }
+                source.rootPath = currentMusicRoot
+                try? await database.upsertSource(source)
+            }
+        }
+
+        // Fast-check tracks whose path contains an older container prefix outside currentMusicPrefix.
+        guard let allTracks = try? await database.fetchAllTracks(sort: TrackSortSpec(field: "title", ascending: true)) else {
+            return repairedCount
+        }
+
+        var relocatedTracks: [Track] = []
+        for var track in allTracks {
+            guard !track.filePath.isEmpty, !track.filePath.hasPrefix(currentMusicPrefix) else { continue }
+            let looksLikeOldContainerPath = track.filePath.contains("/Containers/Data/Application/")
+                || track.filePath.contains("/Containers/Shared/AppGroup/")
+                || track.filePath.contains("/SonoKeepMobile/Music/")
+            guard looksLikeOldContainerPath || track.relativePath != nil else { continue }
+            guard !fm.fileExists(atPath: track.filePath) else { continue }
+
+            if let resolved = resolveFileURL(for: track, musicDirectoryURL: musicDirectoryURL),
+               resolved.didRelocate {
+                track.filePath = resolved.url.path
+                if (track.relativePath ?? "").isEmpty, resolved.url.path.hasPrefix(currentMusicPrefix) {
+                    track.relativePath = String(resolved.url.path.dropFirst(currentMusicPrefix.count))
+                }
+                relocatedTracks.append(track)
+            }
+        }
+
+        if !relocatedTracks.isEmpty {
+            try? await database.upsertTracks(relocatedTracks)
+            repairedCount += relocatedTracks.count
+        }
+
+        return repairedCount
+    }
+
+    private static func sanitizedRelativePath(_ raw: String?) -> String? {
+        guard var trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        while trimmed.hasPrefix("/") {
+            trimmed.removeFirst()
+        }
+        guard !trimmed.isEmpty, !trimmed.contains("..") else { return nil }
+        return trimmed
+    }
+
+    private static func extractManagedSuffix(from filePath: String) -> String? {
+        for marker in managedMusicMarkers {
+            if let range = filePath.range(of: marker) {
+                let suffix = String(filePath[range.upperBound...])
+                if !suffix.isEmpty, !suffix.contains("..") {
+                    return suffix
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func trimmedDirectoryPath(_ path: String) -> String {
+        var result = path
+        while result.count > 1 && result.hasSuffix("/") {
+            result.removeLast()
+        }
+        return result
+    }
+}
+
 /// Lightweight cross-process snapshot read by WidgetKit, StandBy, Lock Screen, and Control Center.
 public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     public var trackID: UUID?

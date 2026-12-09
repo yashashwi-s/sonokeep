@@ -102,6 +102,175 @@ public enum MobileCosmeticColors {
         }
     }
 
+    public static func nowPlayingStyleDescription(for style: NowPlayingStyle) -> String {
+        switch style {
+        case .standard: return "Balanced square artwork and format details"
+        case .vinylDisc: return "Centered circular disc artwork layout"
+        case .technicalConsole: return "Compact artwork with a structured format readout"
+        case .fullBleedArtwork: return "Expanded edge-to-edge album artwork"
+        }
+    }
+
+    public static func appIconSymbol(for icon: AlternateAppIcon) -> String {
+        switch icon {
+        case .standard: return "app"
+        case .braunDial: return "dial.medium"
+        case .reelToReel: return "recordingtape"
+        case .monochrome: return "square.lefthalf.filled"
+        case .vermilionSquare: return "square.fill"
+        }
+    }
+
+    @ViewBuilder
+    public static func supporterLockBadge() -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "lock.fill")
+                .font(.caption2)
+            Text("Supporter")
+                .font(.caption.weight(.medium))
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Color(uiColor: .secondarySystemFill), in: Capsule())
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    public static func themeSwatchPreview(for theme: SKThemePreset, accent: Color) -> some View {
+        let canvas: Color = {
+            switch theme {
+            case .studio: return Color(uiColor: .systemBackground)
+            case .braunPaper: return Color(red: 0.97, green: 0.96, blue: 0.93)
+            case .braunGraphite: return Color(red: 0.14, green: 0.15, blue: 0.16)
+            case .studioMono: return Color(red: 0.11, green: 0.11, blue: 0.11)
+            }
+        }()
+        let surface: Color = {
+            switch theme {
+            case .studio: return Color(uiColor: .secondarySystemBackground)
+            case .braunPaper: return Color(red: 0.93, green: 0.91, blue: 0.87)
+            case .braunGraphite: return Color(red: 0.21, green: 0.22, blue: 0.24)
+            case .studioMono: return Color(red: 0.18, green: 0.18, blue: 0.18)
+            }
+        }()
+        themeSwatchTile(canvas: canvas, surface: surface, accent: accent)
+    }
+
+    @ViewBuilder
+    public static func supporterThemeSwatchPreview(for theme: SupporterThemePreset, accent: Color) -> some View {
+        let canvas: Color = {
+            switch theme {
+            case .midnightOLED: return .black
+            case .warmVinyl: return Color(red: 0.14, green: 0.11, blue: 0.09)
+            case .nordicFrost: return Color(red: 0.93, green: 0.95, blue: 0.97)
+            case .sepiaTape: return Color(red: 0.96, green: 0.93, blue: 0.88)
+            }
+        }()
+        let surface: Color = {
+            switch theme {
+            case .midnightOLED: return Color(red: 0.09, green: 0.09, blue: 0.10)
+            case .warmVinyl: return Color(red: 0.22, green: 0.18, blue: 0.14)
+            case .nordicFrost: return Color(red: 0.86, green: 0.90, blue: 0.94)
+            case .sepiaTape: return Color(red: 0.91, green: 0.86, blue: 0.79)
+            }
+        }()
+        themeSwatchTile(canvas: canvas, surface: surface, accent: accent)
+    }
+
+    @ViewBuilder
+    private static func themeSwatchTile(canvas: Color, surface: Color, accent: Color) -> some View {
+        HStack(spacing: 0) {
+            canvas
+            surface
+            accent
+        }
+        .frame(width: 36, height: 24)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color(uiColor: .separator), lineWidth: 0.5)
+        )
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    public static func appIconThumbnailPreview(for icon: AlternateAppIcon) -> some View {
+        let bg: Color = {
+            switch icon {
+            case .standard: return Color(uiColor: .systemGray5)
+            case .braunDial: return Color(red: 0.94, green: 0.93, blue: 0.90)
+            case .reelToReel: return Color(red: 0.16, green: 0.16, blue: 0.18)
+            case .monochrome: return Color(red: 0.12, green: 0.12, blue: 0.12)
+            case .vermilionSquare: return Color(red: 0.85, green: 0.25, blue: 0.16)
+            }
+        }()
+        let fg: Color = {
+            switch icon {
+            case .standard: return .primary
+            case .braunDial: return Color(red: 0.14, green: 0.14, blue: 0.14)
+            case .reelToReel, .monochrome, .vermilionSquare: return .white
+            }
+        }()
+        ZStack {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(bg)
+            Image(systemName: appIconSymbol(for: icon))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(fg)
+        }
+        .frame(width: 30, height: 30)
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color(uiColor: .separator), lineWidth: 0.5)
+        )
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    public static func nowPlayingStylePreview(for style: NowPlayingStyle, accent: Color) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemFill))
+            switch style {
+            case .standard:
+                VStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color.secondary.opacity(0.45))
+                        .frame(width: 18, height: 14)
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(accent.opacity(0.75))
+                        .frame(width: 18, height: 2)
+                }
+            case .vinylDisc:
+                Circle()
+                    .fill(Color.secondary.opacity(0.45))
+                    .frame(width: 18, height: 18)
+                    .overlay(Circle().fill(Color(uiColor: .systemBackground)).frame(width: 5, height: 5))
+            case .technicalConsole:
+                VStack(spacing: 2) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color.secondary.opacity(0.45))
+                        .frame(width: 12, height: 10)
+                    HStack(spacing: 2) {
+                        RoundedRectangle(cornerRadius: 1).fill(accent.opacity(0.7)).frame(width: 9, height: 4)
+                        RoundedRectangle(cornerRadius: 1).fill(Color.secondary.opacity(0.35)).frame(width: 9, height: 4)
+                    }
+                }
+            case .fullBleedArtwork:
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color.secondary.opacity(0.5))
+                    .frame(width: 24, height: 20)
+            }
+        }
+        .frame(width: 32, height: 26)
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color(uiColor: .separator), lineWidth: 0.5)
+        )
+        .accessibilityHidden(true)
+    }
+
     private static func adaptiveColor(
         light: (Int, Int, Int),
         dark: (Int, Int, Int)

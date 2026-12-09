@@ -21,7 +21,7 @@ public enum IPadNowPlayingPanel: String, CaseIterable, Identifiable, Sendable, H
     public var systemImage: String {
         switch self {
         case .upNext: return "list.bullet"
-        case .savedQueues: return "list.bullet.rectangle.stack"
+        case .savedQueues: return "list.bullet.rectangle"
         case .lyrics: return "quote.bubble"
         }
     }
@@ -34,6 +34,8 @@ public enum IPadNowPlayingPanel: String, CaseIterable, Identifiable, Sendable, H
 public struct IPadNowPlayingState: Sendable, Equatable {
     public var currentTrack: Track?
     public var isPlaying: Bool
+    public var isShuffleEnabled: Bool
+    public var repeatMode: RepeatMode
     public var currentTime: Double
     public var duration: Double
     public var queue: [Track]
@@ -50,6 +52,8 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     public init(
         currentTrack: Track? = nil,
         isPlaying: Bool = false,
+        isShuffleEnabled: Bool = false,
+        repeatMode: RepeatMode = .off,
         currentTime: Double = 0,
         duration: Double = 0,
         queue: [Track] = [],
@@ -63,6 +67,8 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     ) {
         self.currentTrack = currentTrack
         self.isPlaying = isPlaying
+        self.isShuffleEnabled = isShuffleEnabled
+        self.repeatMode = repeatMode
         self.currentTime = currentTime
         self.duration = duration
         self.queue = queue
@@ -77,10 +83,13 @@ public struct IPadNowPlayingState: Sendable, Equatable {
 
     @MainActor
     public init(from playback: any MobilePlaybackControlling) {
+        let concrete = playback as? MobilePlaybackController
         self.init(
             currentTrack: playback.currentTrack,
             isPlaying: playback.isPlaying,
-            currentTime: playback.currentTime,
+            isShuffleEnabled: concrete?.isShuffleEnabled ?? false,
+            repeatMode: concrete?.repeatMode ?? .off,
+            currentTime: 0,
             duration: playback.duration,
             queue: playback.queue,
             currentQueueIndex: playback.currentQueueIndex,
@@ -108,7 +117,10 @@ public struct IPadNowPlayingActions {
     public var onTogglePlayPause: () -> Void
     public var onNextTrack: () -> Void
     public var onPreviousTrack: () -> Void
+    public var onToggleShuffle: () -> Void
+    public var onCycleRepeatMode: () -> Void
     public var onSeek: (Double) -> Void
+    public var onSeekRelative: ((Double) -> Void)?
     public var onToggleLove: (Track) -> Void
     public var onOpenEQ: () -> Void
     public var onOpenSleepTimer: () -> Void
@@ -119,13 +131,17 @@ public struct IPadNowPlayingActions {
     public var onSwitchSavedQueue: (UUID) -> Void
     public var onDeleteSavedQueue: (UUID) -> Void
     public var onOpenInNewWindow: (() -> Void)?
+    public var onShowLibraryWindow: (() -> Void)?
     public var onDismiss: (() -> Void)?
 
     public init(
         onTogglePlayPause: @escaping () -> Void = {},
         onNextTrack: @escaping () -> Void = {},
         onPreviousTrack: @escaping () -> Void = {},
+        onToggleShuffle: @escaping () -> Void = {},
+        onCycleRepeatMode: @escaping () -> Void = {},
         onSeek: @escaping (Double) -> Void = { _ in },
+        onSeekRelative: ((Double) -> Void)? = nil,
         onToggleLove: @escaping (Track) -> Void = { _ in },
         onOpenEQ: @escaping () -> Void = {},
         onOpenSleepTimer: @escaping () -> Void = {},
@@ -136,12 +152,16 @@ public struct IPadNowPlayingActions {
         onSwitchSavedQueue: @escaping (UUID) -> Void = { _ in },
         onDeleteSavedQueue: @escaping (UUID) -> Void = { _ in },
         onOpenInNewWindow: (() -> Void)? = nil,
+        onShowLibraryWindow: (() -> Void)? = nil,
         onDismiss: (() -> Void)? = nil
     ) {
         self.onTogglePlayPause = onTogglePlayPause
         self.onNextTrack = onNextTrack
         self.onPreviousTrack = onPreviousTrack
+        self.onToggleShuffle = onToggleShuffle
+        self.onCycleRepeatMode = onCycleRepeatMode
         self.onSeek = onSeek
+        self.onSeekRelative = onSeekRelative
         self.onToggleLove = onToggleLove
         self.onOpenEQ = onOpenEQ
         self.onOpenSleepTimer = onOpenSleepTimer
@@ -152,6 +172,7 @@ public struct IPadNowPlayingActions {
         self.onSwitchSavedQueue = onSwitchSavedQueue
         self.onDeleteSavedQueue = onDeleteSavedQueue
         self.onOpenInNewWindow = onOpenInNewWindow
+        self.onShowLibraryWindow = onShowLibraryWindow
         self.onDismiss = onDismiss
     }
 }
@@ -172,6 +193,7 @@ public struct IPadNowPlayingSplitView<
     public let actions: IPadNowPlayingActions
     @Binding public var selectedPanel: IPadNowPlayingPanel
     public let showWindowControls: Bool
+    public let clock: MobilePlaybackClock?
 
     private let artworkBuilder: (Track?) -> ArtworkContent
     private let upNextBuilder: () -> UpNextContent
@@ -192,6 +214,7 @@ public struct IPadNowPlayingSplitView<
         actions: IPadNowPlayingActions,
         selectedPanel: Binding<IPadNowPlayingPanel>,
         showWindowControls: Bool = true,
+        clock: MobilePlaybackClock? = nil,
         @ViewBuilder artwork: @escaping (Track?) -> ArtworkContent,
         @ViewBuilder upNext: @escaping () -> UpNextContent,
         @ViewBuilder savedQueues: @escaping () -> SavedQueuesContent,
@@ -202,6 +225,7 @@ public struct IPadNowPlayingSplitView<
         self.actions = actions
         self._selectedPanel = selectedPanel
         self.showWindowControls = showWindowControls
+        self.clock = clock
         self.artworkBuilder = artwork
         self.upNextBuilder = upNext
         self.savedQueuesBuilder = savedQueues
@@ -261,14 +285,30 @@ public struct IPadNowPlayingSplitView<
                 Button {
                     onDismiss()
                 } label: {
-                    Label("Close", systemImage: "chevron.down")
-                        .labelStyle(.iconOnly)
+                    Label("Done", systemImage: "chevron.down")
+                        .labelStyle(.titleAndIcon)
                         .font(.body.weight(.semibold))
-                        .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        .frame(minHeight: MobileDesignTokens.minTapTarget)
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("Close Now Playing")
+            } else if !showWindowControls {
+                Button {
+                    if let showLib = actions.onShowLibraryWindow {
+                        showLib()
+                    } else {
+                        openWindow(id: MobileWindowID.main)
+                    }
+                } label: {
+                    Label("Show Library", systemImage: "rectangle.grid.2x2")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Show Library window")
             }
 
             Text("Now Playing")
@@ -298,14 +338,16 @@ public struct IPadNowPlayingSplitView<
         }
         .padding(.horizontal, metrics.horizontalMargin)
         .padding(.vertical, MobileDesignTokens.space12)
-        .background(.bar)
+        .background(palette.canvasBackground)
         .overlay(alignment: .bottom) {
             Divider()
         }
     }
 
     private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: MobileDesignTokens.space8) {
+        let canSkip = state.currentQueueIndex + 1 < state.queue.count
+            || (state.repeatMode == .all && state.queue.count > 1)
+        return HStack(spacing: MobileDesignTokens.space8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(palette.criticalColor)
                 .accessibilityHidden(true)
@@ -314,6 +356,14 @@ public struct IPadNowPlayingSplitView<
                 .foregroundStyle(palette.criticalColor)
                 .lineLimit(2)
             Spacer(minLength: 0)
+            if canSkip {
+                Button("Skip") {
+                    actions.onNextTrack()
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
         }
         .padding(.horizontal, MobileDesignTokens.space16)
         .padding(.vertical, MobileDesignTokens.space8)
@@ -321,8 +371,6 @@ public struct IPadNowPlayingSplitView<
         .overlay(alignment: .bottom) {
             Divider()
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Playback error: \(message)")
     }
 
     // MARK: - Leading Column (Artwork + Telemetry + Transport)
@@ -331,9 +379,10 @@ public struct IPadNowPlayingSplitView<
         ScrollView {
             leadingColumnContent(metrics: metrics, inSplitLayout: inSplitLayout)
                 .padding(.horizontal, metrics.horizontalMargin)
-                .padding(.vertical, MobileDesignTokens.space24)
+                .padding(.vertical, MobileDesignTokens.space20)
                 .frame(maxWidth: .infinity)
         }
+        .background(palette.canvasBackground)
         .scrollBounceBehavior(.basedOnSize)
     }
 
@@ -341,14 +390,23 @@ public struct IPadNowPlayingSplitView<
     private func leadingColumnContent(metrics: MobileLayoutMetrics, inSplitLayout: Bool) -> some View {
         let artworkEdge = metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout)
 
-        VStack(spacing: MobileDesignTokens.space20) {
+        VStack(spacing: MobileDesignTokens.space16) {
             styledArtwork(edge: artworkEdge)
 
             trackMetadataHeader
 
             telemetryBadgeRow
 
-            scrubberSection
+            if let clock {
+                IPadClockScrubberView(
+                    clock: clock,
+                    fallbackDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
+                    isDisabled: state.currentTrack == nil,
+                    onSeek: actions.onSeek
+                )
+            } else {
+                scrubberSection
+            }
 
             transportControls
 
@@ -483,12 +541,19 @@ public struct IPadNowPlayingSplitView<
             if let track = state.currentTrack {
                 Button {
                     MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
-                    actions.onToggleLove(track)
+                    if reduceMotion {
+                        actions.onToggleLove(track)
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            actions.onToggleLove(track)
+                        }
+                    }
                 } label: {
                     Image(systemName: track.isLoved ? "heart.fill" : "heart")
                         .font(.title3)
                         .foregroundStyle(track.isLoved ? palette.accentColor : palette.secondaryInk)
                         .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
@@ -500,24 +565,25 @@ public struct IPadNowPlayingSplitView<
 
     @ViewBuilder
     private var telemetryBadgeRow: some View {
-        let badge = state.telemetry.formattedBadge
-        if !badge.isEmpty {
+        let baseBadge = state.telemetry.formattedBadge
+        let fullBadge: String = {
+            guard !baseBadge.isEmpty else { return "" }
+            if let rg = state.telemetry.replayGainDB {
+                return "\(baseBadge) · Loudness \(String(format: "%+.1f dB", rg))"
+            }
+            return baseBadge
+        }()
+        if !fullBadge.isEmpty {
             HStack(spacing: MobileDesignTokens.space8) {
                 Image(systemName: state.telemetry.outputRouteKind.systemImage)
                     .font(.caption)
                     .foregroundStyle(palette.secondaryInk)
                     .accessibilityHidden(true)
 
-                Text(badge)
+                Text(fullBadge)
                     .font(MobileDesignTokens.telemetryFont)
                     .foregroundStyle(palette.secondaryInk)
                     .lineLimit(2)
-
-                if let rg = state.telemetry.replayGainDB {
-                    Text(String(format: "· %+.1f dB", rg))
-                        .font(MobileDesignTokens.telemetryFont)
-                        .foregroundStyle(palette.tertiaryInk)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MobileDesignTokens.space12)
@@ -528,7 +594,7 @@ public struct IPadNowPlayingSplitView<
                     .strokeBorder(palette.separator, lineWidth: palette.hairlineWidth)
             )
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Audio format and output: \(badge)")
+            .accessibilityLabel("Audio format and output: \(fullBadge)")
         }
     }
 
@@ -574,13 +640,27 @@ public struct IPadNowPlayingSplitView<
     }
 
     private var transportControls: some View {
-        HStack(spacing: MobileDesignTokens.space24) {
+        HStack(spacing: MobileDesignTokens.space16) {
+            Button {
+                actions.onToggleShuffle()
+            } label: {
+                Image(systemName: "shuffle")
+                    .font(.body)
+                    .foregroundStyle(state.isShuffleEnabled ? palette.accentColor : palette.secondaryInk)
+                    .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+            }
+            .buttonStyle(.plain)
+            .disabled(state.currentTrack == nil)
+            .mobilePointerHover(.highlight)
+            .accessibilityLabel(state.isShuffleEnabled ? "Shuffle on" : "Shuffle off")
+            .accessibilityAddTraits(state.isShuffleEnabled ? [.isSelected] : [])
+
             Button {
                 actions.onPreviousTrack()
             } label: {
                 Image(systemName: "backward.fill")
                     .font(.title2)
-                    .frame(minWidth: 52, minHeight: 52)
+                    .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.plain)
             .disabled(state.currentTrack == nil)
@@ -592,7 +672,7 @@ public struct IPadNowPlayingSplitView<
             } label: {
                 Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
                     .font(.title)
-                    .frame(width: 64, height: 64)
+                    .frame(width: 60, height: 60)
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.circle)
@@ -605,12 +685,26 @@ public struct IPadNowPlayingSplitView<
             } label: {
                 Image(systemName: "forward.fill")
                     .font(.title2)
-                    .frame(minWidth: 52, minHeight: 52)
+                    .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.plain)
             .disabled(state.currentTrack == nil)
             .mobilePointerHover(.lift)
             .accessibilityLabel("Next track")
+
+            Button {
+                actions.onCycleRepeatMode()
+            } label: {
+                Image(systemName: state.repeatMode == .one ? "repeat.1" : "repeat")
+                    .font(.body)
+                    .foregroundStyle(state.repeatMode == .off ? palette.secondaryInk : palette.accentColor)
+                    .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+            }
+            .buttonStyle(.plain)
+            .disabled(state.currentTrack == nil)
+            .mobilePointerHover(.highlight)
+            .accessibilityLabel(state.repeatMode == .off ? "Repeat off" : (state.repeatMode == .one ? "Repeat current song" : "Repeat queue"))
+            .accessibilityAddTraits(state.repeatMode == .off ? [] : [.isSelected])
         }
         .padding(.vertical, MobileDesignTokens.space4)
     }
@@ -689,11 +783,22 @@ public struct IPadNowPlayingSplitView<
                 case .savedQueues:
                     savedQueuesBuilder()
                 case .lyrics:
-                    lyricsBuilder(state.currentTrack, state.currentTime, actions.onSeek)
+                    if let clock {
+                        IPadClockLyricsBridge(
+                            clock: clock,
+                            track: state.currentTrack,
+                            onSeek: actions.onSeek,
+                            builder: lyricsBuilder
+                        )
+                    } else {
+                        lyricsBuilder(state.currentTrack, state.currentTime, actions.onSeek)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.canvasBackground)
         }
+        .background(palette.canvasBackground)
     }
 }
 
@@ -709,6 +814,7 @@ where UpNextContent == IPadDefaultUpNextPanel,
         actions: IPadNowPlayingActions,
         selectedPanel: Binding<IPadNowPlayingPanel>,
         showWindowControls: Bool = true,
+        clock: MobilePlaybackClock? = nil,
         @ViewBuilder artwork: @escaping (Track?) -> ArtworkContent
     ) {
         self.init(
@@ -716,6 +822,7 @@ where UpNextContent == IPadDefaultUpNextPanel,
             actions: actions,
             selectedPanel: selectedPanel,
             showWindowControls: showWindowControls,
+            clock: clock,
             artwork: artwork,
             upNext: {
                 IPadDefaultUpNextPanel(state: state, actions: actions)
@@ -819,7 +926,7 @@ public struct IPadDefaultUpNextPanel: View {
                             actions.onSelectQueueIndex(index)
                         } label: {
                             HStack(spacing: MobileDesignTokens.space12) {
-                                Image(systemName: index == state.currentQueueIndex ? "speaker.wave.2.fill" : "music.note")
+                                Image(systemName: index == state.currentQueueIndex ? (state.isPlaying ? "waveform" : "speaker.wave.2.fill") : "music.note")
                                     .font(.caption)
                                     .foregroundStyle(index == state.currentQueueIndex ? palette.accentColor : palette.tertiaryInk)
                                     .frame(width: 20)
@@ -859,6 +966,8 @@ public struct IPadDefaultUpNextPanel: View {
                     }
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(palette.canvasBackground)
                 .environment(\.editMode, $editMode)
             }
         }
@@ -923,7 +1032,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
             if state.savedQueues.isEmpty {
                 ContentUnavailableView(
                     "No Saved Queues",
-                    systemImage: "list.bullet.rectangle.stack",
+                    systemImage: "list.bullet.rectangle",
                     description: Text("Save your active queue to switch between albums, playlists, or listening sessions.")
                 )
             } else {
@@ -1134,6 +1243,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
     public let actions: IPadNowPlayingActions
     public let cosmetics: CosmeticPreferences
     public let entitlement: SupporterEntitlement
+    public let clock: MobilePlaybackClock?
     private let artwork: (Track?) -> ArtworkContent
 
     @State private var selectedPanel: IPadNowPlayingPanel = .upNext
@@ -1144,12 +1254,14 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
         actions: IPadNowPlayingActions,
         cosmetics: CosmeticPreferences = CosmeticPreferences(),
         entitlement: SupporterEntitlement = .free,
+        clock: MobilePlaybackClock? = nil,
         @ViewBuilder artwork: @escaping (Track?) -> ArtworkContent
     ) {
         self.state = state
         self.actions = actions
         self.cosmetics = cosmetics
         self.entitlement = entitlement
+        self.clock = clock
         self.artwork = artwork
     }
 
@@ -1159,6 +1271,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
             actions: actions,
             selectedPanel: $selectedPanel,
             showWindowControls: false,
+            clock: clock,
             artwork: artwork
         )
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
@@ -1170,12 +1283,20 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 onNextTrack: actions.onNextTrack,
                 onPreviousTrack: actions.onPreviousTrack,
                 onCommandUp: {
-                    let target = min(max(state.duration, 0), state.currentTime + 15)
-                    actions.onSeek(target)
+                    if let rel = actions.onSeekRelative {
+                        rel(15)
+                    } else {
+                        let target = min(max(state.duration, 0), state.currentTime + 15)
+                        actions.onSeek(target)
+                    }
                 },
                 onCommandDown: {
-                    let target = max(0, state.currentTime - 15)
-                    actions.onSeek(target)
+                    if let rel = actions.onSeekRelative {
+                        rel(-15)
+                    } else {
+                        let target = max(0, state.currentTime - 15)
+                        actions.onSeek(target)
+                    }
                 },
                 onOpenNewWindow: {
                     openWindow(id: MobileWindowID.main)
@@ -1191,6 +1312,71 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 }
             )
         )
+    }
+}
+
+private struct IPadClockScrubberView: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let fallbackDuration: Double
+    let isDisabled: Bool
+    let onSeek: (Double) -> Void
+
+    @State private var isScrubbing = false
+    @State private var scrubbingTime: Double = 0
+    @Environment(\.mobileThemePalette) private var palette
+
+    private var effectiveDuration: Double {
+        max(clock.duration, fallbackDuration)
+    }
+
+    private var displayedTime: Double {
+        isScrubbing ? scrubbingTime : min(max(0, clock.currentTime), effectiveDuration)
+    }
+
+    var body: some View {
+        VStack(spacing: MobileDesignTokens.space4) {
+            Slider(
+                value: Binding(
+                    get: { displayedTime },
+                    set: { scrubbingTime = $0 }
+                ),
+                in: 0...max(effectiveDuration, 1),
+                onEditingChanged: { editing in
+                    isScrubbing = editing
+                    if editing {
+                        scrubbingTime = clock.currentTime
+                    } else {
+                        onSeek(scrubbingTime)
+                    }
+                }
+            )
+            .disabled(isDisabled || effectiveDuration <= 0)
+            .accessibilityLabel("Playback position")
+            .accessibilityValue(
+                "\(MobileDesignTokens.formatDuration(displayedTime)) of \(MobileDesignTokens.formatDuration(effectiveDuration))"
+            )
+
+            HStack {
+                Text(MobileDesignTokens.formatDuration(displayedTime))
+                    .font(MobileDesignTokens.timestampFont)
+                    .foregroundStyle(palette.secondaryInk)
+                Spacer()
+                Text(MobileDesignTokens.formatRemainingDuration(current: displayedTime, total: effectiveDuration))
+                    .font(MobileDesignTokens.timestampFont)
+                    .foregroundStyle(palette.secondaryInk)
+            }
+        }
+    }
+}
+
+private struct IPadClockLyricsBridge<LyricsContent: View>: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let track: Track?
+    let onSeek: (Double) -> Void
+    let builder: (Track?, Double, @escaping (Double) -> Void) -> LyricsContent
+
+    var body: some View {
+        builder(track, clock.currentTime, onSeek)
     }
 }
 

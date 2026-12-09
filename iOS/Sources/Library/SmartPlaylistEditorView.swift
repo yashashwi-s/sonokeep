@@ -7,6 +7,7 @@ public struct SmartPlaylistEditorView: View {
     @ObservedObject private var store: MobileLibraryStore
     private let existing: SmartPlaylist?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var name: String
     @State private var matchMode: RuleMatchMode
@@ -150,8 +151,8 @@ public struct SmartPlaylistEditorView: View {
                         }
                     }
 
-                    Toggle("Whole Albums Mode", isOn: $wholeAlbumsMode)
-                    Toggle("Exclude Offline Tracks", isOn: $excludeOffline)
+                    Toggle("Include whole albums", isOn: $wholeAlbumsMode)
+                    Toggle("Only songs stored on this device", isOn: $excludeOffline)
                 }
             }
             .navigationTitle(existing == nil ? "New Smart Playlist" : "Edit Smart Playlist")
@@ -181,63 +182,97 @@ public struct SmartPlaylistEditorView: View {
     private func predicateEditorRow(_ predicate: Binding<SmartRulePredicate>) -> some View {
         let field = predicate.wrappedValue.field
         let allowedOps = Self.operators(for: field)
+        let ruleID = predicate.wrappedValue.id
 
-        VStack(alignment: .leading, spacing: 8) {
-            Picker("Field", selection: Binding(
-                get: { predicate.wrappedValue.field },
-                set: { nextField in
-                    predicate.wrappedValue.field = nextField
-                    let ops = Self.operators(for: nextField)
-                    if !ops.contains(predicate.wrappedValue.op), let first = ops.first {
-                        predicate.wrappedValue.op = first
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Picker("Field", selection: Binding(
+                    get: { predicate.wrappedValue.field },
+                    set: { nextField in
+                        predicate.wrappedValue.field = nextField
+                        let ops = Self.operators(for: nextField)
+                        if !ops.contains(predicate.wrappedValue.op), let first = ops.first {
+                            predicate.wrappedValue.op = first
+                        }
+                        if Self.isBooleanField(nextField) {
+                            predicate.wrappedValue.value = "true"
+                        }
                     }
-                    if Self.isBooleanField(nextField) {
-                        predicate.wrappedValue.value = "true"
+                )) {
+                    ForEach(Self.supportedFields, id: \.self) { f in
+                        Text(Self.fieldDisplayName(f)).tag(f)
                     }
                 }
-            )) {
-                ForEach(Self.supportedFields, id: \.self) { f in
-                    Text(Self.fieldDisplayName(f)).tag(f)
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Rule field")
+
+                Picker("Condition", selection: predicate.op) {
+                    ForEach(allowedOps, id: \.self) { op in
+                        Text(Self.operatorDisplayName(op)).tag(op)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Rule condition")
+
+                if horizontalSizeClass == .regular && Self.requiresValueInput(for: predicate.wrappedValue.op, field: field) {
+                    ruleValueInputView(predicate: predicate, field: field)
+                }
+
+                Spacer(minLength: 4)
+
+                if predicates.count > 1 {
+                    Button(role: .destructive) {
+                        predicates.removeAll { $0.id == ruleID }
+                    } label: {
+                        Image(systemName: "minus.circle.fill")
+                            .foregroundStyle(.red)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove rule")
                 }
             }
 
-            Picker("Condition", selection: predicate.op) {
-                ForEach(allowedOps, id: \.self) { op in
-                    Text(Self.operatorDisplayName(op)).tag(op)
-                }
-            }
-
-            if Self.requiresValueInput(for: predicate.wrappedValue.op, field: field) {
-                if field == .rating {
-                    Picker("Stars", selection: Binding(
-                        get: {
-                            MobileLibraryFormatting.stars(fromRating: Int(predicate.wrappedValue.value) ?? 0)
-                        },
-                        set: { stars in
-                            predicate.wrappedValue.value = String(MobileLibraryFormatting.rawRating(fromStars: stars))
-                        }
-                    )) {
-                        ForEach(0...5, id: \.self) { stars in
-                            Text(stars == 0 ? "Unrated" : "\(stars) \(stars == 1 ? "Star" : "Stars")").tag(stars)
-                        }
-                    }
-                } else {
-                    TextField(Self.valuePlaceholder(for: field, op: predicate.wrappedValue.op), text: predicate.value)
-                        .textFieldStyle(.roundedBorder)
-                        .keyboardType(Self.isNumericOrDayField(field, op: predicate.wrappedValue.op) ? .numbersAndPunctuation : .default)
-
-                    if predicate.wrappedValue.op == .between {
-                        TextField("And", text: Binding(
-                            get: { predicate.wrappedValue.secondaryValue ?? "" },
-                            set: { predicate.wrappedValue.secondaryValue = $0 }
-                        ))
-                        .textFieldStyle(.roundedBorder)
-                        .keyboardType(Self.isNumericOrDayField(field, op: predicate.wrappedValue.op) ? .numbersAndPunctuation : .default)
-                    }
-                }
+            if horizontalSizeClass != .regular && Self.requiresValueInput(for: predicate.wrappedValue.op, field: field) {
+                ruleValueInputView(predicate: predicate, field: field)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private func ruleValueInputView(predicate: Binding<SmartRulePredicate>, field: SmartRuleField) -> some View {
+        if field == .rating {
+            Picker("Stars", selection: Binding(
+                get: {
+                    MobileLibraryFormatting.stars(fromRating: Int(predicate.wrappedValue.value) ?? 0)
+                },
+                set: { stars in
+                    predicate.wrappedValue.value = String(MobileLibraryFormatting.rawRating(fromStars: stars))
+                }
+            )) {
+                ForEach(0...5, id: \.self) { stars in
+                    Text(stars == 0 ? "Unrated" : "\(stars) \(stars == 1 ? "Star" : "Stars")").tag(stars)
+                }
+            }
+        } else {
+            TextField(Self.valuePlaceholder(for: field, op: predicate.wrappedValue.op), text: predicate.value)
+                .textFieldStyle(.roundedBorder)
+                .keyboardType(Self.isNumericOrDayField(field, op: predicate.wrappedValue.op) ? .numbersAndPunctuation : .default)
+
+            if predicate.wrappedValue.op == .between {
+                TextField("And", text: Binding(
+                    get: { predicate.wrappedValue.secondaryValue ?? "" },
+                    set: { predicate.wrappedValue.secondaryValue = $0 }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .keyboardType(Self.isNumericOrDayField(field, op: predicate.wrappedValue.op) ? .numbersAndPunctuation : .default)
+            }
+        }
     }
 
     // MARK: - Field & Operator Metadata

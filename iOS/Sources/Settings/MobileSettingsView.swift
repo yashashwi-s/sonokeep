@@ -26,6 +26,9 @@ public struct MobileSettingsState: Sendable, Equatable {
     public var pairedPeers: [SyncPeerRecord]
     public var lastSyncDate: Date?
 
+    // Sample Album state
+    public var hasSampleMusicImported: Bool
+
     // Storage
     public var storageUsage: MobileStorageUsage?
 
@@ -48,6 +51,7 @@ public struct MobileSettingsState: Sendable, Equatable {
         syncPhase: MobileSyncPhase = .idle,
         pairedPeers: [SyncPeerRecord] = [],
         lastSyncDate: Date? = nil,
+        hasSampleMusicImported: Bool = false,
         storageUsage: MobileStorageUsage? = nil,
         appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0"
     ) {
@@ -66,6 +70,7 @@ public struct MobileSettingsState: Sendable, Equatable {
         self.syncPhase = syncPhase
         self.pairedPeers = pairedPeers
         self.lastSyncDate = lastSyncDate
+        self.hasSampleMusicImported = hasSampleMusicImported
         self.storageUsage = storageUsage
         self.appVersion = appVersion
     }
@@ -80,6 +85,7 @@ public struct MobileSettingsActions {
     public var onOpenSleepTimer: () -> Void
 
     // Library & Import
+    public var onOpenAddMusic: () -> Void
     public var onImportFromFiles: () -> Void
     public var onRescanLinkedFolders: () -> Void
     public var onOpenWiFiTransfer: () -> Void
@@ -102,6 +108,7 @@ public struct MobileSettingsActions {
         onStopLoudnessScan: @escaping () -> Void = {},
         onOpenPerRouteEQ: @escaping () -> Void = {},
         onOpenSleepTimer: @escaping () -> Void = {},
+        onOpenAddMusic: @escaping () -> Void = {},
         onImportFromFiles: @escaping () -> Void = {},
         onRescanLinkedFolders: @escaping () -> Void = {},
         onOpenWiFiTransfer: @escaping () -> Void = {},
@@ -119,6 +126,7 @@ public struct MobileSettingsActions {
         self.onStopLoudnessScan = onStopLoudnessScan
         self.onOpenPerRouteEQ = onOpenPerRouteEQ
         self.onOpenSleepTimer = onOpenSleepTimer
+        self.onOpenAddMusic = onOpenAddMusic
         self.onImportFromFiles = onImportFromFiles
         self.onRescanLinkedFolders = onRescanLinkedFolders
         self.onOpenWiFiTransfer = onOpenWiFiTransfer
@@ -148,6 +156,7 @@ public struct MobileSettingsView: View {
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     public init(
         cosmetics: Binding<CosmeticPreferences>,
@@ -243,12 +252,24 @@ public struct MobileSettingsView: View {
 
     private var libraryAndImportSection: some View {
         Section {
-            Button {
-                actions.onImportFromFiles()
-            } label: {
-                Label("Import from Files", systemImage: "folder.badge.plus")
+            if horizontalSizeClass == .compact {
+                Button {
+                    actions.onOpenAddMusic()
+                } label: {
+                    HStack(spacing: MobileDesignTokens.space12) {
+                        Label("Add Music", systemImage: "plus.circle")
+                            .foregroundStyle(palette.primaryInk)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
             }
-            .mobilePointerHover(.highlight)
 
             Button {
                 actions.onRescanLinkedFolders()
@@ -265,43 +286,32 @@ public struct MobileSettingsView: View {
             .disabled(state.isImporting)
             .mobilePointerHover(.highlight)
 
-            Button {
-                actions.onOpenWiFiTransfer()
-            } label: {
-                HStack {
-                    Label("Browser Wi-Fi Transfer", systemImage: "wifi")
-                        .foregroundStyle(palette.primaryInk)
-                    Spacer()
-                    if state.isWiFiTransferRunning, let url = state.wifiTransferURL {
-                        Text(url)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(palette.accentColor)
-                            .lineLimit(1)
-                    } else {
-                        Text("Off")
-                            .font(.subheadline)
-                            .foregroundStyle(palette.secondaryInk)
+            if horizontalSizeClass == .compact {
+                Button {
+                    actions.onOpenWiFiTransfer()
+                } label: {
+                    HStack(spacing: MobileDesignTokens.space12) {
+                        Label("Browser Wi-Fi Transfer", systemImage: "wifi")
+                            .foregroundStyle(palette.primaryInk)
+                        Spacer()
+                        if state.isWiFiTransferRunning {
+                            Text("Active")
+                                .font(.subheadline)
+                                .foregroundStyle(palette.accentColor)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .accessibilityHidden(true)
                     }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
+                .accessibilityValue(state.isWiFiTransferRunning ? (state.wifiTransferURL ?? "Active") : "Stopped")
             }
-            .mobilePointerHover(.highlight)
-            .accessibilityValue(state.isWiFiTransferRunning ? (state.wifiTransferURL ?? "Running") : "Off")
-
-            Button {
-                actions.onImportFromAppleMusic()
-            } label: {
-                Label("Import from Music App", systemImage: "music.note.house")
-            }
-            .mobilePointerHover(.highlight)
-
-            Button {
-                actions.onImportSampleMusic()
-            } label: {
-                Label("Try Sample Music", systemImage: "waveform.circle")
-            }
-            .mobilePointerHover(.highlight)
         } header: {
-            Text("Library & Import")
+            Text("Library")
         } footer: {
             importFooterView
         }
@@ -368,52 +378,53 @@ public struct MobileSettingsView: View {
                     Label("Sync with Mac Now", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .mobilePointerHover(.highlight)
-            }
 
-            Toggle(
-                "Keep screen awake while syncing",
-                isOn: Binding(
-                    get: { syncScope.keepScreenAwakeWhileSyncing },
-                    set: { newValue in
-                        syncScope.keepScreenAwakeWhileSyncing = newValue
-                        actions.onSyncScopeDidChange(syncScope)
-                    }
+                Toggle(
+                    "Keep screen awake while syncing",
+                    isOn: Binding(
+                        get: { syncScope.keepScreenAwakeWhileSyncing },
+                        set: { newValue in
+                            syncScope.keepScreenAwakeWhileSyncing = newValue
+                            actions.onSyncScopeDidChange(syncScope)
+                        }
+                    )
                 )
-            )
 
-            Toggle(
-                "Overnight charging top-up",
-                isOn: Binding(
-                    get: { syncScope.allowOvernightChargingTopUp },
-                    set: { newValue in
-                        syncScope.allowOvernightChargingTopUp = newValue
-                        actions.onSyncScopeDidChange(syncScope)
-                    }
+                Toggle(
+                    "Overnight charging top-up",
+                    isOn: Binding(
+                        get: { syncScope.allowOvernightChargingTopUp },
+                        set: { newValue in
+                            syncScope.allowOvernightChargingTopUp = newValue
+                            actions.onSyncScopeDidChange(syncScope)
+                        }
+                    )
                 )
-            )
 
-            Button {
-                actions.onOpenSyncScope()
-            } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    Label("Scope & Space Limit", systemImage: "slider.horizontal.below.rectangle")
-                        .foregroundStyle(palette.primaryInk)
-                    Spacer()
-                    Text(syncScopeSummary)
-                        .font(.subheadline)
-                        .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.tertiaryInk)
-                        .accessibilityHidden(true)
+                Button {
+                    actions.onOpenSyncScope()
+                } label: {
+                    HStack(spacing: MobileDesignTokens.space12) {
+                        Label("Sync Scope", systemImage: "slider.horizontal.below.rectangle")
+                            .foregroundStyle(palette.primaryInk)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(syncScopeSummary)
+                            .font(.subheadline)
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Sync scope and space limit")
+                .accessibilityValue(syncScopeSummary)
             }
-            .buttonStyle(.plain)
-            .mobilePointerHover(.highlight)
-            .accessibilityLabel("Sync scope and space limit")
-            .accessibilityValue(syncScopeSummary)
         } header: {
             Text("Mac Sync")
         } footer: {
@@ -450,8 +461,6 @@ public struct MobileSettingsView: View {
             .accessibilityLabel("Storage and Privacy")
         } header: {
             Text("Device")
-        } footer: {
-            Text("No account, no ads, no analytics. Nothing leaves this device except to your own paired Mac.")
         }
     }
 
@@ -465,10 +474,12 @@ public struct MobileSettingsView: View {
                 HStack(spacing: MobileDesignTokens.space12) {
                     Label("SonoKeep Supporter", systemImage: "heart")
                         .foregroundStyle(palette.primaryInk)
+                        .lineLimit(1)
                     Spacer()
-                    Text(state.entitlement.isSupporter ? "Active" : "Optional cosmetics")
+                    Text(state.entitlement.isSupporter ? "Active" : "Optional")
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.tertiaryInk)
@@ -483,10 +494,40 @@ public struct MobileSettingsView: View {
         }
     }
 
-    // MARK: - Section 6: About
+    // MARK: - Section 6: Open Source & About
 
     private var aboutSection: some View {
         Section {
+            if let githubURL = URL(string: "https://github.com/yashashwi-s/sonokeep") {
+                Link(destination: githubURL) {
+                    HStack {
+                        Label("Star on GitHub", systemImage: "star")
+                            .foregroundStyle(palette.primaryInk)
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .mobilePointerHover(.highlight)
+            }
+
+            if let privacyURL = URL(string: "https://sonokeep.audio/privacy") {
+                Link(destination: privacyURL) {
+                    HStack {
+                        Label("Privacy Policy", systemImage: "hand.raised")
+                            .foregroundStyle(palette.primaryInk)
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .mobilePointerHover(.highlight)
+            }
+
             HStack {
                 Text("Version")
                     .foregroundStyle(palette.primaryInk)

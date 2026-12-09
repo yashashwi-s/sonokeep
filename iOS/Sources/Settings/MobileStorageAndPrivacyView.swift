@@ -245,6 +245,7 @@ public struct MobileStorageAndPrivacyView: View {
             } label: {
                 HStack {
                     Label("Clear Artwork Cache", systemImage: "trash")
+                        .foregroundStyle(palette.criticalColor)
                     Spacer()
                     if isClearingCache {
                         ProgressView()

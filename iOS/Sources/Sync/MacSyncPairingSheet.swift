@@ -19,6 +19,7 @@ public struct MacSyncPairingSheet: View {
     @State private var codeInput: String = ""
     @State private var isPairing: Bool = false
     @State private var errorMessage: String?
+    @State private var showSearchTroubleshooting: Bool = false
     @FocusState private var isCodeFieldFocused: Bool
 
     public init(
@@ -52,10 +53,18 @@ public struct MacSyncPairingSheet: View {
             .onAppear {
                 syncManager.startDiscovery()
             }
+            .task {
+                showSearchTroubleshooting = false
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                if !Task.isCancelled && syncManager.discoveredMacs.isEmpty {
+                    showSearchTroubleshooting = true
+                }
+            }
             .onDisappear {
                 clearTransientCode()
             }
         }
+        .presentationBackground(.regularMaterial)
     }
 
     // MARK: - Step 1: Mac Discovery
@@ -76,8 +85,42 @@ public struct MacSyncPairingSheet: View {
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                    .padding(.vertical, 20)
                     .accessibilityElement(children: .combine)
+                }
+
+                Section("How Pairing Works") {
+                    Label("Both devices stay on your local network with no cloud account.", systemImage: "wifi")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Label("Your Mac generates a single-use 6-digit code to set up an encrypted Keychain link.", systemImage: "lock.shield")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                if showSearchTroubleshooting {
+                    Section("Still Looking for Your Mac") {
+                        Text("Make sure SonoKeep is open on your Mac, both devices are on the same Wi-Fi network, and Local Network access is enabled for SonoKeep.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+
+                        #if canImport(UIKit)
+                        Button {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        } label: {
+                            Label("Open iOS Settings", systemImage: "gearshape")
+                        }
+                        #endif
+
+                        Button {
+                            showSearchTroubleshooting = false
+                            syncManager.startDiscovery()
+                        } label: {
+                            Label("Search Again", systemImage: "arrow.clockwise")
+                        }
+                    }
                 }
             } else {
                 Section {

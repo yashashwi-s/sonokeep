@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftUI
 import UIKit
 import ImageIO
@@ -7,6 +8,19 @@ import WidgetKit
 import SonoKeepCore
 import SonoKeepMetadata
 import SonoKeepAudio
+
+/// Dedicated high-frequency playback clock so 10 Hz progress ticks only re-render scrubbers,
+/// lyrics, and progress bars rather than invalidating the root scene and iPad menu bar.
+@MainActor
+public final class MobilePlaybackClock: ObservableObject {
+    @Published public var currentTime: Double = 0.0
+    @Published public var duration: Double = 0.0
+
+    public init(currentTime: Double = 0.0, duration: Double = 0.0) {
+        self.currentTime = currentTime
+        self.duration = duration
+    }
+}
 
 /// Central `@MainActor` playback controller for SonoKeep on iPhone and iPad.
 ///
@@ -35,12 +49,30 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - MobilePlaybackControlling Published Properties
 
+    public let clock = MobilePlaybackClock()
+
     @Published public private(set) var currentTrack: Track?
     @Published public private(set) var isPlaying: Bool = false
-    @Published public private(set) var currentTime: Double = 0.0
-    @Published public private(set) var duration: Double = 0.0
+    public var currentTime: Double {
+        get { clock.currentTime }
+        set {
+            if abs(clock.currentTime - newValue) > 0.001 || newValue == 0 {
+                clock.currentTime = newValue
+            }
+        }
+    }
+    public var duration: Double {
+        get { clock.duration }
+        set {
+            if abs(clock.duration - newValue) > 0.001 || newValue == 0 {
+                clock.duration = newValue
+            }
+        }
+    }
     @Published public private(set) var queue: [Track] = []
     @Published public private(set) var currentQueueIndex: Int = 0
+    @Published public private(set) var isShuffleEnabled: Bool = false
+    private var unshuffledQueue: [Track]?
     @Published public private(set) var savedQueues: [SavedQueue] = []
     @Published public private(set) var activeSavedQueueID: UUID?
     @Published public private(set) var telemetry: MobilePlaybackTelemetry = MobilePlaybackTelemetry()
@@ -102,10 +134,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public let engine: MobileAudioEngine
     private let database: LibraryDatabase?
+    private let musicDirectoryURL: URL
     private let userDefaults: UserDefaults
     private let nowPlayingController: NowPlayingController
     private let loudnessScanner: MobileLoudnessBackgroundScanner?
     private let enableSystemIntegration: Bool
+    private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
 
     // Play history & scrobble-free on-device play count threshold (30s or 50%)
     private var playSessionTrackID: UUID?
@@ -133,9 +167,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public init(
         database: LibraryDatabase? = nil,
         engine: MobileAudioEngine? = nil,
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
         userDefaults: UserDefaults = .standard,
         enableSystemIntegration: Bool = true
     ) {
+        self.musicDirectoryURL = musicDirectoryURL
         self.userDefaults = userDefaults
         self.enableSystemIntegration = enableSystemIntegration
 
@@ -220,6 +256,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         // Starting an explicit new queue replaces the active saved queue selection
         // (existing saved queues remain intact in SQLite).
         activeSavedQueueID = nil
+        isShuffleEnabled = false
+        unshuffledQueue = nil
         queue = tracks
         currentQueueIndex = safeIndex
         lastPlaybackError = nil
@@ -260,6 +298,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func resumePlayback() {
         guard currentTrack != nil else { return }
+        if playbackStatus == .stopped || engine.status == .stopped {
+            if queue.indices.contains(currentQueueIndex) {
+                Task { @MainActor in
+                    await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+                }
+            }
+            return
+        }
         playSessionLastTickWallTime = Date()
         engine.resume()
         isPlaying = true
@@ -603,6 +649,64 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         refreshPreloadedNextTrack()
     }
 
+    /// Toggles obedient shuffle on the active queue without interrupting the currently playing track.
+    public func toggleShuffle() {
+        guard queue.count > 1 else {
+            isShuffleEnabled.toggle()
+            return
+        }
+        if !isShuffleEnabled {
+            unshuffledQueue = queue
+            let currentID = currentTrack?.id ?? (queue.indices.contains(currentQueueIndex) ? queue[currentQueueIndex].id : nil)
+            let historyEnd = min(queue.count, currentQueueIndex + 1)
+            let prefix = Array(queue[0..<historyEnd])
+            var remaining = Array(queue[historyEnd..<queue.count])
+            remaining.shuffle()
+            queue = prefix + remaining
+            if let currentID, let idx = queue.firstIndex(where: { $0.id == currentID }) {
+                currentQueueIndex = idx
+            }
+            isShuffleEnabled = true
+        } else {
+            let currentID = currentTrack?.id ?? (queue.indices.contains(currentQueueIndex) ? queue[currentQueueIndex].id : nil)
+            if let original = unshuffledQueue {
+                let liveByID = Dictionary(uniqueKeysWithValues: queue.map { ($0.id, $0) })
+                var restored: [Track] = original.compactMap { liveByID[$0.id] }
+                let restoredIDs = Set(restored.map(\.id))
+                let addedLater = queue.filter { !restoredIDs.contains($0.id) }
+                restored.append(contentsOf: addedLater)
+                queue = restored
+            }
+            unshuffledQueue = nil
+            if let currentID, let idx = queue.firstIndex(where: { $0.id == currentID }) {
+                currentQueueIndex = idx
+            }
+            isShuffleEnabled = false
+        }
+        refreshPreloadedNextTrack()
+        persistActiveSavedQueueSnapshotAsync()
+    }
+
+    /// Keeps playback controller's in-memory track snapshots synchronized after library tag or love edits.
+    public func syncUpdatedTrack(_ updated: Track) {
+        if currentTrack?.id == updated.id {
+            currentTrack = updated
+            isCurrentTrackLoved = updated.isLoved
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+        }
+        for idx in queue.indices where queue[idx].id == updated.id {
+            queue[idx] = updated
+        }
+        if var orig = unshuffledQueue {
+            var changed = false
+            for idx in orig.indices where orig[idx].id == updated.id {
+                orig[idx] = updated
+                changed = true
+            }
+            if changed { unshuffledQueue = orig }
+        }
+    }
+
     // MARK: - Sleep Timer (Presets, Custom Minutes, and "End of this song")
 
     public func setSleepTimer(minutes: Int?) {
@@ -764,12 +868,55 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Private Playback & Gapless Coordination
 
+    private func resolvePlayableTrack(_ original: Track, queueIndex: Int?) -> (track: Track, existsOnDisk: Bool) {
+        if let resolved = MobileTrackPathResolver.resolveFileURL(for: original, musicDirectoryURL: musicDirectoryURL) {
+            if resolved.didRelocate {
+                var healed = original
+                healed.filePath = resolved.url.path
+                if let queueIndex, queue.indices.contains(queueIndex), queue[queueIndex].id == healed.id {
+                    queue[queueIndex] = healed
+                }
+                if let database {
+                    Task.detached(priority: .utility) {
+                        try? await database.upsertTracks([healed])
+                    }
+                }
+                return (healed, true)
+            }
+            return (original, true)
+        }
+        return (original, false)
+    }
+
+    private func sanitizedUserFacingPlaybackError(for error: Error, filePath: String) -> String {
+        let raw = error.localizedDescription
+        let nsError = error as NSError
+        logger.error("Playback failed for \(filePath, privacy: .private): \(raw, privacy: .public)")
+
+        let lower = raw.lowercased()
+        let isMissingFile = lower.contains("file not found")
+            || lower.contains("no such file")
+            || lower.contains("couldn’t be opened because there is no such file")
+            || lower.contains("couldn't be opened because there is no such file")
+            || (nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoSuchFileError)
+            || (nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOENT))
+        if isMissingFile {
+            return "This song's file can't be found."
+        }
+        if raw.contains("/Users/") || raw.contains("/var/mobile/") || raw.contains("/private/var/") || raw.contains("CoreSimulator") {
+            return "This song couldn't be played."
+        }
+        return raw
+    }
+
     private func startPlayingCurrentQueueIndex(
         startAtSeconds: Double,
-        startPaused: Bool
+        startPaused: Bool,
+        autoSkipMissingCount: Int = 0
     ) async {
         guard queue.indices.contains(currentQueueIndex) else { return }
-        let track = queue[currentQueueIndex]
+        let resolution = resolvePlayableTrack(queue[currentQueueIndex], queueIndex: currentQueueIndex)
+        let track = resolution.track
 
         // Explicitly refuse DSD & WMA via SupportedMobileFormats with clear one-line reason
         let decision = MobileAudioEngine.validateFormat(for: track)
@@ -787,8 +934,37 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         lastPlaybackError = nil
         resetPlaySession(for: track)
 
+        if !resolution.existsOnDisk {
+            logger.error("Missing audio file at \(track.filePath, privacy: .private) (relative: \(track.relativePath ?? "", privacy: .private))")
+            if autoSkipMissingCount > 0, currentQueueIndex + 1 < queue.count {
+                currentQueueIndex += 1
+                await startPlayingCurrentQueueIndex(
+                    startAtSeconds: 0.0,
+                    startPaused: startPaused,
+                    autoSkipMissingCount: autoSkipMissingCount - 1
+                )
+                return
+            }
+            lastPlaybackError = "This song's file can't be found."
+            isPlaying = false
+            playbackStatus = .stopped
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+            return
+        }
+
         // Update sequential-album context for ReplayGain Auto mode
-        let next = nextTrackCandidate()
+        let rawNext = nextTrackCandidate()
+        let nextIndex: Int? = {
+            guard let rawNext else { return nil }
+            if currentQueueIndex + 1 < queue.count, queue[currentQueueIndex + 1].id == rawNext.id {
+                return currentQueueIndex + 1
+            }
+            if repeatMode == .all, queue.first?.id == rawNext.id {
+                return 0
+            }
+            return nil
+        }()
+        let next: Track? = rawNext.map { resolvePlayableTrack($0, queueIndex: nextIndex).track }
         engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: track, next: next)
 
         loadArtworkAndLyricsAsync(for: track)
@@ -810,7 +986,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
             persistActiveSavedQueueSnapshotAsync()
         } catch {
-            lastPlaybackError = error.localizedDescription
+            lastPlaybackError = sanitizedUserFacingPlaybackError(for: error, filePath: track.filePath)
             isPlaying = false
             playbackStatus = .stopped
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
@@ -923,7 +1099,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         engine.onError = { [weak self] message in
             guard let self else { return }
-            self.lastPlaybackError = message
+            self.logger.error("Audio engine reported error: \(message, privacy: .public)")
+            let lower = message.lowercased()
+            if lower.contains("file not found") || lower.contains("no such file") {
+                self.lastPlaybackError = "This song's file can't be found."
+            } else if message.contains("/Users/") || message.contains("/var/mobile/") || message.contains("CoreSimulator") {
+                self.lastPlaybackError = "This song couldn't be played."
+            } else {
+                self.lastPlaybackError = message
+            }
         }
     }
 
@@ -973,15 +1157,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             if currentQueueIndex + 1 < queue.count {
                 currentQueueIndex += 1
-                await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+                await startPlayingCurrentQueueIndex(
+                    startAtSeconds: 0.0,
+                    startPaused: false,
+                    autoSkipMissingCount: max(0, queue.count - currentQueueIndex - 1)
+                )
                 return
             } else if repeatMode == .all && next.id == queue.first?.id {
                 currentQueueIndex = 0
-                await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+                await startPlayingCurrentQueueIndex(
+                    startAtSeconds: 0.0,
+                    startPaused: false,
+                    autoSkipMissingCount: max(0, queue.count - 1)
+                )
                 return
             }
         }
 
+        engine.stop()
         isPlaying = false
         playbackStatus = .stopped
         currentTime = 0.0

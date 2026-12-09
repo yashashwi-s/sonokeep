@@ -1841,6 +1841,16 @@ public final class MobileAudioEngine {
 
         if status == .playing {
             let elapsed = ctx.currentPlaybackSeconds()
+            // Guard against missed/dropped completion events or resuming an already-drained stream
+            let decoderDone = ctx.decoderFinishedFlag.load(ordering: .acquiring)
+            let ringDrained = ctx.ringBuffer.availableToRead == 0
+            let renderHalted = !ctx.isPlayingFlag.load(ordering: .acquiring)
+            if decoderDone && ringDrained && (renderHalted || (currentTrackDuration > 0 && elapsed >= currentTrackDuration - 0.02)) {
+                stopPollTimer()
+                status = .stopped
+                onStreamCompleted?()
+                return
+            }
             onProgressUpdated?(elapsed, currentTrackDuration)
         }
     }

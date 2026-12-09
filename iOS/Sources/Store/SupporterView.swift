@@ -6,16 +6,27 @@ import SwiftUI
 public struct SupporterView: View {
     @ObservedObject private var libraryStore: MobileLibraryStore
     @ObservedObject private var supporterManager: SupporterStoreManager
+    public var showsDoneButton: Bool
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dismiss) private var dismiss
 
     public init(
         libraryStore: MobileLibraryStore,
-        supporterManager: SupporterStoreManager
+        supporterManager: SupporterStoreManager,
+        showsDoneButton: Bool = false
     ) {
         self.libraryStore = libraryStore
         self.supporterManager = supporterManager
+        self.showsDoneButton = showsDoneButton
+    }
+
+    private var effectiveTintColor: Color {
+        MobileCosmeticColors.effectiveAccentColor(
+            preferences: libraryStore.cosmetics,
+            entitlement: supporterManager.entitlement
+        )
     }
 
     public var body: some View {
@@ -27,8 +38,19 @@ public struct SupporterView: View {
             appIconSection
             nowPlayingStyleSection
         }
-        .navigationTitle("Appearance & Supporter")
+        .tint(effectiveTintColor)
+        .navigationTitle("Supporter")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
+        .toolbar {
+            if showsDoneButton {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
         .task {
             if supporterManager.product == nil {
                 await supporterManager.loadProduct()
@@ -158,11 +180,13 @@ public struct SupporterView: View {
                         if isSelected {
                             Image(systemName: "checkmark")
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(effectiveTintColor)
                                 .accessibilityHidden(true)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("\(accent.displayName) accent")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
@@ -195,24 +219,22 @@ public struct SupporterView: View {
                             .accessibilityHidden(true)
 
                         Text(accent.displayName)
-                            .foregroundStyle(supporterManager.isSupporter ? .primary : .secondary)
+                            .foregroundStyle(.primary)
 
                         Spacer()
 
                         if !supporterManager.isSupporter {
-                            Image(systemName: "lock")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
+                            MobileCosmeticColors.supporterLockBadge()
                         } else if isSelected {
                             Image(systemName: "checkmark")
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(effectiveTintColor)
                                 .accessibilityHidden(true)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
-                .disabled(!supporterManager.isSupporter)
+                .buttonStyle(.plain)
                 .accessibilityLabel(supporterManager.isSupporter ? "\(accent.displayName) accent" : "\(accent.displayName) accent, Supporter")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
@@ -232,9 +254,10 @@ public struct SupporterView: View {
                     next.supporterTheme = nil
                     libraryStore.updateCosmetics(next)
                 } label: {
-                    HStack {
+                    HStack(spacing: 12) {
+                        MobileCosmeticColors.themeSwatchPreview(for: theme, accent: effectiveTintColor)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(theme.displayName)
+                            Text(theme == .braunGraphite ? "Graphite Dark" : theme.displayName)
                                 .foregroundStyle(.primary)
                             Text(MobileCosmeticColors.themeDescription(for: theme))
                                 .font(.caption)
@@ -244,11 +267,13 @@ public struct SupporterView: View {
                         if isSelected {
                             Image(systemName: "checkmark")
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(effectiveTintColor)
                                 .accessibilityHidden(true)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
 
@@ -260,29 +285,28 @@ public struct SupporterView: View {
                     next.supporterTheme = theme
                     libraryStore.updateCosmetics(next)
                 } label: {
-                    HStack {
+                    HStack(spacing: 12) {
+                        MobileCosmeticColors.supporterThemeSwatchPreview(for: theme, accent: effectiveTintColor)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(theme.displayName)
-                                .foregroundStyle(supporterManager.isSupporter ? .primary : .secondary)
+                                .foregroundStyle(.primary)
                             Text(MobileCosmeticColors.supporterThemeDescription(for: theme))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
                         if !supporterManager.isSupporter {
-                            Image(systemName: "lock")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
+                            MobileCosmeticColors.supporterLockBadge()
                         } else if isSelected {
                             Image(systemName: "checkmark")
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(effectiveTintColor)
                                 .accessibilityHidden(true)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
-                .disabled(!supporterManager.isSupporter)
+                .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         } header: {
@@ -304,30 +328,25 @@ public struct SupporterView: View {
                     }
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: appIconSymbol(for: icon))
-                            .frame(width: 24)
-                            .foregroundStyle(unlocked ? .primary : .secondary)
-                            .accessibilityHidden(true)
+                        MobileCosmeticColors.appIconThumbnailPreview(for: icon)
 
                         Text(icon.displayName)
-                            .foregroundStyle(unlocked ? .primary : .secondary)
+                            .foregroundStyle(.primary)
 
                         Spacer()
 
                         if !unlocked {
-                            Image(systemName: "lock")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
+                            MobileCosmeticColors.supporterLockBadge()
                         } else if isSelected {
                             Image(systemName: "checkmark")
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(effectiveTintColor)
                                 .accessibilityHidden(true)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
-                .disabled(!unlocked)
+                .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         } header: {
@@ -346,52 +365,33 @@ public struct SupporterView: View {
                     next.nowPlayingStyle = style
                     libraryStore.updateCosmetics(next)
                 } label: {
-                    HStack {
+                    HStack(spacing: 12) {
+                        MobileCosmeticColors.nowPlayingStylePreview(for: style, accent: effectiveTintColor)
+
                         VStack(alignment: .leading, spacing: 2) {
                             Text(style.displayName)
-                                .foregroundStyle(unlocked ? .primary : .secondary)
-                            Text(nowPlayingStyleDescription(for: style))
+                                .foregroundStyle(.primary)
+                            Text(MobileCosmeticColors.nowPlayingStyleDescription(for: style))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
                         if !unlocked {
-                            Image(systemName: "lock")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
+                            MobileCosmeticColors.supporterLockBadge()
                         } else if isSelected {
                             Image(systemName: "checkmark")
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(effectiveTintColor)
                                 .accessibilityHidden(true)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
-                .disabled(!unlocked)
+                .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         } header: {
             Text("Now Playing Style")
-        }
-    }
-
-    private func appIconSymbol(for icon: AlternateAppIcon) -> String {
-        switch icon {
-        case .standard: return "app"
-        case .braunDial: return "dial.medium"
-        case .reelToReel: return "recordingtape"
-        case .monochrome: return "square.lefthalf.filled"
-        case .vermilionSquare: return "square.fill"
-        }
-    }
-
-    private func nowPlayingStyleDescription(for style: NowPlayingStyle) -> String {
-        switch style {
-        case .standard: return "Clean cover art with playback and format details"
-        case .vinylDisc: return "Centered circular disc layout"
-        case .technicalConsole: return "Compact cover with expanded signal and bitrate metrics"
-        case .fullBleedArtwork: return "Large edge-to-edge album artwork"
         }
     }
 }

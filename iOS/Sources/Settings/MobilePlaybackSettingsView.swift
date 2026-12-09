@@ -99,7 +99,7 @@ public struct MobilePlaybackSettingsView: View {
 
     private var loudnessSection: some View {
         Section {
-            Toggle("Loudness Levelling", isOn: $loudnessLevellingEnabled)
+            Toggle("Loudness Leveling", isOn: $loudnessLevellingEnabled)
                 .accessibilityHint("Balances volume across tracks using ReplayGain tags or on-device loudness data.")
 
             HStack(spacing: MobileDesignTokens.space12) {
@@ -189,7 +189,7 @@ public struct MobilePlaybackSettingsView: View {
         } header: {
             Text("Equalizer")
         } footer: {
-            Text("Remembers separate 10-band and parametric EQ settings for AirPods, wired headphones, CarPlay, Bluetooth, and speaker.")
+            Text("Remembers separate 10-band equalizer settings for AirPods, wired headphones, CarPlay, Bluetooth, and speaker.")
         }
     }
 

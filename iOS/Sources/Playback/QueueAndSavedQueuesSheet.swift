@@ -46,7 +46,7 @@ public struct QueueAndSavedQueuesSheet: View {
                     savedQueuesList
                 }
             }
-            .navigationTitle(selectedTab == .upNext ? "Queue" : "Saved Queues")
+            .navigationTitle("Queue")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -123,6 +123,7 @@ public struct QueueAndSavedQueuesSheet: View {
                 await controller.refreshSavedQueues()
             }
         }
+        .presentationBackground(.regularMaterial)
     }
 
     private var upNextList: some View {
@@ -134,38 +135,66 @@ public struct QueueAndSavedQueuesSheet: View {
                     Text("Play an album, playlist, or song to build your queue.")
                 }
             } else {
-                List {
-                    Section {
-                        ForEach(Array(controller.queue.enumerated()), id: \.offset) { index, track in
-                            upNextRow(index: index, track: track)
-                        }
-                        .onMove { source, destination in
-                            controller.moveQueueItem(from: source, to: destination)
-                        }
-                        .onDelete { offsets in
-                            controller.removeQueueItem(at: offsets)
-                        }
-                    } header: {
-                        HStack {
-                            Text("\(controller.queue.count) \(controller.queue.count == 1 ? "track" : "tracks")")
-                            Spacer()
-                            Button("Clear") {
-                                controller.clearQueue()
+                let currentIdx = max(0, min(controller.queue.count - 1, controller.currentQueueIndex))
+                let historyCount = currentIdx
+                let activeAndUpcoming = Array(controller.queue[currentIdx..<controller.queue.count])
+
+                ScrollViewReader { scrollProxy in
+                    List {
+                        if historyCount > 0 {
+                            Section("Before This Song") {
+                                ForEach(0..<historyCount, id: \.self) { index in
+                                    upNextRow(index: index, track: controller.queue[index], isHistory: true)
+                                        .id("queue-row-\(index)")
+                                }
+                                .onDelete { offsets in
+                                    controller.removeQueueItem(at: offsets)
+                                }
                             }
-                            .font(.caption)
                         }
-                    } footer: {
-                        Text("Tracks play in this exact order. SonoKeep never inserts unrequested songs.")
+
+                        Section {
+                            ForEach(Array(activeAndUpcoming.enumerated()), id: \.offset) { relIdx, track in
+                                let absoluteIndex = currentIdx + relIdx
+                                upNextRow(index: absoluteIndex, track: track, isHistory: false)
+                                    .id(absoluteIndex == currentIdx ? "current-queue-row" : "queue-row-\(absoluteIndex)")
+                            }
+                            .onMove { source, destination in
+                                let shiftedSource = IndexSet(source.map { $0 + currentIdx })
+                                controller.moveQueueItem(from: shiftedSource, to: destination + currentIdx)
+                            }
+                            .onDelete { offsets in
+                                let shifted = IndexSet(offsets.map { $0 + currentIdx })
+                                controller.removeQueueItem(at: shifted)
+                            }
+                        } header: {
+                            HStack {
+                                Text("Up Next (\(activeAndUpcoming.count) \(activeAndUpcoming.count == 1 ? "track" : "tracks"))")
+                                Spacer()
+                                Button("Clear") {
+                                    controller.clearQueue()
+                                }
+                                .font(.caption)
+                            }
+                        } footer: {
+                            Text("Tracks play in this exact order. SonoKeep never inserts unrequested songs.")
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                    .contentMargins(.bottom, 24, for: .scrollContent)
+                    .onAppear {
+                        DispatchQueue.main.async {
+                            scrollProxy.scrollTo("current-queue-row", anchor: .top)
+                        }
                     }
                 }
-                .listStyle(.insetGrouped)
             }
         }
     }
 
-    private func upNextRow(index: Int, track: Track) -> some View {
+    private func upNextRow(index: Int, track: Track, isHistory: Bool = false) -> some View {
         let isCurrent = (index == controller.currentQueueIndex)
-        let titleColor: Color = isCurrent ? .accentColor : .primary
+        let titleColor: Color = isCurrent ? .accentColor : (isHistory ? .secondary : .primary)
         return Button {
             Task {
                 await controller.playQueueIndex(index)
@@ -173,7 +202,7 @@ public struct QueueAndSavedQueuesSheet: View {
         } label: {
             HStack(spacing: 12) {
                 if isCurrent {
-                    Image(systemName: controller.isPlaying ? "waveform" : "pause.fill")
+                    Image(systemName: controller.isPlaying ? "waveform" : "speaker.wave.2.fill")
                         .font(.subheadline)
                         .foregroundStyle(Color.accentColor)
                         .frame(width: 22)
@@ -211,23 +240,12 @@ public struct QueueAndSavedQueuesSheet: View {
 
     private var savedQueuesList: some View {
         List {
-            if !controller.queue.isEmpty {
-                Section {
-                    Button {
-                        newQueueName = defaultNewQueueName()
-                        isShowingSaveAlert = true
-                    } label: {
-                        Label("Save Current Queue", systemImage: "plus.circle")
-                    }
-                }
-            }
-
             if controller.savedQueues.isEmpty {
                 Section {
                     ContentUnavailableView {
-                        Label("No Saved Queues", systemImage: "list.bullet.rectangle.stack")
+                        Label("No Saved Queues", systemImage: "list.bullet.rectangle")
                     } description: {
-                        Text("Save your current queue to switch between multiple listening sessions without losing your place.")
+                        Text("Save your current queue from the toolbar to switch between multiple listening sessions without losing your place.")
                     }
                 }
             } else {

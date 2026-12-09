@@ -8,6 +8,7 @@ import SonoKeepAudio
 public struct PerRouteEQSheet: View {
     @ObservedObject public var controller: MobilePlaybackController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var selectedRoute: AudioOutputRouteKind
 
@@ -29,20 +30,31 @@ public struct PerRouteEQSheet: View {
         controller.perRouteEQ.settings(for: selectedRoute)
     }
 
+    private var supportsHeadphoneFeatures: Bool {
+        switch selectedRoute {
+        case .wiredHeadphones, .airPods, .bluetooth:
+            return true
+        case .speaker, .carPlay:
+            return false
+        }
+    }
+
     public var body: some View {
         NavigationStack {
             List {
                 routeSelectionSection
                 enableAndPresetSection
                 tenBandSection
-                headphoneAndCrossfeedSection
+                if supportsHeadphoneFeatures {
+                    headphoneAndCrossfeedSection
+                }
                 resetSection
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Equalizer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         dismiss()
                     }
@@ -65,19 +77,8 @@ public struct PerRouteEQSheet: View {
                 }
             }
             .pickerStyle(.navigationLink)
-
-            HStack {
-                Text("Current Output")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Label(controller.telemetry.outputRouteName, systemImage: activeRoute.systemImage)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-            }
-        } header: {
-            Text("Output Route")
         } footer: {
-            Text("Equalizer settings switch automatically when your audio output changes.")
+            Text("Current output: \(controller.telemetry.outputRouteName). Settings switch automatically when your output changes.")
         }
     }
 
@@ -113,6 +114,8 @@ public struct PerRouteEQSheet: View {
                     Text("Custom").tag(currentSettings.presetID)
                 }
             }
+            .disabled(!currentSettings.isEnabled)
+            .opacity(currentSettings.isEnabled ? 1.0 : 0.45)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -135,52 +138,71 @@ public struct PerRouteEQSheet: View {
                     in: -12.0...12.0,
                     step: 0.5
                 )
+                .tint(currentSettings.isEnabled ? Color.accentColor : Color.secondary)
                 .disabled(!currentSettings.isEnabled)
                 .accessibilityLabel("Preamp gain")
                 .accessibilityValue(formatDb(currentSettings.preampDb))
             }
+            .opacity(currentSettings.isEnabled ? 1.0 : 0.45)
             .padding(.vertical, 2)
         }
     }
 
     private var tenBandSection: some View {
         Section("10-Band Graphic EQ") {
-            ForEach(0..<10, id: \.self) { index in
-                let gain = index < currentSettings.graphicGainsDb.count
-                    ? currentSettings.graphicGainsDb[index]
-                    : 0.0
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(Self.bandLabels[index])
-                            .font(.subheadline.monospacedDigit())
-                        Spacer()
-                        Text(formatDb(gain))
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
+            if horizontalSizeClass == .regular {
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)],
+                    spacing: 12
+                ) {
+                    ForEach(0..<10, id: \.self) { index in
+                        bandSliderRow(index: index)
                     }
-                    Slider(
-                        value: Binding(
-                            get: { gain },
-                            set: { newValue in
-                                var updated = currentSettings
-                                if updated.graphicGainsDb.count < 10 {
-                                    updated.graphicGainsDb = Array(repeating: 0.0, count: 10)
-                                }
-                                updated.graphicGainsDb[index] = (newValue * 2.0).rounded() / 2.0
-                                updated.presetID = "custom"
-                                updated.isEnabled = true
-                                controller.updateEQSettings(updated, for: selectedRoute)
-                            }
-                        ),
-                        in: -12.0...12.0,
-                        step: 0.5
-                    )
-                    .disabled(!currentSettings.isEnabled)
-                    .accessibilityLabel("\(Self.bandLabels[index]) band")
-                    .accessibilityValue(formatDb(gain))
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, 4)
+            } else {
+                ForEach(0..<10, id: \.self) { index in
+                    bandSliderRow(index: index)
+                        .padding(.vertical, 2)
+                }
             }
+        }
+        .opacity(currentSettings.isEnabled ? 1.0 : 0.45)
+    }
+
+    private func bandSliderRow(index: Int) -> some View {
+        let gain = index < currentSettings.graphicGainsDb.count
+            ? currentSettings.graphicGainsDb[index]
+            : 0.0
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(Self.bandLabels[index])
+                    .font(.subheadline.monospacedDigit())
+                Spacer()
+                Text(formatDb(gain))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Slider(
+                value: Binding(
+                    get: { gain },
+                    set: { newValue in
+                        var updated = currentSettings
+                        if updated.graphicGainsDb.count < 10 {
+                            updated.graphicGainsDb = Array(repeating: 0.0, count: 10)
+                        }
+                        updated.graphicGainsDb[index] = (newValue * 2.0).rounded() / 2.0
+                        updated.presetID = "custom"
+                        controller.updateEQSettings(updated, for: selectedRoute)
+                    }
+                ),
+                in: -12.0...12.0,
+                step: 0.5
+            )
+            .tint(currentSettings.isEnabled ? Color.accentColor : Color.secondary)
+            .disabled(!currentSettings.isEnabled)
+            .accessibilityLabel("\(Self.bandLabels[index]) band")
+            .accessibilityValue(formatDb(gain))
         }
     }
 

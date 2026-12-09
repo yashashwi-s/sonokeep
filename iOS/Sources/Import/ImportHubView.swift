@@ -6,8 +6,11 @@ import SonoKeepCore
 /// Music.app local non-DRM import, optional Mac Wi-Fi sync entry, and Sample Music.
 public struct ImportHubView: View {
     @ObservedObject public var importManager: MobileImportManager
+    public let showSampleMusicOption: Bool
+    public let showsDoneButton: Bool
     public let onOpenMacSync: (() -> Void)?
 
+    @Environment(\.dismiss) private var dismiss
     @State private var isPickingAudioFiles = false
     @State private var isPickingLinkedFolder = false
     @State private var isPickingCopiedFolder = false
@@ -16,9 +19,13 @@ public struct ImportHubView: View {
 
     public init(
         importManager: MobileImportManager,
+        showSampleMusicOption: Bool = true,
+        showsDoneButton: Bool = false,
         onOpenMacSync: (() -> Void)? = nil
     ) {
         self.importManager = importManager
+        self.showSampleMusicOption = showSampleMusicOption
+        self.showsDoneButton = showsDoneButton
         self.onOpenMacSync = onOpenMacSync
     }
 
@@ -162,17 +169,19 @@ public struct ImportHubView: View {
                 }
             }
 
-            Section {
-                Button {
-                    Task {
-                        await importManager.importSampleMusic()
+            if showSampleMusicOption {
+                Section {
+                    Button {
+                        Task {
+                            await importManager.importSampleMusic()
+                        }
+                    } label: {
+                        Label("Add Sample Album", systemImage: "waveform")
                     }
-                } label: {
-                    Label("Add Sample Lossless Album", systemImage: "waveform")
+                    .disabled(importManager.isImporting)
+                } header: {
+                    Text("Sample Album")
                 }
-                .disabled(importManager.isImporting)
-            } header: {
-                Text("Sample Music")
             }
 
             if importManager.isImporting {
@@ -210,6 +219,15 @@ public struct ImportHubView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Add Music")
+        .toolbar {
+            if showsDoneButton {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
         .fileImporter(
             isPresented: $isPickingAudioFiles,
             allowedContentTypes: Self.importableAudioContentTypes,

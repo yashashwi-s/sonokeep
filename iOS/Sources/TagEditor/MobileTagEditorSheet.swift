@@ -128,6 +128,15 @@ public struct MobileTagEditorSheet: View {
         !dirtyFields.isEmpty || replacementArtworkData != nil || removeArtwork
     }
 
+    private var sheetTitle: String {
+        if !isBatchEdit { return "Edit Tags" }
+        let uniqueAlbums = Set(tracks.map { $0.album.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+        if uniqueAlbums.count == 1 {
+            return "Edit Album (\(tracks.count) Songs)"
+        }
+        return "Edit \(tracks.count) Songs"
+    }
+
     public var body: some View {
         NavigationStack {
             Form {
@@ -137,7 +146,7 @@ public struct MobileTagEditorSheet: View {
                 lyricsSection
                 syncPolicyFooterSection
             }
-            .navigationTitle(isBatchEdit ? "Edit \(tracks.count) Songs" : "Edit Tags")
+            .navigationTitle(sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -169,6 +178,7 @@ public struct MobileTagEditorSheet: View {
                 await hydrateSingleTrackLyricsIfNeeded()
             }
         }
+        .presentationSizing(.page)
     }
 
     // MARK: - Sections
@@ -181,7 +191,7 @@ public struct MobileTagEditorSheet: View {
                         Image(uiImage: replacementPreviewImage)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: 84, height: 84)
+                            .frame(width: 76, height: 76)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     } else if removeArtwork {
                         ZStack {
@@ -190,45 +200,54 @@ public struct MobileTagEditorSheet: View {
                                 .font(.title2)
                                 .foregroundStyle(.secondary)
                         }
-                        .frame(width: 84, height: 84)
+                        .frame(width: 76, height: 76)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     } else {
                         MobileArtworkImage(
                             artworkHash: tracks.first?.artworkHash,
                             trackFilePath: tracks.first?.filePath,
-                            size: 84,
+                            size: 76,
                             cornerRadius: 8,
                             cache: store.artworkCache
                         )
-                        .frame(width: 84, height: 84)
+                        .frame(width: 76, height: 76)
                     }
                 }
                 .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                        Label("Choose from Photos", systemImage: "photo.on.rectangle")
-                    }
-
-                    Button {
-                        showingFileImporter = true
-                    } label: {
-                        Label("Choose from Files", systemImage: "folder")
-                    }
-
-                    if tracks.contains(where: { $0.artworkHash != nil }) || replacementArtworkData != nil {
-                        Button(role: .destructive) {
-                            replacementArtworkData = nil
-                            replacementPreviewImage = nil
-                            removeArtwork = true
-                        } label: {
-                            Label("Remove Artwork", systemImage: "trash")
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(removeArtwork ? "No Cover Artwork" : "Cover Artwork")
+                        .font(.subheadline.weight(.medium))
+                    Text(isBatchEdit ? "Applies to all \(tracks.count) selected songs" : "Embedded or cached cover image")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderless)
             }
             .padding(.vertical, 4)
+
+            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                Label("Choose from Photos", systemImage: "photo.on.rectangle")
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            }
+
+            Button {
+                showingFileImporter = true
+            } label: {
+                Label("Choose from Files", systemImage: "folder")
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            }
+
+            if tracks.contains(where: { $0.artworkHash != nil }) || replacementArtworkData != nil {
+                Button(role: .destructive) {
+                    replacementArtworkData = nil
+                    replacementPreviewImage = nil
+                    removeArtwork = true
+                } label: {
+                    Label("Remove Artwork", systemImage: "trash")
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                }
+            }
         }
     }
 
@@ -246,14 +265,20 @@ public struct MobileTagEditorSheet: View {
 
     private var numberingSection: some View {
         Section("Track & Disc") {
-            HStack {
+            HStack(alignment: .center, spacing: 10) {
+                Text("Track")
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 96, alignment: .leading)
                 labeledCompactNumber("Track", text: $trackNumberText, key: .trackNumber)
                 Text("of")
                     .foregroundStyle(.secondary)
                 labeledCompactNumber("Total", text: $trackTotalText, key: .trackTotal)
             }
 
-            HStack {
+            HStack(alignment: .center, spacing: 10) {
+                Text("Disc")
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 96, alignment: .leading)
                 labeledCompactNumber("Disc", text: $discNumberText, key: .discNumber)
                 Text("of")
                     .foregroundStyle(.secondary)
@@ -282,16 +307,28 @@ public struct MobileTagEditorSheet: View {
 
     private var lyricsSection: some View {
         Section {
-            TextEditor(text: Binding(
-                get: { lyricsText },
-                set: { newValue in
-                    lyricsText = newValue
-                    dirtyFields.insert(.lyrics)
-                    isMixedField.remove(.lyrics)
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: Binding(
+                    get: { lyricsText },
+                    set: { newValue in
+                        lyricsText = newValue
+                        dirtyFields.insert(.lyrics)
+                        isMixedField.remove(.lyrics)
+                    }
+                ))
+                .frame(minHeight: 110)
+                .accessibilityLabel("Lyrics")
+
+                if lyricsText.isEmpty && isBatchEdit && isMixedField.contains(.lyrics) {
+                    Text("Different lyrics across selected songs")
+                        .font(.body)
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 8)
+                        .padding(.leading, 5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
-            ))
-            .frame(minHeight: 110)
-            .accessibilityLabel("Lyrics")
+            }
         } header: {
             Text("Lyrics")
         } footer: {

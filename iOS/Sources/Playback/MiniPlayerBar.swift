@@ -15,11 +15,6 @@ public struct MiniPlayerBar: View {
         self.onOpenNowPlaying = onOpenNowPlaying
     }
 
-    private var progressFraction: Double {
-        guard controller.duration > 0 else { return 0 }
-        return max(0.0, min(1.0, controller.currentTime / controller.duration))
-    }
-
     public var body: some View {
         if let track = controller.currentTrack {
             VStack(spacing: 0) {
@@ -73,11 +68,7 @@ public struct MiniPlayerBar: View {
                     onOpenNowPlaying()
                 }
 
-                ProgressView(value: progressFraction)
-                    .progressViewStyle(.linear)
-                    .tint(.accentColor)
-                    .scaleEffect(x: 1, y: 0.5, anchor: .bottom)
-                    .accessibilityHidden(true)
+                MiniPlayerClockProgressBar(clock: controller.clock)
             }
             .background(.regularMaterial)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -117,5 +108,22 @@ public struct MiniPlayerBar: View {
             return "\(artist) · \(badge)"
         }
         return artist
+    }
+}
+
+private struct MiniPlayerClockProgressBar: View {
+    @ObservedObject var clock: MobilePlaybackClock
+
+    private var progressFraction: Double {
+        guard clock.duration > 0 else { return 0 }
+        return max(0.0, min(1.0, clock.currentTime / clock.duration))
+    }
+
+    var body: some View {
+        ProgressView(value: progressFraction)
+            .progressViewStyle(.linear)
+            .tint(.accentColor)
+            .scaleEffect(x: 1, y: 0.5, anchor: .bottom)
+            .accessibilityHidden(true)
     }
 }

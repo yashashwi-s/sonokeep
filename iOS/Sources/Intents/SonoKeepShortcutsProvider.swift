@@ -53,7 +53,7 @@ public struct SonoKeepAppShortcuts: AppShortcutsProvider {
                 "Switch to \(\.$savedQueue) in \(.applicationName)"
             ],
             shortTitle: "Switch Queue",
-            systemImageName: "list.bullet.rectangle.stack"
+            systemImageName: "list.bullet.rectangle"
         )
     }
 }

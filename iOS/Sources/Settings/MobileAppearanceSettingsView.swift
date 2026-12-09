@@ -146,10 +146,11 @@ public struct MobileAppearanceSettingsView: View {
                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                 } label: {
                     HStack(spacing: MobileDesignTokens.space12) {
+                        MobileCosmeticColors.themeSwatchPreview(for: theme, accent: palette.accentColor)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(theme.displayName)
+                            Text(theme == .braunGraphite ? "Graphite Dark" : theme.displayName)
                                 .foregroundStyle(palette.primaryInk)
-                            Text(themeSummary(for: theme))
+                            Text(MobileCosmeticColors.themeDescription(for: theme))
                                 .font(.caption)
                                 .foregroundStyle(palette.secondaryInk)
                         }
@@ -193,8 +194,14 @@ public struct MobileAppearanceSettingsView: View {
                     }
                 } label: {
                     HStack(spacing: MobileDesignTokens.space12) {
-                        Text(theme.displayName)
-                            .foregroundStyle(palette.primaryInk)
+                        MobileCosmeticColors.supporterThemeSwatchPreview(for: theme, accent: palette.accentColor)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(theme.displayName)
+                                .foregroundStyle(palette.primaryInk)
+                            Text(MobileCosmeticColors.supporterThemeDescription(for: theme))
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
+                        }
 
                         Spacer()
 
@@ -231,10 +238,11 @@ public struct MobileAppearanceSettingsView: View {
                     }
                 } label: {
                     HStack(spacing: MobileDesignTokens.space12) {
+                        MobileCosmeticColors.nowPlayingStylePreview(for: style, accent: palette.accentColor)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(style.displayName)
                                 .foregroundStyle(palette.primaryInk)
-                            Text(nowPlayingStyleSummary(for: style))
+                            Text(MobileCosmeticColors.nowPlayingStyleDescription(for: style))
                                 .font(.caption)
                                 .foregroundStyle(palette.secondaryInk)
                         }
@@ -279,12 +287,7 @@ public struct MobileAppearanceSettingsView: View {
                     }
                 } label: {
                     HStack(spacing: MobileDesignTokens.space12) {
-                        Image(systemName: appIconSymbol(for: icon))
-                            .font(.body)
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 28, height: 28)
-                            .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: MobileDesignTokens.artworkCompactRadius, style: .continuous))
-                            .accessibilityHidden(true)
+                        MobileCosmeticColors.appIconThumbnailPreview(for: icon)
 
                         Text(icon.displayName)
                             .foregroundStyle(palette.primaryInk)
@@ -351,15 +354,7 @@ public struct MobileAppearanceSettingsView: View {
                     .accessibilityHidden(true)
             }
         } else {
-            HStack(spacing: MobileDesignTokens.space4) {
-                Text("Supporter")
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryInk)
-                Image(systemName: "lock")
-                    .font(.caption)
-                    .foregroundStyle(palette.tertiaryInk)
-            }
-            .accessibilityHidden(true)
+            MobileCosmeticColors.supporterLockBadge()
         }
     }
 
@@ -381,34 +376,6 @@ public struct MobileAppearanceSettingsView: View {
                     MobileHaptics.error(reduceMotion: reduceMotion)
                 }
             }
-        }
-    }
-
-    private func themeSummary(for theme: SKThemePreset) -> String {
-        switch theme {
-        case .studio: return "Follows system Light and Dark appearance"
-        case .braunPaper: return "Warm light paper surface"
-        case .braunGraphite: return "Dark matte graphite surface"
-        case .studioMono: return "High-contrast monochrome system appearance"
-        }
-    }
-
-    private func nowPlayingStyleSummary(for style: NowPlayingStyle) -> String {
-        switch style {
-        case .standard: return "Balanced square artwork and controls"
-        case .vinylDisc: return "Circular disc artwork framing"
-        case .technicalConsole: return "Format, sample rate, and ReplayGain telemetry panel"
-        case .fullBleedArtwork: return "Expanded artwork layout"
-        }
-    }
-
-    private func appIconSymbol(for icon: AlternateAppIcon) -> String {
-        switch icon {
-        case .standard: return "app.fill"
-        case .braunDial: return "dial.medium"
-        case .reelToReel: return "recordingtape"
-        case .monochrome: return "circle.lefthalf.filled"
-        case .vermilionSquare: return "square.fill"
         }
     }
 }

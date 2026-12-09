@@ -43,7 +43,7 @@ public struct MobileLibraryView: View {
                             }
                         }
                     }
-                    .accessibilityLabel("\(category.title), \(store.categoryCount(for: category)) items")
+                    .accessibilityLabel("\(category.title), \(store.categoryCount(for: category)) \(store.categoryCount(for: category) == 1 ? "item" : "items")")
                 }
             }
 

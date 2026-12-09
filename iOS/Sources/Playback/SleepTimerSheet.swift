@@ -62,7 +62,9 @@ public struct SleepTimerSheet: View {
                                     .accessibilityHidden(true)
                             }
                         }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityAddTraits(controller.sleepTimerEndOfSong ? [.isSelected] : [])
 
                     ForEach(presets, id: \.self) { minutes in
@@ -75,7 +77,9 @@ public struct SleepTimerSheet: View {
                                     .foregroundStyle(.primary)
                                 Spacer()
                             }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
 
@@ -103,13 +107,14 @@ public struct SleepTimerSheet: View {
             .navigationTitle("Sleep Timer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         dismiss()
                     }
                 }
             }
         }
+        .presentationBackground(.regularMaterial)
     }
 
     private var activeStatusTitle: String {

@@ -349,7 +349,7 @@ public struct SavedQueueAppEntity: AppEntity, Sendable, Hashable {
         return DisplayRepresentation(
             title: "\(name)",
             subtitle: "\(trackCount) \(noun)",
-            image: .init(systemName: "list.bullet.rectangle.stack")
+            image: .init(systemName: "list.bullet.rectangle")
         )
     }
 }

@@ -5,10 +5,13 @@ import UIKit
 /// Starts the local HTTP upload server automatically while open and stops it immediately when dismissed.
 public struct WiFiBrowserTransferView: View {
     @ObservedObject public var importManager: MobileImportManager
+    public var showsDoneButton: Bool
     @State private var didCopyAddress = false
+    @Environment(\.dismiss) private var dismiss
 
-    public init(importManager: MobileImportManager) {
+    public init(importManager: MobileImportManager, showsDoneButton: Bool = false) {
         self.importManager = importManager
+        self.showsDoneButton = showsDoneButton
     }
 
     public var body: some View {
@@ -33,12 +36,19 @@ public struct WiFiBrowserTransferView: View {
                                     didCopyAddress = false
                                 }
                             } label: {
-                                Label(didCopyAddress ? "Copied" : "Copy Address", systemImage: didCopyAddress ? "checkmark" : "doc.on.doc")
+                                HStack(spacing: 6) {
+                                    Image(systemName: didCopyAddress ? "checkmark" : "square.on.square")
+                                        .font(.subheadline.weight(.medium))
+                                    Text(didCopyAddress ? "Copied" : "Copy Address")
+                                        .font(.subheadline.weight(.medium))
+                                }
+                                .padding(.horizontal, 4)
                             }
                             .buttonStyle(.borderedProminent)
 
                             Button {
                                 importManager.stopWiFiTransferServer()
+                                UIApplication.shared.isIdleTimerDisabled = false
                             } label: {
                                 Text("Stop")
                             }
@@ -121,10 +131,24 @@ public struct WiFiBrowserTransferView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Wi-Fi Transfer")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if showsDoneButton {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
         .task {
+            UIApplication.shared.isIdleTimerDisabled = true
             await importManager.startWiFiTransferServer()
         }
+        .onChange(of: importManager.isWiFiTransferRunning) { _, running in
+            UIApplication.shared.isIdleTimerDisabled = running
+        }
         .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
             importManager.stopWiFiTransferServer()
         }
     }

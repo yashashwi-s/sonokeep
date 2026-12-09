@@ -70,7 +70,7 @@ public struct HomeSectionEditorSheet: View {
                         .accessibilityHidden(true)
 
                     Text(sectionTitle(for: item))
-                        .lineLimit(1)
+                        .lineLimit(2)
 
                     Spacer()
 
@@ -78,19 +78,15 @@ public struct HomeSectionEditorSheet: View {
                         .labelsHidden()
                         .accessibilityLabel("Show \(sectionTitle(for: item)) on Home")
                 }
+                .accessibilityElement(children: .combine)
             }
             .onMove { source, destination in
                 draftConfig.move(fromOffsets: source, toOffset: destination)
             }
-            .onDelete { offsets in
-                for index in offsets.sorted(by: >) where draftConfig.sections.indices.contains(index) {
-                    draftConfig.sections.remove(at: index)
-                }
-            }
         } header: {
             Text("Home Sections")
         } footer: {
-            Text("Drag rows to reorder, toggle visibility, or remove sections you do not want.")
+            Text("Drag rows to reorder or toggle visibility. Empty sections stay hidden automatically until they have content.")
         }
     }
 
@@ -117,20 +113,30 @@ public struct HomeSectionEditorSheet: View {
     // MARK: - Add Smart Playlist or Genre
 
     private var addCustomSectionsGroup: some View {
-        Section("Pin Smart Playlist or Genre") {
+        Section {
+            let smartDisabled = store.smartPlaylists.isEmpty
             Button {
                 showingSmartPlaylistPicker = true
             } label: {
                 Label("Add Smart Playlist Section", systemImage: "gearshape.2")
+                    .foregroundStyle(smartDisabled ? Color.secondary : Color.accentColor)
             }
-            .disabled(store.smartPlaylists.isEmpty)
+            .disabled(smartDisabled)
 
+            let genreDisabled = store.genres.isEmpty
             Button {
                 showingGenrePicker = true
             } label: {
                 Label("Add Genre Section", systemImage: "guitars")
+                    .foregroundStyle(genreDisabled ? Color.secondary : Color.accentColor)
             }
-            .disabled(store.genres.isEmpty)
+            .disabled(genreDisabled)
+        } header: {
+            Text("Pin Smart Playlist or Genre")
+        } footer: {
+            if store.smartPlaylists.isEmpty {
+                Text("Create a smart playlist in Library first to pin it to Home.")
+            }
         }
     }
 

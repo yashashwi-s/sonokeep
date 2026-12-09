@@ -36,13 +36,15 @@ public struct MacSyncDetailView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Mac Sync")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    isShowingPairingSheet = true
-                } label: {
-                    Label("Pair Mac", systemImage: "plus")
+            if !syncManager.pairedPeers.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        isShowingPairingSheet = true
+                    } label: {
+                        Label("Pair Another Mac", systemImage: "plus")
+                    }
+                    .accessibilityLabel("Pair another Mac")
                 }
-                .accessibilityLabel("Pair with a Mac")
             }
         }
         .sheet(isPresented: $isShowingPairingSheet) {

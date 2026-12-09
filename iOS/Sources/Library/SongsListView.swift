@@ -44,9 +44,11 @@ public enum MobileSongFilterOption: String, CaseIterable, Identifiable, Sendable
 /// Fast `List` of library songs with sort menu, filter menu, and native multi-select batch tag editing & playlists.
 public struct SongsListView: View {
     @ObservedObject private var store: MobileLibraryStore
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var sortOption: MobileSongSortOption = .title
     @State private var sortAscending: Bool = true
+    @State private var tableSortOrder: [KeyPathComparator<Track>] = [KeyPathComparator(\Track.displayTitle, order: .forward)]
     @State private var filterOption: MobileSongFilterOption = .all
     @State private var isSelecting: Bool = false
     @State private var selectedTrackIDs: Set<UUID> = []
@@ -125,6 +127,8 @@ public struct SongsListView: View {
                         ? "Songs you sync or import will appear here."
                         : "No songs match the current filter.")
                 )
+            } else if horizontalSizeClass == .regular && !isSelecting {
+                iPadSongsTable(items: items)
             } else {
                 List(selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>())) {
                     if !isSelecting {
@@ -274,21 +278,189 @@ public struct SongsListView: View {
         }
     }
 
+    private func iPadSongsTable(items: [Track]) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button {
+                    store.play(tracks: items, startingAt: 0)
+                } label: {
+                    Label("Play", systemImage: "play.fill")
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button {
+                    store.play(tracks: items.shuffled(), startingAt: 0)
+                } label: {
+                    Label("Shuffle", systemImage: "shuffle")
+                }
+                .buttonStyle(.bordered)
+
+                Spacer()
+
+                Text(MobileLibraryFormatting.songCountLabel(items.count))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+
+            Divider()
+
+            Table(items, sortOrder: $tableSortOrder) {
+                TableColumn("Title", value: \.displayTitle) { track in
+                    let isPlayingThis = store.nowPlayingTrackID == track.id
+                    Button {
+                        if let idx = items.firstIndex(where: { $0.id == track.id }) {
+                            store.play(tracks: items, startingAt: idx)
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            if isPlayingThis {
+                                Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.accentColor)
+                                    .frame(width: 18)
+                            } else {
+                                MobileArtworkImage(
+                                    artworkHash: track.artworkHash,
+                                    trackFilePath: track.filePath,
+                                    size: 32,
+                                    cornerRadius: 4,
+                                    cache: store.artworkCache
+                                )
+                                .frame(width: 32, height: 32)
+                            }
+
+                            Text(track.displayTitle)
+                                .font(.body.weight(isPlayingThis ? .semibold : .regular))
+                                .foregroundStyle(isPlayingThis ? Color.accentColor : Color.primary)
+                                .lineLimit(1)
+
+                            if track.isLoved {
+                                Image(systemName: "heart.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                TableColumn("Artist", value: \.artistDisplay) { track in
+                    Text(track.artistDisplay)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                TableColumn("Album", value: \.album) { track in
+                    Text(track.album)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                TableColumn("Time", value: \.effectiveDurationSeconds) { track in
+                    HStack(spacing: 8) {
+                        Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        songRowActionMenu(track: track, index: items.firstIndex(where: { $0.id == track.id }) ?? 0, list: items)
+                    }
+                }
+                .width(min: 76, ideal: 92, max: 108)
+            }
+            .onChange(of: tableSortOrder) { _, nextOrder in
+                guard let primary = nextOrder.first else { return }
+                sortAscending = (primary.order == .forward)
+                switch primary.keyPath {
+                case \Track.displayTitle: sortOption = .title
+                case \Track.artistDisplay: sortOption = .artist
+                case \Track.album: sortOption = .album
+                case \Track.effectiveDurationSeconds: sortOption = .duration
+                default: break
+                }
+            }
+        }
+    }
+
+    private func songRowActionMenu(track: Track, index: Int, list: [Track]) -> some View {
+        Menu {
+            Button {
+                store.play(tracks: list, startingAt: index)
+            } label: {
+                Label("Play", systemImage: "play")
+            }
+            Button {
+                store.playNext([track])
+            } label: {
+                Label("Play Next", systemImage: "text.insert")
+            }
+            Button {
+                store.addToQueue([track])
+            } label: {
+                Label("Add to Queue", systemImage: "text.append")
+            }
+            Button {
+                trackIDsToAddToPlaylist = [track.id]
+            } label: {
+                Label("Add to Playlist", systemImage: "text.badge.plus")
+            }
+            Divider()
+            Button {
+                Task { await store.toggleLoved(for: track) }
+            } label: {
+                Label(track.isLoved ? "Remove Love" : "Love", systemImage: track.isLoved ? "heart.slash" : "heart")
+            }
+            MobileStarRatingMenu(currentRating: track.rating) { stars in
+                Task { await store.setStarRating(stars, for: [track.id]) }
+            }
+            Button {
+                tracksToEditTags = [track]
+            } label: {
+                Label("Edit Tags", systemImage: "tag")
+            }
+            Divider()
+            Button(role: .destructive) {
+                tracksPendingDeletion = [track]
+            } label: {
+                Label("Delete from Library", systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+        }
+        .accessibilityLabel("More actions for \(track.displayTitle)")
+    }
+
     private func songRow(track: Track, index: Int, list: [Track]) -> some View {
-        HStack(spacing: 12) {
-            MobileArtworkImage(
-                artworkHash: track.artworkHash,
-                trackFilePath: track.filePath,
-                size: 46,
-                cornerRadius: 6,
-                cache: store.artworkCache
-            )
-            .frame(width: 46, height: 46)
+        let isPlayingThis = store.nowPlayingTrackID == track.id
+        return HStack(spacing: 12) {
+            ZStack {
+                MobileArtworkImage(
+                    artworkHash: track.artworkHash,
+                    trackFilePath: track.filePath,
+                    size: 46,
+                    cornerRadius: 6,
+                    cache: store.artworkCache
+                )
+                .frame(width: 46, height: 46)
+
+                if isPlayingThis {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.black.opacity(0.42))
+                        .frame(width: 46, height: 46)
+                    Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                }
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.displayTitle)
-                    .font(.body)
-                    .foregroundStyle(.primary)
+                    .font(.body.weight(isPlayingThis ? .semibold : .regular))
+                    .foregroundStyle(isPlayingThis ? Color.accentColor : Color.primary)
                     .lineLimit(1)
 
                 let subtitle = [track.artistDisplay, track.album]
@@ -313,6 +485,10 @@ public struct SongsListView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+
+            if !isSelecting {
+                songRowActionMenu(track: track, index: index, list: list)
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture {

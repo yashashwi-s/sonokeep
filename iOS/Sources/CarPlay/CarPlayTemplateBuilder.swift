@@ -759,7 +759,7 @@ public final class CarPlayTemplateBuilder {
             let item = CPListItem(
                 text: saved.name,
                 detailText: detail,
-                image: UIImage(systemName: isActive ? "checkmark.circle.fill" : "list.bullet.rectangle.stack")
+                image: UIImage(systemName: isActive ? "checkmark.circle.fill" : "list.bullet.rectangle")
             )
             item.handler = { [weak self] _, completion in
                 Task { @MainActor in

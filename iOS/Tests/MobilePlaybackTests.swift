@@ -703,4 +703,83 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertFalse(controller.sleepTimerEndOfSong)
         XCTAssertNil(controller.sleepTimerRemainingSeconds)
     }
+
+    // MARK: - 11. Container UUID Relocation Healing & Plain-Language Missing File Error
+
+    @MainActor
+    func testRelocatedAppContainerPathsHealAndPlayCleanly() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+
+        // Simulate a newly relocated iOS sandbox container Music root with a real audio file inside.
+        let newContainerRoot = tempDir.appendingPathComponent("Containers/Data/Application/NEW-UUID/Library/Application Support/SonoKeepMobile/Music", isDirectory: true)
+        let sampleAlbumDir = newContainerRoot.appendingPathComponent("Sample Music/Quiet Harbor", isDirectory: true)
+        try FileManager.default.createDirectory(at: sampleAlbumDir, withIntermediateDirectories: true)
+
+        let relocatedFileURL = sampleAlbumDir.appendingPathComponent("01 Morning Light.wav")
+        _ = try writePhaseContinuousWAV(to: relocatedFileURL, sampleRate: 48_000, frameCount: 48_000, frequencyHz: 440.0)
+
+        let oldContainerRoot = tempDir.appendingPathComponent("Containers/Data/Application/OLD-UUID/Library/Application Support/SonoKeepMobile/Music", isDirectory: true)
+        let staleAbsolutePath = oldContainerRoot
+            .appendingPathComponent("Sample Music/Quiet Harbor/01 Morning Light.wav")
+            .path
+
+        let sourceID = UUID()
+        let staleSource = LibrarySource(
+            id: sourceID,
+            name: "On This Device",
+            rootPath: oldContainerRoot.path
+        )
+        try await db.upsertSource(staleSource)
+
+        var staleTrack = makeTrack(
+            url: URL(fileURLWithPath: staleAbsolutePath),
+            title: "Morning Light",
+            album: "Quiet Harbor",
+            albumArtist: "SonoKeep Studio Ensemble",
+            trackNumber: 1,
+            durationSeconds: 1.0
+        )
+        staleTrack.sourceID = sourceID
+        staleTrack.relativePath = "Sample Music/Quiet Harbor/01 Morning Light.wav"
+        try await db.upsertTrack(staleTrack)
+
+        // 1. Play-time resolution heals a stale track even before a DB reload runs.
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: newContainerRoot,
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+        await controller.play(tracks: [staleTrack], startingAt: 0)
+        XCTAssertNil(controller.lastPlaybackError, "Relocated track must play without error")
+        XCTAssertTrue(controller.isPlaying)
+        XCTAssertEqual(controller.currentTrack?.filePath, relocatedFileURL.path)
+        controller.stopPlayback()
+
+        // 2. Launch-time container repair rewrites both the managed source root and track paths in SQLite.
+        try await db.upsertTrack(staleTrack)
+        let repaired = await MobileTrackPathResolver.repairRelocatedContainerPaths(
+            in: db,
+            musicDirectoryURL: newContainerRoot
+        )
+        XCTAssertGreaterThanOrEqual(repaired, 1)
+        let updatedSource = try await db.fetchSource(id: sourceID)
+        XCTAssertEqual(updatedSource?.rootPath, newContainerRoot.path)
+        let updatedTrack = try await db.fetchTrack(id: staleTrack.id)
+        XCTAssertEqual(updatedTrack?.filePath, relocatedFileURL.path)
+
+        // 3. Genuinely missing files surface plain-language copy without leaking sandbox paths.
+        var missingTrack = makeTrack(
+            url: URL(fileURLWithPath: "/Users/example/Library/Developer/CoreSimulator/Devices/1234/missing.flac"),
+            title: "Gone Song",
+            durationSeconds: 10.0
+        )
+        missingTrack.relativePath = "Missing/Gone Song.flac"
+        await controller.play(tracks: [missingTrack], startingAt: 0)
+        XCTAssertEqual(controller.lastPlaybackError, "This song's file can't be found.")
+        XCTAssertFalse(controller.lastPlaybackError?.contains("/Users/") ?? false)
+        XCTAssertFalse(controller.lastPlaybackError?.contains("CoreSimulator") ?? false)
+        XCTAssertFalse(controller.isPlaying)
+    }
 }

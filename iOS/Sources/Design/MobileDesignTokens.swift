@@ -111,8 +111,8 @@ public struct MobileLayoutMetrics: Sendable, Equatable {
     public func nowPlayingArtworkSize(inSplitLayout: Bool) -> CGFloat {
         if inSplitLayout {
             let maxByWidth = nowPlayingLeadingColumnWidth - (horizontalMargin * 2)
-            let maxByHeight = max(220, containerHeight * 0.44)
-            return min(380, max(190, min(maxByWidth, maxByHeight)))
+            let maxByHeight = max(260, containerHeight * 0.48)
+            return min(380, max(220, min(maxByWidth, maxByHeight)))
         }
         let maxByWidth = containerWidth - (horizontalMargin * 2)
         return min(340, max(180, maxByWidth))

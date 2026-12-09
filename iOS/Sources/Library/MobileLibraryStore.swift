@@ -236,6 +236,7 @@ public final class MobileLibraryStore: ObservableObject {
 
     public let database: LibraryDatabase
     public let artworkCache: MobileArtworkCache
+    private let musicDirectoryURL: URL
     private let userDefaults: UserDefaults
     private let originDeviceID: String
 
@@ -263,11 +264,21 @@ public final class MobileLibraryStore: ObservableObject {
     }
     @Published public private(set) var recentSearches: [String] = []
     @Published public private(set) var isLoading: Bool = false
+    @Published public private(set) var hasCompletedInitialLoad: Bool = false
     @Published public private(set) var lastErrorMessage: String?
     @Published public private(set) var searchIndexVersion: Int = 0
+    @Published public private(set) var nowPlayingTrackID: UUID?
+    @Published public private(set) var isPlaybackPlaying: Bool = false
 
     public var isEmpty: Bool {
         tracks.isEmpty
+    }
+
+    public var hasSampleMusicImported: Bool {
+        tracks.contains { track in
+            track.album.caseInsensitiveCompare("Quiet Harbor") == .orderedSame
+                && track.artistDisplay.caseInsensitiveCompare("SonoKeep Studio Ensemble") == .orderedSame
+        }
     }
 
     // Playback integration closures (wired via attachPlaybackController or directly by SonoKeepMobileApp)
@@ -276,6 +287,9 @@ public final class MobileLibraryStore: ObservableObject {
     public var onEnqueueLast: (([Track]) -> Void)?
     public var onSwitchSavedQueue: ((UUID) async -> Void)?
     public var onDeleteSavedQueue: ((UUID) async -> Void)?
+    public var onTrackUpdated: ((Track) -> Void)?
+
+    private var playbackStateCancellables: Set<AnyCancellable> = []
 
     private var tracksByID: [UUID: Track] = [:]
     private var albumsByID: [String: GroupedAlbum] = [:]
@@ -285,11 +299,13 @@ public final class MobileLibraryStore: ObservableObject {
     private var notificationCancellable: AnyCancellable?
     private var isPostingInternalLibraryChange = false
     private var activeReloadGeneration: UInt64 = 0
+    private var hasCheckedRelocatedContainerPaths = false
 
     public init(
         database: LibraryDatabase? = nil,
         inMemory: Bool = false,
         artworkCache: MobileArtworkCache = .shared,
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
         userDefaults: UserDefaults? = nil,
         originDeviceID: String = "ios-local"
     ) {
@@ -310,6 +326,7 @@ public final class MobileLibraryStore: ObservableObject {
         }
 
         self.artworkCache = artworkCache
+        self.musicDirectoryURL = musicDirectoryURL
         self.userDefaults = userDefaults ?? UserDefaults(suiteName: MobileAppGroup.identifier) ?? .standard
         self.originDeviceID = originDeviceID
         self.homeConfig = Self.loadHomeConfig(from: self.userDefaults)
@@ -352,6 +369,28 @@ public final class MobileLibraryStore: ObservableObject {
             guard let controller else { return }
             await controller.deleteSavedQueue(queueID)
         }
+
+        playbackStateCancellables.removeAll()
+        if let concrete = controller as? MobilePlaybackController {
+            nowPlayingTrackID = concrete.currentTrack?.id
+            isPlaybackPlaying = concrete.isPlaying
+            concrete.$currentTrack
+                .map { $0?.id }
+                .removeDuplicates()
+                .sink { [weak self] id in
+                    self?.nowPlayingTrackID = id
+                }
+                .store(in: &playbackStateCancellables)
+            concrete.$isPlaying
+                .removeDuplicates()
+                .sink { [weak self] playing in
+                    self?.isPlaybackPlaying = playing
+                }
+                .store(in: &playbackStateCancellables)
+            onTrackUpdated = { [weak concrete] updated in
+                concrete?.syncUpdatedTrack(updated)
+            }
+        }
     }
 
     // MARK: - Reload & Derived Library Projections
@@ -382,10 +421,19 @@ public final class MobileLibraryStore: ObservableObject {
         lastErrorMessage = nil
 
         let db = self.database
-        let musicRootPath = MobileAppGroup.musicDirectoryURL.path
+        let musicRootURL = self.musicDirectoryURL
+        let musicRootPath = musicRootURL.path
+        let shouldRepairContainerPaths = !self.hasCheckedRelocatedContainerPaths
+        self.hasCheckedRelocatedContainerPaths = true
 
         do {
             let snapshot = try await Task.detached(priority: .userInitiated) { () throws -> ReloadSnapshot in
+                if shouldRepairContainerPaths {
+                    _ = await MobileTrackPathResolver.repairRelocatedContainerPaths(
+                        in: db,
+                        musicDirectoryURL: musicRootURL
+                    )
+                }
                 let allTracks = try await db.fetchAllTracks(sort: TrackSortSpec(field: "albumArtist", ascending: true))
                 let sources = try await db.fetchSources()
                 let manual = try await db.fetchManualPlaylists()
@@ -484,10 +532,12 @@ public final class MobileLibraryStore: ObservableObject {
             self.thisTimeLastYearTracks = snapshot.thisTimeLastYearTracks
             self.fuzzyIndex = snapshot.fuzzyIndex
             self.searchIndexVersion &+= 1
+            self.hasCompletedInitialLoad = true
             self.isLoading = false
         } catch {
             guard generation == activeReloadGeneration else { return }
             self.lastErrorMessage = error.localizedDescription
+            self.hasCompletedInitialLoad = true
             self.isLoading = false
         }
     }
@@ -695,6 +745,11 @@ public final class MobileLibraryStore: ObservableObject {
                 try await database.setTracksLoved(trackIDs: trackIDs, isLoved: isLoved)
             }
             await reload()
+            for id in trackIDs {
+                if let updated = tracksByID[id] {
+                    onTrackUpdated?(updated)
+                }
+            }
             postLibraryDidChangeNotification()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -716,6 +771,11 @@ public final class MobileLibraryStore: ObservableObject {
                 try await database.setTracksRating(trackIDs: trackIDs, rating: clamped)
             }
             await reload()
+            for id in trackIDs {
+                if let updated = tracksByID[id] {
+                    onTrackUpdated?(updated)
+                }
+            }
             postLibraryDidChangeNotification()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -883,6 +943,13 @@ public final class MobileLibraryStore: ObservableObject {
         }
 
         await reload()
+        for updated in updatedTracks {
+            if let reloaded = tracksByID[updated.id] {
+                onTrackUpdated?(reloaded)
+            } else {
+                onTrackUpdated?(updated)
+            }
+        }
         postLibraryDidChangeNotification()
     }
 

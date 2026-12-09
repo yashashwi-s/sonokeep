@@ -391,6 +391,19 @@ public enum FuzzySearchMatcher {
                             if s > bestTokenScore { bestTokenScore = s }
                         }
                     }
+                    // Phonetic / silent-letter fallback (e.g. "nite" <-> "night", "lite" <-> "light", "ph" <-> "f")
+                    if bestTokenScore < 70.0 && qLen >= 3 && cLen >= 3 {
+                        let qPhon = phoneticKeyBytes(qBytes)
+                        let cPhon = phoneticKeyBytes(cBytes)
+                        if qPhon == cPhon && !qPhon.isEmpty {
+                            bestTokenScore = max(bestTokenScore, 74.0)
+                        } else if qPhon.count >= 3 && cPhon.count >= 3,
+                                  abs(qPhon.count - cPhon.count) <= 1,
+                                  let dist = damerauLevenshteinBytes(qPhon, aCount: qPhon.count, cPhon, bCount: cPhon.count, maxDistance: 1) {
+                            let s = 68.0 - Double(dist) * 18.0
+                            if s > bestTokenScore { bestTokenScore = s }
+                        }
+                    }
                 }
             }
 
@@ -410,34 +423,117 @@ public enum FuzzySearchMatcher {
         return true
     }
 
+    /// Lightweight ASCII phonetic folding for music search spelling variants
+    /// (e.g. `night`/`nite` -> `nit`, `light`/`lite` -> `lit`, `ph` -> `f`, `ck` -> `k`, collapsed doubles).
+    public static func phoneticKeyBytes(_ bytes: [UInt8]) -> [UInt8] {
+        guard !bytes.isEmpty else { return [] }
+        var out: [UInt8] = []
+        out.reserveCapacity(bytes.count)
+        var i = 0
+        let n = bytes.count
+        while i < n {
+            let b = bytes[i]
+            // Fold "gh" (silent in "night", "light", "through", "high")
+            if b == 103 /* g */ && i + 1 < n && bytes[i + 1] == 104 /* h */ {
+                i += 2
+                continue
+            }
+            // Fold "ph" -> "f"
+            if b == 112 /* p */ && i + 1 < n && bytes[i + 1] == 104 /* h */ {
+                if out.last != 102 { out.append(102) }
+                i += 2
+                continue
+            }
+            // Fold "ck" -> "k"
+            if b == 99 /* c */ && i + 1 < n && bytes[i + 1] == 107 /* k */ {
+                if out.last != 107 { out.append(107) }
+                i += 2
+                continue
+            }
+            // Collapse consecutive duplicate letters
+            if out.last != b {
+                out.append(b)
+            }
+            i += 1
+        }
+        // Drop silent trailing "e" on 4+ char words ("nite" -> "nit", matching "night" -> "nit")
+        if out.count >= 4 && out.last == 101 /* e */ {
+            out.removeLast()
+        }
+        return out
+    }
+
     /// Strips an optional leading LRC timestamp `[mm:ss.xx]` without regex compilation overhead.
     @inline(__always)
     private static func stripLRCPrefix(_ line: String) -> String {
-        guard line.first == "[", let closeIdx = line.firstIndex(of: "]") else {
-            return line.trimmingCharacters(in: .whitespacesAndNewlines)
+        var working = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        while working.first == "[", let closeIdx = working.firstIndex(of: "]") {
+            working = working[working.index(after: closeIdx)...].trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return line[line.index(after: closeIdx)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return working
     }
 
-    /// Extracts a concise matching snippet around a query token inside lyrics text.
+    /// Strips LRC timestamp prefixes and metadata headers (`[ti:...]`, `[ar:...]`, etc.) to plain searchable lyric lines.
+    public static func plainLyricText(from lyrics: String) -> String {
+        lyrics
+            .split(omittingEmptySubsequences: true, whereSeparator: \.isNewline)
+            .map { stripLRCPrefix(String($0)) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
+    /// Extracts the lyric line that best matches `queryTokens` (exact, prefix, fuzzy, or phonetic).
     public static func lyricSnippet(from lyrics: String, queryTokens: [String], maxLength: Int = 90) -> String? {
+        let validTokens = queryTokens.filter { $0.count >= 2 }
+        let pairedTokens = validTokens.map { ($0, Array($0.utf8)) }
         let lines = lyrics.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline)
+
+        var bestLine: String?
+        var bestScore = 0.0
+
         for rawSub in lines {
             let trimmed = stripLRCPrefix(String(rawSub))
             guard !trimmed.isEmpty else { continue }
             let normLine = normalize(trimmed, stripLeadingThe: false)
-            for token in queryTokens where token.count >= 2 {
-                if normLine.contains(token) {
-                    return String(trimmed.prefix(maxLength))
+            guard !normLine.isEmpty else { continue }
+            let lineTokens = tokenize(normLine).map { Array($0.utf8) }
+
+            var lineScore = 0.0
+            for (qStr, qBytes) in pairedTokens {
+                if normLine.contains(qStr) {
+                    lineScore += 4.0
+                    continue
+                }
+                let maxDist = maxAllowedDistance(forTokenLength: qBytes.count)
+                if maxDist > 0 {
+                    var bestWordBonus = 0.0
+                    for cBytes in lineTokens {
+                        if abs(cBytes.count - qBytes.count) <= maxDist,
+                           let dist = damerauLevenshteinBytes(qBytes, aCount: qBytes.count, cBytes, bCount: cBytes.count, maxDistance: maxDist) {
+                            let samePrefix = (!qBytes.isEmpty && !cBytes.isEmpty && qBytes[0] == cBytes[0]) ? 0.6 : 0.0
+                            let candidateBonus = max(1.0, 2.2 - Double(dist) * 0.4 + samePrefix)
+                            if candidateBonus > bestWordBonus { bestWordBonus = candidateBonus }
+                        }
+                    }
+                    if bestWordBonus > 0 {
+                        lineScore += bestWordBonus
+                    } else if qBytes.count >= 3 {
+                        let qPhon = phoneticKeyBytes(qBytes)
+                        if !qPhon.isEmpty, lineTokens.contains(where: { phoneticKeyBytes($0) == qPhon }) {
+                            lineScore += 1.5
+                        }
+                    }
                 }
             }
-        }
-        // Fallback: return first non-empty lyric line if matched via fuzzy typo
-        for rawSub in lines {
-            let trimmed = stripLRCPrefix(String(rawSub))
-            if !trimmed.isEmpty {
-                return String(trimmed.prefix(maxLength))
+
+            if lineScore > bestScore {
+                bestScore = lineScore
+                bestLine = trimmed
             }
+        }
+
+        if let bestLine {
+            return String(bestLine.prefix(maxLength))
         }
         return nil
     }
@@ -536,6 +632,14 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
 
             let primary = orderedTokens[0]
             collectVotes(for: primary, into: &votes, maxPerPosting: 600)
+
+            // If primary token yielded few/no candidates (e.g. heavy typo in the longest word),
+            // also collect candidates from secondary tokens so multi-word typos still recall hits.
+            if orderedTokens.count > 1 && votes.count < 16 {
+                for extraToken in orderedTokens.dropFirst() {
+                    collectVotes(for: extraToken, into: &votes, maxPerPosting: 600)
+                }
+            }
 
             // If a second token exists and votes are large, boost overlap from second token.
             if orderedTokens.count > 1 && votes.count > 24 {
@@ -730,9 +834,10 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
                 }
             }
 
-            // Index lyrics when present
+            // Index lyrics when present (strip LRC timestamps & metadata headers like [ti:...])
             if let lyricRaw = rec.lyricsText, !lyricRaw.isEmpty {
-                let normLyric = FuzzySearchMatcher.normalize(lyricRaw, stripLeadingThe: false)
+                let cleanedLyric = FuzzySearchMatcher.plainLyricText(from: lyricRaw)
+                let normLyric = FuzzySearchMatcher.normalize(cleanedLyric, stripLeadingThe: false)
                 if !normLyric.isEmpty {
                     let lyricToks = Array(Set(FuzzySearchMatcher.tokenize(normLyric))).map { Array($0.utf8) }
                     let lyricDocID = Int32(indexedLyrics.count)

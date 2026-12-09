@@ -29,12 +29,14 @@ public struct MobileAdaptiveShellView<
     public let syncPhase: MobileSyncPhase
     public let nowPlayingState: IPadNowPlayingState
     public let nowPlayingActions: IPadNowPlayingActions
+    public let playbackClock: MobilePlaybackClock?
 
     public let onDropAudioURLs: ([URL]) -> Void
     public let onDropTracksToPlaylist: ([UUID], UUID) -> Void
     public let onImportFromFiles: () -> Void
     public let onSyncWithMacNow: () -> Void
     public let onFocusSearch: () -> Void
+    public let onCompactSheetVisibilityChanged: ((Bool) -> Void)?
 
     private let homeContent: () -> HomeContent
     private let compactLibraryContent: () -> CompactLibraryContent
@@ -75,11 +77,13 @@ public struct MobileAdaptiveShellView<
         syncPhase: MobileSyncPhase = .idle,
         nowPlayingState: IPadNowPlayingState = .empty,
         nowPlayingActions: IPadNowPlayingActions = IPadNowPlayingActions(),
+        playbackClock: MobilePlaybackClock? = nil,
         onDropAudioURLs: @escaping ([URL]) -> Void = { _ in },
         onDropTracksToPlaylist: @escaping ([UUID], UUID) -> Void = { _, _ in },
         onImportFromFiles: @escaping () -> Void = {},
         onSyncWithMacNow: @escaping () -> Void = {},
         onFocusSearch: @escaping () -> Void = {},
+        onCompactSheetVisibilityChanged: ((Bool) -> Void)? = nil,
         @ViewBuilder home: @escaping () -> HomeContent,
         @ViewBuilder compactLibrary: @escaping () -> CompactLibraryContent,
         @ViewBuilder libraryCategory: @escaping (MobileLibraryCategory) -> LibraryCategoryContent,
@@ -100,11 +104,13 @@ public struct MobileAdaptiveShellView<
         self.syncPhase = syncPhase
         self.nowPlayingState = nowPlayingState
         self.nowPlayingActions = nowPlayingActions
+        self.playbackClock = playbackClock
         self.onDropAudioURLs = onDropAudioURLs
         self.onDropTracksToPlaylist = onDropTracksToPlaylist
         self.onImportFromFiles = onImportFromFiles
         self.onSyncWithMacNow = onSyncWithMacNow
         self.onFocusSearch = onFocusSearch
+        self.onCompactSheetVisibilityChanged = onCompactSheetVisibilityChanged
         self.homeContent = home
         self.compactLibraryContent = compactLibrary
         self.libraryCategoryContent = libraryCategory
@@ -131,6 +137,7 @@ public struct MobileAdaptiveShellView<
                     syncPhase: syncPhase,
                     nowPlayingState: nowPlayingState,
                     nowPlayingActions: nowPlayingActions,
+                    playbackClock: playbackClock,
                     onDropAudioURLs: onDropAudioURLs,
                     onDropTracksToPlaylist: onDropTracksToPlaylist,
                     home: homeContent,
@@ -198,7 +205,7 @@ public struct MobileAdaptiveShellView<
                     }
                 }
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
+                    ToolbarItem(placement: .confirmationAction) {
                         Button("Done") {
                             activeCompactSheet = nil
                         }
@@ -206,6 +213,9 @@ public struct MobileAdaptiveShellView<
                 }
             }
             .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        }
+        .onChange(of: activeCompactSheet) { _, newSheet in
+            onCompactSheetVisibilityChanged?(newSheet != nil)
         }
     }
 
@@ -221,6 +231,9 @@ public struct MobileAdaptiveShellView<
                             homeContent()
                         }
                     }
+                    .id(isLibraryEmpty)
+                    .navigationTitle(isLibraryEmpty ? "SonoKeep" : MobileRootTab.home.title)
+                    .navigationBarTitleDisplayMode(.large)
                     .toolbar {
                         compactUtilityToolbar
                     }
@@ -286,20 +299,14 @@ public struct MobileAdaptiveShellView<
     @ToolbarContentBuilder
     private var compactUtilityToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            Button {
-                activeCompactSheet = .importMusic
-            } label: {
-                Image(systemName: "plus")
+            if !isLibraryEmpty {
+                Button {
+                    activeCompactSheet = .importMusic
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Add Music")
             }
-            .accessibilityLabel("Import music")
-
-            Button {
-                activeCompactSheet = .macSync
-            } label: {
-                Image(systemName: "laptopcomputer.and.iphone")
-            }
-            .accessibilityLabel("Mac Sync")
-            .accessibilityValue(syncPhase.statusLine)
 
             Button {
                 activeCompactSheet = .settings
@@ -326,12 +333,20 @@ public struct MobileAdaptiveShellView<
                 nowPlayingActions.onPreviousTrack()
             },
             onCommandUp: {
-                let target = min(max(nowPlayingState.duration, 0), nowPlayingState.currentTime + 15)
-                nowPlayingActions.onSeek(target)
+                if let rel = nowPlayingActions.onSeekRelative {
+                    rel(15)
+                } else {
+                    let target = min(max(nowPlayingState.duration, 0), nowPlayingState.currentTime + 15)
+                    nowPlayingActions.onSeek(target)
+                }
             },
             onCommandDown: {
-                let target = max(0, nowPlayingState.currentTime - 15)
-                nowPlayingActions.onSeek(target)
+                if let rel = nowPlayingActions.onSeekRelative {
+                    rel(-15)
+                } else {
+                    let target = max(0, nowPlayingState.currentTime - 15)
+                    nowPlayingActions.onSeek(target)
+                }
             },
             onSelectHome: {
                 selectedTab = .home

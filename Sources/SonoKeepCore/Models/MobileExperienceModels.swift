@@ -43,11 +43,11 @@ public enum HomeSectionKind: Codable, Sendable, Hashable, Identifiable {
         switch self {
         case .recentlyAdded: return "clock"
         case .mostPlayed: return "chart.bar"
-        case .loved: return "heart.fill"
+        case .loved: return "heart"
         case .thisTimeLastYear: return "calendar.badge.clock"
         case .smartPlaylist: return "gearshape.2"
         case .genre: return "guitars"
-        case .savedQueues: return "list.bullet.rectangle.stack"
+        case .savedQueues: return "list.bullet.rectangle"
         case .albums: return "square.stack"
         }
     }
@@ -358,7 +358,7 @@ public enum AlternateAppIcon: String, Codable, CaseIterable, Sendable, Hashable,
         case .braunDial: return "Studio Dial"
         case .reelToReel: return "Reel to Reel"
         case .monochrome: return "Monochrome"
-        case .vermilionSquare: return "Vermilion"
+        case .vermilionSquare: return "Vermilion Dial"
         }
     }
 

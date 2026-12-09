@@ -47,6 +47,12 @@ public struct MobileSyncScopeEditorView: View {
         .navigationTitle("Sync Scope")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") {
+                    dismiss()
+                }
+                .disabled(isSaving)
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
                     Task { await saveScope() }

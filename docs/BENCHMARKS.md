@@ -9,25 +9,25 @@ CI fails automatically if any budget slips by more than 10%.
 
 | Metric | Environment | Measured | Budget | CI Fail (+10%) | Status |
 | --- | --- | ---: | ---: | ---: | --- |
-| Cold DB open + initial album/library query (50k) | iOS Simulator (`iPhone 18 Pro`) | 157.63 ms | < 1000.0 ms | > 1100.0 ms | PASS |
-| Warm query / reload (50k: stats, 150 albums, 40 recent, album tracks, 2 song pages) | iOS Simulator (`iPhone 18 Pro`) | 400.76 ms | < 500.0 ms | > 550.0 ms | PASS |
-| Fuzzy search keystroke latency at 50k songs (25 queries: exact, typo, diacritic, leading "The", lyrics) | iOS Simulator (`iPhone 18 Pro`) | 8.95 ms p95 (0.21 ms p50, 14.09 ms max) | < 16.0 ms p95 | > 17.6 ms | PASS |
-| Tap-to-first-PCM-frame decode (worst of 7 real formats) | iOS Simulator (`iPhone 18 Pro`) | 50.30 ms max | < 150.0 ms | > 165.0 ms | PASS |
-| 50k browsing physical memory delta (20 album pages, 10 song pages, details, fuzzy index) | iOS Simulator (`iPhone 18 Pro`) | 85.83 MB phys delta (41.70 MB RSS delta) | < 200.0 MB | > 220.0 MB | PASS |
-| 1-changed-rating 50k delta sync (TLS 1.2 PSK loopback) | iOS Simulator (`iPhone 18 Pro`) | 45.81 ms | < 2000.0 ms | > 2200.0 ms | PASS |
+| Cold DB open + initial album/library query (50k) | iOS Simulator (`iPhone 18 Pro`) | 74.11 ms | < 1000.0 ms | > 1100.0 ms | PASS |
+| Warm query / reload (50k: stats, 150 albums, 40 recent, album tracks, 2 song pages) | iOS Simulator (`iPhone 18 Pro`) | 186.48 ms | < 500.0 ms | > 550.0 ms | PASS |
+| Fuzzy search keystroke latency at 50k songs (25 queries: exact, typo, diacritic, leading "The", lyrics) | iOS Simulator (`iPhone 18 Pro`) | 7.70 ms p95 (0.80 ms p50, 13.18 ms max) | < 16.0 ms p95 | > 17.6 ms | PASS |
+| Tap-to-first-PCM-frame decode (worst of 7 real formats) | iOS Simulator (`iPhone 18 Pro`) | 28.28 ms max | < 150.0 ms | > 165.0 ms | PASS |
+| 50k browsing physical memory delta (20 album pages, 10 song pages, details, fuzzy index) | iOS Simulator (`iPhone 18 Pro`) | 82.94 MB phys delta (90.30 MB RSS delta) | < 200.0 MB | > 220.0 MB | PASS |
+| 1-changed-rating 50k delta sync (TLS 1.2 PSK loopback) | iOS Simulator (`iPhone 18 Pro`) | 14.48 ms | < 2000.0 ms | > 2200.0 ms | PASS |
 | 1-changed-rating 50k delta sync (TLS 1.2 PSK loopback) | macOS (Apple Silicon) | 5.21 ms | < 2000.0 ms | > 2200.0 ms | PASS |
 
 ### Per-Format Tap-to-First-PCM-Frame Breakdown (iOS Simulator)
 
 | Format | Decoder | First PCM Decode Latency | Budget | Status |
 | --- | --- | ---: | ---: | --- |
-| FLAC | Apple CoreAudio (`ExtAudioFile`) | 50.30 ms | < 150.0 ms | PASS |
-| MP3 | Apple CoreAudio (`ExtAudioFile`) | 27.37 ms | < 150.0 ms | PASS |
-| ALAC | Apple CoreAudio (`ExtAudioFile`) | 22.94 ms | < 150.0 ms | PASS |
-| Opus | SonoKeep Native Ogg Opus | 20.59 ms | < 150.0 ms | PASS |
-| Ogg Vorbis | SonoKeep Native Vorbis I | 10.56 ms | < 150.0 ms | PASS |
-| WavPack | SonoKeep Native WavPack | 8.81 ms | < 150.0 ms | PASS |
-| Monkey's Audio (APE) | SonoKeep Native APE | 0.82 ms | < 150.0 ms | PASS |
+| FLAC | Apple CoreAudio (`ExtAudioFile`) | 28.28 ms | < 150.0 ms | PASS |
+| MP3 | Apple CoreAudio (`ExtAudioFile`) | 16.55 ms | < 150.0 ms | PASS |
+| ALAC | Apple CoreAudio (`ExtAudioFile`) | 15.41 ms | < 150.0 ms | PASS |
+| Opus | SonoKeep Native Ogg Opus | 11.56 ms | < 150.0 ms | PASS |
+| Ogg Vorbis | SonoKeep Native Vorbis I | 8.15 ms | < 150.0 ms | PASS |
+| WavPack | SonoKeep Native WavPack | 5.35 ms | < 150.0 ms | PASS |
+| Monkey's Audio (APE) | SonoKeep Native APE | 0.48 ms | < 150.0 ms | PASS |
 
 Note: All 10 supported mobile formats (FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE) are additionally verified in `RealAudioFixturesTests` to encode, tag, and decode non-silent PCM, while DSD (`.dsf`/`.dff`) and WMA (`.wma`) are explicitly refused with a plain one-line reason.
 
