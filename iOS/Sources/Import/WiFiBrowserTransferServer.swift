@@ -1,0 +1,1452 @@
+import Foundation
+import Network
+import Darwin
+import SonoKeepCore
+
+/// Outcome returned by the host import pipeline for a single file streamed over Browser Wi-Fi Transfer.
+public enum WiFiUploadImportOutcome: Sendable, Equatable {
+    case imported(title: String, artist: String)
+    case duplicate(existingTitle: String)
+    case refused(reason: String)
+    case failed(reason: String)
+}
+
+/// Live transfer log entry surfaced in `WiFiBrowserTransferView` as files arrive from a browser.
+public struct WiFiTransferRecord: Identifiable, Sendable, Equatable {
+    public enum Status: Sendable, Equatable {
+        case imported
+        case duplicate
+        case refused(String)
+        case failed(String)
+
+        public var label: String {
+            switch self {
+            case .imported:
+                return "Added"
+            case .duplicate:
+                return "Already in library"
+            case .refused(let reason):
+                return reason
+            case .failed(let reason):
+                return reason
+            }
+        }
+    }
+
+    public let id: UUID
+    public let filename: String
+    public let displayTitle: String
+    public let byteCount: Int64
+    public let status: Status
+    public let timestamp: Date
+
+    public init(
+        id: UUID = UUID(),
+        filename: String,
+        displayTitle: String,
+        byteCount: Int64,
+        status: Status,
+        timestamp: Date = Date()
+    ) {
+        self.id = id
+        self.filename = filename
+        self.displayTitle = displayTitle
+        self.byteCount = byteCount
+        self.status = status
+        self.timestamp = timestamp
+    }
+}
+
+/// Resolves the device's local Wi-Fi IPv4 address (`en0` preferred) via `getifaddrs`.
+public enum WiFiAddressResolver {
+    public struct ResolvedAddress: Sendable, Equatable {
+        public let ipAddress: String
+        public let interfaceName: String?
+        public let isLocalWiFi: Bool
+    }
+
+    public static func currentIPv4Address() -> ResolvedAddress {
+        var ifaddrPointer: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddrPointer) == 0, let firstAddr = ifaddrPointer else {
+            return ResolvedAddress(ipAddress: "127.0.0.1", interfaceName: nil, isLocalWiFi: false)
+        }
+        defer { freeifaddrs(ifaddrPointer) }
+
+        var en0Match: ResolvedAddress?
+        var otherEnMatch: ResolvedAddress?
+        var fallbackLANMatch: ResolvedAddress?
+
+        var cursor: UnsafeMutablePointer<ifaddrs>? = firstAddr
+        while let ptr = cursor {
+            let interface = ptr.pointee
+            let flags = Int32(interface.ifa_flags)
+            let isUp = (flags & IFF_UP) != 0
+            let isRunning = (flags & IFF_RUNNING) != 0
+            let isLoopback = (flags & IFF_LOOPBACK) != 0
+
+            if isUp && isRunning && !isLoopback,
+               let addr = interface.ifa_addr,
+               addr.pointee.sa_family == UInt8(AF_INET) {
+                let name = String(cString: interface.ifa_name)
+                var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                let rc = getnameinfo(
+                    addr,
+                    socklen_t(addr.pointee.sa_len),
+                    &hostBuffer,
+                    socklen_t(hostBuffer.count),
+                    nil,
+                    0,
+                    NI_NUMERICHOST
+                )
+                if rc == 0 {
+                    let ip = String(cString: hostBuffer)
+                    if !ip.isEmpty && !ip.hasPrefix("169.254.") {
+                        if name == "en0" {
+                            en0Match = ResolvedAddress(ipAddress: ip, interfaceName: name, isLocalWiFi: true)
+                        } else if name.hasPrefix("en") && otherEnMatch == nil {
+                            otherEnMatch = ResolvedAddress(ipAddress: ip, interfaceName: name, isLocalWiFi: true)
+                        } else if !name.hasPrefix("pdp_ip") && !name.hasPrefix("utun") && fallbackLANMatch == nil {
+                            fallbackLANMatch = ResolvedAddress(ipAddress: ip, interfaceName: name, isLocalWiFi: true)
+                        }
+                    }
+                }
+            }
+            cursor = interface.ifa_next
+        }
+
+        if let en0Match { return en0Match }
+        if let otherEnMatch { return otherEnMatch }
+        if let fallbackLANMatch { return fallbackLANMatch }
+        return ResolvedAddress(ipAddress: "127.0.0.1", interfaceName: nil, isLocalWiFi: false)
+    }
+}
+
+/// Zero-dependency HTTP/1.1 streaming upload server built directly on `Network.framework` (`NWListener`).
+/// Streams browser uploads straight to disk without buffering whole files in memory, rejects DSD/WMA with HTTP 415,
+/// and supports both `POST /upload?filename=...` raw streaming and `multipart/form-data` uploads.
+public final class WiFiBrowserTransferServer: @unchecked Sendable {
+    public static let defaultPort: UInt16 = 8765
+
+    public struct StartInfo: Sendable, Equatable {
+        public let displayURL: String
+        public let loopbackURL: String
+        public let host: String
+        public let port: UInt16
+        public let isLocalWiFi: Bool
+    }
+
+    public typealias FileHandler = @Sendable (_ stagedFileURL: URL, _ originalFilename: String) async -> WiFiUploadImportOutcome
+    public typealias TransferObserver = @Sendable (WiFiTransferRecord) -> Void
+
+    private let stagingDirectory: URL
+    private let onFileReceived: FileHandler
+    private let onTransferRecorded: TransferObserver?
+    private let queue = DispatchQueue(label: "audio.sonokeep.mobile.wifi-transfer", qos: .userInitiated, attributes: .concurrent)
+    private let lock = NSLock()
+    private var listener: NWListener?
+    private var activeConnections: [ObjectIdentifier: NWConnection] = [:]
+    private var recentRecords: [WiFiTransferRecord] = []
+    private var _port: UInt16?
+    private var _isRunning = false
+
+    public var isRunning: Bool {
+        lock.withLock { _isRunning }
+    }
+
+    public var listeningPort: UInt16? {
+        lock.withLock { _port }
+    }
+
+    public init(
+        stagingDirectory: URL = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepWiFiStaging", isDirectory: true),
+        onFileReceived: @escaping FileHandler,
+        onTransferRecorded: TransferObserver? = nil
+    ) {
+        self.stagingDirectory = stagingDirectory
+        self.onFileReceived = onFileReceived
+        self.onTransferRecorded = onTransferRecorded
+    }
+
+    deinit {
+        stop()
+    }
+
+    /// Starts the local HTTP transfer server on `preferredPort` (falling back to an OS-assigned ephemeral port if busy).
+    public func start(preferredPort: UInt16 = WiFiBrowserTransferServer.defaultPort) async throws -> StartInfo {
+        stop()
+        try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+
+        let startedListener: NWListener
+        let boundPort: UInt16
+
+        if preferredPort > 0 {
+            do {
+                let (preferred, port) = try await startListener(onPort: preferredPort)
+                startedListener = preferred
+                boundPort = port
+            } catch {
+                let (ephemeral, port) = try await startListener(onPort: nil)
+                startedListener = ephemeral
+                boundPort = port
+            }
+        } else {
+            let (ephemeral, port) = try await startListener(onPort: nil)
+            startedListener = ephemeral
+            boundPort = port
+        }
+
+        lock.withLock {
+            self.listener = startedListener
+            self._port = boundPort
+            self._isRunning = true
+        }
+
+        let resolved = WiFiAddressResolver.currentIPv4Address()
+        let displayURL = "http://\(resolved.ipAddress):\(boundPort)"
+        let loopbackURL = "http://127.0.0.1:\(boundPort)"
+        return StartInfo(
+            displayURL: displayURL,
+            loopbackURL: loopbackURL,
+            host: resolved.ipAddress,
+            port: boundPort,
+            isLocalWiFi: resolved.isLocalWiFi
+        )
+    }
+
+    /// Stops the listener and cancels all active client sockets immediately.
+    public func stop() {
+        let (oldListener, conns) = lock.withLock { () -> (NWListener?, [NWConnection]) in
+            let l = listener
+            listener = nil
+            let c = Array(activeConnections.values)
+            activeConnections.removeAll()
+            _port = nil
+            _isRunning = false
+            return (l, c)
+        }
+        oldListener?.stateUpdateHandler = nil
+        oldListener?.newConnectionHandler = nil
+        oldListener?.cancel()
+        for conn in conns {
+            conn.cancel()
+        }
+    }
+
+    // MARK: - Listener Startup
+
+    private final class ReadyGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var finished = false
+        private let continuation: CheckedContinuation<UInt16, Error>
+
+        init(continuation: CheckedContinuation<UInt16, Error>) {
+            self.continuation = continuation
+        }
+
+        func finish(_ result: Result<UInt16, Error>) {
+            lock.lock()
+            guard !finished else {
+                lock.unlock()
+                return
+            }
+            finished = true
+            lock.unlock()
+            continuation.resume(with: result)
+        }
+    }
+
+    private func startListener(onPort port: UInt16?) async throws -> (NWListener, UInt16) {
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
+        let newListener: NWListener
+        if let port, let nwPort = NWEndpoint.Port(rawValue: port) {
+            newListener = try NWListener(using: params, on: nwPort)
+        } else {
+            newListener = try NWListener(using: params)
+        }
+
+        newListener.newConnectionHandler = { [weak self] connection in
+            self?.accept(connection)
+        }
+
+        let boundPort: UInt16 = try await withCheckedThrowingContinuation { continuation in
+            let gate = ReadyGate(continuation: continuation)
+            newListener.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    if let assigned = newListener.port?.rawValue, assigned > 0 {
+                        gate.finish(.success(assigned))
+                    } else {
+                        gate.finish(.failure(SonoKeepError.corruptFile("Wi-Fi server bound without a valid port")))
+                    }
+                case .failed(let error):
+                    newListener.cancel()
+                    gate.finish(.failure(error))
+                case .cancelled:
+                    gate.finish(.failure(CancellationError()))
+                default:
+                    break
+                }
+            }
+            newListener.start(queue: queue)
+        }
+
+        return (newListener, boundPort)
+    }
+
+    // MARK: - Per-Connection HTTP/1.1 Handling
+
+    private func accept(_ connection: NWConnection) {
+        let key = ObjectIdentifier(connection)
+        lock.withLock {
+            activeConnections[key] = connection
+        }
+
+        connection.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .failed, .cancelled:
+                self?.removeConnection(key: key)
+            default:
+                break
+            }
+        }
+        connection.start(queue: queue)
+
+        Task { [weak self] in
+            guard let self else {
+                connection.cancel()
+                return
+            }
+            await self.handleConnection(connection)
+            self.removeConnection(key: key)
+            connection.cancel()
+        }
+    }
+
+    private func removeConnection(key: ObjectIdentifier) {
+        lock.withLock {
+            _ = activeConnections.removeValue(forKey: key)
+        }
+    }
+
+    private struct ParsedHTTPRequestHead {
+        let method: String
+        let path: String
+        let queryItems: [String: String]
+        let headers: [String: String]
+        let leftoverBody: Data
+    }
+
+    private func handleConnection(_ connection: NWConnection) async {
+        do {
+            guard let head = try await readRequestHead(from: connection) else {
+                return
+            }
+
+            if head.headers["expect"]?.lowercased().contains("100-continue") == true {
+                try await sendRaw(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), on: connection)
+            }
+
+            switch (head.method.uppercased(), head.path) {
+            case ("GET", "/"), ("GET", "/index.html"):
+                try await sendResponse(
+                    statusCode: 200,
+                    reasonPhrase: "OK",
+                    contentType: "text/html; charset=utf-8",
+                    body: Data(Self.uploadPageHTML.utf8),
+                    on: connection
+                )
+
+            case ("GET", "/status"):
+                let snapshot = lock.withLock { recentRecords.prefix(50).map { $0 } }
+                let items: [[String: Any]] = snapshot.map { rec in
+                    [
+                        "filename": rec.filename,
+                        "title": rec.displayTitle,
+                        "bytes": rec.byteCount,
+                        "status": rec.status.label
+                    ]
+                }
+                let jsonObj: [String: Any] = [
+                    "ready": true,
+                    "recentUploads": items
+                ]
+                let data = (try? JSONSerialization.data(withJSONObject: jsonObj)) ?? Data("{\"ready\":true}".utf8)
+                try await sendResponse(
+                    statusCode: 200,
+                    reasonPhrase: "OK",
+                    contentType: "application/json; charset=utf-8",
+                    body: data,
+                    on: connection
+                )
+
+            case ("OPTIONS", "/upload"):
+                try await sendResponse(
+                    statusCode: 204,
+                    reasonPhrase: "No Content",
+                    contentType: "text/plain; charset=utf-8",
+                    body: Data(),
+                    on: connection
+                )
+
+            case ("POST", "/upload"):
+                await handleUpload(head: head, connection: connection)
+
+            default:
+                let body = Data("{\"status\":\"not_found\",\"reason\":\"Not found\"}".utf8)
+                try await sendResponse(
+                    statusCode: 404,
+                    reasonPhrase: "Not Found",
+                    contentType: "application/json; charset=utf-8",
+                    body: body,
+                    on: connection
+                )
+            }
+        } catch {
+            // Connection closed or malformed request; exit cleanly.
+        }
+    }
+
+    private func handleUpload(head: ParsedHTTPRequestHead, connection: NWConnection) async {
+        let contentType = head.headers["content-type"] ?? ""
+        if contentType.lowercased().contains("multipart/form-data"),
+           let boundary = Self.extractMultipartBoundary(from: contentType) {
+            await handleMultipartUpload(head: head, boundary: boundary, connection: connection)
+            return
+        }
+
+        await handleRawStreamingUpload(head: head, connection: connection)
+    }
+
+    // MARK: - Raw Streaming Upload (`POST /upload?filename=...`)
+
+    private func handleRawStreamingUpload(head: ParsedHTTPRequestHead, connection: NWConnection) async {
+        let rawFilename = head.queryItems["filename"]
+            ?? head.headers["x-filename"]
+            ?? "upload.audio"
+        let sanitizedFilename = Self.sanitizeFilename(rawFilename)
+        let ext = URL(fileURLWithPath: sanitizedFilename).pathExtension.lowercased()
+        let contentLength = head.headers["content-length"].flatMap { Int64($0) }
+        let isChunked = head.headers["transfer-encoding"]?.lowercased().contains("chunked") == true
+
+        // Early extension refusal for DSD/WMA so gigabytes of unsupported audio are never written to disk.
+        if !ext.isEmpty && SupportedMobileFormats.refusedExtensions.contains(ext) {
+            let reason = SupportedMobileFormats.evaluate(fileExtension: ext).refusalReason
+                ?? SupportedMobileFormats.unknownRefusalReason
+            // Drain small request bodies (<= 256 KB) cleanly so HTTP clients read HTTP 415 without TCP RST.
+            if let len = contentLength, len <= 262_144 {
+                let remaining = max(Int64(0), len - Int64(head.leftoverBody.count))
+                await drainBytes(remaining, on: connection)
+            }
+            recordTransfer(WiFiTransferRecord(
+                filename: sanitizedFilename,
+                displayTitle: sanitizedFilename,
+                byteCount: contentLength ?? Int64(head.leftoverBody.count),
+                status: .refused(reason)
+            ))
+            await sendJSONOutcome(
+                statusCode: 415,
+                reasonPhrase: "Unsupported Media Type",
+                payload: [
+                    "status": "refused",
+                    "filename": sanitizedFilename,
+                    "reason": reason
+                ],
+                on: connection
+            )
+            return
+        }
+
+        let stagingName = ext.isEmpty ? UUID().uuidString : "\(UUID().uuidString).\(ext)"
+        let stagedURL = stagingDirectory.appendingPathComponent(stagingName)
+        FileManager.default.createFile(atPath: stagedURL.path, contents: nil)
+        defer { try? FileManager.default.removeItem(at: stagedURL) }
+
+        var bytesWritten: Int64 = 0
+        do {
+            let handle = try FileHandle(forWritingTo: stagedURL)
+            do {
+                if isChunked {
+                    bytesWritten = try await streamChunkedBody(
+                        initialBuffer: head.leftoverBody,
+                        into: handle,
+                        from: connection
+                    )
+                } else if let expectedLength = contentLength {
+                    bytesWritten = try await streamFixedLengthBody(
+                        initialBuffer: head.leftoverBody,
+                        expectedLength: expectedLength,
+                        into: handle,
+                        from: connection
+                    )
+                } else {
+                    bytesWritten = try await streamUntilEOF(
+                        initialBuffer: head.leftoverBody,
+                        into: handle,
+                        from: connection
+                    )
+                }
+                try handle.synchronize()
+                try handle.close()
+            } catch {
+                try? handle.close()
+                throw error
+            }
+        } catch {
+            let reason = "Transfer interrupted while saving \(sanitizedFilename)."
+            recordTransfer(WiFiTransferRecord(
+                filename: sanitizedFilename,
+                displayTitle: sanitizedFilename,
+                byteCount: bytesWritten,
+                status: .failed(reason)
+            ))
+            await sendJSONOutcome(
+                statusCode: 500,
+                reasonPhrase: "Internal Server Error",
+                payload: [
+                    "status": "failed",
+                    "filename": sanitizedFilename,
+                    "reason": reason
+                ],
+                on: connection
+            )
+            return
+        }
+
+        let outcome = await onFileReceived(stagedURL, sanitizedFilename)
+        await respondToSingleOutcome(
+            outcome: outcome,
+            filename: sanitizedFilename,
+            byteCount: bytesWritten,
+            on: connection
+        )
+    }
+
+    // MARK: - Streaming `multipart/form-data` Upload
+
+    private func handleMultipartUpload(
+        head: ParsedHTTPRequestHead,
+        boundary: String,
+        connection: NWConnection
+    ) async {
+        let contentLength = head.headers["content-length"].flatMap { Int64($0) }
+        var totalBytesRead = Int64(head.leftoverBody.count)
+        var buffer = head.leftoverBody
+
+        let initialBoundary = Data("--\(boundary)".utf8)
+        let partBoundary = Data("\r\n--\(boundary)".utf8)
+        let headerTerminator = Data("\r\n\r\n".utf8)
+        let crlf = Data("\r\n".utf8)
+        let doubleDash = Data("--".utf8)
+
+        func ensureBytes(_ minCount: Int) async throws -> Bool {
+            while buffer.count < minCount {
+                if let expected = contentLength, totalBytesRead >= expected {
+                    return false
+                }
+                guard let chunk = try await receiveChunk(from: connection), !chunk.isEmpty else {
+                    return false
+                }
+                if let expected = contentLength {
+                    let allowed = Int(min(Int64(chunk.count), max(0, expected - totalBytesRead)))
+                    if allowed > 0 {
+                        buffer.append(chunk.prefix(allowed))
+                        totalBytesRead += Int64(allowed)
+                    }
+                    if totalBytesRead >= expected {
+                        break
+                    }
+                } else {
+                    buffer.append(chunk)
+                    totalBytesRead += Int64(chunk.count)
+                }
+            }
+            return buffer.count >= minCount
+        }
+
+        var outcomes: [(filename: String, bytes: Int64, outcome: WiFiUploadImportOutcome)] = []
+
+        do {
+            // Advance past preamble to initial "--<boundary>"
+            while true {
+                if let range = buffer.range(of: initialBoundary) {
+                    buffer.removeSubrange(buffer.startIndex..<range.upperBound)
+                    break
+                }
+                if buffer.count > initialBoundary.count {
+                    buffer.removeFirst(buffer.count - initialBoundary.count)
+                }
+                guard try await ensureBytes(buffer.count + 1) else {
+                    await sendJSONOutcome(
+                        statusCode: 400,
+                        reasonPhrase: "Bad Request",
+                        payload: ["status": "failed", "reason": "Malformed multipart upload."],
+                        on: connection
+                    )
+                    return
+                }
+            }
+
+            while true {
+                guard try await ensureBytes(2) else { break }
+                if buffer.prefix(2) == doubleDash {
+                    break // Reached "--<boundary>--"
+                }
+                if buffer.prefix(2) == crlf {
+                    buffer.removeFirst(2)
+                }
+
+                // Read part headers until "\r\n\r\n"
+                var partHeaderRange: Range<Data.Index>?
+                while partHeaderRange == nil {
+                    if let found = buffer.range(of: headerTerminator) {
+                        partHeaderRange = found
+                        break
+                    }
+                    guard buffer.count < 32_768 else {
+                        throw SonoKeepError.corruptFile("Multipart part headers exceeded limit")
+                    }
+                    guard try await ensureBytes(buffer.count + 1) else { break }
+                }
+                guard let headerRange = partHeaderRange else { break }
+                let headerBytes = Data(buffer[buffer.startIndex..<headerRange.lowerBound])
+                buffer.removeSubrange(buffer.startIndex..<headerRange.upperBound)
+
+                let partFilename = Self.extractMultipartFilename(from: headerBytes)
+                let sanitized = partFilename.map(Self.sanitizeFilename)
+                let ext = sanitized.map { URL(fileURLWithPath: $0).pathExtension.lowercased() } ?? ""
+
+                var refusedEarlyReason: String?
+                var tempFileURL: URL?
+                var fileHandle: FileHandle?
+                var partBytesWritten: Int64 = 0
+
+                if sanitized != nil {
+                    if !ext.isEmpty && SupportedMobileFormats.refusedExtensions.contains(ext) {
+                        refusedEarlyReason = SupportedMobileFormats.evaluate(fileExtension: ext).refusalReason
+                            ?? SupportedMobileFormats.unknownRefusalReason
+                    } else {
+                        let tmpName = ext.isEmpty ? UUID().uuidString : "\(UUID().uuidString).\(ext)"
+                        let url = stagingDirectory.appendingPathComponent(tmpName)
+                        FileManager.default.createFile(atPath: url.path, contents: nil)
+                        tempFileURL = url
+                        fileHandle = try FileHandle(forWritingTo: url)
+                    }
+                }
+
+                // Stream part body directly to disk while holding only a tiny lookahead window for "\r\n--<boundary>"
+                var reachedBoundary = false
+                while !reachedBoundary {
+                    if let bRange = buffer.range(of: partBoundary) {
+                        let tailChunk = buffer[buffer.startIndex..<bRange.lowerBound]
+                        if !tailChunk.isEmpty {
+                            partBytesWritten += Int64(tailChunk.count)
+                            if let fh = fileHandle {
+                                try fh.write(contentsOf: tailChunk)
+                            }
+                        }
+                        buffer.removeSubrange(buffer.startIndex..<bRange.upperBound)
+                        reachedBoundary = true
+                    } else {
+                        let keepCount = partBoundary.count
+                        if buffer.count > keepCount {
+                            let flushCount = buffer.count - keepCount
+                            let chunkToWrite = buffer.prefix(flushCount)
+                            partBytesWritten += Int64(chunkToWrite.count)
+                            if let fh = fileHandle {
+                                try fh.write(contentsOf: chunkToWrite)
+                            }
+                            buffer.removeFirst(flushCount)
+                        }
+                        let hadMore = try await ensureBytes(buffer.count + 1)
+                        if !hadMore {
+                            break
+                        }
+                    }
+                }
+
+                if let fh = fileHandle {
+                    try? fh.synchronize()
+                    try? fh.close()
+                }
+
+                if let sanitized {
+                    if let refusedEarlyReason {
+                        let outcome = WiFiUploadImportOutcome.refused(reason: refusedEarlyReason)
+                        outcomes.append((sanitized, partBytesWritten, outcome))
+                        recordTransfer(WiFiTransferRecord(
+                            filename: sanitized,
+                            displayTitle: sanitized,
+                            byteCount: partBytesWritten,
+                            status: .refused(refusedEarlyReason)
+                        ))
+                    } else if let tempFileURL {
+                        defer { try? FileManager.default.removeItem(at: tempFileURL) }
+                        let outcome = await onFileReceived(tempFileURL, sanitized)
+                        outcomes.append((sanitized, partBytesWritten, outcome))
+                        recordOutcome(outcome, filename: sanitized, byteCount: partBytesWritten)
+                    }
+                }
+            }
+        } catch {
+            await sendJSONOutcome(
+                statusCode: 400,
+                reasonPhrase: "Bad Request",
+                payload: ["status": "failed", "reason": "Could not read multipart upload stream."],
+                on: connection
+            )
+            return
+        }
+
+        guard !outcomes.isEmpty else {
+            await sendJSONOutcome(
+                statusCode: 400,
+                reasonPhrase: "Bad Request",
+                payload: ["status": "failed", "reason": "No audio files were included in the upload."],
+                on: connection
+            )
+            return
+        }
+
+        if outcomes.count == 1, let only = outcomes.first {
+            await respondToSingleOutcome(
+                outcome: only.outcome,
+                filename: only.filename,
+                byteCount: only.bytes,
+                alreadyRecorded: true,
+                on: connection
+            )
+            return
+        }
+
+        let refusedItems = outcomes.compactMap { item -> String? in
+            if case .refused(let reason) = item.outcome { return reason }
+            return nil
+        }
+        let importedCount = outcomes.filter {
+            if case .imported = $0.outcome { return true }
+            return false
+        }.count
+        let statusCode = (!refusedItems.isEmpty && importedCount == 0) ? 415 : 200
+        let reasonPhrase = statusCode == 415 ? "Unsupported Media Type" : "OK"
+        var payload: [String: Any] = [
+            "status": statusCode == 415 ? "refused" : "completed",
+            "imported": importedCount,
+            "total": outcomes.count
+        ]
+        if let firstRefusal = refusedItems.first {
+            payload["reason"] = firstRefusal
+        }
+        await sendJSONOutcome(
+            statusCode: statusCode,
+            reasonPhrase: reasonPhrase,
+            payload: payload,
+            on: connection
+        )
+    }
+
+    private func respondToSingleOutcome(
+        outcome: WiFiUploadImportOutcome,
+        filename: String,
+        byteCount: Int64,
+        alreadyRecorded: Bool = false,
+        on connection: NWConnection
+    ) async {
+        if !alreadyRecorded {
+            recordOutcome(outcome, filename: filename, byteCount: byteCount)
+        }
+
+        switch outcome {
+        case .imported(let title, let artist):
+            await sendJSONOutcome(
+                statusCode: 200,
+                reasonPhrase: "OK",
+                payload: [
+                    "status": "imported",
+                    "filename": filename,
+                    "title": title,
+                    "artist": artist,
+                    "message": "Added to library"
+                ],
+                on: connection
+            )
+        case .duplicate(let existingTitle):
+            await sendJSONOutcome(
+                statusCode: 200,
+                reasonPhrase: "OK",
+                payload: [
+                    "status": "duplicate",
+                    "filename": filename,
+                    "title": existingTitle,
+                    "message": "Already in library (identical audio)"
+                ],
+                on: connection
+            )
+        case .refused(let reason):
+            await sendJSONOutcome(
+                statusCode: 415,
+                reasonPhrase: "Unsupported Media Type",
+                payload: [
+                    "status": "refused",
+                    "filename": filename,
+                    "reason": reason
+                ],
+                on: connection
+            )
+        case .failed(let reason):
+            await sendJSONOutcome(
+                statusCode: 422,
+                reasonPhrase: "Unprocessable Entity",
+                payload: [
+                    "status": "failed",
+                    "filename": filename,
+                    "reason": reason
+                ],
+                on: connection
+            )
+        }
+    }
+
+    private func recordOutcome(_ outcome: WiFiUploadImportOutcome, filename: String, byteCount: Int64) {
+        let record: WiFiTransferRecord
+        switch outcome {
+        case .imported(let title, _):
+            record = WiFiTransferRecord(filename: filename, displayTitle: title.isEmpty ? filename : title, byteCount: byteCount, status: .imported)
+        case .duplicate(let existingTitle):
+            record = WiFiTransferRecord(filename: filename, displayTitle: existingTitle.isEmpty ? filename : existingTitle, byteCount: byteCount, status: .duplicate)
+        case .refused(let reason):
+            record = WiFiTransferRecord(filename: filename, displayTitle: filename, byteCount: byteCount, status: .refused(reason))
+        case .failed(let reason):
+            record = WiFiTransferRecord(filename: filename, displayTitle: filename, byteCount: byteCount, status: .failed(reason))
+        }
+        recordTransfer(record)
+    }
+
+    private func recordTransfer(_ record: WiFiTransferRecord) {
+        lock.withLock {
+            recentRecords.insert(record, at: 0)
+            if recentRecords.count > 200 {
+                recentRecords.removeLast(recentRecords.count - 200)
+            }
+        }
+        onTransferRecorded?(record)
+    }
+
+    // MARK: - Low-Level Streaming I/O Helpers
+
+    private func readRequestHead(from connection: NWConnection) async throws -> ParsedHTTPRequestHead? {
+        let delimiter = Data("\r\n\r\n".utf8)
+        var buffer = Data()
+
+        while true {
+            if let range = buffer.range(of: delimiter) {
+                let headerData = Data(buffer[buffer.startIndex..<range.lowerBound])
+                let leftover = Data(buffer[range.upperBound..<buffer.endIndex])
+                return Self.parseHTTPHead(headerData: headerData, leftover: leftover)
+            }
+            if buffer.count > 65_536 {
+                throw SonoKeepError.corruptFile("HTTP request header exceeded 64 KB limit")
+            }
+            guard let chunk = try await receiveChunk(from: connection), !chunk.isEmpty else {
+                return nil
+            }
+            buffer.append(chunk)
+        }
+    }
+
+    private static func parseHTTPHead(headerData: Data, leftover: Data) -> ParsedHTTPRequestHead? {
+        guard let text = String(data: headerData, encoding: .utf8) else { return nil }
+        let lines = text.components(separatedBy: "\r\n")
+        guard let requestLine = lines.first else { return nil }
+        let parts = requestLine.split(separator: " ", maxSplits: 2)
+        guard parts.count >= 2 else { return nil }
+        let method = String(parts[0])
+        let rawTarget = String(parts[1])
+
+        var path = rawTarget
+        var queryItems: [String: String] = [:]
+        if let components = URLComponents(string: "http://localhost" + rawTarget) {
+            path = components.path.isEmpty ? "/" : components.path
+            for item in components.queryItems ?? [] {
+                if let value = item.value {
+                    queryItems[item.name.lowercased()] = value
+                }
+            }
+        } else if let qIdx = rawTarget.firstIndex(of: "?") {
+            path = String(rawTarget[..<qIdx])
+        }
+
+        var headers: [String: String] = [:]
+        for line in lines.dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            let val = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            headers[key] = val
+        }
+
+        return ParsedHTTPRequestHead(
+            method: method,
+            path: path,
+            queryItems: queryItems,
+            headers: headers,
+            leftoverBody: leftover
+        )
+    }
+
+    private func streamFixedLengthBody(
+        initialBuffer: Data,
+        expectedLength: Int64,
+        into handle: FileHandle,
+        from connection: NWConnection
+    ) async throws -> Int64 {
+        var written: Int64 = 0
+        if !initialBuffer.isEmpty && expectedLength > 0 {
+            let take = Int(min(Int64(initialBuffer.count), expectedLength))
+            try handle.write(contentsOf: initialBuffer.prefix(take))
+            written += Int64(take)
+        }
+        while written < expectedLength {
+            guard let chunk = try await receiveChunk(from: connection), !chunk.isEmpty else {
+                break
+            }
+            let remaining = expectedLength - written
+            let take = Int(min(Int64(chunk.count), remaining))
+            if take > 0 {
+                try handle.write(contentsOf: chunk.prefix(take))
+                written += Int64(take)
+            }
+        }
+        return written
+    }
+
+    private func streamUntilEOF(
+        initialBuffer: Data,
+        into handle: FileHandle,
+        from connection: NWConnection
+    ) async throws -> Int64 {
+        var written: Int64 = 0
+        if !initialBuffer.isEmpty {
+            try handle.write(contentsOf: initialBuffer)
+            written += Int64(initialBuffer.count)
+        }
+        while let chunk = try await receiveChunk(from: connection), !chunk.isEmpty {
+            try handle.write(contentsOf: chunk)
+            written += Int64(chunk.count)
+        }
+        return written
+    }
+
+    private func streamChunkedBody(
+        initialBuffer: Data,
+        into handle: FileHandle,
+        from connection: NWConnection
+    ) async throws -> Int64 {
+        var buffer = initialBuffer
+        var totalWritten: Int64 = 0
+        let crlf = Data("\r\n".utf8)
+
+        func readMore() async throws -> Bool {
+            guard let chunk = try await receiveChunk(from: connection), !chunk.isEmpty else {
+                return false
+            }
+            buffer.append(chunk)
+            return true
+        }
+
+        while true {
+            var lineRange: Range<Data.Index>?
+            while lineRange == nil {
+                if let r = buffer.range(of: crlf) {
+                    lineRange = r
+                    break
+                }
+                guard try await readMore() else { return totalWritten }
+            }
+            guard let r = lineRange else { break }
+            let sizeLine = String(decoding: buffer[buffer.startIndex..<r.lowerBound], as: UTF8.self)
+            buffer.removeSubrange(buffer.startIndex..<r.upperBound)
+
+            let hexToken = sizeLine.split(separator: ";", maxSplits: 1).first?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? "0"
+            guard let chunkSize = Int(hexToken, radix: 16) else {
+                throw SonoKeepError.corruptFile("Invalid HTTP chunked transfer size")
+            }
+            if chunkSize == 0 {
+                break
+            }
+
+            var remainingInChunk = chunkSize
+            while remainingInChunk > 0 {
+                if buffer.isEmpty {
+                    guard try await readMore() else { break }
+                }
+                let take = min(buffer.count, remainingInChunk)
+                if take > 0 {
+                    try handle.write(contentsOf: buffer.prefix(take))
+                    buffer.removeFirst(take)
+                    remainingInChunk -= take
+                    totalWritten += Int64(take)
+                }
+            }
+
+            // Consume trailing "\r\n" after chunk payload
+            while buffer.count < 2 {
+                guard try await readMore() else { break }
+            }
+            if buffer.prefix(2) == crlf {
+                buffer.removeFirst(2)
+            }
+        }
+        return totalWritten
+    }
+
+    private func drainBytes(_ count: Int64, on connection: NWConnection) async {
+        var remaining = count
+        while remaining > 0 {
+            guard let chunk = try? await receiveChunk(from: connection), !chunk.isEmpty else {
+                break
+            }
+            remaining -= Int64(chunk.count)
+        }
+    }
+
+    private func receiveChunk(from connection: NWConnection) async throws -> Data? {
+        try await withCheckedThrowingContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { content, _, isComplete, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let content, !content.isEmpty {
+                    continuation.resume(returning: content)
+                } else if isComplete {
+                    continuation.resume(returning: nil)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    private func sendJSONOutcome(
+        statusCode: Int,
+        reasonPhrase: String,
+        payload: [String: Any],
+        on connection: NWConnection
+    ) async {
+        let body = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data("{}".utf8)
+        try? await sendResponse(
+            statusCode: statusCode,
+            reasonPhrase: reasonPhrase,
+            contentType: "application/json; charset=utf-8",
+            body: body,
+            on: connection
+        )
+    }
+
+    private func sendResponse(
+        statusCode: Int,
+        reasonPhrase: String,
+        contentType: String,
+        body: Data,
+        on connection: NWConnection
+    ) async throws {
+        var header = "HTTP/1.1 \(statusCode) \(reasonPhrase)\r\n"
+        header += "Content-Type: \(contentType)\r\n"
+        header += "Content-Length: \(body.count)\r\n"
+        header += "Cache-Control: no-store\r\n"
+        header += "Connection: close\r\n\r\n"
+
+        var packet = Data(header.utf8)
+        packet.append(body)
+        try await sendRaw(packet, on: connection)
+    }
+
+    private func sendRaw(_ data: Data, on connection: NWConnection) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: data, completion: .contentProcessed { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            })
+        }
+    }
+
+    // MARK: - Header & Filename Parsing Helpers
+
+    public static func sanitizeFilename(_ raw: String) -> String {
+        let decoded = raw.removingPercentEncoding ?? raw
+        let normalizedSlashes = decoded.replacingOccurrences(of: "\\", with: "/")
+        let base = URL(fileURLWithPath: normalizedSlashes).lastPathComponent
+        let cleaned = base
+            .replacingOccurrences(of: "\0", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." {
+            return "upload.audio"
+        }
+        return cleaned
+    }
+
+    private static func extractMultipartBoundary(from contentType: String) -> String? {
+        for part in contentType.split(separator: ";") {
+            let trimmed = part.trimmingCharacters(in: .whitespaces)
+            if trimmed.lowercased().hasPrefix("boundary=") {
+                var val = String(trimmed.dropFirst("boundary=".count))
+                if val.hasPrefix("\"") && val.hasSuffix("\"") && val.count >= 2 {
+                    val = String(val.dropFirst().dropLast())
+                }
+                return val.isEmpty ? nil : val
+            }
+        }
+        return nil
+    }
+
+    private static func extractMultipartFilename(from headerData: Data) -> String? {
+        guard let text = String(data: headerData, encoding: .utf8) else { return nil }
+        for line in text.components(separatedBy: "\r\n") {
+            guard line.lowercased().hasPrefix("content-disposition:") else { continue }
+            for segment in line.split(separator: ";") {
+                let trimmed = segment.trimmingCharacters(in: .whitespaces)
+                if trimmed.lowercased().hasPrefix("filename*=") {
+                    let raw = String(trimmed.dropFirst("filename*=".count))
+                    if let range = raw.range(of: "''") {
+                        let encoded = String(raw[range.upperBound...])
+                        return encoded.removingPercentEncoding ?? encoded
+                    }
+                } else if trimmed.lowercased().hasPrefix("filename=") {
+                    var val = String(trimmed.dropFirst("filename=".count))
+                    if val.hasPrefix("\"") && val.hasSuffix("\"") && val.count >= 2 {
+                        val = String(val.dropFirst().dropLast())
+                    }
+                    return val.isEmpty ? nil : val
+                }
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Minimalist Zero-External-Resource Browser Upload Page
+
+    public static let uploadPageHTML: String = """
+    <!doctype html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>SonoKeep Wi-Fi Transfer</title>
+      <style>
+        :root {
+          color-scheme: light dark;
+          --bg: #f5f5f7;
+          --card: #ffffff;
+          --border: rgba(0, 0, 0, 0.12);
+          --text: #1d1d1f;
+          --muted: #6e6e73;
+          --accent: #0071e3;
+          --ok: #1b7f4b;
+          --warn: #b25a00;
+          --err: #c9342a;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root {
+            --bg: #111113;
+            --card: #1c1c1e;
+            --border: rgba(255, 255, 255, 0.14);
+            --text: #f5f5f7;
+            --muted: #98989d;
+            --accent: #0a84ff;
+            --ok: #30d158;
+            --warn: #ff9f0a;
+            --err: #ff453a;
+          }
+        }
+        * { box-sizing: border-box; }
+        body {
+          margin: 0;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+          background: var(--bg);
+          color: var(--text);
+          line-height: 1.45;
+        }
+        main {
+          max-width: 680px;
+          margin: 0 auto;
+          padding: 32px 20px 48px;
+        }
+        h1 {
+          margin: 0 0 6px;
+          font-size: 26px;
+          font-weight: 600;
+          letter-spacing: -0.02em;
+        }
+        p.sub {
+          margin: 0 0 24px;
+          color: var(--muted);
+          font-size: 15px;
+        }
+        .dropzone {
+          background: var(--card);
+          border: 1.5px dashed var(--border);
+          border-radius: 14px;
+          padding: 36px 24px;
+          text-align: center;
+          transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .dropzone.active {
+          border-color: var(--accent);
+        }
+        .dropzone p {
+          margin: 0 0 18px;
+          font-size: 16px;
+          font-weight: 500;
+        }
+        .actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          justify-content: center;
+        }
+        button {
+          appearance: none;
+          border: 1px solid var(--border);
+          background: var(--card);
+          color: var(--text);
+          border-radius: 10px;
+          padding: 10px 16px;
+          font-size: 14px;
+          font-weight: 500;
+          cursor: pointer;
+        }
+        button.primary {
+          background: var(--accent);
+          border-color: var(--accent);
+          color: #ffffff;
+        }
+        .formats {
+          margin-top: 16px;
+          font-size: 13px;
+          color: var(--muted);
+        }
+        .summary {
+          margin-top: 20px;
+          font-size: 14px;
+          color: var(--muted);
+          min-height: 20px;
+        }
+        .list {
+          margin-top: 12px;
+          background: var(--card);
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          overflow: hidden;
+          display: none;
+        }
+        .list.visible { display: block; }
+        .row {
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+          gap: 12px;
+          padding: 11px 14px;
+          border-bottom: 1px solid var(--border);
+          font-size: 14px;
+        }
+        .row:last-child { border-bottom: none; }
+        .name {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          font-weight: 500;
+        }
+        .status {
+          flex-shrink: 0;
+          font-size: 13px;
+          color: var(--muted);
+          text-align: right;
+        }
+        .status.ok { color: var(--ok); }
+        .status.warn { color: var(--warn); }
+        .status.err { color: var(--err); }
+      </style>
+    </head>
+    <body>
+      <main>
+        <h1>SonoKeep Wi-Fi Transfer</h1>
+        <p class="sub">Send audio files or folders directly to your iPhone or iPad over local Wi-Fi.</p>
+        <section id="dropzone" class="dropzone">
+          <p>Drop audio files or folders here</p>
+          <div class="actions">
+            <button id="pickFiles" class="primary" type="button">Choose Files</button>
+            <button id="pickFolder" type="button">Choose Folder</button>
+          </div>
+          <input id="fileInput" type="file" multiple hidden>
+          <input id="folderInput" type="file" webkitdirectory directory multiple hidden>
+          <div class="formats">
+            Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE.
+            DSD (.dsf, .dff) and WMA (.wma) are not supported on iPhone and iPad.
+          </div>
+        </section>
+        <div id="summary" class="summary" aria-live="polite"></div>
+        <section id="list" class="list" aria-label="Uploaded files"></section>
+      </main>
+      <script>
+        (function () {
+          const dropzone = document.getElementById('dropzone');
+          const fileInput = document.getElementById('fileInput');
+          const folderInput = document.getElementById('folderInput');
+          const pickFiles = document.getElementById('pickFiles');
+          const pickFolder = document.getElementById('pickFolder');
+          const summary = document.getElementById('summary');
+          const list = document.getElementById('list');
+
+          let activeQueue = [];
+          let running = false;
+          let completed = 0;
+          let total = 0;
+
+          pickFiles.addEventListener('click', () => fileInput.click());
+          pickFolder.addEventListener('click', () => folderInput.click());
+
+          fileInput.addEventListener('change', () => {
+            enqueueFiles(Array.from(fileInput.files || []));
+            fileInput.value = '';
+          });
+
+          folderInput.addEventListener('change', () => {
+            enqueueFiles(Array.from(folderInput.files || []));
+            folderInput.value = '';
+          });
+
+          ['dragenter', 'dragover'].forEach((ev) => {
+            dropzone.addEventListener(ev, (e) => {
+              e.preventDefault();
+              dropzone.classList.add('active');
+            });
+          });
+
+          ['dragleave', 'drop'].forEach((ev) => {
+            dropzone.addEventListener(ev, (e) => {
+              e.preventDefault();
+              dropzone.classList.remove('active');
+            });
+          });
+
+          dropzone.addEventListener('drop', async (e) => {
+            const items = Array.from(e.dataTransfer.items || []);
+            const collected = [];
+            for (const item of items) {
+              const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+              if (entry) {
+                await collectEntry(entry, collected);
+              } else {
+                const f = item.getAsFile && item.getAsFile();
+                if (f) collected.push(f);
+              }
+            }
+            if (collected.length === 0 && e.dataTransfer.files) {
+              enqueueFiles(Array.from(e.dataTransfer.files));
+            } else {
+              enqueueFiles(collected);
+            }
+          });
+
+          function collectEntry(entry, out) {
+            return new Promise((resolve) => {
+              if (entry.isFile) {
+                entry.file((file) => {
+                  if (!file.name.startsWith('.')) out.push(file);
+                  resolve();
+                }, () => resolve());
+              } else if (entry.isDirectory) {
+                const reader = entry.createReader();
+                const readBatch = () => {
+                  reader.readEntries(async (entries) => {
+                    if (!entries.length) {
+                      resolve();
+                      return;
+                    }
+                    for (const child of entries) {
+                      await collectEntry(child, out);
+                    }
+                    readBatch();
+                  }, () => resolve());
+                };
+                readBatch();
+              } else {
+                resolve();
+              }
+            });
+          }
+
+          function enqueueFiles(files) {
+            const filtered = files.filter((f) => f && f.name && !f.name.startsWith('.'));
+            if (!filtered.length) return;
+            list.classList.add('visible');
+            for (const file of filtered) {
+              const row = document.createElement('div');
+              row.className = 'row';
+              const nameEl = document.createElement('span');
+              nameEl.className = 'name';
+              nameEl.textContent = file.name;
+              const statusEl = document.createElement('span');
+              statusEl.className = 'status';
+              statusEl.textContent = 'Queued';
+              row.appendChild(nameEl);
+              row.appendChild(statusEl);
+              list.prepend(row);
+              activeQueue.push({ file, statusEl });
+              total += 1;
+            }
+            updateSummary();
+            if (!running) processQueue();
+          }
+
+          function updateSummary() {
+            summary.textContent = running
+              ? 'Transferring ' + completed + ' of ' + total + ' files'
+              : 'Finished ' + completed + ' of ' + total + ' files';
+          }
+
+          async function processQueue() {
+            running = true;
+            while (activeQueue.length > 0) {
+              const job = activeQueue.shift();
+              job.statusEl.textContent = 'Uploading';
+              updateSummary();
+              try {
+                const response = await fetch('/upload?filename=' + encodeURIComponent(job.file.name), {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/octet-stream' },
+                  body: job.file
+                });
+                let data = {};
+                try { data = await response.json(); } catch (_) {}
+                if (response.status === 415 || data.status === 'refused') {
+                  job.statusEl.className = 'status err';
+                  job.statusEl.textContent = data.reason || 'Format not supported on iPhone and iPad.';
+                } else if (data.status === 'duplicate') {
+                  job.statusEl.className = 'status warn';
+                  job.statusEl.textContent = 'Already in library';
+                } else if (response.ok) {
+                  job.statusEl.className = 'status ok';
+                  job.statusEl.textContent = 'Added';
+                } else {
+                  job.statusEl.className = 'status err';
+                  job.statusEl.textContent = data.reason || 'Transfer failed';
+                }
+              } catch (_) {
+                job.statusEl.className = 'status err';
+                job.statusEl.textContent = 'Connection lost';
+              }
+              completed += 1;
+              updateSummary();
+            }
+            running = false;
+            updateSummary();
+          }
+        })();
+      </script>
+    </body>
+    </html>
+    """
+}

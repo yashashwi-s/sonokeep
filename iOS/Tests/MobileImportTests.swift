@@ -1,0 +1,563 @@
+import XCTest
+import AVFoundation
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepSync
+@testable import SonoKeep
+
+final class MobileImportTests: XCTestCase {
+    private var tempRootURL: URL!
+    private var musicDirURL: URL!
+    private var artworkCacheDirURL: URL!
+    private var shareInboxDirURL: URL!
+    private var bookmarksFileURL: URL!
+    private var database: LibraryDatabase!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepMobileImportTests-\(UUID().uuidString)", isDirectory: true)
+        tempRootURL = base
+        musicDirURL = base.appendingPathComponent("Music", isDirectory: true)
+        artworkCacheDirURL = base.appendingPathComponent("ArtworkCache", isDirectory: true)
+        shareInboxDirURL = base.appendingPathComponent("ShareInbox", isDirectory: true)
+        bookmarksFileURL = base.appendingPathComponent("linked-folders.json")
+
+        try FileManager.default.createDirectory(at: musicDirURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: artworkCacheDirURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: shareInboxDirURL, withIntermediateDirectories: true)
+        database = try LibraryDatabase(inMemory: true)
+    }
+
+    override func tearDownWithError() throws {
+        database?.closeSynchronously()
+        database = nil
+        if let tempRootURL {
+            try? FileManager.default.removeItem(at: tempRootURL)
+        }
+        try super.tearDownWithError()
+    }
+
+    @MainActor
+    private func makeManager(preferredWiFiPort: UInt16 = 0) -> MobileImportManager {
+        MobileImportManager(
+            database: database,
+            musicDirectoryURL: musicDirURL,
+            artworkCacheDirectoryURL: artworkCacheDirURL,
+            shareInboxDirectoryURL: shareInboxDirURL,
+            linkedFoldersStore: LinkedFoldersStore(storageURL: bookmarksFileURL),
+            preferredWiFiPort: preferredWiFiPort
+        )
+    }
+
+    // MARK: - Test 1: Content-Hash Deduplication Across Different Filenames
+
+    @MainActor
+    func testContentHashDeduplicationAcrossDifferentFilenames() async throws {
+        let manager = makeManager()
+        let sourceDir = tempRootURL.appendingPathComponent("SourceFiles", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+
+        let originalURL = sourceDir.appendingPathComponent("01 Original Title.wav")
+        try writeTaggedWAV(
+            to: originalURL,
+            frequencyHz: 440.0,
+            durationSeconds: 0.4,
+            title: "First Track",
+            artist: "Test Ensemble",
+            album: "Dedup Album",
+            trackNumber: 1,
+            trackTotal: 2
+        )
+
+        // Exact byte-for-byte copy under a completely different filename
+        let renamedCopyURL = sourceDir.appendingPathComponent("Completely Different Name.wav")
+        try FileManager.default.copyItem(at: originalURL, to: renamedCopyURL)
+
+        // Distinct second song with different audio content
+        let secondTrackURL = sourceDir.appendingPathComponent("02 Second Track.wav")
+        try writeTaggedWAV(
+            to: secondTrackURL,
+            frequencyHz: 523.25,
+            durationSeconds: 0.4,
+            title: "Second Track",
+            artist: "Test Ensemble",
+            album: "Dedup Album",
+            trackNumber: 2,
+            trackTotal: 2
+        )
+
+        let expectedHash = try SyncSHA256.hashFile(at: originalURL)
+
+        await manager.importFileURLs([originalURL], linkFolderIfPossible: false)
+        var tracks = try await database.fetchAllTracks()
+        XCTAssertEqual(tracks.count, 1)
+        XCTAssertEqual(tracks[0].contentSHA256, expectedHash)
+        XCTAssertEqual(manager.lastImportReport?.importedCount, 1)
+
+        // Import identical content under a different filename -> must be skipped by content SHA-256
+        await manager.importFileURLs([renamedCopyURL], linkFolderIfPossible: false)
+        tracks = try await database.fetchAllTracks()
+        XCTAssertEqual(tracks.count, 1, "Identical audio under a different filename must not duplicate")
+        XCTAssertEqual(manager.lastImportReport?.importedCount, 0)
+        XCTAssertEqual(manager.lastImportReport?.duplicatesSkipped, 1)
+
+        // Import genuinely distinct file -> must be added
+        await manager.importFileURLs([secondTrackURL], linkFolderIfPossible: false)
+        tracks = try await database.fetchAllTracks()
+        XCTAssertEqual(tracks.count, 2)
+        XCTAssertEqual(manager.lastImportReport?.importedCount, 1)
+    }
+
+    // MARK: - Test 2: DSD & WMA One-Line Refusal (Extension & Disguised Magic Bytes)
+
+    @MainActor
+    func testDSDAndWMAOneLineRefusal() async throws {
+        let manager = makeManager()
+        let unsupportedDir = tempRootURL.appendingPathComponent("Unsupported", isDirectory: true)
+        try FileManager.default.createDirectory(at: unsupportedDir, withIntermediateDirectories: true)
+
+        // Real DSF header ("DSD " + 28 bytes)
+        let dsfURL = unsupportedDir.appendingPathComponent("Master.dsf")
+        var dsfData = Data("DSD ".utf8)
+        dsfData.append(Data(repeating: 0x00, count: 40))
+        try dsfData.write(to: dsfURL)
+
+        // Real DFF header ("FRM8" ... "DSD ")
+        let dffURL = unsupportedDir.appendingPathComponent("Concert.dff")
+        var dffData = Data("FRM8".utf8)
+        dffData.append(Data(repeating: 0x00, count: 8))
+        dffData.append(Data("DSD ".utf8))
+        dffData.append(Data(repeating: 0x00, count: 20))
+        try dffData.write(to: dffURL)
+
+        // Real WMA/ASF header GUID
+        let wmaURL = unsupportedDir.appendingPathComponent("Legacy.wma")
+        var wmaData = Data([
+            0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11,
+            0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C
+        ])
+        wmaData.append(Data(repeating: 0x00, count: 48))
+        try wmaData.write(to: wmaURL)
+
+        // Disguised DSF bytes with a .flac extension
+        let disguisedDSFURL = unsupportedDir.appendingPathComponent("Disguised.flac")
+        try dsfData.write(to: disguisedDSFURL)
+
+        await manager.importFileURLs([dsfURL], linkFolderIfPossible: false)
+        XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.dsdRefusalReason)
+        XCTAssertFalse(manager.lastRefusalMessage?.contains("\n") ?? true, "Refusal reason must be a single line")
+
+        await manager.importFileURLs([dffURL], linkFolderIfPossible: false)
+        XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.dsdRefusalReason)
+
+        await manager.importFileURLs([wmaURL], linkFolderIfPossible: false)
+        XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.wmaRefusalReason)
+        XCTAssertFalse(manager.lastRefusalMessage?.contains("\n") ?? true, "Refusal reason must be a single line")
+
+        await manager.importFileURLs([disguisedDSFURL], linkFolderIfPossible: false)
+        XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.dsdRefusalReason)
+
+        let totalTracks = try await database.fetchTrackCount()
+        XCTAssertEqual(totalTracks, 0, "Refused DSD and WMA files must never enter the library")
+    }
+
+    // MARK: - Test 3: Linked Folder Rescan Detects Newly Added Files Without Copying
+
+    @MainActor
+    func testLinkedFolderRescanDetectsNewFilesWithoutCopying() async throws {
+        let manager = makeManager()
+        let externalFolder = tempRootURL.appendingPathComponent("ExternalMusicFolder", isDirectory: true)
+        try FileManager.default.createDirectory(at: externalFolder, withIntermediateDirectories: true)
+
+        let track1URL = externalFolder.appendingPathComponent("01 Dawn.wav")
+        try writeTaggedWAV(
+            to: track1URL,
+            frequencyHz: 329.63,
+            durationSeconds: 0.5,
+            title: "Dawn",
+            artist: "Folder Artist",
+            album: "Linked Sessions",
+            trackNumber: 1,
+            trackTotal: 2
+        )
+
+        // Add sibling .lrc and cover.png sidecars in the linked folder
+        let lrcURL = externalFolder.appendingPathComponent("01 Dawn.lrc")
+        try "[00:00.10]Sunlight reaches the linked folder".write(to: lrcURL, atomically: true, encoding: .utf8)
+        let coverURL = externalFolder.appendingPathComponent("cover.png")
+        try SampleMusicGenerator.renderCoverArtworkPNG(width: 240, height: 240).write(to: coverURL)
+
+        // Link folder in place
+        await manager.importFileURLs([externalFolder], linkFolderIfPossible: true)
+
+        XCTAssertEqual(manager.linkedFolders.count, 1)
+        XCTAssertTrue(manager.linkedFolders[0].isInPlaceLinked)
+        XCTAssertFalse(manager.linkedFolders[0].bookmarkData.isEmpty)
+
+        var tracks = try await database.fetchAllTracks()
+        XCTAssertEqual(tracks.count, 1)
+        XCTAssertEqual(
+            URL(fileURLWithPath: tracks[0].filePath).resolvingSymlinksInPath().standardizedFileURL.path,
+            track1URL.resolvingSymlinksInPath().standardizedFileURL.path,
+            "Linked track must point in-place without copying"
+        )
+
+        // Verify sidecar lyrics & artwork were picked up
+        let fullTrack1 = try await database.fetchTrack(id: tracks[0].id)
+        XCTAssertTrue(fullTrack1?.lyricsSyncedLRC?.contains("Sunlight reaches the linked folder") == true)
+        XCTAssertNotNil(fullTrack1?.artworkHash)
+        if let artHash = fullTrack1?.artworkHash {
+            let cachedArt = try await database.fetchArtwork(hash: artHash)
+            XCTAssertNotNil(cachedArt)
+            XCTAssertEqual(cachedArt?.width, 240)
+        }
+
+        // Confirm zero audio files were copied into app Music directory
+        let copiedInMusicDir = try FileManager.default.contentsOfDirectory(atPath: musicDirURL.path)
+        XCTAssertTrue(copiedInMusicDir.isEmpty, "Linked folder import must not copy audio files into Music directory")
+
+        // Add a brand-new audio file into the linked folder on disk and rescan
+        let track2URL = externalFolder.appendingPathComponent("02 Dusk.wav")
+        try writeTaggedWAV(
+            to: track2URL,
+            frequencyHz: 392.00,
+            durationSeconds: 0.5,
+            title: "Dusk",
+            artist: "Folder Artist",
+            album: "Linked Sessions",
+            trackNumber: 2,
+            trackTotal: 2
+        )
+
+        await manager.rescanLinkedFolders()
+
+        tracks = try await database.fetchAllTracks()
+        XCTAssertEqual(tracks.count, 2, "Rescan must detect newly added files in linked folder")
+        let paths = Set(tracks.map { URL(fileURLWithPath: $0.filePath).resolvingSymlinksInPath().standardizedFileURL.path })
+        XCTAssertTrue(paths.contains(track1URL.resolvingSymlinksInPath().standardizedFileURL.path))
+        XCTAssertTrue(paths.contains(track2URL.resolvingSymlinksInPath().standardizedFileURL.path))
+
+        let copiedAfterRescan = try FileManager.default.contentsOfDirectory(atPath: musicDirURL.path)
+        XCTAssertTrue(copiedAfterRescan.isEmpty, "Linked folder rescan must keep files in-place without copying")
+
+        // Rescanning again with no changes stays idempotent
+        await manager.rescanLinkedFolders()
+        let countAfterSecondRescan = try await database.fetchTrackCount()
+        XCTAssertEqual(countAfterSecondRescan, 2)
+    }
+
+    // MARK: - Test 4: Sample Music Generation, Valid Playback & Synced LRC Verification
+
+    @MainActor
+    func testSampleMusicGenerationValidPlaybackAndLRC() async throws {
+        let manager = makeManager()
+
+        await manager.importSampleMusic()
+
+        let tracks = try await database.fetchAllTracks()
+        XCTAssertEqual(tracks.count, 4, "Sample album should include 4 gapless lossless tracks")
+
+        for summaryTrack in tracks {
+            let fetchedTrack = try await database.fetchTrack(id: summaryTrack.id)
+            let track = try XCTUnwrap(fetchedTrack)
+            XCTAssertTrue(track.isLossless)
+            XCTAssertTrue(track.isGapless)
+            XCTAssertEqual(track.album, SampleMusicGenerator.albumTitle)
+            XCTAssertNotNil(track.contentSHA256)
+
+            let fileURL = URL(fileURLWithPath: track.filePath)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL.path))
+
+            // Validate container integrity via MetadataIO
+            let integrity = MetadataIO.validateFileIntegrity(at: fileURL)
+            XCTAssertFalse(integrity.isCorrupt, "Sample file failed integrity check: \(integrity.reason ?? "")")
+
+            // Validate real audio readability/playback via AVAudioFile
+            let audioFile = try AVAudioFile(forReading: fileURL)
+            XCTAssertGreaterThan(audioFile.length, 44_100, "Sample track should have playable PCM frames")
+            XCTAssertEqual(audioFile.fileFormat.channelCount, 2)
+            XCTAssertEqual(audioFile.fileFormat.sampleRate, 44_100, accuracy: 1.0)
+
+            // Validate real embedded artwork inside the audio file & cached in DB
+            let embeddedArtworks = try MetadataIO.extractArtworks(from: fileURL)
+            XCTAssertFalse(embeddedArtworks.isEmpty, "Sample track must carry embedded cover artwork")
+            let artHash = try XCTUnwrap(track.artworkHash)
+            let cachedArt = try await database.fetchArtwork(hash: artHash)
+            XCTAssertNotNil(cachedArt)
+            XCTAssertGreaterThan(cachedArt?.width ?? 0, 0)
+
+            // Validate sibling .lrc file exists and parses into timestamped lines within track duration
+            let lrcURL = fileURL.deletingPathExtension().appendingPathExtension("lrc")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: lrcURL.path))
+            let lrcText = try String(contentsOf: lrcURL, encoding: .utf8)
+            let parsedLRC = LyricsManager.parseLRC(lrcText)
+            XCTAssertGreaterThanOrEqual(parsedLRC.lines.count, 3)
+            XCTAssertTrue(parsedLRC.lines.allSatisfy { $0.timestampSeconds >= 0 && $0.timestampSeconds < track.durationSeconds })
+            XCTAssertNotNil(track.lyricsSyncedLRC)
+        }
+
+        // Importing sample music again must deduplicate by SHA-256 without adding duplicate tracks
+        await manager.importSampleMusic()
+        let countAfterRepeat = try await database.fetchTrackCount()
+        XCTAssertEqual(countAfterRepeat, 4)
+    }
+
+    // MARK: - Test 5: Live Loopback HTTP Upload Against WiFiBrowserTransferServer
+
+    @MainActor
+    func testWiFiBrowserTransferServerLoopbackUploadsAndRefusal() async throws {
+        let manager = makeManager(preferredWiFiPort: 0)
+        await manager.startWiFiTransferServer()
+        defer { manager.stopWiFiTransferServer() }
+
+        XCTAssertTrue(manager.isWiFiTransferRunning)
+        let port = try XCTUnwrap(manager.wifiListeningPort)
+        XCTAssertGreaterThan(port, 0)
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.timeoutIntervalForRequest = 10
+        let session = URLSession(configuration: sessionConfig)
+
+        // 1. GET / serves minimalist zero-external-resource upload HTML page
+        let homeURL = URL(string: "http://127.0.0.1:\(port)/")!
+        let (homeData, homeResp) = try await session.data(from: homeURL)
+        let httpHome = try XCTUnwrap(homeResp as? HTTPURLResponse)
+        XCTAssertEqual(httpHome.statusCode, 200)
+        let html = String(decoding: homeData, as: UTF8.self)
+        XCTAssertTrue(html.contains("SonoKeep Wi-Fi Transfer"))
+        XCTAssertFalse(html.contains("https://"), "Upload page must have zero external resource URLs")
+
+        // 2. Raw streaming POST /upload?filename=... with a real WAV file
+        let tempDir = tempRootURL.appendingPathComponent("WiFiFixtures", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        let wav1URL = tempDir.appendingPathComponent("Loopback Song.wav")
+        try writeTaggedWAV(
+            to: wav1URL,
+            frequencyHz: 440.0,
+            durationSeconds: 0.4,
+            title: "Loopback Song",
+            artist: "Wi-Fi Tester",
+            album: "Over The Air",
+            trackNumber: 1,
+            trackTotal: 2
+        )
+        let wav1Bytes = try Data(contentsOf: wav1URL)
+        let wav1Hash = SyncSHA256.hashData(wav1Bytes)
+
+        var uploadReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=Loopback%20Song.wav")!)
+        uploadReq.httpMethod = "POST"
+        uploadReq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let (resp1Data, resp1) = try await session.upload(for: uploadReq, from: wav1Bytes)
+        let httpResp1 = try XCTUnwrap(resp1 as? HTTPURLResponse)
+        XCTAssertEqual(httpResp1.statusCode, 200)
+        let json1 = try XCTUnwrap(try JSONSerialization.jsonObject(with: resp1Data) as? [String: Any])
+        XCTAssertEqual(json1["status"] as? String, "imported")
+
+        let fetched1 = try await database.fetchTrack(contentSHA256: wav1Hash)
+        XCTAssertNotNil(fetched1)
+        XCTAssertEqual(fetched1?.title, "Loopback Song")
+
+        // 3. Re-uploading exact same bytes under a different filename deduplicates cleanly
+        var dupReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=Renamed%20Duplicate.wav")!)
+        dupReq.httpMethod = "POST"
+        let (dupData, dupResp) = try await session.upload(for: dupReq, from: wav1Bytes)
+        let httpDup = try XCTUnwrap(dupResp as? HTTPURLResponse)
+        XCTAssertEqual(httpDup.statusCode, 200)
+        let dupJSON = try XCTUnwrap(try JSONSerialization.jsonObject(with: dupData) as? [String: Any])
+        XCTAssertEqual(dupJSON["status"] as? String, "duplicate")
+        let countAfterDup = try await database.fetchTrackCount()
+        XCTAssertEqual(countAfterDup, 1)
+
+        // 4. Multipart/form-data streaming upload with a second distinct WAV track
+        let wav2URL = tempDir.appendingPathComponent("Multipart Track.wav")
+        try writeTaggedWAV(
+            to: wav2URL,
+            frequencyHz: 659.25,
+            durationSeconds: 0.4,
+            title: "Multipart Track",
+            artist: "Wi-Fi Tester",
+            album: "Over The Air",
+            trackNumber: 2,
+            trackTotal: 2
+        )
+        let wav2Bytes = try Data(contentsOf: wav2URL)
+        let boundary = "SonoKeepTestBoundary-\(UUID().uuidString)"
+        var multipartBody = Data()
+        multipartBody.append(Data("--\(boundary)\r\n".utf8))
+        multipartBody.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"Multipart Track.wav\"\r\n".utf8))
+        multipartBody.append(Data("Content-Type: audio/wav\r\n\r\n".utf8))
+        multipartBody.append(wav2Bytes)
+        multipartBody.append(Data("\r\n--\(boundary)--\r\n".utf8))
+
+        var mpReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload")!)
+        mpReq.httpMethod = "POST"
+        mpReq.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        let (mpData, mpResp) = try await session.upload(for: mpReq, from: multipartBody)
+        let httpMP = try XCTUnwrap(mpResp as? HTTPURLResponse)
+        XCTAssertEqual(httpMP.statusCode, 200)
+        let mpJSON = try XCTUnwrap(try JSONSerialization.jsonObject(with: mpData) as? [String: Any])
+        XCTAssertEqual(mpJSON["status"] as? String, "imported")
+        let countAfterMultipart = try await database.fetchTrackCount()
+        XCTAssertEqual(countAfterMultipart, 2)
+
+        // 5. DSD upload refused with HTTP 415 + one-line reason
+        var dsfReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=HiRes.dsf")!)
+        dsfReq.httpMethod = "POST"
+        var dsfPayload = Data("DSD ".utf8)
+        dsfPayload.append(Data(repeating: 0x00, count: 40))
+        let (dsfRespData, dsfResp) = try await session.upload(for: dsfReq, from: dsfPayload)
+        let httpDSF = try XCTUnwrap(dsfResp as? HTTPURLResponse)
+        XCTAssertEqual(httpDSF.statusCode, 415)
+        let dsfJSON = try XCTUnwrap(try JSONSerialization.jsonObject(with: dsfRespData) as? [String: Any])
+        XCTAssertEqual(dsfJSON["status"] as? String, "refused")
+        XCTAssertEqual(dsfJSON["reason"] as? String, SupportedMobileFormats.dsdRefusalReason)
+
+        // 6. WMA upload refused with HTTP 415 + one-line reason
+        var wmaReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=OldTrack.wma")!)
+        wmaReq.httpMethod = "POST"
+        let wmaPayload = Data([
+            0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11,
+            0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C,
+            0x00, 0x00, 0x00, 0x00
+        ])
+        let (wmaRespData, wmaResp) = try await session.upload(for: wmaReq, from: wmaPayload)
+        let httpWMA = try XCTUnwrap(wmaResp as? HTTPURLResponse)
+        XCTAssertEqual(httpWMA.statusCode, 415)
+        let wmaJSON = try XCTUnwrap(try JSONSerialization.jsonObject(with: wmaRespData) as? [String: Any])
+        XCTAssertEqual(wmaJSON["status"] as? String, "refused")
+        XCTAssertEqual(wmaJSON["reason"] as? String, SupportedMobileFormats.wmaRefusalReason)
+
+        // 7. Stop server cleanly
+        manager.stopWiFiTransferServer()
+        XCTAssertFalse(manager.isWiFiTransferRunning)
+        XCTAssertNil(manager.wifiTransferURL)
+    }
+
+    // MARK: - Test 6: Share Sheet Inbox Ingestion & Apple Music Honest Item Filtering
+
+    @MainActor
+    func testShareInboxIngestionAndAppleMusicFiltering() async throws {
+        let manager = makeManager()
+
+        // Stage one supported WAV and one refused WMA in ShareInbox (matching ShareViewController naming)
+        let stagedWAV = shareInboxDirURL.appendingPathComponent("a1b2c3d4__Shared Track.wav")
+        try writeTaggedWAV(
+            to: stagedWAV,
+            frequencyHz: 349.23,
+            durationSeconds: 0.35,
+            title: "Shared Track",
+            artist: "Share Sender",
+            album: "Shared Inbox",
+            trackNumber: 1,
+            trackTotal: 1
+        )
+        let stagedWMA = shareInboxDirURL.appendingPathComponent("e5f6a7b8__Refused.wma")
+        try Data([
+            0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11,
+            0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C
+        ]).write(to: stagedWMA)
+
+        await manager.ingestShareExtensionInbox()
+
+        let tracks = try await database.fetchAllTracks()
+        XCTAssertEqual(tracks.count, 1)
+        XCTAssertEqual(tracks[0].title, "Shared Track")
+        XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.wmaRefusalReason)
+
+        let remainingInboxFiles = try FileManager.default.contentsOfDirectory(atPath: shareInboxDirURL.path)
+        XCTAssertTrue(remainingInboxFiles.isEmpty, "ShareInbox must be drained after ingestion")
+
+        // Verify AppleMusicAppImporter honest DRM/cloud/local classification
+        let localAssetURL = tempRootURL.appendingPathComponent("local.m4a")
+        let candidates: [AppleMusicCandidateDescriptor] = [
+            AppleMusicCandidateDescriptor(title: "Local Owned", isCloudItem: false, hasProtectedAsset: false, assetURL: localAssetURL),
+            AppleMusicCandidateDescriptor(title: "Apple Music Stream", isCloudItem: true, hasProtectedAsset: false, assetURL: localAssetURL),
+            AppleMusicCandidateDescriptor(title: "DRM Purchase", isCloudItem: false, hasProtectedAsset: true, assetURL: localAssetURL),
+            AppleMusicCandidateDescriptor(title: "Missing Asset URL", isCloudItem: false, hasProtectedAsset: false, assetURL: nil)
+        ]
+        let classified = AppleMusicAppImporter.classifyItems(candidates)
+        XCTAssertEqual(classified.eligible.count, 1)
+        XCTAssertEqual(classified.eligible[0].title, "Local Owned")
+        XCTAssertEqual(classified.skippedDRMOrCloud, 3)
+
+        let summaryText = AppleMusicAppImporter.formatSummaryMessage(
+            totalInspected: 4,
+            imported: 1,
+            skippedDRMOrCloud: 3,
+            duplicatesSkipped: 0,
+            failed: 0
+        )
+        XCTAssertTrue(summaryText.contains("Imported 1 song"))
+        XCTAssertTrue(summaryText.contains("Skipped 3 streaming or DRM-protected items"))
+    }
+
+    // MARK: - Fixture Helper
+
+    private func writeTaggedWAV(
+        to url: URL,
+        frequencyHz: Double,
+        durationSeconds: Double,
+        title: String,
+        artist: String,
+        album: String,
+        trackNumber: Int,
+        trackTotal: Int
+    ) throws {
+        let sampleRate = 44_100
+        let channels = 2
+        let frameCount = Int(Double(sampleRate) * durationSeconds)
+        let dataSize = frameCount * channels * 2
+
+        var wav = Data(capacity: 44 + dataSize)
+        func u32(_ v: UInt32) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 4)) }
+        func u16(_ v: UInt16) { var le = v.littleEndian; wav.append(Data(bytes: &le, count: 2)) }
+
+        wav.append(contentsOf: "RIFF".utf8)
+        u32(UInt32(36 + dataSize))
+        wav.append(contentsOf: "WAVE".utf8)
+        wav.append(contentsOf: "fmt ".utf8)
+        u32(16)
+        u16(1)
+        u16(UInt16(channels))
+        u32(UInt32(sampleRate))
+        u32(UInt32(sampleRate * channels * 2))
+        u16(UInt16(channels * 2))
+        u16(16)
+        wav.append(contentsOf: "data".utf8)
+        u32(UInt32(dataSize))
+
+        for i in 0..<frameCount {
+            let t = Double(i) / Double(sampleRate)
+            let sample = sin(2.0 * Double.pi * frequencyHz * t) * 0.25
+            var v = Int16((sample * 32_767.0).rounded()).littleEndian
+            wav.append(Data(bytes: &v, count: 2))
+            wav.append(Data(bytes: &v, count: 2))
+        }
+        try wav.write(to: url, options: .atomic)
+
+        let track = Track(
+            filePath: url.path,
+            format: .wav,
+            codecName: "WAV PCM",
+            sampleRate: sampleRate,
+            bitDepth: 16,
+            channels: channels,
+            durationSeconds: durationSeconds,
+            isLossless: true,
+            title: title,
+            artists: [artist],
+            album: album,
+            albumArtists: [artist],
+            genres: ["Test"],
+            trackNumber: trackNumber,
+            trackTotal: trackTotal,
+            discNumber: 1,
+            discTotal: 1,
+            year: 2026
+        )
+        let writer = SafeTagWriter(backupMode: .none)
+        _ = try writer.writeTrack(track, artworks: nil, policy: .canWriteTags, operationName: "Test Fixture")
+    }
+}
