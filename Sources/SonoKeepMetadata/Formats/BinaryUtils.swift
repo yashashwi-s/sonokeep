@@ -435,8 +435,8 @@ public enum ExternalToolLocator {
         executable: URL,
         arguments: [String]
     ) throws -> (exitCode: Int32, stdout: Data, stderr: Data) {
-        #if MAC_APP_STORE
-        throw SonoKeepError.unsupportedFormat("External command-line tools are disabled in Mac App Store builds.")
+        #if MAC_APP_STORE || !os(macOS)
+        throw SonoKeepError.unsupportedFormat("External command-line tools are not available in this build.")
         #else
         let process = Process()
         process.executableURL = executable

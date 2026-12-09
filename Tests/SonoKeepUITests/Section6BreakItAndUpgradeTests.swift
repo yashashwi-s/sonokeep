@@ -739,8 +739,8 @@ final class Section6BreakItAndUpgradeTests: XCTestCase {
         )
         XCTAssertEqual(
             try rawSQLiteScalarInt(at: dbURL, sql: "SELECT MAX(version) FROM schema_version;"),
-            5,
-            "Live database must be upgraded to schema v5"
+            LibraryDatabase.currentSchemaVersion,
+            "Live database must be upgraded to current schema version"
         )
 
         // 3. Open with AppState and bootstrap end-to-end

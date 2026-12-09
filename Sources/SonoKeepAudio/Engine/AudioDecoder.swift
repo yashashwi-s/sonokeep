@@ -750,7 +750,9 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
     private let ffmpegPath: String
     private let cueStartSeconds: Double
     private let cueEndSeconds: Double?
+    #if os(macOS)
     private var process: Process?
+    #endif
     private var stdoutHandle: FileHandle?
     private var stderrHandle: FileHandle?
     private let stderrTail = BoundedStderrTail(maxBytes: 4096)
@@ -761,7 +763,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
     private var closed: Bool = false
 
     public static func locateBinary(named name: String) -> String? {
-        #if MAC_APP_STORE
+        #if MAC_APP_STORE || !os(macOS)
         return nil
         #else
         if name == "ffmpeg", let bookmarked = ExternalFFmpegBookmarkStore.shared.resolvedFFmpegURL {
@@ -798,8 +800,8 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
         startSeconds: Double? = nil,
         endSeconds: Double? = nil
     ) throws {
-        #if MAC_APP_STORE
-        throw SonoKeepError.unsupportedFormat("External FFmpeg decoding is not available in Mac App Store builds for \(url.lastPathComponent).")
+        #if MAC_APP_STORE || !os(macOS)
+        throw SonoKeepError.unsupportedFormat("External FFmpeg decoding is not available in this build for \(url.lastPathComponent).")
         #else
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
@@ -931,8 +933,8 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
     }
 
     private func startProcessLocked(offsetWithinTrackSeconds: Double) throws {
-        #if MAC_APP_STORE
-        throw SonoKeepError.unsupportedFormat("External FFmpeg decoding is not available in Mac App Store builds.")
+        #if MAC_APP_STORE || !os(macOS)
+        throw SonoKeepError.unsupportedFormat("External FFmpeg decoding is not available in this build.")
         #else
         let absoluteStart = cueStartSeconds + max(0.0, offsetWithinTrackSeconds)
         var args: [String] = ["-nostdin", "-v", "error"]
@@ -1000,6 +1002,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
     }
 
     private func checkUnexpectedExitStatusLocked() throws {
+        #if os(macOS)
         guard !wasIntentionallyTerminated, !closed, let proc = process else { return }
         if proc.isRunning {
             proc.waitUntilExit()
@@ -1024,6 +1027,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
                 "FFmpeg decoding failed for \(url.lastPathComponent) (exit code \(status)): \(detail)"
             )
         }
+        #endif
     }
 
     private func terminateProcessLocked() {
@@ -1037,6 +1041,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
             try? errHandle.close()
             stderrHandle = nil
         }
+        #if os(macOS)
         if let proc = process {
             if proc.isRunning {
                 proc.terminate()
@@ -1044,6 +1049,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
             }
             process = nil
         }
+        #endif
         stderrTail.reset()
     }
 
@@ -1056,7 +1062,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
     }
 
     private static func probeStreamInfo(url: URL) -> ProbedStreamInfo? {
-        #if MAC_APP_STORE
+        #if MAC_APP_STORE || !os(macOS)
         return nil
         #else
         guard let ffprobe = locateBinary(named: "ffprobe") else { return nil }
@@ -1163,6 +1169,9 @@ public enum AudioDecoderFactory {
 
         switch resolved {
         case .dsf, .dff:
+            #if os(iOS)
+            throw SonoKeepError.unsupportedFormat("DSD files (.dsf, .dff) are not supported on iPhone and iPad. Keep them on Mac or convert to FLAC/ALAC.")
+            #else
             return try DSDStreamDecoder(
                 url: url,
                 preferDoP: preferDoP,
@@ -1170,9 +1179,10 @@ public enum AudioDecoderFactory {
                 startSeconds: startSeconds,
                 endSeconds: endSeconds
             )
+            #endif
 
         case .flac, .alac, .mp3, .aac, .wav, .aiff:
-            #if MAC_APP_STORE
+            #if MAC_APP_STORE || !os(macOS)
             return try ExtAudioFileDecoder(
                 url: url,
                 startSeconds: startSeconds,
@@ -1209,8 +1219,8 @@ public enum AudioDecoderFactory {
             )
 
         case .wma:
-            #if MAC_APP_STORE
-            throw SonoKeepError.unsupportedFormat("WMA playback is not included in this build (\(url.lastPathComponent)).")
+            #if MAC_APP_STORE || !os(macOS)
+            throw SonoKeepError.unsupportedFormat("WMA files (.wma) are not supported on this platform (\(url.lastPathComponent)).")
             #else
             return try FFmpegPipeDecoder(
                 url: url,
@@ -1231,7 +1241,7 @@ public enum AudioDecoderFactory {
             if let sandboxNative = try? NativeCodecStreamDecoder(url: url, format: nil, startSeconds: startSeconds, endSeconds: endSeconds) {
                 return sandboxNative
             }
-            #if MAC_APP_STORE
+            #if MAC_APP_STORE || !os(macOS)
             throw SonoKeepError.unsupportedFormat("Unsupported audio format for \(url.lastPathComponent).")
             #else
             return try FFmpegPipeDecoder(

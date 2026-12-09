@@ -1,6 +1,8 @@
 import Foundation
+#if os(macOS)
 import CoreServices
 import AppKit
+#endif
 import SonoKeepCore
 
 public struct VolumeInfo: Codable, Sendable, Hashable {
@@ -45,6 +47,7 @@ public enum FileWatchEvent: Sendable, Hashable {
 
 public final class FolderWatcher: @unchecked Sendable {
 
+    #if os(macOS)
     private final class StreamContextBox {
         weak var watcher: FolderWatcher?
         let source: LibrarySource
@@ -65,6 +68,7 @@ public final class FolderWatcher: @unchecked Sendable {
         let eventID: FSEventStreamEventId
         let fileID: UInt64?
     }
+    #endif
 
     private struct NetworkPollState {
         let source: LibrarySource
@@ -81,10 +85,12 @@ public final class FolderWatcher: @unchecked Sendable {
     private let networkPollQueue = DispatchQueue(label: "audio.sonokeep.folderwatcher.netpoll", qos: .utility)
     private let coalesceIntervalSeconds: TimeInterval
     private let networkPollIntervalSeconds: TimeInterval
+    #if os(macOS)
     private var activeStreams: [UUID: ActiveStream] = [:]
-    private var networkPollers: [UUID: NetworkPollState] = [:]
     private var pendingBurstWork: [UUID: DispatchWorkItem] = [:]
     private var pendingRawEvents: [UUID: [RawFSEvent]] = [:]
+    #endif
+    private var networkPollers: [UUID: NetworkPollState] = [:]
     private var suppressedPaths: [String: Date] = [:]
 
     // Cache of mountPath -> VolumeInfo so unmount notifications still carry exact BSD volumeUUID
@@ -106,10 +112,12 @@ public final class FolderWatcher: @unchecked Sendable {
 
     deinit {
         stopAll()
+        #if os(macOS)
         let nc = NSWorkspace.shared.notificationCenter
         for obs in workspaceObservers {
             nc.removeObserver(obs)
         }
+        #endif
         lock.lock()
         let conts = Array(continuations.values)
         continuations.removeAll()
@@ -356,6 +364,7 @@ public final class FolderWatcher: @unchecked Sendable {
             lock.unlock()
         }
 
+        #if os(macOS)
         let box = StreamContextBox(watcher: self, source: source)
         let retainedPtr = Unmanaged.passRetained(box).toOpaque()
 
@@ -430,21 +439,29 @@ public final class FolderWatcher: @unchecked Sendable {
         if source.isNetwork {
             startNetworkReconciliationTimer(for: source)
         }
+        #else
+        // On iOS/iPadOS, FSEvents is unavailable; use lightweight periodic reconciliation.
+        startNetworkReconciliationTimer(for: source)
+        #endif
     }
 
     public func stopWatching(sourceID: UUID) {
         lock.lock()
+        #if os(macOS)
         let active = activeStreams.removeValue(forKey: sourceID)
-        let poller = networkPollers.removeValue(forKey: sourceID)
         pendingBurstWork.removeValue(forKey: sourceID)?.cancel()
         pendingRawEvents.removeValue(forKey: sourceID)
+        #endif
+        let poller = networkPollers.removeValue(forKey: sourceID)
         lock.unlock()
 
+        #if os(macOS)
         if let active {
             FSEventStreamStop(active.stream)
             FSEventStreamInvalidate(active.stream)
             FSEventStreamRelease(active.stream)
         }
+        #endif
         if let poller {
             poller.timer.cancel()
         }
@@ -452,7 +469,11 @@ public final class FolderWatcher: @unchecked Sendable {
 
     public func stopAll() {
         lock.lock()
+        #if os(macOS)
         let ids = Array(Set(activeStreams.keys).union(networkPollers.keys))
+        #else
+        let ids = Array(networkPollers.keys)
+        #endif
         lock.unlock()
         for id in ids {
             stopWatching(sourceID: id)
@@ -825,6 +846,7 @@ public final class FolderWatcher: @unchecked Sendable {
     }
 
     public func refreshMountedVolumes() {
+        #if os(macOS)
         let urls = FileManager.default.mountedVolumeURLs(
             includingResourceValuesForKeys: [.volumeUUIDStringKey, .volumeNameKey, .volumeIsRemovableKey, .volumeIsLocalKey, .volumeIsInternalKey],
             options: [.skipHiddenVolumes]
@@ -841,6 +863,7 @@ public final class FolderWatcher: @unchecked Sendable {
             knownVolumesByMountPath[k] = v
         }
         lock.unlock()
+        #endif
     }
 
     public var mountedVolumes: [VolumeInfo] {
@@ -852,6 +875,7 @@ public final class FolderWatcher: @unchecked Sendable {
 
     // MARK: - Burst Coalescing & Inode-Based Rename Pairing
 
+    #if os(macOS)
     private func enqueueRawEvents(
         _ batch: [RawFSEvent],
         for source: LibrarySource
@@ -1094,10 +1118,12 @@ public final class FolderWatcher: @unchecked Sendable {
             dispatchEvent(event)
         }
     }
+    #endif
 
     // MARK: - Workspace Mount / Unmount Offline-Drive Monitor
 
     private func installWorkspaceVolumeObservers() {
+        #if os(macOS)
         let nc = NSWorkspace.shared.notificationCenter
 
         let mountObs = nc.addObserver(
@@ -1131,6 +1157,7 @@ public final class FolderWatcher: @unchecked Sendable {
         }
 
         workspaceObservers = [mountObs, unmountObs]
+        #endif
     }
 
     private func dispatchEvent(_ event: FileWatchEvent) {

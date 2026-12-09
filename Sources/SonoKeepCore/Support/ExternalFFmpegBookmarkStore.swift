@@ -36,7 +36,7 @@ public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
 
     /// Returns the currently active, executable user-selected FFmpeg URL if configured.
     public var resolvedFFmpegURL: URL? {
-        #if MAC_APP_STORE
+        #if MAC_APP_STORE || !os(macOS)
         return nil
         #else
         let cached: (url: URL?, restored: Bool) = stateLock.withLock { state in
@@ -62,8 +62,8 @@ public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
     /// begins accessing the security-scoped resource immediately.
     @discardableResult
     public func setCustomFFmpeg(url: URL) throws -> URL {
-        #if MAC_APP_STORE
-        throw SonoKeepError.unsupportedFormat("External FFmpeg selection is disabled in Mac App Store builds.")
+        #if MAC_APP_STORE || !os(macOS)
+        throw SonoKeepError.unsupportedFormat("External FFmpeg selection is disabled in this build.")
         #else
         let standardized = url.standardizedFileURL
         guard FileManager.default.isExecutableFile(atPath: standardized.path) else {
@@ -113,7 +113,7 @@ public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
     /// Restores and activates any persisted FFmpeg security-scoped bookmark.
     @discardableResult
     public func restoreBookmarkIfPresent() -> URL? {
-        #if MAC_APP_STORE
+        #if MAC_APP_STORE || !os(macOS)
         return nil
         #else
         if let data = defaults.data(forKey: Keys.bookmarkData), !data.isEmpty {

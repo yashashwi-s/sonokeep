@@ -452,6 +452,14 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
     public var userEditedFields: Set<String>
     public var hasLegacyMetadataGuard: Bool
 
+    // Schema v6 Wi-Fi sync, release grouping & monotonic LWW metadata timestamps
+    public var contentSHA256: String?
+    public var albumReleaseType: AlbumReleaseType
+    public var ratingUpdatedAt: Date?
+    public var lovedUpdatedAt: Date?
+    public var tagsUpdatedAt: Date?
+    public var playCountSyncedBaseline: Int
+
     public init(
         id: UUID = UUID(),
         sourceID: UUID? = nil,
@@ -550,7 +558,13 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         resumePositionSeconds: Double? = nil,
         albumType: String? = nil,
         userEditedFields: Set<String> = [],
-        hasLegacyMetadataGuard: Bool = false
+        hasLegacyMetadataGuard: Bool = false,
+        contentSHA256: String? = nil,
+        albumReleaseType: AlbumReleaseType = .album,
+        ratingUpdatedAt: Date? = nil,
+        lovedUpdatedAt: Date? = nil,
+        tagsUpdatedAt: Date? = nil,
+        playCountSyncedBaseline: Int = 0
     ) {
         self.id = id
         self.sourceID = sourceID
@@ -650,6 +664,12 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         self.albumType = albumType
         self.userEditedFields = userEditedFields
         self.hasLegacyMetadataGuard = hasLegacyMetadataGuard
+        self.contentSHA256 = contentSHA256
+        self.albumReleaseType = albumReleaseType
+        self.ratingUpdatedAt = ratingUpdatedAt
+        self.lovedUpdatedAt = lovedUpdatedAt
+        self.tagsUpdatedAt = tagsUpdatedAt
+        self.playCountSyncedBaseline = playCountSyncedBaseline
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -672,6 +692,7 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         case rating, playCount, skipCount, lastPlayed, isLoved
         case spectralVerdict, effectiveCutoffHz, resumePositionSeconds, albumType
         case userEditedFields, hasLegacyMetadataGuard
+        case contentSHA256, albumReleaseType, ratingUpdatedAt, lovedUpdatedAt, tagsUpdatedAt, playCountSyncedBaseline
     }
 
     public init(from decoder: Decoder) throws {
@@ -787,6 +808,13 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
 
         self.userEditedFields = try c.decodeIfPresent(Set<String>.self, forKey: .userEditedFields) ?? []
         self.hasLegacyMetadataGuard = try c.decodeIfPresent(Bool.self, forKey: .hasLegacyMetadataGuard) ?? false
+
+        self.contentSHA256 = try c.decodeIfPresent(String.self, forKey: .contentSHA256)
+        self.albumReleaseType = try c.decodeIfPresent(AlbumReleaseType.self, forKey: .albumReleaseType) ?? .album
+        self.ratingUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .ratingUpdatedAt)
+        self.lovedUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .lovedUpdatedAt)
+        self.tagsUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .tagsUpdatedAt)
+        self.playCountSyncedBaseline = try c.decodeIfPresent(Int.self, forKey: .playCountSyncedBaseline) ?? 0
     }
 
     /// Computes canonical `TrackMetadataField` raw values for every user-editable field

@@ -1,0 +1,174 @@
+name: SonoKeepMobile
+options:
+  bundleIdPrefix: audio.sonokeep
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SUPPORTS_MACCATALYST: NO
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+packages:
+  SonoKeep:
+    path: ..
+
+targets:
+  SonoKeepMobile:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Sources/App
+    entitlements:
+      path: Sources/App/SonoKeepMobile.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: audio.sonokeep.mac
+        PRODUCT_NAME: SonoKeep
+        INFOPLIST_KEY_CFBundleDisplayName: SonoKeep
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleDisplayName: SonoKeep
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UIBackgroundModes:
+          - audio
+        NSLocalNetworkUsageDescription: "SonoKeep uses your local Wi-Fi network to find your Mac and sync your music library directly."
+        NSBonjourServices:
+          - _sonokeep-sync._tcp
+        LSSupportsOpeningDocumentsInPlace: true
+        UIFileSharingEnabled: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    dependencies:
+      - package: SonoKeep
+        product: SonoKeepCore
+      - package: SonoKeep
+        product: CSonoKeepCodecs
+      - package: SonoKeep
+        product: SonoKeepMetadata
+      - package: SonoKeep
+        product: SonoKeepAudio
+      - package: SonoKeep
+        product: SonoKeepSync
+      - target: SonoKeepWidgets
+        embed: true
+      - target: SonoKeepShareExtension
+        embed: true
+
+  SonoKeepWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Widgets
+    entitlements:
+      path: Widgets/SonoKeepWidgets.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: audio.sonokeep.mac.widgets
+        PRODUCT_NAME: SonoKeepWidgets
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: YES
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: SonoKeep Widgets
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    dependencies:
+      - package: SonoKeep
+        product: SonoKeepCore
+
+  SonoKeepShareExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: ShareExtension
+    entitlements:
+      path: ShareExtension/SonoKeepShareExtension.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: audio.sonokeep.mac.share
+        PRODUCT_NAME: SonoKeepShareExtension
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: YES
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Add to SonoKeep
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsFileWithMaxCount: 100
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
+    dependencies:
+      - package: SonoKeep
+        product: SonoKeepCore
+
+  SonoKeepMobileTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Tests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: audio.sonokeep.mac.mobiletests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SonoKeep.app/SonoKeep"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: SonoKeepMobile
+      - package: SonoKeep
+        product: SonoKeepCore
+      - package: SonoKeep
+        product: SonoKeepMetadata
+      - package: SonoKeep
+        product: SonoKeepAudio
+      - package: SonoKeep
+        product: SonoKeepSync
+
+schemes:
+  SonoKeepMobile:
+    build:
+      targets:
+        SonoKeepMobile: all
+        SonoKeepWidgets: all
+        SonoKeepShareExtension: all
+        SonoKeepMobileTests: [test]
+    run:
+      config: Debug
+      storeKitConfiguration: SonoKeep.storekit
+    test:
+      config: Debug
+      targets:
+        - SonoKeepMobileTests

@@ -1,0 +1,686 @@
+import Foundation
+import SQLite3
+
+extension LibraryDatabase {
+
+    // MARK: - Schema v6 Change Log (Fast Delta Sync)
+
+    @discardableResult
+    internal static func insertChangeLogRow(
+        handle: OpaquePointer,
+        entityType: ChangeLogEntityType,
+        entityID: String,
+        op: ChangeLogOperation,
+        payloadJSON: String = "{}",
+        originDeviceID: String = "local",
+        updatedAt: Date = Date()
+    ) throws -> Int64 {
+        var stmt: OpaquePointer?
+        let sql = """
+        INSERT INTO change_log (entity_type, entity_id, op, payload_json, origin_device_id, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?);
+        """
+        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK,
+              let prepared = stmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(prepared) }
+        bindText(prepared, 1, entityType.rawValue)
+        bindText(prepared, 2, entityID)
+        bindText(prepared, 3, op.rawValue)
+        bindText(prepared, 4, payloadJSON)
+        bindText(prepared, 5, originDeviceID)
+        sqlite3_bind_double(prepared, 6, updatedAt.timeIntervalSince1970)
+        guard sqlite3_step(prepared) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        return sqlite3_last_insert_rowid(handle)
+    }
+
+    /// Appends a single change log row and returns its monotonic sequence number.
+    @discardableResult
+    public func appendChangeLog(
+        entityType: ChangeLogEntityType,
+        entityID: String,
+        op: ChangeLogOperation,
+        payloadJSON: String = "{}",
+        originDeviceID: String = "local",
+        updatedAt: Date = Date()
+    ) throws -> Int64 {
+        let handle = try requireHandle()
+        return try Self.insertChangeLogRow(
+            handle: handle,
+            entityType: entityType,
+            entityID: entityID,
+            op: op,
+            payloadJSON: payloadJSON,
+            originDeviceID: originDeviceID,
+            updatedAt: updatedAt
+        )
+    }
+
+    /// Queries incremental change log entries with `seq > afterSeq`, ordered ascending by `seq`.
+    public func fetchChangeLog(afterSeq: Int64, limit: Int = 2000) throws -> [ChangeLogEntry] {
+        let stmt = try prepare("""
+        SELECT seq, entity_type, entity_id, op, payload_json, origin_device_id, updated_at
+        FROM change_log
+        WHERE seq > ?
+        ORDER BY seq ASC
+        LIMIT ?;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, afterSeq)
+        sqlite3_bind_int64(stmt, 2, Int64(max(1, limit)))
+
+        var entries: [ChangeLogEntry] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let entityType = ChangeLogEntityType(rawValue: Self.columnString(stmt, 1)) ?? .track
+            let op = ChangeLogOperation(rawValue: Self.columnString(stmt, 3)) ?? .upsert
+            entries.append(ChangeLogEntry(
+                seq: Self.columnInt64(stmt, 0),
+                entityType: entityType,
+                entityID: Self.columnString(stmt, 2),
+                op: op,
+                payloadJSON: Self.columnString(stmt, 4),
+                originDeviceID: Self.columnString(stmt, 5),
+                updatedAt: Self.columnDate(stmt, 6)
+            ))
+        }
+        return entries
+    }
+
+    /// Returns the highest sequence number currently stored in `change_log` (0 if empty).
+    public func latestChangeLogSeq() throws -> Int64 {
+        let stmt = try prepare("SELECT COALESCE(MAX(seq), 0) FROM change_log;")
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return 0 }
+        return Self.columnInt64(stmt, 0)
+    }
+
+    /// Removes acknowledged change log entries with `seq <= upToSeq`.
+    public func pruneChangeLog(upToSeq: Int64) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM change_log WHERE seq <= ?;")
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, upToSeq)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    // MARK: - Schema v6 Sync Peers
+
+    public func upsertSyncPeer(_ peer: SyncPeerRecord) throws {
+        let handle = try requireHandle()
+        let encoder = JSONEncoder()
+        let batchJSON = String(data: try encoder.encode(peer.appliedBatchIDs.map(\.uuidString)), encoding: .utf8) ?? "[]"
+        let scopeJSON = String(data: try encoder.encode(peer.scope), encoding: .utf8) ?? "{}"
+
+        let stmt = try prepare("""
+        INSERT INTO sync_peers (
+            peer_id, display_name, device_model, last_in_seq, last_out_seq,
+            applied_batch_ids_json, scope_json, paired_at, last_sync_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(peer_id) DO UPDATE SET
+            display_name = excluded.display_name,
+            device_model = excluded.device_model,
+            last_in_seq = excluded.last_in_seq,
+            last_out_seq = excluded.last_out_seq,
+            applied_batch_ids_json = excluded.applied_batch_ids_json,
+            scope_json = excluded.scope_json,
+            paired_at = excluded.paired_at,
+            last_sync_at = excluded.last_sync_at;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, peer.peerID)
+        Self.bindText(stmt, 2, peer.displayName)
+        Self.bindText(stmt, 3, peer.deviceModel)
+        sqlite3_bind_int64(stmt, 4, peer.lastInSeq)
+        sqlite3_bind_int64(stmt, 5, peer.lastOutSeq)
+        Self.bindText(stmt, 6, batchJSON)
+        Self.bindText(stmt, 7, scopeJSON)
+        sqlite3_bind_double(stmt, 8, peer.pairedAt.timeIntervalSince1970)
+        Self.bindOptionalDate(stmt, 9, peer.lastSyncAt)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchSyncPeer(peerID: String) throws -> SyncPeerRecord? {
+        let stmt = try prepare("""
+        SELECT peer_id, display_name, device_model, last_in_seq, last_out_seq,
+               applied_batch_ids_json, scope_json, paired_at, last_sync_at
+        FROM sync_peers WHERE peer_id = ? LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, peerID)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return Self.readSyncPeer(from: stmt)
+    }
+
+    public func fetchSyncPeers() throws -> [SyncPeerRecord] {
+        let stmt = try prepare("""
+        SELECT peer_id, display_name, device_model, last_in_seq, last_out_seq,
+               applied_batch_ids_json, scope_json, paired_at, last_sync_at
+        FROM sync_peers
+        ORDER BY paired_at DESC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        var peers: [SyncPeerRecord] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            peers.append(Self.readSyncPeer(from: stmt))
+        }
+        return peers
+    }
+
+    public func deleteSyncPeer(peerID: String) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM sync_peers WHERE peer_id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, peerID)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    /// Atomically records an applied mutation `batchID` on a sync peer (bounding history to 10,000 recent batches).
+    /// Returns `true` if the batch was newly recorded, or `false` if it had already been applied.
+    @discardableResult
+    public func recordAppliedSyncBatch(peerID: String, batchID: UUID) throws -> Bool {
+        guard var peer = try fetchSyncPeer(peerID: peerID) else {
+            return false
+        }
+        if peer.appliedBatchIDs.contains(batchID) {
+            return false
+        }
+        peer.appliedBatchIDs.append(batchID)
+        if peer.appliedBatchIDs.count > 10_000 {
+            peer.appliedBatchIDs.removeFirst(peer.appliedBatchIDs.count - 10_000)
+        }
+        peer.lastSyncAt = Date()
+        try upsertSyncPeer(peer)
+        return true
+    }
+
+    private static func readSyncPeer(from stmt: OpaquePointer) -> SyncPeerRecord {
+        let decoder = JSONDecoder()
+        let rawBatchStrings = decodeStringArray(columnString(stmt, 5))
+        let batchUUIDs = rawBatchStrings.compactMap(UUID.init(uuidString:))
+        let scopeJSON = columnString(stmt, 6)
+        let scope: SyncScopeConfiguration
+        if let data = scopeJSON.data(using: .utf8),
+           let decoded = try? decoder.decode(SyncScopeConfiguration.self, from: data) {
+            scope = decoded
+        } else {
+            scope = SyncScopeConfiguration()
+        }
+        return SyncPeerRecord(
+            peerID: columnString(stmt, 0),
+            displayName: columnString(stmt, 1),
+            deviceModel: columnString(stmt, 2),
+            lastInSeq: columnInt64(stmt, 3),
+            lastOutSeq: columnInt64(stmt, 4),
+            appliedBatchIDs: batchUUIDs,
+            scope: scope,
+            pairedAt: columnDate(stmt, 7),
+            lastSyncAt: columnOptionalDate(stmt, 8)
+        )
+    }
+
+    // MARK: - Schema v6 Saved Queues (Musicolet-Style Multi-Queue)
+
+    public func upsertSavedQueue(_ queue: SavedQueue) throws {
+        let handle = try requireHandle()
+        let idsJSON = Self.encodeStringArray(queue.trackIDs.map(\.uuidString))
+        let stmt = try prepare("""
+        INSERT INTO saved_queues (id, name, track_ids_json, current_index, current_position_seconds, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            track_ids_json = excluded.track_ids_json,
+            current_index = excluded.current_index,
+            current_position_seconds = excluded.current_position_seconds,
+            updated_at = excluded.updated_at;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, queue.id.uuidString)
+        Self.bindText(stmt, 2, queue.name)
+        Self.bindText(stmt, 3, idsJSON)
+        sqlite3_bind_int(stmt, 4, Int32(max(0, queue.currentIndex)))
+        sqlite3_bind_double(stmt, 5, max(0, queue.currentPositionSeconds))
+        sqlite3_bind_double(stmt, 6, queue.updatedAt.timeIntervalSince1970)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchSavedQueues() throws -> [SavedQueue] {
+        let stmt = try prepare("""
+        SELECT id, name, track_ids_json, current_index, current_position_seconds, updated_at
+        FROM saved_queues
+        ORDER BY updated_at DESC, name COLLATE MAC_LOCALIZED ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        var queues: [SavedQueue] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            queues.append(Self.readSavedQueue(from: stmt))
+        }
+        return queues
+    }
+
+    public func fetchSavedQueue(id: UUID) throws -> SavedQueue? {
+        let stmt = try prepare("""
+        SELECT id, name, track_ids_json, current_index, current_position_seconds, updated_at
+        FROM saved_queues WHERE id = ? LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return Self.readSavedQueue(from: stmt)
+    }
+
+    public func deleteSavedQueue(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM saved_queues WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    private static func readSavedQueue(from stmt: OpaquePointer) -> SavedQueue {
+        let trackIDs = decodeStringArray(columnString(stmt, 2)).compactMap(UUID.init(uuidString:))
+        return SavedQueue(
+            id: UUID(uuidString: columnString(stmt, 0)) ?? UUID(),
+            name: columnString(stmt, 1),
+            trackIDs: trackIDs,
+            currentIndex: columnInt(stmt, 3),
+            currentPositionSeconds: columnDouble(stmt, 4),
+            updatedAt: columnDate(stmt, 5)
+        )
+    }
+
+    // MARK: - On-Device Listening History & Stats
+
+    public func insertPlayHistoryEntry(_ entry: PlayHistoryEntry) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO play_history (id, track_id, track_title, artist_display, album, played_at, duration_played_seconds, completed)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, entry.id.uuidString)
+        Self.bindText(stmt, 2, entry.trackID.uuidString)
+        Self.bindText(stmt, 3, entry.trackTitle)
+        Self.bindText(stmt, 4, entry.artistDisplay)
+        Self.bindText(stmt, 5, entry.album)
+        sqlite3_bind_double(stmt, 6, entry.playedAt.timeIntervalSince1970)
+        sqlite3_bind_double(stmt, 7, entry.durationPlayedSeconds)
+        sqlite3_bind_int(stmt, 8, entry.completed ? 1 : 0)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchPlayHistory(from startDate: Date?, to endDate: Date?, limit: Int = 500) throws -> [PlayHistoryEntry] {
+        var clauses: [String] = []
+        var binds: [(OpaquePointer, Int32) -> Void] = []
+        if let startDate {
+            clauses.append("played_at >= ?")
+            let ts = startDate.timeIntervalSince1970
+            binds.append { sqlite3_bind_double($0, $1, ts) }
+        }
+        if let endDate {
+            clauses.append("played_at <= ?")
+            let ts = endDate.timeIntervalSince1970
+            binds.append { sqlite3_bind_double($0, $1, ts) }
+        }
+        let whereSQL = clauses.isEmpty ? "" : "WHERE " + clauses.joined(separator: " AND ")
+        let stmt = try prepare("""
+        SELECT id, track_id, track_title, artist_display, album, played_at, duration_played_seconds, completed
+        FROM play_history
+        \(whereSQL)
+        ORDER BY played_at DESC
+        LIMIT ?;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        var idx: Int32 = 1
+        for bind in binds {
+            bind(stmt, idx)
+            idx += 1
+        }
+        sqlite3_bind_int(stmt, idx, Int32(max(1, limit)))
+
+        var entries: [PlayHistoryEntry] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            entries.append(PlayHistoryEntry(
+                id: UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID(),
+                trackID: UUID(uuidString: Self.columnString(stmt, 1)) ?? UUID(),
+                trackTitle: Self.columnString(stmt, 2),
+                artistDisplay: Self.columnString(stmt, 3),
+                album: Self.columnString(stmt, 4),
+                playedAt: Self.columnDate(stmt, 5),
+                durationPlayedSeconds: Self.columnDouble(stmt, 6),
+                completed: Self.columnBool(stmt, 7)
+            ))
+        }
+        return entries
+    }
+
+    public func fetchListeningStats(from startDate: Date? = nil, to endDate: Date? = nil, topLimit: Int = 10) throws -> ListeningStatsSummary {
+        var clauses = ["completed = 1"]
+        var binds: [(OpaquePointer, Int32) -> Void] = []
+        if let startDate {
+            clauses.append("played_at >= ?")
+            let ts = startDate.timeIntervalSince1970
+            binds.append { sqlite3_bind_double($0, $1, ts) }
+        }
+        if let endDate {
+            clauses.append("played_at <= ?")
+            let ts = endDate.timeIntervalSince1970
+            binds.append { sqlite3_bind_double($0, $1, ts) }
+        }
+        let whereSQL = "WHERE " + clauses.joined(separator: " AND ")
+
+        // 1. Totals
+        var totalPlays = 0
+        var totalDuration = 0.0
+        var uniqueTracks = 0
+        do {
+            let stmt = try prepare("""
+            SELECT COUNT(*), COALESCE(SUM(duration_played_seconds), 0), COUNT(DISTINCT track_id)
+            FROM play_history \(whereSQL);
+            """)
+            defer { sqlite3_finalize(stmt) }
+            for (i, bind) in binds.enumerated() { bind(stmt, Int32(i + 1)) }
+            if sqlite3_step(stmt) == SQLITE_ROW {
+                totalPlays = Self.columnInt(stmt, 0)
+                totalDuration = Self.columnDouble(stmt, 1)
+                uniqueTracks = Self.columnInt(stmt, 2)
+            }
+        }
+
+        // 2. Top Tracks
+        var topTracks: [ListeningStatsSummary.TrackPlayRank] = []
+        do {
+            let stmt = try prepare("""
+            SELECT track_id, MAX(track_title), MAX(artist_display), COUNT(*) AS c, COALESCE(SUM(duration_played_seconds), 0)
+            FROM play_history \(whereSQL)
+            GROUP BY track_id
+            ORDER BY c DESC, MAX(played_at) DESC
+            LIMIT ?;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            for (i, bind) in binds.enumerated() { bind(stmt, Int32(i + 1)) }
+            sqlite3_bind_int(stmt, Int32(binds.count + 1), Int32(max(1, topLimit)))
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                guard let tid = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
+                topTracks.append(ListeningStatsSummary.TrackPlayRank(
+                    trackID: tid,
+                    title: Self.columnString(stmt, 1),
+                    artist: Self.columnString(stmt, 2),
+                    playCount: Self.columnInt(stmt, 3),
+                    totalDurationSeconds: Self.columnDouble(stmt, 4)
+                ))
+            }
+        }
+
+        // 3. Top Artists
+        var topArtists: [ListeningStatsSummary.ArtistPlayRank] = []
+        do {
+            let stmt = try prepare("""
+            SELECT artist_display, COUNT(*) AS c, COALESCE(SUM(duration_played_seconds), 0)
+            FROM play_history \(whereSQL)
+            GROUP BY artist_display
+            ORDER BY c DESC, SUM(duration_played_seconds) DESC
+            LIMIT ?;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            for (i, bind) in binds.enumerated() { bind(stmt, Int32(i + 1)) }
+            sqlite3_bind_int(stmt, Int32(binds.count + 1), Int32(max(1, topLimit)))
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let artist = Self.columnString(stmt, 0)
+                guard !artist.isEmpty else { continue }
+                topArtists.append(ListeningStatsSummary.ArtistPlayRank(
+                    artist: artist,
+                    playCount: Self.columnInt(stmt, 1),
+                    totalDurationSeconds: Self.columnDouble(stmt, 2)
+                ))
+            }
+        }
+
+        return ListeningStatsSummary(
+            totalPlays: totalPlays,
+            totalDurationSeconds: totalDuration,
+            uniqueTrackCount: uniqueTracks,
+            topTracks: topTracks,
+            topArtists: topArtists
+        )
+    }
+
+    // MARK: - Content SHA-256 & Sync Baseline Helpers
+
+    public func updateTrackContentSHA256(trackID: UUID, sha256: String?) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("UPDATE tracks SET content_sha256 = ? WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindOptionalText(stmt, 1, sha256)
+        Self.bindText(stmt, 2, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchTrack(contentSHA256: String) throws -> Track? {
+        let stmt = try prepare("SELECT \(Self.trackSelectColumnsSQL) FROM tracks t WHERE t.content_sha256 = ? LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, contentSHA256)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return Self.readTrack(from: stmt)
+    }
+
+    public func updatePlayCountSyncedBaseline(trackID: UUID, baseline: Int) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("UPDATE tracks SET play_count_synced_baseline = ? WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int(stmt, 1, Int32(max(0, baseline)))
+        Self.bindText(stmt, 2, trackID.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchGroupedAlbums(includeOffline: Bool = true) throws -> [GroupedAlbum] {
+        let tracks = try fetchAllTracks()
+        let filtered = includeOffline ? tracks : tracks.filter { !$0.isOffline }
+        return AlbumGrouper.group(tracks: filtered)
+    }
+
+    // MARK: - SQLite-Backed Fuzzy Mobile Search (<16 ms target)
+
+    /// Builds an in-memory `FuzzyLibrarySearchIndex` snapshot from SQLite in a single lean projection.
+    public func buildFuzzySearchIndex() throws -> FuzzyLibrarySearchIndex {
+        let trackStmt = try prepare("""
+        SELECT id, title, artist_display, album, album_artist_display, composers_json, artwork_hash, lyrics_plain, lyrics_synced_lrc
+        FROM tracks;
+        """)
+        defer { sqlite3_finalize(trackStmt) }
+
+        var records: [FuzzyTrackRecord] = []
+        while sqlite3_step(trackStmt) == SQLITE_ROW {
+            guard let id = UUID(uuidString: Self.columnString(trackStmt, 0)) else { continue }
+            let plain = Self.columnOptionalString(trackStmt, 7)
+            let synced = Self.columnOptionalString(trackStmt, 8)
+            let lyrics = (plain?.isEmpty == false) ? plain : ((synced?.isEmpty == false) ? synced : nil)
+            records.append(FuzzyTrackRecord(
+                id: id,
+                title: Self.columnString(trackStmt, 1),
+                artist: Self.columnString(trackStmt, 2),
+                album: Self.columnString(trackStmt, 3),
+                albumArtist: Self.columnString(trackStmt, 4),
+                composers: Self.decodeStringArray(Self.columnString(trackStmt, 5)),
+                artworkHash: Self.columnOptionalString(trackStmt, 6),
+                lyricsText: lyrics
+            ))
+        }
+
+        var playlists: [FuzzyPlaylistRecord] = []
+        let mpStmt = try prepare("SELECT id, name FROM manual_playlists;")
+        defer { sqlite3_finalize(mpStmt) }
+        while sqlite3_step(mpStmt) == SQLITE_ROW {
+            if let id = UUID(uuidString: Self.columnString(mpStmt, 0)) {
+                playlists.append(FuzzyPlaylistRecord(id: id, name: Self.columnString(mpStmt, 1), isSmart: false))
+            }
+        }
+        let spStmt = try prepare("SELECT id, name FROM smart_playlists;")
+        defer { sqlite3_finalize(spStmt) }
+        while sqlite3_step(spStmt) == SQLITE_ROW {
+            if let id = UUID(uuidString: Self.columnString(spStmt, 0)) {
+                playlists.append(FuzzyPlaylistRecord(id: id, name: Self.columnString(spStmt, 1), isSmart: true))
+            }
+        }
+
+        return FuzzyLibrarySearchIndex(tracks: records, playlists: playlists)
+    }
+
+    /// Executes a SQLite FTS5 prefix + fuzzy candidate re-ranking search across songs, albums,
+    /// artists, composers, playlists, and lyrics directly against SQLite.
+    public func fuzzySearch(query: String, limitPerCategory: Int = 25) throws -> FuzzyLibrarySearchResults {
+        let start = CFAbsoluteTimeGetCurrent()
+        let normQuery = FuzzySearchMatcher.normalize(query, stripLeadingThe: true)
+        let tokens = FuzzySearchMatcher.tokenize(normQuery)
+        guard !tokens.isEmpty else {
+            return FuzzyLibrarySearchResults(query: query, elapsedMilliseconds: 0)
+        }
+
+        // Build broad FTS5 prefix OR match using 2-char prefixes of each query token so even 1-2 char
+        // typos after the prefix recall candidates via SQLite FTS5 prefix='2 3' B-tree index in <5 ms.
+        var prefixTerms: [String] = []
+        for tok in tokens {
+            let safe = tok.filter { $0.isLetter || $0.isNumber }
+            guard !safe.isEmpty else { continue }
+            if safe.count >= 2 {
+                prefixTerms.append("\"\(String(safe.prefix(2)))\"*")
+                if safe.count >= 4 {
+                    // Also include a shifted 2-char slice if first char was mistyped (e.g. "xind" -> "in"*)
+                    let shifted = String(safe.dropFirst().prefix(2))
+                    if shifted.count == 2 && shifted != String(safe.prefix(2)) {
+                        prefixTerms.append("\"\(shifted)\"*")
+                    }
+                }
+            } else {
+                prefixTerms.append("\"\(safe)\"*")
+            }
+        }
+        guard !prefixTerms.isEmpty else {
+            return FuzzyLibrarySearchResults(query: query, elapsedMilliseconds: 0)
+        }
+
+        let ftsMatchExpr = Array(Set(prefixTerms)).joined(separator: " OR ")
+
+        var candidateRecords: [FuzzyTrackRecord] = []
+        var seenTrackIDs = Set<UUID>()
+
+        // 1. Metadata FTS5 candidates (capped to keep latency <16 ms at 50k tracks)
+        do {
+            let stmt = try prepare("""
+            SELECT t.id, t.title, t.artist_display, t.album, t.album_artist_display, t.composers_json, t.artwork_hash
+            FROM tracks_fts f
+            JOIN tracks t ON t.rowid = f.rowid
+            WHERE tracks_fts MATCH ?
+            LIMIT 1200;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, ftsMatchExpr)
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                guard let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                      seenTrackIDs.insert(id).inserted else { continue }
+                candidateRecords.append(FuzzyTrackRecord(
+                    id: id,
+                    title: Self.columnString(stmt, 1),
+                    artist: Self.columnString(stmt, 2),
+                    album: Self.columnString(stmt, 3),
+                    albumArtist: Self.columnString(stmt, 4),
+                    composers: Self.decodeStringArray(Self.columnString(stmt, 5)),
+                    artworkHash: Self.columnOptionalString(stmt, 6),
+                    lyricsText: nil
+                ))
+            }
+        }
+
+        // 2. Lyrics FTS5 candidates
+        do {
+            let stmt = try prepare("""
+            SELECT t.id, t.title, t.artist_display, t.album, t.album_artist_display, t.composers_json, t.artwork_hash, lf.lyrics_text
+            FROM tracks_lyrics_fts lf
+            JOIN tracks t ON t.rowid = lf.rowid
+            WHERE tracks_lyrics_fts MATCH ?
+            LIMIT 300;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, ftsMatchExpr)
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                guard let id = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
+                let lyricText = Self.columnOptionalString(stmt, 7)
+                if seenTrackIDs.insert(id).inserted {
+                    candidateRecords.append(FuzzyTrackRecord(
+                        id: id,
+                        title: Self.columnString(stmt, 1),
+                        artist: Self.columnString(stmt, 2),
+                        album: Self.columnString(stmt, 3),
+                        albumArtist: Self.columnString(stmt, 4),
+                        composers: Self.decodeStringArray(Self.columnString(stmt, 5)),
+                        artworkHash: Self.columnOptionalString(stmt, 6),
+                        lyricsText: lyricText
+                    ))
+                } else if let idx = candidateRecords.firstIndex(where: { $0.id == id }) {
+                    let prev = candidateRecords[idx]
+                    candidateRecords[idx] = FuzzyTrackRecord(
+                        id: prev.id,
+                        title: prev.title,
+                        artist: prev.artist,
+                        album: prev.album,
+                        albumArtist: prev.albumArtist,
+                        composers: prev.composers,
+                        artworkHash: prev.artworkHash,
+                        lyricsText: lyricText
+                    )
+                }
+            }
+        }
+
+        // 3. Playlists (typically small set; fetch directly)
+        var playlists: [FuzzyPlaylistRecord] = []
+        do {
+            let mpStmt = try prepare("SELECT id, name FROM manual_playlists;")
+            defer { sqlite3_finalize(mpStmt) }
+            while sqlite3_step(mpStmt) == SQLITE_ROW {
+                if let id = UUID(uuidString: Self.columnString(mpStmt, 0)) {
+                    playlists.append(FuzzyPlaylistRecord(id: id, name: Self.columnString(mpStmt, 1), isSmart: false))
+                }
+            }
+            let spStmt = try prepare("SELECT id, name FROM smart_playlists;")
+            defer { sqlite3_finalize(spStmt) }
+            while sqlite3_step(spStmt) == SQLITE_ROW {
+                if let id = UUID(uuidString: Self.columnString(spStmt, 0)) {
+                    playlists.append(FuzzyPlaylistRecord(id: id, name: Self.columnString(spStmt, 1), isSmart: true))
+                }
+            }
+        }
+
+        let miniIndex = FuzzyLibrarySearchIndex(tracks: candidateRecords, playlists: playlists)
+        let ranked = miniIndex.search(query: query, limitPerCategory: limitPerCategory)
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+        return FuzzyLibrarySearchResults(
+            query: query,
+            songs: ranked.songs,
+            albums: ranked.albums,
+            artists: ranked.artists,
+            composers: ranked.composers,
+            playlists: ranked.playlists,
+            lyricsMatches: ranked.lyricsMatches,
+            elapsedMilliseconds: elapsedMs
+        )
+    }
+}

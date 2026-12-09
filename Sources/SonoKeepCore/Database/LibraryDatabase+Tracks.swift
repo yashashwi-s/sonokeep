@@ -64,7 +64,9 @@ extension LibraryDatabase {
         "effective_sort_album_artist", "effective_sort_composer",
         "dynamic_range_dr", "peak_to_loudness_ratio",
         "spectral_verdict", "effective_cutoff_hz", "resume_position_seconds", "album_type",
-        "user_edited_fields", "legacy_metadata_guard"
+        "user_edited_fields", "legacy_metadata_guard",
+        "content_sha256", "album_release_type", "rating_updated_at", "loved_updated_at",
+        "tags_updated_at", "play_count_synced_baseline"
     ]
 
     internal static let trackSelectColumnsSQL: String = trackColumnsList.map { "t.\($0)" }.joined(separator: ", ")
@@ -148,6 +150,19 @@ extension LibraryDatabase {
             let insFtsStmt = try prepare(Self.tracksFTSInsertSQL)
             defer { sqlite3_finalize(insFtsStmt) }
 
+            let delLyricsFtsStmt = try prepare("DELETE FROM tracks_lyrics_fts WHERE rowid = ?;")
+            defer { sqlite3_finalize(delLyricsFtsStmt) }
+
+            let insLyricsFtsStmt = try prepare("INSERT INTO tracks_lyrics_fts (rowid, track_id, lyrics_text) VALUES (?, ?, ?);")
+            defer { sqlite3_finalize(insLyricsFtsStmt) }
+
+            let insChangeLogStmt = try prepare("""
+            INSERT INTO change_log (entity_type, entity_id, op, payload_json, origin_device_id, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?);
+            """)
+            defer { sqlite3_finalize(insChangeLogStmt) }
+            let nowEpoch = Date().timeIntervalSince1970
+
             let delTmvStmt = try prepare("DELETE FROM track_multi_values WHERE track_id = ?;")
             defer { sqlite3_finalize(delTmvStmt) }
 
@@ -181,6 +196,16 @@ extension LibraryDatabase {
                     sqlite3_bind_int64(delFtsStmt, 1, existingRowID)
                     guard sqlite3_step(delFtsStmt) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+
+                    let preserveOmittedLyricsCheck = (track.hasLyricsFlag == true && track.lyricsPlain == nil && track.lyricsSyncedLRC == nil)
+                    if !preserveOmittedLyricsCheck {
+                        sqlite3_reset(delLyricsFtsStmt)
+                        sqlite3_clear_bindings(delLyricsFtsStmt)
+                        sqlite3_bind_int64(delLyricsFtsStmt, 1, existingRowID)
+                        guard sqlite3_step(delLyricsFtsStmt) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        }
                     }
 
                     sqlite3_reset(delTmvStmt)
@@ -248,6 +273,36 @@ extension LibraryDatabase {
                 Self.bindText(insFtsStmt, 20, track.grouping ?? "")
                 guard sqlite3_step(insFtsStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError("FTS5 insert failed: \(Self.errorMessage(handle))")
+                }
+
+                // Sync tracks_lyrics_fts when track carries lyrics text
+                if !preserveOmittedLyrics {
+                    let pLyric = track.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let sLyric = track.lyricsSyncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    if !pLyric.isEmpty || !sLyric.isEmpty {
+                        let combinedLyrics = pLyric.isEmpty ? sLyric : (sLyric.isEmpty ? pLyric : "\(pLyric)\n\(sLyric)")
+                        sqlite3_reset(insLyricsFtsStmt)
+                        sqlite3_clear_bindings(insLyricsFtsStmt)
+                        sqlite3_bind_int64(insLyricsFtsStmt, 1, rowID)
+                        Self.bindText(insLyricsFtsStmt, 2, idStr)
+                        Self.bindText(insLyricsFtsStmt, 3, combinedLyrics)
+                        guard sqlite3_step(insLyricsFtsStmt) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError("Lyrics FTS5 insert failed: \(Self.errorMessage(handle))")
+                        }
+                    }
+                }
+
+                // Record compact change_log row for incremental Wi-Fi delta sync
+                sqlite3_reset(insChangeLogStmt)
+                sqlite3_clear_bindings(insChangeLogStmt)
+                Self.bindText(insChangeLogStmt, 1, ChangeLogEntityType.track.rawValue)
+                Self.bindText(insChangeLogStmt, 2, idStr)
+                Self.bindText(insChangeLogStmt, 3, ChangeLogOperation.upsert.rawValue)
+                Self.bindText(insChangeLogStmt, 4, "{}")
+                Self.bindText(insChangeLogStmt, 5, "local")
+                sqlite3_bind_double(insChangeLogStmt, 6, nowEpoch)
+                guard sqlite3_step(insChangeLogStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }
 
                 // Populate track_multi_values
@@ -322,10 +377,18 @@ extension LibraryDatabase {
             defer { sqlite3_finalize(findStmt) }
             let delFtsStmt = try prepare("DELETE FROM tracks_fts WHERE rowid = ?;")
             defer { sqlite3_finalize(delFtsStmt) }
+            let delLyricsFtsStmt = try prepare("DELETE FROM tracks_lyrics_fts WHERE rowid = ?;")
+            defer { sqlite3_finalize(delLyricsFtsStmt) }
             let delPlaylistTrackStmt = try prepare("DELETE FROM manual_playlist_tracks WHERE track_id = ?;")
             defer { sqlite3_finalize(delPlaylistTrackStmt) }
             let delTrackStmt = try prepare("DELETE FROM tracks WHERE id = ?;")
             defer { sqlite3_finalize(delTrackStmt) }
+            let insChangeLogStmt = try prepare("""
+            INSERT INTO change_log (entity_type, entity_id, op, payload_json, origin_device_id, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?);
+            """)
+            defer { sqlite3_finalize(insChangeLogStmt) }
+            let nowEpoch = Date().timeIntervalSince1970
 
             var statsDelta = LibraryStatsDelta()
 
@@ -343,6 +406,12 @@ extension LibraryDatabase {
                     guard sqlite3_step(delFtsStmt) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(Self.errorMessage(handle))
                     }
+                    sqlite3_reset(delLyricsFtsStmt)
+                    sqlite3_clear_bindings(delLyricsFtsStmt)
+                    sqlite3_bind_int64(delLyricsFtsStmt, 1, rowID)
+                    guard sqlite3_step(delLyricsFtsStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
                 }
 
                 sqlite3_reset(delPlaylistTrackStmt)
@@ -356,6 +425,18 @@ extension LibraryDatabase {
                 sqlite3_clear_bindings(delTrackStmt)
                 Self.bindText(delTrackStmt, 1, idStr)
                 guard sqlite3_step(delTrackStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+
+                sqlite3_reset(insChangeLogStmt)
+                sqlite3_clear_bindings(insChangeLogStmt)
+                Self.bindText(insChangeLogStmt, 1, ChangeLogEntityType.track.rawValue)
+                Self.bindText(insChangeLogStmt, 2, idStr)
+                Self.bindText(insChangeLogStmt, 3, ChangeLogOperation.delete.rawValue)
+                Self.bindText(insChangeLogStmt, 4, "{}")
+                Self.bindText(insChangeLogStmt, 5, "local")
+                sqlite3_bind_double(insChangeLogStmt, 6, nowEpoch)
+                guard sqlite3_step(insChangeLogStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }
             }
@@ -437,13 +518,55 @@ extension LibraryDatabase {
     /// Updates ONLY `lyrics_plain` and `lyrics_synced_lrc` for `trackID` (allowing explicit clearing with `nil`).
     public func updateLyrics(trackID: UUID, plain: String?, syncedLRC: String?) throws {
         let handle = try requireHandle()
-        let stmt = try prepare("UPDATE tracks SET lyrics_plain = ?, lyrics_synced_lrc = ? WHERE id = ?;")
-        defer { sqlite3_finalize(stmt) }
-        Self.bindOptionalText(stmt, 1, plain)
-        Self.bindOptionalText(stmt, 2, syncedLRC)
-        Self.bindText(stmt, 3, trackID.uuidString)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        let now = Date()
+        try withTransaction {
+            let findRow = try prepare("SELECT rowid FROM tracks WHERE id = ? LIMIT 1;")
+            defer { sqlite3_finalize(findRow) }
+            Self.bindText(findRow, 1, trackID.uuidString)
+            let rowID: Int64? = sqlite3_step(findRow) == SQLITE_ROW ? sqlite3_column_int64(findRow, 0) : nil
+
+            let stmt = try prepare("UPDATE tracks SET lyrics_plain = ?, lyrics_synced_lrc = ?, tags_updated_at = ? WHERE id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            Self.bindOptionalText(stmt, 1, plain)
+            Self.bindOptionalText(stmt, 2, syncedLRC)
+            sqlite3_bind_double(stmt, 3, now.timeIntervalSince1970)
+            Self.bindText(stmt, 4, trackID.uuidString)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            if let rowID {
+                let delLyrics = try prepare("DELETE FROM tracks_lyrics_fts WHERE rowid = ?;")
+                defer { sqlite3_finalize(delLyrics) }
+                sqlite3_bind_int64(delLyrics, 1, rowID)
+                guard sqlite3_step(delLyrics) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+
+                let p = plain?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let s = syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !p.isEmpty || !s.isEmpty {
+                    let combined = p.isEmpty ? s : (s.isEmpty ? p : "\(p)\n\(s)")
+                    let insLyrics = try prepare("INSERT INTO tracks_lyrics_fts (rowid, track_id, lyrics_text) VALUES (?, ?, ?);")
+                    defer { sqlite3_finalize(insLyrics) }
+                    sqlite3_bind_int64(insLyrics, 1, rowID)
+                    Self.bindText(insLyrics, 2, trackID.uuidString)
+                    Self.bindText(insLyrics, 3, combined)
+                    guard sqlite3_step(insLyrics) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+            }
+
+            try Self.insertChangeLogRow(
+                handle: handle,
+                entityType: .track,
+                entityID: trackID.uuidString,
+                op: .tagEdit,
+                payloadJSON: "{\"fields\":[\"lyrics\"]}",
+                originDeviceID: "local",
+                updatedAt: now
+            )
         }
     }
 
@@ -1415,6 +1538,19 @@ extension LibraryDatabase {
             guard sqlite3_step(change) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(Self.errorMessage(handle))
             }
+
+            let deltaJSON = completed
+                ? "{\"playDelta\":1,\"skipDelta\":0,\"playedAt\":\(playedAt.timeIntervalSince1970)}"
+                : "{\"playDelta\":0,\"skipDelta\":1}"
+            try Self.insertChangeLogRow(
+                handle: handle,
+                entityType: .track,
+                entityID: trackID.uuidString,
+                op: .playDelta,
+                payloadJSON: deltaJSON,
+                originDeviceID: "local",
+                updatedAt: playedAt
+            )
         }
     }
 
@@ -1559,12 +1695,14 @@ extension LibraryDatabase {
             throw SonoKeepError.databaseError("Track not found for setRating: \(trackID.uuidString)")
         }
         let clamped = max(0, min(100, rating))
+        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: track.ratingUpdatedAt)
         let handle = try requireHandle()
         try withTransaction {
-            let upd = try prepare("UPDATE tracks SET rating = ? WHERE id = ?;")
+            let upd = try prepare("UPDATE tracks SET rating = ?, rating_updated_at = ? WHERE id = ?;")
             defer { sqlite3_finalize(upd) }
             sqlite3_bind_int(upd, 1, Int32(clamped))
-            Self.bindText(upd, 2, trackID.uuidString)
+            sqlite3_bind_double(upd, 2, updatedAt.timeIntervalSince1970)
+            Self.bindText(upd, 3, trackID.uuidString)
             guard sqlite3_step(upd) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(Self.errorMessage(handle))
             }
@@ -1579,21 +1717,46 @@ extension LibraryDatabase {
             Self.bindOptionalText(change, 3, track.fileHash)
             sqlite3_bind_int(change, 4, Int32(clamped))
             Self.bindOptionalDate(change, 5, track.lastPlayed)
-            sqlite3_bind_double(change, 6, Date().timeIntervalSince1970)
+            sqlite3_bind_double(change, 6, updatedAt.timeIntervalSince1970)
             guard sqlite3_step(change) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(Self.errorMessage(handle))
             }
+
+            try Self.insertChangeLogRow(
+                handle: handle,
+                entityType: .track,
+                entityID: trackID.uuidString,
+                op: .rating,
+                payloadJSON: "{\"rating\":\(clamped),\"updatedAt\":\(updatedAt.timeIntervalSince1970)}",
+                originDeviceID: "local",
+                updatedAt: updatedAt
+            )
         }
     }
 
     public func setLoved(trackID: UUID, isLoved: Bool) throws {
+        let existing = try fetchTrack(id: trackID)
+        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: existing?.lovedUpdatedAt)
         let handle = try requireHandle()
-        let upd = try prepare("UPDATE tracks SET is_loved = ? WHERE id = ?;")
-        defer { sqlite3_finalize(upd) }
-        sqlite3_bind_int(upd, 1, isLoved ? 1 : 0)
-        Self.bindText(upd, 2, trackID.uuidString)
-        guard sqlite3_step(upd) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        try withTransaction {
+            let upd = try prepare("UPDATE tracks SET is_loved = ?, loved_updated_at = ? WHERE id = ?;")
+            defer { sqlite3_finalize(upd) }
+            sqlite3_bind_int(upd, 1, isLoved ? 1 : 0)
+            sqlite3_bind_double(upd, 2, updatedAt.timeIntervalSince1970)
+            Self.bindText(upd, 3, trackID.uuidString)
+            guard sqlite3_step(upd) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            try Self.insertChangeLogRow(
+                handle: handle,
+                entityType: .track,
+                entityID: trackID.uuidString,
+                op: .loved,
+                payloadJSON: "{\"isLoved\":\(isLoved ? "true" : "false"),\"updatedAt\":\(updatedAt.timeIntervalSince1970)}",
+                originDeviceID: "local",
+                updatedAt: updatedAt
+            )
         }
     }
 
@@ -1639,9 +1802,9 @@ extension LibraryDatabase {
         let recordedAt = Date().timeIntervalSince1970
 
         try withTransaction {
-            let metaStmt = try prepare("SELECT file_hash, last_played FROM tracks WHERE id = ? LIMIT 1;")
+            let metaStmt = try prepare("SELECT file_hash, last_played, rating_updated_at FROM tracks WHERE id = ? LIMIT 1;")
             defer { sqlite3_finalize(metaStmt) }
-            let updStmt = try prepare("UPDATE tracks SET rating = ? WHERE id = ?;")
+            let updStmt = try prepare("UPDATE tracks SET rating = ?, rating_updated_at = ? WHERE id = ?;")
             defer { sqlite3_finalize(updStmt) }
             let changeStmt = try prepare("""
             INSERT INTO play_stat_changes (id, track_id, file_hash, rating, play_count_delta, skip_count_delta, last_played, recorded_at)
@@ -1649,6 +1812,7 @@ extension LibraryDatabase {
             """)
             defer { sqlite3_finalize(changeStmt) }
 
+            let baseNow = Date(timeIntervalSince1970: recordedAt)
             for trackID in trackIDs {
                 let idStr = trackID.uuidString
                 sqlite3_reset(metaStmt)
@@ -1657,11 +1821,14 @@ extension LibraryDatabase {
                 guard sqlite3_step(metaStmt) == SQLITE_ROW else { continue }
                 let fileHash = Self.columnOptionalString(metaStmt, 0)
                 let lastPlayed = Self.columnOptionalDate(metaStmt, 1)
+                let prevUpdatedAt = Self.columnOptionalDate(metaStmt, 2)
+                let ts = SyncMergeEngine.nextMonotonicTimestamp(after: prevUpdatedAt, now: baseNow)
 
                 sqlite3_reset(updStmt)
                 sqlite3_clear_bindings(updStmt)
                 sqlite3_bind_int(updStmt, 1, Int32(clamped))
-                Self.bindText(updStmt, 2, idStr)
+                sqlite3_bind_double(updStmt, 2, ts.timeIntervalSince1970)
+                Self.bindText(updStmt, 3, idStr)
                 guard sqlite3_step(updStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }
@@ -1673,10 +1840,20 @@ extension LibraryDatabase {
                 Self.bindOptionalText(changeStmt, 3, fileHash)
                 sqlite3_bind_int(changeStmt, 4, Int32(clamped))
                 Self.bindOptionalDate(changeStmt, 5, lastPlayed)
-                sqlite3_bind_double(changeStmt, 6, recordedAt)
+                sqlite3_bind_double(changeStmt, 6, ts.timeIntervalSince1970)
                 guard sqlite3_step(changeStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }
+
+                try Self.insertChangeLogRow(
+                    handle: handle,
+                    entityType: .track,
+                    entityID: idStr,
+                    op: .rating,
+                    payloadJSON: "{\"rating\":\(clamped),\"updatedAt\":\(ts.timeIntervalSince1970)}",
+                    originDeviceID: "local",
+                    updatedAt: ts
+                )
             }
         }
     }
@@ -1685,18 +1862,39 @@ extension LibraryDatabase {
     public func setTracksLoved(trackIDs: [UUID], isLoved: Bool) throws {
         guard !trackIDs.isEmpty else { return }
         let handle = try requireHandle()
+        let baseNow = Date()
         try withTransaction {
-            let updStmt = try prepare("UPDATE tracks SET is_loved = ? WHERE id = ?;")
+            let metaStmt = try prepare("SELECT loved_updated_at FROM tracks WHERE id = ? LIMIT 1;")
+            defer { sqlite3_finalize(metaStmt) }
+            let updStmt = try prepare("UPDATE tracks SET is_loved = ?, loved_updated_at = ? WHERE id = ?;")
             defer { sqlite3_finalize(updStmt) }
             let flag: Int32 = isLoved ? 1 : 0
             for trackID in trackIDs {
+                let idStr = trackID.uuidString
+                sqlite3_reset(metaStmt)
+                sqlite3_clear_bindings(metaStmt)
+                Self.bindText(metaStmt, 1, idStr)
+                let prevUpdatedAt: Date? = sqlite3_step(metaStmt) == SQLITE_ROW ? Self.columnOptionalDate(metaStmt, 0) : nil
+                let ts = SyncMergeEngine.nextMonotonicTimestamp(after: prevUpdatedAt, now: baseNow)
+
                 sqlite3_reset(updStmt)
                 sqlite3_clear_bindings(updStmt)
                 sqlite3_bind_int(updStmt, 1, flag)
-                Self.bindText(updStmt, 2, trackID.uuidString)
+                sqlite3_bind_double(updStmt, 2, ts.timeIntervalSince1970)
+                Self.bindText(updStmt, 3, idStr)
                 guard sqlite3_step(updStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }
+
+                try Self.insertChangeLogRow(
+                    handle: handle,
+                    entityType: .track,
+                    entityID: idStr,
+                    op: .loved,
+                    payloadJSON: "{\"isLoved\":\(isLoved ? "true" : "false"),\"updatedAt\":\(ts.timeIntervalSince1970)}",
+                    originDeviceID: "local",
+                    updatedAt: ts
+                )
             }
         }
     }
@@ -3041,6 +3239,12 @@ extension LibraryDatabase {
         bindOptionalText(stmt, 104, track.albumType)
         bindText(stmt, 105, encodeEditedFields(track.userEditedFields))
         sqlite3_bind_int(stmt, 106, track.hasLegacyMetadataGuard ? 1 : 0)
+        bindOptionalText(stmt, 107, track.contentSHA256)
+        bindText(stmt, 108, track.albumReleaseType.rawValue)
+        bindOptionalDate(stmt, 109, track.ratingUpdatedAt)
+        bindOptionalDate(stmt, 110, track.lovedUpdatedAt)
+        bindOptionalDate(stmt, 111, track.tagsUpdatedAt)
+        sqlite3_bind_int(stmt, 112, Int32(track.playCountSyncedBaseline))
     }
 
     internal static func readTrack(from stmt: OpaquePointer, hasOmittedBlobs: Bool = false) -> Track {
@@ -3152,7 +3356,13 @@ extension LibraryDatabase {
             resumePositionSeconds: columnOptionalDouble(stmt, 102),
             albumType: columnOptionalString(stmt, 103),
             userEditedFields: decodeEditedFields(columnString(stmt, 104)),
-            hasLegacyMetadataGuard: columnBool(stmt, 105)
+            hasLegacyMetadataGuard: columnBool(stmt, 105),
+            contentSHA256: columnOptionalString(stmt, 106),
+            albumReleaseType: AlbumReleaseType(rawValue: columnString(stmt, 107)) ?? .album,
+            ratingUpdatedAt: columnOptionalDate(stmt, 108),
+            lovedUpdatedAt: columnOptionalDate(stmt, 109),
+            tagsUpdatedAt: columnOptionalDate(stmt, 110),
+            playCountSyncedBaseline: columnInt(stmt, 111)
         )
     }
 }

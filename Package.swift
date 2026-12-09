@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import Foundation
 import PackageDescription
 
@@ -8,12 +8,15 @@ let sharedSwiftSettings: [SwiftSetting] = isMacAppStoreBuild ? [.define("MAC_APP
 let package = Package(
     name: "SonoKeep",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v14),
+        .iOS(.v26)
     ],
     products: [
+        .library(name: "CSonoKeepCodecs", targets: ["CSonoKeepCodecs"]),
         .library(name: "SonoKeepCore", targets: ["SonoKeepCore"]),
         .library(name: "SonoKeepMetadata", targets: ["SonoKeepMetadata"]),
         .library(name: "SonoKeepAudio", targets: ["SonoKeepAudio"]),
+        .library(name: "SonoKeepSync", targets: ["SonoKeepSync"]),
         .library(name: "SonoKeepIntegrations", targets: ["SonoKeepIntegrations"]),
         .library(name: "SonoKeepUI", targets: ["SonoKeepUI"]),
         .executable(name: "SonoKeepApp", targets: ["SonoKeepApp"])
@@ -43,11 +46,20 @@ let package = Package(
             swiftSettings: sharedSwiftSettings
         ),
         .target(
-            name: "SonoKeepIntegrations",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio"],
+            name: "SonoKeepSync",
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata"],
             swiftSettings: sharedSwiftSettings,
             linkerSettings: [
-                .linkedFramework("iTunesLibrary")
+                .linkedFramework("Network"),
+                .linkedFramework("Security")
+            ]
+        ),
+        .target(
+            name: "SonoKeepIntegrations",
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepSync"],
+            swiftSettings: sharedSwiftSettings,
+            linkerSettings: [
+                .linkedFramework("iTunesLibrary", .when(platforms: [.macOS]))
             ]
         ),
         .target(
@@ -56,6 +68,7 @@ let package = Package(
                 "SonoKeepCore",
                 "SonoKeepMetadata",
                 "SonoKeepAudio",
+                "SonoKeepSync",
                 "SonoKeepIntegrations"
             ],
             swiftSettings: sharedSwiftSettings
@@ -66,6 +79,7 @@ let package = Package(
                 "SonoKeepCore",
                 "SonoKeepMetadata",
                 "SonoKeepAudio",
+                "SonoKeepSync",
                 "SonoKeepIntegrations",
                 "SonoKeepUI"
             ],
@@ -90,13 +104,18 @@ let package = Package(
             swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
+            name: "SonoKeepSyncTests",
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepSync"],
+            swiftSettings: sharedSwiftSettings
+        ),
+        .testTarget(
             name: "SonoKeepIntegrationsTests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepIntegrations"],
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepSync", "SonoKeepIntegrations"],
             swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepUITests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepIntegrations", "SonoKeepUI"],
+            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepSync", "SonoKeepIntegrations", "SonoKeepUI"],
             swiftSettings: sharedSwiftSettings
         )
     ],

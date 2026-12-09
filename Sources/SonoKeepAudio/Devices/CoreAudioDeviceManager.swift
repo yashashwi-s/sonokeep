@@ -1,4 +1,5 @@
 import Foundation
+#if os(macOS)
 import CoreAudio
 import AudioToolbox
 import os
@@ -923,3 +924,213 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
         return value as String
     }
 }
+#else
+import AVFoundation
+import AudioToolbox
+import os
+import SonoKeepCore
+
+public typealias AudioDeviceID = UInt32
+public typealias AudioStreamID = UInt32
+
+/// iOS/iPadOS output device adapter backed by `AVAudioSession`, preserving the shared
+/// `CoreAudioDeviceManager` interface used by `AudioPlaybackEngine`.
+public final class CoreAudioDeviceManager: @unchecked Sendable {
+    private let lock = NSLock()
+    private var routeObserver: NSObjectProtocol?
+    private var isMonitoring: Bool = false
+
+    public var onDevicesChanged: (([AudioDeviceInfo]) -> Void)?
+    public var onDefaultDeviceChanged: ((AudioDeviceInfo?) -> Void)?
+    public var onDeviceAliveChanged: ((AudioDeviceID, Bool) -> Void)?
+    public var onNominalSampleRateChanged: ((AudioDeviceID, Double) -> Void)?
+    internal var onDevicesChangedInternal: (([AudioDeviceInfo]) -> Void)?
+
+    public init() {}
+
+    deinit {
+        stopMonitoring()
+    }
+
+    public func enumerateOutputDevices() -> [AudioDeviceInfo] {
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs
+        let sampleRate = session.sampleRate > 0 ? session.sampleRate : 48_000.0
+        guard !outputs.isEmpty else {
+            return [
+                AudioDeviceInfo(
+                    deviceID: 1,
+                    uid: "ios-default-output",
+                    name: "iPhone/iPad Output",
+                    manufacturer: "Apple",
+                    transportType: .builtIn,
+                    nominalSampleRate: sampleRate,
+                    supportedSampleRates: [44_100, 48_000],
+                    outputChannels: max(2, session.outputNumberOfChannels),
+                    supportsHogMode: false,
+                    isDefault: true
+                )
+            ]
+        }
+        return outputs.enumerated().map { idx, port in
+            AudioDeviceInfo(
+                deviceID: AudioDeviceID(idx + 1),
+                uid: port.uid,
+                name: port.portName,
+                manufacturer: "Apple",
+                transportType: Self.mapPortType(port.portType),
+                nominalSampleRate: sampleRate,
+                supportedSampleRates: [44_100, 48_000],
+                outputChannels: max(2, port.channels?.count ?? session.outputNumberOfChannels),
+                supportsHogMode: false,
+                isDefault: idx == 0
+            )
+        }
+    }
+
+    public func defaultOutputDeviceID() -> AudioDeviceID? {
+        enumerateOutputDevices().first?.deviceID
+    }
+
+    public func defaultOutputDevice() -> AudioDeviceInfo? {
+        enumerateOutputDevices().first
+    }
+
+    public func device(forUID uid: String) -> AudioDeviceInfo? {
+        enumerateOutputDevices().first { $0.uid == uid }
+    }
+
+    public func device(forID deviceID: AudioDeviceID) -> AudioDeviceInfo? {
+        enumerateOutputDevices().first { $0.deviceID == deviceID } ?? defaultOutputDevice()
+    }
+
+    public func currentNominalSampleRate(deviceID: AudioDeviceID) -> Double? {
+        let sr = AVAudioSession.sharedInstance().sampleRate
+        return sr > 0 ? sr : 48_000.0
+    }
+
+    public func supportedNominalSampleRates(deviceID: AudioDeviceID) -> [Double] {
+        let current = currentNominalSampleRate(deviceID: deviceID) ?? 48_000.0
+        return Array(Set([44_100.0, 48_000.0, current])).sorted()
+    }
+
+    public func acquireHogMode(deviceID: AudioDeviceID) throws {
+        throw SonoKeepError.audioEngineError("Exclusive/Hog Mode is macOS-only.")
+    }
+
+    public func releaseHogMode(deviceID: AudioDeviceID) {}
+    public func releaseAllHogModes() {}
+    public func hogModeOwnerPID(deviceID: AudioDeviceID) -> pid_t? { nil }
+    public func isHogModeActive(deviceID: AudioDeviceID) -> Bool { false }
+
+    public static func selectBestSampleRate(
+        targetRate: Double,
+        supportedRates: [Double],
+        maxRate: Double? = nil
+    ) -> Double {
+        let validRates = supportedRates.filter { $0 > 0 }.sorted()
+        guard !validRates.isEmpty else { return targetRate }
+        let capped = maxRate.flatMap { cap -> [Double]? in
+            guard cap > 0 else { return nil }
+            let f = validRates.filter { $0 <= cap + 0.5 }
+            return f.isEmpty ? [validRates[0]] : f
+        } ?? validRates
+        if let exact = capped.first(where: { abs($0 - targetRate) < 1.0 }) { return exact }
+        return capped.first(where: { $0 >= targetRate }) ?? capped.last ?? targetRate
+    }
+
+    @discardableResult
+    public func switchSampleRate(
+        deviceID: AudioDeviceID,
+        targetRate: Double,
+        maxRate: Double? = nil
+    ) throws -> Double {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setPreferredSampleRate(targetRate)
+        return session.sampleRate > 0 ? session.sampleRate : targetRate
+    }
+
+    @discardableResult
+    public func switchSampleRateAsync(
+        deviceID: AudioDeviceID,
+        targetRate: Double,
+        maxRate: Double? = nil,
+        timeoutSeconds: Double = 0.25
+    ) async throws -> Double {
+        try switchSampleRate(deviceID: deviceID, targetRate: targetRate, maxRate: maxRate)
+    }
+
+    public static func totalOutputLatencySeconds(
+        deviceLatencyFrames: UInt32,
+        safetyOffsetFrames: UInt32,
+        bufferFrameSizeFrames: UInt32,
+        streamLatencyFrames: UInt32,
+        sampleRate: Double
+    ) -> Double {
+        guard sampleRate > 0 else { return 0.0 }
+        let total = UInt64(deviceLatencyFrames) &+ UInt64(safetyOffsetFrames) &+ UInt64(bufferFrameSizeFrames) &+ UInt64(streamLatencyFrames)
+        return max(0.0, Double(total) / sampleRate)
+    }
+
+    public func totalOutputLatencySeconds(deviceID: AudioDeviceID, sampleRate: Double) -> Double {
+        let session = AVAudioSession.sharedInstance()
+        return max(0.0, session.outputLatency + session.ioBufferDuration)
+    }
+
+    public func startMonitoring() {
+        lock.lock()
+        guard !isMonitoring else {
+            lock.unlock()
+            return
+        }
+        isMonitoring = true
+        let obs = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            let list = self.enumerateOutputDevices()
+            self.onDefaultDeviceChanged?(list.first)
+            self.onDevicesChanged?(list)
+            self.onDevicesChangedInternal?(list)
+        }
+        routeObserver = obs
+        lock.unlock()
+    }
+
+    public func stopMonitoring() {
+        lock.lock()
+        isMonitoring = false
+        let obs = routeObserver
+        routeObserver = nil
+        lock.unlock()
+        if let obs {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
+
+    public func isDeviceAlive(deviceID: AudioDeviceID) -> Bool { true }
+    public func monitorDeviceAlive(deviceID: AudioDeviceID) {}
+    public func stopMonitoringDeviceAlive() {}
+    public func monitorNominalSampleRate(deviceID: AudioDeviceID) {}
+    public func stopMonitoringNominalSampleRate() {}
+
+    private static func mapPortType(_ portType: AVAudioSession.Port) -> AudioTransportType {
+        switch portType {
+        case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP:
+            return .bluetooth
+        case .airPlay:
+            return .airPlay
+        case .usbAudio:
+            return .usb
+        case .HDMI:
+            return .hdmiDisplayPort
+        case .builtInSpeaker, .builtInReceiver, .headphones, .lineOut:
+            return .builtIn
+        default:
+            return .other
+        }
+    }
+}
+#endif

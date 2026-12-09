@@ -307,16 +307,37 @@ extension LibraryDatabase {
                     }
                 }
             }
+
+            try Self.insertChangeLogRow(
+                handle: handle,
+                entityType: .manualPlaylist,
+                entityID: idStr,
+                op: .playlistMutation,
+                payloadJSON: "{\"trackCount\":\(playlist.trackIDs.count)}",
+                originDeviceID: "local",
+                updatedAt: playlist.dateModified
+            )
         }
     }
 
     public func deleteManualPlaylist(id: UUID) throws {
         let handle = try requireHandle()
-        let stmt = try prepare("DELETE FROM manual_playlists WHERE id = ?;")
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, id.uuidString)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        try withTransaction {
+            let stmt = try prepare("DELETE FROM manual_playlists WHERE id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, id.uuidString)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+            try Self.insertChangeLogRow(
+                handle: handle,
+                entityType: .manualPlaylist,
+                entityID: id.uuidString,
+                op: .delete,
+                payloadJSON: "{}",
+                originDeviceID: "local",
+                updatedAt: Date()
+            )
         }
     }
 
@@ -421,15 +442,35 @@ extension LibraryDatabase {
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
+        try Self.insertChangeLogRow(
+            handle: handle,
+            entityType: .smartPlaylist,
+            entityID: playlist.id.uuidString,
+            op: .playlistMutation,
+            payloadJSON: "{}",
+            originDeviceID: "local",
+            updatedAt: playlist.dateModified
+        )
     }
 
     public func deleteSmartPlaylist(id: UUID) throws {
         let handle = try requireHandle()
-        let stmt = try prepare("DELETE FROM smart_playlists WHERE id = ?;")
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, id.uuidString)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        try withTransaction {
+            let stmt = try prepare("DELETE FROM smart_playlists WHERE id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, id.uuidString)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+            try Self.insertChangeLogRow(
+                handle: handle,
+                entityType: .smartPlaylist,
+                entityID: id.uuidString,
+                op: .delete,
+                payloadJSON: "{}",
+                originDeviceID: "local",
+                updatedAt: Date()
+            )
         }
     }
 

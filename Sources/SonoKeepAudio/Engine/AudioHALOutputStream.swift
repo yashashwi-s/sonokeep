@@ -1,5 +1,9 @@
 import Foundation
+#if os(macOS)
 import CoreAudio
+#else
+import AVFoundation
+#endif
 import AudioToolbox
 import SonoKeepCore
 
@@ -70,7 +74,7 @@ public struct AudioHALVerifiedHardwareState: Sendable, Equatable {
     public static let unverified = AudioHALVerifiedHardwareState()
 
     public init(
-        streamID: AudioStreamID = AudioStreamID(kAudioObjectUnknown),
+        streamID: AudioStreamID = AudioStreamID(0),
         physicalFormatID: AudioFormatID = 0,
         physicalFormatFlags: AudioFormatFlags = 0,
         physicalSampleRate: Double = 0,
@@ -139,6 +143,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
     public private(set) var streamDescription: AudioStreamBasicDescription
     public private(set) var verifiedHardwareState: AudioHALVerifiedHardwareState = .unverified
 
+    #if os(macOS)
     private let lifecycleLock = NSLock()
     private var audioUnit: AudioUnit?
     private var _isRunning: Bool = false
@@ -622,6 +627,35 @@ public final class AudioHALOutputStream: @unchecked Sendable {
         let stream = Unmanaged<AudioHALOutputStream>.fromOpaque(inRefCon).takeUnretainedValue()
         return stream.renderHandler(Int(inNumberFrames), stream.activeFormat, ioData)
     }
+    #else
+    public var isRunning: Bool { false }
+
+    public init(
+        deviceID: AudioDeviceID,
+        sampleRate: Double,
+        preferredFormat: AudioHALIntegerFormat? = nil,
+        sourceBitDepth: Int = 24,
+        isDoP: Bool = false,
+        renderHandler: @escaping DirectHALRenderCallback
+    ) throws {
+        throw SonoKeepError.audioEngineError("Direct CoreAudio HAL output is only supported on macOS.")
+    }
+
+    public func start() throws {
+        throw SonoKeepError.audioEngineError("Direct CoreAudio HAL output is only supported on macOS.")
+    }
+
+    public func pause() {}
+    public func close() {}
+
+    public static func readVerifiedHardwareState(
+        deviceID: AudioDeviceID,
+        expectedRate: Double? = nil,
+        didModifyPhysicalFormat: Bool = false
+    ) -> AudioHALVerifiedHardwareState {
+        .unverified
+    }
+    #endif
 
     // MARK: - Bit-Exact Signed Integer & DoP v1.1 Sample Packing (Real-Time Safe)
 

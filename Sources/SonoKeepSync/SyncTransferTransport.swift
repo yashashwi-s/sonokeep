@@ -1,0 +1,856 @@
+import CryptoKit
+import Foundation
+import Network
+import SonoKeepCore
+
+// MARK: - Transfer Errors & SHA-256 Streaming Helper
+
+public enum SyncTransferError: Error, LocalizedError, Sendable, Equatable {
+    case fileNotFound(String)
+    case invalidOffset(expected: Int64, received: Int64)
+    case chunkChecksumMismatch(offset: Int64)
+    case finalChecksumMismatch(expected: String, actual: String)
+    case storageFull(requiredBytes: Int64, availableBytes: Int64, shortfallBytes: Int64)
+    case connectionClosed
+    case connectionFailed(String)
+    case unexpectedResponse(SyncMessageType)
+    case remoteError(SyncErrorMessage)
+    case maxRetriesExceeded(offset: Int64)
+
+    public var errorDescription: String? {
+        switch self {
+        case .fileNotFound(let path):
+            return "Audio file not found: \(path)"
+        case .invalidOffset(let expected, let received):
+            return "Out-of-order chunk offset (expected \(expected), received \(received))."
+        case .chunkChecksumMismatch(let offset):
+            return "Corrupted audio chunk at byte offset \(offset)."
+        case .finalChecksumMismatch(let expected, let actual):
+            return "File SHA-256 verification failed (expected \(expected.prefix(12)), got \(actual.prefix(12)))."
+        case .storageFull(let required, let available, let shortfall):
+            return "Not enough storage on device: need \(shortfall) more bytes (\(required) required, \(available) available)."
+        case .connectionClosed:
+            return "Sync connection closed."
+        case .connectionFailed(let msg):
+            return "Sync connection failed: \(msg)"
+        case .unexpectedResponse(let msgType):
+            return "Unexpected sync response message type: \(msgType)."
+        case .remoteError(let err):
+            return err.localizedDescription
+        case .maxRetriesExceeded(let offset):
+            return "Exceeded retry limit for chunk at byte offset \(offset)."
+        }
+    }
+}
+
+/// Streaming SHA-256 utilities for content hashing and chunk verification.
+public enum SyncSHA256 {
+    public static func hashData(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public static func hashFile(at url: URL, bufferSize: Int = 256 * 1024) throws -> String {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw SyncTransferError.fileNotFound(url.path)
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: bufferSize) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+// MARK: - Byte-Range Chunk Reader (Server Side)
+
+/// Reads exact byte ranges from an audio file on Mac without loading the full file into memory.
+public struct FileChunkReader: Sendable {
+    public let fileURL: URL
+    public let contentSHA256: String
+    public let servedFileSHA256: String
+    public let totalBytes: Int64
+    public let isTranscodedAAC256: Bool
+
+    public init(
+        fileURL: URL,
+        contentSHA256: String,
+        servedFileSHA256: String? = nil,
+        isTranscodedAAC256: Bool = false
+    ) throws {
+        let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+        let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        self.fileURL = fileURL
+        self.contentSHA256 = contentSHA256
+        self.servedFileSHA256 = try servedFileSHA256 ?? SyncSHA256.hashFile(at: fileURL)
+        self.totalBytes = size
+        self.isTranscodedAAC256 = isTranscodedAAC256
+    }
+
+    public func readChunk(byteOffset: Int64, maxLength: Int) throws -> SyncFileChunkResponseMessage {
+        guard byteOffset >= 0, byteOffset <= totalBytes else {
+            throw SyncTransferError.invalidOffset(expected: totalBytes, received: byteOffset)
+        }
+        let handle = try FileHandle(forReadingFrom: fileURL)
+        defer { try? handle.close() }
+        if byteOffset > 0 {
+            try handle.seek(toOffset: UInt64(byteOffset))
+        }
+        let remaining = totalBytes - byteOffset
+        let toRead = Int(min(Int64(max(1, maxLength)), remaining))
+        let data: Data
+        if toRead > 0 {
+            data = try handle.read(upToCount: toRead) ?? Data()
+        } else {
+            data = Data()
+        }
+        let nextOffset = byteOffset + Int64(data.count)
+        let isEOF = nextOffset >= totalBytes
+        let chunkHash = SyncSHA256.hashData(data)
+        let meta = SyncFileChunkMeta(
+            contentSHA256: contentSHA256,
+            byteOffset: byteOffset,
+            totalBytes: totalBytes,
+            isEOF: isEOF,
+            fileSHA256: servedFileSHA256,
+            isTranscodedAAC256: isTranscodedAAC256,
+            chunkSHA256: chunkHash
+        )
+        return SyncFileChunkResponseMessage(meta: meta, chunkData: data)
+    }
+}
+
+// MARK: - Resumable `.skpart` File Writer (Client Side)
+
+/// Writes incoming audio chunks into `<stagingDirectory>/<contentSHA256>.skpart`, supports byte-exact
+/// resume across interrupted transfers, rejects corrupted chunks, enforces storage availability checks,
+/// and verifies the full-file SHA-256 before atomically moving into the mobile library.
+public final class ResumableFileWriter: @unchecked Sendable {
+    public static let defaultSafetyReserveBytes: Int64 = 250 * 1024 * 1024 // 250 MiB
+
+    public let contentSHA256: String
+    public let partFileURL: URL
+    private let lock = NSLock()
+    private var fileHandle: FileHandle?
+    private var _bytesWritten: Int64
+
+    public var currentByteOffset: Int64 {
+        lock.withLock { _bytesWritten }
+    }
+
+    public init(stagingDirectory: URL, contentSHA256: String) throws {
+        try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+        let sanitized = contentSHA256.filter { $0.isHexDigit || $0 == "-" || $0 == "_" }
+        let fileName = (sanitized.isEmpty ? UUID().uuidString : sanitized) + ".skpart"
+        self.contentSHA256 = contentSHA256
+        self.partFileURL = stagingDirectory.appendingPathComponent(fileName)
+
+        let fm = FileManager.default
+        if fm.fileExists(atPath: partFileURL.path) {
+            let attrs = try fm.attributesOfItem(atPath: partFileURL.path)
+            self._bytesWritten = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        } else {
+            fm.createFile(atPath: partFileURL.path, contents: nil)
+            self._bytesWritten = 0
+        }
+    }
+
+    deinit {
+        closeHandle()
+    }
+
+    /// Resets a stale `.skpart` file back to byte 0 (e.g., if remote totalBytes shrank after transcode switch).
+    public func resetPartialFile() throws {
+        try lock.withLock {
+            try fileHandle?.close()
+            fileHandle = nil
+            FileManager.default.createFile(atPath: partFileURL.path, contents: nil)
+            _bytesWritten = 0
+        }
+    }
+
+    /// Verifies that the target volume has enough free space for the remaining bytes plus safety reserve.
+    /// Preserves `.skpart` intact on disk when throwing `SyncTransferError.storageFull`.
+    public func ensureStorageAvailable(
+        totalFileBytes: Int64,
+        safetyReserveBytes: Int64 = defaultSafetyReserveBytes,
+        availableBytesProvider: (() -> Int64?)? = nil
+    ) throws {
+        let current = currentByteOffset
+        let remaining = max(0, totalFileBytes - current)
+        let required = remaining + max(0, safetyReserveBytes)
+        let available: Int64?
+        if let provider = availableBytesProvider {
+            available = provider()
+        } else {
+            let dir = partFileURL.deletingLastPathComponent()
+            let vals = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+            if let imp = vals?.volumeAvailableCapacityForImportantUsage, imp > 0 {
+                available = imp
+            } else if let cap = vals?.volumeAvailableCapacity {
+                available = Int64(cap)
+            } else {
+                available = nil
+            }
+        }
+
+        if let available, available < required {
+            throw SyncTransferError.storageFull(
+                requiredBytes: required,
+                availableBytes: available,
+                shortfallBytes: required - available
+            )
+        }
+    }
+
+    /// Validates byte offset and chunk SHA-256, then appends raw chunk bytes to `.skpart`.
+    /// On checksum mismatch, nothing is written and `currentByteOffset` stays unchanged so the caller retries cleanly.
+    @discardableResult
+    public func appendChunk(_ response: SyncFileChunkResponseMessage) throws -> Int64 {
+        let computedChunkHash = SyncSHA256.hashData(response.chunkData)
+        guard computedChunkHash.caseInsensitiveCompare(response.meta.chunkSHA256) == .orderedSame else {
+            throw SyncTransferError.chunkChecksumMismatch(offset: response.meta.byteOffset)
+        }
+
+        return try lock.withLock {
+            guard response.meta.byteOffset == _bytesWritten else {
+                throw SyncTransferError.invalidOffset(expected: _bytesWritten, received: response.meta.byteOffset)
+            }
+            if response.chunkData.isEmpty {
+                return _bytesWritten
+            }
+            let handle = try openHandleForAppendingLocked()
+            try handle.seekToEnd()
+            try handle.write(contentsOf: response.chunkData)
+            _bytesWritten += Int64(response.chunkData.count)
+            return _bytesWritten
+        }
+    }
+
+    /// Flushes `.skpart`, verifies complete-file SHA-256 against `expectedFileSHA256`, and atomically
+    /// moves the verified file to `destinationURL`. Removes `.skpart` if final SHA-256 does not match.
+    @discardableResult
+    public func finalizeAndMoveAtomically(
+        expectedFileSHA256: String,
+        destinationURL: URL
+    ) throws -> URL {
+        try lock.withLock {
+            if let handle = fileHandle {
+                try handle.synchronize()
+                try handle.close()
+                fileHandle = nil
+            }
+        }
+
+        let actualHash = try SyncSHA256.hashFile(at: partFileURL)
+        guard actualHash.caseInsensitiveCompare(expectedFileSHA256) == .orderedSame else {
+            try? FileManager.default.removeItem(at: partFileURL)
+            lock.withLock { _bytesWritten = 0 }
+            throw SyncTransferError.finalChecksumMismatch(expected: expectedFileSHA256, actual: actualHash)
+        }
+
+        let fm = FileManager.default
+        let destParent = destinationURL.deletingLastPathComponent()
+        try fm.createDirectory(at: destParent, withIntermediateDirectories: true)
+
+        if fm.fileExists(atPath: destinationURL.path) {
+            _ = try fm.replaceItemAt(destinationURL, withItemAt: partFileURL)
+        } else {
+            try fm.moveItem(at: partFileURL, to: destinationURL)
+        }
+        return destinationURL
+    }
+
+    public func closeHandle() {
+        lock.withLock {
+            try? fileHandle?.close()
+            fileHandle = nil
+        }
+    }
+
+    private func openHandleForAppendingLocked() throws -> FileHandle {
+        if let existing = fileHandle {
+            return existing
+        }
+        let handle = try FileHandle(forWritingTo: partFileURL)
+        try handle.seekToEnd()
+        fileHandle = handle
+        return handle
+    }
+}
+
+// MARK: - Async/Await Framed NWConnection Wrapper
+
+/// Async/await wrapper around a single `NWConnection` configured with `SyncFramer`.
+public final class SyncFramedConnection: @unchecked Sendable {
+    public let connection: NWConnection
+    private let queue: DispatchQueue
+    private let lock = NSLock()
+    private var isClosed = false
+
+    public init(connection: NWConnection, queue: DispatchQueue = DispatchQueue(label: "audio.sonokeep.sync.conn", qos: .userInitiated)) {
+        self.connection = connection
+        self.queue = queue
+    }
+
+    private final class StartGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var finished = false
+        private var timeoutItem: DispatchWorkItem?
+        private let continuation: CheckedContinuation<Void, Error>
+
+        init(continuation: CheckedContinuation<Void, Error>) {
+            self.continuation = continuation
+        }
+
+        func setTimeout(_ item: DispatchWorkItem) {
+            lock.lock()
+            if finished {
+                lock.unlock()
+                item.cancel()
+                return
+            }
+            timeoutItem = item
+            lock.unlock()
+        }
+
+        func finish(_ result: Result<Void, Error>) {
+            lock.lock()
+            guard !finished else {
+                lock.unlock()
+                return
+            }
+            finished = true
+            let item = timeoutItem
+            timeoutItem = nil
+            lock.unlock()
+            item?.cancel()
+            continuation.resume(with: result)
+        }
+    }
+
+    /// Starts the `NWConnection` and awaits `.ready` (or throws on `.failed`/`.cancelled`).
+    public func start(timeoutSeconds: TimeInterval = 15.0) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let gate = StartGate(continuation: continuation)
+            let work = DispatchWorkItem { [weak self] in
+                self?.connection.cancel()
+                gate.finish(.failure(SyncTransferError.connectionFailed("Connection timed out after \(timeoutSeconds)s")))
+            }
+            gate.setTimeout(work)
+            queue.asyncAfter(deadline: .now() + max(0.5, timeoutSeconds), execute: work)
+
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    gate.finish(.success(()))
+                case .failed(let err):
+                    gate.finish(.failure(SyncTransferError.connectionFailed(err.localizedDescription)))
+                case .cancelled:
+                    gate.finish(.failure(SyncTransferError.connectionClosed))
+                default:
+                    break
+                }
+            }
+            connection.start(queue: queue)
+        }
+    }
+
+    /// Sends a single SKS2 framed message.
+    public func send(_ frame: SyncFrame) async throws {
+        let framerMsg = NWProtocolFramer.Message(
+            syncMessageType: frame.header.msgType,
+            streamID: frame.header.streamID,
+            flags: frame.header.flags,
+            payloadLen: frame.header.payloadLen
+        )
+        let context = NWConnection.ContentContext(identifier: "sks2", metadata: [framerMsg])
+
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(
+                content: frame.payload,
+                contentContext: context,
+                isComplete: true,
+                completion: .contentProcessed { error in
+                    if let error {
+                        continuation.resume(throwing: SyncTransferError.connectionFailed(error.localizedDescription))
+                    } else {
+                        continuation.resume()
+                    }
+                }
+            )
+        }
+    }
+
+    /// Receives the next complete SKS2 framed message.
+    public func receiveFrame() async throws -> SyncFrame {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<SyncFrame, Error>) in
+            connection.receiveMessage { content, context, isComplete, error in
+                if let error {
+                    continuation.resume(throwing: SyncTransferError.connectionFailed(error.localizedDescription))
+                    return
+                }
+                guard let context,
+                      let framerMsg = context.protocolMetadata(definition: SyncFramer.definition) as? NWProtocolFramer.Message,
+                      let header = framerMsg.syncHeader else {
+                    if isComplete {
+                        continuation.resume(throwing: SyncTransferError.connectionClosed)
+                    } else {
+                        continuation.resume(throwing: SyncTransferError.connectionFailed("Missing SKS2 framer metadata"))
+                    }
+                    return
+                }
+                let frame = SyncFrame(header: header, payload: content ?? Data())
+                continuation.resume(returning: frame)
+            }
+        }
+    }
+
+    /// Sends a request frame and awaits the paired response frame on this lane.
+    public func request(_ frame: SyncFrame) async throws -> SyncFrame {
+        try await send(frame)
+        let response = try await receiveFrame()
+        if response.header.msgType == .error {
+            let err = try response.decodeJSON(SyncErrorMessage.self)
+            throw SyncTransferError.remoteError(err)
+        }
+        return response
+    }
+
+    public func close() {
+        let shouldCancel = lock.withLock { () -> Bool in
+            guard !isClosed else { return false }
+            isClosed = true
+            return true
+        }
+        if shouldCancel {
+            connection.cancel()
+        }
+    }
+}
+
+// MARK: - Parallel Transport Abstraction (Multi-Stream TCP Pool + QUIC)
+
+public enum SyncTransportMode: Sendable, Hashable {
+    /// Multi-stream TCP pool with `lanes` (`1...8`) parallel TLS 1.2 PSK data connections alongside control lane.
+    case tcpPool(lanes: Int)
+    /// QUIC (`NWProtocolQUIC`) multiplexed transport.
+    case quic
+
+    public var clampedLaneCount: Int {
+        switch self {
+        case .tcpPool(let lanes): return max(1, min(8, lanes))
+        case .quic: return 4
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .tcpPool(let lanes): return "TCP TLS-PSK (\(max(1, min(8, lanes))) lanes)"
+        case .quic: return "QUIC (NWProtocolQUIC)"
+        }
+    }
+}
+
+/// Manages `1...8` parallel TLS 1.2 PSK `NWConnection` data lanes for high-throughput resumable file pulls.
+public actor SyncParallelTCPPool {
+    public let endpoint: NWEndpoint
+    public let psk: Data
+    public let identity: String
+    public let laneCount: Int
+
+    private var lanes: [SyncFramedConnection] = []
+    private let queue = DispatchQueue(label: "audio.sonokeep.sync.tcppool", qos: .userInitiated, attributes: .concurrent)
+
+    public init(endpoint: NWEndpoint, psk: Data, identity: String, laneCount: Int = 4) {
+        self.endpoint = endpoint
+        self.psk = psk
+        self.identity = identity
+        self.laneCount = max(1, min(8, laneCount))
+    }
+
+    /// Opens all `laneCount` parallel TLS 1.2 PSK connections concurrently.
+    public func open() async throws {
+        guard lanes.isEmpty else { return }
+        let paramsFactory: @Sendable () -> NWParameters = { [psk, identity] in
+            SyncTLSConfiguration.makeTCPParameters(psk: psk, identity: identity, includeFramer: true)
+        }
+        let target = endpoint
+        let q = queue
+        let count = laneCount
+
+        let opened: [SyncFramedConnection] = try await withThrowingTaskGroup(of: SyncFramedConnection.self) { group in
+            for _ in 0..<count {
+                group.addTask {
+                    let conn = NWConnection(to: target, using: paramsFactory())
+                    let framed = SyncFramedConnection(connection: conn, queue: q)
+                    try await framed.start()
+                    return framed
+                }
+            }
+            var result: [SyncFramedConnection] = []
+            result.reserveCapacity(count)
+            for try await conn in group {
+                result.append(conn)
+            }
+            return result
+        }
+        self.lanes = opened
+    }
+
+    public func close() {
+        for lane in lanes {
+            lane.close()
+        }
+        lanes.removeAll()
+    }
+
+    /// Downloads a single file into `destinationURL` using byte-exact `.skpart` resume, concurrent
+    /// multi-lane chunk prefetching, per-chunk SHA-256 retry on corruption, storage-full protection,
+    /// and full-file SHA-256 verification before atomic commit.
+    public func downloadFile(
+        contentSHA256: String,
+        preferAAC256: Bool = false,
+        stagingDirectory: URL,
+        destinationURL: URL,
+        chunkSize: Int = SyncWireConstants.defaultChunkSize,
+        maxChunkRetries: Int = 3,
+        safetyReserveBytes: Int64 = ResumableFileWriter.defaultSafetyReserveBytes,
+        availableBytesProvider: (@Sendable () -> Int64?)? = nil,
+        onStorageFull: (@Sendable (SyncStorageFullMessage) async -> Void)? = nil,
+        progress: (@Sendable (Int64, Int64) -> Void)? = nil
+    ) async throws -> URL {
+        if lanes.isEmpty {
+            try await open()
+        }
+        guard !lanes.isEmpty else {
+            throw SyncTransferError.connectionFailed("No open TCP data lanes")
+        }
+
+        let writer = try ResumableFileWriter(stagingDirectory: stagingDirectory, contentSHA256: contentSHA256)
+        defer { writer.closeHandle() }
+
+        let safeChunkSize = max(16 * 1024, min(chunkSize, 4 * 1024 * 1024))
+
+        // Step 1: Probe/fetch first chunk from current `.skpart` offset on lane 0 to learn totalBytes & fileSHA256.
+        var firstResp = try await fetchChunkWithRetry(
+            lane: lanes[0],
+            contentSHA256: contentSHA256,
+            byteOffset: writer.currentByteOffset,
+            maxLength: safeChunkSize,
+            preferAAC256: preferAAC256,
+            maxRetries: maxChunkRetries
+        )
+
+        // If remote file shrank below our stale `.skpart` offset (e.g. transcode toggled), restart from 0.
+        if firstResp.meta.totalBytes < writer.currentByteOffset {
+            try writer.resetPartialFile()
+            firstResp = try await fetchChunkWithRetry(
+                lane: lanes[0],
+                contentSHA256: contentSHA256,
+                byteOffset: 0,
+                maxLength: safeChunkSize,
+                preferAAC256: preferAAC256,
+                maxRetries: maxChunkRetries
+            )
+        }
+
+        let totalBytes = firstResp.meta.totalBytes
+        let expectedFileSHA256 = firstResp.meta.fileSHA256
+
+        // Storage check BEFORE writing more bytes to disk
+        do {
+            try writer.ensureStorageAvailable(
+                totalFileBytes: totalBytes,
+                safetyReserveBytes: safetyReserveBytes,
+                availableBytesProvider: availableBytesProvider
+            )
+        } catch SyncTransferError.storageFull(let required, let available, _) {
+            let notice = SyncStorageFullMessage(
+                requiredBytes: required,
+                availableBytes: available,
+                pausedContentSHA256: contentSHA256
+            )
+            await onStorageFull?(notice)
+            throw SyncTransferError.storageFull(
+                requiredBytes: required,
+                availableBytes: available,
+                shortfallBytes: max(0, required - available)
+            )
+        }
+
+        // Write first chunk
+        if !firstResp.chunkData.isEmpty {
+            let written = try writer.appendChunk(firstResp)
+            progress?(written, totalBytes)
+        }
+
+        // Step 2: Pull remaining chunks concurrently across parallel lanes in contiguous windows
+        // so `.skpart` always stays a valid resumable prefix on disk.
+        var nextOffset = writer.currentByteOffset
+        while nextOffset < totalBytes {
+            var windowOffsets: [Int64] = []
+            var cursor = nextOffset
+            for _ in 0..<lanes.count where cursor < totalBytes {
+                windowOffsets.append(cursor)
+                cursor += Int64(safeChunkSize)
+            }
+            guard !windowOffsets.isEmpty else { break }
+
+            let activeLanes = lanes
+            let fetched: [(Int, SyncFileChunkResponseMessage)] = try await withThrowingTaskGroup(
+                of: (Int, SyncFileChunkResponseMessage).self
+            ) { group in
+                for (slotIdx, offset) in windowOffsets.enumerated() {
+                    let lane = activeLanes[slotIdx % activeLanes.count]
+                    group.addTask {
+                        let resp = try await Self.fetchChunkWithRetryStatic(
+                            lane: lane,
+                            contentSHA256: contentSHA256,
+                            byteOffset: offset,
+                            maxLength: safeChunkSize,
+                            preferAAC256: preferAAC256,
+                            maxRetries: maxChunkRetries
+                        )
+                        return (slotIdx, resp)
+                    }
+                }
+                var results: [(Int, SyncFileChunkResponseMessage)] = []
+                results.reserveCapacity(windowOffsets.count)
+                for try await pair in group {
+                    results.append(pair)
+                }
+                return results
+            }
+
+            // Commit in strict byte offset order
+            for (_, resp) in fetched.sorted(by: { $0.0 < $1.0 }) {
+                let written = try writer.appendChunk(resp)
+                progress?(written, totalBytes)
+            }
+            nextOffset = writer.currentByteOffset
+        }
+
+        // Step 3: Verify full SHA-256 and atomically move into library destination
+        return try writer.finalizeAndMoveAtomically(
+            expectedFileSHA256: expectedFileSHA256,
+            destinationURL: destinationURL
+        )
+    }
+
+    private func fetchChunkWithRetry(
+        lane: SyncFramedConnection,
+        contentSHA256: String,
+        byteOffset: Int64,
+        maxLength: Int,
+        preferAAC256: Bool,
+        maxRetries: Int
+    ) async throws -> SyncFileChunkResponseMessage {
+        try await Self.fetchChunkWithRetryStatic(
+            lane: lane,
+            contentSHA256: contentSHA256,
+            byteOffset: byteOffset,
+            maxLength: maxLength,
+            preferAAC256: preferAAC256,
+            maxRetries: maxRetries
+        )
+    }
+
+    private static func fetchChunkWithRetryStatic(
+        lane: SyncFramedConnection,
+        contentSHA256: String,
+        byteOffset: Int64,
+        maxLength: Int,
+        preferAAC256: Bool,
+        maxRetries: Int
+    ) async throws -> SyncFileChunkResponseMessage {
+        let attempts = max(1, maxRetries)
+        for attempt in 1...attempts {
+            let req = SyncFileChunkRequestMessage(
+                contentSHA256: contentSHA256,
+                byteOffset: byteOffset,
+                maxLength: maxLength,
+                preferAAC256: preferAAC256
+            )
+            let reqFrame = try SyncFrame.json(msgType: .fileChunkReq, body: req)
+            let respFrame = try await lane.request(reqFrame)
+            guard respFrame.header.msgType == .fileChunkResp else {
+                throw SyncTransferError.unexpectedResponse(respFrame.header.msgType)
+            }
+            let chunkResp = try SyncFileChunkResponseMessage.fromFrame(respFrame)
+            let computed = SyncSHA256.hashData(chunkResp.chunkData)
+            if computed.caseInsensitiveCompare(chunkResp.meta.chunkSHA256) == .orderedSame {
+                return chunkResp
+            }
+            if attempt == attempts {
+                throw SyncTransferError.chunkChecksumMismatch(offset: byteOffset)
+            }
+        }
+        throw SyncTransferError.maxRetriesExceeded(offset: byteOffset)
+    }
+}
+
+// MARK: - QUIC Transport Wrapper (`NWProtocolQUIC`)
+
+/// `NWProtocolQUIC` connection wrapper exposing the same SKS2 framed send/receive API for empirical
+/// QUIC vs multi-stream TCP throughput benchmarking.
+public final class SyncQUICTransport: @unchecked Sendable {
+    public let parameters: NWParameters
+    private var framedConnection: SyncFramedConnection?
+    private let queue = DispatchQueue(label: "audio.sonokeep.sync.quic", qos: .userInitiated)
+
+    public init(psk: Data, identity: String) {
+        self.parameters = SyncTLSConfiguration.makeQUICParameters(psk: psk, identity: identity, includeFramer: true)
+    }
+
+    public func connect(to endpoint: NWEndpoint, timeoutSeconds: TimeInterval = 15.0) async throws -> SyncFramedConnection {
+        let conn = NWConnection(to: endpoint, using: parameters)
+        let framed = SyncFramedConnection(connection: conn, queue: queue)
+        try await framed.start(timeoutSeconds: timeoutSeconds)
+        self.framedConnection = framed
+        return framed
+    }
+
+    public func close() {
+        framedConnection?.close()
+        framedConnection = nil
+    }
+}
+
+// MARK: - Loopback Throughput Benchmark Probe
+
+public struct SyncBenchmarkMeasurement: Sendable, Hashable {
+    public let label: String
+    public let laneCount: Int
+    public let payloadBytes: Int64
+    public let elapsedSeconds: Double
+    public let throughputMBps: Double
+
+    public init(label: String, laneCount: Int, payloadBytes: Int64, elapsedSeconds: Double) {
+        self.label = label
+        self.laneCount = laneCount
+        self.payloadBytes = payloadBytes
+        self.elapsedSeconds = max(0.0001, elapsedSeconds)
+        self.throughputMBps = (Double(payloadBytes) / (1024.0 * 1024.0)) / max(0.0001, elapsedSeconds)
+    }
+}
+
+/// Loopback throughput probe helper for measuring raw TCP vs multi-lane TLS 1.2 PSK SKS2 transfer rates.
+public enum SyncTransportBenchmark {
+
+    /// Measures raw unframed TCP loopback throughput (baseline ceiling) for `payloadBytes`.
+    public static func measureRawTCPBaseline(
+        payloadBytes: Int64 = 16 * 1024 * 1024,
+        chunkSize: Int = 512 * 1024
+    ) async throws -> SyncBenchmarkMeasurement {
+        let queue = DispatchQueue(label: "audio.sonokeep.sync.bench.raw", qos: .userInitiated)
+        let params = NWParameters.tcp
+        params.includePeerToPeer = true
+        let listener = try NWListener(using: params)
+
+        let payloadChunk = Data(repeating: 0x5A, count: min(chunkSize, Int(max(1, payloadBytes))))
+        let port = try await startListenerAndGetPort(listener, queue: queue) { serverConn in
+            serverConn.start(queue: queue)
+            Task {
+                var remaining = payloadBytes
+                while remaining > 0 {
+                    let toSend = Int(min(Int64(payloadChunk.count), remaining))
+                    let slice = toSend == payloadChunk.count ? payloadChunk : payloadChunk.prefix(toSend)
+                    let ok = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+                        serverConn.send(content: slice, completion: .contentProcessed { err in
+                            cont.resume(returning: err == nil)
+                        })
+                    }
+                    if !ok { break }
+                    remaining -= Int64(toSend)
+                }
+                serverConn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent)
+            }
+        }
+        defer { listener.cancel() }
+
+        let clientConn = NWConnection(host: .ipv4(.loopback), port: port, using: params)
+        let framedStart = SyncFramedConnection(connection: clientConn, queue: queue)
+        try await framedStart.start()
+        defer { framedStart.close() }
+
+        let startTime = CFAbsoluteTimeGetCurrent()
+        var received: Int64 = 0
+        while received < payloadBytes {
+            let chunkCount: Int = try await withCheckedThrowingContinuation { cont in
+                clientConn.receive(minimumIncompleteLength: 1, maximumLength: chunkSize) { data, _, isComplete, err in
+                    if let err {
+                        cont.resume(throwing: err)
+                    } else if let data, !data.isEmpty {
+                        cont.resume(returning: data.count)
+                    } else if isComplete {
+                        cont.resume(returning: 0)
+                    } else {
+                        cont.resume(returning: 0)
+                    }
+                }
+            }
+            if chunkCount == 0 { break }
+            received += Int64(chunkCount)
+        }
+        let elapsed = CFAbsoluteTimeGetCurrent() - startTime
+        return SyncBenchmarkMeasurement(
+            label: "Raw TCP Baseline",
+            laneCount: 1,
+            payloadBytes: received,
+            elapsedSeconds: elapsed
+        )
+    }
+
+    private final class PortGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var resumed = false
+        private let continuation: CheckedContinuation<NWEndpoint.Port, Error>
+
+        init(continuation: CheckedContinuation<NWEndpoint.Port, Error>) {
+            self.continuation = continuation
+        }
+
+        func finish(_ result: Result<NWEndpoint.Port, Error>) {
+            lock.lock()
+            guard !resumed else {
+                lock.unlock()
+                return
+            }
+            resumed = true
+            lock.unlock()
+            continuation.resume(with: result)
+        }
+    }
+
+    internal static func startListenerAndGetPort(
+        _ listener: NWListener,
+        queue: DispatchQueue,
+        onConnection: @escaping @Sendable (NWConnection) -> Void
+    ) async throws -> NWEndpoint.Port {
+        listener.newConnectionHandler = onConnection
+        return try await withCheckedThrowingContinuation { cont in
+            let gate = PortGate(continuation: cont)
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    if let port = listener.port {
+                        gate.finish(.success(port))
+                    } else {
+                        gate.finish(.failure(SyncTransferError.connectionFailed("Listener ready without port")))
+                    }
+                case .failed(let err):
+                    gate.finish(.failure(SyncTransferError.connectionFailed(err.localizedDescription)))
+                case .cancelled:
+                    gate.finish(.failure(SyncTransferError.connectionClosed))
+                default:
+                    break
+                }
+            }
+            listener.start(queue: queue)
+        }
+    }
+}

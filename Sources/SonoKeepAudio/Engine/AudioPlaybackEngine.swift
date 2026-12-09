@@ -1,6 +1,10 @@
 import Foundation
 import AVFoundation
+#if os(macOS)
 import CoreAudio
+#else
+import AudioToolbox
+#endif
 import os
 import SonoKeepCore
 
@@ -3165,12 +3169,16 @@ public final class AudioPlaybackEngine: ObservableObject {
         devSettings: PerDeviceAudioSettings?,
         decodedFormat: DecodedAudioFormat?
     ) -> Bool {
+        #if !os(macOS)
+        return false
+        #else
         if isDoPActive {
             return true
         }
         // Keep Direct HAL active for bit-perfect-enabled devices so toggling volume/DSP mid-track
         // cleanly switches bit-perfect bypass inside renderDirectHALInteger without closing/reopening hardware.
         return (devSettings?.bitPerfectEnabled ?? false) && !directHALRejectedForCurrentTrack
+        #endif
     }
 
     private func startDirectHALOutput(
@@ -3206,9 +3214,11 @@ public final class AudioPlaybackEngine: ObservableObject {
 
     private func startAVAudioEngine(sampleRate: Double, deviceID: AudioDeviceID?) throws {
         let engine = AVAudioEngine()
+        #if os(macOS)
         if let devID = deviceID, let audioUnit = engine.outputNode.audioUnit {
             try deviceManager.setOutputDevice(devID, on: audioUnit)
         }
+        #endif
 
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,

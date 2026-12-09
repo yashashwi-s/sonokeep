@@ -76,7 +76,7 @@ public actor LibraryDatabase {
     public nonisolated let databaseURL: URL?
     internal nonisolated let isInMemory: Bool
 
-    public static let currentSchemaVersion: Int = 5
+    public static let currentSchemaVersion: Int = 6
 
     /// Canonical sibling path for the verified pre-migration SQLite backup created before upgrading an on-disk database.
     public static func preMigrationBackupURL(for dbURL: URL, targetVersion: Int) -> URL {
@@ -367,6 +367,24 @@ public actor LibraryDatabase {
             try fm.moveItem(at: tempURL, to: backupURL)
         }
 
+        // When upgrading straight from pre-v5 (Build 4) across v5 -> v6, also preserve a sibling
+        // pre-v5 backup snapshot for backward compatibility with v5 recovery tools.
+        let crossingV5 = (existingVersion != nil && existingVersion! < 5)
+            || (existingVersion == nil && hadTracksTable)
+        if crossingV5 && currentSchemaVersion > 5 {
+            let v5BackupURL = preMigrationBackupURL(for: dbURL, targetVersion: 5)
+            if v5BackupURL != backupURL {
+                let v5TempURL = parentDir.appendingPathComponent(".\(v5BackupURL.lastPathComponent).tmp-\(UUID().uuidString)")
+                try? fm.removeItem(at: v5TempURL)
+                try fm.copyItem(at: backupURL, to: v5TempURL)
+                if fm.fileExists(atPath: v5BackupURL.path) {
+                    _ = try fm.replaceItemAt(v5BackupURL, withItemAt: v5TempURL)
+                } else {
+                    try fm.moveItem(at: v5TempURL, to: v5BackupURL)
+                }
+            }
+        }
+
         return (existingVersion, hadTracksTable)
     }
 
@@ -514,7 +532,13 @@ public actor LibraryDatabase {
             resume_position_seconds REAL,
             album_type TEXT,
             user_edited_fields TEXT NOT NULL DEFAULT '',
-            legacy_metadata_guard INTEGER NOT NULL DEFAULT 0
+            legacy_metadata_guard INTEGER NOT NULL DEFAULT 0,
+            content_sha256 TEXT,
+            album_release_type TEXT NOT NULL DEFAULT 'album',
+            rating_updated_at REAL,
+            loved_updated_at REAL,
+            tags_updated_at REAL,
+            play_count_synced_baseline INTEGER NOT NULL DEFAULT 0
         );
 
         CREATE INDEX IF NOT EXISTS idx_tracks_file_path ON tracks(file_path);
@@ -764,6 +788,47 @@ public actor LibraryDatabase {
         );
         CREATE INDEX IF NOT EXISTS idx_inbox_items_status_detected ON inbox_items(status, detected_at DESC);
 
+        CREATE TABLE IF NOT EXISTS change_log (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            op TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            origin_device_id TEXT NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_change_log_seq ON change_log(seq);
+        CREATE INDEX IF NOT EXISTS idx_change_log_entity ON change_log(entity_type, entity_id);
+
+        CREATE TABLE IF NOT EXISTS sync_peers (
+            peer_id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            device_model TEXT NOT NULL DEFAULT '',
+            last_in_seq INTEGER NOT NULL DEFAULT 0,
+            last_out_seq INTEGER NOT NULL DEFAULT 0,
+            applied_batch_ids_json TEXT NOT NULL DEFAULT '[]',
+            scope_json TEXT NOT NULL DEFAULT '{}',
+            paired_at REAL NOT NULL,
+            last_sync_at REAL
+        );
+
+        CREATE TABLE IF NOT EXISTS saved_queues (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL COLLATE MAC_LOCALIZED,
+            track_ids_json TEXT NOT NULL,
+            current_index INTEGER NOT NULL DEFAULT 0,
+            current_position_seconds REAL NOT NULL DEFAULT 0,
+            updated_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_saved_queues_updated ON saved_queues(updated_at DESC);
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS tracks_lyrics_fts USING fts5(
+            track_id UNINDEXED,
+            lyrics_text,
+            tokenize='unicode61 remove_diacritics 2',
+            prefix='2 3'
+        );
+
         COMMIT;
         """)
 
@@ -779,6 +844,11 @@ public actor LibraryDatabase {
                 try backfillV5UserEditedFieldsAndLegacyGuard(handle)
             }
             try migrateSavedLayoutsToUnifiedV5(handle, isUpgradingFromPreV5: isUpgradingFromPreV5)
+            try populateLyricsFTSIfNeeded(handle)
+
+            if isUpgradingFromPreV5 {
+                try executeRaw(handle, sql: "INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (5, strftime('%s','now'));")
+            }
 
             try executeRaw(handle, sql: """
             CREATE INDEX IF NOT EXISTS idx_tracks_dynamic_range ON tracks(dynamic_range_dr);
@@ -794,6 +864,7 @@ public actor LibraryDatabase {
                 WHERE (is_hires = 1 OR format IN ('dsf','dff') OR ((is_lossless = 1 OR format IN ('flac','alac','wav','aiff','wavpack','ape','dsf','dff')) AND (sample_rate > 48000 OR bit_depth > 16)));
             CREATE INDEX IF NOT EXISTS idx_tracks_loved ON tracks(is_loved);
             CREATE INDEX IF NOT EXISTS idx_tracks_artwork_hash ON tracks(artwork_hash);
+            CREATE INDEX IF NOT EXISTS idx_tracks_content_sha256 ON tracks(content_sha256);
             CREATE INDEX IF NOT EXISTS idx_tracks_album_group ON tracks(is_offline, album, album_artist_display);
             CREATE INDEX IF NOT EXISTS idx_tracks_album_group_nocase ON tracks(is_offline, album COLLATE NOCASE, album_artist_display COLLATE NOCASE);
             CREATE INDEX IF NOT EXISTS idx_scrobble_service_played ON scrobble_queue(service, played_at);
@@ -853,6 +924,24 @@ public actor LibraryDatabase {
         if !trackCols.contains("legacy_metadata_guard") {
             try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN legacy_metadata_guard INTEGER NOT NULL DEFAULT 0;")
         }
+        if !trackCols.contains("content_sha256") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN content_sha256 TEXT;")
+        }
+        if !trackCols.contains("album_release_type") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN album_release_type TEXT NOT NULL DEFAULT 'album';")
+        }
+        if !trackCols.contains("rating_updated_at") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN rating_updated_at REAL;")
+        }
+        if !trackCols.contains("loved_updated_at") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN loved_updated_at REAL;")
+        }
+        if !trackCols.contains("tags_updated_at") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN tags_updated_at REAL;")
+        }
+        if !trackCols.contains("play_count_synced_baseline") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN play_count_synced_baseline INTEGER NOT NULL DEFAULT 0;")
+        }
 
         let sourceCols = try existingColumnNames(handle, table: "sources")
         if !sourceCols.contains("is_inbox") {
@@ -881,6 +970,57 @@ public actor LibraryDatabase {
         }
         if !layoutCols.contains("built_in_kind") {
             try executeRaw(handle, sql: "ALTER TABLE saved_layouts ADD COLUMN built_in_kind TEXT;")
+        }
+    }
+
+    private static func populateLyricsFTSIfNeeded(_ handle: OpaquePointer) throws {
+        var cntStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT COUNT(*) FROM tracks_lyrics_fts;", -1, &cntStmt, nil) == SQLITE_OK,
+              let cs = cntStmt else {
+            return
+        }
+        var existingLyricsCount = 0
+        if sqlite3_step(cs) == SQLITE_ROW {
+            existingLyricsCount = columnInt(cs, 0)
+        }
+        sqlite3_finalize(cs)
+        guard existingLyricsCount == 0 else { return }
+
+        var selStmt: OpaquePointer?
+        let selSQL = """
+        SELECT rowid, id, lyrics_plain, lyrics_synced_lrc
+        FROM tracks
+        WHERE (lyrics_plain IS NOT NULL AND TRIM(lyrics_plain) != '')
+           OR (lyrics_synced_lrc IS NOT NULL AND TRIM(lyrics_synced_lrc) != '');
+        """
+        guard sqlite3_prepare_v2(handle, selSQL, -1, &selStmt, nil) == SQLITE_OK,
+              let sel = selStmt else {
+            return
+        }
+        defer { sqlite3_finalize(sel) }
+
+        var insStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "INSERT INTO tracks_lyrics_fts (rowid, track_id, lyrics_text) VALUES (?, ?, ?);", -1, &insStmt, nil) == SQLITE_OK,
+              let ins = insStmt else {
+            return
+        }
+        defer { sqlite3_finalize(ins) }
+
+        while sqlite3_step(sel) == SQLITE_ROW {
+            let rowID = columnInt64(sel, 0)
+            let idStr = columnString(sel, 1)
+            let plain = columnOptionalString(sel, 2) ?? ""
+            let synced = columnOptionalString(sel, 3) ?? ""
+            let combined = plain.isEmpty ? synced : (synced.isEmpty ? plain : "\(plain)\n\(synced)")
+            guard !combined.isEmpty else { continue }
+            sqlite3_reset(ins)
+            sqlite3_clear_bindings(ins)
+            sqlite3_bind_int64(ins, 1, rowID)
+            bindText(ins, 2, idStr)
+            bindText(ins, 3, combined)
+            guard sqlite3_step(ins) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
         }
     }
 

@@ -1,0 +1,683 @@
+import Foundation
+
+// MARK: - Sync Mutation Payloads
+
+/// Idempotent play/skip count delta emitted since the peer's last synced baseline.
+public struct SyncPlayCountDelta: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID { trackID }
+    public let trackID: UUID
+    public let playCountDelta: Int
+    public let skipCountDelta: Int
+    public let lastPlayed: Date?
+
+    public init(
+        trackID: UUID,
+        playCountDelta: Int,
+        skipCountDelta: Int = 0,
+        lastPlayed: Date? = nil
+    ) {
+        self.trackID = trackID
+        self.playCountDelta = max(0, playCountDelta)
+        self.skipCountDelta = max(0, skipCountDelta)
+        self.lastPlayed = lastPlayed
+    }
+}
+
+/// Batch of play/skip deltas keyed by a unique `batchID` so retries never double-count.
+public struct SyncPlayDeltaBatch: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID { batchID }
+    public let batchID: UUID
+    public let originDeviceID: String
+    public let createdAt: Date
+    public let entries: [SyncPlayCountDelta]
+
+    public init(
+        batchID: UUID = UUID(),
+        originDeviceID: String,
+        createdAt: Date = Date(),
+        entries: [SyncPlayCountDelta]
+    ) {
+        self.batchID = batchID
+        self.originDeviceID = originDeviceID
+        self.createdAt = createdAt
+        self.entries = entries
+    }
+}
+
+/// Outcome of applying a `SyncPlayDeltaBatch`.
+public struct PlayDeltaMergeOutcome: Sendable, Hashable {
+    public let updatedTracks: [UUID: Track]
+    public let appliedBatchIDs: Set<UUID>
+    public let wasDuplicateBatch: Bool
+    public let totalPlaysAdded: Int
+    public let totalSkipsAdded: Int
+
+    public init(
+        updatedTracks: [UUID: Track],
+        appliedBatchIDs: Set<UUID>,
+        wasDuplicateBatch: Bool,
+        totalPlaysAdded: Int,
+        totalSkipsAdded: Int
+    ) {
+        self.updatedTracks = updatedTracks
+        self.appliedBatchIDs = appliedBatchIDs
+        self.wasDuplicateBatch = wasDuplicateBatch
+        self.totalPlaysAdded = totalPlaysAdded
+        self.totalSkipsAdded = totalSkipsAdded
+    }
+}
+
+/// Last-Write-Wins rating mutation carrying a monotonic wall/HLC timestamp.
+public struct SyncRatingUpdate: Codable, Sendable, Hashable {
+    public let trackID: UUID
+    public let rating: Int
+    public let updatedAt: Date
+    public let originDeviceID: String
+
+    public init(trackID: UUID, rating: Int, updatedAt: Date, originDeviceID: String) {
+        self.trackID = trackID
+        self.rating = max(0, min(100, rating))
+        self.updatedAt = updatedAt
+        self.originDeviceID = originDeviceID
+    }
+}
+
+/// Last-Write-Wins loved mutation carrying a monotonic wall/HLC timestamp.
+public struct SyncLovedUpdate: Codable, Sendable, Hashable {
+    public let trackID: UUID
+    public let isLoved: Bool
+    public let updatedAt: Date
+    public let originDeviceID: String
+
+    public init(trackID: UUID, isLoved: Bool, updatedAt: Date, originDeviceID: String) {
+        self.trackID = trackID
+        self.isLoved = isLoved
+        self.updatedAt = updatedAt
+        self.originDeviceID = originDeviceID
+    }
+}
+
+/// Single playlist item entry with per-entry timestamps and deletion tombstone for conflict-free merging.
+public struct SyncPlaylistEntry: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID { entryID }
+    public var entryID: UUID
+    public var trackID: UUID
+    public var orderKey: Double
+    public var addedAt: Date
+    public var updatedAt: Date
+    public var deletedAt: Date?
+    public var originDeviceID: String
+
+    public var isDeleted: Bool {
+        guard let deletedAt else { return false }
+        return deletedAt >= updatedAt
+    }
+
+    public var effectiveTimestamp: Date {
+        if let deletedAt, deletedAt > updatedAt {
+            return deletedAt
+        }
+        return updatedAt
+    }
+
+    public init(
+        entryID: UUID = UUID(),
+        trackID: UUID,
+        orderKey: Double,
+        addedAt: Date = Date(),
+        updatedAt: Date? = nil,
+        deletedAt: Date? = nil,
+        originDeviceID: String = "local"
+    ) {
+        self.entryID = entryID
+        self.trackID = trackID
+        self.orderKey = orderKey
+        self.addedAt = addedAt
+        self.updatedAt = updatedAt ?? addedAt
+        self.deletedAt = deletedAt
+        self.originDeviceID = originDeviceID
+    }
+}
+
+/// Mergeable playlist representation carrying entry-level timestamps and tombstones.
+public struct SyncPlaylistSnapshot: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID { playlistID }
+    public var playlistID: UUID
+    public var name: String
+    public var description: String
+    public var metadataUpdatedAt: Date
+    public var originDeviceID: String
+    public var entries: [SyncPlaylistEntry]
+
+    public init(
+        playlistID: UUID,
+        name: String,
+        description: String = "",
+        metadataUpdatedAt: Date = Date(),
+        originDeviceID: String = "local",
+        entries: [SyncPlaylistEntry] = []
+    ) {
+        self.playlistID = playlistID
+        self.name = name
+        self.description = description
+        self.metadataUpdatedAt = metadataUpdatedAt
+        self.originDeviceID = originDeviceID
+        self.entries = entries
+    }
+
+    /// Materializes live (non-tombstoned) track IDs in deterministic merged order.
+    public var liveTrackIDs: [UUID] {
+        entries
+            .filter { !$0.isDeleted }
+            .sorted { lhs, rhs in
+                if lhs.orderKey != rhs.orderKey { return lhs.orderKey < rhs.orderKey }
+                if lhs.addedAt != rhs.addedAt { return lhs.addedAt < rhs.addedAt }
+                return lhs.entryID.uuidString < rhs.entryID.uuidString
+            }
+            .map(\.trackID)
+    }
+
+    /// Converts back to a standard `ManualPlaylist`.
+    public func toManualPlaylist(dateCreated: Date = Date()) -> ManualPlaylist {
+        ManualPlaylist(
+            id: playlistID,
+            name: name,
+            trackIDs: liveTrackIDs,
+            dateCreated: dateCreated,
+            dateModified: metadataUpdatedAt,
+            description: description
+        )
+    }
+}
+
+/// Mobile or desktop track metadata edit payload carrying `userEditedFields` and LWW timestamp.
+public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
+    public let trackID: UUID
+    public let userEditedFields: Set<String>
+    public let updatedAt: Date
+    public let originDeviceID: String
+
+    public var title: String?
+    public var artists: [String]?
+    public var album: String?
+    public var albumArtists: [String]?
+    public var genres: [String]?
+    public var composers: [String]?
+    public var year: Int?
+    public var trackNumber: Int?
+    public var trackTotal: Int?
+    public var discNumber: Int?
+    public var discTotal: Int?
+    public var comment: String?
+    public var grouping: String?
+    public var lyricsPlain: String?
+    public var lyricsSyncedLRC: String?
+    public var isCompilation: Bool?
+    public var customFields: [String: [String]]?
+
+    public init(
+        trackID: UUID,
+        userEditedFields: Set<String>,
+        updatedAt: Date,
+        originDeviceID: String,
+        title: String? = nil,
+        artists: [String]? = nil,
+        album: String? = nil,
+        albumArtists: [String]? = nil,
+        genres: [String]? = nil,
+        composers: [String]? = nil,
+        year: Int? = nil,
+        trackNumber: Int? = nil,
+        trackTotal: Int? = nil,
+        discNumber: Int? = nil,
+        discTotal: Int? = nil,
+        comment: String? = nil,
+        grouping: String? = nil,
+        lyricsPlain: String? = nil,
+        lyricsSyncedLRC: String? = nil,
+        isCompilation: Bool? = nil,
+        customFields: [String: [String]]? = nil
+    ) {
+        self.trackID = trackID
+        self.userEditedFields = userEditedFields
+        self.updatedAt = updatedAt
+        self.originDeviceID = originDeviceID
+        self.title = title
+        self.artists = artists
+        self.album = album
+        self.albumArtists = albumArtists
+        self.genres = genres
+        self.composers = composers
+        self.year = year
+        self.trackNumber = trackNumber
+        self.trackTotal = trackTotal
+        self.discNumber = discNumber
+        self.discTotal = discTotal
+        self.comment = comment
+        self.grouping = grouping
+        self.lyricsPlain = lyricsPlain
+        self.lyricsSyncedLRC = lyricsSyncedLRC
+        self.isCompilation = isCompilation
+        self.customFields = customFields
+    }
+}
+
+/// Result of applying a mobile tag edit on Mac under its active `TagWritePolicy`.
+public struct TagEditMergeOutcome: Sendable, Hashable {
+    public let mergedTrack: Track
+    public let appliedFields: Set<String>
+    public let didChange: Bool
+    /// `true` ONLY when `didChange == true` AND Mac's `TagWritePolicy == .canWriteTags`.
+    /// Under `.neverModifyFiles` (Read-Only mode), this is always `false`.
+    public let shouldWriteToAudioFile: Bool
+
+    public init(
+        mergedTrack: Track,
+        appliedFields: Set<String>,
+        didChange: Bool,
+        shouldWriteToAudioFile: Bool
+    ) {
+        self.mergedTrack = mergedTrack
+        self.appliedFields = appliedFields
+        self.didChange = didChange
+        self.shouldWriteToAudioFile = shouldWriteToAudioFile
+    }
+}
+
+/// Explicit-consent deletion evaluation result.
+public struct SyncDeletionDecision: Sendable, Hashable {
+    /// Track IDs confirmed by explicit user consent and safe to remove.
+    public let allowedToDelete: [UUID]
+    /// Track IDs missing on remote that MUST NOT be deleted because user consent was not granted.
+    public let protectedFromSilentDelete: [UUID]
+
+    public init(allowedToDelete: [UUID], protectedFromSilentDelete: [UUID]) {
+        self.allowedToDelete = allowedToDelete
+        self.protectedFromSilentDelete = protectedFromSilentDelete
+    }
+}
+
+// MARK: - Pure Deterministic Two-Way Sync Merge Engine
+
+/// Pure, deterministic, `Sendable` two-way merge functions shared by macOS and iOS/iPadOS.
+public enum SyncMergeEngine {
+
+    /// Produces a strictly monotonic wall/HLC timestamp relative to a previous mutation timestamp.
+    public static func nextMonotonicTimestamp(after previous: Date?, now: Date = Date()) -> Date {
+        guard let previous else { return now }
+        if now.timeIntervalSince1970 > previous.timeIntervalSince1970 {
+            return now
+        }
+        return Date(timeIntervalSince1970: previous.timeIntervalSince1970 + 0.001)
+    }
+
+    // MARK: 1. Idempotent Play Count Delta Merge
+
+    /// Merges a play/skip delta batch into `tracks` with strict `batchID` idempotency.
+    /// Re-applying the same `batchID` is always a no-op and never double-counts plays.
+    public static func mergePlayDeltas(
+        tracks: [UUID: Track],
+        batch: SyncPlayDeltaBatch,
+        appliedBatchIDs: Set<UUID>
+    ) -> PlayDeltaMergeOutcome {
+        if appliedBatchIDs.contains(batch.batchID) {
+            return PlayDeltaMergeOutcome(
+                updatedTracks: [:],
+                appliedBatchIDs: appliedBatchIDs,
+                wasDuplicateBatch: true,
+                totalPlaysAdded: 0,
+                totalSkipsAdded: 0
+            )
+        }
+
+        var updated: [UUID: Track] = [:]
+        var playsAdded = 0
+        var skipsAdded = 0
+
+        for entry in batch.entries {
+            guard var track = updated[entry.trackID] ?? tracks[entry.trackID] else { continue }
+            let pDelta = max(0, entry.playCountDelta)
+            let sDelta = max(0, entry.skipCountDelta)
+            var changed = false
+
+            if pDelta > 0 {
+                track.playCount += pDelta
+                playsAdded += pDelta
+                changed = true
+            }
+            if sDelta > 0 {
+                track.skipCount += sDelta
+                skipsAdded += sDelta
+                changed = true
+            }
+            if let incomingLast = entry.lastPlayed {
+                if let currentLast = track.lastPlayed {
+                    if incomingLast > currentLast {
+                        track.lastPlayed = incomingLast
+                        changed = true
+                    }
+                } else {
+                    track.lastPlayed = incomingLast
+                    changed = true
+                }
+            }
+            if changed {
+                updated[entry.trackID] = track
+            }
+        }
+
+        var nextApplied = appliedBatchIDs
+        nextApplied.insert(batch.batchID)
+
+        return PlayDeltaMergeOutcome(
+            updatedTracks: updated,
+            appliedBatchIDs: nextApplied,
+            wasDuplicateBatch: false,
+            totalPlaysAdded: playsAdded,
+            totalSkipsAdded: skipsAdded
+        )
+    }
+
+    /// Computes pending play-count delta for a track relative to its synced baseline.
+    public static func pendingPlayCountDelta(for track: Track) -> Int {
+        max(0, track.playCount - track.playCountSyncedBaseline)
+    }
+
+    // MARK: 2. LWW Ratings & Loved Merge
+
+    /// Last-Write-Wins rating merge using monotonic timestamps and deterministic `originDeviceID` tie-breaking.
+    public static func mergeRating(
+        localRating: Int,
+        localUpdatedAt: Date?,
+        localOriginDeviceID: String,
+        incoming: SyncRatingUpdate
+    ) -> (rating: Int, updatedAt: Date, didChange: Bool) {
+        let incomingClamped = max(0, min(100, incoming.rating))
+        if shouldIncomingWin(
+            localTimestamp: localUpdatedAt,
+            localOrigin: localOriginDeviceID,
+            incomingTimestamp: incoming.updatedAt,
+            incomingOrigin: incoming.originDeviceID
+        ) {
+            let changed = (incomingClamped != localRating) || (localUpdatedAt != incoming.updatedAt)
+            return (incomingClamped, incoming.updatedAt, changed)
+        }
+        return (localRating, localUpdatedAt ?? Date.distantPast, false)
+    }
+
+    /// Last-Write-Wins loved flag merge using monotonic timestamps and deterministic `originDeviceID` tie-breaking.
+    public static func mergeLoved(
+        localIsLoved: Bool,
+        localUpdatedAt: Date?,
+        localOriginDeviceID: String,
+        incoming: SyncLovedUpdate
+    ) -> (isLoved: Bool, updatedAt: Date, didChange: Bool) {
+        if shouldIncomingWin(
+            localTimestamp: localUpdatedAt,
+            localOrigin: localOriginDeviceID,
+            incomingTimestamp: incoming.updatedAt,
+            incomingOrigin: incoming.originDeviceID
+        ) {
+            let changed = (incoming.isLoved != localIsLoved) || (localUpdatedAt != incoming.updatedAt)
+            return (incoming.isLoved, incoming.updatedAt, changed)
+        }
+        return (localIsLoved, localUpdatedAt ?? Date.distantPast, false)
+    }
+
+    // MARK: 3. Operation/Entry-Level Playlist Merge (with Tombstones)
+
+    /// Merges concurrent playlist edits (add, remove, reorder, rename) cleanly without silent wipes.
+    ///
+    /// - Entries added independently on each side both survive.
+    /// - Entry updates and deletion tombstones resolve per `entryID` by latest timestamp.
+    /// - Reordering updates `orderKey` + `updatedAt`, preserving the latest move.
+    public static func mergePlaylist(
+        local: SyncPlaylistSnapshot,
+        remote: SyncPlaylistSnapshot
+    ) -> SyncPlaylistSnapshot {
+        let incomingMetaWins = shouldIncomingWin(
+            localTimestamp: local.metadataUpdatedAt,
+            localOrigin: local.originDeviceID,
+            incomingTimestamp: remote.metadataUpdatedAt,
+            incomingOrigin: remote.originDeviceID
+        )
+
+        let mergedName = incomingMetaWins ? remote.name : local.name
+        let mergedDescription = incomingMetaWins ? remote.description : local.description
+        let mergedMetaUpdatedAt = incomingMetaWins ? remote.metadataUpdatedAt : local.metadataUpdatedAt
+        let mergedOrigin = incomingMetaWins ? remote.originDeviceID : local.originDeviceID
+
+        var byEntryID: [UUID: SyncPlaylistEntry] = [:]
+        byEntryID.reserveCapacity(local.entries.count + remote.entries.count)
+
+        for entry in local.entries {
+            byEntryID[entry.entryID] = entry
+        }
+
+        for remoteEntry in remote.entries {
+            guard let localEntry = byEntryID[remoteEntry.entryID] else {
+                byEntryID[remoteEntry.entryID] = remoteEntry
+                continue
+            }
+
+            let remoteWins = shouldIncomingWin(
+                localTimestamp: localEntry.effectiveTimestamp,
+                localOrigin: localEntry.originDeviceID,
+                incomingTimestamp: remoteEntry.effectiveTimestamp,
+                incomingOrigin: remoteEntry.originDeviceID
+            )
+            if remoteWins {
+                byEntryID[remoteEntry.entryID] = remoteEntry
+            } else {
+                // Keep local winner, but preserve the latest tombstone timestamp if newer than previous tombstone
+                byEntryID[remoteEntry.entryID] = localEntry
+            }
+        }
+
+        let sortedEntries = byEntryID.values.sorted { lhs, rhs in
+            if lhs.orderKey != rhs.orderKey { return lhs.orderKey < rhs.orderKey }
+            if lhs.addedAt != rhs.addedAt { return lhs.addedAt < rhs.addedAt }
+            return lhs.entryID.uuidString < rhs.entryID.uuidString
+        }
+
+        return SyncPlaylistSnapshot(
+            playlistID: local.playlistID,
+            name: mergedName,
+            description: mergedDescription,
+            metadataUpdatedAt: mergedMetaUpdatedAt,
+            originDeviceID: mergedOrigin,
+            entries: sortedEntries
+        )
+    }
+
+    // MARK: 4. Mobile Tag Edit Merge (Respecting Mac Read-Only vs Safe Tag Writing)
+
+    /// Applies an incoming mobile tag edit onto `local` while respecting Mac's `TagWritePolicy`.
+    /// Only fields explicitly listed in `incoming.userEditedFields` are modified.
+    public static func mergeTagEdit(
+        local: Track,
+        localOriginDeviceID: String,
+        incoming: SyncTrackTagEdit,
+        writePolicy: TagWritePolicy
+    ) -> TagEditMergeOutcome {
+        guard !incoming.userEditedFields.isEmpty else {
+            return TagEditMergeOutcome(
+                mergedTrack: local,
+                appliedFields: [],
+                didChange: false,
+                shouldWriteToAudioFile: false
+            )
+        }
+
+        guard shouldIncomingWin(
+            localTimestamp: local.tagsUpdatedAt,
+            localOrigin: localOriginDeviceID,
+            incomingTimestamp: incoming.updatedAt,
+            incomingOrigin: incoming.originDeviceID
+        ) else {
+            return TagEditMergeOutcome(
+                mergedTrack: local,
+                appliedFields: [],
+                didChange: false,
+                shouldWriteToAudioFile: false
+            )
+        }
+
+        var merged = local
+        var applied = Set<String>()
+
+        for rawField in incoming.userEditedFields {
+            guard let field = TrackMetadataField(rawValue: rawField) else { continue }
+            switch field {
+            case .title:
+                if let val = incoming.title, merged.title != val {
+                    merged.title = val
+                    applied.insert(rawField)
+                }
+            case .artist, .artists:
+                if let val = incoming.artists, merged.artists != val {
+                    merged.artists = val
+                    applied.insert(TrackMetadataField.artist.rawValue)
+                    applied.insert(TrackMetadataField.artists.rawValue)
+                }
+            case .album:
+                if let val = incoming.album, merged.album != val {
+                    merged.album = val
+                    applied.insert(rawField)
+                }
+            case .albumArtist, .albumArtists:
+                if let val = incoming.albumArtists, merged.albumArtists != val {
+                    merged.albumArtists = val
+                    applied.insert(TrackMetadataField.albumArtist.rawValue)
+                    applied.insert(TrackMetadataField.albumArtists.rawValue)
+                }
+            case .genre, .genres:
+                if let val = incoming.genres, merged.genres != val {
+                    merged.genres = val
+                    applied.insert(TrackMetadataField.genre.rawValue)
+                    applied.insert(TrackMetadataField.genres.rawValue)
+                }
+            case .composer:
+                if let val = incoming.composers, merged.composers != val {
+                    merged.composers = val
+                    applied.insert(rawField)
+                }
+            case .year:
+                if merged.year != incoming.year {
+                    merged.year = incoming.year
+                    applied.insert(rawField)
+                }
+            case .trackNumber:
+                if merged.trackNumber != incoming.trackNumber {
+                    merged.trackNumber = incoming.trackNumber
+                    applied.insert(rawField)
+                }
+            case .trackTotal:
+                if merged.trackTotal != incoming.trackTotal {
+                    merged.trackTotal = incoming.trackTotal
+                    applied.insert(rawField)
+                }
+            case .discNumber:
+                if merged.discNumber != incoming.discNumber {
+                    merged.discNumber = incoming.discNumber
+                    applied.insert(rawField)
+                }
+            case .discTotal:
+                if merged.discTotal != incoming.discTotal {
+                    merged.discTotal = incoming.discTotal
+                    applied.insert(rawField)
+                }
+            case .comment:
+                if merged.comment != incoming.comment {
+                    merged.comment = incoming.comment
+                    applied.insert(rawField)
+                }
+            case .grouping:
+                if merged.grouping != incoming.grouping {
+                    merged.grouping = incoming.grouping
+                    applied.insert(rawField)
+                }
+            case .lyrics:
+                if merged.lyricsPlain != incoming.lyricsPlain || merged.lyricsSyncedLRC != incoming.lyricsSyncedLRC {
+                    merged.lyricsPlain = incoming.lyricsPlain
+                    merged.lyricsSyncedLRC = incoming.lyricsSyncedLRC
+                    applied.insert(rawField)
+                }
+            case .isCompilation:
+                if let val = incoming.isCompilation, merged.isCompilation != val {
+                    merged.isCompilation = val
+                    applied.insert(rawField)
+                }
+            case .customTags:
+                if let val = incoming.customFields, merged.customFields != val {
+                    merged.customFields = val
+                    applied.insert(rawField)
+                }
+            default:
+                break
+            }
+        }
+
+        let didChange = !applied.isEmpty
+        if didChange {
+            merged.tagsUpdatedAt = incoming.updatedAt
+            merged.dateModified = max(merged.dateModified, incoming.updatedAt)
+            if writePolicy == .neverModifyFiles {
+                merged.userEditedFields.formUnion(applied)
+            }
+        }
+
+        return TagEditMergeOutcome(
+            mergedTrack: merged,
+            appliedFields: applied,
+            didChange: didChange,
+            shouldWriteToAudioFile: didChange && writePolicy == .canWriteTags
+        )
+    }
+
+    // MARK: 5. Explicit-Consent Deletion Policy (Zero Silent Deletes)
+
+    /// Evaluates candidate deletions strictly under explicit-consent rules:
+    /// no track is ever deleted unless explicitly listed in `explicitlyConsentedDeletions`.
+    public static func evaluateDeletions(
+        localTrackIDs: Set<UUID>,
+        remotePresentTrackIDs: Set<UUID>,
+        explicitlyConsentedDeletions: Set<UUID>
+    ) -> SyncDeletionDecision {
+        let missingOnRemote = localTrackIDs.subtracting(remotePresentTrackIDs)
+        var allowed: [UUID] = []
+        var protected: [UUID] = []
+
+        for id in missingOnRemote {
+            if explicitlyConsentedDeletions.contains(id) {
+                allowed.append(id)
+            } else {
+                protected.append(id)
+            }
+        }
+
+        allowed.sort { $0.uuidString < $1.uuidString }
+        protected.sort { $0.uuidString < $1.uuidString }
+
+        return SyncDeletionDecision(
+            allowedToDelete: allowed,
+            protectedFromSilentDelete: protected
+        )
+    }
+
+    // MARK: - Deterministic Timestamp Comparison
+
+    internal static func shouldIncomingWin(
+        localTimestamp: Date?,
+        localOrigin: String,
+        incomingTimestamp: Date,
+        incomingOrigin: String
+    ) -> Bool {
+        guard let localTimestamp else { return true }
+        let lhs = incomingTimestamp.timeIntervalSince1970
+        let rhs = localTimestamp.timeIntervalSince1970
+        if lhs > rhs { return true }
+        if lhs < rhs { return false }
+        return incomingOrigin > localOrigin
+    }
+}

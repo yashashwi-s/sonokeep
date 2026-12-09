@@ -313,6 +313,7 @@ public final class AppleMusicImportBookmarkStore: @unchecked Sendable {
         }
 
         let bookmarkData: Data?
+        #if os(macOS)
         if let scoped = try? standardized.bookmarkData(
             options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
             includingResourceValuesForKeys: nil,
@@ -332,6 +333,13 @@ public final class AppleMusicImportBookmarkStore: @unchecked Sendable {
                 relativeTo: nil
             )
         }
+        #else
+        bookmarkData = try? standardized.bookmarkData(
+            options: [],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+        #endif
 
         let hash: String?
         if let xmlSHA256 {
@@ -365,6 +373,7 @@ public final class AppleMusicImportBookmarkStore: @unchecked Sendable {
 
         if let bm = state.bookmarkData, !bm.isEmpty {
             var isStale = false
+            #if os(macOS)
             if let url = try? URL(
                 resolvingBookmarkData: bm,
                 options: [.withSecurityScope],
@@ -374,6 +383,7 @@ public final class AppleMusicImportBookmarkStore: @unchecked Sendable {
                 return (url.standardizedFileURL, state, isStale, true)
             }
             isStale = false
+            #endif
             if let url = try? URL(
                 resolvingBookmarkData: bm,
                 options: [],

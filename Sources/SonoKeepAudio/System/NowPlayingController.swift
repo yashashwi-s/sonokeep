@@ -1,6 +1,10 @@
 import Foundation
 import MediaPlayer
+#if os(macOS)
 import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 import SonoKeepCore
 
 /// Integrates macOS Control Center, Lock Screen, Touch Bar, AirPods, and keyboard media keys
@@ -204,7 +208,9 @@ public final class NowPlayingController {
 
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = info
+        #if os(macOS)
         center.playbackState = mapPlaybackState(status)
+        #endif
 
         if isActivated {
             MPRemoteCommandCenter.shared().likeCommand.isActive = track.isLoved
@@ -218,7 +224,9 @@ public final class NowPlayingController {
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(0.0, elapsedSeconds)
         info[MPNowPlayingInfoPropertyPlaybackRate] = status == .playing ? 1.0 : 0.0
         center.nowPlayingInfo = info
+        #if os(macOS)
         center.playbackState = mapPlaybackState(status)
+        #endif
     }
 
     public func clear() {
@@ -227,7 +235,9 @@ public final class NowPlayingController {
         cachedArtworkHash = nil
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = nil
+        #if os(macOS)
         center.playbackState = .stopped
+        #endif
     }
 
     // MARK: - Helpers
@@ -241,6 +251,7 @@ public final class NowPlayingController {
         commandTokens.append((command, token))
     }
 
+    #if os(macOS)
     private func mapPlaybackState(_ status: PlaybackStatus) -> MPNowPlayingPlaybackState {
         switch status {
         case .playing: return .playing
@@ -251,10 +262,19 @@ public final class NowPlayingController {
         case .stopped: return .stopped
         }
     }
+    #endif
 
     private static func makeArtwork(from data: Data) -> MPMediaItemArtwork? {
+        #if os(macOS)
         guard let image = NSImage(data: data) else { return nil }
         let size = image.size.width > 0 && image.size.height > 0 ? image.size : NSSize(width: 512, height: 512)
         return MPMediaItemArtwork(boundsSize: size) { _ in image }
+        #elseif canImport(UIKit)
+        guard let image = UIImage(data: data) else { return nil }
+        let size = image.size.width > 0 && image.size.height > 0 ? image.size : CGSize(width: 512, height: 512)
+        return MPMediaItemArtwork(boundsSize: size) { _ in image }
+        #else
+        return nil
+        #endif
     }
 }
