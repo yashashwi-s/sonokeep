@@ -1,0 +1,329 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Text Input Focus Detection (Guards Spacebar Play/Pause)
+
+/// Inspects active UIKit windows to verify whether a text field, search bar, or text editor holds focus.
+/// Prevents hardware-keyboard `Space` from hijacking typing in Search, Tag Editor, or sheet inputs.
+@MainActor
+public enum MobileTextInputFocusDetector {
+    public static func isEditingTextInput() -> Bool {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows where window.isKeyWindow || !window.isHidden {
+                if containsActiveTextInput(in: window) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private static func containsActiveTextInput(in view: UIView) -> Bool {
+        if view.isFirstResponder {
+            if view is UITextField || view is UITextView || view is UISearchBar || view is UITextInput {
+                return true
+            }
+        }
+        for subview in view.subviews {
+            if containsActiveTextInput(in: subview) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+/// Automatically observes `UITextField` and `UITextView` editing sessions across every window so
+/// SwiftUI `Commands` can disable the bare `Space` shortcut whenever the user is typing.
+@MainActor
+public final class MobileTextInputFocusObserver: ObservableObject {
+    public static let shared = MobileTextInputFocusObserver()
+
+    @Published public private(set) var isEditingText: Bool = false
+
+    private var explicitTextFocusCount: Int = 0
+    private var tokens: [NSObjectProtocol] = []
+
+    public init(center: NotificationCenter = .default) {
+        let beginNotifications: [Notification.Name] = [
+            UITextField.textDidBeginEditingNotification,
+            UITextView.textDidBeginEditingNotification
+        ]
+        let endNotifications: [Notification.Name] = [
+            UITextField.textDidEndEditingNotification,
+            UITextView.textDidEndEditingNotification,
+            UIResponder.keyboardDidHideNotification,
+            UIScene.didActivateNotification
+        ]
+
+        for name in beginNotifications {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.refreshFromSystem()
+                }
+            }
+            tokens.append(token)
+        }
+
+        for name in endNotifications {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.refreshFromSystem()
+                }
+            }
+            tokens.append(token)
+        }
+    }
+
+    deinit {
+        for token in tokens {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+
+    /// Optional explicit hint for custom SwiftUI focusable editors.
+    public func setExplicitTextFocus(_ focused: Bool) {
+        explicitTextFocusCount = max(0, explicitTextFocusCount + (focused ? 1 : -1))
+        refreshFromSystem()
+    }
+
+    public func refreshFromSystem() {
+        let active = explicitTextFocusCount > 0 || MobileTextInputFocusDetector.isEditingTextInput()
+        if isEditingText != active {
+            isEditingText = active
+        }
+    }
+}
+
+// MARK: - Focused Window Keyboard Action Contract
+
+/// Actions exposed by the active window scene to hardware keyboard `Commands`.
+public struct MobileKeyboardCommandActions {
+    public var isPlaying: Bool
+    public var canNavigateTracks: Bool
+    public var onTogglePlayPause: () -> Void
+    public var onNextTrack: () -> Void
+    public var onPreviousTrack: () -> Void
+    public var onCommandUp: () -> Void
+    public var onCommandDown: () -> Void
+    public var onSelectHome: () -> Void
+    public var onSelectLibrary: () -> Void
+    public var onSelectSearch: () -> Void
+    public var onFocusSearch: () -> Void
+    public var onOpenNewWindow: (() -> Void)?
+    public var onOpenNowPlayingWindow: (() -> Void)?
+    public var onToggleLyrics: () -> Void
+    public var onToggleQueue: () -> Void
+    public var onOpenSettings: () -> Void
+    public var onImportFromFiles: () -> Void
+    public var onSyncWithMacNow: () -> Void
+
+    public init(
+        isPlaying: Bool = false,
+        canNavigateTracks: Bool = true,
+        onTogglePlayPause: @escaping () -> Void = {},
+        onNextTrack: @escaping () -> Void = {},
+        onPreviousTrack: @escaping () -> Void = {},
+        onCommandUp: @escaping () -> Void = {},
+        onCommandDown: @escaping () -> Void = {},
+        onSelectHome: @escaping () -> Void = {},
+        onSelectLibrary: @escaping () -> Void = {},
+        onSelectSearch: @escaping () -> Void = {},
+        onFocusSearch: @escaping () -> Void = {},
+        onOpenNewWindow: (() -> Void)? = nil,
+        onOpenNowPlayingWindow: (() -> Void)? = nil,
+        onToggleLyrics: @escaping () -> Void = {},
+        onToggleQueue: @escaping () -> Void = {},
+        onOpenSettings: @escaping () -> Void = {},
+        onImportFromFiles: @escaping () -> Void = {},
+        onSyncWithMacNow: @escaping () -> Void = {}
+    ) {
+        self.isPlaying = isPlaying
+        self.canNavigateTracks = canNavigateTracks
+        self.onTogglePlayPause = onTogglePlayPause
+        self.onNextTrack = onNextTrack
+        self.onPreviousTrack = onPreviousTrack
+        self.onCommandUp = onCommandUp
+        self.onCommandDown = onCommandDown
+        self.onSelectHome = onSelectHome
+        self.onSelectLibrary = onSelectLibrary
+        self.onSelectSearch = onSelectSearch
+        self.onFocusSearch = onFocusSearch
+        self.onOpenNewWindow = onOpenNewWindow
+        self.onOpenNowPlayingWindow = onOpenNowPlayingWindow
+        self.onToggleLyrics = onToggleLyrics
+        self.onToggleQueue = onToggleQueue
+        self.onOpenSettings = onOpenSettings
+        self.onImportFromFiles = onImportFromFiles
+        self.onSyncWithMacNow = onSyncWithMacNow
+    }
+}
+
+private struct MobileKeyboardCommandActionsKey: FocusedValueKey {
+    typealias Value = MobileKeyboardCommandActions
+}
+
+public extension FocusedValues {
+    var mobileKeyboardActions: MobileKeyboardCommandActions? {
+        get { self[MobileKeyboardCommandActionsKey.self] }
+        set { self[MobileKeyboardCommandActionsKey.self] = newValue }
+    }
+}
+
+// MARK: - Complete iPadOS / iOS Hardware Keyboard Commands
+
+/// Attach `.commands { MobileKeyboardCommands() }` to `WindowGroup` in `SonoKeepMobileApp`.
+/// Covers every playback, navigation, window, import, sync, and settings shortcut on iPadOS.
+public struct MobileKeyboardCommands: Commands {
+    @FocusedValue(\.mobileKeyboardActions) private var actions
+    @ObservedObject private var focusObserver: MobileTextInputFocusObserver
+    @Environment(\.openWindow) private var openWindow
+
+    public init(focusObserver: MobileTextInputFocusObserver? = nil) {
+        self._focusObserver = ObservedObject(wrappedValue: focusObserver ?? .shared)
+    }
+
+    public var body: some Commands {
+        // File & Multi-Window shortcuts
+        CommandGroup(replacing: .newItem) {
+            Button("New Window") {
+                if let custom = actions?.onOpenNewWindow {
+                    custom()
+                } else {
+                    openWindow(id: MobileWindowID.main)
+                }
+            }
+            .keyboardShortcut("n", modifiers: .command)
+
+            Button("New Now Playing Window") {
+                if let custom = actions?.onOpenNowPlayingWindow {
+                    custom()
+                } else {
+                    openWindow(id: MobileWindowID.nowPlaying)
+                }
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+
+            Divider()
+
+            Button("Import from Files") {
+                actions?.onImportFromFiles()
+            }
+            .keyboardShortcut("i", modifiers: .command)
+            .disabled(actions == nil)
+
+            Button("Sync with Mac Now") {
+                actions?.onSyncWithMacNow()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .shift])
+            .disabled(actions == nil)
+        }
+
+        // Settings shortcut (Command + Comma)
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings") {
+                actions?.onOpenSettings()
+            }
+            .keyboardShortcut(",", modifiers: .command)
+            .disabled(actions == nil)
+        }
+
+        // Playback menu
+        CommandMenu("Playback") {
+            Button(actions?.isPlaying == true ? "Pause" : "Play") {
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                actions?.onTogglePlayPause()
+            }
+            .keyboardShortcut(.space, modifiers: [])
+            .disabled(actions == nil || focusObserver.isEditingText)
+
+            Divider()
+
+            Button("Next Track") {
+                actions?.onNextTrack()
+            }
+            .keyboardShortcut(.rightArrow, modifiers: .command)
+            .disabled(actions == nil || actions?.canNavigateTracks == false)
+
+            Button("Previous Track") {
+                actions?.onPreviousTrack()
+            }
+            .keyboardShortcut(.leftArrow, modifiers: .command)
+            .disabled(actions == nil || actions?.canNavigateTracks == false)
+
+            Divider()
+
+            Button("Skip Forward 15 Seconds") {
+                actions?.onCommandUp()
+            }
+            .keyboardShortcut(.upArrow, modifiers: .command)
+            .disabled(actions == nil)
+
+            Button("Skip Back 15 Seconds") {
+                actions?.onCommandDown()
+            }
+            .keyboardShortcut(.downArrow, modifiers: .command)
+            .disabled(actions == nil)
+
+            Divider()
+
+            Button("Toggle Lyrics") {
+                actions?.onToggleLyrics()
+            }
+            .keyboardShortcut("l", modifiers: .command)
+            .disabled(actions == nil)
+
+            Button("Toggle Queue") {
+                actions?.onToggleQueue()
+            }
+            .keyboardShortcut("u", modifiers: .command)
+            .disabled(actions == nil)
+        }
+
+        // Navigate menu
+        CommandMenu("Navigate") {
+            Button("Home") {
+                actions?.onSelectHome()
+            }
+            .keyboardShortcut("1", modifiers: .command)
+            .disabled(actions == nil)
+
+            Button("Library") {
+                actions?.onSelectLibrary()
+            }
+            .keyboardShortcut("2", modifiers: .command)
+            .disabled(actions == nil)
+
+            Button("Search") {
+                actions?.onSelectSearch()
+            }
+            .keyboardShortcut("3", modifiers: .command)
+            .disabled(actions == nil)
+
+            Divider()
+
+            Button("Focus Search") {
+                actions?.onFocusSearch()
+            }
+            .keyboardShortcut("f", modifiers: .command)
+            .disabled(actions == nil)
+        }
+    }
+}
+
+// MARK: - View Registration Helpers
+
+public extension View {
+    /// Exposes this window's playback and navigation callbacks to `MobileKeyboardCommands`.
+    func mobileKeyboardActions(_ actions: MobileKeyboardCommandActions) -> some View {
+        focusedSceneValue(\.mobileKeyboardActions, actions)
+    }
+
+    /// Optional explicit modifier for custom SwiftUI focusable inputs that should suppress bare `Space`.
+    func mobileGuardsSpaceShortcut(when isFocused: Bool) -> some View {
+        onChange(of: isFocused) { _, newValue in
+            MobileTextInputFocusObserver.shared.setExplicitTextFocus(newValue)
+        }
+    }
+}
