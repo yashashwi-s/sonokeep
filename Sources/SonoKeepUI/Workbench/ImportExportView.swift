@@ -13,7 +13,9 @@ public struct ImportExportView: View {
         case itunes = "Apple Music / iTunes"
         case swinsian = "Swinsian 3"
         case lastFM = "Last.fm Stats"
+        case streamingMatcher = "Match Streaming Playlist"
         case playlists = "Playlists"
+        case mixtape = "Export Digital Mixtape"
         case backup = "Backup & Export"
 
         var id: String { rawValue }
@@ -49,6 +51,23 @@ public struct ImportExportView: View {
     @State private var exportPlaylistSelection: String = "currentView"
     @State private var exportFormat: PlaylistFileFormat = .m3u8
     @State private var exportRelativePaths: Bool = true
+
+    // 3b. Streaming Playlist Matcher (Spotify CSV / M3U8)
+    @State private var streamingFilePath: String?
+    @State private var streamingReport: StreamingMatchReport?
+    @State private var streamingPlaylistName: String = ""
+    @State private var isMatchingStreaming: Bool = false
+    @State private var isCreatingMatchedPlaylist: Bool = false
+
+    // 3c. Digital Mixtape Exporter
+    @State private var mixtapePlaylistSelection: String = "currentView"
+    @State private var mixtapeTitle: String = ""
+    @State private var mixtapeCreator: String = ""
+    @State private var mixtapeDedicationNote: String = ""
+    @State private var mixtapeIncludeM3U8: Bool = true
+    @State private var mixtapeIncludeLinerNotes: Bool = true
+    @State private var isExportingMixtape: Bool = false
+    @State private var lastMixtapeResult: DigitalMixtapeResult?
 
     // 4. Database Backup, Integrity & Export
     @State private var integrityResult: (ok: Bool, checkedAt: Date)?
@@ -156,8 +175,12 @@ public struct ImportExportView: View {
                             swinsianImportSection
                         case .lastFM:
                             lastFMImportSection
+                        case .streamingMatcher:
+                            streamingMatcherSection
                         case .playlists:
                             playlistIOSection
+                        case .mixtape:
+                            digitalMixtapeSection
                         case .backup:
                             databaseBackupSection
                         }
@@ -615,6 +638,296 @@ public struct ImportExportView: View {
         }
     }
 
+    // MARK: - 3b. Match Spotify / Apple Music Playlist
+
+    private var streamingMatcherSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            WorkbenchCard(
+                title: "Match Streaming Playlist (Spotify CSV / M3U8)",
+                subtitle: "Compare an Exportify / TuneMyMusic CSV, M3U8, or plain Artist - Title list against your local library."
+            ) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await pickAndMatchStreamingPlaylist() }
+                        } label: {
+                            if isMatchingStreaming {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Choose CSV / M3U8 File…")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(isMatchingStreaming)
+
+                        if let path = streamingFilePath {
+                            Text(path)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        } else {
+                            Text("Supports Spotify Exportify CSV, TuneMyMusic CSV, M3U/M3U8, and plain text lists.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+
+                    if let report = streamingReport {
+                        Divider()
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("\(report.matchedCount) of \(report.totalEntries) songs matched in your library")
+                                .font(.callout.weight(.semibold).monospacedDigit())
+
+                            HStack(spacing: 16) {
+                                metricPair("Exact", value: report.exactCount)
+                                metricPair("Strong", value: report.strongCount)
+                                metricPair("Fuzzy", value: report.fuzzyCount)
+                                metricPair("Missing", value: report.unmatchedCount)
+                                metricPair("Missing Albums", value: report.missingAlbums.count)
+                                Spacer()
+                            }
+
+                            HStack(spacing: 8) {
+                                Text("Playlist name:")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                TextField("Local playlist name", text: $streamingPlaylistName)
+                                    .textFieldStyle(.roundedBorder)
+                                    .controlSize(.small)
+                                    .frame(maxWidth: 260)
+                                Spacer()
+                            }
+
+                            HStack(spacing: 8) {
+                                Button {
+                                    Task { await createLocalPlaylistFromMatch(report) }
+                                } label: {
+                                    if isCreatingMatchedPlaylist {
+                                        ProgressView().controlSize(.small)
+                                    } else {
+                                        Text("Create Local Playlist (\(report.matchedCount))")
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                                .disabled(report.matchedTracks.isEmpty || isCreatingMatchedPlaylist)
+
+                                Button("Save Missing Albums Checklist (.md)…") {
+                                    saveMissingAlbumsChecklist(report)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(report.unmatchedEntries.isEmpty)
+
+                                Spacer()
+
+                                Button("Clear") {
+                                    streamingReport = nil
+                                    streamingFilePath = nil
+                                    streamingPlaylistName = ""
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+
+                        if !report.items.isEmpty {
+                            Divider()
+
+                            HStack(spacing: 8) {
+                                Text("Imported Track").frame(maxWidth: .infinity, alignment: .leading)
+                                Text("Local Match").frame(maxWidth: .infinity, alignment: .leading)
+                                Text("Status").frame(width: 56, alignment: .trailing)
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+
+                            ScrollView {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(report.items.prefix(200)) { item in
+                                        HStack(spacing: 8) {
+                                            VStack(alignment: .leading, spacing: 1) {
+                                                Text(item.entry.title)
+                                                    .font(.caption)
+                                                    .lineLimit(1)
+                                                Text(item.entry.artist.isEmpty ? "Unknown Artist" : item.entry.artist)
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                                            if let matched = item.matchedTrack {
+                                                VStack(alignment: .leading, spacing: 1) {
+                                                    Text(matched.displayTitle)
+                                                        .font(.caption)
+                                                        .lineLimit(1)
+                                                    Text(matched.album.isEmpty ? matched.artistDisplay : "\(matched.artistDisplay) · \(matched.album)")
+                                                        .font(.caption2)
+                                                        .foregroundStyle(.secondary)
+                                                        .lineLimit(1)
+                                                }
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                            } else {
+                                                Text(item.entry.album.isEmpty ? "Not in library" : "Missing · \(item.entry.album)")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.tertiary)
+                                                    .lineLimit(1)
+                                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                            }
+
+                                            Text(item.confidence.displayName)
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundStyle(item.confidence == .unmatched ? Color.secondary : Color.primary)
+                                                .frame(width: 56, alignment: .trailing)
+                                        }
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 4)
+                                        Divider()
+                                    }
+                                }
+                            }
+                            .background(Color(nsColor: .textBackgroundColor))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            )
+                            .frame(minHeight: 120, maxHeight: 240)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - 3c. Export Digital Mixtape
+
+    private var digitalMixtapeSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            WorkbenchCard(
+                title: "Export Digital Mixtape",
+                subtitle: "Copies untouched audio files into a self-contained folder with cover.jpg, playlist.m3u8, and plain-text LINER_NOTES.txt."
+            ) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                        GridRow {
+                            Text("Playlist:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Picker("Mixtape Playlist", selection: $mixtapePlaylistSelection) {
+                                Text("Current View (\(appState.displayedTracks.count) tracks)").tag("currentView")
+                                if !appState.manualPlaylists.isEmpty {
+                                    Divider()
+                                    ForEach(appState.manualPlaylists) { mp in
+                                        Text("\(mp.name) (\(mp.trackIDs.count))").tag("manual:\(mp.id.uuidString)")
+                                    }
+                                }
+                                if !appState.smartPlaylists.isEmpty {
+                                    Divider()
+                                    ForEach(appState.smartPlaylists) { sp in
+                                        Text("Smart: \(sp.name)").tag("smart:\(sp.id.uuidString)")
+                                    }
+                                }
+                            }
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .frame(width: 280)
+                        }
+
+                        GridRow {
+                            Text("Title:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            TextField("Leave blank to use playlist name", text: $mixtapeTitle)
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                                .frame(maxWidth: 300)
+                        }
+
+                        GridRow {
+                            Text("Curated by:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            TextField("Optional name for liner notes", text: $mixtapeCreator)
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                                .frame(maxWidth: 300)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Dedication note (optional):")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextEditor(text: $mixtapeDedicationNote)
+                            .font(.caption)
+                            .frame(height: 68)
+                            .padding(4)
+                            .background(Color(nsColor: .textBackgroundColor))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            )
+                    }
+
+                    HStack(spacing: 14) {
+                        Toggle("Include playlist.m3u8", isOn: $mixtapeIncludeM3U8)
+                        Toggle("Include LINER_NOTES.txt", isOn: $mixtapeIncludeLinerNotes)
+                    }
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await exportDigitalMixtape() }
+                        } label: {
+                            if isExportingMixtape {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Choose Folder & Export Mixtape…")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(isExportingMixtape)
+
+                        Spacer()
+                    }
+
+                    if let result = lastMixtapeResult {
+                        Divider()
+
+                        HStack(spacing: 12) {
+                            metricPair("Copied", value: result.copiedTrackCount)
+                            if !result.skippedMissingFiles.isEmpty {
+                                metricPair("Skipped", value: result.skippedMissingFiles.count)
+                            }
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(WorkbenchFormatters.byteCount(result.totalBytes))
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                                Text("Total Size")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+
+                            Button("Reveal in Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([result.exportedFolderURL])
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - 4. Database Backup, Integrity & CSV/JSON
 
     private var databaseBackupSection: some View {
@@ -1025,13 +1338,17 @@ public struct ImportExportView: View {
     }
 
     private func resolveExportPlaylist() -> (String, [Track]) {
-        if exportPlaylistSelection.hasPrefix("manual:"),
-           let id = UUID(uuidString: String(exportPlaylistSelection.dropFirst("manual:".count))),
+        resolvePlaylist(for: exportPlaylistSelection)
+    }
+
+    private func resolvePlaylist(for selection: String) -> (String, [Track]) {
+        if selection.hasPrefix("manual:"),
+           let id = UUID(uuidString: String(selection.dropFirst("manual:".count))),
            let mp = appState.manualPlaylists.first(where: { $0.id == id }) {
             return (mp.name, mp.trackIDs.compactMap { appState.tracksByID[$0] })
         }
-        if exportPlaylistSelection.hasPrefix("smart:"),
-           let id = UUID(uuidString: String(exportPlaylistSelection.dropFirst("smart:".count))),
+        if selection.hasPrefix("smart:"),
+           let id = UUID(uuidString: String(selection.dropFirst("smart:".count))),
            let sp = appState.smartPlaylists.first(where: { $0.id == id }) {
             let sourceNames = Dictionary(
                 appState.sources.map { ($0.id, $0.name) },
@@ -1046,6 +1363,134 @@ public struct ImportExportView: View {
             return (sp.name, tracks)
         }
         return ("SonoKeep View", appState.displayedTracks)
+    }
+
+    private func pickAndMatchStreamingPlaylist() async {
+        errorBanner = nil
+        statusBanner = nil
+        guard let url = NativeFilePanels.chooseFile(
+            title: "Select Spotify CSV, M3U8, or Playlist Text File",
+            allowedExtensions: ["csv", "m3u", "m3u8", "txt"]
+        ) else { return }
+
+        isMatchingStreaming = true
+        defer { isMatchingStreaming = false }
+
+        let librarySnapshot = appState.allTracks
+        do {
+            let report = try await Task.detached(priority: .userInitiated) {
+                let parsed = try StreamingPlaylistMatcher.parse(url: url)
+                return StreamingPlaylistMatcher.match(
+                    entries: parsed.entries,
+                    against: librarySnapshot,
+                    sourceName: parsed.sourceName
+                )
+            }.value
+
+            streamingFilePath = url.path
+            streamingReport = report
+            streamingPlaylistName = report.sourceName
+            statusBanner = "Matched \(report.matchedCount) of \(report.totalEntries) songs in your library."
+        } catch {
+            errorBanner = "Failed to match playlist file: \(error.localizedDescription)"
+        }
+    }
+
+    private func createLocalPlaylistFromMatch(_ report: StreamingMatchReport) async {
+        guard !report.matchedTracks.isEmpty else { return }
+        isCreatingMatchedPlaylist = true
+        errorBanner = nil
+        defer { isCreatingMatchedPlaylist = false }
+
+        let trimmedName = streamingPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalName = trimmedName.isEmpty ? report.sourceName : trimmedName
+        let trackIDs = report.matchedTracks.map(\.id)
+        await appState.createManualPlaylist(name: finalName, trackIDs: trackIDs)
+        statusBanner = "Created local playlist \"\(finalName)\" with \(trackIDs.count) matched \(trackIDs.count == 1 ? "track" : "tracks")."
+    }
+
+    private func saveMissingAlbumsChecklist(_ report: StreamingMatchReport) {
+        errorBanner = nil
+        let safeStem = DigitalMixtapeExporter.sanitizeFilenameComponent(
+            report.sourceName,
+            fallback: "Missing-Albums",
+            maxLength: 80
+        )
+        guard let dest = NativeFilePanels.chooseSaveFile(
+            title: "Save Missing Albums Checklist",
+            defaultFilename: "\(safeStem)-Missing-Albums.md",
+            allowedExtensions: ["md"]
+        ) else { return }
+
+        let markdown = report.missingAlbumsChecklistMarkdown()
+        do {
+            try markdown.write(to: dest, atomically: true, encoding: .utf8)
+            statusBanner = "Saved missing albums checklist (\(report.missingAlbums.count) albums) to \(dest.lastPathComponent)."
+            appState.showToast("Checklist Saved", detail: dest.lastPathComponent)
+        } catch {
+            errorBanner = "Failed to save checklist: \(error.localizedDescription)"
+        }
+    }
+
+    private func exportDigitalMixtape() async {
+        errorBanner = nil
+        statusBanner = nil
+
+        let (resolvedName, tracks) = resolvePlaylist(for: mixtapePlaylistSelection)
+        guard !tracks.isEmpty else {
+            errorBanner = "Selected playlist has no tracks to export."
+            return
+        }
+
+        guard let destinationParent = NativeFilePanels.chooseDirectory(
+            title: "Choose Destination Folder for Digital Mixtape"
+        ) else { return }
+
+        isExportingMixtape = true
+        defer { isExportingMixtape = false }
+
+        let trimmedTitle = mixtapeTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalTitle = trimmedTitle.isEmpty ? resolvedName : trimmedTitle
+        let artworkData = await resolveMixtapeArtwork(for: tracks)
+
+        let request = DigitalMixtapeRequest(
+            title: finalTitle,
+            creator: mixtapeCreator,
+            dedicationNote: mixtapeDedicationNote,
+            tracks: tracks,
+            artworkData: artworkData,
+            includeM3U8: mixtapeIncludeM3U8,
+            includeLinerNotes: mixtapeIncludeLinerNotes
+        )
+
+        do {
+            let result = try await Task.detached(priority: .userInitiated) {
+                try DigitalMixtapeExporter.export(request, into: destinationParent)
+            }.value
+
+            lastMixtapeResult = result
+            let skippedSuffix = result.skippedMissingFiles.isEmpty
+                ? ""
+                : " (\(result.skippedMissingFiles.count) missing file(s) skipped)"
+            let summary = "Exported \(result.copiedTrackCount) tracks (\(WorkbenchFormatters.byteCount(result.totalBytes))) to \(result.exportedFolderURL.lastPathComponent)\(skippedSuffix)."
+            statusBanner = summary
+            appState.showToast("Digital Mixtape Exported", detail: result.exportedFolderURL.lastPathComponent)
+        } catch {
+            errorBanner = "Digital Mixtape export failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func resolveMixtapeArtwork(for tracks: [Track]) async -> Data? {
+        for track in tracks {
+            guard let hash = track.artworkHash, !hash.isEmpty else { continue }
+            if let cached = appState.artworkCache.cachedRawData(hash: hash) {
+                return cached
+            }
+            if let stored = try? await appState.database.fetchArtwork(hash: hash) {
+                return stored.data
+            }
+        }
+        return nil
     }
 
     private func createBackupToCustomPath() async {

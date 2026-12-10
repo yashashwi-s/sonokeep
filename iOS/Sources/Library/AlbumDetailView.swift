@@ -16,6 +16,8 @@ public struct AlbumDetailView: View {
     @State private var tracksToEditTags: [Track]?
     @State private var tracksToAddToPlaylist: [UUID]?
     @State private var tracksPendingDeletion: [Track]?
+    @State private var albumNote: AlbumNoteRecord?
+    @State private var isEditingAlbumNote: Bool = false
 
     public init(albumID: String, store: MobileLibraryStore) {
         self.albumID = albumID
@@ -81,6 +83,16 @@ public struct AlbumDetailView: View {
                 AddToPlaylistSheet(trackIDs: ids, store: store)
             }
         }
+        .sheet(isPresented: $isEditingAlbumNote) {
+            if let album {
+                MobileAlbumNoteEditorSheet(
+                    album: album,
+                    existingRecord: albumNote
+                ) { updated in
+                    albumNote = updated
+                }
+            }
+        }
         .confirmationDialog(
             "Delete from Library",
             isPresented: Binding(
@@ -133,6 +145,8 @@ public struct AlbumDetailView: View {
             }
 
             Section {
+                albumNotesFooterRow(album)
+
                 VStack(alignment: .leading, spacing: 4) {
                     Text(MobileLibraryFormatting.formatSummary(for: album))
                         .font(.footnote)
@@ -204,6 +218,50 @@ public struct AlbumDetailView: View {
                 heroTint = nil
             }
         }
+        .task(id: album.id) {
+            albumNote = await LocalAlbumNotesStore.shared.note(for: album)
+        }
+    }
+
+    private func albumNotesFooterRow(_ album: GroupedAlbum) -> some View {
+        Button {
+            isEditingAlbumNote = true
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "note.text")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("Album Notes")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(albumNote == nil ? "Add" : "Edit")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let note = albumNote, !note.isEmpty {
+                    if !note.acquiredNote.isEmpty {
+                        Text(note.acquiredNote)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    if !note.note.isEmpty {
+                        Text(note.note)
+                            .font(.footnote)
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(5)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(albumNote == nil ? "Add album note for \(album.title)" : "Edit album note for \(album.title)")
     }
 
     private var heroTintBackground: Color {
@@ -452,6 +510,99 @@ public struct AlbumDetailView: View {
                     .frame(width: 28, height: 28)
             }
             .accessibilityLabel("More actions for \(track.displayTitle)")
+        }
+    }
+}
+
+// MARK: - Local Album Notes Editor Sheet (iOS 17.0+)
+
+private struct MobileAlbumNoteEditorSheet: View {
+    let album: GroupedAlbum
+    let existingRecord: AlbumNoteRecord?
+    let onSaved: (AlbumNoteRecord?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var acquiredNote: String
+    @State private var noteText: String
+    @State private var isSaving: Bool = false
+
+    init(
+        album: GroupedAlbum,
+        existingRecord: AlbumNoteRecord?,
+        onSaved: @escaping (AlbumNoteRecord?) -> Void
+    ) {
+        self.album = album
+        self.existingRecord = existingRecord
+        self.onSaved = onSaved
+        self._acquiredNote = State(initialValue: existingRecord?.acquiredNote ?? "")
+        self._noteText = State(initialValue: existingRecord?.note ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(album.title)
+                            .font(.headline)
+                        Text(album.albumArtist)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                Section("Where Acquired") {
+                    TextField("Record shop, Bandcamp, gift...", text: $acquiredNote)
+                }
+
+                Section("Personal Notes") {
+                    TextEditor(text: $noteText)
+                        .frame(minHeight: 160)
+                }
+
+                if existingRecord != nil {
+                    Section {
+                        Button("Delete Note", role: .destructive) {
+                            saveNote(note: "", acquired: "")
+                        }
+                        .disabled(isSaving)
+                    }
+                }
+            }
+            .navigationTitle("Album Notes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        saveNote(note: noteText, acquired: acquiredNote)
+                    }
+                    .disabled(isSaving)
+                }
+            }
+        }
+    }
+
+    private func saveNote(note: String, acquired: String) {
+        isSaving = true
+        Task {
+            let updated = try? await LocalAlbumNotesStore.shared.save(
+                albumKey: LocalAlbumNotesStore.albumKey(for: album),
+                albumTitle: album.title,
+                albumArtist: album.albumArtist,
+                note: note,
+                acquiredNote: acquired
+            )
+            await MainActor.run {
+                isSaving = false
+                onSaved(updated)
+                dismiss()
+            }
         }
     }
 }
