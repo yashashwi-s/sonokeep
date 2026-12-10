@@ -145,7 +145,9 @@ enum WidgetCommandDispatcher {
         )
 
         WidgetCenter.shared.reloadAllTimelines()
-        ControlCenter.shared.reloadAllControls()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
     }
 }
 
@@ -177,7 +179,8 @@ enum WidgetArtworkLoader {
 struct TogglePlaybackWidgetIntent: AudioPlaybackIntent {
     static var title: LocalizedStringResource = "Play or Pause SonoKeep"
     static var description = IntentDescription("Toggles playback in SonoKeep.")
-    static var supportedModes: IntentModes = .background
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
     static var isDiscoverable: Bool = false
 
     init() {}
@@ -195,7 +198,8 @@ struct TogglePlaybackWidgetIntent: AudioPlaybackIntent {
 struct NextTrackWidgetIntent: AudioPlaybackIntent {
     static var title: LocalizedStringResource = "Next Track in SonoKeep"
     static var description = IntentDescription("Skips to the next track in SonoKeep.")
-    static var supportedModes: IntentModes = .background
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
     static var isDiscoverable: Bool = false
 
     init() {}
@@ -209,7 +213,8 @@ struct NextTrackWidgetIntent: AudioPlaybackIntent {
 struct PreviousTrackWidgetIntent: AudioPlaybackIntent {
     static var title: LocalizedStringResource = "Previous Track in SonoKeep"
     static var description = IntentDescription("Returns to the previous track in SonoKeep.")
-    static var supportedModes: IntentModes = .background
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
     static var isDiscoverable: Bool = false
 
     init() {}
@@ -297,10 +302,16 @@ private struct ArtworkThumbnailView: View {
     var body: some View {
         Group {
             if let artwork {
-                Image(uiImage: artwork)
-                    .resizable()
-                    .widgetAccentedRenderingMode(.fullColor)
-                    .scaledToFill()
+                if #available(iOS 18.0, *) {
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .widgetAccentedRenderingMode(.fullColor)
+                        .scaledToFill()
+                } else {
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .scaledToFill()
+                }
             } else {
                 ZStack {
                     Color.secondary.opacity(0.16)

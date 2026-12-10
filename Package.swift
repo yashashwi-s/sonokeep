@@ -9,7 +9,7 @@ let package = Package(
     name: "SonoKeep",
     platforms: [
         .macOS(.v14),
-        .iOS(.v26)
+        .iOS(.v17)
     ],
     products: [
         .library(name: "CSonoKeepCodecs", targets: ["CSonoKeepCodecs"]),

@@ -508,14 +508,14 @@ private struct UtilitySheetDestinationView: View {
         case .macPairing:
             MacSyncPairingSheet(syncManager: container.syncManager)
                 .presentationDetents([.medium, .large])
-                .presentationSizing(.form)
+                .mobilePresentationSizingForm()
         case .wifiTransfer:
             NavigationStack {
                 WiFiBrowserTransferView(importManager: container.importManager, showsDoneButton: true)
             }
         case .eq:
             PerRouteEQSheet(controller: container.playbackController)
-                .presentationSizing(.page)
+                .mobilePresentationSizingPage()
         case .sleepTimer:
             SleepTimerSheet(controller: container.playbackController)
                 .presentationDetents([.medium, .large])
@@ -683,7 +683,7 @@ private struct IPadNowPlayingSheetHost: View {
             switch sheet {
             case .eq:
                 PerRouteEQSheet(controller: playback)
-                    .presentationSizing(.page)
+                    .mobilePresentationSizingPage()
                     .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
             case .sleepTimer:
                 SleepTimerSheet(controller: playback)
@@ -740,7 +740,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
             switch sheet {
             case .eq:
                 PerRouteEQSheet(controller: playback)
-                    .presentationSizing(.page)
+                    .mobilePresentationSizingPage()
                     .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
             case .sleepTimer:
                 SleepTimerSheet(controller: playback)

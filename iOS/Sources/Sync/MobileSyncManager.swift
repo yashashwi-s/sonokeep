@@ -201,6 +201,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var autoSyncDebounceTask: Task<Void, Never>?
     private var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     private var lifecycleTokens: [NSObjectProtocol] = []
+    #if canImport(UIKit)
+    private var legacyBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    #endif
 
     // MARK: - Init
 
@@ -519,6 +522,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         activeSyncPeerID = nil
         backgroundTasks.restoreIdleTimer()
         backgroundTasks.finishContinuedTask(success: false)
+        endLegacyBackgroundTaskIfNeeded()
         if case .syncing = phase {
             phase = .idle
         }
@@ -560,6 +564,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             activeSession = nil
             activeSyncPeerID = nil
             backgroundTasks.restoreIdleTimer()
+            endLegacyBackgroundTaskIfNeeded()
             Task { await session.disconnect() }
         }
 
@@ -794,12 +799,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         backgroundTasks.restoreIdleTimer()
 
         if case .syncing(let completed, let total, _, let title) = phase {
-            Task { [weak self] in
-                await self?.backgroundTasks.requestContinuedProcessing(
-                    completed: completed,
-                    total: total,
-                    currentTrackTitle: title
-                )
+            if #available(iOS 26.0, *) {
+                Task { [weak self] in
+                    await self?.backgroundTasks.requestContinuedProcessing(
+                        completed: completed,
+                        total: total,
+                        currentTrackTitle: title
+                    )
+                }
+            } else {
+                beginLegacyBackgroundSyncWindowIfNeeded()
             }
         }
 
@@ -812,6 +821,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     public func handleAppDidBecomeActive() {
         isAppInForeground = true
+        endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
 
         if case .pausedBackground = phase {
@@ -882,6 +892,27 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         phase = .pausedBackground(remaining: remaining)
+        endLegacyBackgroundTaskIfNeeded()
+    }
+
+    private func beginLegacyBackgroundSyncWindowIfNeeded() {
+        #if canImport(UIKit)
+        guard legacyBackgroundTaskID == .invalid else { return }
+        legacyBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "SonoKeepMacSync") { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleBackgroundTaskExpiration()
+            }
+        }
+        #endif
+    }
+
+    private func endLegacyBackgroundTaskIfNeeded() {
+        #if canImport(UIKit)
+        guard legacyBackgroundTaskID != .invalid else { return }
+        let taskID = legacyBackgroundTaskID
+        legacyBackgroundTaskID = .invalid
+        UIApplication.shared.endBackgroundTask(taskID)
+        #endif
     }
 
     // MARK: - Scope Catalog Refresh
