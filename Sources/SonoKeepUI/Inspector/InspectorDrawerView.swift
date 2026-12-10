@@ -145,6 +145,11 @@ public struct InspectorDrawerView: View {
                 selectionHeader
                 Divider()
 
+                if let primary = primaryTrack {
+                    InspectorAlbumNotesSection(track: primary)
+                    Divider()
+                }
+
                 switch appState.inspectorTab {
                 case .tags:
                     InspectorTagsEditorTab(
@@ -2860,6 +2865,268 @@ private struct InspectorDetailsAndQualityTab: View {
             updated.fileHash = hash
             try? await appState.database.upsertTrack(updated)
             await appState.reloadTracksFromDatabase()
+        }
+    }
+}
+
+// MARK: - 5. Local Album Notes Section (Zero-Lock-In JSON Journal)
+
+private struct InspectorAlbumNotesSection: View {
+    @Environment(\.skPalette) private var palette
+    let track: Track
+
+    private enum NoteField: Hashable {
+        case acquired
+        case note
+    }
+
+    @State private var isExpanded: Bool = false
+    @State private var loadedAlbumKey: String = ""
+    @State private var loadedAlbumTitle: String = ""
+    @State private var loadedAlbumArtist: String = ""
+    @State private var noteText: String = ""
+    @State private var acquiredText: String = ""
+    @State private var savedRecord: AlbumNoteRecord? = nil
+    @State private var statusHint: String? = nil
+    @FocusState private var focusedField: NoteField?
+
+    private var albumKey: String {
+        LocalAlbumNotesStore.albumKey(for: track)
+    }
+
+    private var albumTitle: String {
+        let base = AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle
+        return base.isEmpty ? "Unknown Album" : base
+    }
+
+    private var albumArtist: String {
+        AlbumGrouper.resolvedAlbumArtist(for: track)
+    }
+
+    private var hasUnsavedChanges: Bool {
+        let trimmedNote = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAcquired = acquiredText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let savedNote = savedRecord?.note ?? ""
+        let savedAcquired = savedRecord?.acquiredNote ?? ""
+        return trimmedNote != savedNote || trimmedAcquired != savedAcquired
+    }
+
+    private var hasAnyContent: Bool {
+        !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !acquiredText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || savedRecord != nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                isExpanded.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 10)
+
+                    Text("Album Notes")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+
+                    if !isExpanded, let saved = savedRecord, !saved.isEmpty {
+                        Text(saved.note.isEmpty ? saved.acquiredNote : saved.note)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(albumTitle) · \(albumArtist)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Where acquired")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        TextField("Record shop, Bandcamp, gift…", text: $acquiredText)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .font(.caption)
+                            .focused($focusedField, equals: .acquired)
+                            .onSubmit {
+                                commitSave(
+                                    key: albumKey,
+                                    title: albumTitle,
+                                    artist: albumArtist,
+                                    note: noteText,
+                                    acquired: acquiredText
+                                )
+                            }
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Personal notes")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        ZStack(alignment: .topLeading) {
+                            TextEditor(text: $noteText)
+                                .font(.caption)
+                                .scrollContentBackground(.hidden)
+                                .focused($focusedField, equals: .note)
+                                .padding(4)
+                            if noteText.isEmpty {
+                                Text("Memories, pressing notes, first listen…")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 6)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .frame(height: 74)
+                        .background(Color(nsColor: .textBackgroundColor))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        )
+                    }
+
+                    HStack(spacing: 8) {
+                        Text(statusHint ?? "Saved locally to album-notes.json")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+
+                        Spacer()
+
+                        if hasAnyContent {
+                            Button("Clear") {
+                                noteText = ""
+                                acquiredText = ""
+                                commitSave(
+                                    key: albumKey,
+                                    title: albumTitle,
+                                    artist: albumArtist,
+                                    note: "",
+                                    acquired: ""
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        }
+
+                        Button("Save") {
+                            commitSave(
+                                key: albumKey,
+                                title: albumTitle,
+                                artist: albumArtist,
+                                note: noteText,
+                                acquired: acquiredText
+                            )
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .disabled(!hasUnsavedChanges)
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .task(id: albumKey) {
+            if !loadedAlbumKey.isEmpty && loadedAlbumKey != albumKey && hasUnsavedChanges {
+                let prevKey = loadedAlbumKey
+                let prevTitle = loadedAlbumTitle
+                let prevArtist = loadedAlbumArtist
+                let prevNote = noteText
+                let prevAcquired = acquiredText
+                _ = try? await LocalAlbumNotesStore.shared.save(
+                    albumKey: prevKey,
+                    albumTitle: prevTitle,
+                    albumArtist: prevArtist,
+                    note: prevNote,
+                    acquiredNote: prevAcquired
+                )
+            }
+
+            let targetKey = albumKey
+            let record = await LocalAlbumNotesStore.shared.note(forKey: targetKey)
+            guard targetKey == albumKey else { return }
+            loadedAlbumKey = targetKey
+            loadedAlbumTitle = albumTitle
+            loadedAlbumArtist = albumArtist
+            savedRecord = record
+            noteText = record?.note ?? ""
+            acquiredText = record?.acquiredNote ?? ""
+            statusHint = nil
+        }
+        .onChange(of: focusedField) { oldValue, newValue in
+            if oldValue != nil && newValue == nil && hasUnsavedChanges {
+                commitSave(
+                    key: albumKey,
+                    title: albumTitle,
+                    artist: albumArtist,
+                    note: noteText,
+                    acquired: acquiredText
+                )
+            }
+        }
+        .onDisappear {
+            if !loadedAlbumKey.isEmpty && hasUnsavedChanges {
+                let key = loadedAlbumKey
+                let title = loadedAlbumTitle
+                let artist = loadedAlbumArtist
+                let note = noteText
+                let acquired = acquiredText
+                Task {
+                    _ = try? await LocalAlbumNotesStore.shared.save(
+                        albumKey: key,
+                        albumTitle: title,
+                        albumArtist: artist,
+                        note: note,
+                        acquiredNote: acquired
+                    )
+                }
+            }
+        }
+    }
+
+    private func commitSave(
+        key: String,
+        title: String,
+        artist: String,
+        note: String,
+        acquired: String
+    ) {
+        Task {
+            do {
+                let updated = try await LocalAlbumNotesStore.shared.save(
+                    albumKey: key,
+                    albumTitle: title,
+                    albumArtist: artist,
+                    note: note,
+                    acquiredNote: acquired
+                )
+                guard key == albumKey else { return }
+                savedRecord = updated
+                noteText = updated?.note ?? ""
+                acquiredText = updated?.acquiredNote ?? ""
+                statusHint = updated == nil ? "Cleared" : "Saved"
+            } catch {
+                statusHint = "Could not save note"
+            }
         }
     }
 }
