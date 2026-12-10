@@ -5,7 +5,9 @@ import WidgetKit
 struct SonoKeepWidgetsBundle: WidgetBundle {
     var body: some Widget {
         SonoKeepNowPlayingWidget()
-        SonoKeepPlaybackControlWidget()
-        SonoKeepOpenControlWidget()
+        if #available(iOS 18.0, *) {
+            SonoKeepPlaybackControlWidget()
+            SonoKeepOpenControlWidget()
+        }
     }
 }

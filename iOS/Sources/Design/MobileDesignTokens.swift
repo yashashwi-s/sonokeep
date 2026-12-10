@@ -798,6 +798,26 @@ public extension View {
     func iPadNowPlayingToolbarItem() -> some View {
         modifier(IPadNowPlayingToolbarItemModifier())
     }
+
+    /// Applies `.presentationSizing(.page)` on iOS 18+ while keeping default sheet sizing on iOS 17.
+    @ViewBuilder
+    func mobilePresentationSizingPage() -> some View {
+        if #available(iOS 18.0, *) {
+            self.presentationSizing(.page)
+        } else {
+            self
+        }
+    }
+
+    /// Applies `.presentationSizing(.form)` on iOS 18+ while keeping default sheet sizing on iOS 17.
+    @ViewBuilder
+    func mobilePresentationSizingForm() -> some View {
+        if #available(iOS 18.0, *) {
+            self.presentationSizing(.form)
+        } else {
+            self
+        }
+    }
 }
 
 // MARK: - Reusable Native Artwork Placeholder

@@ -4,12 +4,14 @@ import WidgetKit
 
 // MARK: - Control Center State & Provider
 
+@available(iOS 18.0, *)
 struct SonoKeepPlaybackControlState: Sendable {
     let isPlaying: Bool
     let title: String
     let hasActiveTrack: Bool
 }
 
+@available(iOS 18.0, *)
 struct SonoKeepPlaybackControlProvider: ControlValueProvider {
     var previewValue: SonoKeepPlaybackControlState {
         SonoKeepPlaybackControlState(
@@ -31,11 +33,14 @@ struct SonoKeepPlaybackControlProvider: ControlValueProvider {
 
 // MARK: - Control Center Intents
 
+@available(iOS 18.0, *)
 struct SetSonoKeepPlaybackControlIntent: SetValueIntent, AudioPlaybackIntent {
     static var title: LocalizedStringResource = "Play / Pause"
     static var description = IntentDescription("Plays or pauses music in SonoKeep.")
-    static var supportedModes: IntentModes = .background
     static var isDiscoverable: Bool = false
+
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
 
     @Parameter(title: "Playing")
     var value: Bool
@@ -57,10 +62,11 @@ struct SetSonoKeepPlaybackControlIntent: SetValueIntent, AudioPlaybackIntent {
     }
 }
 
+@available(iOS 18.0, *)
 struct OpenSonoKeepControlIntent: AppIntent {
     static var title: LocalizedStringResource = "SonoKeep"
     static var description = IntentDescription("Opens SonoKeep.")
-    static var supportedModes: IntentModes = .foreground
+    static var openAppWhenRun: Bool = true
     static var isDiscoverable: Bool = false
 
     init() {}
@@ -73,6 +79,7 @@ struct OpenSonoKeepControlIntent: AppIntent {
 
 // MARK: - Control Center Controls
 
+@available(iOS 18.0, *)
 struct SonoKeepPlaybackControlWidget: ControlWidget {
     static let kind = "audio.sonokeep.control.playback"
 
@@ -97,6 +104,7 @@ struct SonoKeepPlaybackControlWidget: ControlWidget {
     }
 }
 
+@available(iOS 18.0, *)
 struct SonoKeepOpenControlWidget: ControlWidget {
     static let kind = "audio.sonokeep.control.open"
 

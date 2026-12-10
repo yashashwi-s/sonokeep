@@ -178,7 +178,7 @@ public struct MobileTagEditorSheet: View {
                 await hydrateSingleTrackLyricsIfNeeded()
             }
         }
-        .presentationSizing(.page)
+        .mobilePresentationSizingPage()
     }
 
     // MARK: - Sections

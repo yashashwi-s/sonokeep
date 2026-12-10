@@ -397,7 +397,8 @@ public struct SavedQueueEntityQuery: EntityStringQuery, Sendable {
 public struct PlayAlbumIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "Play Album in SonoKeep"
     public static var description = IntentDescription("Plays an album from your local SonoKeep library.")
-    public static var supportedModes: IntentModes = .background
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
 
     @Parameter(title: "Album", requestValueDialog: "Which album would you like to play?")
     public var album: AlbumAppEntity
@@ -424,7 +425,8 @@ public struct PlayAlbumIntent: AudioPlaybackIntent {
 public struct PlayPlaylistIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "Play Playlist in SonoKeep"
     public static var description = IntentDescription("Plays a manual or smart playlist from your SonoKeep library.")
-    public static var supportedModes: IntentModes = .background
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
 
     @Parameter(title: "Playlist", requestValueDialog: "Which playlist would you like to play?")
     public var playlist: PlaylistAppEntity
@@ -454,7 +456,8 @@ public struct PlayPlaylistIntent: AudioPlaybackIntent {
 public struct PlayArtistIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "Play Artist in SonoKeep"
     public static var description = IntentDescription("Plays songs by an artist in your SonoKeep library.")
-    public static var supportedModes: IntentModes = .background
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
 
     @Parameter(title: "Artist", requestValueDialog: "Which artist would you like to play?")
     public var artist: ArtistAppEntity
@@ -481,7 +484,8 @@ public struct PlayArtistIntent: AudioPlaybackIntent {
 public struct TogglePlaybackIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "Play or Pause SonoKeep"
     public static var description = IntentDescription("Toggles playback in SonoKeep.")
-    public static var supportedModes: IntentModes = .background
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
 
     public init() {}
 
@@ -501,7 +505,8 @@ public struct TogglePlaybackIntent: AudioPlaybackIntent {
 public struct SwitchSavedQueueIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "Switch Queue in SonoKeep"
     public static var description = IntentDescription("Switches playback to one of your saved queues in SonoKeep.")
-    public static var supportedModes: IntentModes = .background
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
 
     @Parameter(title: "Saved Queue", requestValueDialog: "Which saved queue would you like to switch to?")
     public var savedQueue: SavedQueueAppEntity

@@ -2,7 +2,7 @@ name: SonoKeepMobile
 options:
   bundleIdPrefix: audio.sonokeep
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "17.0"
   xcodeVersion: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
@@ -10,7 +10,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "1.2.0"
     CURRENT_PROJECT_VERSION: "1"
@@ -26,7 +26,7 @@ targets:
   SonoKeepMobile:
     type: application
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "17.0"
     sources:
       - path: Sources
     entitlements:
@@ -112,7 +112,7 @@ targets:
   SonoKeepWidgets:
     type: app-extension
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "17.0"
     sources:
       - path: Widgets
     entitlements:
@@ -138,7 +138,7 @@ targets:
   SonoKeepShareExtension:
     type: app-extension
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "17.0"
     sources:
       - path: ShareExtension
     entitlements:
@@ -168,7 +168,7 @@ targets:
   SonoKeepMobileTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "17.0"
     sources:
       - path: Tests
     settings:

@@ -6,8 +6,9 @@ import SonoKeepCore
 /// Unified root navigation shell for SonoKeep on iPhone and iPad.
 /// - `horizontalSizeClass == .regular`: renders `IPadWorkspaceView` (collapsible sidebar, multi-column
 ///   content, Stage Manager responsive layout, multi-window controls, drag & drop, split Now Playing).
-/// - `horizontalSizeClass == .compact`: renders a native iOS 26 3-tab `TabView` (`Home`, `Library`,
-///   `Search`) with native bottom accessory mini-player bar and full-screen Now Playing presentation.
+/// - `horizontalSizeClass == .compact`: renders a native 3-tab `TabView` (`Home`, `Library`, `Search`)
+///   with iOS 26+ `tabViewBottomAccessory` + `.tabBarMinimizeBehavior(.onScrollDown)`, iOS 18+ `Tab(...)`
+///   with a docked mini-player bar, and iOS 17 `.tabItem` with the same docked mini-player bar.
 public struct MobileAdaptiveShellView<
     HomeContent: View,
     CompactLibraryContent: View,
@@ -221,68 +222,13 @@ public struct MobileAdaptiveShellView<
 
     @ViewBuilder
     private var compactTabView: some View {
-        let baseTabView = TabView(selection: $selectedTab) {
-            Tab(MobileRootTab.home.title, systemImage: MobileRootTab.home.systemImage, value: MobileRootTab.home) {
-                NavigationStack {
-                    Group {
-                        if isLibraryEmpty {
-                            emptyStateContent()
-                        } else {
-                            homeContent()
-                        }
-                    }
-                    .id(isLibraryEmpty)
-                    .navigationTitle(isLibraryEmpty ? "SonoKeep" : MobileRootTab.home.title)
-                    .navigationBarTitleDisplayMode(.large)
-                    .toolbar {
-                        compactUtilityToolbar
-                    }
-                }
-            }
+        if #available(iOS 26.0, *) {
+            let baseTabView = compactModernTabView(dockLegacyMiniPlayer: false)
+                .tabBarMinimizeBehavior(.onScrollDown)
 
-            Tab(MobileRootTab.library.title, systemImage: MobileRootTab.library.systemImage, value: MobileRootTab.library) {
-                NavigationStack {
-                    Group {
-                        if isLibraryEmpty {
-                            emptyStateContent()
-                        } else {
-                            compactLibraryContent()
-                        }
-                    }
-                    .toolbar {
-                        compactUtilityToolbar
-                    }
-                }
-            }
-
-            Tab(MobileRootTab.search.title, systemImage: MobileRootTab.search.systemImage, value: MobileRootTab.search, role: .search) {
-                NavigationStack {
-                    if isLibraryEmpty {
-                        emptyStateContent()
-                    } else {
-                        searchContent()
-                    }
-                }
-            }
-        }
-        .tabBarMinimizeBehavior(.onScrollDown)
-
-        if #available(iOS 26.1, *) {
-            baseTabView
-                .tabViewBottomAccessory(isEnabled: nowPlayingState.currentTrack != nil) {
-                    CompactMiniPlayerAccessoryView(
-                        state: nowPlayingState,
-                        actions: nowPlayingActions,
-                        artwork: miniArtworkContent,
-                        onExpand: {
-                            isPresentingNowPlaying = true
-                        }
-                    )
-                }
-        } else {
-            baseTabView
-                .tabViewBottomAccessory {
-                    if nowPlayingState.currentTrack != nil {
+            if #available(iOS 26.1, *) {
+                baseTabView
+                    .tabViewBottomAccessory(isEnabled: nowPlayingState.currentTrack != nil) {
                         CompactMiniPlayerAccessoryView(
                             state: nowPlayingState,
                             actions: nowPlayingActions,
@@ -292,7 +238,138 @@ public struct MobileAdaptiveShellView<
                             }
                         )
                     }
+            } else {
+                baseTabView
+                    .tabViewBottomAccessory {
+                        if nowPlayingState.currentTrack != nil {
+                            CompactMiniPlayerAccessoryView(
+                                state: nowPlayingState,
+                                actions: nowPlayingActions,
+                                artwork: miniArtworkContent,
+                                onExpand: {
+                                    isPresentingNowPlaying = true
+                                }
+                            )
+                        }
+                    }
+            }
+        } else if #available(iOS 18.0, *) {
+            compactModernTabView(dockLegacyMiniPlayer: true)
+        } else {
+            compactLegacyTabView
+        }
+    }
+
+    @available(iOS 18.0, *)
+    private func compactModernTabView(dockLegacyMiniPlayer: Bool) -> some View {
+        TabView(selection: $selectedTab) {
+            Tab(MobileRootTab.home.title, systemImage: MobileRootTab.home.systemImage, value: MobileRootTab.home) {
+                compactHomeNavigationStack(dockLegacyMiniPlayer: dockLegacyMiniPlayer)
+            }
+
+            Tab(MobileRootTab.library.title, systemImage: MobileRootTab.library.systemImage, value: MobileRootTab.library) {
+                compactLibraryNavigationStack(dockLegacyMiniPlayer: dockLegacyMiniPlayer)
+            }
+
+            Tab(MobileRootTab.search.title, systemImage: MobileRootTab.search.systemImage, value: MobileRootTab.search, role: .search) {
+                compactSearchNavigationStack(dockLegacyMiniPlayer: dockLegacyMiniPlayer)
+            }
+        }
+    }
+
+    private var compactLegacyTabView: some View {
+        TabView(selection: $selectedTab) {
+            compactHomeNavigationStack(dockLegacyMiniPlayer: true)
+                .tabItem {
+                    Label(MobileRootTab.home.title, systemImage: MobileRootTab.home.systemImage)
                 }
+                .tag(MobileRootTab.home)
+
+            compactLibraryNavigationStack(dockLegacyMiniPlayer: true)
+                .tabItem {
+                    Label(MobileRootTab.library.title, systemImage: MobileRootTab.library.systemImage)
+                }
+                .tag(MobileRootTab.library)
+
+            compactSearchNavigationStack(dockLegacyMiniPlayer: true)
+                .tabItem {
+                    Label(MobileRootTab.search.title, systemImage: MobileRootTab.search.systemImage)
+                }
+                .tag(MobileRootTab.search)
+        }
+    }
+
+    private func compactHomeNavigationStack(dockLegacyMiniPlayer: Bool) -> some View {
+        applyingLegacyMiniPlayerInset(enabled: dockLegacyMiniPlayer) {
+            NavigationStack {
+                Group {
+                    if isLibraryEmpty {
+                        emptyStateContent()
+                    } else {
+                        homeContent()
+                    }
+                }
+                .id(isLibraryEmpty)
+                .navigationTitle(isLibraryEmpty ? "SonoKeep" : MobileRootTab.home.title)
+                .navigationBarTitleDisplayMode(.large)
+                .toolbar {
+                    compactUtilityToolbar
+                }
+            }
+        }
+    }
+
+    private func compactLibraryNavigationStack(dockLegacyMiniPlayer: Bool) -> some View {
+        applyingLegacyMiniPlayerInset(enabled: dockLegacyMiniPlayer) {
+            NavigationStack {
+                Group {
+                    if isLibraryEmpty {
+                        emptyStateContent()
+                    } else {
+                        compactLibraryContent()
+                    }
+                }
+                .toolbar {
+                    compactUtilityToolbar
+                }
+            }
+        }
+    }
+
+    private func compactSearchNavigationStack(dockLegacyMiniPlayer: Bool) -> some View {
+        applyingLegacyMiniPlayerInset(enabled: dockLegacyMiniPlayer) {
+            NavigationStack {
+                if isLibraryEmpty {
+                    emptyStateContent()
+                } else {
+                    searchContent()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func applyingLegacyMiniPlayerInset<Content: View>(
+        enabled: Bool,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        if enabled {
+            content()
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if nowPlayingState.currentTrack != nil {
+                        CompactLegacyMiniPlayerBar(
+                            state: nowPlayingState,
+                            actions: nowPlayingActions,
+                            clock: playbackClock,
+                            artwork: miniArtworkContent,
+                            onExpand: {
+                                isPresentingNowPlaying = true
+                            }
+                        )
+                    }
+                }
+        } else {
+            content()
         }
     }
 
@@ -406,6 +483,7 @@ public struct MobileAdaptiveShellView<
 
 // MARK: - Native iOS 26 Tab Bar Bottom Accessory Mini-Player
 
+@available(iOS 26.0, *)
 public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
     public let state: IPadNowPlayingState
     public let actions: IPadNowPlayingActions
@@ -486,5 +564,130 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
         }
         .padding(.horizontal, MobileDesignTokens.space12)
         .padding(.vertical, MobileDesignTokens.space4)
+    }
+}
+
+// MARK: - iOS 17–25 Docked Mini-Player Bar (Above Tab Bar)
+
+public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
+    public let state: IPadNowPlayingState
+    public let actions: IPadNowPlayingActions
+    public let clock: MobilePlaybackClock?
+    public let artwork: (Track?) -> ArtworkContent
+    public let onExpand: () -> Void
+
+    @Environment(\.mobileThemePalette) private var palette
+
+    public init(
+        state: IPadNowPlayingState,
+        actions: IPadNowPlayingActions,
+        clock: MobilePlaybackClock? = nil,
+        @ViewBuilder artwork: @escaping (Track?) -> ArtworkContent,
+        onExpand: @escaping () -> Void
+    ) {
+        self.state = state
+        self.actions = actions
+        self.clock = clock
+        self.artwork = artwork
+        self.onExpand = onExpand
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: MobileDesignTokens.space12) {
+                Button {
+                    onExpand()
+                } label: {
+                    HStack(spacing: MobileDesignTokens.space12) {
+                        artwork(state.currentTrack)
+                            .frame(width: 36, height: 36)
+                            .mobileArtworkFrame(cornerRadius: MobileDesignTokens.artworkCompactRadius)
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(palette.primaryInk)
+                                .lineLimit(1)
+
+                            if let track = state.currentTrack {
+                                Text(MobileDesignTokens.artistDisplayName(for: track))
+                                    .font(.caption)
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Now Playing: \(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")")
+                .accessibilityHint("Open Now Playing")
+
+                Button {
+                    actions.onTogglePlayPause()
+                } label: {
+                    Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.body.weight(.semibold))
+                        .frame(minWidth: 40, minHeight: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
+
+                Button {
+                    actions.onNextTrack()
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.body)
+                        .frame(minWidth: 40, minHeight: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(state.queue.count <= 1 && state.repeatMode == .off)
+                .accessibilityLabel("Next track")
+            }
+            .padding(.horizontal, MobileDesignTokens.space12)
+            .padding(.vertical, MobileDesignTokens.space8)
+
+            if let clock {
+                CompactLegacyMiniPlayerProgressLine(clock: clock, fallbackDuration: state.duration)
+            }
+        }
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.separator.opacity(0.45), lineWidth: palette.hairlineWidth)
+        )
+        .padding(.horizontal, MobileDesignTokens.space8)
+        .padding(.bottom, MobileDesignTokens.space4)
+    }
+}
+
+private struct CompactLegacyMiniPlayerProgressLine: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let fallbackDuration: Double
+    @Environment(\.mobileThemePalette) private var palette
+
+    private var fraction: CGFloat {
+        let total = max(clock.duration, fallbackDuration)
+        guard total > 0 else { return 0 }
+        return CGFloat(min(1.0, max(0.0, clock.currentTime / total)))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle()
+                    .fill(palette.separator.opacity(0.35))
+                Rectangle()
+                    .fill(palette.accentColor)
+                    .frame(width: geo.size.width * fraction)
+            }
+        }
+        .frame(height: 2)
+        .accessibilityHidden(true)
     }
 }

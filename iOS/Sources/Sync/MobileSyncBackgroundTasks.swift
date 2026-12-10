@@ -192,21 +192,23 @@ public final class MobileSyncBackgroundTasks {
         guard !Self.hasRegisteredSystemHandlers else { return }
         Self.hasRegisteredSystemHandlers = true
 
-        BGTaskScheduler.shared.register(
-            forTaskWithIdentifier: Self.continuedSyncIdentifier,
-            using: nil
-        ) { [weak self] task in
-            guard let continuedTask = task as? BGContinuedProcessingTask else {
-                task.setTaskCompleted(success: false)
-                return
-            }
-            let handle = SystemContinuedProcessingTaskHandle(task: continuedTask)
-            Task { @MainActor [weak self] in
-                guard let self else {
-                    handle.finish(success: false)
+        if #available(iOS 26.0, *) {
+            BGTaskScheduler.shared.register(
+                forTaskWithIdentifier: Self.continuedSyncIdentifier,
+                using: nil
+            ) { [weak self] task in
+                guard let continuedTask = task as? BGContinuedProcessingTask else {
+                    task.setTaskCompleted(success: false)
                     return
                 }
-                self.onContinuedTaskLaunched?(handle)
+                let handle = SystemContinuedProcessingTaskHandle(task: continuedTask)
+                Task { @MainActor [weak self] in
+                    guard let self else {
+                        handle.finish(success: false)
+                        return
+                    }
+                    self.onContinuedTaskLaunched?(handle)
+                }
             }
         }
 
@@ -248,6 +250,7 @@ public final class MobileSyncBackgroundTasks {
     // MARK: - iOS 26 BGContinuedProcessingTaskRequest
 
     /// Builds a configured iOS 26 `BGContinuedProcessingTaskRequest` with plain live progress copy.
+    @available(iOS 26.0, *)
     public static func makeContinuedProcessingRequest(
         completed: Int,
         total: Int,
@@ -264,13 +267,18 @@ public final class MobileSyncBackgroundTasks {
         return request
     }
 
-    /// Submits a `BGContinuedProcessingTaskRequest` when leaving the app mid-sync so transfer continues
-    /// with live iOS progress UI until completion or system expiration.
+    /// Submits a `BGContinuedProcessingTaskRequest` on iOS 26+ when leaving the app mid-sync so transfer
+    /// continues with live iOS progress UI until completion or system expiration.
+    /// On iOS 17–25, this is a no-op and sync relies on foreground keep-awake, checkpoint resume,
+    /// and standard `BGProcessingTaskRequest` overnight top-up.
     public func requestContinuedProcessing(
         completed: Int,
         total: Int,
         currentTrackTitle: String?
     ) async {
+        guard #available(iOS 26.0, *) else {
+            return
+        }
         let request = Self.makeContinuedProcessingRequest(
             completed: completed,
             total: total,

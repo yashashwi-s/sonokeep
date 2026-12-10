@@ -41,7 +41,7 @@ public struct SupporterView: View {
         .tint(effectiveTintColor)
         .navigationTitle("Supporter")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
+        .supporterAutomaticNavigationBarBackground()
         .toolbar {
             if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
@@ -392,6 +392,17 @@ public struct SupporterView: View {
             }
         } header: {
             Text("Now Playing Style")
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func supporterAutomaticNavigationBarBackground() -> some View {
+        if #available(iOS 18.0, *) {
+            self.toolbarBackgroundVisibility(.automatic, for: .navigationBar)
+        } else {
+            self.toolbarBackground(.automatic, for: .navigationBar)
         }
     }
 }
