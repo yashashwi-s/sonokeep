@@ -43,7 +43,7 @@ final class WorkspaceRenderTests: XCTestCase {
                 .environment(\.skRowDensity, state.preferences.rowDensity)
                 .environment(\.colorScheme, scheme)
                 .environment(\.controlActiveState, .key)
-                .tint(palette.buttonTint)
+                .tint(palette.accentText)
                 .frame(width: width, height: height)
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: size)

@@ -45,8 +45,15 @@ struct MobileStudioSettings: Codable, Equatable {
     }
 
     var requiresPass: Bool {
-        !patch.paidFeaturesInPreview.isEmpty || look.accentScope == .fullAtmosphere || shelf.isStudioPass ||
-        listening.iPadSplitRatio != 0.46 || listening.iPadDockHeight.isStudioPass || badges != MobileBadges() || meters
+        let scope: StudioPlatformScope = UIDevice.current.userInterfaceIdiom == .pad ? .iPadOS : .iOS
+        let iPadOnlyPaid = scope == .iPadOS && (listening.iPadSplitRatio != 0.46 || listening.iPadDockHeight.isStudioPass)
+        return !patch.paidFeaturesInPreview(for: scope).isEmpty
+            || look.accentScope == .fullAtmosphere
+            || timeline.isStudioPass
+            || shelf.isStudioPass
+            || iPadOnlyPaid
+            || badges != MobileBadges()
+            || meters
     }
 }
 
@@ -54,6 +61,7 @@ struct MobileStudioSettings: Codable, Equatable {
 @Observable final class MobileAppearanceCoordinator {
     private(set) var saved: MobileStudioSettings
     private(set) var preview: StudioPreviewPatch?
+    private(set) var previewLabel: String?
     private var draft: MobileStudioSettings?
     private var history: [MobileStudioSettings] = []
     private(set) var owned = false
@@ -61,6 +69,11 @@ struct MobileStudioSettings: Codable, Equatable {
     var playback: MobilePlaybackController?
     var value: MobileStudioSettings { draft ?? (owned ? saved : saved.free) }
     var canUndo: Bool { !history.isEmpty }
+    var isLockedPreview: Bool { !owned && preview != nil && value.requiresPass }
+    var hasFreeChanges: Bool {
+        guard let draft else { return false }
+        return draft.free != saved.free
+    }
 
     init(_ saved: MobileStudioSettings = .init()) { self.saved = saved }
 
@@ -72,29 +85,32 @@ struct MobileStudioSettings: Codable, Equatable {
 
     func reconcile(_ entitled: Bool) {
         owned = entitled
-        if entitled, let draft { commit(draft) }
-        if !entitled { history.removeAll() }
+        // Keep any active draft open after purchase/restore so the user can choose Keep changes or Revert (matching macOS).
+        if !entitled {
+            history.removeAll()
+        }
     }
 
     func binding<T>(_ path: WritableKeyPath<MobileStudioSettings, T>) -> Binding<T> {
         Binding(get: { self.value[keyPath: path] }, set: { newValue in self.edit { $0[keyPath: path] = newValue } })
     }
 
-    func edit(_ change: (inout MobileStudioSettings) -> Void) {
+    func edit(_ change: (inout MobileStudioSettings) -> Void, forcePreview: Bool = false, label: String? = nil) {
         let previous = value
         var next = previous
         change(&next)
-        guard next != previous else { return }
+        guard next != previous || forcePreview else { return }
         if !next.look.skin.isStudioPass { next.look.lastFreeSkin = next.look.skin }
         if !next.look.accentSource.isStudioPass { next.look.lastFreeAccent = next.look.accentSource }
         history = Array((history + [previous]).suffix(32))
-        apply(next)
+        apply(next, forcePreview: forcePreview || draft != nil, label: label ?? previewLabel)
     }
 
-    private func apply(_ next: MobileStudioSettings) {
-        if !owned && next.requiresPass {
+    private func apply(_ next: MobileStudioSettings, forcePreview: Bool = false, label: String? = nil) {
+        if forcePreview || (!owned && next.requiresPass) {
             draft = next
             preview = next.patch
+            previewLabel = label
         } else {
             commit(next)
         }
@@ -103,19 +119,53 @@ struct MobileStudioSettings: Codable, Equatable {
     private func commit(_ next: MobileStudioSettings) {
         saved = next
         preview = nil
+        previewLabel = nil
         draft = nil
     }
 
-    func undo() { if let last = history.popLast() { apply(last) } }
-    func keepFree() { commit(value.free); history.removeAll() }
-    func revert() { draft = nil; preview = nil; history.removeAll() }
+    func undo() {
+        if let last = history.popLast() {
+            if history.isEmpty && last == (owned ? saved : saved.free) {
+                revert()
+            } else {
+                apply(last, forcePreview: preview != nil, label: previewLabel)
+            }
+        }
+    }
+
+    func keepChanges() {
+        guard let draft, !isLockedPreview else { return }
+        commit(draft)
+        history.removeAll()
+    }
+
+    func keepFree() {
+        let free = value.free
+        if free != saved.free {
+            commit(free)
+        } else {
+            revert()
+        }
+        history.removeAll()
+    }
+
+    func revert() {
+        draft = nil
+        preview = nil
+        previewLabel = nil
+        history.removeAll()
+    }
+
     func start(_ setup: StudioStarterSetupID) {
-        edit {
-            $0.look = setup.appearance
+        edit({
+            var look = setup.appearance
+            look.lastFreeSkin = $0.look.lastFreeSkin
+            look.lastFreeAccent = $0.look.lastFreeAccent
+            $0.look = look
             $0.listening = setup.listening
             $0.timeline = setup.workspace.seekbarStyle
             $0.shelf = setup == .lateNightVinyl ? .featuredAlbum : setup == .musicBeePowerDesk ? .compactRows : .standard
-        }
+        }, forcePreview: true, label: setup.displayName)
     }
 }
 
@@ -169,11 +219,17 @@ struct MobilePreviewBar: View {
     @EnvironmentObject private var store: SupporterStoreManager
     @EnvironmentObject private var library: MobileLibraryStore
     @State private var unlock = false
+    private var titleText: String {
+        if studio.isLockedPreview {
+            return "Previewing Studio Pass"
+        }
+        return studio.previewLabel.map { "Previewing \($0)" } ?? "Previewing changes"
+    }
     var body: some View {
         if studio.preview != nil {
             ViewThatFits(in: .horizontal) {
-                HStack { Text("Previewing Studio Pass"); Spacer(); actions }
-                VStack { Text("Previewing Studio Pass"); actions }
+                HStack { Text(titleText); Spacer(); actions }
+                VStack { Text(titleText); actions }
             }
             .font(.footnote.weight(.medium)).padding(.horizontal).padding(.vertical, 4)
             .background(.regularMaterial)
@@ -185,8 +241,14 @@ struct MobilePreviewBar: View {
 
     private var actions: some View {
         HStack(spacing: 15) {
-            Button("Keep Free") { studio.keepFree() }
-            Button("Unlock") { unlock = true }
+            if studio.isLockedPreview {
+                if studio.hasFreeChanges {
+                    Button("Keep Free") { studio.keepFree() }
+                }
+                Button("Unlock") { unlock = true }.fontWeight(.semibold)
+            } else {
+                Button("Keep changes") { studio.keepChanges() }.fontWeight(.semibold)
+            }
             Button("Revert") { studio.revert() }
         }.frame(minHeight: 44).buttonStyle(.borderless)
     }

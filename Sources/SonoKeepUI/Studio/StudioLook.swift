@@ -7,10 +7,24 @@ func studioPicker<T: Hashable & CaseIterable>(_ label: String, _ value: Binding<
     }
 }
 
+func studioPicker<T: Hashable & CaseIterable>(
+    _ label: String,
+    _ value: Binding<T>,
+    _ name: KeyPath<T, String>,
+    isStudioPass: @escaping (T) -> Bool
+) -> some View {
+    Picker(label, selection: value) {
+        ForEach(Array(T.allCases), id: \.self) { item in
+            Text(item[keyPath: name] + (isStudioPass(item) ? " · Studio Pass" : "")).tag(item)
+        }
+    }
+}
+
 /// High-contrast theme-aware segmented bar (avoids washed-out macOS Tahoe Dark Mode system tint pills).
 struct StudioSegmentedControl<Option: Hashable>: View {
     let options: [(Option, String)]
     @Binding var selection: Option
+    var equalWidth: Bool = true
     @Environment(\.skPalette) private var palette
 
     var body: some View {
@@ -26,7 +40,8 @@ struct StudioSegmentedControl<Option: Hashable>: View {
                         .font(.caption.weight(active ? .semibold : .medium))
                         .foregroundStyle(labelColor)
                         .lineLimit(1)
-                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, equalWidth ? 4 : 9)
+                        .frame(maxWidth: equalWidth ? .infinity : nil)
                         .padding(.vertical, 5)
                         .background(bgColor, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
@@ -51,7 +66,12 @@ struct StudioLook: View {
     @State private var craft = false
     private var a: StudioAppearancePreferences { state.studioAppearance }
     private var dark: Bool { a.scheme == .dark || (a.scheme == .automatic && scheme == .dark) }
-    private var sources: [StudioAccentSource] { [.system, .ink] + StudioAccentPresetID.allCases.map(StudioAccentSource.preset) }
+    private var freeSources: [StudioAccentSource] {
+        [.system, .ink] + StudioAccentPresetID.allCases.filter { !$0.isStudioPass }.map(StudioAccentSource.preset)
+    }
+    private var paidSources: [StudioAccentSource] {
+        StudioAccentPresetID.allCases.filter(\.isStudioPass).map(StudioAccentSource.preset)
+    }
 
     private func binding<T>(_ key: WritableKeyPath<StudioAppearancePreferences,T>) -> Binding<T> {
         Binding(get: { a[keyPath: key] }, set: { v in state.editLook { $0[keyPath: key] = v } })
@@ -72,6 +92,8 @@ struct StudioLook: View {
                 Button("Reset Look") {
                     state.editDetails { $0.patch.appearance = .default; $0.text = .standard; $0.density = .standard }
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(p.accentText)
             }
             StudioSegmentedControl(
                 options: StudioColorSchemePreference.allCases.map { ($0, $0.displayName) },
@@ -86,13 +108,13 @@ struct StudioLook: View {
             Divider()
             matching
             Divider()
-            DisclosureGroup("Fine Craft", isExpanded: $craft) {
+            DisclosureGroup("Typography & details", isExpanded: $craft) {
                 VStack(spacing: 9) {
-                    studioPicker("Typography", override(\.typographyOverride, a.skin.defaultTypography), \.displayName)
-                    studioPicker("Cover Corners", override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName)
-                    studioPicker("Chrome", override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName)
-                    studioPicker("Zebra Stripes", binding(\.zebraStyle), \.displayName)
-                    studioPicker("Rating Glyphs", binding(\.ratingGlyph), \.displayName)
+                    studioPicker("Typography", override(\.typographyOverride, a.skin.defaultTypography), \.displayName) { $0 != a.skin.defaultTypography }
+                    studioPicker("Cover Corners", override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName, isStudioPass: \.isStudioPass)
+                    studioPicker("Panel style", override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, isStudioPass: \.isStudioPass)
+                    studioPicker("Alternating rows", binding(\.zebraStyle), \.displayName)
+                    studioPicker("Rating Glyphs", binding(\.ratingGlyph), \.displayName, isStudioPass: \.isStudioPass)
                     studioPicker("Text Size", Binding(get: { state.studioText }, set: { v in state.editDetails { $0.text = v } }), \.displayName)
                     studioPicker("Row Spacing", Binding(get: { state.studioDensity }, set: { v in state.editDetails { $0.density = v } }), \.displayName)
                 }.padding(.top, 8)
@@ -154,24 +176,41 @@ struct StudioLook: View {
                 Spacer()
                 Text(a.accentSource.displayName).foregroundStyle(p.accentText)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
-                ForEach(sources, id: \.self) { swatch($0) }
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Included").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
+                    ForEach(freeSources, id: \.self) { swatch($0) }
+                }
             }
-            HStack {
-                ColorPicker("Custom", selection: Binding(get: { rgb.color }, set: { color in
-                    if let c = StudioSRGB(ns: NSColor(color)) { custom(c, remember: false); hex = c.hexString }
-                }), supportsOpacity: false)
-                TextField(rgb.hexString, text: $hex).font(.body.monospaced()).frame(width: 76)
-                    .onChange(of: hex) { _, value in
-                        if let c = StudioSRGB(hex: value) { custom(c, remember: false) }
-                    }
-                    .onSubmit { if let c = StudioSRGB(hex: hex) { custom(c, remember: true) } }
-                Button("Copy Hex") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(rgb.hexString, forType: .string) }
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
+                    ForEach(paidSources, id: \.self) { swatch($0) }
+                }
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Custom · Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
+                HStack {
+                    ColorPicker("Custom Color", selection: Binding(get: { rgb.color }, set: { color in
+                        if let c = StudioSRGB(ns: NSColor(color)) { custom(c, remember: false); hex = c.hexString }
+                    }), supportsOpacity: false)
+                    .labelsHidden()
+                    TextField(rgb.hexString, text: $hex).font(.body.monospaced()).frame(width: 76)
+                        .onChange(of: hex) { _, value in
+                            if let c = StudioSRGB(hex: value) { custom(c, remember: false) }
+                        }
+                        .onSubmit { if let c = StudioSRGB(hex: hex) { custom(c, remember: true) } }
+                    Button("Copy Hex") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(rgb.hexString, forType: .string) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(p.accentText)
+                }
             }
             if !hex.isEmpty && StudioSRGB(hex: hex) == nil { Text("Enter six hex digits.").foregroundStyle(p.criticalTextColor) }
             if !a.recentCustomHexes.isEmpty || StudioSRGB(hex: hex) != nil {
                 HStack {
                     Button("Save color") { custom(rgb, remember: true) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(p.accentText)
                     ForEach(a.recentCustomHexes, id: \.self) { swatch(.custom(hex: $0)) }
                 }
             }
@@ -192,8 +231,8 @@ struct StudioLook: View {
 
     private var matching: some View {
         VStack(alignment: .leading, spacing: 8) {
-            studioPicker("Match Artwork", binding(\.artworkMatching), \.displayName)
-            studioPicker("Accent Scope", binding(\.accentScope), \.displayName)
+            studioPicker("Match Artwork", binding(\.artworkMatching), \.displayName, isStudioPass: \.isStudioPassOnMac)
+            studioPicker("Accent Scope", binding(\.accentScope), \.displayName) { $0 == .fullAtmosphere }
             if let seed = state.activeArtworkSeed {
                 HStack {
                     Circle().fill(seed.primary.color).frame(width: 16)
@@ -201,6 +240,8 @@ struct StudioLook: View {
                     Button("Use this color") {
                         custom(seed.primary, remember: true)
                     }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(p.accentText)
                 }
             }
             Text(a.artworkMatching == .off || state.activeArtworkSeed == nil

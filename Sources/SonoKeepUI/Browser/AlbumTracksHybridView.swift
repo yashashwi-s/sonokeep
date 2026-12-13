@@ -92,10 +92,11 @@ private struct HybridAlbum: View {
             ForEach(groups) { album in
                 VStack(spacing: 0) {
                     header(album)
+                    let isMultiDisc = Set(album.tracks.map { $0.discNumber ?? 1 }).count > 1
                     LazyVStack(spacing: 0) {
                         ForEach(album.tracks.indices, id: \.self) { i in
                             let track = album.tracks[i]
-                            if i == 0 || album.tracks[i - 1].discNumber != track.discNumber {
+                            if isMultiDisc && (i == 0 || album.tracks[i - 1].discNumber != track.discNumber) {
                                 Text("Disc \(track.discNumber ?? 1)").font(.caption.weight(.semibold))
                                     .foregroundStyle(p.secondaryInk).frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 10).frame(height: 22)
@@ -188,13 +189,25 @@ private struct HybridAlbum: View {
 
     private func row(_ track: Track, in album: GroupedAlbum) -> some View {
         let selected = state.selectedTrackIDs.contains(track.id)
-        return HStack {
-            if state.currentTrack?.id == track.id { Image(systemName: "speaker.wave.2.fill").foregroundStyle(p.accentText) }
-            Text(track.trackNumber.map(String.init) ?? "").frame(width: 24)
+        let isPlaying = state.currentTrack?.id == track.id
+        return HStack(spacing: 6) {
+            Group {
+                if isPlaying {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.caption)
+                        .foregroundStyle(p.accentText)
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: 16, alignment: .center)
+            Text(track.trackNumber.map(String.init) ?? "")
+                .monospacedDigit()
+                .frame(width: 24, alignment: .trailing)
             Text(track.displayTitle).font(SKTokens.bodyFont(text))
             Spacer()
             Text(track.artistDisplay).foregroundStyle(p.secondaryInk)
-            Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds)).monospacedDigit().frame(width: 52)
+            Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds)).monospacedDigit().frame(width: 52, alignment: .trailing)
         }
         .foregroundStyle(p.ink).lineLimit(1).padding(.horizontal, 10).frame(height: density.tableRowHeight(for: text))
         .background(selected ? p.selectionBackground : p.surface)

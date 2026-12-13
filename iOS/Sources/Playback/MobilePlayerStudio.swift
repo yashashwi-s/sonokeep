@@ -2,20 +2,38 @@ import SwiftUI
 import SonoKeepAudio
 import SonoKeepCore
 
+enum MobileStudioEditorPage: Int, Hashable {
+    case stage = 0
+    case timeline = 1
+    case badges = 2
+    case workspace = 3
+}
+
 struct MobilePlayerStudio: View {
     @Environment(\.mobileStudio) private var studio
     @Environment(\.dismiss) private var dismiss
-    @State private var page = 0
+    @State private var page: MobileStudioEditorPage
+
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    init(initialPage: MobileStudioEditorPage = .stage) {
+        let resolved: MobileStudioEditorPage = (initialPage == .workspace && UIDevice.current.userInterfaceIdiom != .pad) ? .stage : initialPage
+        _page = State(initialValue: resolved)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Customize Player", selection: $page) {
-                    Text("Stage").tag(0)
-                    Text("Timeline").tag(1)
-                    Text("Badges").tag(2)
+                Picker("Customize", selection: $page) {
+                    Text("Stage").tag(MobileStudioEditorPage.stage)
+                    Text("Timeline").tag(MobileStudioEditorPage.timeline)
+                    Text("Badges").tag(MobileStudioEditorPage.badges)
+                    if isPad {
+                        Text("Workspace").tag(MobileStudioEditorPage.workspace)
+                    }
                 }.pickerStyle(.segmented)
                 switch page {
-                case 0:
+                case .stage:
                     ForEach(StudioMobileStage.allCases) { stage in
                         Button {
                             studio.edit { $0.listening.mobileStage = stage }
@@ -31,7 +49,7 @@ struct MobilePlayerStudio: View {
                     if studio.value.listening.mobileStage == .technicalConsole {
                         Toggle("Spectrum and levels", isOn: studio.binding(\.meters))
                     }
-                case 1:
+                case .timeline:
                     ForEach(StudioSeekbarStyle.allCases) { style in
                         Button {
                             studio.edit { $0.timeline = style }
@@ -44,7 +62,7 @@ struct MobilePlayerStudio: View {
                             }
                         }
                     }
-                default:
+                case .badges:
                     Section("Badges · Studio Pass") {
                         Toggle("File", isOn: studio.binding(\.badges.file))
                         Toggle("Route", isOn: studio.binding(\.badges.route))
@@ -52,11 +70,12 @@ struct MobilePlayerStudio: View {
                         Toggle("Rating", isOn: studio.binding(\.badges.rating))
                         Toggle("Love", isOn: studio.binding(\.badges.love))
                     }
+                case .workspace:
+                    if isPad { IPadStudioControls() }
                 }
-                if UIDevice.current.userInterfaceIdiom == .pad { IPadStudioControls() }
             }
             .mobileGroupedListSurface()
-            .navigationTitle("Customize Player").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(page == .workspace ? "Customize Workspace" : "Customize Player").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
             .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         }

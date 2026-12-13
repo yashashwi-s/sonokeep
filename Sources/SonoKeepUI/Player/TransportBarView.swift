@@ -290,6 +290,7 @@ public struct TransportBarView: View {
             .help("Previous Track")
             .accessibilityLabel("Previous track")
 
+            let isEmptyUnplayable = appState.currentTrack == nil && appState.queueTrackIDs.isEmpty && appState.shouldShowEmptyLibrary
             Button {
                 appState.togglePlayPause()
             } label: {
@@ -300,15 +301,16 @@ public struct TransportBarView: View {
                     } else {
                         Image(systemName: appState.playbackStatus == .playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(palette.ink)
+                            .foregroundStyle(isEmptyUnplayable ? palette.tertiaryInk : palette.ink)
                     }
                 }
                 .frame(width: 32, height: 26)
                 .contentShape(Rectangle())
             }
             .buttonStyle(TransportIconButtonStyle())
-            .help(playPauseHelpText)
-            .accessibilityLabel(playPauseAccessibilityLabel)
+            .disabled(isEmptyUnplayable)
+            .help(isEmptyUnplayable ? "Add music to play" : playPauseHelpText)
+            .accessibilityLabel(isEmptyUnplayable ? "Add music to play" : playPauseAccessibilityLabel)
             .accessibilityValue(playPauseAccessibilityValue)
             .contextMenu {
                 Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
@@ -448,8 +450,18 @@ public struct TransportBarView: View {
             } label: {
                 HStack(spacing: 4) {
                     if shows(.signalPath) && !compact {
-                        Text("Output · " + (appState.activeOutputDevice?.name ?? "System"))
-                            .font(.caption).lineLimit(1).truncationMode(.middle).frame(maxWidth: 116)
+                        let deviceName = appState.activeOutputDevice?.name ?? "System"
+                        ViewThatFits(in: .horizontal) {
+                            Text("Output · \(deviceName)")
+                                .font(.caption)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Text(deviceName)
+                                .font(.caption)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .frame(maxWidth: 170, alignment: .trailing)
                     }
                     if isPlaying && shows(.signalPath) {
                         Circle()

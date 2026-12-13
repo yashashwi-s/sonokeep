@@ -688,14 +688,11 @@ public struct AlbumGridView: View {
 
     private var headerToolbar: some View {
         HStack(spacing: 12) {
-            Picker("Filter", selection: qualityFilterBinding) {
-                ForEach(AlbumGridQualityFilter.allCases) { f in
-                    Text(f.rawValue).tag(f)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
+            StudioSegmentedControl(
+                options: AlbumGridQualityFilter.allCases.map { ($0, $0.rawValue) },
+                selection: qualityFilterBinding,
+                equalWidth: false
+            )
             .accessibilityLabel("Filter albums by quality")
 
             if viewModel.presentTypeCounts.count > 1 {

@@ -158,6 +158,7 @@ public struct InspectorDrawerView: View {
                 .background(bgColor, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     public var body: some View {
@@ -1572,15 +1573,14 @@ private struct InspectorArtworkTab: View {
                     }
                 }
 
-                Picker("Artwork Kind", selection: $selectedKind) {
-                    ForEach(supportedKinds, id: \.self) { kind in
+                StudioSegmentedControl(
+                    options: supportedKinds.map { kind in
                         let count = allArtworks.filter { $0.kind == kind }.count
-                        Text(count > 1 ? "\(kind.shortTabLabel) (\(count))" : kind.shortTabLabel).tag(kind)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
+                        return (kind, count > 1 ? "\(kind.shortTabLabel) (\(count))" : kind.shortTabLabel)
+                    },
+                    selection: $selectedKind
+                )
+                .accessibilityLabel("Artwork Kind")
 
                 // Artwork Canvas
                 ZStack {
@@ -2411,14 +2411,11 @@ internal struct InspectorLyricsTab: View {
             if !liveOnly {
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
-                    Picker("Lyrics Mode", selection: $mode) {
-                        ForEach(LyricsMode.allCases) { m in
-                            Text(m.rawValue).tag(m)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .controlSize(.small)
+                    StudioSegmentedControl(
+                        options: LyricsMode.allCases.map { ($0, $0.rawValue) },
+                        selection: $mode
+                    )
+                    .accessibilityLabel("Lyrics Mode")
 
                     Button {
                         Task { await fetchFromLRCLIB() }
@@ -2569,13 +2566,11 @@ internal struct InspectorLyricsTab: View {
 
     private var lyricsEditorView: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker("Format", selection: $editSyncedTab) {
-                Text("Synced LRC").tag(true)
-                Text("Plain Text").tag(false)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
+            StudioSegmentedControl(
+                options: [(true, "Synced LRC"), (false, "Plain Text")],
+                selection: $editSyncedTab
+            )
+            .accessibilityLabel("Lyrics Format")
             .padding(.horizontal, 10)
             .padding(.top, 6)
 

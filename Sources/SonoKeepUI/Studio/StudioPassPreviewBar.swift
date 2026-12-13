@@ -89,12 +89,26 @@ struct StudioPassPreviewBar: View {
         HStack(spacing: 10) {
             if state.studioLocked {
                 Text("Previewing Studio Pass").fontWeight(.medium)
-                let count = state.studioDraft?.additions.count ?? 0
-                Menu("\(count) \(count == 1 ? "option" : "options")") {
-                    ForEach(state.studioDraft?.additions ?? [], id: \.self) { Text($0) }
+                let paid = state.studioDraft?.additions ?? []
+                let freeItems = state.freeStudioChangesSummary
+                Menu("\(paid.count) Studio Pass \(paid.count == 1 ? "option" : "options")") {
+                    Section("Requires Studio Pass") {
+                        ForEach(paid, id: \.self) { Text($0) }
+                    }
+                    if !freeItems.isEmpty {
+                        Section("Included free (kept with Keep Free Changes)") {
+                            ForEach(freeItems, id: \.self) { Text($0) }
+                        }
+                    } else {
+                        Section("Included free") {
+                            Text("No free changes to keep separately")
+                        }
+                    }
                 }.fixedSize()
                 Spacer()
-                Button("Keep Free Changes") { state.keepFreeStudioChanges() }
+                if !freeItems.isEmpty {
+                    Button("Keep Free Changes") { state.keepFreeStudioChanges() }
+                }
                 Button("Unlock") { unlock = true }.buttonStyle(StudioPrimaryButton())
             } else {
                 Text(state.studioDraft?.name ?? "Previewing changes")

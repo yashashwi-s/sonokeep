@@ -1771,6 +1771,27 @@ public struct StudioListeningPreferences: Codable, Sendable, Hashable {
         self.iPadSplitRatio = min(max(iPadSplitRatio, 0.35), 0.65)
         self.iPadDockHeight = iPadDockHeight
     }
+
+    /// Resolves paid listening fields to safe free equivalents while keeping independent free toggles intact.
+    public func resolvedForEntitlement(
+        hasStudioPass: Bool,
+        baseline: StudioListeningPreferences = .default
+    ) -> StudioListeningPreferences {
+        guard !hasStudioPass else { return self }
+        var copy = self
+        copy.theaterStage = baseline.theaterStage
+        copy.theaterBackdrop = baseline.theaterBackdrop
+        if copy.miniPlayerStyle.isStudioPass {
+            copy.miniPlayerStyle = baseline.miniPlayerStyle.isStudioPass ? .standard : baseline.miniPlayerStyle
+        }
+        if copy.mobileStage.isStudioPass {
+            copy.mobileStage = baseline.mobileStage.isStudioPass ? .standard : baseline.mobileStage
+        }
+        if copy.iPadArrangement.isStudioPass {
+            copy.iPadArrangement = baseline.iPadArrangement.isStudioPass ? .library : baseline.iPadArrangement
+        }
+        return copy
+    }
 }
 
 // MARK: - Studio Pass Feature Catalog & Starter Setups
@@ -1829,6 +1850,13 @@ public enum StudioPassFeature: Sendable, Hashable {
     }
 }
 
+public enum StudioPlatformScope: Sendable, Hashable {
+    case macOS
+    case iOS
+    case iPadOS
+    case all
+}
+
 /// Reversible in-memory draft patch for Try-Before-You-Buy Studio Pass previews.
 /// Never persisted to disk or restoration data.
 public struct StudioPreviewPatch: Sendable, Hashable {
@@ -1854,13 +1882,32 @@ public struct StudioPreviewPatch: Sendable, Hashable {
     }
 
     public var paidFeaturesInPreview: [StudioPassFeature] {
+        paidFeaturesInPreview(for: .all)
+    }
+
+    public func paidFeaturesInPreview(for platform: StudioPlatformScope) -> [StudioPassFeature] {
         var result: [StudioPassFeature] = []
-        if let appearance { result.append(contentsOf: appearance.usedStudioPassFeatures) }
-        if let workspace { result.append(contentsOf: workspace.usedStudioPassFeatures) }
+        if let appearance {
+            for feature in appearance.usedStudioPassFeatures {
+                if platform == .iOS || platform == .iPadOS {
+                    if feature == .softCardChrome { continue }
+                }
+                result.append(feature)
+            }
+        }
+        if let workspace, platform == .macOS || platform == .all {
+            result.append(contentsOf: workspace.usedStudioPassFeatures)
+        }
         if let listening {
-            if listening.miniPlayerStyle.isStudioPass { result.append(.miniPlayerVariant) }
-            if listening.mobileStage.isStudioPass { result.append(.mobilePlayerStage) }
-            if listening.iPadArrangement.isStudioPass { result.append(.iPadWorkspaceCustomisation) }
+            if (platform == .macOS || platform == .all), listening.miniPlayerStyle.isStudioPass {
+                result.append(.miniPlayerVariant)
+            }
+            if (platform == .iOS || platform == .iPadOS || platform == .all), listening.mobileStage.isStudioPass {
+                result.append(.mobilePlayerStage)
+            }
+            if (platform == .iPadOS || platform == .all), listening.iPadArrangement.isStudioPass {
+                result.append(.iPadWorkspaceCustomisation)
+            }
         }
         return result
     }
@@ -1904,6 +1951,32 @@ public enum StudioStarterSetupID: String, Codable, CaseIterable, Sendable, Hasha
             return "Paper Light · Slate Blue · left Composer/Work/Conductor/Album rail · Album & Tracks · editorial titles"
         case .lateNightVinyl:
             return "Vinyl Dark · Amber · artwork chrome wash · 224 pt covers · Turntable stage · thin seek line"
+        }
+    }
+
+    /// Platform-accurate summary for iPhone and iPad Customisation Studio.
+    public func mobileSummary(isPad: Bool) -> String {
+        switch self {
+        case .editorialGallery:
+            return isPad
+                ? "Paper Light · Vermilion · Artwork stage · Reading split view"
+                : "Paper Light · Vermilion · Artwork stage · sharp sleeve covers"
+        case .musicBeePowerDesk:
+            return isPad
+                ? "Graphite Dark · Forest · Studio Deck stage · Player split view · monospace"
+                : "Graphite Dark · Forest · Studio Deck stage · technical monospace"
+        case .minimalHiFiDeck:
+            return isPad
+                ? "Studio Automatic · Graphite · Standard player · Library view"
+                : "Studio Automatic · Graphite · Standard player · clean neutral chrome"
+        case .classicalArchive:
+            return isPad
+                ? "Paper Light · Slate Blue · Lyrics Cinema stage · Reading split view · serif"
+                : "Paper Light · Slate Blue · Lyrics Cinema stage · editorial serif titles"
+        case .lateNightVinyl:
+            return isPad
+                ? "Vinyl Dark · Amber · Turntable stage · Player split view · artwork wash"
+                : "Vinyl Dark · Amber · Turntable stage · warm vinyl look · artwork wash"
         }
     }
 

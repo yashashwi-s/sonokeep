@@ -191,6 +191,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published var studioTab: StudioTab = .look
     @Published var studioDraft: StudioDraft?
     @Published var studioHistory: [StudioDraft] = []
+    @Published var studioCommittedUndoStack: [StudioCommittedUndoEntry] = []
+    var lastNonEmptyRightPanelByLayout: [UUID: RememberedRightPanelArrangement] = [:]
+    var lastNonEmptyDraftRightPanel: RememberedRightPanelArrangement?
     var artworkSeedTask: Task<Void, Never>?
     @Published public var preferences: AppPreferences = AppPreferences()
     @Published public var libraryStats: LibraryStats = LibraryStats()
@@ -7438,8 +7441,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - Undoable Customisation Setters
 
     public func setRightPanel(_ mode: RightPanelMode, recordUndo: Bool = true) {
-        guard mode != rightPanel else { return }
-        if rightPanel == .artworkInspector && mode != .artworkInspector {
+        if studioDraft != nil {
+            if mode == .none {
+                rememberCurrentRightPanelIfNonEmpty(forDraft: true)
+                editWorkspace { $0.rightPanelSlots = [] }
+            } else {
+                var layout = activeLayout
+                layout.rightPanel = mode
+                layout.studioExtensions = nil
+                let targetSlots = layout.effectiveStudioExtensions.rightPanelSlots
+                editWorkspace { $0.rightPanelSlots = targetSlots }
+            }
+            return
+        }
+        guard mode != rightPanel || (mode != .none && activeLayout.effectiveStudioExtensions.rightPanelSlots.isEmpty) else { return }
+        if activeLayout.effectiveStudioExtensions.rightPanelSlots.contains(where: { $0.content == .inspector }) && mode != .artworkInspector {
             runGuardingUnsavedInspectorChanges { [weak self] in
                 self?.commitRightPanelChange(mode, recordUndo: recordUndo)
             }
@@ -7448,30 +7464,177 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         commitRightPanelChange(mode, recordUndo: recordUndo)
     }
 
-    private func commitRightPanelChange(_ mode: RightPanelMode, recordUndo: Bool) {
-        let previous = rightPanel
-        guard mode != previous else { return }
-        rightPanel = mode
-        if activeLayout.studioExtensions != nil && !isInNowPlaying {
-            var layout = activeLayout
-            layout.rightPanel = mode
-            layout.studioExtensions = nil
-            activeLayout.studioExtensions?.rightPanelSlots = layout.effectiveStudioExtensions.rightPanelSlots
+    private func rememberCurrentRightPanelIfNonEmpty(forDraft: Bool) {
+        let current = studioWorkspace
+        guard !current.rightPanelSlots.isEmpty else { return }
+        let saved = RememberedRightPanelArrangement(
+            slots: current.rightPanelSlots,
+            splitFraction: current.rightPanelSplitFraction
+        )
+        if forDraft {
+            lastNonEmptyDraftRightPanel = saved
+        } else {
+            lastNonEmptyRightPanelByLayout[activeLayout.id] = saved
         }
-        persistActiveLayoutEdits()
-        if recordUndo {
-            registerCustomisationUndo(actionName: mode == .none ? "Hide Right Panel" : "Show \(mode.shortDisplayName)") { target in
-                target.setRightPanel(previous, recordUndo: true)
+    }
+
+    private func commitRightPanelChange(_ mode: RightPanelMode, recordUndo: Bool) {
+        let previousMode = rightPanel
+        let previousExtensions = activeLayout.studioExtensions
+        let previousSlots = activeLayout.effectiveStudioExtensions.rightPanelSlots
+        let previousSplit = activeLayout.effectiveStudioExtensions.rightPanelSplitFraction
+
+        if mode == .none {
+            rememberCurrentRightPanelIfNonEmpty(forDraft: false)
+        }
+
+        var nextSlots: [StudioRightPanelSlot] = []
+        if mode != .none {
+            var temp = activeLayout
+            temp.rightPanel = mode
+            temp.studioExtensions = nil
+            nextSlots = temp.effectiveStudioExtensions.rightPanelSlots
+        }
+
+        applyRightPanelSnapshot(
+            mode: mode,
+            slots: nextSlots,
+            splitFraction: previousSplit,
+            hadExplicitExtensions: previousExtensions != nil,
+            previousMode: previousMode,
+            previousSlots: previousSlots,
+            previousSplit: previousSplit,
+            previousHadExplicitExtensions: previousExtensions != nil,
+            actionName: mode == .none ? "Hide Right Panel" : "Show \(mode.shortDisplayName)",
+            recordUndo: recordUndo
+        )
+    }
+
+    /// Unified draft-aware right panel visibility toggle that preserves custom multi-slot arrangements and split ratios.
+    public func setRightPanelVisible(_ visible: Bool, recordUndo: Bool = true) {
+        if studioDraft != nil {
+            let currentlyVisible = !studioWorkspace.rightPanelSlots.isEmpty
+            guard visible != currentlyVisible else { return }
+            if !visible {
+                rememberCurrentRightPanelIfNonEmpty(forDraft: true)
+                editWorkspace { $0.rightPanelSlots = [] }
+            } else {
+                let remembered = lastNonEmptyDraftRightPanel ?? lastNonEmptyRightPanelByLayout[activeLayout.id]
+                let fallbackSlots: [StudioRightPanelSlot] = {
+                    if let remembered, !remembered.slots.isEmpty { return remembered.slots }
+                    var temp = activeLayout
+                    temp.rightPanel = lastNonNoneRightPanel == .none ? .artworkInspector : lastNonNoneRightPanel
+                    temp.studioExtensions = nil
+                    return temp.effectiveStudioExtensions.rightPanelSlots
+                }()
+                editWorkspace { w in
+                    w.rightPanelSlots = fallbackSlots
+                    if let remembered {
+                        w.rightPanelSplitFraction = remembered.splitFraction
+                    }
+                }
             }
+            return
+        }
+
+        let currentlyVisible = !studioWorkspace.rightPanelSlots.isEmpty
+        guard visible != currentlyVisible else { return }
+
+        if !visible {
+            setRightPanel(.none, recordUndo: recordUndo)
+            return
+        }
+
+        let previousMode = rightPanel
+        let previousExtensions = activeLayout.studioExtensions
+        let previousSlots = activeLayout.effectiveStudioExtensions.rightPanelSlots
+        let previousSplit = activeLayout.effectiveStudioExtensions.rightPanelSplitFraction
+
+        if let remembered = lastNonEmptyRightPanelByLayout[activeLayout.id], !remembered.slots.isEmpty {
+            let resolvedSlots = hasStudioPassEntitlement ? remembered.slots : Array(remembered.slots.prefix(1))
+            var tempExt = activeLayout.effectiveStudioExtensions
+            tempExt.rightPanelSlots = resolvedSlots
+            let restoredMode = tempExt.panelMode
+            applyRightPanelSnapshot(
+                mode: restoredMode,
+                slots: resolvedSlots,
+                splitFraction: remembered.splitFraction,
+                hadExplicitExtensions: true,
+                previousMode: previousMode,
+                previousSlots: previousSlots,
+                previousSplit: previousSplit,
+                previousHadExplicitExtensions: previousExtensions != nil,
+                actionName: "Show Right Panel",
+                recordUndo: recordUndo
+            )
+        } else {
+            let target = lastNonNoneRightPanel == .none ? .artworkInspector : lastNonNoneRightPanel
+            setRightPanel(target, recordUndo: recordUndo)
+        }
+    }
+
+    private func applyRightPanelSnapshot(
+        mode: RightPanelMode,
+        slots: [StudioRightPanelSlot],
+        splitFraction: Double,
+        hadExplicitExtensions: Bool,
+        previousMode: RightPanelMode,
+        previousSlots: [StudioRightPanelSlot],
+        previousSplit: Double,
+        previousHadExplicitExtensions: Bool,
+        actionName: String,
+        recordUndo: Bool
+    ) {
+        let perform = { [weak self] in
+            guard let self else { return }
+            self.rightPanel = mode
+            self.activeLayout.rightPanel = mode
+            if !self.isInNowPlaying {
+                if hadExplicitExtensions || slots.count > 1 || (slots.count == 1 && slots[0].content != .inspector && slots[0].content != .upNext && slots[0].content != .liveLyrics) {
+                    var ext = self.activeLayout.effectiveStudioExtensions
+                    ext.rightPanelSlots = slots
+                    ext.rightPanelSplitFraction = splitFraction
+                    self.activeLayout.studioExtensions = ext
+                } else if self.activeLayout.studioExtensions != nil {
+                    self.activeLayout.studioExtensions?.rightPanelSlots = slots
+                    self.activeLayout.studioExtensions?.rightPanelSplitFraction = splitFraction
+                }
+            }
+            if !slots.isEmpty {
+                self.lastNonEmptyRightPanelByLayout[self.activeLayout.id] = RememberedRightPanelArrangement(
+                    slots: slots,
+                    splitFraction: splitFraction
+                )
+            }
+            self.persistActiveLayoutEdits()
+            if recordUndo {
+                self.registerCustomisationUndo(actionName: actionName) { target in
+                    target.applyRightPanelSnapshot(
+                        mode: previousMode,
+                        slots: previousSlots,
+                        splitFraction: previousSplit,
+                        hadExplicitExtensions: previousHadExplicitExtensions,
+                        previousMode: mode,
+                        previousSlots: slots,
+                        previousSplit: splitFraction,
+                        previousHadExplicitExtensions: hadExplicitExtensions,
+                        actionName: actionName,
+                        recordUndo: true
+                    )
+                }
+            }
+        }
+
+        let closingInspector = previousSlots.contains(where: { $0.content == .inspector }) && !slots.contains(where: { $0.content == .inspector })
+        if closingInspector {
+            runGuardingUnsavedInspectorChanges(perform)
+        } else {
+            perform()
         }
     }
 
     public func toggleRightPanel() {
-        if rightPanel == .none {
-            setRightPanel(lastNonNoneRightPanel == .none ? .artworkInspector : lastNonNoneRightPanel)
-        } else {
-            setRightPanel(.none)
-        }
+        setRightPanelVisible(studioWorkspace.rightPanelSlots.isEmpty)
     }
 
     public func setThemePreset(_ preset: SKThemePreset, recordUndo: Bool = true) {

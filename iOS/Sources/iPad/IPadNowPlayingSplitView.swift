@@ -341,7 +341,7 @@ public struct IPadNowPlayingSplitView<
                 selectedPanel = .upNext
             }
         }
-        .onChange(of: listening.iPadArrangement, initial: true) { _, arrangement in
+        .onChange(of: listening.iPadArrangement, initial: false) { _, arrangement in
             if arrangement == .reading {
                 selectedPanel = .lyrics
                 stackedSection = .lyrics

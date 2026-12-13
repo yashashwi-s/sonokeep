@@ -38,10 +38,20 @@ struct StudioArranger: View {
                     if w.browserPlacement == .top { zone(.filters, "Filters", visible: state.studioFilters).frame(height: 28) }
                     zone(.center, w.viewMode.displayName)
                 }
-                VStack(spacing: 4) {
-                    if w.rightPanelSlots.isEmpty { zone(.right, "Right", visible: false) }
-                    ForEach(w.rightPanelSlots.indices, id: \.self) { i in
-                        zone(.right, w.rightPanelSlots[i].content.displayName)
+                GeometryReader { rightGeo in
+                    let available = max(1, rightGeo.size.height - (w.rightPanelSlots.count == 2 ? 4 : 0))
+                    let topFraction = min(0.75, max(0.25, w.rightPanelSplitFraction))
+                    VStack(spacing: 4) {
+                        if w.rightPanelSlots.isEmpty {
+                            zone(.right, "Right", visible: false)
+                        } else if w.rightPanelSlots.count == 1 {
+                            zone(.right, w.rightPanelSlots[0].content.displayName)
+                        } else {
+                            zone(.right, w.rightPanelSlots[0].content.displayName)
+                                .frame(height: available * topFraction)
+                            zone(.right, w.rightPanelSlots[1].content.displayName)
+                                .frame(height: available * (1 - topFraction))
+                        }
                     }
                 }.frame(width: 62)
             }
@@ -53,24 +63,30 @@ struct StudioArranger: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Editing \(state.activeLayout.name) · This layout").font(.headline).lineLimit(2)
             diagram
+            Text("Select an area to customize")
+                .font(.caption)
+                .foregroundStyle(p.secondaryInk)
             HStack {
                 Text(state.studioZone.rawValue).font(.headline)
                 Spacer()
-                Button("Reset") { reset() }.help("Reset \(state.studioZone.rawValue)")
+                Button("Reset") { reset() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(p.accentText)
+                    .help("Reset \(state.studioZone.rawValue)")
             }
             switch state.studioZone {
             case .sidebar:
                 Toggle("Show Sidebar", isOn: Binding(get: { state.studioSidebar }, set: { value in state.editDetails { $0.sidebar = value } }))
-                studioPicker("Artwork Card", bind(\.sidebarArtworkMode), \.displayName)
+                studioPicker("Artwork Card", bind(\.sidebarArtworkMode), \.displayName, isStudioPass: \.isStudioPass)
                 Toggle("Hide empty sections", isOn: bind(\.hideEmptySidebarSections))
             case .filters: filters
             case .center:
-                studioPicker("View", bind(\.viewMode), \.displayName)
+                studioPicker("View", bind(\.viewMode), \.displayName, isStudioPass: \.isStudioPass)
                 if w.viewMode == .albums || state.destination == .albums { StudioCaptionControls() }
             case .right: panels
             case .player:
-                studioPicker("Height", bind(\.transportHeight), \.displayName)
-                studioPicker("Seekbar", bind(\.seekbarStyle), \.displayName)
+                studioPicker("Height", bind(\.transportHeight), \.displayName, isStudioPass: \.isStudioPass)
+                studioPicker("Seekbar", bind(\.seekbarStyle), \.displayName, isStudioPass: \.isStudioPass)
                 LazyVGrid(columns: [.init(.flexible(), alignment: .leading), .init(.flexible(), alignment: .leading)], alignment: .leading) {
                     ForEach(StudioTransportExtra.allCases) { extra in
                         Toggle(extra.label, isOn: Binding(get: { w.transportExtras.contains(extra) }, set: { on in
@@ -88,7 +104,7 @@ struct StudioArranger: View {
     private var filters: some View {
         Group {
             Toggle("Show Filters", isOn: Binding(get: { state.studioFilters }, set: { v in state.editDetails { $0.filters = v } }))
-            studioPicker("Placement", bind(\.browserPlacement), \.displayName)
+            studioPicker("Placement", bind(\.browserPlacement), \.displayName, isStudioPass: \.isStudioPass)
             ForEach(w.browserFacetKeys, id: \.self) { key in
                 HStack {
                     Text(BrowserPaneField(rawValue: key)?.displayName ?? key).lineLimit(1)
@@ -134,10 +150,19 @@ struct StudioArranger: View {
             )
             .accessibilityLabel("Right Side Panes")
             ForEach(w.rightPanelSlots.indices, id: \.self) { i in
-                StudioSlotControl(index: i)
+                VStack(alignment: .leading, spacing: 4) {
+                    if w.rightPanelSlots.count == 2 {
+                        Text(i == 0 ? "Top" : "Bottom")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(p.secondaryInk)
+                    }
+                    StudioSlotControl(index: i)
+                }
             }
             if w.rightPanelSlots.count == 2 {
                 Button("Swap panes") { state.editWorkspace { $0.rightPanelSlots.reverse() } }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(p.accentText)
             }
         }
     }
@@ -198,9 +223,27 @@ struct StudioSlotControl: View {
                 if slot.content == .inspector || slot.content == .upNext {
                     Text(slot.source.displayName).font(.caption.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 3)
                         .background(.primary.opacity(0.08), in: Capsule())
+                        .help(slot.content == .inspector ? "Inspector always follows your selection" : "Up Next always follows playback queue")
                 } else {
-                    Button(slot.source.displayName) { change(slot.content, slot.source == .playing ? .selection : .playing) }
-                        .help("Source · \(slot.source.displayName)")
+                    Menu {
+                        ForEach(StudioPanelSource.allCases, id: \.self) { source in
+                            Button {
+                                change(slot.content, source)
+                            } label: {
+                                if slot.source == source {
+                                    Label(source.displayName, systemImage: "checkmark")
+                                } else {
+                                    Text(source.displayName)
+                                }
+                            }
+                        }
+                    } label: {
+                        Text(slot.source.displayName)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Change source · \(slot.source.displayName)")
+                    .accessibilityLabel("Source for \(slot.content.displayName)")
                 }
                 if compact {
                     Button { state.editWorkspace { $0.rightPanelSlots.remove(at: index) } } label: {

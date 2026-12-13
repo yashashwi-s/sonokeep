@@ -9,6 +9,11 @@ public struct HomeSectionEditorSheet: View {
 
     @Environment(\.mobileStudio) private var studio
     @State private var draftConfig: HomeSectionConfig
+    @State private var draftSmart: SmartShelfVisibility = .automatic
+    @State private var draftShelf: StudioHomeShelfStyle = .standard
+    @State private var initialSmart: SmartShelfVisibility = .automatic
+    @State private var initialShelf: StudioHomeShelfStyle = .standard
+    @State private var loadedStudioShelves = false
     @State private var showingSmartPlaylistPicker = false
     @State private var showingGenrePicker = false
     @State private var showingDiscardConfirmation = false
@@ -30,6 +35,8 @@ public struct HomeSectionEditorSheet: View {
 
     private var hasUnsavedChanges: Bool {
         draftConfig != store.homeConfig
+            || draftSmart != initialSmart
+            || draftShelf != initialShelf
     }
 
     private func isCustomSection(_ kind: HomeSectionKind) -> Bool {
@@ -45,10 +52,10 @@ public struct HomeSectionEditorSheet: View {
         NavigationStack {
             List {
                 Section("Home shelves") {
-                    Picker("Smart Playlists", selection: studio.binding(\.smart)) {
+                    Picker("Smart Playlists", selection: $draftSmart) {
                         ForEach(SmartShelfVisibility.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                     }
-                    Picker("Album cards", selection: studio.binding(\.shelf)) {
+                    Picker("Album cards", selection: $draftShelf) {
                         ForEach(StudioHomeShelfStyle.allCases) { Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0) }
                     }
                 }
@@ -74,6 +81,12 @@ public struct HomeSectionEditorSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         store.updateHomeConfig(draftConfig)
+                        if draftSmart != initialSmart || draftShelf != initialShelf {
+                            studio.edit {
+                                $0.smart = draftSmart
+                                $0.shelf = draftShelf
+                            }
+                        }
                         dismiss()
                     }
                     .fontWeight(.semibold)
@@ -106,6 +119,8 @@ public struct HomeSectionEditorSheet: View {
             ) {
                 Button("Reset Layout", role: .destructive) {
                     draftConfig = .default
+                    draftSmart = .automatic
+                    draftShelf = .standard
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -113,6 +128,15 @@ public struct HomeSectionEditorSheet: View {
             }
         }
         .interactiveDismissDisabled(hasUnsavedChanges)
+        .onAppear {
+            if !loadedStudioShelves {
+                draftSmart = studio.value.smart
+                draftShelf = studio.value.shelf
+                initialSmart = studio.value.smart
+                initialShelf = studio.value.shelf
+                loadedStudioShelves = true
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))

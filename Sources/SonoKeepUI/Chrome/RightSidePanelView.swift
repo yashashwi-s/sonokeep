@@ -33,6 +33,14 @@ public struct RightSidePanelView: View {
                                 appState.editWorkspace { $0.rightPanelSplitFraction = min(0.75, max(0.25, w.rightPanelSplitFraction + value.translation.height / height)) }
                             })
                         .onTapGesture(count: 2) { appState.editWorkspace { $0.rightPanelSplitFraction = 0.44 } }
+                        .onHover { hovering in
+                            if hovering {
+                                NSCursor.resizeUpDown.push()
+                            } else {
+                                NSCursor.pop()
+                            }
+                        }
+                        .help("Drag to resize panes. Double-click to reset split.")
                         .accessibilityLabel("Pane split").accessibilityValue("\(Int(fraction * 100)) percent")
                         .accessibilityAdjustableAction { direction in
                             appState.editWorkspace { $0.rightPanelSplitFraction = min(0.75, max(0.25, fraction + (direction == .increment ? 0.05 : -0.05))) }

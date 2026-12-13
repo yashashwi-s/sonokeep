@@ -177,14 +177,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         Binding(
             get: { !appState.studioWorkspace.rightPanelSlots.isEmpty },
             set: { newValue in
-                if appState.studioDraft != nil {
-                    appState.editWorkspace { $0.rightPanelSlots = newValue ? [.init(content: .inspector)] : [] }
-                } else if newValue {
-                    let target = appState.lastNonNoneRightPanel == .none ? .artworkInspector : appState.lastNonNoneRightPanel
-                    appState.setRightPanel(target)
-                } else {
-                    appState.setRightPanel(.none)
-                }
+                appState.setRightPanelVisible(newValue)
             }
         )
     }
@@ -228,7 +221,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         Picker(
             "Right Panel",
             selection: Binding<RightPanelMode>(
-                get: { appState.rightPanel },
+                get: { appState.studioWorkspace.panelMode },
                 set: { appState.setRightPanel($0) }
             )
         ) {

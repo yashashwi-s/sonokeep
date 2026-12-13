@@ -4,6 +4,43 @@ import SonoKeepCore
 enum StudioTab: String, CaseIterable { case look = "Look", layout = "Layout", modes = "Modes", starters = "Starters" }
 enum StudioZone: String, CaseIterable { case sidebar = "Sidebar", filters = "Filters", center = "Center View", right = "Right Side", player = "Transport" }
 
+struct RememberedRightPanelArrangement: Equatable {
+    var slots: [StudioRightPanelSlot]
+    var splitFraction: Double
+}
+
+struct StudioCommittedUndoEntry: Identifiable {
+    let id = UUID()
+    var snapshot: StudioUndoSnapshot
+    var changedLayout: Bool
+}
+
+struct StudioUndoSnapshot {
+    var layout: WorkspaceLayout
+    var panel: RightPanelMode
+    var filters: Bool
+    var center: StudioLibraryViewMode?
+    var appearance: StudioAppearancePreferences?
+    var listening: StudioListeningPreferences?
+    var text: SKTextSize
+    var density: SKRowDensity
+    var legacy: SKThemePreset
+    var accent: SKAccentColor
+
+    @MainActor init(_ state: AppState) {
+        layout = state.activeLayout
+        panel = state.rightPanel
+        filters = state.showColumnBrowser
+        center = state.studioCenterOverride
+        appearance = state.preferences.studioAppearance
+        listening = state.preferences.studioListening
+        text = state.preferences.textSize
+        density = state.preferences.rowDensity
+        legacy = state.preferences.themePreset
+        accent = state.preferences.accentColor
+    }
+}
+
 struct StudioDraft: Equatable {
     var patch: StudioPreviewPatch
     var sidebar: Bool
@@ -14,11 +51,18 @@ struct StudioDraft: Equatable {
     var name: String?
     var theater = false
     var additions: [String] {
-        var result = patch.paidFeaturesInPreview.map(\.displayName)
-        if theater { result.append("Theater Mode") }
-        if patch.appearance?.artworkMatching == .subtleChromeWash { result.append("Artwork matching") }
-        if patch.appearance?.accentScope == .fullAtmosphere { result.append("Full Atmosphere scope") }
-        if let starter = patch.activeStarterID, starter.isStudioPass { result.append(starter.displayName) }
+        var result: [String] = []
+        var seen = Set<String>()
+        func appendUnique(_ title: String) {
+            if seen.insert(title).inserted { result.append(title) }
+        }
+        for feature in patch.paidFeaturesInPreview(for: .macOS) {
+            appendUnique(feature.displayName)
+        }
+        if theater { appendUnique("Theater Mode") }
+        if patch.appearance?.artworkMatching == .subtleChromeWash { appendUnique("Artwork matching") }
+        if patch.appearance?.accentScope == .fullAtmosphere { appendUnique("Full Atmosphere scope") }
+        if let starter = patch.activeStarterID, starter.isStudioPass { appendUnique(starter.displayName) }
         return result
     }
 }
@@ -189,39 +233,133 @@ extension AppState {
         studioPreviewPatch = nil
         studioDraft = nil
         studioHistory.removeAll()
+        lastNonEmptyDraftRightPanel = nil
+    }
+
+    var canUndoStudio: Bool {
+        studioDraft != nil || !studioCommittedUndoStack.isEmpty
     }
 
     func undoStudio() {
-        if studioDraft == nil { undoManager?.undo(); return }
-        runGuardingUnsavedInspectorChanges { [weak self] in
-            guard let self else { return }
-            self.studioDraft = self.studioHistory.popLast()
-            self.studioPreviewPatch = self.studioDraft?.patch
+        if studioDraft != nil {
+            runGuardingUnsavedInspectorChanges { [weak self] in
+                guard let self else { return }
+                self.studioDraft = self.studioHistory.popLast()
+                self.studioPreviewPatch = self.studioDraft?.patch
+                if self.studioDraft == nil {
+                    self.lastNonEmptyDraftRightPanel = nil
+                    if !self.hasStudioPassEntitlement { self.theaterPresented = false }
+                }
+            }
+            return
         }
+        guard let entry = studioCommittedUndoStack.popLast() else { return }
+        restoreStudioSnapshot(entry.snapshot, changedLayout: entry.changedLayout, recordUndoManager: false)
     }
 
     public func revertStudioPreview() {
         runGuardingUnsavedInspectorChanges { [weak self] in self?.discardStudioDraft() }
     }
 
-    public func keepFreeStudioChanges() {
-        guard var draft = studioDraft else { return }
-        if var a = draft.patch.appearance {
-            let baseline = preferences.effectiveStudioAppearance.resolvedForEntitlement(hasStudioPass: false)
-            if a.skin.isStudioPass { a.lastFreeSkin = baseline.skin }
-            if a.accentSource.isStudioPass { a.lastFreeAccent = baseline.accentSource }
-            a.recentCustomHexes = baseline.recentCustomHexes
-            draft.patch.appearance = a.resolvedForEntitlement(hasStudioPass: false)
+    /// Computes the free-tier portion of the active draft so `Keep Free Changes` stays predictable and honest.
+    private func resolvedFreeStudioDraft(from draft: StudioDraft) -> StudioDraft {
+        var free = draft
+        let baselineAppearance = preferences.effectiveStudioAppearance.resolvedForEntitlement(hasStudioPass: false)
+        if var a = free.patch.appearance {
+            if a.skin.isStudioPass { a.lastFreeSkin = baselineAppearance.skin }
+            if a.accentSource.isStudioPass { a.lastFreeAccent = baselineAppearance.accentSource }
+            a.recentCustomHexes = baselineAppearance.recentCustomHexes
+            free.patch.appearance = a.resolvedForEntitlement(hasStudioPass: false)
         }
-        draft.patch.workspace = draft.patch.workspace?.resolvedForEntitlement(hasStudioPass: false)
-        draft.theater = false
-        draft.patch.listening = nil
-        draft.patch.activeStarterID = nil
-        draft.name = nil
-        let free = draft
+        free.patch.workspace = free.patch.workspace?.resolvedForEntitlement(hasStudioPass: false)
+        free.theater = false
+        if let listening = free.patch.listening {
+            let baselineListening = preferences.effectiveStudioListening.resolvedForEntitlement(hasStudioPass: false)
+            let resolvedListening = listening.resolvedForEntitlement(hasStudioPass: false, baseline: baselineListening)
+            free.patch.listening = resolvedListening == baselineListening ? nil : resolvedListening
+        }
+        free.patch.activeStarterID = nil
+        // Preserve starter/import copy semantics when free workspace changes remain so we never overwrite the user's active layout.
+        if let existingName = free.name, !existingName.isEmpty {
+            let baselineWorkspace = activeLayout.effectiveStudioExtensions.resolvedForEntitlement(hasStudioPass: false)
+            let hasFreeWorkspaceDiff = (free.patch.workspace != nil && free.patch.workspace != baselineWorkspace)
+                || free.sidebar != activeLayout.showSidebar
+                || free.filters != showColumnBrowser
+                || free.columns != nil
+            if !hasFreeWorkspaceDiff {
+                free.name = nil
+            }
+        }
+        return free
+    }
+
+    /// Human-readable summary of independent free changes that will remain if the user clicks `Keep Free Changes`.
+    var freeStudioChangesSummary: [String] {
+        guard let draft = studioDraft else { return [] }
+        let free = resolvedFreeStudioDraft(from: draft)
+        var items: [String] = []
+
+        let baseApp = preferences.effectiveStudioAppearance.resolvedForEntitlement(hasStudioPass: false)
+        if let a = free.patch.appearance {
+            if a.skin != baseApp.skin { items.append("\(a.skin.displayName) theme") }
+            if a.scheme != baseApp.scheme { items.append("\(a.scheme.displayName) brightness") }
+            if a.accentSource != baseApp.accentSource { items.append("\(a.accentSource.displayName) accent") }
+            if a.coverCornerOverride != baseApp.coverCornerOverride, let corners = a.coverCornerOverride {
+                items.append("\(corners.displayName) cover corners")
+            }
+            if a.zebraStyle != baseApp.zebraStyle { items.append("Alternating rows: \(a.zebraStyle.displayName)") }
+        }
+
+        if free.text != preferences.textSize { items.append("Text size: \(free.text.displayName)") }
+        if free.density != preferences.rowDensity { items.append("Row spacing: \(free.density.displayName)") }
+
+        let baseWork = activeLayout.effectiveStudioExtensions.resolvedForEntitlement(hasStudioPass: false)
+        if free.sidebar != activeLayout.showSidebar { items.append(free.sidebar ? "Show sidebar" : "Hide sidebar") }
+        if free.filters != showColumnBrowser { items.append(free.filters ? "Show Column Browser" : "Hide Column Browser") }
+        if let w = free.patch.workspace {
+            if w.viewMode != baseWork.viewMode { items.append("View: \(w.viewMode.displayName)") }
+            if w.rightPanelSlots != baseWork.rightPanelSlots {
+                if let slot = w.rightPanelSlots.first {
+                    items.append("Right panel: \(slot.content.displayName)")
+                } else {
+                    items.append("Hide right panel")
+                }
+            }
+            if w.browserFacetKeys != baseWork.browserFacetKeys { items.append("Column Browser panes") }
+            if abs(w.albumCoverZoomPoints - baseWork.albumCoverZoomPoints) >= 1 {
+                items.append("Cover size: \(Int(w.albumCoverZoomPoints)) pt")
+            }
+            if w.transportExtras != baseWork.transportExtras { items.append("Transport controls") }
+            if w.hideEmptySidebarSections != baseWork.hideEmptySidebarSections {
+                items.append(w.hideEmptySidebarSections ? "Hide empty sidebar sections" : "Show empty sidebar sections")
+            }
+        }
+        if free.columns != nil { items.append("Track columns") }
+
+        let baseListening = preferences.effectiveStudioListening.resolvedForEntitlement(hasStudioPass: false)
+        if let l = free.patch.listening {
+            if l.miniPlayerAlwaysOnTop != baseListening.miniPlayerAlwaysOnTop {
+                items.append(l.miniPlayerAlwaysOnTop ? "Mini Player always on top" : "Mini Player normal window level")
+            }
+            if l.miniPlayerShowQueue != baseListening.miniPlayerShowQueue {
+                items.append(l.miniPlayerShowQueue ? "Mini Player Up Next" : "Hide Mini Player Up Next")
+            }
+            if l.theaterUseNativeFullScreen != baseListening.theaterUseNativeFullScreen {
+                items.append("Theater full-screen setting")
+            }
+        }
+        return items
+    }
+
+    public func keepFreeStudioChanges() {
+        guard let draft = studioDraft else { return }
+        let free = resolvedFreeStudioDraft(from: draft)
+        let hasChanges = !freeStudioChangesSummary.isEmpty
         runGuardingUnsavedInspectorChanges { [weak self] in
             self?.discardStudioDraft()
-            self?.applyStudio(free)
+            if hasChanges {
+                self?.applyStudio(free)
+            }
         }
     }
 
@@ -233,7 +371,7 @@ extension AppState {
 
     private func applyStudio(_ draft: StudioDraft) {
         guard hasStudioPassEntitlement || draft.additions.isEmpty else { return }
-        let before = StudioSnapshot(self)
+        let before = StudioUndoSnapshot(self)
         if let a = draft.patch.appearance {
             preferences.studioAppearance = a
             preferences.themePreset = a.skin.legacyFreeTheme
@@ -245,7 +383,7 @@ extension AppState {
         }
         preferences.textSize = draft.text
         preferences.rowDensity = draft.density
-        let changedLayout = draft.patch.workspace != nil || draft.sidebar != activeLayout.showSidebar || draft.filters != showColumnBrowser
+        let changedLayout = draft.patch.workspace != nil || draft.sidebar != activeLayout.showSidebar || draft.filters != showColumnBrowser || draft.columns != nil
         if changedLayout {
             var layout = activeLayout
             layout.rightPanel = rightPanel
@@ -256,6 +394,12 @@ extension AppState {
                 layout.studioExtensions = w
                 layout.columnBrowserPanes = w.browserFacetKeys.compactMap(BrowserPaneField.init(rawValue:))
                 layout.rightPanel = w.panelMode
+                if !w.rightPanelSlots.isEmpty {
+                    lastNonEmptyRightPanelByLayout[layout.id] = RememberedRightPanelArrangement(
+                        slots: w.rightPanelSlots,
+                        splitFraction: w.rightPanelSplitFraction
+                    )
+                }
             }
             if let name = draft.name {
                 layout.id = UUID()
@@ -263,6 +407,12 @@ extension AppState {
                 layout.builtInKind = nil
                 layout.sortOrder = savedLayouts.count + 100
                 preferences.activeLayoutID = layout.id
+                if let w = layout.studioExtensions, !w.rightPanelSlots.isEmpty {
+                    lastNonEmptyRightPanelByLayout[layout.id] = RememberedRightPanelArrangement(
+                        slots: w.rightPanelSlots,
+                        splitFraction: w.rightPanelSplitFraction
+                    )
+                }
             }
             activeLayout = layout
             if let w = draft.patch.workspace { studioCenterOverride = w.viewMode }
@@ -271,56 +421,42 @@ extension AppState {
             persistActiveLayoutEdits()
         }
         saveStudioPreferences()
-        registerStudioUndo(before, changedLayout: changedLayout)
+        let entry = StudioCommittedUndoEntry(snapshot: before, changedLayout: changedLayout)
+        studioCommittedUndoStack = Array((studioCommittedUndoStack + [entry]).suffix(40))
+        registerStudioUndo(before, changedLayout: changedLayout, entryID: entry.id)
     }
 
-    private struct StudioSnapshot {
-        var layout: WorkspaceLayout
-        var panel: RightPanelMode
-        var filters: Bool
-        var center: StudioLibraryViewMode?
-        var appearance: StudioAppearancePreferences?
-        var listening: StudioListeningPreferences?
-        var text: SKTextSize
-        var density: SKRowDensity
-        var legacy: SKThemePreset
-        var accent: SKAccentColor
-
-        @MainActor init(_ state: AppState) {
-            layout = state.activeLayout
-            panel = state.rightPanel
-            filters = state.showColumnBrowser
-            center = state.studioCenterOverride
-            appearance = state.preferences.studioAppearance
-            listening = state.preferences.studioListening
-            text = state.preferences.textSize
-            density = state.preferences.rowDensity
-            legacy = state.preferences.themePreset
-            accent = state.preferences.accentColor
+    private func restoreStudioSnapshot(_ snapshot: StudioUndoSnapshot, changedLayout: Bool, recordUndoManager: Bool, entryID: UUID? = nil) {
+        runGuardingUnsavedInspectorChanges { [weak self] in
+            guard let self else { return }
+            let inverse = StudioUndoSnapshot(self)
+            if let entryID {
+                self.studioCommittedUndoStack.removeAll { $0.id == entryID }
+            }
+            if changedLayout {
+                self.activeLayout = snapshot.layout
+                self.studioCenterOverride = snapshot.center
+                self.preferences.activeLayoutID = snapshot.layout.id
+                self.rightPanel = snapshot.panel
+                self.showColumnBrowser = snapshot.filters
+                self.persistActiveLayoutEdits()
+            }
+            self.preferences.studioAppearance = snapshot.appearance
+            self.preferences.studioListening = snapshot.listening
+            self.preferences.textSize = snapshot.text
+            self.preferences.rowDensity = snapshot.density
+            self.preferences.themePreset = snapshot.legacy
+            self.preferences.accentColor = snapshot.accent
+            self.saveStudioPreferences()
+            if recordUndoManager {
+                self.registerStudioUndo(inverse, changedLayout: changedLayout, entryID: nil)
+            }
         }
     }
 
-    private func registerStudioUndo(_ snapshot: StudioSnapshot, changedLayout: Bool) {
+    private func registerStudioUndo(_ snapshot: StudioUndoSnapshot, changedLayout: Bool, entryID: UUID?) {
         registerCustomisationUndo(actionName: "Customize") { state in
-            state.runGuardingUnsavedInspectorChanges {
-                let inverse = StudioSnapshot(state)
-                if changedLayout {
-                    state.activeLayout = snapshot.layout
-                    state.studioCenterOverride = snapshot.center
-                    state.preferences.activeLayoutID = snapshot.layout.id
-                    state.rightPanel = snapshot.panel
-                    state.showColumnBrowser = snapshot.filters
-                    state.persistActiveLayoutEdits()
-                }
-                state.preferences.studioAppearance = snapshot.appearance
-                state.preferences.studioListening = snapshot.listening
-                state.preferences.textSize = snapshot.text
-                state.preferences.rowDensity = snapshot.density
-                state.preferences.themePreset = snapshot.legacy
-                state.preferences.accentColor = snapshot.accent
-                state.saveStudioPreferences()
-                state.registerStudioUndo(inverse, changedLayout: changedLayout)
-            }
+            state.restoreStudioSnapshot(snapshot, changedLayout: changedLayout, recordUndoManager: true, entryID: entryID)
         }
     }
 }

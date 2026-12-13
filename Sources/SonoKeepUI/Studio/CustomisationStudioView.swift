@@ -15,7 +15,8 @@ struct CustomisationStudioView: View {
                 Text("Customisation Studio").font(.headline)
                 Spacer()
                 Button("Undo") { state.undoStudio() }
-                    .disabled(state.studioDraft == nil && state.undoManager?.canUndo != true)
+                    .disabled(!state.canUndoStudio)
+                    .help("Undo last Customisation Studio change")
                 Button {
                     state.studioPresented = false
                 } label: { Image(systemName: "xmark").frame(width: 20, height: 20) }
@@ -37,7 +38,7 @@ struct CustomisationStudioView: View {
                     case .modes: StudioModes()
                     case .starters: starters
                     }
-                }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(14).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
             }.id(state.studioTab)
             Divider()
             HStack {
@@ -142,8 +143,10 @@ struct StudioModes: View {
             Picker("Stage", selection: state.listeningBinding(\.theaterStage, theater: true)) {
                 ForEach(StudioTheaterStage.allCases) { Text($0.displayName).tag($0) }
             }
-            Picker("Backdrop", selection: state.listeningBinding(\.theaterBackdrop, theater: true)) {
-                ForEach(StudioTheaterBackdrop.allCases) { Text($0.displayName).tag($0) }
+            if state.studioListening.theaterStage == .albumStage {
+                Picker("Backdrop", selection: state.listeningBinding(\.theaterBackdrop, theater: true)) {
+                    ForEach(StudioTheaterBackdrop.allCases) { Text($0.displayName).tag($0) }
+                }
             }
             Toggle("Native full screen", isOn: state.listeningBinding(\.theaterUseNativeFullScreen, theater: true))
             Button("Open Theater Mode") { state.toggleTheater() }

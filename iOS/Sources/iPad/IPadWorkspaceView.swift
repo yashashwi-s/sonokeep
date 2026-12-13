@@ -115,6 +115,7 @@ public struct IPadWorkspaceView<
 
     @Environment(\.mobileStudio) private var studio
     @State private var customize = false
+    @State private var pendingArrangementPresentation: StudioIPadArrangement?
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
 
     @Environment(\.mobileThemePalette) private var palette
@@ -238,15 +239,32 @@ public struct IPadWorkspaceView<
             })
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .sheet(isPresented: $customize) { MobilePlayerStudio() }
+        .sheet(isPresented: $customize) { MobilePlayerStudio(initialPage: .workspace) }
         .onChange(of: studio.value.listening.iPadArrangement) { _, arrangement in
             switch arrangement {
             case .library:
+                pendingArrangementPresentation = nil
                 isPresentingNowPlaying = false
                 columnVisibility = .all
             case .player, .reading:
                 nowPlayingPanel = arrangement == .reading ? .lyrics : .upNext
-                if !customize { isPresentingNowPlaying = true }
+                if customize {
+                    pendingArrangementPresentation = arrangement
+                } else {
+                    isPresentingNowPlaying = true
+                }
+            }
+        }
+        .onChange(of: customize) { _, isPresented in
+            guard !isPresented, let pending = pendingArrangementPresentation else { return }
+            pendingArrangementPresentation = nil
+            switch pending {
+            case .library:
+                isPresentingNowPlaying = false
+                columnVisibility = .all
+            case .player, .reading:
+                nowPlayingPanel = pending == .reading ? .lyrics : .upNext
+                isPresentingNowPlaying = true
             }
         }
         .onChange(of: sidebarPlaylists.map(\.id)) { _, ids in

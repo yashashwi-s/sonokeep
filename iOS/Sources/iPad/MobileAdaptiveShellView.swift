@@ -335,6 +335,11 @@ public struct MobileAdaptiveShellView<
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if sheet == .settings {
+                    MobilePreviewBar()
+                }
+            }
             .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         }
         .onChange(of: activeCompactSheet) { _, newSheet in

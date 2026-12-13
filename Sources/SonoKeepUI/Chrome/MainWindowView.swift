@@ -87,13 +87,7 @@ public struct MainWindowView: View {
         Binding(
             get: { !appState.studioWorkspace.rightPanelSlots.isEmpty },
             set: { isPresented in
-                if appState.studioPreviewPatch != nil { return }
-                if !isPresented {
-                    appState.setRightPanel(.none)
-                } else if appState.rightPanel == .none {
-                    let target = appState.lastNonNoneRightPanel == .none ? .artworkInspector : appState.lastNonNoneRightPanel
-                    appState.setRightPanel(target)
-                }
+                appState.setRightPanelVisible(isPresented)
             }
         )
     }
@@ -128,7 +122,7 @@ public struct MainWindowView: View {
                 if appState.tabs.count > 1 && !appState.isInNowPlaying {
                     workspaceTabBar
                 }
-                if !appState.isInNowPlaying {
+                if shouldShowLibrarySearchBar {
                     librarySearchBar
                 }
                 if isFilterBarVisible && !appState.isInNowPlaying {
@@ -160,9 +154,36 @@ public struct MainWindowView: View {
         }
     }
 
+    private var destinationSupportsLibrarySearch: Bool {
+        switch appState.destination {
+        case .allTracks, .recentlyAdded, .albums, .manualPlaylist, .smartPlaylist, .source, .yearsAndDecades, .hiResAndFormats:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private var shouldShowLibrarySearchBar: Bool {
+        guard !appState.isInNowPlaying else { return false }
+        guard destinationSupportsLibrarySearch else { return false }
+        if appState.shouldShowEmptyLibrary && !appState.isScanning && appState.destination.isLibraryOrBrowseDestination {
+            return false
+        }
+        return true
+    }
+
+    private var isLiteralAlbumSearchPath: Bool {
+        if appState.destination == .albums {
+            return appState.studioCenterMode == .albums || appState.studioPagesAlbums
+        }
+        return appState.studioCenterMode == .albums || appState.studioPagesAlbums
+    }
+
     /// Center-scoped search bar so macOS never floats a toolbar search pill over Inspector or Customisation Studio.
     private var librarySearchBar: some View {
         let palette = resolvedPalette
+        let literalAlbumSearch = isLiteralAlbumSearchPath
+        let placeholder = literalAlbumSearch ? "Search albums or artists…" : "Search library…"
         return HStack(spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
@@ -170,7 +191,7 @@ public struct MainWindowView: View {
                     .foregroundStyle(isSearchFocused ? palette.accentText : palette.secondaryInk)
                     .accessibilityHidden(true)
 
-                TextField("Search library…", text: $appState.searchQuery)
+                TextField(placeholder, text: $appState.searchQuery)
                     .textFieldStyle(.plain)
                     .font(.callout)
                     .foregroundStyle(palette.ink)
@@ -196,35 +217,37 @@ public struct MainWindowView: View {
                     .accessibilityLabel("Clear search")
                 }
 
-                Menu {
-                    Section("Operators") {
-                        ForEach(SearchScopeToken.builtIns) { item in
-                            Button("\(item.label)  \(item.description)") {
-                                appState.searchQuery = searchCompletionText(for: item.token)
-                                isSearchFocused = true
-                            }
-                        }
-                    }
-                    if !appState.virtualTags.isEmpty {
-                        Section("Virtual Tags") {
-                            ForEach(appState.virtualTags) { vtag in
-                                Button("virtual:\(vtag.key):  \(vtag.displayName)") {
-                                    appState.searchQuery = searchCompletionText(for: "virtual:\(vtag.key):")
+                if !literalAlbumSearch {
+                    Menu {
+                        Section("Operators") {
+                            ForEach(SearchScopeToken.builtIns) { item in
+                                Button("\(item.label)  \(item.description)") {
+                                    appState.searchQuery = searchCompletionText(for: item.token)
                                     isSearchFocused = true
                                 }
                             }
                         }
+                        if !appState.virtualTags.isEmpty {
+                            Section("Virtual Tags") {
+                                ForEach(appState.virtualTags) { vtag in
+                                    Button("virtual:\(vtag.key):  \(vtag.displayName)") {
+                                        appState.searchQuery = searchCompletionText(for: "virtual:\(vtag.key):")
+                                        isSearchFocused = true
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
                     }
-                } label: {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryInk)
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Search Operators")
+                    .accessibilityLabel("Insert search operator")
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Search Operators")
-                .accessibilityLabel("Insert search operator")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -503,10 +526,17 @@ public struct MainWindowView: View {
                stateID != ObjectIdentifier(appState) {
                 return
             }
-            if #available(macOS 15.0, *) {
-                isSearchFocused = true
+            guard !appState.shouldShowEmptyLibrary else { return }
+            if appState.isInNowPlaying {
+                appState.exitNowPlaying()
+            }
+            if !destinationSupportsLibrarySearch {
+                appState.destination = .allTracks
+                DispatchQueue.main.async {
+                    isSearchFocused = true
+                }
             } else {
-                MacOS14SearchFocusFallback.focusActiveWindowSearchField()
+                isSearchFocused = true
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.showSearchSyntax"))) { note in
@@ -649,7 +679,10 @@ public struct MainWindowView: View {
         if appState.searchQuery.isEmpty {
             return token
         }
-        return appState.searchQuery + token
+        if appState.searchQuery.last?.isWhitespace == true {
+            return appState.searchQuery + token
+        }
+        return appState.searchQuery + " " + token
     }
 
     // MARK: - Native macOS Style Workspace Tab Bar (Safari / Finder Equal-Width Strip)

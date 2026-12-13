@@ -53,10 +53,14 @@ public struct MobileAppearanceSettingsView: View {
             accents
             Section("Match Artwork") {
                 Picker("Match Artwork", selection: studio.binding(\.look.artworkMatching)) {
-                    ForEach(StudioArtworkMatchingMode.allCases) { Text($0.displayName).tag($0) }
+                    ForEach(StudioArtworkMatchingMode.allCases) {
+                        Text($0.displayName + ($0.isStudioPassOnMobile ? " · Studio Pass" : "")).tag($0)
+                    }
                 }
                 Picker("Accent Scope", selection: studio.binding(\.look.accentScope)) {
-                    ForEach(StudioAccentScope.allCases) { Text($0.displayName).tag($0) }
+                    ForEach(StudioAccentScope.allCases) {
+                        Text($0.displayName + ($0 == .fullAtmosphere ? " · Studio Pass" : "")).tag($0)
+                    }
                 }
                 if look.artworkMatching != .off {
                     Text(studio.seed?.trackTitleHint ?? "No usable artwork. Using your selected accent.").font(.caption)
@@ -64,12 +68,25 @@ public struct MobileAppearanceSettingsView: View {
             }
             craft
             Section("Starter Setups") {
+                let isPad = UIDevice.current.userInterfaceIdiom == .pad
                 ForEach(StudioStarterSetupID.allCases) { setup in
                     Button { studio.start(setup) } label: {
-                        VStack(alignment: .leading) {
-                            Text(setup.displayName)
-                            Text(setup.summary).font(.caption).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(setup.displayName).fontWeight(.medium)
+                                Spacer()
+                                Text(setup.isStudioPass ? "Studio Pass" : "Included")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(setup.mobileSummary(isPad: isPad))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text("Try setup")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(palette.accentColor)
                         }
+                        .padding(.vertical, 2)
                     }
                 }
             }
@@ -191,24 +208,26 @@ public struct MobileAppearanceSettingsView: View {
     }
 
     private var craft: some View {
-        Section("Fine Craft") {
+        Section("Typography & details") {
             Picker("Typography", selection: studio.binding(\.look.typographyOverride)) {
                 Text("Skin default").tag(StudioTypographyStyle?.none)
-                ForEach(StudioTypographyStyle.allCases) { Text($0.displayName).tag(Optional($0)) }
+                ForEach(StudioTypographyStyle.allCases) {
+                    Text($0.displayName + ($0 != look.skin.defaultTypography ? " · Studio Pass" : "")).tag(Optional($0))
+                }
             }
             Picker("Cover corners", selection: studio.binding(\.look.coverCornerOverride)) {
                 Text("Skin default").tag(StudioCoverCornerStyle?.none)
-                ForEach(StudioCoverCornerStyle.allCases) { Text($0.displayName).tag(Optional($0)) }
+                ForEach(StudioCoverCornerStyle.allCases) {
+                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag(Optional($0))
+                }
             }
-            Picker("Chrome", selection: studio.binding(\.look.chromeStyleOverride)) {
-                Text("Skin default").tag(StudioChromeStyle?.none)
-                ForEach(StudioChromeStyle.allCases) { Text($0.displayName).tag(Optional($0)) }
-            }
-            Picker("Zebra rows", selection: studio.binding(\.look.zebraStyle)) {
+            Picker("Alternating rows", selection: studio.binding(\.look.zebraStyle)) {
                 ForEach(StudioZebraStyle.allCases) { Text($0.displayName).tag($0) }
             }
             Picker("Rating", selection: studio.binding(\.look.ratingGlyph)) {
-                ForEach(StudioRatingGlyph.allCases) { Text($0.displayName).tag($0) }
+                ForEach(StudioRatingGlyph.allCases) {
+                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0)
+                }
             }
         }
     }
