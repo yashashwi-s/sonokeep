@@ -20,7 +20,7 @@ public struct TrackTableView: View {
     /// C3: Returns the WCAG AA playing-row accent color (`palette.accentText`) for text and indicators
     /// on Braun Paper, Braun Graphite, Studio Mono, and any curated accent, falling back to system `.controlAccentColor` on Studio + System accent.
     public static func playingRowAccentColor(for palette: SKTokens.Palette) -> NSColor {
-        if palette.accentColor == .system && palette.preset == .studio {
+        if palette.resolved == nil && palette.accentColor == .system && palette.preset == .studio {
             return NSColor.controlAccentColor
         }
         return NSColor(palette.accentText)
@@ -38,8 +38,9 @@ public struct TrackTableView: View {
         self.onRevealCompleted = onRevealCompleted
     }
 
+    @State private var availableWidth: CGFloat = 0
     private var effectiveColumns: [TableColumnConfig] {
-        var cols = appState.activeLayout.columns
+        var cols = appState.studioDraft?.columns ?? appState.activeLayout.columns
         if !cols.contains(where: { $0.id == "integrity" }) {
             let insertIdx = cols.firstIndex(where: { $0.id == "format" }).map { $0 + 1 } ?? cols.count
             cols.insert(
@@ -51,6 +52,15 @@ public struct TrackTableView: View {
                 ),
                 at: insertIdx
             )
+        }
+        if availableWidth > 0 && availableWidth < 720 {
+            let priority = ["title", "artist", "duration"]
+            var leading = priority.compactMap { id in cols.first { $0.id == id && $0.isVisible } }
+            let usable = max(188, availableWidth - 112)
+            for i in leading.indices {
+                leading[i].width = leading[i].id == "duration" ? 62 : usable * (leading[i].id == "artist" ? 0.4 : 0.6)
+            }
+            return leading + cols.filter { !priority.contains($0.id) }
         }
         return cols
     }
@@ -220,6 +230,16 @@ public struct TrackTableView: View {
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted
         )
+        .background(GeometryReader { geo in
+            Color.clear.onChange(of: geo.size.width, initial: true) { _, width in availableWidth = width.rounded() }
+        })
+        .overlay(alignment: .topTrailing) {
+            if availableWidth > 0 && effectiveColumns.filter(\.isVisible).reduce(0, { $0 + $1.width }) > availableWidth {
+                Image(systemName: "chevron.right").font(.caption.bold()).padding(4)
+                    .foregroundStyle(palette.accentText).background(palette.surface)
+                    .accessibilityLabel("More columns to the right").allowsHitTesting(false)
+            }
+        }
         .task(id: appState.activeLayout.id) {
             ensureIntegrityColumnPersistedIfMissing()
         }
@@ -683,7 +703,7 @@ internal final class SonoKeepNSTableView: NSTableView {
 private final class SonoKeepTableRowView: NSTableRowView {
     var palette: SKTokens.Palette = SKTokens.palette(for: .studio) {
         didSet {
-            if oldValue.preset != palette.preset || oldValue.accentColor != palette.accentColor {
+            if oldValue.resolved != palette.resolved || oldValue.preset != palette.preset || oldValue.accentColor != palette.accentColor {
                 needsDisplay = true
             }
         }
@@ -698,7 +718,7 @@ private final class SonoKeepTableRowView: NSTableRowView {
     }
 
     private var usesNativeSystemSelection: Bool {
-        palette.preset == .studio && palette.accentColor == .system
+        palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system
     }
 
     override var interiorBackgroundStyle: NSView.BackgroundStyle {
@@ -708,12 +728,16 @@ private final class SonoKeepTableRowView: NSTableRowView {
         return super.interiorBackgroundStyle
     }
 
+    var striped = false { didSet { if oldValue != striped { needsDisplay = true } } }
     override func drawBackground(in dirtyRect: NSRect) {
+        if striped, let r = palette.resolved, r.zebraStyle != .off, !isSelected, !isPlayingTrackRow {
+            r.zebraRow.ns.setFill()
+            bounds.fill()
+            return
+        }
         if isPlayingTrackRow && !isSelected && !isGroupRowStyle {
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                let wash = palette.accentSoftFillNSColor.withAlphaComponent(
-                    palette.preset == .braunGraphite ? 0.11 : 0.08
-                )
+                let wash = palette.accentSoftFillNSColor
                 wash.setFill()
                 let insetRect = bounds.insetBy(dx: 4, dy: 0.5)
                 NSBezierPath(roundedRect: insetRect, xRadius: 4, yRadius: 4).fill()
@@ -737,13 +761,13 @@ private final class SonoKeepTableRowView: NSTableRowView {
             fillColor.setFill()
             NSBezierPath(roundedRect: insetRect, xRadius: 4, yRadius: 4).fill()
 
-            if isEmphasized {
-                let indicatorColor = TrackTableView.playingRowAccentColor(for: palette)
+            do {
+                let indicatorColor = palette.resolved?.accent.ring.ns ?? TrackTableView.playingRowAccentColor(for: palette)
                 indicatorColor.setFill()
                 let barRect = NSRect(
                     x: insetRect.minX + 1.5,
                     y: insetRect.minY + 3.0,
-                    width: 2.5,
+                    width: 3,
                     height: max(4, insetRect.height - 6.0)
                 )
                 NSBezierPath(roundedRect: barRect, xRadius: 1.25, yRadius: 1.25).fill()
@@ -824,6 +848,10 @@ private final class TrackTextCellView: NSTableCellView {
         self.isOfflineRow = isOffline
         self.alphaValue = isOffline ? 0.45 : 1.0
         applyBackgroundStyle()
+    }
+
+    func insetFirstColumn(_ first: Bool) {
+        leadingWithoutIconConstraint.constant = first ? 10 : 4
     }
 
     func setIcon(_ image: NSImage?, tint: NSColor?, reserveSlot: Bool = false) {
@@ -1001,7 +1029,14 @@ internal final class StarRatingCellView: NSTableCellView {
             let starNum = idx + 1
             let isFilled = starNum <= filledStars
             btn.isHidden = !isFilled && !showHollowStars
-            let symbolName = isFilled ? "star.fill" : "star"
+            let symbol: String
+            switch currentPalette.resolved?.ratingGlyph {
+            case .dots: symbol = "circle"
+            case .hearts: symbol = "heart"
+            case .numbers: symbol = "\(starNum).circle"
+            default: symbol = "star"
+            }
+            let symbolName = isFilled ? symbol + ".fill" : symbol
             btn.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
                 .withSymbolConfiguration(symbolConfig)
 
@@ -1241,7 +1276,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         let tableView = SonoKeepNSTableView()
         tableView.style = .plain
         tableView.backgroundColor = tableBg
-        tableView.usesAlternatingRowBackgroundColors = (palette.preset == .studio)
+        tableView.usesAlternatingRowBackgroundColors = false
         tableView.allowsMultipleSelection = true
         tableView.allowsEmptySelection = true
         tableView.allowsColumnReordering = true
@@ -1354,7 +1389,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         nsView.backgroundColor = tableBg
         if let tv = nsView.documentView as? NSTableView {
             tv.backgroundColor = tableBg
-            tv.usesAlternatingRowBackgroundColors = (palette.preset == .studio)
+            tv.usesAlternatingRowBackgroundColors = false
         }
         context.coordinator.appState = appState
         context.coordinator.applyUpdate(
@@ -1579,7 +1614,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let isInitialLoad = (lastTracksCount == -1)
             let editingNow = isInlineEditing || tableView.editedRow != -1
             let rowMetricChanged = (newTextSize != currentTextSize) || (newRowDensity != currentRowDensity)
-            let paletteChanged = (newPalette.preset != currentPalette.preset) || (newPalette.accentColor != currentPalette.accentColor)
+            let paletteChanged = newPalette.resolved != currentPalette.resolved || (newPalette.preset != currentPalette.preset) || (newPalette.accentColor != currentPalette.accentColor)
             currentTextSize = newTextSize
             currentRowDensity = newRowDensity
             currentPalette = newPalette
@@ -2339,6 +2374,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 rv.identifier = rowID
                 return rv
             }()
+            rowView.striped = row % 2 == 1
             rowView.palette = currentPalette
             rowView.isPlayingTrackRow = isPlayingTrack(at: row)
             return rowView
@@ -2448,6 +2484,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let isPlayingRow = (track.id == currentTrackID)
                 let valueText = formattedValue(for: colID, track: track, displayIndex: displayIndex)
 
+                cell.insetFirstColumn(tableView.tableColumns.first(where: { !$0.isHidden })?.identifier.rawValue == colID)
                 cell.labelField.stringValue = valueText
                 cell.labelField.alignment = .left
                 cell.labelField.isEditable = false
@@ -2461,9 +2498,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if Self.monospacedColumns.contains(colID) {
                     baseFont = NSFont.monospacedDigitSystemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
                 } else if colID == "title" {
-                    baseFont = NSFont.systemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
+                    baseFont = currentPalette.tableFont(size: bodyPt, weight: isPlayingRow ? .semibold : .regular)
                 } else {
-                    baseFont = NSFont.systemFont(ofSize: bodyPt, weight: .regular)
+                    baseFont = currentPalette.tableFont(size: bodyPt, weight: .regular)
                 }
                 cell.labelField.font = baseFont
 
@@ -2589,6 +2626,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }()
 
             let isPlayingRow = (summary.id == currentTrackID)
+            cell.insetFirstColumn(tableView.tableColumns.first(where: { !$0.isHidden })?.identifier.rawValue == colID)
             cell.labelField.stringValue = formattedVirtualizedValue(for: colID, summary: summary, displayIndex: row + 1)
             cell.labelField.alignment = .left
             cell.labelField.isEditable = false
@@ -2600,9 +2638,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if Self.monospacedColumns.contains(colID) {
                 cell.labelField.font = NSFont.monospacedDigitSystemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
             } else if colID == "title" {
-                cell.labelField.font = NSFont.systemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
+                cell.labelField.font = currentPalette.tableFont(size: bodyPt, weight: isPlayingRow ? .semibold : .regular)
             } else {
-                cell.labelField.font = NSFont.systemFont(ofSize: bodyPt, weight: .regular)
+                cell.labelField.font = currentPalette.tableFont(size: bodyPt, weight: .regular)
             }
 
             let isSecondaryCol = ["duration", "bitrate", "sampleRate", "replayGain", "dynamicRange", "playCount", "dateAdded", "format"].contains(colID)
@@ -2778,7 +2816,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func tableViewColumnDidMove(_ notification: Notification) {
-            guard !isUpdatingColumns, let tableView else { return }
+            guard !isUpdatingColumns, let tableView, tableView.visibleRect.width >= 720, appState.studioDraft == nil else { return }
             let visibleIDs = tableView.tableColumns.map(\.identifier.rawValue)
             var byID = Dictionary(uniqueKeysWithValues: appState.activeLayout.columns.map { ($0.id, $0) })
             var reordered: [TableColumnConfig] = []
@@ -2795,7 +2833,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func tableViewColumnDidResize(_ notification: Notification) {
-            guard !isUpdatingColumns,
+            guard !isUpdatingColumns, appState.studioDraft == nil,
                   let col = notification.userInfo?["NSTableColumn"] as? NSTableColumn else { return }
             let colID = col.identifier.rawValue
             var updated = pendingResizedColumns ?? appState.activeLayout.columns
@@ -4316,5 +4354,19 @@ public enum TrackNumberColumnPolicy {
             return "\(tn)"
         }
         return "\(displayIndex)"
+    }
+}
+
+private extension SKTokens.Palette {
+    func tableFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
+        let design: NSFontDescriptor.SystemDesign
+        switch resolved?.typography {
+        case .editorialSerif: design = .serif
+        case .technicalMono: design = .monospaced
+        case .rounded: design = .rounded
+        default: design = .default
+        }
+        let base = NSFont.systemFont(ofSize: size, weight: weight)
+        return base.fontDescriptor.withDesign(design).flatMap { NSFont(descriptor: $0, size: size) } ?? base
     }
 }

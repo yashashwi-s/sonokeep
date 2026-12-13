@@ -100,6 +100,10 @@ public struct InspectorDrawerView: View {
         return isShowingNowPlayingFallback
     }
 
+    private var cueOnly: Bool {
+        !headerTracks.isEmpty && headerTracks.allSatisfy { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
+    }
+
     private var hasAnyCueSubtrack: Bool {
         headerTracks.contains(where: { $0.cueSheetPath != nil || $0.cueTrackNumber != nil })
     }
@@ -349,7 +353,7 @@ public struct InspectorDrawerView: View {
                 Spacer()
             }
 
-            if appState.preferences.tagWritePolicy != .canWriteTags {
+            if !cueOnly && appState.preferences.tagWritePolicy != .canWriteTags {
                 HStack(spacing: 6) {
                     HStack(spacing: 4) {
                         Image(systemName: "lock.fill")
@@ -388,7 +392,7 @@ public struct InspectorDrawerView: View {
                     Image(systemName: "opticaldisc")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text("CUE track: edits are saved to the library only.")
+                    Text("CUE tracks save to Library only")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -749,23 +753,22 @@ private struct InspectorTagsEditorTab: View {
                     )
                 }
 
-                let isWritingToFiles = appState.preferences.tagWritePolicy == .canWriteTags
+                let isWritingToFiles = appState.preferences.tagWritePolicy == .canWriteTags && heldTracks.contains { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
                 let saveDestination = isWritingToFiles ? "Files" : "Library"
                 Button {
                     Task { await applyEdits() }
                 } label: {
                     if isApplying {
-                        ProgressView().controlSize(.small)
+                        Text("Saving to \(saveDestination)")
                             .frame(maxWidth: .infinity)
                     } else {
                         Text(dirtyFields.isEmpty
-                             ? "Save to \(saveDestination)"
+                             ? "No changes"
                              : (dirtyFields.count == 1 ? "Save 1 Change to \(saveDestination)" : "Save \(dirtyFields.count) Changes to \(saveDestination)"))
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(palette.buttonTint)
+                .buttonStyle(StudioPrimaryButton())
                 .controlSize(.small)
                 .disabled(dirtyFields.isEmpty || isApplying)
 
@@ -865,7 +868,7 @@ private struct InspectorTagsEditorTab: View {
             Button("Apply") {
                 Task { await applyEdits() }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(StudioPrimaryButton())
             .tint(palette.buttonTint)
             .controlSize(.mini)
             .disabled(isApplying)
@@ -1683,7 +1686,7 @@ private struct InspectorArtworkTab: View {
                         Button(activeArtwork == nil ? "Embed File…" : "Replace File…") {
                             Task { await embedFromFile(appendAsNewPage: false) }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(StudioPrimaryButton())
                         .tint(palette.buttonTint)
                         .controlSize(.small)
                         .frame(maxWidth: .infinity)
@@ -2334,6 +2337,7 @@ internal struct InspectorLyricsTab: View {
     @Environment(\.skPalette) private var palette
     let track: Track
     @Binding var followSelection: Bool
+    var liveOnly = false
 
     private enum LyricsMode: String, CaseIterable, Identifiable {
         case view = "View"
@@ -2376,6 +2380,7 @@ internal struct InspectorLyricsTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if !liveOnly {
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Picker("Lyrics Mode", selection: $mode) {
@@ -2413,6 +2418,7 @@ internal struct InspectorLyricsTab: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
+            }
 
             if let statusText {
                 Text(statusText)
@@ -2493,7 +2499,7 @@ internal struct InspectorLyricsTab: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(StudioPrimaryButton())
                 .tint(palette.buttonTint)
                 .controlSize(.small)
                 .disabled(isSaving || (!hasEditedLyricsContent && !trackHadExistingLyrics))
@@ -3136,7 +3142,8 @@ private struct InspectorDetailsAndQualityTab: View {
 
 // MARK: - 5. Local Album Notes Section (Zero-Lock-In JSON Journal)
 
-private struct InspectorAlbumNotesSection: View {
+struct InspectorAlbumNotesSection: View {
+    var theater = false
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @State private var confirmClear = false
@@ -3206,7 +3213,7 @@ private struct InspectorAlbumNotesSection: View {
                         .foregroundStyle(palette.secondaryInk)
                         .frame(width: 10)
 
-                    Text("Album Notes")
+                    Text(theater && !isExpanded && !hasAnyContent ? "Add Album Note" : "Album Notes")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.ink)
 

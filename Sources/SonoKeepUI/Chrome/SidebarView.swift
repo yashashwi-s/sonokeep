@@ -103,6 +103,42 @@ public struct SidebarView: View {
         return appState.destination == destination
     }
 
+    @State private var narrow = true
+    @State private var artworkExpanded = true
+
+    private func visible(_ section: SidebarSectionID) -> Bool {
+        guard appState.studioWorkspace.hideEmptySidebarSections else { return true }
+        switch section {
+        case .playlists: return !appState.manualPlaylists.isEmpty || !appState.playlistFolders.isEmpty
+        case .smartPlaylists: return !appState.smartPlaylists.isEmpty
+        case .sources: return !appState.sources.isEmpty
+        default: return true
+        }
+    }
+
+    @ViewBuilder private var artworkCard: some View {
+        let mode = appState.studioWorkspace.sidebarArtworkMode
+        if mode != .off, let track = appState.currentTrack {
+            DisclosureGroup("Now Playing", isExpanded: $artworkExpanded) {
+                VStack(alignment: .leading, spacing: 5) {
+                    if mode == .sleeve {
+                        CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath,
+                                          size: narrow ? 136 : 174, cornerRadius: palette.coverRadius)
+                    }
+                    HStack {
+                        if mode == .compact {
+                            CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath, size: 36, cornerRadius: palette.coverRadius)
+                        }
+                        VStack(alignment: .leading) {
+                            Text(track.displayTitle).fontWeight(.medium)
+                            Text(track.artistDisplay).foregroundStyle(palette.secondaryInk)
+                        }.lineLimit(1)
+                    }
+                }
+            }.font(.caption).padding(10)
+        }
+    }
+
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
@@ -110,14 +146,17 @@ public struct SidebarView: View {
                     inboxSection
                 }
                 ForEach(appState.preferences.sidebarConfig.visibleSections()) { sectionID in
-                    sectionView(for: sectionID)
+                    if visible(sectionID) { sectionView(for: sectionID) }
                 }
             }
             .padding(.horizontal, 10)
             .padding(.top, 8)
-            .padding(.bottom, 12)
+            .padding(.bottom, 28)
         }
-        .background(palette.background.ignoresSafeArea())
+        .background(GeometryReader { geo in
+            Color.clear.onChange(of: geo.size.width, initial: true) { _, width in narrow = width < 228 }
+        })
+        .background((palette.resolved?.surfaces.sidebar.color ?? palette.background).ignoresSafeArea())
         .onDeleteCommand {
             handleSidebarDeleteCommand()
         }
@@ -126,6 +165,7 @@ public struct SidebarView: View {
                 Rectangle()
                     .fill(palette.hairline)
                     .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                artworkCard
                 sidebarBottomActionBar
             }
             .background(palette.background)
@@ -206,10 +246,10 @@ public struct SidebarView: View {
                     appState.activeSheet = .addSource
                 }
             } label: {
-                Image(systemName: "plus")
+                Label("Add", systemImage: "plus").labelStyle(.titleAndIcon)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(palette.secondaryInk)
-                    .frame(width: 24, height: 22)
+                    .frame(height: 22)
                     .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
@@ -347,7 +387,7 @@ public struct SidebarView: View {
     private var devicesSection: some View {
         collapsibleSidebarSection("Devices", isExpanded: $devicesExpanded) {
             if livePortableDevices.isEmpty {
-                sidebarRow(.devices, title: "Portable & Folder Sync", icon: "externaldrive")
+                sidebarRow(.devices, title: narrow ? "Portable Sync" : "Portable & Folder Sync", icon: "externaldrive")
             } else {
                 ForEach(livePortableDevices) { device in
                     sidebarRow(.device(device.id), title: device.name, icon: device.kind.systemImage)

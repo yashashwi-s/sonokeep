@@ -178,7 +178,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
     @Published public var tagActionGroups: [TagActionGroup] = TagActionGroup.builtIns
     @Published public var savedLayouts: [WorkspaceLayout] = WorkspaceLayout.builtIns
-    @Published public var activeLayout: WorkspaceLayout = WorkspaceLayout.canonicalBuiltIn(for: .songs)
+    @Published public var activeLayout: WorkspaceLayout = WorkspaceLayout.canonicalBuiltIn(for: .songs) {
+        didSet { if oldValue.id != activeLayout.id { studioCenterOverride = nil; discardStudioDraft() } }
+    }
+    @Published public var studioPreviewPatch: StudioPreviewPatch?
+    @Published public var activeArtworkSeed: ArtworkColorSeed?
+    @Published public internal(set) var hasStudioPassEntitlement = false
+    @Published public var theaterPresented = false
+    @Published public var studioPresented = false
+    @Published var studioCenterOverride: StudioLibraryViewMode?
+    @Published var studioZone: StudioZone = .center
+    @Published var studioTab: StudioTab = .look
+    @Published var studioDraft: StudioDraft?
+    @Published var studioHistory: [StudioDraft] = []
+    var artworkSeedTask: Task<Void, Never>?
     @Published public var preferences: AppPreferences = AppPreferences()
     @Published public var libraryStats: LibraryStats = LibraryStats()
     @Published public var tagTransactions: [TagEditTransaction] = []
@@ -193,6 +206,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     @Published public var destination: SidebarDestination = .allTracks {
         didSet {
+            if destination != oldValue {
+                studioCenterOverride = nil
+                if !extraFacetSelections.isEmpty { extraFacetSelections.removeAll() }
+            }
             if !isSwitchingTabs && !isRestoringSessionState && destination != oldValue {
                 if !columnBrowserSelections.isEmpty {
                     columnBrowserSelections.removeAll()
@@ -275,6 +292,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var inFlightQueueHydrationBatchByID: [UUID: (token: UInt64, task: Task<Void, Never>)] = [:]
     private var nextQueueHydrationBatchToken: UInt64 = 0
     internal var queueHydrationDBFetchCount: Int = 0
+    @Published var extraFacetSelections: [String: Set<String>] = [:] {
+        didSet { if oldValue != extraFacetSelections { recomputeDisplayedTracks() } }
+    }
+
+    nonisolated static func extraValues(_ key: String, _ track: Track, _ tags: [VirtualTagDefinition]) -> [String] {
+        let name = String(key.split(separator: ":", maxSplits: 1).last ?? "")
+        if key.hasPrefix("virtual:"), let def = tags.first(where: { $0.key == name }) {
+            return [VirtualTagEngine.shared.evaluate(definition: def, for: track)]
+        }
+        return track.customFields[name] ?? []
+    }
+
     @Published public var columnBrowserSelections: [BrowserPaneField: Set<String>] = [:] {
         didSet {
             syncActiveTab()
@@ -389,7 +418,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public var supportsVirtualizedTableForCurrentDestination: Bool {
         guard isVirtualizedLibraryMode else { return false }
         guard !focusFilter.isActive else { return false }
-        guard !(showColumnBrowser && columnBrowserSelections.values.contains { !$0.isEmpty }) else { return false }
+        guard !(studioFilters && (columnBrowserSelections.values.contains { !$0.isEmpty } || extraFacetSelections.values.contains { !$0.isEmpty })) else { return false }
         switch destination {
         case .allTracks, .recentlyAdded, .source:
             return true
@@ -974,7 +1003,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     // MARK: - Playback Mirror & Media State
-    @Published public var currentTrack: Track?
+    @Published public var currentTrack: Track? {
+        didSet {
+            if oldValue?.id != currentTrack?.id || oldValue?.artworkHash != currentTrack?.artworkHash {
+                refreshStudioArtwork()
+            }
+        }
+    }
     @Published public var playbackStatus: PlaybackStatus = .stopped
     /// Non-publishing accessors forwarded to `playbackProgress` so playback ticks never re-render the main library UI.
     public var currentTimeSeconds: Double { playbackProgress.currentTimeSeconds }
@@ -1139,6 +1174,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private var searchDebounceTask: Task<Void, Never>?
     private var sessionStatePersistTask: Task<Void, Never>?
+    private var studioPersistence: Task<Void, Never>?
     private var preferencesPersistTask: Task<Void, Never>?
     private var activeLayoutPersistTask: Task<Void, Never>?
     private var watcherTask: Task<Void, Never>?
@@ -2268,6 +2304,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func recomputeDisplayedTracks() {
         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        if studioPagesAlbums {
+            filterTask?.cancel()
+            displayedTracksRevision &+= 1
+            virtualizedQueryRevision &+= 1
+            return
+        }
+
         // Virtualized 500k-scale SQLite windowed path (never materializes full library in RAM)
         if supportsVirtualizedTableForCurrentDestination {
             filterTask?.cancel()
@@ -2329,6 +2372,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
         let inboxSourceIDs = Set(sources.filter(\.isInbox).map(\.id))
         let capturedFocus = focusFilter
+        let extras = extraFacetSelections
 
         // P0-1: In virtualized mode (> 10k tracks), never leave playlists, browse views, column filters, or v2 tools empty!
         if isVirtualizedLibraryMode && allTracks.isEmpty && libraryStats.totalTracks > 0 {
@@ -2340,7 +2384,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let capturedSmart = smartPlaylists
                 let capturedEval = smartPlaylistEvaluator
                 let capturedVTags = virtualTags
-                let capturedShowCol = showColumnBrowser
+                let capturedShowCol = studioFilters
                 let capturedColSel = columnBrowserSelections
                 let capturedSort = sortSpec
                 let capturedDest = destination
@@ -2362,7 +2406,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         sourceNames: sourceNames,
                         inboxSourceIDs: inboxSourceIDs,
                         showColumnBrowser: capturedShowCol,
-                        columnSelections: capturedColSel,
+                        columnSelections: capturedColSel, extraSelections: extras,
                         focusFilter: capturedFocus,
                         searchQuery: trimmed,
                         sortSpec: capturedSort
@@ -2400,8 +2444,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 virtualTags: virtualTags,
                 sourceNames: sourceNames,
                 inboxSourceIDs: inboxSourceIDs,
-                showColumnBrowser: showColumnBrowser,
-                columnSelections: columnBrowserSelections,
+                showColumnBrowser: studioFilters,
+                columnSelections: columnBrowserSelections, extraSelections: extras,
                 focusFilter: capturedFocus,
                 searchQuery: trimmed,
                 sortSpec: sortSpec
@@ -2421,7 +2465,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let capturedSmart = smartPlaylists
         let capturedEval = smartPlaylistEvaluator
         let capturedVTags = virtualTags
-        let capturedShowCol = showColumnBrowser
+        let capturedShowCol = studioFilters
         let capturedColSel = columnBrowserSelections
         let capturedSort = sortSpec
         let db = database
@@ -2476,7 +2520,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 sourceNames: sourceNames,
                 inboxSourceIDs: inboxSourceIDs,
                 showColumnBrowser: capturedShowCol,
-                columnSelections: capturedColSel,
+                columnSelections: capturedColSel, extraSelections: extras,
                 focusFilter: capturedFocus,
                 searchQuery: queryAlreadyApplied ? "" : trimmed,
                 sortSpec: capturedSort
@@ -2518,6 +2562,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         inboxSourceIDs: Set<UUID>,
         showColumnBrowser: Bool,
         columnSelections: [BrowserPaneField: Set<String>],
+        extraSelections: [String: Set<String>],
         focusFilter: FocusFilterState,
         searchQuery: String,
         sortSpec: TrackSortSpec
@@ -2557,6 +2602,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
+        if showColumnBrowser {
+            for (key, values) in extraSelections where !values.isEmpty {
+                base = base.filter { !values.isDisjoint(with: Self.extraValues(key, $0, virtualTags)) }
+            }
+        }
         if showColumnBrowser && !columnSelections.isEmpty {
             let vEngine = VirtualTagEngine.shared
             for (field, selected) in columnSelections where !selected.isEmpty {
@@ -2595,7 +2645,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return base
     }
 
-    private nonisolated static func staticColumnValues(
+    nonisolated static func staticColumnValues(
         for field: BrowserPaneField,
         track: Track,
         vEngine: VirtualTagEngine,
@@ -2675,6 +2725,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func clearColumnBrowserSelections() {
+        extraFacetSelections.removeAll()
         columnBrowserSelections.removeAll()
         recomputeDisplayedTracks()
     }
@@ -6991,7 +7042,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     // MARK: - Unified Workspace Layouts & Customisation
 
-    private func registerCustomisationUndo(
+    func registerCustomisationUndo(
         actionName: String,
         _ handler: @escaping @MainActor (AppState) -> Void
     ) {
@@ -7008,7 +7059,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func runGuardingUnsavedInspectorChanges(_ action: @escaping @MainActor () -> Void) {
-        if rightPanel == .artworkInspector && hasUnsavedInspectorChanges {
+        if hasUnsavedInspectorChanges {
             if let handler = inspectorUnsavedTransitionHandler {
                 handler(action)
             } else {
@@ -7078,7 +7129,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isInNowPlayingMode = false
         nowPlayingReturnSnapshot = nil
 
+        discardStudioDraft()
         self.activeLayout = layout
+        studioCenterOverride = nil
         self.showColumnBrowser = layout.showColumnBrowser
         self.rightPanel = layout.rightPanel
         if let tab = InspectorTab(rawValue: layout.inspectorTabRawValue) {
@@ -7175,7 +7228,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         layout.name = name
         layout.builtInKind = nil
         layout.sortOrder = sortOrder
-        layout.showSidebar = !isInNowPlaying
+        layout.showSidebar = activeLayout.showSidebar && !isInNowPlaying
         layout.showColumnBrowser = showColumnBrowser
         layout.rightPanel = rightPanel
         layout.inspectorTabRawValue = inspectorTab.rawValue
@@ -7399,6 +7452,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let previous = rightPanel
         guard mode != previous else { return }
         rightPanel = mode
+        if activeLayout.studioExtensions != nil && !isInNowPlaying {
+            var layout = activeLayout
+            layout.rightPanel = mode
+            layout.studioExtensions = nil
+            activeLayout.studioExtensions?.rightPanelSlots = layout.effectiveStudioExtensions.rightPanelSlots
+        }
         persistActiveLayoutEdits()
         if recordUndo {
             registerCustomisationUndo(actionName: mode == .none ? "Hide Right Panel" : "Show \(mode.shortDisplayName)") { target in
@@ -7923,6 +7982,30 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             sem.signal()
         }
         _ = sem.wait(timeout: .now() + .milliseconds(350))
+    }
+
+    /// A visual change must not reconfigure audio or touch credential storage.
+    func saveStudioPreferences() {
+        if let primary = primaryState {
+            primary.preferences.studioAppearance = preferences.studioAppearance
+            primary.preferences.studioListening = preferences.studioListening
+            primary.preferences.textSize = preferences.textSize
+            primary.preferences.rowDensity = preferences.rowDensity
+            primary.preferences.themePreset = preferences.themePreset
+            primary.preferences.accentColor = preferences.accentColor
+            primary.saveStudioPreferences()
+            return
+        }
+        studioPersistence?.cancel()
+        studioPersistence = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard let self else { return }
+            do { try await self.database.savePreferences(self.makeDiskSafePreferences(self.preferences)) }
+            catch {
+                self.showToast("Could not save appearance", detail: error.localizedDescription, isError: true,
+                               actionTitle: "Retry") { [weak self] in self?.saveStudioPreferences() }
+            }
+        }
     }
 
     public func savePreferences() {

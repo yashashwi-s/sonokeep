@@ -20,6 +20,9 @@ public struct TransportBarView: View {
 
     public init() {}
 
+    private var height: CGFloat { appState.studioWorkspace.transportHeight.nominalPoints }
+    private func shows(_ extra: StudioTransportExtra) -> Bool { appState.studioWorkspace.transportExtras.contains(extra) }
+
     public var body: some View {
         VStack(spacing: 0) {
             Rectangle()
@@ -54,11 +57,12 @@ public struct TransportBarView: View {
                         .fixedSize(horizontal: isCompactWidth, vertical: false)
                 }
                 .padding(.horizontal, 12)
-                .frame(width: barWidth, height: MainWindowView.transportHeight)
+                .frame(width: barWidth, height: height)
             }
-            .frame(height: MainWindowView.transportHeight)
-            .background(palette.surface)
+            .frame(height: height)
+            .background(palette.resolved?.transportBackground.color ?? palette.surface)
         }
+        .frame(height: height)
         .onAppear {
             recomputeCueMarkers()
         }
@@ -76,30 +80,32 @@ public struct TransportBarView: View {
         compactFormatBadge: Bool
     ) -> some View {
         HStack(spacing: compactFormatBadge ? 10 : 12) {
-            Button {
-                toggleNowPlaying()
-            } label: {
-                CachedArtworkView(
-                    hash: appState.currentTrack?.artworkHash,
-                    fallbackPath: appState.currentTrack?.filePath,
-                    size: 44,
-                    cornerRadius: SKTokens.artworkRadius
+            if shows(.albumArt) {
+                Button {
+                    toggleNowPlaying()
+                } label: {
+                    CachedArtworkView(
+                        hash: appState.currentTrack?.artworkHash,
+                        fallbackPath: appState.currentTrack?.filePath,
+                        size: height > 60 ? 60 : 44,
+                        cornerRadius: palette.coverRadius
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(appState.currentTrack == nil)
+                .help(
+                    appState.currentTrack == nil
+                        ? "No track playing"
+                        : (appState.isInNowPlaying ? "Close Now Playing (Esc)" : "Open Now Playing")
+                )
+                .accessibilityLabel(
+                    appState.currentTrack.map {
+                        appState.isInNowPlaying
+                            ? "Close Now Playing for \($0.displayTitle)"
+                            : "Open Now Playing for \($0.displayTitle)"
+                    } ?? "No track artwork"
                 )
             }
-            .buttonStyle(.plain)
-            .disabled(appState.currentTrack == nil)
-            .help(
-                appState.currentTrack == nil
-                    ? "No track playing"
-                    : (appState.isInNowPlaying ? "Close Now Playing (Esc)" : "Open Now Playing")
-            )
-            .accessibilityLabel(
-                appState.currentTrack.map {
-                    appState.isInNowPlaying
-                        ? "Close Now Playing for \($0.displayTitle)"
-                        : "Open Now Playing for \($0.displayTitle)"
-                } ?? "No track artwork"
-            )
 
             if let track = appState.currentTrack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -120,21 +126,23 @@ public struct TransportBarView: View {
 
                         Spacer(minLength: 4)
 
-                        Button {
-                            let nextLoved = !track.isLoved
-                            Task { await appState.setTrackLoved(trackID: track.id, isLoved: nextLoved) }
-                        } label: {
-                            Image(systemName: track.isLoved ? "heart.fill" : "heart")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(track.isLoved ? palette.accent : palette.secondaryInk)
+                        if shows(.love) {
+                            Button {
+                                let nextLoved = !track.isLoved
+                                Task { await appState.setTrackLoved(trackID: track.id, isLoved: nextLoved) }
+                            } label: {
+                                Image(systemName: track.isLoved ? "heart.fill" : "heart")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(track.isLoved ? palette.playerAccent : palette.secondaryInk)
+                            }
+                            .buttonStyle(.plain)
+                            .fixedSize()
+                            .help(track.isLoved ? "Unlove Track" : "Love Track")
+                            .accessibilityLabel(track.isLoved ? "Loved track" : "Love track")
+                            .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
                         }
-                        .buttonStyle(.plain)
-                        .fixedSize()
-                        .help(track.isLoved ? "Unlove Track" : "Love Track")
-                        .accessibilityLabel(track.isLoved ? "Loved track" : "Love track")
-                        .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
 
-                        if showInlineRating {
+                        if shows(.rating) && (showInlineRating || height > 60) {
                             PlayerStarRatingControl(
                                 rating: track.rating,
                                 starSize: 9
@@ -145,7 +153,9 @@ public struct TransportBarView: View {
                         }
                     }
 
-                    let primaryFormat = compactFormatBadge ? track.formatBadge : formatSignature(for: track)
+                    let file = compactFormatBadge ? track.formatBadge : formatSignature(for: track)
+                    let dr = shows(.measuredDR) ? track.dynamicRangeDR.map { "DR\($0)" } : nil
+                    let primaryFormat = [shows(.fileBadge) ? "File · \(file)" : nil, dr].compactMap { $0 }.joined(separator: " · ")
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 6) {
                             Text(artistAlbumLine(for: track))
@@ -164,7 +174,7 @@ public struct TransportBarView: View {
                                 .fixedSize(horizontal: true, vertical: false)
                         }
 
-                        if primaryFormat != track.formatBadge {
+                        if shows(.fileBadge) && primaryFormat != track.formatBadge {
                             HStack(spacing: 6) {
                                 Text(artistAlbumLine(for: track))
                                     .font(.subheadline)
@@ -244,18 +254,20 @@ public struct TransportBarView: View {
 
     private var transportControlButtons: some View {
         HStack(spacing: 12) {
-            Button {
-                cycleShuffleMode()
-            } label: {
-                Image(systemName: appState.shuffleMode == .albums ? "shuffle.circle" : "shuffle")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(appState.shuffleMode == .off ? palette.secondaryInk : palette.accent)
-                    .frame(width: 24, height: 22)
+            if shows(.shuffleRepeat) {
+                Button {
+                    cycleShuffleMode()
+                } label: {
+                    Image(systemName: appState.shuffleMode == .albums ? "shuffle.circle" : "shuffle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(appState.shuffleMode == .off ? palette.secondaryInk : palette.playerAccent)
+                        .frame(width: 24, height: 22)
+                }
+                .buttonStyle(TransportIconButtonStyle())
+                .help(shuffleHelpText)
+                .accessibilityLabel("Shuffle")
+                .accessibilityValue(shuffleAccessibilityValue)
             }
-            .buttonStyle(TransportIconButtonStyle())
-            .help(shuffleHelpText)
-            .accessibilityLabel("Shuffle")
-            .accessibilityValue(shuffleAccessibilityValue)
 
             Button {
                 Task { await appState.previousTrack() }
@@ -331,18 +343,20 @@ public struct TransportBarView: View {
             .help("Next Track")
             .accessibilityLabel("Next track")
 
-            Button {
-                cycleRepeatMode()
-            } label: {
-                Image(systemName: appState.repeatMode == .one ? "repeat.1" : "repeat")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(appState.repeatMode == .off ? palette.secondaryInk : palette.accent)
-                    .frame(width: 24, height: 22)
+            if shows(.shuffleRepeat) {
+                Button {
+                    cycleRepeatMode()
+                } label: {
+                    Image(systemName: appState.repeatMode == .one ? "repeat.1" : "repeat")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(appState.repeatMode == .off ? palette.secondaryInk : palette.playerAccent)
+                        .frame(width: 24, height: 22)
+                }
+                .buttonStyle(TransportIconButtonStyle())
+                .help(repeatHelpText)
+                .accessibilityLabel("Repeat")
+                .accessibilityValue(repeatAccessibilityValue)
             }
-            .buttonStyle(TransportIconButtonStyle())
-            .help(repeatHelpText)
-            .accessibilityLabel("Repeat")
-            .accessibilityValue(repeatAccessibilityValue)
         }
     }
 
@@ -418,21 +432,25 @@ public struct TransportBarView: View {
         HStack(spacing: compact ? 8 : 12) {
             // 1. Output (Merged Signal Path + Audio Device Picker — P1-2: show active dot ONLY when playing!)
             let isPlaying = (appState.currentTrack != nil && appState.playbackStatus == .playing)
-            let spStyle = SignalQualityStyle.forBadge(isPlaying ? appState.signalPath.badge : nil, accent: palette.accent)
+            let spStyle = SignalQualityStyle.forBadge(isPlaying ? appState.signalPath.badge : nil, accent: palette.playerAccent)
             let deviceIcon = appState.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker"
             Button {
                 appState.refreshAudioDevices()
                 appState.showAudioOutputPopover.toggle()
             } label: {
                 HStack(spacing: 4) {
-                    if isPlaying {
+                    if shows(.signalPath) && !compact {
+                        Text("Output · " + (appState.activeOutputDevice?.name ?? "System"))
+                            .font(.caption).lineLimit(1).truncationMode(.middle).frame(maxWidth: 116)
+                    }
+                    if isPlaying && shows(.signalPath) {
                         Circle()
                             .fill(spStyle.dotColor)
                             .frame(width: 6, height: 6)
                     }
                     Image(systemName: deviceIcon)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(isPlaying && appState.signalPath.isExclusiveMode ? palette.accent : palette.secondaryInk)
+                        .foregroundStyle(isPlaying && appState.signalPath.isExclusiveMode ? palette.playerAccent : palette.secondaryInk)
                 }
                 .frame(height: 22)
                 .contentShape(Rectangle())
@@ -446,60 +464,66 @@ public struct TransportBarView: View {
                     .skThemedPresentation(appState: appState)
             }
 
-            // 2. EQ & Audio DSP
-            let dspActive = appState.preferences.eqEnabled
-                || appState.preferences.activeHeadphoneProfileID != nil
-                || appState.preferences.crossfeedPreset != .off
-            Button {
-                showEQPopover.toggle()
-            } label: {
-                Image(systemName: "slider.vertical.3")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(dspActive ? palette.accent : palette.secondaryInk)
-                    .frame(width: 22, height: 22)
-            }
-            .buttonStyle(.plain)
-            .help("Equalizer & Effects (⇧⌘E)")
-            .accessibilityLabel("Equalizer and Effects")
-            .accessibilityValue(dspActive ? "Active" : "Bypassed")
-            .popover(isPresented: $showEQPopover, arrowEdge: .top) {
-                EQAndDSPView(isPopover: true) {
-                    showEQPopover = false
-                    appState.destination = .eqAndDSP
+            if shows(.eq) {
+                // 2. EQ & Audio DSP
+                let dspActive = appState.preferences.eqEnabled
+                    || appState.preferences.activeHeadphoneProfileID != nil
+                    || appState.preferences.crossfeedPreset != .off
+                Button {
+                    showEQPopover.toggle()
+                } label: {
+                    Image(systemName: "slider.vertical.3")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(dspActive ? palette.playerAccent : palette.secondaryInk)
+                        .frame(width: 22, height: 22)
                 }
-                .skThemedPresentation(appState: appState)
+                .buttonStyle(.plain)
+                .help("Equalizer & Effects (⇧⌘E)")
+                .accessibilityLabel("Equalizer and Effects")
+                .accessibilityValue(dspActive ? "Active" : "Bypassed")
+                .popover(isPresented: $showEQPopover, arrowEdge: .top) {
+                    EQAndDSPView(isPopover: true) {
+                        showEQPopover = false
+                        appState.destination = .eqAndDSP
+                    }
+                    .skThemedPresentation(appState: appState)
+                }
             }
 
-            // 3. Up Next Queue
-            let upcomingCount = upcomingQueueCount
-            Button {
-                showQueuePopover.toggle()
-            } label: {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(appState.queueTrackIDs.isEmpty ? palette.secondaryInk : palette.ink)
-                    .frame(width: 22, height: 22)
-            }
-            .buttonStyle(.plain)
-            .help("Up Next (\(upcomingCount))")
-            .accessibilityLabel("Up Next Queue")
-            .accessibilityValue("\(upcomingCount) upcoming \(upcomingCount == 1 ? "track" : "tracks")")
-            .popover(isPresented: $showQueuePopover, arrowEdge: .top) {
-                QueuePopoverContent(
-                    onOpenAutoDJ: {
-                        showQueuePopover = false
-                        appState.destination = .radio
-                    },
-                    onOpenFullQueue: {
-                        showQueuePopover = false
-                        appState.destination = .playQueue
-                    }
-                )
-                .skThemedPresentation(appState: appState)
+            if shows(.queue) {
+                // 3. Up Next Queue
+                let upcomingCount = upcomingQueueCount
+                Button {
+                    showQueuePopover.toggle()
+                } label: {
+                    Image(systemName: "list.bullet")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(appState.queueTrackIDs.isEmpty ? palette.secondaryInk : palette.ink)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .help("Up Next (\(upcomingCount))")
+                .accessibilityLabel("Up Next Queue")
+                .accessibilityValue("\(upcomingCount) upcoming \(upcomingCount == 1 ? "track" : "tracks")")
+                .popover(isPresented: $showQueuePopover, arrowEdge: .top) {
+                    QueuePopoverContent(
+                        onOpenAutoDJ: {
+                            showQueuePopover = false
+                            appState.destination = .radio
+                        },
+                        onOpenFullQueue: {
+                            showQueuePopover = false
+                            appState.destination = .playQueue
+                        }
+                    )
+                    .skThemedPresentation(appState: appState)
+                }
             }
 
             // 4. Dedicated In-App Volume (Opus Spec §9.6; lock glyph in exclusive bit-perfect mode)
-            TransportAppVolumeControlView(showReadout: false, sliderWidth: compact ? 68 : 84)
+            if shows(.volume) {
+                TransportAppVolumeControlView(showReadout: false, sliderWidth: compact ? 68 : 84)
+            }
         }
     }
 
@@ -545,7 +569,7 @@ public struct TransportBarView: View {
                         Spacer()
                         if appState.sleepTimer.mode == .endOfTrack {
                             Image(systemName: "checkmark")
-                                .foregroundStyle(palette.accent)
+                                .foregroundStyle(palette.playerAccent)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -560,7 +584,7 @@ public struct TransportBarView: View {
                         Spacer()
                         if appState.sleepTimer.mode == .endOfAlbum {
                             Image(systemName: "checkmark")
-                                .foregroundStyle(palette.accent)
+                                .foregroundStyle(palette.playerAccent)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -826,6 +850,28 @@ private struct TransportIconButtonStyle: ButtonStyle {
 // MARK: - Isolated 5Hz Playback Timeline Subview
 
 private struct TransportTimelineView: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var bands: [Float] = []
+    @State private var reason: String?
+    private var style: StudioSeekbarStyle { state.studioWorkspace.seekbarStyle }
+    private var observing: Bool { style == .miniSpectrum && !reduceMotion && state.playbackStatus == .playing }
+    private func observeSpectrum() async {
+        bands = []
+        reason = reduceMotion ? "Spectrum paused for Reduce Motion" : nil
+        guard observing else { return }
+        let tap = state.playbackEngine.telemetryTap
+        tap.registerObserver()
+        defer { tap.unregisterObserver() }
+        while !Task.isCancelled {
+            let frame = await Task.detached(priority: .utility) { tap.pollFrame(isPlaying: true) }.value
+            guard !Task.isCancelled else { return }
+            reason = frame.unavailableReason
+            bands = frame.isAvailable ? frame.spectrum24 : []
+            do { try await Task.sleep(for: .milliseconds(67)) } catch { return }
+        }
+    }
+
     @ObservedObject var progress: PlaybackProgressState
     @Environment(\.skPalette) private var palette
     let isIdle: Bool
@@ -859,15 +905,18 @@ private struct TransportTimelineView: View {
             }
 
             WaveformSeekbarView(
-                peaks: progress.currentWaveform,
+                peaks: style == .waveformBar ? progress.currentWaveform : [],
+                style: style, spectrum: bands,
                 currentTime: progress.currentTimeSeconds,
                 duration: effectiveDuration,
                 cueMarkerProgresses: cueMarkers,
                 abLoop: abLoop,
                 onSeek: onSeek
             )
-            .tint(palette.accent)
-            .frame(height: 22)
+            .tint(palette.playerAccent)
+            .task(id: observing) { await observeSpectrum() }
+            .help(style == .miniSpectrum ? (reason ?? "Live Mini-Spectrum") : style.displayName)
+            .frame(height: state.studioWorkspace.transportHeight == .studio ? 32 : 22)
             .opacity(isIdle ? 0.35 : 1.0)
             .disabled(isIdle)
             .allowsHitTesting(!isIdle)
@@ -1051,7 +1100,7 @@ private struct QueuePopoverContent: View {
             if isCurrent {
                 Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
                     .font(.caption2)
-                    .foregroundStyle(palette.accent)
+                    .foregroundStyle(palette.playerAccent)
                     .frame(width: 18)
             } else {
                 Text("\(idx + 1)")
@@ -1179,7 +1228,7 @@ private struct SleepTimerButtonLabel: View {
         HStack(spacing: 3) {
             Image(systemName: "moon.zzz.fill")
                 .font(.caption)
-                .foregroundStyle(palette.accent)
+                .foregroundStyle(palette.playerAccent)
 
             if let text = countdownText {
                 Text(text)

@@ -1,0 +1,148 @@
+import StoreKit
+import SwiftUI
+import SonoKeepCore
+
+@MainActor
+final class StudioPassManager: ObservableObject {
+    static let shared = StudioPassManager()
+    private let id = "audio.sonokeep.supporter"
+    @Published private(set) var owned = false
+    @Published private(set) var product: Product?
+    @Published private(set) var busy = false
+    @Published private(set) var pending = false
+    @Published private(set) var message: String?
+    private var updates: Task<Void, Never>?
+
+    private init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SONOKEEP_STUDIO_PREVIEW_ALLOW"] == "1" {
+            owned = true
+            return
+        }
+        #endif
+        #if MAC_APP_STORE
+        updates = Task {
+            for await result in StoreKit.Transaction.updates {
+                guard case .verified(let transaction) = result, transaction.productID == id else { continue }
+                await reconcile()
+                await transaction.finish()
+            }
+        }
+        #endif
+    }
+
+    func reconcile() async {
+        #if MAC_APP_STORE
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SONOKEEP_STUDIO_PREVIEW_ALLOW"] == "1" { return }
+        #endif
+        // StoreKit maintains signed transactions offline. Product lookup never revokes access.
+        var entitled = false
+        for await item in StoreKit.Transaction.currentEntitlements {
+            guard case .verified(let t) = item, t.productID == id,
+                  t.productType == .nonConsumable, t.revocationDate == nil else { continue }
+            entitled = true
+        }
+        owned = entitled
+        if owned { pending = false }
+        #endif
+    }
+
+    func load() async {
+        busy = true
+        defer { busy = false }
+        do {
+            product = try await Product.products(for: [id]).first { $0.id == id && $0.type == .nonConsumable }
+            message = product == nil ? "Price unavailable. Try again later." : nil
+        } catch { message = error.localizedDescription }
+    }
+
+    func transact(restore: Bool) async {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        do {
+            if restore {
+                try await AppStore.sync()
+                await reconcile()
+                if !owned { message = "No Studio Pass purchase found." }
+            } else if let product, !pending {
+                switch try await product.purchase() {
+                case .success(.verified(let t)) where t.productID == id && t.revocationDate == nil:
+                    owned = true
+                    await t.finish()
+                case .pending: pending = true
+                case .userCancelled: break
+                default: message = "Could not verify this purchase. Try Restore Purchases."
+                }
+            }
+        } catch { message = error.localizedDescription }
+    }
+}
+
+struct StudioPassPreviewBar: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.skPalette) private var p
+    @State private var unlock = false
+    var body: some View {
+        HStack(spacing: 10) {
+            if state.studioLocked {
+                Text("Previewing Studio Pass").fontWeight(.medium)
+                let count = state.studioDraft?.additions.count ?? 0
+                Menu("\(count) \(count == 1 ? "option" : "options")") {
+                    ForEach(state.studioDraft?.additions ?? [], id: \.self) { Text($0) }
+                }.fixedSize()
+                Spacer()
+                Button("Keep Free Changes") { state.keepFreeStudioChanges() }
+                Button("Unlock") { unlock = true }.buttonStyle(StudioPrimaryButton())
+            } else {
+                Text(state.studioDraft?.name ?? "Previewing changes")
+                Spacer()
+                Button(state.studioDraft?.name == nil ? "Keep changes" : "Save as Copy") { state.commitStudioPreview() }
+                    .buttonStyle(StudioPrimaryButton())
+            }
+            Button("Revert") { state.revertStudioPreview() }
+        }
+        .foregroundStyle(p.ink)
+        .padding(.horizontal, 16).frame(height: 42)
+        .background(p.resolved?.chromeHeaderBackground.color ?? p.surface)
+        .sheet(isPresented: $unlock) { StudioPassSheet() }
+    }
+}
+
+struct StudioPassSheet: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var store = StudioPassManager.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Studio Pass").font(.title.bold())
+            Text("Your preview includes").foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(state.studioDraft?.additions ?? [], id: \.self) { Label($0, systemImage: "checkmark") }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(maxHeight: 190)
+            Text("Playback, library tools and sync stay free.").font(.callout)
+            #if MAC_APP_STORE
+            if let message = store.message { Text(message) }
+            if store.pending { Text("Purchase pending approval.") }
+            HStack {
+                Button("Restore Purchases") { Task { await store.transact(restore: true) } }
+                Spacer()
+                if let product = store.product {
+                    Button("Buy Once · \(product.displayPrice)") { Task { await store.transact(restore: false) } }
+                        .disabled(store.pending).buttonStyle(StudioPrimaryButton())
+                } else {
+                    Button("Retry") { Task { await store.load() } }
+                }
+            }.disabled(store.busy).task { await store.load() }
+            #else
+            Text("Purchases are unavailable in this build. You can keep exploring the preview.")
+            #endif
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+        }.padding(24).frame(width: 420)
+        .onChange(of: store.owned) { _, purchased in if purchased { dismiss() } }
+    }
+}

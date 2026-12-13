@@ -810,8 +810,9 @@ private struct DigitalBookletThemedHostView: View {
 
     private func syncWindow() {
         let palette = SKTokens.palette(
-            for: appState.preferences.themePreset,
-            accent: appState.preferences.accentColor,
+            appearance: appState.studioAppearance,
+            dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
+            seed: appState.activeArtworkSeed,
             increaseContrast: contrast == .increased
         )
         SKTokens.syncWindowAppearance(windowBox.window, for: palette)
@@ -950,8 +951,9 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
     public static func open(for track: Track, appState: AppState) -> DigitalBookletWindowController {
         let dirURL = URL(fileURLWithPath: track.filePath).deletingLastPathComponent()
         let palette = SKTokens.palette(
-            for: appState.preferences.themePreset,
-            accent: appState.preferences.accentColor,
+            appearance: appState.studioAppearance,
+            dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
+            seed: appState.activeArtworkSeed,
             increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         )
         let textSize = appState.preferences.textSize

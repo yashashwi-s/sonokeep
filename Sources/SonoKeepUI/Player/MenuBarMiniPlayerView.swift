@@ -256,6 +256,120 @@ public struct MenuBarMiniPlayerView: View {
 
 // MARK: - Isolated 5Hz Mini Player Timeline
 
+struct FloatingPlayerView: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.skPalette) private var p
+    @State private var unlock = false
+    var openLibrary: () -> Void
+    private var mode: StudioListeningPreferences { state.studioListening }
+    private var track: Track? { state.currentTrack }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            switch mode.miniPlayerStyle {
+            case .standard:
+                MenuBarMiniPlayerView(onOpenMainWindow: openLibrary)
+                HStack { pin; Spacer(); Button("Show Library", action: openLibrary); more }
+                    .padding(.horizontal, 12).frame(height: 30)
+            case .microStrip:
+                GeometryReader { geo in
+                    HStack(spacing: 9) {
+                        cover(40)
+                        Text(track?.displayTitle ?? "SonoKeep").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        if geo.size.width >= 292 {
+                            StudioTransport(compact: true)
+                        } else {
+                            let playing = state.playbackStatus == .playing
+                            Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") { state.togglePlayPause() }
+                                .labelStyle(.iconOnly)
+                        }
+                        Button("Expand", systemImage: "arrow.up.left.and.arrow.down.right") {
+                            state.listeningBinding(\.miniPlayerStyle).wrappedValue = .compactDeck
+                        }.labelStyle(.iconOnly)
+                        more
+                    }.padding(8)
+                }.frame(height: 56)
+            case .compactDeck:
+                deck
+                if mode.miniPlayerShowQueue {
+                    Divider()
+                    ScrollView { StudioUpNext().padding(14) }.frame(minHeight: 119, maxHeight: 319)
+                }
+            }
+            if state.studioLocked && mode.miniPlayerStyle.isStudioPass {
+                HStack {
+                    Text("Preview")
+                    Spacer()
+                    Button("Unlock") { unlock = true }
+                    Button("Revert") { state.revertStudioPreview() }
+                }.padding(.horizontal, 12).frame(height: 28).background(p.surface)
+            }
+        }
+        .foregroundStyle(p.ink).buttonStyle(.plain).background(p.background)
+        .sheet(isPresented: $unlock) { StudioPassSheet() }
+    }
+    private func cover(_ size: CGFloat) -> some View {
+        CachedArtworkView(hash: track?.artworkHash, fallbackPath: track?.filePath, size: size, cornerRadius: p.coverRadius)
+    }
+    private var pin: some View {
+        Button("Always on Top", systemImage: mode.miniPlayerAlwaysOnTop ? "pin.fill" : "pin") { state.togglePin() }
+            .labelStyle(.iconOnly).help("Always on Top")
+    }
+    private var more: some View {
+        Menu {
+            Button("Show Library", action: openLibrary)
+            Button("Next") { Task { await state.nextTrack() } }
+            Toggle("Always on Top", isOn: state.listeningBinding(\.miniPlayerAlwaysOnTop))
+            Picker("Style", selection: state.listeningBinding(\.miniPlayerStyle)) {
+                ForEach(StudioMiniPlayerStyle.allCases) { Text($0.displayName).tag($0) }
+            }
+            if state.studioLocked { Button("Unlock Studio Pass") { unlock = true } }
+            Button("Close Mini Player") { state.toggleMiniPlayer() }
+        } label: { Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    }
+    private var deck: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                cover(90)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(track?.displayTitle ?? "SonoKeep").font(.headline)
+                    Text(track?.artistDisplay ?? "Not Playing").foregroundStyle(p.secondaryInk)
+                    if let track {
+                        HStack {
+                            PlayerStarRatingControl(rating: track.rating, starSize: 11) { value in
+                                Task { await state.setTrackRating(trackID: track.id, rating: value) }
+                            }
+                            Spacer()
+                            Button("Love", systemImage: track.isLoved ? "heart.fill" : "heart") {
+                                Task { await state.setTrackLoved(trackID: track.id, isLoved: !track.isLoved) }
+                            }.labelStyle(.iconOnly).foregroundStyle(p.playerAccent)
+                        }
+                    }
+                }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            MiniPlayerTimelineView(progress: state.playbackProgress, isIdle: track == nil,
+                                   fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0, onSeek: { state.seek(to: $0) })
+            HStack {
+                pin
+                Spacer()
+                StudioTransport()
+                Spacer()
+                Button("Up Next", systemImage: "list.bullet") { state.listeningBinding(\.miniPlayerShowQueue).wrappedValue.toggle() }
+                    .labelStyle(.iconOnly).foregroundStyle(mode.miniPlayerShowQueue ? p.playerAccent : p.ink)
+            }
+            HStack {
+                Menu {
+                    ForEach(state.outputDevices) { device in Button(device.name) { state.selectOutputDevice(device) } }
+                } label: { Text(state.activeOutputDevice?.name ?? "System Output").lineLimit(1) }.menuStyle(.borderlessButton)
+                Spacer()
+                Button("Show Library", action: openLibrary).fixedSize()
+                more
+            }.font(.caption)
+        }.padding(.horizontal, 14).frame(width: 320, height: 224)
+    }
+}
+
 private struct MiniPlayerTimelineView: View {
     @ObservedObject var progress: PlaybackProgressState
     @Environment(\.skPalette) private var palette
@@ -333,8 +447,9 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
 
     private func syncPopoverAppearance() {
         let palette = SKTokens.palette(
-            for: appState.preferences.themePreset,
-            accent: appState.preferences.accentColor
+            appearance: appState.studioAppearance,
+            dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
+            seed: appState.activeArtworkSeed
         )
         popover.appearance = SKTokens.nsAppearance(for: palette.preferredColorScheme)
     }
@@ -506,7 +621,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
             .store(in: &cancellables)
 
         appState.$preferences
-            .map(\.themePreset)
+            .map(\.effectiveStudioAppearance)
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
@@ -625,20 +740,47 @@ public final class FloatingMiniPlayerController: NSObject {
         self.appState = appState
         super.init()
 
-        appState.$preferences
-            .map(\.themePreset)
-            .removeDuplicates()
+        appState.$preferences.map(\.effectiveStudioListening).removeDuplicates().map { _ in () }
+            .merge(with: appState.$studioPreviewPatch.map { _ in () }, appState.$hasStudioPassEntitlement.map { _ in () },
+                   NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () })
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.syncPanelAppearance()
-            }
+            .sink { [weak self] in self?.resizePanel() }
             .store(in: &cancellables)
+    }
+
+    private var previousStyle: StudioMiniPlayerStyle?
+    private func resizePanel() {
+        guard let panel else { return }
+        syncPanelAppearance()
+        let settings = appState.studioListening
+        let style = settings.miniPlayerStyle
+        let bar: CGFloat = appState.studioLocked && style.isStudioPass ? 28 : 0
+        let drawer = style == .compactDeck && settings.miniPlayerShowQueue
+        let width: CGFloat = style == .standard ? 280 : 320
+        let height: CGFloat = (style == .standard ? 278 : style == .microStrip ? 56 : 224) + bar
+        let strip = style == .microStrip
+        let minSize = NSSize(width: strip ? 260 : width, height: height + (drawer ? 120 : 0))
+        let maxSize = NSSize(width: width, height: height + (drawer ? 320 : 0))
+        let original = panel.frame
+        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? original
+        panel.contentMinSize = .zero
+        panel.contentMaxSize = maxSize
+        panel.contentMinSize = minSize
+        let requested = NSSize(width: strip && previousStyle == style ? min(width, max(260, panel.contentLayoutRect.width)) : width,
+                               height: height + (drawer ? min(320, max(120, panel.contentLayoutRect.height - height)) : 0))
+        var frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: requested))
+        frame.origin.x = max(visible.minX, min(original.minX, visible.maxX - frame.width))
+        frame.origin.y = max(visible.minY, min(original.maxY, visible.maxY) - frame.height)
+        panel.setFrame(frame, display: true)
+        panel.level = settings.miniPlayerAlwaysOnTop ? .floating : .normal
+        previousStyle = style
     }
 
     private func syncPanelAppearance() {
         let palette = SKTokens.palette(
-            for: appState.preferences.themePreset,
-            accent: appState.preferences.accentColor
+            appearance: appState.studioAppearance,
+            dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
+            seed: appState.activeArtworkSeed
         )
         SKTokens.syncWindowAppearance(panel, for: palette)
         panel?.backgroundColor = palette.backgroundNSColor
@@ -663,7 +805,7 @@ public final class FloatingMiniPlayerController: NSObject {
         } else {
             let newPanel = NSPanel(
                 contentRect: NSRect(x: 0, y: 0, width: 280, height: 248),
-                styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel],
+                styleMask: [.titled, .closable, .utilityWindow, .resizable, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false
             )
@@ -678,13 +820,13 @@ public final class FloatingMiniPlayerController: NSObject {
             newPanel.setFrameAutosaveName("SonoKeepFloatingMiniPlayer")
 
             let hosting = NSHostingController(
-                rootView: MenuBarMiniPlayerView(onOpenMainWindow: { [weak self] in
+                rootView: FloatingPlayerView(openLibrary: { [weak self] in
                     self?.onOpenMainWindow?()
                     NSApp.activateAppCompat()
                 })
                 .skThemedPresentation(appState: appState)
             )
-            hosting.sizingOptions = .preferredContentSize
+            hosting.sizingOptions = []
             newPanel.contentViewController = hosting
 
             if !newPanel.setFrameUsingName("SonoKeepFloatingMiniPlayer"),
@@ -701,7 +843,7 @@ public final class FloatingMiniPlayerController: NSObject {
             targetPanel = newPanel
         }
 
-        syncPanelAppearance()
+        resizePanel()
         appState.refreshAudioDevices()
         targetPanel.orderFrontRegardless()
     }

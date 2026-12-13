@@ -9,68 +9,91 @@ public struct RightSidePanelView: View {
     @Environment(\.skTextSize) private var textSize
     @Environment(\.skRowDensity) private var rowDensity
 
-    private static let visibleModes: [RightPanelMode] = [.queue, .lyrics, .artworkInspector]
-
+    @GestureState private var drag: CGFloat = 0
     public init() {}
 
-    private var modeBinding: Binding<RightPanelMode> {
-        Binding(
-            get: {
-                appState.rightPanel == .none ? appState.lastNonNoneRightPanel : appState.rightPanel
-            },
-            set: { newMode in
-                appState.setRightPanel(newMode)
+    public var body: some View {
+        let w = appState.studioWorkspace
+        GeometryReader { geo in
+            let height = max(1, geo.size.height - 7)
+            let fraction = min(0.75, max(0.25, w.rightPanelSplitFraction + drag / height))
+            VStack(spacing: 0) {
+                if let first = w.rightPanelSlots.first {
+                    pane(first, index: 0)
+                        .frame(height: w.rightPanelSlots.count == 2 ? height * fraction : geo.size.height)
+                        .clipped()
+                }
+                if w.rightPanelSlots.count == 2 {
+                    Capsule().fill(palette.secondaryInk).frame(width: 34, height: 3)
+                        .frame(maxWidth: .infinity).frame(height: 7).background(palette.background)
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(coordinateSpace: .global)
+                            .updating($drag) { value, d, _ in d = value.translation.height }
+                            .onEnded { value in
+                                appState.editWorkspace { $0.rightPanelSplitFraction = min(0.75, max(0.25, w.rightPanelSplitFraction + value.translation.height / height)) }
+                            })
+                        .onTapGesture(count: 2) { appState.editWorkspace { $0.rightPanelSplitFraction = 0.44 } }
+                        .accessibilityLabel("Pane split").accessibilityValue("\(Int(fraction * 100)) percent")
+                        .accessibilityAdjustableAction { direction in
+                            appState.editWorkspace { $0.rightPanelSplitFraction = min(0.75, max(0.25, fraction + (direction == .increment ? 0.05 : -0.05))) }
+                        }
+                    pane(w.rightPanelSlots[1], index: 1).frame(height: height * (1 - fraction)).clipped()
+                }
             }
-        )
+        }.background(palette.background)
     }
 
-    public var body: some View {
+    private func pane(_ slot: StudioRightPanelSlot, index: Int) -> some View {
         VStack(spacing: 0) {
-            // Compact native panel switcher header
-            HStack(spacing: SKTokens.space8) {
-                Picker("Right Panel", selection: modeBinding) {
-                    ForEach(Self.visibleModes) { mode in
-                        Text(mode.shortDisplayName).tag(mode)
+            StudioSlotControl(index: index, compact: true)
+                .padding(.horizontal, 10).frame(height: 34)
+                .background(palette.resolved?.chromeHeaderBackground.color ?? palette.surface)
+            Divider()
+            Group {
+                switch slot.content {
+                case .upNext: RightPanelQueueView()
+                case .inspector: InspectorDrawerView()
+                case .artwork, .trackInfo, .liveLyrics:
+                    if let track = slot.source == .playing ? appState.currentTrack : appState.selectedTracks.first {
+                        if slot.content == .liveLyrics {
+                            InspectorLyricsTab(track: track, followSelection: .constant(slot.source == .selection), liveOnly: true)
+                        } else {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    if slot.content == .artwork {
+                                        CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath, size: 216,
+                                                          cornerRadius: palette.coverRadius).frame(maxWidth: .infinity)
+                                    }
+                                    HStack {
+                                        if slot.content == .trackInfo {
+                                            CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath, size: 58, cornerRadius: palette.coverRadius)
+                                        }
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(track.displayTitle).font(.headline)
+                                            Text(track.artistDisplay).foregroundStyle(palette.accentText)
+                                            Text(track.album).foregroundStyle(palette.secondaryInk)
+                                        }
+                                    }
+                                    if slot.content == .trackInfo {
+                                        Divider()
+                                        LabeledContent("File", value: track.formatBadge)
+                                        if track.sampleRate > 0 { LabeledContent("Sample rate", value: "\(track.sampleRate) Hz") }
+                                        if track.bitDepth > 0 { LabeledContent("Bit depth", value: "\(track.bitDepth) bit") }
+                                        if !track.genres.isEmpty { LabeledContent("Genre", value: track.genreDisplay) }
+                                        if !track.composers.isEmpty { LabeledContent("Composer", value: track.composerDisplay) }
+                                        LabeledContent("Time", value: SonoKeepFormatters.duration(track.effectiveDurationSeconds))
+                                        if let year = track.year { LabeledContent("Year", value: String(year)) }
+                                        if let dr = track.dynamicRangeDR { LabeledContent("Dynamic range", value: "DR\(dr)") }
+                                    }
+                                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                            }
+                        }
+                    } else {
+                        Text(slot.source == .playing ? "Play a track" : "Select a track").foregroundStyle(palette.secondaryInk)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-
-                Button {
-                    appState.setRightPanel(.none)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(palette.secondaryInk)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Hide Right Panel (⌥⌘I)")
-                .accessibilityLabel("Hide Right Panel")
-            }
-            .padding(.horizontal, SKTokens.space12)
-            .padding(.vertical, SKTokens.space8)
-            .background(palette.surface)
-
-            Divider()
-
-            switch appState.rightPanel {
-            case .queue:
-                RightPanelQueueView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .lyrics:
-                RightPanelLyricsView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .artworkInspector:
-                InspectorDrawerView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .none:
-                EmptyView()
-            }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(palette.background)
     }
 }
 
@@ -322,66 +345,5 @@ private struct RightPanelQueueView: View {
             targetQueueIndex = min(appState.queueTrackIDs.count, baseQueueOffset + upcoming.count)
         }
         appState.moveQueueItems(from: mappedSource, to: targetQueueIndex)
-    }
-}
-
-// MARK: - Lyrics Mode
-
-private struct RightPanelLyricsView: View {
-    @EnvironmentObject private var appState: AppState
-    @Environment(\.skPalette) private var palette
-    @Environment(\.skTextSize) private var textSize
-    @State private var followSelection: Bool = false
-
-    private var targetTrack: Track? {
-        if followSelection {
-            return appState.selectedTracks.first ?? appState.currentTrack
-        }
-        return appState.currentTrack ?? appState.selectedTracks.first
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: SKTokens.space8) {
-                if let track = targetTrack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(track.displayTitle)
-                            .font(SKTokens.captionFont(textSize, weight: .semibold))
-                            .foregroundStyle(palette.ink)
-                            .lineLimit(1)
-                        Text(track.artistDisplay)
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
-                    }
-                } else {
-                    Text("Lyrics")
-                        .font(SKTokens.captionFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.secondaryInk)
-                }
-                Spacer(minLength: 4)
-                Toggle("Follow Selection", isOn: $followSelection)
-                    .toggleStyle(.checkbox)
-                    .controlSize(.small)
-                    .font(SKTokens.captionFont(textSize))
-            }
-            .padding(.horizontal, SKTokens.space12)
-            .padding(.vertical, SKTokens.space8)
-            .background(palette.surface)
-
-            Divider()
-
-            if let track = targetTrack {
-                InspectorLyricsTab(track: track, followSelection: $followSelection)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                SonoKeepUnavailableView(
-                    "No Track Playing",
-                    systemImage: "quote.bubble",
-                    description: Text("Play or select a track to view synced or plain lyrics.")
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
     }
 }

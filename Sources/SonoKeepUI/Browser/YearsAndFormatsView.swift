@@ -122,7 +122,7 @@ public struct YearsAndDecadesView: View {
                     } label: {
                         Label("Play (\(playCount))", systemImage: "play.fill")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(StudioPrimaryButton())
                     .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(playCount == 0)
@@ -258,7 +258,7 @@ public struct YearsAndDecadesView: View {
 
     private func filterButton(label: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
         let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
-        let selectedFg = useMonoInverted ? palette.surface : Color.white
+        let selectedFg = useMonoInverted ? palette.surface : palette.onFill
         let selectedBg = useMonoInverted ? palette.ink : palette.buttonFillColor
         return Button(action: action) {
             HStack(spacing: 4) {
@@ -609,7 +609,7 @@ public struct FormatsAndHiResView: View {
                     } label: {
                         Label("Play (\(playCount))", systemImage: "play.fill")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(StudioPrimaryButton())
                     .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(playCount == 0)
@@ -752,7 +752,7 @@ public struct FormatsAndHiResView: View {
         action: @escaping () -> Void
     ) -> some View {
         let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
-        let selectedFg = useMonoInverted ? palette.surface : Color.white
+        let selectedFg = useMonoInverted ? palette.surface : palette.onFill
         let selectedBg = useMonoInverted ? palette.ink : palette.buttonFillColor
         return Button(action: action) {
             HStack(spacing: 4) {

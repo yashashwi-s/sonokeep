@@ -57,6 +57,12 @@ public struct MainToolbarContent: CustomizableToolbarContent {
             }
         }
 
+        ToolbarItem(id: "customize", placement: .primaryAction) {
+            Button { appState.studioPresented.toggle() } label: {
+                Label("Customize", systemImage: "slider.horizontal.3").labelStyle(.titleAndIcon)
+            }.help("Customize (⇧⌘,)")
+        }
+
         // Default Item 1: View menu (Group By, Layouts, Row Density, Right Panel, Columns, Column Browser, Filter Bar)
         ToolbarItem(id: "view-menu", placement: .primaryAction) {
             Menu {
@@ -66,6 +72,11 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     }
                 }
 
+                Menu("Center View") {
+                    ForEach(StudioLibraryViewMode.allCases) { mode in
+                        Button(mode.displayName) { appState.editWorkspace { $0.viewMode = mode } }
+                    }
+                }
                 Menu("Layouts") {
                     layoutMenuItems
                 }
@@ -136,19 +147,20 @@ public struct MainToolbarContent: CustomizableToolbarContent {
 
     private var columnBrowserBinding: Binding<Bool> {
         Binding(
-            get: { appState.showColumnBrowser },
+            get: { appState.studioFilters },
             set: { newValue in
-                appState.showColumnBrowser = newValue
-                appState.persistActiveLayoutEdits()
+                appState.editDetails { $0.filters = newValue }
             }
         )
     }
 
     private var rightPanelToggleBinding: Binding<Bool> {
         Binding(
-            get: { appState.rightPanel != .none },
+            get: { !appState.studioWorkspace.rightPanelSlots.isEmpty },
             set: { newValue in
-                if newValue {
+                if appState.studioDraft != nil {
+                    appState.editWorkspace { $0.rightPanelSlots = newValue ? [.init(content: .inspector)] : [] }
+                } else if newValue {
                     let target = appState.lastNonNoneRightPanel == .none ? .artworkInspector : appState.lastNonNoneRightPanel
                     appState.setRightPanel(target)
                 } else {
@@ -180,8 +192,8 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         Picker(
             "Row Density",
             selection: Binding<SKRowDensity>(
-                get: { appState.preferences.rowDensity },
-                set: { appState.setRowDensity($0) }
+                get: { appState.studioDensity },
+                set: { v in appState.editDetails { $0.density = v } }
             )
         ) {
             ForEach(SKRowDensity.allCases) { density in
@@ -202,7 +214,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
             )
         ) {
             ForEach(RightPanelMode.allCases) { mode in
-                Text(mode.displayName).tag(mode)
+                Text(mode == .lyrics ? "Live Lyrics" : mode.displayName).tag(mode)
             }
         }
         .pickerStyle(.inline)
@@ -211,36 +223,22 @@ public struct MainToolbarContent: CustomizableToolbarContent {
 
     @ViewBuilder
     private var themeMenuItems: some View {
-        Picker(
-            "Theme",
-            selection: Binding<SKThemePreset>(
-                get: { appState.preferences.themePreset },
-                set: { appState.setThemePreset($0) }
-            )
-        ) {
-            ForEach(SKThemePreset.allCases) { preset in
-                Text(preset.displayName).tag(preset)
+        Picker("Theme", selection: Binding(get: { appState.studioAppearance.skin }, set: { v in appState.editLook { $0.skin = v } })) {
+            ForEach(StudioSkinID.allCases) { skin in
+                Text(skin.shortName + (skin.isStudioPass ? " · Studio Pass" : "")).tag(skin)
             }
-        }
-        .pickerStyle(.inline)
-        .labelsHidden()
+        }.pickerStyle(.inline).labelsHidden()
     }
 
     @ViewBuilder
     private var accentMenuItems: some View {
-        Picker(
-            "Accent",
-            selection: Binding<SKAccentColor>(
-                get: { appState.preferences.accentColor },
-                set: { appState.setAccentColor($0) }
-            )
-        ) {
-            ForEach(SKAccentColor.allCases) { accent in
-                Text(accent.displayName).tag(accent)
+        let sources: [StudioAccentSource] = [.system, .ink] + StudioAccentPresetID.allCases.map(StudioAccentSource.preset)
+        Picker("Accent", selection: Binding(get: { appState.studioAppearance.accentSource }, set: { v in appState.editLook { $0.accentSource = v } })) {
+            ForEach(sources, id: \.self) { source in
+                Text(source.displayName + (source.isStudioPass ? " · Studio Pass" : "")).tag(source)
             }
-        }
-        .pickerStyle(.inline)
-        .labelsHidden()
+        }.pickerStyle(.inline).labelsHidden()
+        Button("Custom Color…") { appState.studioTab = .look; appState.studioPresented = true }
     }
 
     @ViewBuilder

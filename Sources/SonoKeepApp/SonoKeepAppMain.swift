@@ -712,6 +712,15 @@ struct SonoKeepCommands: Commands {
         }
 
         CommandGroup(after: .sidebar) {
+            Button(targetState.theaterPresented ? "Exit Theater Mode" : "Theater Mode") {
+                targetState.toggleTheater()
+            }.keyboardShortcut("t", modifiers: [.command, .control])
+
+            Button("Customize…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.studioPresented = true
+            }.keyboardShortcut(",", modifiers: [.command, .shift])
+
             Divider()
 
             Button("Command Palette…") {
@@ -1224,7 +1233,11 @@ struct SonoKeepCommands: Commands {
             Button("Mini Player") {
                 appState.toggleMiniPlayer()
             }
-            .keyboardShortcut("m", modifiers: [.command, .option])
+            .keyboardShortcut("m", modifiers: [.command, .shift])
+            Button("Toggle Mini Player") { appState.toggleMiniPlayer() }
+                .keyboardShortcut("m", modifiers: [.command, .option])
+            Toggle("Always on Top", isOn: Binding(get: { appState.studioListening.miniPlayerAlwaysOnTop },
+                                                  set: { _ in appState.togglePin() }))
         }
 
         CommandGroup(replacing: .help) {

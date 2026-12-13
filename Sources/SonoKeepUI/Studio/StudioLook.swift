@@ -1,0 +1,199 @@
+import SwiftUI
+import SonoKeepCore
+
+func studioPicker<T: Hashable & CaseIterable>(_ label: String, _ value: Binding<T>, _ name: KeyPath<T, String>) -> some View {
+    Picker(label, selection: value) {
+        ForEach(Array(T.allCases), id: \.self) { Text($0[keyPath: name]).tag($0) }
+    }
+}
+
+struct StudioLook: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.skPalette) private var p
+    @Environment(\.colorScheme) private var scheme
+    @State private var hex = ""
+    @State private var craft = false
+    private var a: StudioAppearancePreferences { state.studioAppearance }
+    private var dark: Bool { a.scheme == .dark || (a.scheme == .automatic && scheme == .dark) }
+    private var sources: [StudioAccentSource] { [.system, .ink] + StudioAccentPresetID.allCases.map(StudioAccentSource.preset) }
+
+    private func binding<T>(_ key: WritableKeyPath<StudioAppearancePreferences,T>) -> Binding<T> {
+        Binding(get: { a[keyPath: key] }, set: { v in state.editLook { $0[keyPath: key] = v } })
+    }
+    private func override<T>(_ key: WritableKeyPath<StudioAppearancePreferences,T?>, _ fallback: T) -> Binding<T> {
+        Binding(get: { a[keyPath: key] ?? fallback }, set: { v in state.editLook { $0[keyPath: key] = v } })
+    }
+    private func roles(_ source: StudioAccentSource, _ isDark: Bool) -> ResolvedStudioAccentRoles {
+        StudioColorResolver.resolve(skin: a.skin, isDark: isDark, accentSource: source,
+            hostSystemAccentFallback: StudioSRGB(ns: .controlAccentColor)).accent
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Theme").font(.headline)
+                Spacer()
+                Button("Reset Look") {
+                    state.editDetails { $0.patch.appearance = .default; $0.text = .standard; $0.density = .standard }
+                }
+            }
+            studioPicker("Brightness", binding(\.scheme), \.displayName).pickerStyle(.segmented).labelsHidden()
+            gallery(false)
+            gallery(true)
+            Text(a.skin.galleryCaption).font(.caption).foregroundStyle(p.secondaryInk)
+            Divider()
+            accents
+            Divider()
+            matching
+            Divider()
+            DisclosureGroup("Fine Craft", isExpanded: $craft) {
+                VStack(spacing: 9) {
+                    studioPicker("Typography", override(\.typographyOverride, a.skin.defaultTypography), \.displayName)
+                    studioPicker("Cover Corners", override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName)
+                    studioPicker("Chrome", override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName)
+                    studioPicker("Zebra Stripes", binding(\.zebraStyle), \.displayName)
+                    studioPicker("Rating Glyphs", binding(\.ratingGlyph), \.displayName)
+                    studioPicker("Text Size", Binding(get: { state.studioText }, set: { v in state.editDetails { $0.text = v } }), \.displayName)
+                    studioPicker("Row Spacing", Binding(get: { state.studioDensity }, set: { v in state.editDetails { $0.density = v } }), \.displayName)
+                }.padding(.top, 8)
+            }
+        }.controlSize(.small)
+    }
+
+    private func gallery(_ paid: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(paid ? "Studio Pass" : "Included").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: paid ? 3 : 4), spacing: 8) {
+                ForEach(StudioSkinID.allCases.filter { $0.isStudioPass == paid }) { skin in
+                    Button {
+                        state.editLook { $0.skin = skin }
+                    } label: {
+                        VStack(spacing: 4) {
+                            SkinSample(skin: skin)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(skin == a.skin ? p.selectionBorder : p.hairline, lineWidth: skin == a.skin ? 2 : 1))
+                            Text(skin.shortName).font(.caption.weight(skin == a.skin ? .bold : .regular)).lineLimit(1)
+                        }
+                    }.buttonStyle(.plain).help(skin.galleryCaption)
+                    .accessibilityLabel("\(skin.displayName), \(paid ? "Studio Pass preview" : "Included")")
+                    .accessibilityAddTraits(skin == a.skin ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private func swatch(_ source: StudioAccentSource) -> some View {
+        let role = roles(source, dark)
+        return Button {
+            state.editLook { $0.accentSource = source; $0.artworkMatching = .off }
+            hex = ""
+        } label: {
+            Circle().fill(role.swatch.color).frame(width: 23, height: 23)
+                .overlay(Circle().stroke(role.fillNeedsKeyline ? role.ring.color : .clear))
+                .overlay {
+                    if a.accentSource == source { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(role.onFill.color) }
+                }.padding(3)
+                .overlay(Circle().stroke(a.accentSource == source ? role.ring.color : .clear, lineWidth: 1.5))
+        }.buttonStyle(.plain).help(source.displayName + (source.isStudioPass ? " · Studio Pass" : ""))
+        .accessibilityLabel(source.displayName).accessibilityAddTraits(a.accentSource == source ? .isSelected : [])
+    }
+
+    private func custom(_ rgb: StudioSRGB, remember: Bool) {
+        if !remember && a.accentSource == .custom(hex: rgb.hexString) && a.artworkMatching == .off { return }
+        state.editLook {
+            $0.accentSource = .custom(hex: rgb.hexString)
+            $0.artworkMatching = .off
+            if remember { $0.recentCustomHexes = Array(([rgb.hexString] + $0.recentCustomHexes.filter { $0 != rgb.hexString }).prefix(5)) }
+        }
+    }
+
+    private var accents: some View {
+        let rgb = roles(a.accentSource, dark).swatch
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("Accent").font(.headline)
+                Spacer()
+                Text(a.accentSource.displayName).foregroundStyle(p.accentText)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
+                ForEach(sources, id: \.self) { swatch($0) }
+            }
+            HStack {
+                ColorPicker("Custom", selection: Binding(get: { rgb.color }, set: { color in
+                    if let c = StudioSRGB(ns: NSColor(color)) { custom(c, remember: false); hex = c.hexString }
+                }), supportsOpacity: false)
+                TextField(rgb.hexString, text: $hex).font(.body.monospaced()).frame(width: 76)
+                    .onChange(of: hex) { _, value in
+                        if let c = StudioSRGB(hex: value) { custom(c, remember: false) }
+                    }
+                    .onSubmit { if let c = StudioSRGB(hex: hex) { custom(c, remember: true) } }
+                Button("Copy Hex") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(rgb.hexString, forType: .string) }
+            }
+            if !hex.isEmpty && StudioSRGB(hex: hex) == nil { Text("Enter six hex digits.").foregroundStyle(p.criticalTextColor) }
+            if !a.recentCustomHexes.isEmpty || StudioSRGB(hex: hex) != nil {
+                HStack {
+                    Button("Save color") { custom(rgb, remember: true) }
+                    ForEach(a.recentCustomHexes, id: \.self) { swatch(.custom(hex: $0)) }
+                }
+            }
+            HStack {
+                ForEach([false, true], id: \.self) { d in
+                    let r = roles(a.accentSource, d)
+                    let bg = StudioSurfacePalette.palette(for: a.skin, isDark: d).surface
+                    Text("\(d ? "Dark" : "Light")  \(r.foreground.contrastRatio(against: bg), specifier: "%.1f"):1")
+                        .foregroundStyle(r.foreground.color).font(.caption.monospacedDigit())
+                        .padding(5).frame(maxWidth: .infinity).background(bg.color, in: RoundedRectangle(cornerRadius: 5))
+                }
+            }
+            if [false,true].contains(where: { roles(a.accentSource, $0).foregroundWasAdjustedForReadability }) {
+                Text("Text adjusted for readability").font(.caption).foregroundStyle(p.secondaryInk)
+            }
+        }
+    }
+
+    private var matching: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            studioPicker("Match Artwork", binding(\.artworkMatching), \.displayName)
+            studioPicker("Accent Scope", binding(\.accentScope), \.displayName)
+            if let seed = state.activeArtworkSeed {
+                HStack {
+                    Circle().fill(seed.primary.color).frame(width: 16)
+                    Text(seed.primary.hexString).monospaced()
+                    Button("Use this color") {
+                        custom(seed.primary, remember: true)
+                    }
+                }
+            }
+            Text(a.artworkMatching == .off || state.activeArtworkSeed == nil
+                ? "Using \(a.accentSource.displayName) · \(a.accentScope.displayName)"
+                : "Matching \(state.currentTrack?.displayTitle ?? "playing artwork")")
+                .font(.caption).lineLimit(1).foregroundStyle(p.secondaryInk)
+        }
+    }
+}
+
+private struct SkinSample: View {
+    let skin: StudioSkinID
+    var body: some View {
+        let r = StudioColorResolver.resolve(skin: skin, isDark: skin.preferredGalleryPreviewIsDark, accentSource: skin.defaultAccentSource)
+        let s = r.surfaces
+        return Canvas { context, size in
+            func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: Color, _ radius: CGFloat = 0) {
+                context.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: radius), with: .color(c))
+            }
+            let w = size.width
+            rect(0, 0, w, 49, s.canvas.color)
+            rect(0, 0, w * 0.26, 49, s.sidebar.color)
+            rect(2, 12, w * 0.23, 7, r.accent.softWash.color, 2)
+            rect(2, 12, 2, 7, r.accent.ring.color)
+            for y: CGFloat in [7,15,23,29] { rect(6,y,w * 0.12,1.5,s.detail.color) }
+            let x = w * 0.33
+            rect(x, 6, 20, 20, r.accent.fill.color, r.coverCorner.radiusPoints / 3)
+            rect(x + 4, 10, 12, 12, r.accent.onFill.color.opacity(0.7), skin == .vinyl ? 6 : 2)
+            rect(x + 8, 14, 4, 4, r.accent.fill.color, 2)
+            rect(x, 30, w * 0.54, 2, s.text.color)
+            rect(x, 35, w * 0.37, 1, s.detail.color)
+            rect(0, 40, w, 9, s.raised.color)
+            rect(5, 44, w * 0.54, 2, r.accent.foreground.color)
+        }.frame(height: 49).clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}

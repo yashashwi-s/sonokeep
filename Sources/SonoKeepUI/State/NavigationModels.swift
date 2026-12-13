@@ -181,7 +181,7 @@ public enum InspectorTab: String, CaseIterable, Hashable, Sendable, Identifiable
         switch self {
         case .tags: return "Tags"
         case .artwork: return "Artwork"
-        case .lyrics: return "Lyrics"
+        case .lyrics: return "Edit Lyrics"
         case .details: return "Details"
         }
     }

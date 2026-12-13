@@ -196,7 +196,9 @@ public struct AlbumGridView: View {
         let totalTracks: Int
     }
 
-    @AppStorage("albumGrid.cardSize") private var cardSize: Double = 160
+    private var cardSize: Double { appState.studioWorkspace.albumCoverZoomPoints }
+    @State private var showCaptionControls = false
+    @State private var shelfExpanded = true
     @AppStorage("albumGrid.sortOption") private var sortOptionRaw: String = AlbumGridSortOption.artist.rawValue
     @AppStorage("albumGrid.qualityFilter") private var qualityFilterRaw: String = AlbumGridQualityFilter.all.rawValue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -248,7 +250,7 @@ public struct AlbumGridView: View {
             sortOption: sortOption,
             selectedTypes: selectedAlbumTypes,
             searchQuery: appState.searchQuery,
-            sourceID: nil,
+            sourceID: appState.virtualizedActiveSourceID,
             includeOffline: false
         )
     }
@@ -324,7 +326,7 @@ public struct AlbumGridView: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 16) {
                                 if shouldShowOnThisDayShelf {
-                                    onThisDayShelf
+                                    DisclosureGroup("On This Day", isExpanded: $shelfExpanded) { onThisDayShelf }
                                 }
 
                                 if let expandedIndex {
@@ -764,7 +766,7 @@ public struct AlbumGridView: View {
                             hash: item.artworkHash,
                             fallbackPath: fallbackPath,
                             size: 56,
-                            cornerRadius: SKTokens.artworkRadius
+                            cornerRadius: palette.coverRadius
                         )
                         VStack(alignment: .leading, spacing: 2) {
                             Text("ON THIS DAY")
@@ -845,7 +847,7 @@ public struct AlbumGridView: View {
                                         hash: item.artworkHash,
                                         fallbackPath: fallbackPath,
                                         size: 108,
-                                        cornerRadius: SKTokens.artworkRadius
+                                        cornerRadius: palette.coverRadius
                                     )
                                     Text(item.album)
                                         .font(SKTokens.captionFont(textSize, weight: .medium))
@@ -934,7 +936,9 @@ public struct AlbumGridView: View {
                 .font(.caption)
                 .foregroundStyle(palette.secondaryInk)
                 .accessibilityHidden(true)
-            Slider(value: $cardSize, in: 128...224, step: 16)
+            Button("\(Int(cardSize)) pt") { showCaptionControls.toggle() }
+                .popover(isPresented: $showCaptionControls) { StudioCaptionControls().padding().frame(width: 268) }
+            Slider(value: Binding(get: { cardSize }, set: { v in appState.editWorkspace { $0.albumCoverZoomPoints = v } }), in: 96...320, step: 8)
                 .controlSize(.small)
                 .frame(width: 84)
                 .accessibilityLabel("Album cover size")
@@ -957,7 +961,7 @@ public struct AlbumGridView: View {
         return AlbumGridCard(
             album: album,
             fallbackPath: fallbackPath,
-            artSize: max(108, tileWidth - 8),
+            artSize: max(64, tileWidth - 8),
             isFocused: isFocused,
             isExpanded: isExpanded,
             showKeyboardFocusRing: isFocused && isGridFocused,
@@ -1048,6 +1052,24 @@ public struct AlbumGridView: View {
 // MARK: - Individual Album Card
 
 private struct AlbumGridCard: View {
+    @EnvironmentObject private var state: AppState
+    @State private var representative: Track?
+    private var template: StudioCaptionTemplate { state.studioWorkspace.albumCaptionTemplate }
+    private var detail: String {
+        let track = album.trackIDs.first.flatMap { state.tracksByID[$0] } ?? representative
+        return template.detailTokens.compactMap { key -> String? in
+            switch StudioCaptionToken(rawValue: key) {
+            case .year: return album.year.map(String.init)
+            case .hiRes: return album.isHiRes ? "Hi-Res" : nil
+            case .trackCount: return "\(album.trackCount) tracks"
+            case .discCount: return "\(album.discCount) discs"
+            case .format: return track?.format.displayName ?? album.subtleFormatLabel
+            case .bitrate: return track.flatMap { $0.bitrateKbps > 0 ? "\($0.bitrateKbps) kbps" : nil }
+            case .dr: return track?.dynamicRangeDR.map { "DR\($0)" }
+            default: return nil
+            }
+        }.joined(separator: template.separator.glyph)
+    }
     let album: AlbumSummaryCardModel
     let fallbackPath: String?
     let artSize: CGFloat
@@ -1078,7 +1100,7 @@ private struct AlbumGridCard: View {
                     hash: album.artworkHash,
                     fallbackPath: fallbackPath,
                     size: artSize,
-                    cornerRadius: SKTokens.artworkRadius
+                    cornerRadius: palette.coverRadius
                 )
 
                 if isHovering {
@@ -1087,7 +1109,7 @@ private struct AlbumGridCard: View {
                         Button(action: onPlay) {
                             Image(systemName: "play.fill")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(useMonoInverted ? palette.surface : Color.white)
+                                .foregroundStyle(useMonoInverted ? palette.surface : palette.onFill)
                                 .frame(width: 26, height: 26)
                                 .background(useMonoInverted ? palette.ink : palette.buttonFillColor, in: Circle())
                         }
@@ -1110,7 +1132,7 @@ private struct AlbumGridCard: View {
                 }
             }
             .overlay(
-                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: palette.coverRadius, style: .continuous)
                     .strokeBorder(isExpanded ? palette.accent : Color.clear, lineWidth: 2)
             )
             .onHover { hovering in
@@ -1120,38 +1142,24 @@ private struct AlbumGridCard: View {
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(album.album)
                     .font(SKTokens.bodyFont(textSize, weight: .medium))
-                    .lineLimit(1)
+                    .lineLimit(template.twoLineTitle ? 2 : 1)
                     .foregroundStyle(palette.ink)
-
-                Text(album.displayArtist)
-                    .font(SKTokens.captionFont(textSize))
-                    .lineLimit(1)
-                    .foregroundStyle(palette.secondaryInk)
-
-                HStack(spacing: 4) {
-                    if let year = album.year, year > 0 {
-                        Text(verbatim: String(year))
-                            .monospacedDigit()
-                    }
-                    if album.discCount > 1 {
-                        Text("· \(album.discCount) Discs")
-                            .monospacedDigit()
-                    }
-                    Spacer(minLength: 2)
-                    if let fmt = album.subtleFormatLabel {
-                        Text(fmt)
-                    }
-                    if album.isCompilation {
-                        Text("Compilation")
-                    }
+                if template.showArtistByline {
+                    Text(album.displayArtist).font(SKTokens.captionFont(textSize))
+                        .lineLimit(1).foregroundStyle(palette.secondaryInk)
                 }
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.secondaryInk)
+                Text(detail).lineLimit(1).font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .task(id: template.detailTokens) {
+                        guard album.trackIDs.isEmpty, let id = album.representativeTrackID,
+                              template.detailTokens.contains(where: { ["format", "bitrate", "dr"].contains($0) }) else { return }
+                        representative = try? await state.database.fetchTrack(id: id)
+                    }
             }
         }
         .padding(SKTokens.space4)
         .background(
-            isSelected ? palette.accent.opacity(0.08) : Color.clear,
+            isSelected ? palette.accentSoftFill : (palette.resolved?.chromeStyle == .softCard ? palette.surface : .clear),
             in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
         )
         .overlay(
@@ -1261,7 +1269,7 @@ private struct AlbumInlineDetailPanel: View {
                         hash: album.artworkHash,
                         fallbackPath: tracks.first?.filePath,
                         size: 104,
-                        cornerRadius: SKTokens.artworkRadius
+                        cornerRadius: palette.coverRadius
                     )
 
                     if isMissingCover {
@@ -1328,7 +1336,7 @@ private struct AlbumInlineDetailPanel: View {
                         Button(action: onPlayAlbum) {
                             Label("Play Album", systemImage: "play.fill")
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(StudioPrimaryButton())
                         .tint(palette.buttonTint)
                         .controlSize(.small)
 
@@ -1563,6 +1571,36 @@ private struct AlbumInlineDetailPanel: View {
             Button("Remove from Library", role: .destructive) {
                 Task { await appState.removeTracksFromLibrary([track.id]) }
             }
+        }
+    }
+}
+
+struct StudioCaptionControls: View {
+    @EnvironmentObject private var state: AppState
+    private var w: StudioWorkspaceExtensions { state.studioWorkspace }
+    private func toggle(_ path: WritableKeyPath<StudioCaptionTemplate, Bool>) -> Binding<Bool> {
+        Binding(get: { w.albumCaptionTemplate[keyPath: path] }, set: { v in
+            state.editWorkspace { $0.albumCaptionTemplate[keyPath: path] = v }
+        })
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Cover size · \(Int(w.albumCoverZoomPoints)) pt").monospacedDigit()
+            Slider(value: Binding(get: { w.albumCoverZoomPoints }, set: { v in state.editWorkspace { $0.albumCoverZoomPoints = v } }),
+                   in: 96...320, step: 8).accessibilityLabel("Cover size")
+            Toggle("Two-line title", isOn: toggle(\.twoLineTitle))
+            Toggle("Artist byline", isOn: toggle(\.showArtistByline))
+            Text("Details · up to three").font(.headline)
+            ForEach(StudioCaptionToken.allCases) { token in
+                let chosen = w.albumCaptionTemplate.detailTokens.contains(token.rawValue)
+                Toggle(token.displayName, isOn: Binding(get: { chosen }, set: { on in
+                    state.editWorkspace {
+                        $0.albumCaptionTemplate.detailTokens.removeAll { $0 == token.rawValue }
+                        if on { $0.albumCaptionTemplate.detailTokens.append(token.rawValue) }
+                    }
+                })).disabled(!chosen && w.albumCaptionTemplate.detailTokens.count >= 3)
+            }
+            Button("Reset Captions") { state.editWorkspace { $0.albumCaptionTemplate = .standard } }
         }
     }
 }

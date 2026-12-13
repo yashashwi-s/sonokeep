@@ -21,7 +21,7 @@ public struct LibraryEmptyStateView: View {
                 Button("Add Music Folder…") {
                     appState.activeSheet = .addSource
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(StudioPrimaryButton())
                 .tint(palette.buttonTint)
                 .controlSize(.regular)
                 .fixedSize()

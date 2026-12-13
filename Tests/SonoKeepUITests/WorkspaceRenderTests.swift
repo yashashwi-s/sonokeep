@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import SonoKeepAudio
 import SwiftUI
 import XCTest
 @testable import SonoKeepCore
@@ -86,5 +88,55 @@ final class WorkspaceRenderTests: XCTestCase {
         try await render(MainWindowView(), "narrow", 920, 600, .braunGraphite, .slateBlue)
         state.destination = .albums
         try await render(MainWindowView(), "albums", 1280, 800, .studio, .forest, dark: true)
+        state.destination = .allTracks
+        state.studioPresented = true
+        try await render(MainWindowView(), "studio_panel", 1440, 900)
+        state.studioTab = .layout
+        state.studioZone = .right
+        state.trySetup(.musicBeePowerDesk, accent: false, size: false)
+        try await render(MainWindowView(), "power_desk", 1580, 920)
+        state.revertStudioPreview()
+        state.studioPresented = false
+        state.beginStudioPreview(.init(workspace: .init(viewMode: .albumTracks)))
+        try await render(MainWindowView(), "album_tracks", 1280, 800)
+        state.revertStudioPreview()
+        for skin in [StudioSkinID.obsidian, .vinyl, .cobalt, .graphite] {
+            let dark = skin != .vinyl
+            state.beginStudioPreview(.init(appearance: .init(skin: skin, scheme: dark ? .dark : .light,
+                                                             accentSource: skin.defaultAccentSource)))
+            try await render(MainWindowView(), skin == .graphite ? "forest_dark" : skin.rawValue, 1280, 800, dark: dark)
+            state.revertStudioPreview()
+        }
+        state.hasStudioPassEntitlement = true
+        let demo = try DemoLibraryGenerator().generate(in: scratch.appendingPathComponent("theater"))
+        let jazz = try XCTUnwrap(demo.tracks.first { $0.lyricsSyncedLRC != nil })
+        state.currentTrack = jazz
+        state.activeOutputDevice = nil
+        state.signalPath = SignalPathInfo(sourceSummary: "WAV · 24 bit · 96 kHz", outputSummary: "Stereo · 96 kHz",
+            nodes: [.init(stage: "Source", title: "WAV", detail: "24 bit · 96 kHz"),
+                    .init(stage: "Decoder", title: "Linear PCM", detail: "Stereo"),
+                    .init(stage: "Output", title: "System Output", detail: "96 kHz")])
+        // Analyze the real demo file offline. No audio session or physical device is needed.
+        let file = try AVAudioFile(forReading: URL(fileURLWithPath: jazz.filePath))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 2048))
+        let tap = AudioTelemetryTap()
+        tap.registerObserver()
+        defer { tap.unregisterObserver() }
+        var frame = AudioTelemetryFrame.silent
+        for _ in 0..<24 {
+            try file.read(into: buffer)
+            let channels = try XCTUnwrap(buffer.floatChannelData)
+            tap.pushAudioThread(left: channels[0], right: channels[Int(buffer.format.channelCount) - 1],
+                                frameCount: Int(buffer.frameLength), sampleRate: buffer.format.sampleRate, isDoP: false)
+            frame = tap.pollFrame(isPlaying: true)
+        }
+        XCTAssertGreaterThan(frame.leftRMSdBFS, -90)
+        state.playbackProgress.currentTimeSeconds = 1.8
+        for (stage, name) in [(StudioTheaterStage.albumStage, "theater_album"), (.hifiConsole, "theater_hifi"), (.lyricsCinema, "theater_lyrics")] {
+            state.preferences.studioListening = .init(theaterStage: stage)
+            try await render(TheaterModeView(capturedFrame: frame), name, 1280, 800, .braunGraphite, .forest, dark: true)
+        }
+        state.preferences.studioListening = .init(miniPlayerStyle: .compactDeck)
+        try await render(FloatingPlayerView(openLibrary: {}), "mini_compact", 320, 224, .braunPaper, .forest)
     }
 }

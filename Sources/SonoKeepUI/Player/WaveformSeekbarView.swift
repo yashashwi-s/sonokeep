@@ -6,6 +6,8 @@ import SonoKeepCore
 /// A-B loop region & bracket markers, flat-bar fallback, and VoiceOver adjustable scrubbing.
 public struct WaveformSeekbarView: View {
     public let peaks: [Float]
+    let style: StudioSeekbarStyle
+    let spectrum: [Float]
     public let currentTime: Double
     public let duration: Double
     public let cueMarkerProgresses: [Double]
@@ -23,6 +25,8 @@ public struct WaveformSeekbarView: View {
 
     public init(
         peaks: [Float],
+        style: StudioSeekbarStyle = .waveformBar,
+        spectrum: [Float] = [],
         currentTime: Double,
         duration: Double,
         cueMarkerProgresses: [Double] = [],
@@ -30,6 +34,8 @@ public struct WaveformSeekbarView: View {
         onSeek: @escaping (Double) -> Void
     ) {
         self.peaks = peaks
+        self.style = style
+        self.spectrum = spectrum
         self.currentTime = currentTime
         self.duration = duration
         self.cueMarkerProgresses = cueMarkerProgresses
@@ -122,7 +128,7 @@ public struct WaveformSeekbarView: View {
         .frame(minHeight: 16, idealHeight: 20, maxHeight: 26)
         .overlay(
             RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                .strokeBorder(isFocused && duration > 0 ? palette.accent : Color.clear, lineWidth: 1.25)
+                .strokeBorder(isFocused && duration > 0 ? palette.playerAccent : Color.clear, lineWidth: 1.25)
         )
         .focusable(duration > 0)
         .focused($isFocused)
@@ -165,7 +171,16 @@ public struct WaveformSeekbarView: View {
 
         drawABLoopOverlay(in: &context, size: size)
 
-        if peaks.isEmpty {
+        if style == .miniSpectrum && spectrum.count == 24 {
+            let step = width / 24
+            for (i, band) in spectrum.enumerated() {
+                let h = max(1, min(height - 4, CGFloat(band) * (height - 4)))
+                let rect = CGRect(x: CGFloat(i) * step, y: height - h - 4, width: max(1, step - 2), height: h)
+                let color = rect.midX < playheadX ? palette.playerAccent : (palette.resolved?.meterSecondary.color ?? palette.secondaryInk)
+                context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color))
+            }
+            context.fill(Path(CGRect(x: 0, y: height - 2, width: playheadX, height: 2)), with: .color(palette.playerAccent))
+        } else if peaks.isEmpty {
             drawFallbackProgressBar(in: &context, size: size, playheadX: playheadX)
         } else {
             drawWaveformBars(in: &context, size: size, playheadX: playheadX)
@@ -181,7 +196,7 @@ public struct WaveformSeekbarView: View {
             line.addLine(to: CGPoint(x: x, y: height - 1))
             context.stroke(
                 line,
-                with: .color(isDragging ? palette.accent : palette.ink.opacity(0.45)),
+                with: .color(isDragging ? palette.playerAccent : palette.ink.opacity(0.45)),
                 lineWidth: 1.0
             )
         }
@@ -200,10 +215,10 @@ public struct WaveformSeekbarView: View {
         let upperMax = max(3, baselineY - 1.5)
         let lowerMax = max(1.5, height - baselineY - 1.5)
 
-        let playedUpper = GraphicsContext.Shading.color(palette.accent)
-        let playedLower = GraphicsContext.Shading.color(palette.accent.opacity(0.38))
-        let hoverUpper = GraphicsContext.Shading.color(palette.accent.opacity(0.35))
-        let hoverLower = GraphicsContext.Shading.color(palette.accent.opacity(0.16))
+        let playedUpper = GraphicsContext.Shading.color(palette.playerAccent)
+        let playedLower = GraphicsContext.Shading.color(palette.playerAccent.opacity(0.38))
+        let hoverUpper = GraphicsContext.Shading.color(palette.playerAccent.opacity(0.35))
+        let hoverLower = GraphicsContext.Shading.color(palette.playerAccent.opacity(0.16))
         let unplayedUpper = GraphicsContext.Shading.color(palette.ink.opacity(0.20))
         let unplayedLower = GraphicsContext.Shading.color(palette.ink.opacity(0.09))
 
@@ -239,7 +254,7 @@ public struct WaveformSeekbarView: View {
             playhead.addLine(to: CGPoint(x: playheadX, y: height - 1.5))
             context.stroke(
                 playhead,
-                with: .color(palette.accent),
+                with: .color(palette.playerAccent),
                 lineWidth: 1.0
             )
         }
@@ -248,7 +263,7 @@ public struct WaveformSeekbarView: View {
     private func drawFallbackProgressBar(in context: inout GraphicsContext, size: CGSize, playheadX: CGFloat) {
         let width = size.width
         let midY = size.height * 0.5
-        let trackHeight: CGFloat = (hoverProgress != nil || isDragging) ? 4.0 : 3.0
+        let trackHeight: CGFloat = style == .minimalLine ? 1 : ((hoverProgress != nil || isDragging) ? 5 : 4)
         let trackRect = CGRect(x: 0, y: midY - trackHeight * 0.5, width: width, height: trackHeight)
         let corner = CGSize(width: trackHeight * 0.5, height: trackHeight * 0.5)
 
@@ -268,7 +283,7 @@ public struct WaveformSeekbarView: View {
                 )
                 context.fill(
                     Path(roundedRect: hoverRect, cornerSize: corner),
-                    with: .color(palette.accent.opacity(0.28))
+                    with: .color(palette.playerAccent.opacity(0.28))
                 )
             }
         }
@@ -282,7 +297,7 @@ public struct WaveformSeekbarView: View {
             )
             context.fill(
                 Path(roundedRect: playedRect, cornerSize: corner),
-                with: .color(palette.accent)
+                with: .color(palette.playerAccent)
             )
         }
 
@@ -295,7 +310,7 @@ public struct WaveformSeekbarView: View {
                 width: knobSize,
                 height: knobSize
             )
-            context.fill(Path(ellipseIn: knobRect), with: .color(palette.accent))
+            context.fill(Path(ellipseIn: knobRect), with: .color(palette.playerAccent))
         }
     }
 
@@ -326,7 +341,7 @@ public struct WaveformSeekbarView: View {
         let loopRect = CGRect(x: startX, y: 1, width: endX - startX, height: max(1, size.height - 2))
         context.fill(
             Path(roundedRect: loopRect, cornerRadius: 1.5),
-            with: .color(palette.accent.opacity(0.14))
+            with: .color(palette.playerAccent.opacity(0.14))
         )
     }
 

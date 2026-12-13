@@ -205,7 +205,7 @@ public struct PreferencesView: View {
                 Image(systemName: pane.symbolName)
                     .font(.system(size: 12, weight: .semibold))
                     .frame(width: 23, height: 23)
-                    .foregroundStyle(isMono ? palette.background : Color.white)
+                    .foregroundStyle(isMono ? palette.background : (pane == .appearance ? palette.onFill : Color.white))
                     .background(pane.badgeColor(for: palette), in: RoundedRectangle(cornerRadius: 6))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -646,201 +646,13 @@ private struct GeneralSettingsPane: View {
 
 private struct AppearanceSettingsPane: View {
     @EnvironmentObject private var appState: AppState
-    @Environment(\.skPalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    private var isDefaultAppearance: Bool {
-        let prefs = appState.preferences
-        return prefs.themePreset == .studio && prefs.accentColor == .system
-            && prefs.textSize == .standard && prefs.rowDensity == .standard
-    }
-
     var body: some View {
         SettingsPaneScaffold(pane: .appearance) {
-            SettingsSectionCard(title: "Theme") {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(SKThemePreset.allCases) { preset in
-                        themeOption(preset)
-                    }
-                }
-                .padding(14)
-            }
-
-            SettingsSectionCard(title: "Accent Color") {
-                HStack(spacing: 8) {
-                    ForEach(SKAccentColor.allCases) { accent in
-                        accentOption(accent)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-            }
-
-            SettingsSectionCard(title: "Text & Spacing") {
-                SettingsRow(label: "Text size") {
-                    Picker("Text size", selection: Binding(
-                        get: { appState.preferences.textSize },
-                        set: { appState.setTextSize($0) }
-                    )) {
-                        ForEach(SKTextSize.allCases) { size in
-                            Text(size.displayName).tag(size)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 338)
-                }
-                SettingsCardDivider()
-                SettingsRow(label: "Row spacing") {
-                    Picker("Row spacing", selection: Binding(
-                        get: { appState.preferences.rowDensity },
-                        set: { appState.setRowDensity($0) }
-                    )) {
-                        ForEach(SKRowDensity.allCases) { density in
-                            Text(density.displayName).tag(density)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 338)
-                }
-                SettingsCardDivider()
-                livePreview
-            }
-            HStack {
-                Spacer()
-                Button("Reset Appearance") { appState.resetAppearanceToDefault() }
-                    .disabled(isDefaultAppearance)
-                    .help("Restore Studio, the system accent, standard text, and standard row spacing")
+            StudioLook().skCard()
+            if appState.studioDraft != nil {
+                Button("View preview in library") { appState.openOrFrontBrowserWindow(); appState.studioPresented = true }
             }
         }
-    }
-
-    private func themeOption(_ preset: SKThemePreset) -> some View {
-        let selected = palette.preset == preset
-        let sample = SKTokens.palette(for: preset, accent: palette.accentColor,
-                                      increaseContrast: contrast == .increased)
-        let mode = sample.preferredColorScheme.map { $0 == .dark ? "Dark" : "Light" } ?? "Automatic"
-        return Button { appState.setThemePreset(preset) } label: {
-            VStack(spacing: 4) {
-                ThemeMiniature(palette: sample)
-                    .frame(height: 70)
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                    .overlay(RoundedRectangle(cornerRadius: 7)
-                        .strokeBorder(selected ? palette.accent : palette.ink.opacity(0.22),
-                                      lineWidth: selected ? 2.5 : 1))
-                    .padding(.bottom, 3)
-                HStack(spacing: 4) {
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(palette.accent)
-                    }
-                    Text(preset.displayName)
-                        .font(.callout.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(palette.ink)
-                }
-                Text(mode).font(.caption).foregroundStyle(palette.secondaryInk)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(mode == "Automatic" ? "Follows the macOS appearance" : "Always uses a \(mode.lowercased()) background")
-        .accessibilityLabel("\(preset.displayName), \(mode)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func accentOption(_ accent: SKAccentColor) -> some View {
-        let selected = palette.accentColor == accent
-        let dark = (palette.preferredColorScheme ?? colorScheme) == .dark
-        let sample = accent == .system && palette.preset == .studioMono
-            ? palette.ink : SKTokens.swatchColor(for: accent, isDark: dark)
-        return Button { appState.setAccentColor(accent) } label: {
-            VStack(spacing: 5) {
-                Circle()
-                    .fill(sample)
-                    .frame(width: 24, height: 24)
-                    .padding(4)
-                    .overlay(Circle().strokeBorder(selected ? palette.accent : Color.clear, lineWidth: 2))
-                HStack(spacing: 3) {
-                    if selected {
-                        Image(systemName: "checkmark").font(.caption.bold())
-                            .foregroundStyle(palette.accent)
-                    }
-                    Text(accent.displayName).font(.callout.weight(selected ? .medium : .regular))
-                }
-                .foregroundStyle(palette.ink)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(accent.displayName) accent")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private var livePreview: some View {
-        let size = appState.preferences.textSize
-        let height = appState.preferences.rowDensity.tableRowHeight(for: size)
-        return VStack(spacing: 1) {
-            ForEach(0..<2, id: \.self) { index in
-                HStack(spacing: 10) {
-                    Image(systemName: index == 0 ? "speaker.wave.2.fill" : "music.note")
-                        .font(.caption)
-                        .frame(width: 18)
-                        .foregroundStyle(index == 0 ? palette.accent : palette.secondaryInk)
-                    Text(index == 0 ? "Morning Light" : "Glass Water")
-                        .foregroundStyle(palette.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Quiet Harbor")
-                        .foregroundStyle(palette.secondaryInk)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(index == 0 ? "3:41" : "4:12").monospacedDigit()
-                        .foregroundStyle(palette.secondaryInk)
-                }
-                .font(SKTokens.bodyFont(size))
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .frame(height: height)
-                .background(index == 0 ? palette.selectionBackground : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 5))
-            }
-        }
-        .padding(10)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Track preview")
-        .accessibilityValue("\(size.displayName) text, \(appState.preferences.rowDensity.displayName) spacing")
-    }
-}
-
-/// Draw a small library using the same semantic colors as the actual window.
-private struct ThemeMiniature: View {
-    let palette: SKTokens.Palette
-
-    var body: some View {
-        Canvas { context, size in
-            func bar(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ color: Color) {
-                let rect = CGRect(x: x, y: y, width: width, height: height)
-                context.fill(Path(roundedRect: rect, cornerRadius: min(height / 2, 2)), with: .color(color))
-            }
-            let sidebar = size.width * 0.30
-            bar(0, 0, size.width, size.height, palette.background)
-            bar(sidebar, 14, size.width - sidebar, size.height - 25, palette.surface)
-            for dot in 0..<3 { bar(7 + CGFloat(dot * 6), 5, 4, 4, palette.ink.opacity(0.38)) }
-            bar(size.width * 0.68, 5, size.width * 0.25, 5, palette.ink.opacity(0.12))
-            for line in 0..<4 {
-                let y = 17 + CGFloat(line * 10)
-                bar(5, y + 2, sidebar * 0.62, 3, line == 0 ? palette.accent : palette.secondaryInk.opacity(0.44))
-                if line == 1 { bar(sidebar + 2, y - 1, size.width - sidebar - 5, 9, palette.selectionBackground) }
-                bar(sidebar + 6, y + 1, 5, 5, line == 1 ? palette.accent : palette.ink.opacity(0.2))
-                bar(sidebar + 15, y + 2, size.width * (line % 2 == 0 ? 0.26 : 0.34), 3, palette.ink.opacity(0.65))
-                bar(size.width * 0.83, y + 2, size.width * 0.10, 3, palette.secondaryInk.opacity(0.56))
-            }
-            bar(6, 63, size.width - 12, 2, palette.hairline)
-            bar(6, 63, size.width * 0.4, 2, palette.accent)
-        }
-        .accessibilityHidden(true)
     }
 }
 
@@ -884,6 +696,12 @@ private struct WorkspaceSettingsPane: View {
 
     var body: some View {
         SettingsPaneScaffold(pane: .workspace) {
+            Text("Editing \(appState.activeLayout.name) · This layout").font(.headline)
+            Button("Open Live Customisation Studio…") {
+                appState.studioTab = .layout
+                appState.studioPresented = true
+                appState.openOrFrontBrowserWindow()
+            }
             // 1. Sidebar Sections
             SettingsSectionCard(title: "Sidebar Sections") {
                 let orderedSections = sidebarConfig.orderedSections()
@@ -1148,7 +966,7 @@ private struct WorkspaceSettingsPane: View {
                             Task { _ = await appState.saveCurrentAsLayout(name: name) }
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(StudioPrimaryButton())
                     .keyboardShortcut(.defaultAction)
                     .disabled(saveLayoutNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -1182,7 +1000,7 @@ private struct WorkspaceSettingsPane: View {
                             Task { await appState.renameLayout(id: layout.id, to: name) }
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(StudioPrimaryButton())
                     .keyboardShortcut(.defaultAction)
                     .disabled(renameLayoutDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -3299,7 +3117,7 @@ private struct AboutAndCharterSettingsPane: View {
                     } label: {
                         Label("Star on GitHub", systemImage: "star")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(StudioPrimaryButton())
                     .controlSize(.small)
                     .help("Open the SonoKeep repository on GitHub")
                 }

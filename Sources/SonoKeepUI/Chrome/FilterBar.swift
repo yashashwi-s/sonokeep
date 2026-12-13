@@ -26,7 +26,7 @@ public struct FilterBar: View {
     }
 
     private var hasActiveColumnFilters: Bool {
-        appState.columnBrowserSelections.values.contains { !$0.isEmpty }
+        appState.columnBrowserSelections.values.contains { !$0.isEmpty } || appState.extraFacetSelections.values.contains { !$0.isEmpty }
     }
 
     private var hasAnyActiveFilter: Bool {
