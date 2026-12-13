@@ -32,29 +32,37 @@ public struct TransportBarView: View {
             GeometryReader { geo in
                 let barWidth = geo.size.width
                 let isCompactWidth = barWidth < 1040
+                let useSymmetricCenter = barWidth >= 780
+                let sideSpacing: CGFloat = isCompactWidth ? 10 : 16
                 let centerWidth = min(
-                    500,
-                    max(isCompactWidth ? 250 : 320, barWidth * (isCompactWidth ? 0.31 : 0.36))
+                    480,
+                    max(isCompactWidth ? 250 : 320, barWidth * (isCompactWidth ? 0.30 : 0.34))
                 )
+                let symmetricSideWidth = max(180, (barWidth - 24 - centerWidth - sideSpacing * 2) / 2)
 
-                HStack(spacing: isCompactWidth ? 10 : 16) {
+                HStack(spacing: sideSpacing) {
                     leftTrackSection(
                         showInlineRating: !isCompactWidth,
                         compactFormatBadge: isCompactWidth
                     )
-                    .frame(minWidth: isCompactWidth ? 220 : 210, maxWidth: .infinity, alignment: .leading)
-                    .layoutPriority(1)
+                    .frame(
+                        minWidth: useSymmetricCenter ? symmetricSideWidth : 180,
+                        idealWidth: useSymmetricCenter ? symmetricSideWidth : nil,
+                        maxWidth: useSymmetricCenter ? symmetricSideWidth : .infinity,
+                        alignment: .leading
+                    )
 
                     centerTransportSection
                         .frame(width: centerWidth)
 
                     rightUtilitySection(compact: isCompactWidth)
                         .frame(
-                            minWidth: isCompactWidth ? nil : 200,
-                            maxWidth: isCompactWidth ? nil : .infinity,
+                            minWidth: useSymmetricCenter ? symmetricSideWidth : nil,
+                            idealWidth: useSymmetricCenter ? symmetricSideWidth : nil,
+                            maxWidth: useSymmetricCenter ? symmetricSideWidth : nil,
                             alignment: .trailing
                         )
-                        .fixedSize(horizontal: isCompactWidth, vertical: false)
+                        .fixedSize(horizontal: !useSymmetricCenter, vertical: false)
                 }
                 .padding(.horizontal, 12)
                 .frame(width: barWidth, height: height)

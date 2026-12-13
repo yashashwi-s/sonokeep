@@ -128,6 +128,9 @@ public struct MainWindowView: View {
                 if appState.tabs.count > 1 && !appState.isInNowPlaying {
                     workspaceTabBar
                 }
+                if !appState.isInNowPlaying {
+                    librarySearchBar
+                }
                 if isFilterBarVisible && !appState.isInNowPlaying {
                     FilterBar(
                         availableDecades: availableDecades,
@@ -147,10 +150,100 @@ public struct MainWindowView: View {
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
             .hiddenWindowToolbarBackground()
+            .toolbar(id: "sonokeep-main") {
+                MainToolbarContent(appState: appState)
+            }
         }
         .inspectorCompat(isPresented: rightPanelPresentedBinding, minWidth: 270, idealWidth: 310, maxWidth: 420) {
             RightSidePanelView()
                 .studioHighlight(.right, appState, palette)
+        }
+    }
+
+    /// Center-scoped search bar so macOS never floats a toolbar search pill over Inspector or Customisation Studio.
+    private var librarySearchBar: some View {
+        let palette = resolvedPalette
+        return HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(isSearchFocused ? palette.accentText : palette.secondaryInk)
+                    .accessibilityHidden(true)
+
+                TextField("Search library…", text: $appState.searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.callout)
+                    .foregroundStyle(palette.ink)
+                    .focused($isSearchFocused)
+                    .writingToolsDisabledIfAvailable()
+                    .onExitCommand {
+                        if hasQuery {
+                            appState.searchQuery = ""
+                        }
+                        isSearchFocused = false
+                    }
+
+                if hasQuery {
+                    Button {
+                        appState.searchQuery = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear Search")
+                    .accessibilityLabel("Clear search")
+                }
+
+                Menu {
+                    Section("Operators") {
+                        ForEach(SearchScopeToken.builtIns) { item in
+                            Button("\(item.label)  \(item.description)") {
+                                appState.searchQuery = searchCompletionText(for: item.token)
+                                isSearchFocused = true
+                            }
+                        }
+                    }
+                    if !appState.virtualTags.isEmpty {
+                        Section("Virtual Tags") {
+                            ForEach(appState.virtualTags) { vtag in
+                                Button("virtual:\(vtag.key):  \(vtag.displayName)") {
+                                    appState.searchQuery = searchCompletionText(for: "virtual:\(vtag.key):")
+                                    isSearchFocused = true
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Search Operators")
+                .accessibilityLabel("Insert search operator")
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(isSearchFocused ? palette.selectionBorder : palette.hairline, lineWidth: isSearchFocused ? 1.5 : 0.75)
+            )
+            .frame(maxWidth: 420)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(palette.background)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
         }
     }
 
@@ -256,44 +349,6 @@ public struct MainWindowView: View {
 
     private var searchableLibrary: some View {
         themedLibrary
-        .toolbar(id: "sonokeep-main") {
-            MainToolbarContent(appState: appState)
-        }
-        .searchable(text: $appState.searchQuery, placement: .toolbar, prompt: "Search")
-        .searchSuggestions {
-            if shouldShowOperatorSuggestions {
-                Section("Operators") {
-                    ForEach(SearchScopeToken.builtIns) { item in
-                        HStack {
-                            Text(item.label)
-                                .font(.callout.monospaced())
-                            Spacer()
-                            Text(item.description)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .searchCompletion(searchCompletionText(for: item.token))
-                    }
-                }
-                if !appState.virtualTags.isEmpty {
-                    Section("Virtual Tags") {
-                        ForEach(appState.virtualTags) { vtag in
-                            HStack {
-                                Text("virtual:\(vtag.key):")
-                                    .font(.callout.monospaced())
-                                Spacer()
-                                Text(vtag.displayName)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .searchCompletion(searchCompletionText(for: "virtual:\(vtag.key):"))
-                        }
-                    }
-                }
-            }
-        }
-        .searchFocusedIfAvailable($isSearchFocused)
-        .writingToolsDisabledIfAvailable()
     }
 
     private func installWorkspace() {

@@ -21,9 +21,13 @@ struct CustomisationStudioView: View {
                 } label: { Image(systemName: "xmark").frame(width: 20, height: 20) }
                     .buttonStyle(.plain).accessibilityLabel("Close Studio")
             }.padding(12)
-            Picker("Studio", selection: $state.studioTab) {
-                ForEach(StudioTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.labelsHidden().pickerStyle(.segmented).padding(.horizontal, 12).padding(.bottom, 12)
+            StudioSegmentedControl(
+                options: StudioTab.allCases.map { ($0, $0.rawValue) },
+                selection: $state.studioTab
+            )
+            .accessibilityLabel("Customisation Studio sections")
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12)
             Divider()
             ScrollView {
                 Group {

@@ -121,18 +121,18 @@ struct StudioArranger: View {
     }
     private var panels: some View {
         Group {
-            Picker("Panes", selection: Binding(get: { w.rightPanelSlots.count }, set: { count in
-                state.editWorkspace { value in
-                    value.rightPanelSlots = Array(value.rightPanelSlots.prefix(count))
-                    while value.rightPanelSlots.count < count {
-                        value.rightPanelSlots.append(.init(content: value.rightPanelSlots.isEmpty ? .artwork : .upNext))
+            StudioSegmentedControl(
+                options: [(0, "Hidden"), (1, "One Pane"), (2, "Split")],
+                selection: Binding(get: { w.rightPanelSlots.count }, set: { count in
+                    state.editWorkspace { value in
+                        value.rightPanelSlots = Array(value.rightPanelSlots.prefix(count))
+                        while value.rightPanelSlots.count < count {
+                            value.rightPanelSlots.append(.init(content: value.rightPanelSlots.isEmpty ? .artwork : .upNext))
+                        }
                     }
-                }
-            })) {
-                Text("Hidden").tag(0)
-                Text("One Pane").tag(1)
-                Text("Split").tag(2)
-            }.pickerStyle(.segmented).labelsHidden()
+                })
+            )
+            .accessibilityLabel("Right Side Panes")
             ForEach(w.rightPanelSlots.indices, id: \.self) { i in
                 StudioSlotControl(index: i)
             }
@@ -180,14 +180,21 @@ struct StudioSlotControl: View {
     var body: some View {
         if slots.indices.contains(index) {
             let slot = slots[index]
-            HStack {
+            HStack(spacing: 8) {
                 Menu {
                     ForEach(StudioRightPanelModule.allCases) { module in
                         Button(module.displayName) { change(module, slot.source) }
                             .disabled(module == .inspector && slots.indices.contains { $0 != index && slots[$0].content == .inspector })
                     }
                 } label: { Label(slot.content.displayName, systemImage: slot.content.systemImage) }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
                 .accessibilityLabel(index == 0 ? "Upper pane" : "Lower pane")
+
+                if compact {
+                    Spacer(minLength: 4)
+                }
+
                 if slot.content == .inspector || slot.content == .upNext {
                     Text(slot.source.displayName).font(.caption.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 3)
                         .background(.primary.opacity(0.08), in: Capsule())
@@ -196,8 +203,13 @@ struct StudioSlotControl: View {
                         .help("Source · \(slot.source.displayName)")
                 }
                 if compact {
-                    Button { state.editWorkspace { $0.rightPanelSlots.remove(at: index) } } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.plain).accessibilityLabel("Close \(slot.content.displayName)")
+                    Button { state.editWorkspace { $0.rightPanelSlots.remove(at: index) } } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.semibold))
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close \(slot.content.displayName)")
                 }
             }.controlSize(.small)
         }

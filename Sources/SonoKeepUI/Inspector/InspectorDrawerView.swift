@@ -122,19 +122,47 @@ public struct InspectorDrawerView: View {
         )
     }
 
+    private var inspectorTabPicker: some View {
+        let isDisabled = inspectedTracks.isEmpty && heldTagTracks == nil
+        return HStack(spacing: 2) {
+            ForEach(InspectorTab.allCases) { tab in
+                inspectorTabButton(for: tab)
+            }
+        }
+        .padding(2)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .stroke(palette.hairline, lineWidth: 0.75)
+        )
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.5 : 1.0)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private func inspectorTabButton(for tab: InspectorTab) -> some View {
+        let active = inspectorTabSelection.wrappedValue == tab
+        let labelColor: Color = active ? (palette.resolved?.accent.onFill.color ?? .white) : palette.secondaryInk
+        let bgColor: Color = active ? palette.buttonFillColor : .clear
+        return Button {
+            inspectorTabSelection.wrappedValue = tab
+        } label: {
+            Text(tab.displayName)
+                .font(.caption.weight(active ? .semibold : .medium))
+                .foregroundStyle(labelColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+                .background(bgColor, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
-            Picker("Inspector", selection: inspectorTabSelection) {
-                ForEach(InspectorTab.allCases) { tab in
-                    Text(tab.displayName).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .disabled(inspectedTracks.isEmpty && heldTagTracks == nil)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            inspectorTabPicker
 
             Divider()
 

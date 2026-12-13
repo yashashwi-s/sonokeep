@@ -7,6 +7,42 @@ func studioPicker<T: Hashable & CaseIterable>(_ label: String, _ value: Binding<
     }
 }
 
+/// High-contrast theme-aware segmented bar (avoids washed-out macOS Tahoe Dark Mode system tint pills).
+struct StudioSegmentedControl<Option: Hashable>: View {
+    let options: [(Option, String)]
+    @Binding var selection: Option
+    @Environment(\.skPalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, item in
+                let active = selection == item.0
+                let labelColor: Color = active ? (palette.resolved?.accent.onFill.color ?? .white) : palette.secondaryInk
+                let bgColor: Color = active ? palette.buttonFillColor : .clear
+                Button {
+                    selection = item.0
+                } label: {
+                    Text(item.1)
+                        .font(.caption.weight(active ? .semibold : .medium))
+                        .foregroundStyle(labelColor)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background(bgColor, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(palette.background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .stroke(palette.hairline, lineWidth: 0.75)
+        )
+    }
+}
+
 struct StudioLook: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
@@ -37,7 +73,11 @@ struct StudioLook: View {
                     state.editDetails { $0.patch.appearance = .default; $0.text = .standard; $0.density = .standard }
                 }
             }
-            studioPicker("Brightness", binding(\.scheme), \.displayName).pickerStyle(.segmented).labelsHidden()
+            StudioSegmentedControl(
+                options: StudioColorSchemePreference.allCases.map { ($0, $0.displayName) },
+                selection: binding(\.scheme)
+            )
+            .accessibilityLabel("Brightness")
             gallery(false)
             gallery(true)
             Text(a.skin.galleryCaption).font(.caption).foregroundStyle(p.secondaryInk)

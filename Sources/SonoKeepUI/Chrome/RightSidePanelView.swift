@@ -46,8 +46,10 @@ public struct RightSidePanelView: View {
     private func pane(_ slot: StudioRightPanelSlot, index: Int) -> some View {
         VStack(spacing: 0) {
             StudioSlotControl(index: index, compact: true)
-                .padding(.horizontal, 10).frame(height: 34)
-                .background(palette.resolved?.chromeHeaderBackground.color ?? palette.surface)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background(palette.surface)
             Divider()
             Group {
                 switch slot.content {

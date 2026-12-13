@@ -31,6 +31,7 @@ public struct SearchScopeToken: Identifiable, Sendable {
 /// Eliminates secondary custom toolbars and lets AppKit manage compression/overflow cleanly.
 public struct MainToolbarContent: CustomizableToolbarContent {
     @ObservedObject var appState: AppState
+    @Environment(\.skPalette) private var palette
 
     private static let groupByOptions: [(String, String?)] = [
         ("None", nil),
@@ -59,8 +60,12 @@ public struct MainToolbarContent: CustomizableToolbarContent {
 
         ToolbarItem(id: "customize", placement: .primaryAction) {
             Button { appState.studioPresented.toggle() } label: {
-                Label("Customize", systemImage: "slider.horizontal.3").labelStyle(.titleAndIcon)
-            }.help("Customize (⇧⌘,)")
+                Label("Customize", systemImage: "slider.horizontal.3")
+                    .labelStyle(.titleAndIcon)
+                    .foregroundStyle(appState.studioPresented ? palette.accentText : palette.ink)
+            }
+            .help("Customize (⇧⌘,)")
+            .accessibilityValue(appState.studioPresented ? "Open" : "Closed")
         }
 
         // Default Item 1: View menu (Group By, Layouts, Row Density, Right Panel, Columns, Column Browser, Filter Bar)
@@ -119,27 +124,41 @@ public struct MainToolbarContent: CustomizableToolbarContent {
             .help("Themes, Accents, Density, Layouts & View Options")
         }
 
-        // Default Item 2: Column Browser toggle (always present to avoid toolbar reflow; disabled when unsupported)
+        // Default Item 2: Column Browser toggle (clean button avoids bright Tahoe blue toggle blobs)
         ToolbarItem(id: "column-browser", placement: .primaryAction) {
-            Toggle(isOn: columnBrowserBinding) {
+            let isOn = columnBrowserBinding.wrappedValue
+            Button {
+                columnBrowserBinding.wrappedValue = !isOn
+            } label: {
                 Label("Column Browser", systemImage: "rectangle.split.3x1")
+                    .symbolVariant(isOn ? .fill : .none)
+                    .foregroundStyle(
+                        !appState.destination.supportsColumnBrowser
+                            ? palette.tertiaryInk
+                            : (isOn ? palette.accentText : palette.secondaryInk)
+                    )
             }
-            .toggleStyle(.button)
             .disabled(!appState.destination.supportsColumnBrowser)
             .help(
                 appState.destination.supportsColumnBrowser
                     ? "Toggle Column Browser (⇧⌘B)"
                     : "Column Browser is available in track list views"
             )
+            .accessibilityValue(isOn ? "On" : "Off")
         }
 
         // Default Item 3: Unified Right Panel toggle (Queue / Lyrics / Inspector)
         ToolbarItem(id: "inspector", placement: .primaryAction) {
-            Toggle(isOn: rightPanelToggleBinding) {
+            let isOn = rightPanelToggleBinding.wrappedValue
+            Button {
+                rightPanelToggleBinding.wrappedValue = !isOn
+            } label: {
                 Label("Right Panel", systemImage: "sidebar.trailing")
+                    .symbolVariant(isOn ? .fill : .none)
+                    .foregroundStyle(isOn ? palette.accentText : palette.secondaryInk)
             }
-            .toggleStyle(.button)
             .help("Toggle Right Panel (⌥⌘I)")
+            .accessibilityValue(isOn ? "On" : "Off")
         }
     }
 
