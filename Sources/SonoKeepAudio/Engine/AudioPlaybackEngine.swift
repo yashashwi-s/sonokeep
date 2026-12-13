@@ -1269,6 +1269,8 @@ internal final class AudioRenderState: @unchecked Sendable {
     private let atomicSleepGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicIsDoP = CompatAtomicBool(false)
     private let atomicBitPerfect = CompatAtomicBool(false)
+    private let atomicSampleRateBits = CompatAtomicUInt64(Double(44_100.0).bitPattern)
+    let telemetryTap = AudioTelemetryTap()
 
     // Click-free fade envelope (0.0...1.0)
     private var currentFadeGain: Float = 0.0
@@ -1408,7 +1410,9 @@ internal final class AudioRenderState: @unchecked Sendable {
         atomicFadeGainBits.store(self.currentFadeGain.bitPattern, ordering: .releasing)
         atomicSleepGainBits.store(self.sleepFadeGain.bitPattern, ordering: .releasing)
         atomicIsDoP.store(isDoP, ordering: .releasing)
+        atomicSampleRateBits.store(clampedRate.bitPattern, ordering: .releasing)
         os_unfair_lock_unlock(&controlLock)
+        telemetryTap.requestFlush()
     }
 
     func setVolume(_ volume: Float, muted: Bool) {
@@ -1886,6 +1890,22 @@ internal final class AudioRenderState: @unchecked Sendable {
             }
         }
 
+        // Wait-free read-only PCM telemetry tap (zero overhead when meters are hidden; never inspects DoP).
+        if localIsDoP || telemetryTap.isObserverActive {
+            let sr = Double(bitPattern: atomicSampleRateBits.load(ordering: .relaxed))
+            tempLeft.withUnsafeBufferPointer { lSrc in
+                tempRight.withUnsafeBufferPointer { rSrc in
+                    telemetryTap.pushAudioThread(
+                        left: lSrc.baseAddress!,
+                        right: rSrc.baseAddress!,
+                        frameCount: count,
+                        sampleRate: sr,
+                        isDoP: localIsDoP
+                    )
+                }
+            }
+        }
+
         return localIsDoP
     }
 
@@ -2151,6 +2171,8 @@ public final class AudioPlaybackEngine: ObservableObject {
     private var directHALRejectedForCurrentTrack: Bool = false
     private var ringBuffer: StereoPCMRingBuffer
     private let renderState: AudioRenderState
+    /// Read-only real-time-safe audio telemetry tap for Theater Mode Spectrum/VU and Dock Mini-Spectrum.
+    public var telemetryTap: AudioTelemetryTap { renderState.telemetryTap }
     private let liveReplayGainConfig = LiveReplayGainSettingsBox()
 
     /// Monotonic generation counter incremented at the start of `play`, `stop`, and `seek`

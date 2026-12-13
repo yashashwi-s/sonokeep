@@ -227,6 +227,35 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
     public var sortColumnID: String
     public var sortAscending: Bool
     public var columns: [TableColumnConfig]
+    public var studioExtensions: StudioWorkspaceExtensions?
+
+    /// Returns explicit Studio layout extensions or a clean derived default from legacy layout properties.
+    public var effectiveStudioExtensions: StudioWorkspaceExtensions {
+        if let studioExtensions {
+            return studioExtensions
+        }
+        let viewMode: StudioLibraryViewMode = {
+            if presentationMode == .gallery || primaryDestination == .albums {
+                return .albums
+            }
+            return .tracks
+        }()
+        let slots: [StudioRightPanelSlot] = {
+            switch rightPanel {
+            case .none: return []
+            case .queue: return [StudioRightPanelSlot(content: .upNext, source: .playing)]
+            case .lyrics: return [StudioRightPanelSlot(content: .liveLyrics, source: .playing)]
+            case .artworkInspector: return [StudioRightPanelSlot(content: .inspector, source: .selection)]
+            }
+        }()
+        return StudioWorkspaceExtensions(
+            viewMode: viewMode,
+            sidebarArtworkMode: .off,
+            browserPlacement: .top,
+            browserFacetKeys: columnBrowserPanes.map(\.rawValue),
+            rightPanelSlots: slots
+        )
+    }
 
     public var isBuiltIn: Bool {
         builtInKind != nil
@@ -262,6 +291,7 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
             || sortColumnID != canonical.sortColumnID
             || sortAscending != canonical.sortAscending
             || columns != canonical.columns
+            || (studioExtensions != nil && studioExtensions != canonical.effectiveStudioExtensions)
     }
 
     public var summaryDescription: String {
@@ -299,7 +329,8 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         groupByField: String? = nil,
         sortColumnID: String = "album",
         sortAscending: Bool = true,
-        columns: [TableColumnConfig] = TableColumnConfig.defaults
+        columns: [TableColumnConfig] = TableColumnConfig.defaults,
+        studioExtensions: StudioWorkspaceExtensions? = nil
     ) {
         self.id = id
         self.name = name
@@ -316,6 +347,7 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         self.sortColumnID = sortColumnID
         self.sortAscending = sortAscending
         self.columns = columns
+        self.studioExtensions = studioExtensions
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -334,6 +366,7 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         case sortColumnID
         case sortAscending
         case columns
+        case studioExtensions
         // Legacy v1-v4 keys decoded for zero-loss migration
         case showInspector
         case defaultViewMode
@@ -408,6 +441,7 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         let sortColumnID = try c.decodeIfPresent(String.self, forKey: .sortColumnID) ?? "album"
         let sortAscending = try c.decodeIfPresent(Bool.self, forKey: .sortAscending) ?? true
         let columns = try c.decodeIfPresent([TableColumnConfig].self, forKey: .columns) ?? TableColumnConfig.defaults
+        let studioExtensions = try c.decodeIfPresent(StudioWorkspaceExtensions.self, forKey: .studioExtensions)
 
         self.id = id
         self.name = name
@@ -424,6 +458,7 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         self.sortColumnID = sortColumnID
         self.sortAscending = sortAscending
         self.columns = columns
+        self.studioExtensions = studioExtensions
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -443,6 +478,7 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         try c.encode(sortColumnID, forKey: .sortColumnID)
         try c.encode(sortAscending, forKey: .sortAscending)
         try c.encode(columns, forKey: .columns)
+        try c.encodeIfPresent(studioExtensions, forKey: .studioExtensions)
         // Also emit compatibility fields for resilient downgrade/inspection
         try c.encode(showInspector, forKey: .showInspector)
         try c.encode(defaultViewMode, forKey: .defaultViewMode)
@@ -1245,6 +1281,28 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var lastShowColumnBrowser: Bool?
     public var lastShowInspector: Bool?
     public var lastSortSpec: TrackSortSpec?
+    public var studioAppearance: StudioAppearancePreferences?
+    public var studioListening: StudioListeningPreferences?
+
+    /// Resolves unified Studio appearance preferences, migrating legacy `themePreset` / `accentColor` on demand.
+    public var effectiveStudioAppearance: StudioAppearancePreferences {
+        if let studioAppearance {
+            return studioAppearance
+        }
+        let migratedTheme = StudioSkinID.migrated(freeTheme: themePreset)
+        let migratedAccent = StudioAccentSource.migrated(themePreset: themePreset, freeAccent: accentColor)
+        return StudioAppearancePreferences(
+            skin: migratedTheme.skin,
+            scheme: migratedTheme.scheme,
+            accentSource: migratedAccent,
+            lastFreeSkin: migratedTheme.skin,
+            lastFreeAccent: migratedAccent
+        )
+    }
+
+    public var effectiveStudioListening: StudioListeningPreferences {
+        studioListening ?? .default
+    }
 
     public init(
         hasCompletedOnboarding: Bool = false,
@@ -1294,7 +1352,9 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         lastDestinationKey: String? = nil,
         lastShowColumnBrowser: Bool? = nil,
         lastShowInspector: Bool? = nil,
-        lastSortSpec: TrackSortSpec? = nil
+        lastSortSpec: TrackSortSpec? = nil,
+        studioAppearance: StudioAppearancePreferences? = nil,
+        studioListening: StudioListeningPreferences? = nil
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.hasChosenStartingView = hasChosenStartingView
@@ -1346,6 +1406,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.lastShowColumnBrowser = lastShowColumnBrowser
         self.lastShowInspector = lastShowInspector
         self.lastSortSpec = lastSortSpec
+        self.studioAppearance = studioAppearance
+        self.studioListening = studioListening
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1397,6 +1459,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case lastShowColumnBrowser
         case lastShowInspector
         case lastSortSpec
+        case studioAppearance
+        case studioListening
     }
 
     public init(from decoder: Decoder) throws {
@@ -1464,5 +1528,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.lastShowColumnBrowser = try c.decodeIfPresent(Bool.self, forKey: .lastShowColumnBrowser)
         self.lastShowInspector = try c.decodeIfPresent(Bool.self, forKey: .lastShowInspector)
         self.lastSortSpec = try c.decodeIfPresent(TrackSortSpec.self, forKey: .lastSortSpec)
+        self.studioAppearance = try c.decodeIfPresent(StudioAppearancePreferences.self, forKey: .studioAppearance)
+        self.studioListening = try c.decodeIfPresent(StudioListeningPreferences.self, forKey: .studioListening)
     }
 }

@@ -851,6 +851,7 @@ public final class MobileAudioEngine {
     private var audioEngine: AVAudioEngine?
     private var sourceNode: AVAudioSourceNode?
     private var configuredOutputSampleRate: Double = 48_000.0
+    public let telemetryTap = AudioTelemetryTap()
     private var renderContext: MobileAudioRenderContext?
 
     private let decodeQueue = DispatchQueue(
@@ -1268,6 +1269,7 @@ public final class MobileAudioEngine {
     }
 
     public func seek(to seconds: Double) {
+        telemetryTap.requestFlush()
         guard let ctx = renderContext, currentTrack != nil else { return }
         let target = max(0.0, min(currentTrackDuration > 0 ? currentTrackDuration : seconds, seconds))
         // Bump generation so any active decode loop exits immediately (<= 15 ms) before seeking
@@ -1609,6 +1611,7 @@ public final class MobileAudioEngine {
             throw SonoKeepError.audioEngineError("Unable to create stereo Float32 AVAudioFormat at \(clampedRate) Hz.")
         }
 
+        let meter = telemetryTap
         let node = AVAudioSourceNode(format: stereoFormat) { _, _, frameCount, audioBufferList -> OSStatus in
             let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
             let count = Int(frameCount)
@@ -1625,6 +1628,9 @@ public final class MobileAudioEngine {
             let leftPtr = rawL.assumingMemoryBound(to: Float.self)
             let rightPtr = rawR.assumingMemoryBound(to: Float.self)
             ctx.render(left: leftPtr, right: rightPtr, frameCount: count)
+            if meter.isObserverActive {
+                meter.pushAudioThread(left: leftPtr, right: rightPtr, frameCount: count, sampleRate: clampedRate, isDoP: false)
+            }
             return noErr
         }
 
