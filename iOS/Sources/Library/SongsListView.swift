@@ -203,6 +203,7 @@ public struct SongsListView: View {
 
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, track in
                         songRow(track: track, index: index, list: items)
+                            .listRowBackground(index.isMultiple(of: 2) ? palette.surfaceBackground : palette.studio.zebraRow.color)
                             .tag(track.id)
                     }
                 }

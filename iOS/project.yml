@@ -91,6 +91,16 @@ targets:
             CFBundleURLSchemes:
               - sonokeep
         UTExportedTypeDeclarations:
+          - UTTypeIdentifier: audio.sonokeep.theme
+            UTTypeDescription: SonoKeep Theme
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [sonokeeptheme]
+          - UTTypeIdentifier: audio.sonokeep.layout
+            UTTypeDescription: SonoKeep Layout
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [sonokeeplayout]
           - UTTypeIdentifier: audio.sonokeep.draggable-track
             UTTypeDescription: SonoKeep Track Reference
             UTTypeConformsTo:

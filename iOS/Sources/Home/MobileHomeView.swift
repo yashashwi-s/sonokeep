@@ -15,6 +15,7 @@ public struct MobileHomeView: View {
     @Environment(\.iPadSelectSidebarDestination) private var selectSidebarDestination
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.mobileStudio) private var studio
     @State private var showingSectionEditor = false
     @State private var queuePendingDeletion: SavedQueue?
     @State private var trackIDsForPlaylistPicker: [UUID] = []
@@ -62,6 +63,9 @@ public struct MobileHomeView: View {
             }
         }
         .navigationTitle("Home")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button("Edit") { showingSectionEditor = true } }
+        }
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showingSectionEditor) {
             HomeSectionEditorSheet(store: store)
@@ -193,7 +197,9 @@ public struct MobileHomeView: View {
                 }
 
                 let visible = store.homeConfig.visibleSections
-                if visible.isEmpty {
+                let hasPin = store.homeConfig.sections.contains { if case .smartPlaylist = $0.kind { return true }; return false }
+                let showSmart = !store.smartPlaylists.isEmpty && (studio.value.smart == .show || (studio.value.smart == .automatic && !hasPin))
+                if visible.isEmpty && !showSmart {
                     ContentUnavailableView {
                         Label("No Home Sections", systemImage: "rectangle.stack")
                     } description: {
@@ -212,13 +218,7 @@ public struct MobileHomeView: View {
                         sectionView(for: item)
                     }
 
-                    // Surface Smart Playlists cleanly by default when present and none are explicitly pinned yet.
-                    if !store.smartPlaylists.isEmpty && !visible.contains(where: {
-                        if case .smartPlaylist = $0.kind { return true }
-                        return false
-                    }) {
-                        defaultSmartPlaylistsShelf
-                    }
+                    if showSmart { defaultSmartPlaylistsShelf }
 
                     let footerLayout = dynamicTypeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -295,14 +295,7 @@ public struct MobileHomeView: View {
             if albums.isEmpty {
                 quietEmptyHint("Recently imported albums will appear here.")
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(albums) { album in
-                            albumShelfCard(album)
-                        }
-                    }
-                    .padding(.horizontal, horizontalMargin)
-                }
+                albumShelf(albums)
             }
         }
     }
@@ -321,14 +314,7 @@ public struct MobileHomeView: View {
                     }
                 }
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(albums) { album in
-                            albumShelfCard(album)
-                        }
-                    }
-                    .padding(.horizontal, horizontalMargin)
-                }
+                albumShelf(albums)
             }
         }
     }
@@ -459,7 +445,18 @@ public struct MobileHomeView: View {
                     .buttonStyle(.plain)
                     .mobilePointerHover(.highlight)
                 }
-                quietEmptyHint("This smart playlist is no longer in your library.")
+                quietEmptyHint("Playlist unavailable · Relink or Remove")
+                Menu("Relink") {
+                    ForEach(store.smartPlaylists) { playlist in
+                        Button(playlist.name) {
+                            var updated = store.homeConfig
+                            if let index = updated.sections.firstIndex(where: { $0.kind == .smartPlaylist(playlistID) }) {
+                                updated.sections[index] = HomeSectionItem(kind: .smartPlaylist(playlist.id), customTitle: playlist.name)
+                                store.updateHomeConfig(HomeSectionConfig(sections: updated.sections))
+                            }
+                        }
+                    }
+                }.padding(.horizontal, horizontalMargin).disabled(store.smartPlaylists.isEmpty)
             }
         }
     }
@@ -691,7 +688,44 @@ public struct MobileHomeView: View {
         .padding(.horizontal, horizontalMargin)
     }
 
-    private func albumShelfCard(_ album: GroupedAlbum) -> some View {
+    @ViewBuilder private func albumShelf(_ albums: [GroupedAlbum]) -> some View {
+        switch studio.value.shelf {
+        case .standard:
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(albums) { album in albumShelfCard(album) }
+                }.padding(.horizontal, horizontalMargin)
+            }
+        case .compactRows:
+            LazyVStack(alignment: .leading) {
+                ForEach(albums.prefix(6)) { album in
+                    NavigationLink { AlbumDetailView(albumID: album.id, store: store) } label: {
+                        HStack {
+                            MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath, size: 44)
+                                .frame(width: 44, height: 44)
+                            VStack(alignment: .leading) {
+                                Text(album.title).font(.headline)
+                                Text(album.albumArtist).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.horizontal, horizontalMargin)
+        case .sleeveGrid:
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 12)], spacing: 14) {
+                ForEach(albums.prefix(8)) { album in albumShelfCard(album, width: 128) }
+            }.padding(.horizontal, horizontalMargin)
+        case .featuredAlbum:
+            if let first = albums.first {
+                albumShelfCard(first, width: min(340, max(160, metrics.containerWidth - 2 * horizontalMargin)))
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func albumShelfCard(_ album: GroupedAlbum, width: CGFloat? = nil) -> some View {
+        let albumCardWidth = width ?? self.albumCardWidth
+        return
         NavigationLink {
             AlbumDetailView(albumID: album.id, store: store)
         } label: {

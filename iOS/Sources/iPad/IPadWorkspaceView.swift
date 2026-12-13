@@ -113,6 +113,8 @@ public struct IPadWorkspaceView<
     private let syncStatusContent: () -> SyncContent
     private let settingsContent: () -> SettingsContent
 
+    @Environment(\.mobileStudio) private var studio
+    @State private var customize = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
 
     @Environment(\.mobileThemePalette) private var palette
@@ -235,6 +237,17 @@ public struct IPadWorkspaceView<
                 selection = destination
             })
             .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .sheet(isPresented: $customize) { MobilePlayerStudio() }
+        .onChange(of: studio.value.listening.iPadArrangement) { _, arrangement in
+            switch arrangement {
+            case .library:
+                isPresentingNowPlaying = false
+                columnVisibility = .all
+            case .player, .reading:
+                nowPlayingPanel = arrangement == .reading ? .lyrics : .upNext
+                if !customize { isPresentingNowPlaying = true }
+            }
         }
         .onChange(of: sidebarPlaylists.map(\.id)) { _, ids in
             if case .playlist(let id) = selection, !ids.contains(id) {
@@ -442,6 +455,8 @@ public struct IPadWorkspaceView<
             }
 
             Menu {
+                Button("Customize Workspace", systemImage: "slider.horizontal.3") { customize = true }
+                Button("Open Here", systemImage: "play.rectangle") { isPresentingNowPlaying = true }
                 Button {
                     if let custom = onOpenNewWindow {
                         custom()
@@ -459,7 +474,7 @@ public struct IPadWorkspaceView<
                         openWindow(id: MobileWindowID.nowPlaying)
                     }
                 } label: {
-                    Label("Now Playing Window", systemImage: "rectangle.split.2x1")
+                    Label("New Player Window", systemImage: "rectangle.split.2x1")
                 }
             } label: {
                 Label("New Window", systemImage: "plus.rectangle.on.rectangle")
@@ -607,7 +622,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                         .accessibilityLabel(state.repeatMode == .off ? "Repeat off" : (state.repeatMode == .one ? "Repeat current song" : "Repeat queue"))
                     }
 
-                    if !dynamicTypeSize.isAccessibilitySize {
+                    if !dynamicTypeSize.isAccessibilitySize && metrics.containerWidth >= 650 {
                         Divider()
                             .frame(height: 20)
                             .padding(.horizontal, MobileDesignTokens.space4)
@@ -632,14 +647,26 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                         .mobilePointerHover(.highlight)
                         .accessibilityLabel("Show queue")
                     }
+                    Menu {
+                        Button("Open Here", systemImage: "arrow.up.left.and.arrow.down.right", action: onExpandNowPlaying)
+                        Button("Previous", systemImage: "backward.fill", action: actions.onPreviousTrack)
+                        Button("Next", systemImage: "forward.fill", action: actions.onNextTrack)
+                        Button("Shuffle", systemImage: "shuffle", action: actions.onToggleShuffle)
+                        Button("Repeat", systemImage: "repeat", action: actions.onCycleRepeatMode)
+                        Button("Up Next", systemImage: "list.bullet", action: onOpenQueue)
+                        Button("Lyrics", systemImage: "quote.bubble", action: onOpenLyrics)
+                    } label: {
+                        Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                    }.accessibilityLabel("More playback actions")
                 }
             }
             .padding(.horizontal, metrics.horizontalMargin)
-            .padding(.vertical, MobileDesignTokens.space8)
+            .padding(.vertical, studio.value.listening.iPadDockHeight == .studio ? 20 : 8)
         }
-        .background(.bar)
+        .background(palette.studio.transportBackground.color)
     }
 
+    @Environment(\.mobileStudio) private var studio
     private var dockAccessibilityLabel: String {
         guard let track = state.currentTrack else {
             return "Now Playing: Not Playing"
@@ -687,5 +714,25 @@ private struct IPadDockProgressLine: View {
         }
         .frame(height: 2)
         .accessibilityHidden(true)
+    }
+}
+
+struct IPadStudioControls: View {
+    @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileLayoutMetrics) private var metrics
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        Section("This window · Studio Pass") {
+            Picker("Arrangement", selection: studio.binding(\.listening.iPadArrangement)) {
+                ForEach(StudioIPadArrangement.allCases) { Text($0.displayName).tag($0) }
+            }
+            LabeledContent("Player split", value: studio.value.listening.iPadSplitRatio.formatted(.percent.precision(.fractionLength(0))))
+            Slider(value: studio.binding(\.listening.iPadSplitRatio), in: 0.35...0.65, step: 0.01)
+                .accessibilityLabel("Player split")
+            if !metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: type) { Text("Stacked at this width").font(.caption) }
+            Picker("Dock", selection: studio.binding(\.listening.iPadDockHeight)) {
+                ForEach(StudioTransportHeight.allCases) { Text($0.displayName).tag($0) }
+            }
+        }
     }
 }

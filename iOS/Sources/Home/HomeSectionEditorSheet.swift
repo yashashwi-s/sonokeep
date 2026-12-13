@@ -7,6 +7,7 @@ public struct HomeSectionEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.mobileThemePalette) private var palette
 
+    @Environment(\.mobileStudio) private var studio
     @State private var draftConfig: HomeSectionConfig
     @State private var showingSmartPlaylistPicker = false
     @State private var showingGenrePicker = false
@@ -43,6 +44,14 @@ public struct HomeSectionEditorSheet: View {
     public var body: some View {
         NavigationStack {
             List {
+                Section("Home shelves") {
+                    Picker("Smart Playlists", selection: studio.binding(\.smart)) {
+                        ForEach(SmartShelfVisibility.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                    }
+                    Picker("Album cards", selection: studio.binding(\.shelf)) {
+                        ForEach(StudioHomeShelfStyle.allCases) { Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0) }
+                    }
+                }
                 activeSectionsGroup
                 addBuiltInSectionsGroup
                 addCustomSectionsGroup
@@ -104,7 +113,9 @@ public struct HomeSectionEditorSheet: View {
             }
         }
         .interactiveDismissDisabled(hasUnsavedChanges)
-        .mobilePresentationSizingForm()
+        .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
+        .presentationDetents([.medium, .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
     }
 
     // MARK: - Active Sections

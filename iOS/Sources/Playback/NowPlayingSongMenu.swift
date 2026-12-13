@@ -18,6 +18,7 @@ struct NowPlayingSongMenu: View {
     let track: Track
     @ObservedObject var store: MobileLibraryStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var customizing = false
     @State private var destination: Destination?
 
     private enum Destination: Identifiable {
@@ -35,6 +36,8 @@ struct NowPlayingSongMenu: View {
 
     var body: some View {
         Menu {
+            Button("Customize Player", systemImage: "slider.horizontal.3") { customizing = true }
+            Divider()
             if let album = store.album(containing: track.id) {
                 Button {
                     destination = .album(album.id)
@@ -76,6 +79,7 @@ struct NowPlayingSongMenu: View {
         .mobilePointerHover(.highlight)
         .accessibilityLabel("More song actions")
         .accessibilityValue(track.displayTitle)
+        .sheet(isPresented: $customizing) { MobilePlayerStudio() }
         .sheet(item: $destination) { selection in
             Group {
                 switch selection {

@@ -12,6 +12,7 @@ public struct MobileArtworkImage: View {
     public let accessibilityLabelText: String?
     public let showsBorder: Bool
 
+    @Environment(\.mobileThemePalette) private var palette
     @Environment(\.displayScale) private var displayScale
     @State private var loadedImage: UIImage?
     @State private var loadedTaskID: String?
@@ -43,6 +44,7 @@ public struct MobileArtworkImage: View {
     }
 
     public var body: some View {
+        let cornerRadius = self.cornerRadius == 0 ? 0 : palette.radius
         let currentTaskID = loadTaskID
         let cached = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize)
         let displayImage = (loadedTaskID == currentTaskID ? loadedImage : nil) ?? cached

@@ -237,7 +237,7 @@ public struct MobileSettingsView: View {
                 )
             } label: {
                 LabeledContent {
-                    Text(palette.activeAccentDisplayName)
+                    Text("\(palette.activeThemeDisplayName) · \(palette.activeAccentDisplayName)")
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
                 } label: {
@@ -547,13 +547,13 @@ public struct MobileSettingsView: View {
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
                 } label: {
-                    Label("SonoKeep Supporter", systemImage: "heart")
+                    Label("Studio Pass", systemImage: "heart")
                         .foregroundStyle(palette.primaryInk)
                 }
                 .contentShape(Rectangle())
             }
             .mobilePointerHover(.highlight)
-            .accessibilityLabel("SonoKeep Supporter")
+            .accessibilityLabel("Studio Pass")
             .accessibilityValue(state.entitlement.isSupporter ? "Active" : "Optional cosmetics")
         }
     }

@@ -258,6 +258,11 @@ public struct IPadNowPlayingSplitView<
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsWindows
+    @Environment(\.mobileStudio) private var studio
+    private var listening: StudioListeningPreferences { studio.value.listening }
+    private func splitWidth(_ metrics: MobileLayoutMetrics) -> CGFloat {
+        min(metrics.containerWidth - 301, max(310, metrics.containerWidth * listening.iPadSplitRatio))
+    }
     @Environment(\.nowPlayingLibrary) private var library
 
     public init(
@@ -300,10 +305,13 @@ public struct IPadNowPlayingSplitView<
                         errorBanner(error)
                     }
 
+                    if !useSplit && (listening.iPadArrangement != .library || listening.iPadSplitRatio != 0.46) {
+                        Text("Stacked at this width").font(.caption)
+                    }
                     if useSplit {
                         HStack(spacing: 0) {
                             leadingColumn(metrics: metrics, inSplitLayout: true)
-                                .frame(width: metrics.nowPlayingLeadingColumnWidth)
+                                .frame(width: splitWidth(metrics))
                                 .frame(maxHeight: .infinity)
 
                             Divider()
@@ -323,6 +331,25 @@ public struct IPadNowPlayingSplitView<
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.keyboard)
+        .safeAreaInset(edge: .bottom, spacing: 0) { if actions.onDismiss != nil { MobilePreviewBar() } }
+        .onChange(of: listening.mobileStage, initial: true) { old, stage in
+            if stage == .lyrics {
+                selectedPanel = .lyrics
+                stackedSection = .lyrics
+            } else if old == .lyrics || stage == .linerNotes {
+                stackedSection = .player
+                selectedPanel = .upNext
+            }
+        }
+        .onChange(of: listening.iPadArrangement, initial: true) { _, arrangement in
+            if arrangement == .reading {
+                selectedPanel = .lyrics
+                stackedSection = .lyrics
+            } else if arrangement == .player && listening.mobileStage != .lyrics {
+                selectedPanel = .upNext
+                stackedSection = .player
+            }
+        }
     }
 
     // MARK: - Stacked Compact/Accessibility Layout (Zero Nested ScrollViews)
@@ -536,16 +563,21 @@ public struct IPadNowPlayingSplitView<
 
     @ViewBuilder
     private func leadingColumnContent(metrics: MobileLayoutMetrics, inSplitLayout: Bool) -> some View {
-        let artworkEdge = metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout)
+        let width = inSplitLayout ? splitWidth(metrics) : metrics.containerWidth
+        let artworkEdge = min(width - 2 * metrics.horizontalMargin, metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout))
         let stackSpacing = metrics.containerHeight < 860 ? MobileDesignTokens.space12 : MobileDesignTokens.space16
 
         VStack(spacing: stackSpacing) {
-            styledArtwork(edge: artworkEdge, metrics: metrics)
+            if listening.mobileStage == .linerNotes, let track = state.currentTrack {
+                MobileLinerNotes(track: track)
+            } else {
+                styledArtwork(edge: artworkEdge, metrics: metrics)
+            }
 
             trackMetadataHeader
 
-            if palette.effectiveNowPlayingStyle != .technicalConsole {
-                telemetryBadgeRow
+            if let track = state.currentTrack {
+                MobilePlayerBadges(track: track, telemetry: state.telemetry, technical: listening.mobileStage == .technicalConsole)
             }
 
             if let clock {
@@ -576,8 +608,12 @@ public struct IPadNowPlayingSplitView<
 
         case .vinylDisc:
             ZStack {
+                Circle().fill(palette.studio.surfaces.raised.color).frame(width: edge, height: edge)
+                ForEach(1..<7) { index in
+                    Circle().stroke(palette.separator).frame(width: edge * (0.55 + CGFloat(index) * 0.06))
+                }
                 artworkBuilder(state.currentTrack)
-                    .frame(width: edge, height: edge)
+                    .frame(width: edge * 0.52, height: edge * 0.52)
                     .clipShape(Circle())
                     .overlay(
                         Circle()
@@ -603,12 +639,13 @@ public struct IPadNowPlayingSplitView<
                     .accessibilityLabel(artworkAccessibilityLabel)
 
                 technicalTelemetryGrid
+                if studio.value.meters { MobileSpectrum(levels: true) }
             }
 
         case .fullBleedArtwork:
             let fullBleedEdge = min(
                 max(150, metrics.containerHeight - 390),
-                min(metrics.nowPlayingLeadingColumnWidth - 16, 440)
+                min(edge + 2 * metrics.horizontalMargin, 440)
             )
             artworkBuilder(state.currentTrack)
                 .frame(width: fullBleedEdge, height: fullBleedEdge)
@@ -691,7 +728,7 @@ public struct IPadNowPlayingSplitView<
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let track = state.currentTrack {
+            if studio.value.badges.love, let track = state.currentTrack {
                 Button {
                     MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
                     if reduceMotion {
@@ -717,40 +754,6 @@ public struct IPadNowPlayingSplitView<
     }
 
     @ViewBuilder
-    private var telemetryBadgeRow: some View {
-        let baseBadge = state.telemetry.formattedBadge
-        let fullBadge: String = {
-            guard !baseBadge.isEmpty else { return "" }
-            if let rg = state.telemetry.replayGainDB {
-                return "\(baseBadge) · Loudness \(String(format: "%+.1f dB", rg))"
-            }
-            return baseBadge
-        }()
-        if !fullBadge.isEmpty {
-            HStack(spacing: MobileDesignTokens.space8) {
-                Image(systemName: state.telemetry.outputRouteKind.systemImage)
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryInk)
-                    .accessibilityHidden(true)
-
-                Text(fullBadge)
-                    .font(MobileDesignTokens.telemetryFont)
-                    .foregroundStyle(palette.secondaryInk)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MobileDesignTokens.space12)
-            .padding(.vertical, MobileDesignTokens.space8)
-            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: MobileDesignTokens.controlRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: MobileDesignTokens.controlRadius, style: .continuous)
-                    .strokeBorder(palette.separator, lineWidth: palette.hairlineWidth)
-            )
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Audio format and output: \(fullBadge)")
-        }
-    }
-
     private var scrubberSection: some View {
         let effectiveDuration = max(state.duration, 0)
         let displayedTime = isScrubbing ? scrubbingTime : min(max(0, state.currentTime), effectiveDuration)
@@ -762,7 +765,7 @@ public struct IPadNowPlayingSplitView<
         )
 
         return VStack(spacing: MobileDesignTokens.space4) {
-            Slider(
+            StudioTimeline(
                 value: binding,
                 in: 0...max(effectiveDuration, 1),
                 onEditingChanged: { editing in
@@ -1646,7 +1649,7 @@ private struct IPadClockScrubberView: View {
 
     var body: some View {
         VStack(spacing: MobileDesignTokens.space4) {
-            Slider(
+            StudioTimeline(
                 value: Binding(
                     get: { displayedTime },
                     set: { scrubbingTime = $0 }

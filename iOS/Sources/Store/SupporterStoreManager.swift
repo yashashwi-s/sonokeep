@@ -75,7 +75,7 @@ public enum MobileCosmeticColors {
         HStack(spacing: 4) {
             Image(systemName: "lock.fill")
                 .font(.caption2)
-            Text("Supporter")
+            Text("Studio Pass")
                 .font(.caption.weight(.medium))
         }
         .foregroundStyle(.secondary)
@@ -283,7 +283,7 @@ public final class SupporterStoreManager: ObservableObject {
             let products = try await Product.products(for: [SupporterProduct.productID])
             product = products.first(where: { $0.id == SupporterProduct.productID })
             if product == nil {
-                errorMessage = "Supporter details are currently unavailable. Check your App Store connection and try again."
+                errorMessage = "Studio Pass details are currently unavailable. Check your App Store connection and try again."
             }
         } catch {
             errorMessage = UserFacingErrorFormatter.format(
@@ -319,7 +319,7 @@ public final class SupporterStoreManager: ObservableObject {
             await loadProduct()
         }
         guard let product else {
-            errorMessage = "Supporter purchase is currently unavailable. Check your App Store connection and try again."
+            errorMessage = "Studio Pass purchase is currently unavailable. Check your App Store connection and try again."
             return
         }
 
@@ -372,9 +372,9 @@ public final class SupporterStoreManager: ObservableObject {
             try await AppStore.sync()
             await refreshEntitlement()
             if entitlement.isSupporter {
-                statusMessage = "Supporter purchase restored."
+                statusMessage = "Studio Pass purchase restored."
             } else {
-                statusMessage = "No previous Supporter purchase was found for this Apple Account."
+                statusMessage = "No previous Studio Pass purchase was found for this Apple Account."
             }
         } catch {
             errorMessage = UserFacingErrorFormatter.format(
@@ -395,15 +395,14 @@ public final class SupporterStoreManager: ObservableObject {
         updating preferences: inout CosmeticPreferences
     ) async -> Bool {
         if icon.isSupporterOnly && !entitlement.isSupporter {
-            statusMessage = "Alternate app icons are included with Supporter."
+            statusMessage = "Alternate app icons are included with Studio Pass."
             return false
         }
 
         guard UIApplication.shared.supportsAlternateIcons else {
-            preferences.appIcon = icon
-            activeAppIcon = icon
-            errorMessage = nil
-            return true
+            statusMessage = nil
+            errorMessage = "Alternate icons unavailable on this device"
+            return false
         }
 
         do {

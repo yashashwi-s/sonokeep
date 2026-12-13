@@ -280,6 +280,7 @@ struct SonoKeepMobileApp: App {
     var body: some Scene {
         WindowGroup("SonoKeep", id: MobileWindowID.main) {
             SonoKeepMainSceneRoot(container: container)
+                .modifier(StudioSceneModifier(library: container.libraryStore, store: container.supporterManager, playback: container.playbackController))
                 .onOpenURL { url in
                     container.handleIncomingURL(url)
                 }
@@ -309,6 +310,7 @@ struct SonoKeepMobileApp: App {
 
         WindowGroup("Now Playing", id: MobileWindowID.nowPlaying) {
             SonoKeepNowPlayingSceneRoot(container: container)
+                .modifier(StudioSceneModifier(library: container.libraryStore, store: container.supporterManager, playback: container.playbackController))
         }
     }
 }

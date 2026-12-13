@@ -18,16 +18,24 @@ public struct NowPlayingView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.nowPlayingLibrary) private var library
+    @Environment(\.mobileStudio) private var studio
+    @State private var lyricsHidden = false
+    private var stage: StudioMobileStage { studio.playback == nil ? .init(legacy: style) : studio.value.listening.mobileStage }
+    private var visualStyle: NowPlayingStyle { stage.legacyStyle }
     @State private var localPanel: IPadNowPlayingPanel?
     private let selectedPanel: Binding<IPadNowPlayingPanel?>?
     private var panel: Binding<IPadNowPlayingPanel?> { selectedPanel ?? $localPanel }
-    private var showingLyrics: Bool { panel.wrappedValue == .lyrics }
+    private var showingLyrics: Bool { panel.wrappedValue == .lyrics || (stage == .lyrics && !lyricsHidden) }
+    private func toggleLyrics() {
+        if stage == .lyrics { lyricsHidden = showingLyrics; panel.wrappedValue = nil }
+        else { panel.wrappedValue = showingLyrics ? nil : .lyrics }
+    }
     private var showingQueue: Binding<Bool> {
         Binding(
             get: { panel.wrappedValue == .upNext || panel.wrappedValue == .savedQueues },
             set: { visible in
                 if visible { panel.wrappedValue = .upNext }
-                else if !showingLyrics { panel.wrappedValue = nil }
+                else { panel.wrappedValue = nil }
             }
         )
     }
@@ -101,6 +109,8 @@ public struct NowPlayingView: View {
                 }
             }
         }
+        .onChange(of: stage) { _, _ in lyricsHidden = false; panel.wrappedValue = nil }
+        .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         .sheet(isPresented: showingQueue) {
             QueueAndSavedQueuesSheet(controller: controller,
                                      initialTab: panel.wrappedValue == .savedQueues ? .savedQueues : .upNext)
@@ -137,7 +147,7 @@ public struct NowPlayingView: View {
                 ScrollView {
                     VStack(spacing: 8) {
                         trackMetadataAndLoveRow(for: track)
-                        if style != .technicalConsole {
+                        if stage != .technicalConsole {
                             formatTelemetryBadge
                         }
                         controls(track, compact: true)
@@ -165,7 +175,7 @@ public struct NowPlayingView: View {
                         trackMetadataAndLoveRow(for: track)
                         controls(track, compact: false)
                         artworkSection(for: track, maxEdge: 200)
-                        if style != .technicalConsole {
+                        if stage != .technicalConsole {
                             formatTelemetryBadge
                         }
                     }
@@ -179,13 +189,13 @@ public struct NowPlayingView: View {
                 if showingLyrics {
                     compactHeaderForLyrics(track: track)
                         .padding(.horizontal, 20)
-                    if style != .technicalConsole {
+                    if stage != .technicalConsole {
                         formatTelemetryBadge
                     }
                     liveLyrics
                 } else {
                     GeometryReader { remaining in
-                        let isFullBleed = (style == .fullBleedArtwork)
+                        let isFullBleed = (visualStyle == .fullBleedArtwork)
                         ScrollView {
                             VStack(spacing: 14) {
                                 artworkSection(
@@ -196,7 +206,7 @@ public struct NowPlayingView: View {
                                 )
                                 trackMetadataAndLoveRow(for: track)
                                     .padding(.horizontal, isFullBleed ? 22 : 0)
-                                if style != .technicalConsole {
+                                if stage != .technicalConsole {
                                     formatTelemetryBadge
                                         .padding(.horizontal, isFullBleed ? 22 : 0)
                                 }
@@ -206,7 +216,7 @@ public struct NowPlayingView: View {
                         }
                         .scrollBounceBehavior(.basedOnSize)
                     }
-                    .padding(.horizontal, style == .fullBleedArtwork ? 0 : 22)
+                    .padding(.horizontal, visualStyle == .fullBleedArtwork ? 0 : 22)
                 }
                 controls(track, compact: size.height < 620)
                     .padding(.horizontal, 20)
@@ -243,9 +253,7 @@ public struct NowPlayingView: View {
     private var subtleBackgroundWash: some View {
         ZStack {
             palette.canvasBackground
-            if let tint = controller.currentArtworkTintColor {
-                tint.opacity(colorScheme == .dark ? 0.14 : 0.08)
-            }
+            palette.studio.transportBackground.color
         }
     }
 
@@ -366,12 +374,16 @@ public struct NowPlayingView: View {
     @ViewBuilder
     private func artworkSection(for track: Track, maxEdge: CGFloat) -> some View {
         let edge = max(56, maxEdge)
-        switch style {
+        if stage == .linerNotes {
+            MobileLinerNotes(track: track)
+        } else {
+        switch visualStyle {
         case .standard:
-            artworkSquare(cornerRadius: 14, maxDimension: min(edge, 320))
+            artworkSquare(cornerRadius: palette.radius, maxDimension: min(edge, 320))
         case .fullBleedArtwork:
             artworkSquare(cornerRadius: 0, maxDimension: edge, showsBorder: false)
         case .technicalConsole:
+            VStack {
             HStack(alignment: .center, spacing: 16) {
                 artworkSquare(cornerRadius: 10, maxDimension: min(edge, 108))
                 VStack(alignment: .leading, spacing: 6) {
@@ -397,19 +409,27 @@ public struct NowPlayingView: View {
             .padding(14)
             .background(palette.surfaceBackground)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if studio.value.meters { MobileSpectrum(levels: true) }
+            MobilePlayerBadges(track: track, telemetry: controller.telemetry, technical: true)
+            }
         case .vinylDisc:
             let diameter = min(edge, 280)
             ZStack {
                 Circle()
                     .fill(Color(.secondarySystemFill))
                     .frame(width: diameter, height: diameter)
-                artworkCircle(diameter: diameter * 0.91)
+                ForEach(1..<7) { i in
+                    Circle().stroke(palette.separator, lineWidth: 0.7).frame(width: diameter * (0.56 + CGFloat(i) * 0.06))
+                }
+                artworkCircle(diameter: diameter * 0.52)
                 Circle()
                     .fill(palette.canvasBackground)
                     .frame(width: diameter * 0.09, height: diameter * 0.09)
             }
             .accessibilityHidden(true)
         }
+    }
+
     }
 
     private func artworkSquare(
@@ -475,7 +495,7 @@ public struct NowPlayingView: View {
                     .lineLimit(1)
             }
             Spacer()
-            loveButton
+            if studio.value.badges.love { loveButton }
         }
     }
 
@@ -496,7 +516,7 @@ public struct NowPlayingView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            loveButton
+            if studio.value.badges.love { loveButton }
         }
     }
 
@@ -518,37 +538,8 @@ public struct NowPlayingView: View {
         .accessibilityAddTraits(controller.isCurrentTrackLoved ? [.isSelected] : [])
     }
 
-    private var formatTelemetryBadge: some View {
-        let baseBadge = controller.telemetry.formattedBadge
-        let fullBadge: String = {
-            guard !baseBadge.isEmpty else { return "" }
-            if let rg = controller.telemetry.replayGainDB {
-                return "\(baseBadge) · Loudness \(String(format: "%+.1f dB", rg))"
-            }
-            return baseBadge
-        }()
-        return Group {
-            if !fullBadge.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: controller.telemetry.outputRouteKind.systemImage)
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryInk)
-                        .accessibilityHidden(true)
-
-                    Text(fullBadge)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(palette.surfaceBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Audio format and output: \(fullBadge)")
-            }
-        }
+    @ViewBuilder private var formatTelemetryBadge: some View {
+        if let track = controller.currentTrack { MobilePlayerBadges(track: track, telemetry: controller.telemetry) }
     }
 
     // MARK: - Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat)
@@ -641,10 +632,10 @@ public struct NowPlayingView: View {
         HStack(spacing: 0) {
             Button {
                 if reduceMotion {
-                    panel.wrappedValue = showingLyrics ? nil : .lyrics
+                    toggleLyrics()
                 } else {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        panel.wrappedValue = showingLyrics ? nil : .lyrics
+                        toggleLyrics()
                     }
                 }
             } label: {
@@ -798,7 +789,7 @@ private struct NowPlayingScrubberView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Slider(
+            StudioTimeline(
                 value: Binding(
                     get: { displayedTime },
                     set: { scrubTime = $0 }

@@ -137,6 +137,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     @Published public private(set) var playbackStatus: PlaybackStatus = .stopped
     @Published public var repeatMode: RepeatMode = .off
     @Published public private(set) var currentArtworkImage: UIImage?
+    @Published public private(set) var artworkSeed: ArtworkColorSeed?
     @Published public private(set) var currentArtworkTintColor: Color?
     @Published public private(set) var isCurrentTrackLoved: Bool = false
     @Published public private(set) var currentLyrics: LyricsData = LyricsData()
@@ -513,6 +514,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         persistSavedQueueTask = nil
         assetLoadTask?.cancel()
         currentArtworkImage = nil
+        artworkSeed = nil
         currentArtworkTintColor = nil
         currentWidgetArtworkPath = nil
         currentLyrics = LyricsData()
@@ -1417,6 +1419,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics
 
     private func loadArtworkAndLyricsAsync(for track: Track) {
+        artworkSeed = nil
+        engine.telemetryTap.requestFlush()
         assetLoadTask?.cancel()
         let trackID = track.id
         let fileURL = URL(fileURLWithPath: track.filePath)
@@ -1456,6 +1460,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 }.value
             }
 
+            var extracted: ArtworkColorSeed?
+            if let data = rawArtData, !Task.isCancelled {
+                extracted = await ArtworkPaletteExtractor.shared.extractPalette(artworkHash: artworkHash ?? trackID.uuidString, imageData: data, trackTitleHint: track.displayTitle)
+            }
+            let seed = extracted
             let processedArt: (image: UIImage?, downscaledData: Data?, widgetPath: String?, tint: Color?) = await Task.detached(priority: .utility) {
                 guard let data = rawArtData, !data.isEmpty else {
                     return (nil, nil, nil, nil)
@@ -1486,6 +1495,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 guard let self, self.currentTrack?.id == trackID else { return }
                 self.currentLyrics = lyricsData
                 self.parsedSyncedLyrics = syncedLines
+                self.artworkSeed = seed
                 self.currentArtworkImage = processedArt.image
                 self.currentArtworkTintColor = processedArt.tint
                 self.currentWidgetArtworkPath = processedArt.widgetPath

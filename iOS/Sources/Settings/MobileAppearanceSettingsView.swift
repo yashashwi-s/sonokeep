@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 import UIKit
 import SonoKeepCore
@@ -7,10 +8,6 @@ enum AppearanceCopy {
     static let includedFeatures = "Lossless playback, the equalizer, library tools, and Wi-Fi sync are free."
 }
 
-/// Native grouped Appearance settings screen for iPhone and iPad.
-/// All 5 Mac accents and 4 base themes are included at no cost.
-/// Optional Supporter cosmetics are cleanly labeled; tapping a locked item opens the optional
-/// Supporter sheet without any promotional banners or nagging.
 public struct MobileAppearanceSettingsView: View {
     @Binding public var cosmetics: CosmeticPreferences
     public let entitlement: SupporterEntitlement
@@ -34,379 +31,296 @@ public struct MobileAppearanceSettingsView: View {
         self.onSelectAppIcon = onSelectAppIcon
     }
 
-    private var customRowBackground: Color? {
-        palette.usesCustomSurface ? palette.surfaceBackground : nil
-    }
+    @Environment(\.mobileStudio) private var studio
+    @State private var hex = "#227453"
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var sharing: URL?
+    @State private var document = StudioFile()
+    @State private var fileError: String?
+    private var look: StudioAppearancePreferences { studio.value.look }
 
     public var body: some View {
         Form {
-            freeAccentsSection
-                .listRowBackground(customRowBackground)
-            supporterAccentsSection
-                .listRowBackground(customRowBackground)
-            freeThemesSection
-                .listRowBackground(customRowBackground)
-            supporterThemesSection
-                .listRowBackground(customRowBackground)
-            nowPlayingStyleSection
-                .listRowBackground(customRowBackground)
-            appIconSection
-                .listRowBackground(customRowBackground)
+            Section("Skin") {
+                Picker("Appearance", selection: studio.binding(\.look.scheme)) {
+                    ForEach(StudioColorSchemePreference.allCases) { Text($0.displayName).tag($0) }
+                }.pickerStyle(.segmented)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128))], spacing: 12) {
+                    ForEach(StudioSkinID.allCases) { skin in skinTile(skin) }
+                }.buttonStyle(.plain)
+            }
+            accents
+            Section("Match Artwork") {
+                Picker("Match Artwork", selection: studio.binding(\.look.artworkMatching)) {
+                    ForEach(StudioArtworkMatchingMode.allCases) { Text($0.displayName).tag($0) }
+                }
+                Picker("Accent Scope", selection: studio.binding(\.look.accentScope)) {
+                    ForEach(StudioAccentScope.allCases) { Text($0.displayName).tag($0) }
+                }
+                if look.artworkMatching != .off {
+                    Text(studio.seed?.trackTitleHint ?? "No usable artwork. Using your selected accent.").font(.caption)
+                }
+            }
+            craft
+            Section("Starter Setups") {
+                ForEach(StudioStarterSetupID.allCases) { setup in
+                    Button { studio.start(setup) } label: {
+                        VStack(alignment: .leading) {
+                            Text(setup.displayName)
+                            Text(setup.summary).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            if UIDevice.current.userInterfaceIdiom == .pad { IPadStudioControls() }
+            Section("App Icon") {
+                ForEach(AlternateAppIcon.allCases) { icon in
+                    Button {
+                        guard UIApplication.shared.supportsAlternateIcons else {
+                            appIconErrorMessage = "Alternate icons unavailable on this device"
+                            return
+                        }
+                        guard !icon.isSupporterOnly || entitlement.isSupporter else { onOpenSupporter(); return }
+                        Task {
+                            if let onSelectAppIcon {
+                                appIconErrorMessage = await onSelectAppIcon(icon)
+                            } else {
+                                do {
+                                    try await UIApplication.shared.setAlternateIconName(icon.iconName)
+                                    cosmetics.appIcon = icon
+                                    appIconErrorMessage = nil
+                                } catch { appIconErrorMessage = error.localizedDescription }
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            MobileCosmeticColors.appIconThumbnailPreview(for: icon)
+                            Text(icon.displayName)
+                            Spacer()
+                            if cosmetics.appIcon == icon { Image(systemName: "checkmark") }
+                            else if icon.isSupporterOnly && !studio.owned { Text("Studio Pass").font(.caption) }
+                        }
+                    }
+                }
+                if let appIconErrorMessage { Text(appIconErrorMessage).foregroundStyle(palette.criticalColor) }
+            }
+            files
+            Section {
+                Button("Reset Look") { studio.edit { $0.look = .default } }
+                Button("Undo") { studio.undo() }.disabled(!studio.canUndo)
+            }
         }
-        .formStyle(.grouped)
-        .mobileGroupedListSurface()
-        .mobileReadableFormMargins()
-        .navigationTitle("Appearance")
-        .navigationBarTitleDisplayMode(.inline)
+        .mobileGroupedListSurface().mobileReadableFormMargins()
+        .navigationTitle("Customisation Studio").navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
+        .onChange(of: look.accentSource, initial: true) { _, source in
+            if case .custom(let value) = source { hex = value }
+            sharing = nil
+        }
+        .onChange(of: studio.value) { _, _ in sharing = nil }
     }
 
-    // MARK: - Free Mac-Matched Accents (All 5 Free)
-
-    private var freeAccentsSection: some View {
-        Section {
-            ForEach(CosmeticPreferences.freeAccents) { accent in
-                let isSelected = cosmetics.activeSupporterAccent(entitlement: entitlement) == nil
-                    && cosmetics.freeAccent == accent
-
-                Button {
-                    cosmetics.supporterAccent = nil
-                    cosmetics.freeAccent = accent
-                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        accentSwatch(
-                            color: MobileDesignTokens.swatchColor(for: accent),
-                            isSystem: accent == .system
-                        )
-
-                        Text(accent.displayName)
-                            .foregroundStyle(palette.primaryInk)
-
-                        Spacer()
-
-                        if isSelected {
-                            Image(systemName: "checkmark")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(palette.accentColor)
-                                .accessibilityHidden(true)
-                        }
+    private func skinTile(_ skin: StudioSkinID) -> some View {
+        let sample = MobileDesignTokens.resolve(.init(skin: skin, accentSource: skin.defaultAccentSource), dark: palette.studio.isDark)
+        return Button { studio.edit { $0.look.skin = skin } } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    RoundedRectangle(cornerRadius: sample.coverCorner.radiusPoints)
+                        .fill(sample.accent.fill.color).frame(width: 38, height: 38)
+                        .overlay(Image(systemName: "play.fill").foregroundStyle(sample.accent.onFill.color))
+                    VStack(alignment: .leading) {
+                        Capsule().fill(sample.surfaces.text.color).frame(height: 4)
+                        Capsule().fill(sample.surfaces.detail.color).frame(width: 36, height: 3)
                     }
-                    .contentShape(Rectangle())
+                }.padding(8).background(sample.surfaces.surface.color)
+                HStack {
+                    Text(skin.shortName).font(.subheadline.bold())
+                    Spacer()
+                    if skin == look.skin { Image(systemName: "checkmark") }
                 }
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("\(accent.displayName) accent")
-                .accessibilityValue(isSelected ? "Selected" : "Not selected")
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                Text(skin.isStudioPass ? "Studio Pass" : "Included").font(.caption)
             }
-        } header: {
-            Text("Accent Color")
-        } footer: {
-            Text(AppearanceCopy.includedAccents)
-        }
+            .foregroundStyle(sample.surfaces.text.color).padding(9)
+            .background(sample.surfaces.canvas.color, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(skin == look.skin ? palette.selectionBorder : palette.separator, lineWidth: skin == look.skin ? 2 : 0.5))
+        }.accessibilityAddTraits(skin == look.skin ? .isSelected : [])
     }
 
-    // MARK: - Supporter Accents (Cosmetic Only)
-
-    private var supporterAccentsSection: some View {
-        Section {
-            ForEach(SupporterAccentColor.allCases) { accent in
-                let isUnlocked = entitlement.isSupporter
-                let isSelected = isUnlocked && cosmetics.supporterAccent == accent
-
-                Button {
-                    if isUnlocked {
-                        cosmetics.supporterAccent = accent
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } else {
-                        onOpenSupporter()
-                    }
-                } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        accentSwatch(
-                            color: MobileDesignTokens.swatchColor(for: accent),
-                            isSystem: false
-                        )
-
-                        Text(accent.displayName)
-                            .foregroundStyle(palette.primaryInk)
-
-                        Spacer()
-
-                        supporterAccessory(isUnlocked: isUnlocked, isSelected: isSelected)
-                    }
-                    .contentShape(Rectangle())
+    private var accents: some View {
+        Section("Accent") {
+            let sources: [StudioAccentSource] = [.system, .ink] + StudioAccentPresetID.allCases.map(StudioAccentSource.preset)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 78))]) {
+                ForEach(sources, id: \.self) { source in
+                    let role = StudioColorResolver.resolve(skin: look.skin, isDark: palette.studio.isDark, accentSource: source).accent
+                    Button { studio.edit { $0.look.accentSource = source } } label: {
+                        VStack {
+                            Circle().fill(role.swatch.color).frame(width: 35, height: 35)
+                                .overlay { if source == look.accentSource { Image(systemName: "checkmark").foregroundStyle(role.onFill.color) } }
+                            Text(source.displayName).font(.caption)
+                            if source.isStudioPass { Text("Studio Pass").font(.caption2).foregroundStyle(.secondary) }
+                        }.frame(minHeight: 80)
+                    }.accessibilityAddTraits(source == look.accentSource ? .isSelected : [])
                 }
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("\(accent.displayName) Supporter accent")
-                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Included with Supporter"))
-                .accessibilityHint(isUnlocked ? "Double tap to apply." : "Opens optional Supporter details.")
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            }
-        } header: {
-            Text("Supporter Accents")
-        }
-    }
-
-    // MARK: - Free Themes
-
-    private var freeThemesSection: some View {
-        Section {
-            ForEach(SKThemePreset.allCases) { theme in
-                let isSelected = cosmetics.activeSupporterTheme(entitlement: entitlement) == nil
-                    && cosmetics.freeTheme == theme
-                let displayName = MobileDesignTokens.themeDisplayName(for: theme)
-
-                Button {
-                    cosmetics.supporterTheme = nil
-                    cosmetics.freeTheme = theme
-                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        MobileCosmeticColors.themeSwatchPreview(for: theme, accent: palette.accentColor)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(displayName)
-                                .foregroundStyle(palette.primaryInk)
-                            Text(MobileCosmeticColors.themeDescription(for: theme))
-                                .font(.caption)
-                                .foregroundStyle(palette.secondaryInk)
-                        }
-
-                        Spacer()
-
-                        if isSelected {
-                            Image(systemName: "checkmark")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(palette.accentColor)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            ColorPicker("Custom · Studio Pass", selection: Binding(get: {
+                StudioSRGB(hex: hex)?.color ?? palette.accentButtonFill
+            }, set: { color in
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                if UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) {
+                    setHex(StudioSRGB(red: r, green: g, blue: b).hexString)
                 }
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("\(displayName) theme")
-                .accessibilityValue(isSelected ? "Selected" : "Not selected")
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            }
-        } header: {
-            Text("Theme")
+            }), supportsOpacity: false)
+            TextField("Six hex digits", text: $hex).autocorrectionDisabled().textInputAutocapitalization(.characters)
+                .onSubmit { setHex(hex) }
+            if let color = StudioSRGB(hex: hex) {
+                Button("Apply \(color.hexString)") { setHex(hex) }
+                Text([false, true].map { dark in
+                    let sample = StudioColorResolver.resolve(skin: look.skin, isDark: dark, accentSource: .custom(hex: color.hexString))
+                    let ratio = sample.accent.foreground.contrastRatio(against: sample.surfaces.surface)
+                    return (dark ? "Dark " : "Light ") + String(format: "%.2f:1", ratio)
+                }.joined(separator: " · ")).font(.caption.monospacedDigit())
+            } else { Text("Enter six hex digits.").font(.caption) }
         }
     }
 
-    // MARK: - Supporter Themes
+    private func setHex(_ value: String) {
+        guard let color = StudioSRGB(hex: value) else { return }
+        hex = color.hexString
+        studio.edit { $0.look.accentSource = .custom(hex: hex) }
+    }
 
-    private var supporterThemesSection: some View {
-        Section {
-            ForEach(SupporterThemePreset.allCases) { theme in
-                let isUnlocked = entitlement.isSupporter
-                let isSelected = isUnlocked && cosmetics.supporterTheme == theme
+    private var craft: some View {
+        Section("Fine Craft") {
+            Picker("Typography", selection: studio.binding(\.look.typographyOverride)) {
+                Text("Skin default").tag(StudioTypographyStyle?.none)
+                ForEach(StudioTypographyStyle.allCases) { Text($0.displayName).tag(Optional($0)) }
+            }
+            Picker("Cover corners", selection: studio.binding(\.look.coverCornerOverride)) {
+                Text("Skin default").tag(StudioCoverCornerStyle?.none)
+                ForEach(StudioCoverCornerStyle.allCases) { Text($0.displayName).tag(Optional($0)) }
+            }
+            Picker("Chrome", selection: studio.binding(\.look.chromeStyleOverride)) {
+                Text("Skin default").tag(StudioChromeStyle?.none)
+                ForEach(StudioChromeStyle.allCases) { Text($0.displayName).tag(Optional($0)) }
+            }
+            Picker("Zebra rows", selection: studio.binding(\.look.zebraStyle)) {
+                ForEach(StudioZebraStyle.allCases) { Text($0.displayName).tag($0) }
+            }
+            Picker("Rating", selection: studio.binding(\.look.ratingGlyph)) {
+                ForEach(StudioRatingGlyph.allCases) { Text($0.displayName).tag($0) }
+            }
+        }
+    }
 
-                Button {
-                    if isUnlocked {
-                        cosmetics.supporterTheme = theme
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } else {
-                        onOpenSupporter()
-                    }
-                } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        MobileCosmeticColors.supporterThemeSwatchPreview(for: theme, accent: palette.accentColor)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(theme.displayName)
-                                .foregroundStyle(palette.primaryInk)
-                            Text(MobileCosmeticColors.supporterThemeDescription(for: theme))
-                                .font(.caption)
-                                .foregroundStyle(palette.secondaryInk)
-                        }
-
-                        Spacer()
-
-                        supporterAccessory(isUnlocked: isUnlocked, isSelected: isSelected)
-                    }
-                    .contentShape(Rectangle())
+    private var files: some View {
+        Section("Share and Files") {
+            Button("Import from Files") { importing = true }
+            Menu("Export or Share") {
+                ForEach([true, false], id: \.self) { theme in
+                    Button(theme ? "Export Theme" : "Export Layout") { prepare(theme, share: false) }
+                    Button(theme ? "Prepare Theme for Sharing" : "Prepare Layout for Sharing") { prepare(theme, share: true) }
                 }
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("\(theme.displayName) Supporter theme")
-                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Included with Supporter"))
-                .accessibilityHint(isUnlocked ? "Double tap to apply." : "Opens optional Supporter details.")
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            }
-        } header: {
-            Text("Supporter Themes")
+            }.disabled(studio.preview != nil)
+            if let sharing, studio.preview == nil { ShareLink(item: sharing) }
+            if let fileError { Text(fileError).foregroundStyle(palette.criticalColor) }
         }
-    }
-
-    // MARK: - Now Playing Styles
-
-    private var nowPlayingStyleSection: some View {
-        Section {
-            ForEach(NowPlayingStyle.allCases) { style in
-                let isUnlocked = !style.isSupporterOnly || entitlement.isSupporter
-                let isSelected = cosmetics.effectiveNowPlayingStyle(entitlement: entitlement) == style
-
-                Button {
-                    if isUnlocked {
-                        cosmetics.nowPlayingStyle = style
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } else {
-                        onOpenSupporter()
-                    }
-                } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        MobileCosmeticColors.nowPlayingStylePreview(for: style, accent: palette.accentColor)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(style.displayName)
-                                .foregroundStyle(palette.primaryInk)
-                            Text(MobileCosmeticColors.nowPlayingStyleDescription(for: style))
-                                .font(.caption)
-                                .foregroundStyle(palette.secondaryInk)
-                        }
-
-                        Spacer()
-
-                        if style.isSupporterOnly {
-                            supporterAccessory(isUnlocked: isUnlocked, isSelected: isSelected)
-                        } else if isSelected {
-                            Image(systemName: "checkmark")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(palette.accentColor)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("\(style.displayName) Now Playing style")
-                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Included with Supporter"))
-                .accessibilityHint(isUnlocked ? "Double tap to apply." : "Opens optional Supporter details.")
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            }
-        } header: {
-            Text("Now Playing Style")
+        .fileExporter(isPresented: $exporting, document: document, contentType: document.type, defaultFilename: "SonoKeep") {
+            if case .failure(let error) = $0 { fileError = error.localizedDescription }
         }
-    }
-
-    // MARK: - App Icon
-
-    private var appIconSection: some View {
-        Section {
-            ForEach(AlternateAppIcon.allCases) { icon in
-                let isUnlocked = !icon.isSupporterOnly || entitlement.isSupporter
-                let isSelected = cosmetics.effectiveAppIcon(entitlement: entitlement) == icon
-
-                Button {
-                    if isUnlocked {
-                        applyAppIcon(icon)
-                    } else {
-                        onOpenSupporter()
-                    }
-                } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        MobileCosmeticColors.appIconThumbnailPreview(for: icon)
-
-                        Text(icon.displayName)
-                            .foregroundStyle(palette.primaryInk)
-
-                        Spacer()
-
-                        if icon.isSupporterOnly {
-                            supporterAccessory(isUnlocked: isUnlocked, isSelected: isSelected)
-                        } else if isSelected {
-                            Image(systemName: "checkmark")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(palette.accentColor)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("\(icon.displayName) app icon")
-                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Included with Supporter"))
-                .accessibilityHint(isUnlocked ? "Double tap to apply." : "Opens optional Supporter details.")
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            }
-
-            if let appIconErrorMessage {
-                Text(appIconErrorMessage)
-                    .font(.caption)
-                    .foregroundStyle(palette.criticalColor)
-            }
-        } header: {
-            Text("App Icon")
-        } footer: {
-            Text(AppearanceCopy.includedFeatures)
-        }
-    }
-
-    // MARK: - Helpers
-
-    private func accentSwatch(color: Color, isSystem: Bool) -> some View {
-        ZStack {
-            Circle()
-                .fill(color)
-                .frame(width: 22, height: 22)
-                .overlay(
-                    Circle()
-                        .strokeBorder(palette.separator, lineWidth: palette.hairlineWidth)
-                )
-            if isSystem {
-                Image(systemName: "circle.lefthalf.filled")
-                    .font(.caption2)
-                    .foregroundStyle(.white)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private func supporterAccessory(isUnlocked: Bool, isSelected: Bool) -> some View {
-        if isUnlocked {
-            if isSelected {
-                Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(palette.accentColor)
-                    .accessibilityHidden(true)
-            }
-        } else {
-            MobileCosmeticColors.supporterLockBadge()
-        }
-    }
-
-    private func applyAppIcon(_ icon: AlternateAppIcon) {
-        appIconErrorMessage = nil
-
-        if let onSelectAppIcon {
-            Task {
-                if let errorText = await onSelectAppIcon(icon) {
-                    appIconErrorMessage = errorText
-                    MobileHaptics.error(reduceMotion: reduceMotion)
-                } else {
-                    cosmetics.appIcon = icon
-                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                }
-            }
-            return
-        }
-
-        guard UIApplication.shared.supportsAlternateIcons else {
-            cosmetics.appIcon = icon
-            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-            return
-        }
-
-        Task {
+        .fileImporter(isPresented: $importing, allowedContentTypes: StudioFile.readableContentTypes) { result in
             do {
-                try await UIApplication.shared.setAlternateIconName(icon.iconName)
-                cosmetics.appIcon = icon
-                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-            } catch {
-                appIconErrorMessage = UserFacingErrorFormatter.format(
-                    error,
-                    fallback: "Could not change the app icon on this device."
-                )
-                MobileHaptics.error(reduceMotion: reduceMotion)
-            }
+                let url = try result.get()
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                let data = try handle.read(upToCount: StudioLayoutDocument.maxBytes + 1) ?? Data()
+                if url.pathExtension.lowercased() == StudioThemeDocument.kindIdentifier {
+                    let theme = try StudioThemeDocument.decodeValidated(from: data)
+                    studio.edit { $0.look = theme.toAppearancePreferences() }
+                } else {
+                    let layout = try StudioLayoutDocument.decodeValidated(from: data)
+                    let mobile = try JSONDecoder().decode(MobileLayoutExtras.self, from: data)
+                    studio.edit {
+                        $0.timeline = layout.extensions.seekbarStyle
+                        $0.listening.iPadDockHeight = layout.extensions.transportHeight
+                        if let extra = mobile.mobile {
+                            $0.listening.mobileStage = extra.stage
+                            $0.listening.iPadArrangement = extra.arrangement
+                            $0.listening.iPadSplitRatio = min(0.65, max(0.35, extra.ratio))
+                            $0.badges = extra.badges
+                            $0.shelf = extra.shelf
+                            $0.smart = extra.smart
+                            $0.meters = extra.meters
+                        }
+                    }
+                }
+                fileError = nil
+            } catch { fileError = error.localizedDescription }
         }
     }
+
+    private func prepare(_ theme: Bool, share: Bool) {
+        guard studio.preview == nil else { return }
+        do {
+            let settings = studio.value
+            if theme {
+                document = StudioFile(data: try StudioThemeDocument(name: look.skin.shortName, appearance: look).encodeValidated(), type: .studioTheme)
+            } else {
+                let workspace = StudioWorkspaceExtensions(transportHeight: settings.listening.iPadDockHeight, seekbarStyle: settings.timeline)
+                let layout = StudioLayoutDocument(name: "SonoKeep", layout: .init(name: "Mobile", studioExtensions: workspace))
+                let data = try layout.encodeValidated()
+                var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+                object["mobile"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(MobileLayoutExtras.Options(settings)))
+                document = StudioFile(data: try JSONSerialization.data(withJSONObject: object), type: .studioLayout)
+            }
+            if share {
+                let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let url = directory.appendingPathComponent("SonoKeep." + (theme ? StudioThemeDocument.kindIdentifier : StudioLayoutDocument.kindIdentifier))
+                try document.data.write(to: url, options: .atomic)
+                sharing = url
+            } else { exporting = true }
+            fileError = nil
+        } catch { fileError = error.localizedDescription }
+    }
+}
+
+private struct MobileLayoutExtras: Decodable {
+    let mobile: Options?
+    struct Options: Codable {
+        let stage: StudioMobileStage
+        let arrangement: StudioIPadArrangement
+        let ratio: Double
+        let badges: MobileBadges
+        let shelf: StudioHomeShelfStyle
+        let smart: SmartShelfVisibility
+        let meters: Bool
+        init(_ settings: MobileStudioSettings) {
+            stage = settings.listening.mobileStage
+            arrangement = settings.listening.iPadArrangement
+            ratio = settings.listening.iPadSplitRatio
+            badges = settings.badges
+            shelf = settings.shelf
+            smart = settings.smart
+            meters = settings.meters
+        }
+    }
+}
+
+private extension UTType {
+    static let studioTheme = UTType(exportedAs: "audio.sonokeep.theme", conformingTo: .json)
+    static let studioLayout = UTType(exportedAs: "audio.sonokeep.layout", conformingTo: .json)
+}
+private struct StudioFile: FileDocument {
+    static let readableContentTypes: [UTType] = [.studioTheme, .studioLayout]
+    let data: Data
+    let type: UTType
+    init(data: Data = Data(), type: UTType = .studioTheme) { self.data = data; self.type = type }
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+        type = configuration.contentType
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
