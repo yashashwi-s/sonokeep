@@ -11,6 +11,7 @@ export interface PageMetaInput {
   title: string;
   description: string;
   path: string;
+  image?: string;
   ogTitle?: string;
   ogDescription?: string;
   twitterDescription?: string;
@@ -22,6 +23,7 @@ export function buildPageMetadata({
   title,
   description,
   path,
+  image,
   ogTitle,
   ogDescription,
   twitterDescription,
@@ -60,10 +62,10 @@ export function buildPageMetadata({
           description: resolvedOgDesc,
           images: [
             {
-              url: `${SITE_URL}/assets/og-image.png`,
+              url: SITE_URL + (image ?? "/assets/og-image.png"),
               width: 1200,
               height: 630,
-              alt: "SonoKeep: Your music library, back on your Mac.",
+              alt: image ? title : "SonoKeep for Mac, iPhone, and iPad. Your music. Yours to keep.",
             },
           ],
         }
@@ -75,8 +77,8 @@ export function buildPageMetadata({
           description: resolvedTwDesc,
           images: [
             {
-              url: `${SITE_URL}/assets/og-image.png`,
-              alt: "SonoKeep: Your music library, back on your Mac.",
+              url: SITE_URL + (image ?? "/assets/og-image.png"),
+              alt: image ? title : "SonoKeep for Mac, iPhone, and iPad. Your music. Yours to keep.",
             },
           ],
         }
@@ -105,7 +107,10 @@ export interface GraphOptions {
   dateModified: string;
   breadcrumbs?: BreadcrumbItem[];
   faqs?: FaqEntry[];
+  links?: { name: string; path: string }[];
   article?: {
+    image?: string;
+    sources?: string[];
     headline: string;
     description: string;
     datePublished: string;
@@ -122,6 +127,7 @@ export function buildJsonLdGraph({
   breadcrumbs,
   faqs,
   article,
+  links,
   softwareVersion,
   includeSoftwareMedia = false,
 }: GraphOptions) {
@@ -132,13 +138,12 @@ export function buildJsonLdGraph({
     name: "SonoKeep",
     url: `${SITE_URL}/`,
     applicationCategory: "MultimediaApplication",
-    operatingSystem: "macOS 14.0 or later",
+    operatingSystem: "macOS 14.0 or later, iOS 17.0 or later, iPadOS 17.0 or later",
     author: { "@id": `${SITE_URL}/#author` },
     offers: {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
-      availability: "https://schema.org/PreOrder",
     },
   };
 
@@ -151,9 +156,20 @@ export function buildJsonLdGraph({
     softwareNode.screenshot = [
       `${SITE_URL}/assets/screenshot-light.png`,
       `${SITE_URL}/assets/screenshot-dark.png`,
+      `${SITE_URL}/screens/phoneNow.webp`,
+      `${SITE_URL}/screens/padAlbum.webp`,
     ];
+    softwareNode.video = {
+      "@type": "VideoObject",
+      name: "Needle Drop | SonoKeep",
+      description: "Explore SonoKeep for Mac, iPhone, and iPad with direct local Wi-Fi sync.",
+      thumbnailUrl: `${SITE_URL}/film/cover.webp`,
+      contentUrl: `${SITE_URL}/film/needle-drop.mp4`,
+      duration: "PT40S",
+      uploadDate: "2026-12-12",
+    };
     softwareNode.description =
-      "Play the music you own, as a wall of albums or a fast song list. Free, native macOS 14 Sonoma+ Universal (Apple Silicon and Intel) music player with 12 built-in formats, 500,000-track scale, CoreAudio HAL Exclusive Mode, DoP v1.1 DSD64/128, customizable layouts, and read-only default with Safe Tag Writing.";
+      "SonoKeep 1.2 for Mac, iPhone, and iPad. Free, open-source music player for macOS 14 Sonoma+ Universal (Apple Silicon and Intel) and iOS/iPadOS 17.0+ with direct Wi-Fi sync over the open SKS2 protocol, 12 built-in formats on Mac, 500,000-track scale, CoreAudio HAL Exclusive Mode, DoP v1.1 DSD64/128, searchable Mac Settings, Digital Mixtape, Streaming Playlist Matcher, Local Album Notes, and read-only default with Safe Tag Writing.";
   }
 
   const graph: Record<string, unknown>[] = [
@@ -205,7 +221,15 @@ export function buildJsonLdGraph({
     webPageNode.breadcrumb = { "@id": breadcrumbId };
   }
 
-  if (article) {
+  if (links?.length) {
+    webPageNode.mainEntity = {
+      "@type": "ItemList",
+      numberOfItems: links.length,
+      itemListElement: links.map((entry, index) => ({
+        "@type": "ListItem", position: index + 1, name: entry.name, url: SITE_URL + entry.path,
+      })),
+    };
+  } else if (article) {
     webPageNode.mainEntity = { "@id": articleId };
   } else if (faqs && faqs.length > 0 && path !== "/") {
     webPageNode.mainEntity = { "@id": faqId };
@@ -221,7 +245,9 @@ export function buildJsonLdGraph({
       "@id": articleId,
       headline: article.headline,
       description: article.description,
-      image: `${SITE_URL}/assets/og-image.png`,
+      image: SITE_URL + (article.image ?? "/assets/og-image.png"),
+      citation: article.sources,
+      url,
       datePublished: article.datePublished,
       dateModified: article.dateModified,
       author: { "@id": `${SITE_URL}/#author` },

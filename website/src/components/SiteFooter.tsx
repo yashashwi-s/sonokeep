@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/IntentLink";
 import { AUTHOR_NAME, AUTHOR_URL, GITHUB_URL } from "@/lib/seo";
 
 export function SiteFooter() {
@@ -6,13 +6,22 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="wrap">
         <div className="footer-row">
-          <span>
-            Built by{" "}
-            <a className="author-link" href={AUTHOR_URL}>
-              {AUTHOR_NAME}
-            </a>
-          </span>
+          <div className="footer-credit">
+            <Link href="/" aria-label="SonoKeep home">
+              <img src="/assets/sonokeep-icon-128.png" width="44" height="44" alt="" loading="lazy" />
+            </Link>
+            <span>
+              Built by{" "}
+              <a className="author-link" href={AUTHOR_URL}>
+                {AUTHOR_NAME}
+              </a>
+            </span>
+          </div>
           <nav className="footer-links" aria-label="Footer">
+            <Link href="/#iphone">iPhone</Link>
+            <Link href="/#ipad">iPad</Link>
+            <Link href="/#mac">Mac</Link>
+            <Link href="/press-kit">Press kit</Link>
             <Link href="/features">Features</Link>
             <Link href="/compare">Compare</Link>
             <Link href="/guides/bit-perfect-mac">Guides</Link>

@@ -32,7 +32,7 @@ export const COMPARE_PLAYERS: ComparePlayer[] = [
   { id: "pine", name: "Pine Player", groups: ["audiophile"] },
   { id: "roon", name: "Roon", groups: ["audiophile", "mobile"] },
   { id: "audirvana", name: "Audirvana", groups: ["audiophile"] },
-  { id: "foobar", name: "Foobar2000 Mac", groups: ["libraries"] },
+  { id: "foobar", name: "foobar2000 Mac", groups: ["libraries"] },
   { id: "musicbee", name: "MusicBee", groups: ["libraries"] },
   { id: "doppler", name: "Doppler", groups: ["libraries", "mobile"] },
   { id: "colibri", name: "Colibri", groups: ["audiophile"] },
@@ -44,41 +44,54 @@ export const COMPARE_PLAYERS: ComparePlayer[] = [
   { id: "sonora-hifi", name: "Sonora HiFi", groups: ["audiophile", "mobile"] },
 ];
 
+export const TOPICS = ["Everyday use", "Your library", "Audio gear"] as const;
 export interface CompareRow {
+  topic: typeof TOPICS[number];
+  question: string;
+  explanation: string;
+  id: string;
   capability: string;
   values: Record<PlayerId, string>;
 }
 
-export const COMPARE_ROWS: CompareRow[] = [
+export const COMPARE_ROWS = [
   {
+    id: "platform",
+    topic: TOPICS[0],
+    question: "Where can I use it?",
+    explanation: "Check your Mac’s version under Apple menu > About This Mac. A phone companion may have fewer features than the desktop app.",
     capability: "Supported OS",
     values: {
-      sonokeep: "macOS 14 Sonoma+ Universal (Apple Silicon & Intel)",
-      "apple-music": "macOS / iOS / Win",
-      swinsian: "macOS (Intel & AS)",
-      fidelia: "macOS 14+ (App Store) + iOS",
-      pine: "macOS (App Store)",
-      roon: "macOS / Win / Linux",
-      audirvana: "macOS / Windows",
-      foobar: "macOS",
+      sonokeep: "macOS 14+ (Intel & Apple silicon), iOS 17+, iPadOS 17+. Android coming soon.",
+      "apple-music": "Mac, iPhone, iPad, Windows and Android",
+      swinsian: "macOS 10.13 or later",
+      fidelia: "macOS 14+ with a separate iPhone remote",
+      pine: "macOS 12+ with an optional iOS remote",
+      roon: "macOS, Windows and Linux",
+      audirvana: "Mac, Windows and Linux",
+      foobar: "macOS 11+ for current builds",
       musicbee: "Windows only",
-      doppler: "macOS & iOS",
+      doppler: "macOS 11+ and iOS 26+ for current versions",
       colibri: "macOS 10.13+ (App Store)",
       "melody-haven": "macOS / iOS / iPadOS / CarPlay (App Store)",
-      petrichor: "macOS (MIT app; proprietary CrescendoKit engine)",
+      petrichor: "macOS 14+, Intel or Apple silicon",
       tonal: "macOS (App Store)",
-      vespertine: "macOS 14.4+ (Apple Silicon; Intel untested, direct download)",
+      vespertine: "macOS 14.4+ (Apple silicon, Intel untested, direct download)",
       trove: "macOS 14+ / iOS 17+ / iPadOS / watchOS (App Store)",
-      "sonora-hifi": "macOS 14+ (Apple Silicon only)",
+      "sonora-hifi": "macOS 14+ (Apple silicon only)",
     },
   },
   {
+    id: "cost",
+    topic: TOPICS[0],
+    question: "What does it cost?",
+    explanation: "The desktop app and a streaming membership can be separate purchases. Prices vary by store and region.",
     capability: "Pricing",
     values: {
-      sonokeep: "Free. Every feature in 1.1 is free, including all 5 accents (iPhone sync not yet in SonoKeep)",
-      "apple-music": "Free app; paid streaming",
+      sonokeep: "Free on Mac, iPhone, and iPad. Optional $14.99 iOS Supporter cosmetics (Family Sharing).",
+      "apple-music": "Free for local music. Streaming costs extra.",
       swinsian: "$34.95 one-time license",
-      fidelia: "Free trial + $99.99 unlock (optional Network IAP)",
+      fidelia: "Trial, then $99.99 once. Network add-on sold separately.",
       pine: "Free",
       roon: "Subscription or Lifetime",
       audirvana: "Subscription (Studio) or one-time (Origin)",
@@ -88,16 +101,20 @@ export const COMPARE_ROWS: CompareRow[] = [
       colibri: "$19.99 one-time",
       "melody-haven": "$6.99 one-time (Mac, US store)",
       petrichor: "Free (donationware)",
-      tonal: "Free up to 20 discs, ~$99.99 full unlock",
+      tonal: "Free download. $99.99 for unlimited discs.",
       vespertine: "Free (open source, GPL-3.0-or-later)",
-      trove: "Free core; $9.99 or $24.99 one-time Pro (US)",
-      "sonora-hifi": "14-day trial; €7.99/mo, €59.99/yr, or €249 lifetime (+ VAT)",
+      trove: "Free core. Pro costs $9.99 once in the US.",
+      "sonora-hifi": "14-day trial. €7.99/mo, €59.99/yr, or €249 lifetime (+ VAT)",
     },
   },
   {
+    id: "exclusive",
+    topic: TOPICS[2],
+    question: "Can I give one app control of my audio device?",
+    explanation: "A DAC converts digital music into sound. Exclusive mode keeps other apps from mixing sounds into that output. The device and driver must support it.",
     capability: "Exclusive USB DAC Mode",
     values: {
-      sonokeep: "Yes (CoreAudio HAL Hog)",
+      sonokeep: "Yes, with CoreAudio HAL Hog Mode on compatible hardware.",
       "apple-music": "No",
       swinsian: "Not documented",
       fidelia: "Yes (Hog Mode)",
@@ -109,7 +126,7 @@ export const COMPARE_ROWS: CompareRow[] = [
       doppler: "Not documented",
       colibri: "Yes (Direct/Bit-Perfect + AirPlay 2)",
       "melody-haven": "Not documented",
-      petrichor: "No (AVFoundation / CrescendoKit)",
+      petrichor: "Not documented",
       tonal: "Yes (bit-perfect DAC output)",
       vespertine: "Yes (CoreAudio Exclusive/Hog + Integer Mode)",
       trove: "Not documented",
@@ -117,10 +134,14 @@ export const COMPARE_ROWS: CompareRow[] = [
     },
   },
   {
+    id: "rates",
+    topic: TOPICS[2],
+    question: "Will the output follow each track’s sample rate?",
+    explanation: "If a playlist jumps from 44.1 to 96 kHz, automatic switching asks the device to change rates instead of converting the music to a fixed rate.",
     capability: "Auto Sample-Rate Switch",
     values: {
-      sonokeep: "Yes (per track)",
-      "apple-music": "Partial (Lossless)",
+      sonokeep: "Yes, per track. Up to 384 kHz PCM and DSD128 DoP with a compatible converter.",
+      "apple-music": "Lossless playback supported. Automatic rate switching on Mac is not documented.",
       swinsian: "Yes",
       fidelia: "Yes",
       pine: "Yes",
@@ -139,10 +160,14 @@ export const COMPARE_ROWS: CompareRow[] = [
     },
   },
   {
+    id: "flac",
+    topic: TOPICS[0],
+    question: "Can I play my FLAC albums?",
+    explanation: "FLAC and Apple Lossless (ALAC) both preserve the original audio. A player that only accepts ALAC needs a converted copy of a FLAC file.",
     capability: "FLAC & Hi-Res PCM",
     values: {
-      sonokeep: "Up to 384 kHz PCM and DSD128 DoP",
-      "apple-music": "No FLAC (ALAC only)",
+      sonokeep: "Yes. Play FLAC files directly.",
+      "apple-music": "No FLAC import. Apple Lossless (ALAC) is supported.",
       swinsian: "Yes",
       fidelia: "Yes",
       pine: "Yes",
@@ -161,12 +186,16 @@ export const COMPARE_ROWS: CompareRow[] = [
     },
   },
   {
+    id: "dsd",
+    topic: TOPICS[2],
+    question: "How does it handle DSD?",
+    explanation: "DSF and DFF are file types. DoP carries the DSD stream inside PCM frames to a compatible DAC. Reading a DSF file alone tells you little about how the player sends the audio.",
     capability: "DSD64 / DSD128",
     values: {
-      sonokeep: "Native DoP v1.1",
+      sonokeep: "DSD64 and DSD128 via DoP v1.1",
       "apple-music": "No",
       swinsian: "Yes (DSF)",
-      fidelia: "Yes (DSF/DFF)",
+      fidelia: "DSF and DFF decoding through DSD512. DoP on compatible devices.",
       pine: "Yes (DSF/DFF/SACD ISO)",
       roon: "Yes (DoP & Native)",
       audirvana: "Yes (DoP & Native)",
@@ -183,6 +212,10 @@ export const COMPARE_ROWS: CompareRow[] = [
     },
   },
   {
+    id: "codecs",
+    topic: TOPICS[2],
+    question: "What about less common formats?",
+    explanation: "Check for Ogg Vorbis, Opus, WavPack (WV) and Monkey’s Audio (APE) if your collection includes older downloads or archived CD rips.",
     capability: "Ogg, Opus, WV, APE",
     values: {
       sonokeep: "Built-in (sandbox-native, no FFmpeg)",
@@ -205,9 +238,13 @@ export const COMPARE_ROWS: CompareRow[] = [
     },
   },
   {
+    id: "browser",
+    topic: TOPICS[1],
+    question: "Can I narrow a list by artist and album?",
+    explanation: "A column browser lets you pick a genre, artist and album in sequence. Each selection shortens the list in the next column.",
     capability: "Multi-Pane Column Browser",
     values: {
-      sonokeep: "Yes (live type-to-filter)",
+      sonokeep: "Yes. Type to filter each column.",
       "apple-music": "Basic 3-column",
       swinsian: "Yes (classic macOS)",
       fidelia: "Library + filter views",
@@ -227,13 +264,17 @@ export const COMPARE_ROWS: CompareRow[] = [
     },
   },
   {
+    id: "edits",
+    topic: TOPICS[1],
+    question: "Will fixing a title change my file?",
+    explanation: "Tags are details such as title and artist. Some apps keep changes in their own library. Others write them into the audio file, so a backup matters.",
     capability: "Read-Only Default + Rollback",
     values: {
-      sonokeep: "Read-only edits persist through rescans; Safe Tag Writing saves .sktagbak backups first",
-      "apple-music": "Rewrites tags on edit",
-      swinsian: "Direct file writes",
+      sonokeep: "Edits stay in the library by default. Writing tags to disk creates a .sktagbak backup first.",
+      "apple-music": "Can update tags in local files",
+      swinsian: "Writes by default. Preferences let you leave files unchanged.",
       fidelia: "Direct tag edits",
-      pine: "Playback-focused",
+      pine: "Batch tag and artwork editing. Backup behavior not documented.",
       roon: "Non-destructive DB edits",
       audirvana: "Direct tag edits",
       foobar: "Direct tag edits",
@@ -244,11 +285,15 @@ export const COMPARE_ROWS: CompareRow[] = [
       petrichor: "Strictly read-only (no tag editor)",
       tonal: "Repacks into .tonal container",
       vespertine: "Tag editor with automatic backup & one-step revert",
-      trove: "Pro: writes tags to files (backup not documented)",
+      trove: "Pro writes tags to files (backup not documented)",
       "sonora-hifi": "Tag editor with automatic backup & restore",
     },
   },
   {
+    id: "classical",
+    topic: TOPICS[1],
+    question: "Can I browse by composer and work?",
+    explanation: "A work can span several tracks. Grouping the movements keeps a symphony together and helps you compare performances.",
     capability: "Classical Work / Movement",
     values: {
       sonokeep: "Dedicated Classical view",
@@ -271,13 +316,17 @@ export const COMPARE_ROWS: CompareRow[] = [
     },
   },
   {
+    id: "streaming",
+    topic: TOPICS[0],
+    question: "Can I stream a music catalog?",
+    explanation: "A subscription catalog gives you access to music you haven’t bought. Playing your own files from a network drive is a separate feature.",
     capability: "Streaming (Qobuz / Tidal)",
     values: {
-      sonokeep: "No (local library only)",
-      "apple-music": "Apple Music only",
+      sonokeep: "Local files only",
+      "apple-music": "Apple Music subscription catalog",
       swinsian: "No",
-      fidelia: "No (local + network)",
-      pine: "No",
+      fidelia: "Qobuz with a separate account",
+      pine: "Internet radio",
       roon: "Yes (Qobuz / Tidal)",
       audirvana: "Studio edition only",
       foobar: "No",
@@ -289,17 +338,21 @@ export const COMPARE_ROWS: CompareRow[] = [
       tonal: "No",
       vespertine: "No (local & SMB/NFS/WebDAV shares)",
       trove: "No (local + Pro SMB/WebDAV/Google Drive/MEGA)",
-      "sonora-hifi": "No (local library only)",
+      "sonora-hifi": "Local files only",
     },
   },
   {
+    id: "offline",
+    topic: TOPICS[0],
+    question: "Can I listen offline?",
+    explanation: "Check whether playing local files needs a sign-in, a license check or an internet connection.",
     capability: "Offline & Account",
     values: {
       sonokeep: "Offline by default, no account",
-      "apple-music": "Apple ID centered",
+      "apple-music": "Local files play offline. An Apple Account is needed for streaming and Sync Library.",
       swinsian: "Offline, license file",
       fidelia: "Offline (App Store)",
-      pine: "100% offline (App Store)",
+      pine: "Local playback works offline",
       roon: "Account & cloud check",
       audirvana: "Account required",
       foobar: "100% offline",
@@ -309,19 +362,23 @@ export const COMPARE_ROWS: CompareRow[] = [
       "melody-haven": "Offline (App Store)",
       petrichor: "100% offline",
       tonal: "Offline playback (web metadata editor)",
-      vespertine: "No account or telemetry; online only for updates and opt-in lookups",
+      vespertine: "No account or telemetry. Online only for updates and opt-in lookups",
       trove: "Offline, no account",
-      "sonora-hifi": "Offline playback; monthly online license check, no account",
+      "sonora-hifi": "Offline playback. Monthly online license check, no account",
     },
   },
   {
+    id: "portable",
+    topic: TOPICS[0],
+    question: "How do I take music with me?",
+    explanation: "A companion app, a cloud library and copying files to an SD card are different ways to listen away from the computer.",
     capability: "Portable / DAP Sync",
     values: {
-      sonokeep: "Yes (DAP, SD, USB, car, Rockbox; iPhone sync is what's next, not in SonoKeep yet)",
+      sonokeep: "Direct Wi-Fi Sync (open SKS2 protocol) to iPhone and iPad, plus Portable Sync to DAPs, SD cards, USB drives, and Rockbox iPods.",
       "apple-music": "Apple devices",
       swinsian: "Not documented",
-      fidelia: "iOS companion app",
-      pine: "Not documented",
+      fidelia: "Fidelia Remote for control over your local network",
+      pine: "iOS remote for Mac playback",
       roon: "Roon ARC (mobile)",
       audirvana: "Not documented",
       foobar: "Not documented",
@@ -332,12 +389,16 @@ export const COMPARE_ROWS: CompareRow[] = [
       petrichor: "Not documented",
       tonal: "Not documented",
       vespertine: "Not documented",
-      trove: "Pro: send songs to Apple Watch (no device-to-device sync)",
+      trove: "Pro sends songs to Apple Watch. Library Sync moves playlists, favorites and ratings between devices.",
       "sonora-hifi": "iPhone & iPad companion (Sonora Connect, sold separately)",
     },
   },
   {
-    capability: "Fake-Lossless Spectrogram",
+    id: "analysis",
+    topic: TOPICS[2],
+    question: "Can I inspect a recording’s quality?",
+    explanation: "A spectrogram shows frequencies over time. A sharp cutoff can suggest that a file was converted from a lower-quality source, but it cannot prove the recording’s history.",
+    capability: "Spectral analysis",
     values: {
       sonokeep: "Yes (built-in FFT spectrogram)",
       "apple-music": "No",
@@ -359,9 +420,13 @@ export const COMPARE_ROWS: CompareRow[] = [
     },
   },
   {
+    id: "inbox",
+    topic: TOPICS[1],
+    question: "Will new downloads show up automatically?",
+    explanation: "A watched folder lets the app notice new files. Organizing them into artist and album folders is a separate step.",
     capability: "Watch Folder & Auto-Organize",
     values: {
-      sonokeep: "Yes (Inbox, rule-based, atomic undo)",
+      sonokeep: "Review downloads in Inbox, preview filing rules and undo moves.",
       "apple-music": "Auto-import folder",
       swinsian: "Watch folders",
       fidelia: "Library folders",
@@ -381,6 +446,10 @@ export const COMPARE_ROWS: CompareRow[] = [
     },
   },
   {
+    id: "migration",
+    topic: TOPICS[1],
+    question: "Can I bring over my old library?",
+    explanation: "Playlists, ratings and play counts depend on what the old app can export. A streaming subscription does not give you transferable audio files.",
     capability: "Library Migration",
     values: {
       sonokeep: "MusicBee, foobar2000, Swinsian, Apple Music",
@@ -402,121 +471,113 @@ export const COMPARE_ROWS: CompareRow[] = [
       "sonora-hifi": "Not documented",
     },
   },
-];
+] as const satisfies readonly CompareRow[];
 
 export const VENDOR_SOURCES: {
+  id: RivalId;
   label: string;
   href: string;
   secondary?: { label: string; href: string };
 }[] = [
-  { label: "Swinsian", href: "https://swinsian.com/" },
-  { label: "Fidelia 2", href: "https://apps.apple.com/us/app/fidelia/id416135376?mt=12" },
-  { label: "Pine Player", href: "https://apps.apple.com/us/app/pine-player/id1112075769?mt=12" },
-  { label: "Doppler", href: "https://brushedtype.co/doppler/" },
-  { label: "Colibri", href: "https://colibri-lossless.com/" },
-  { label: "Melody Haven", href: "https://apps.apple.com/app/id6754305219" },
-  { label: "Petrichor", href: "https://github.com/kushalpandya/Petrichor" },
-  { label: "Roon", href: "https://roon.app/" },
-  { label: "Audirvana", href: "https://audirvana.com/" },
-  { label: "foobar2000 Mac", href: "https://www.foobar2000.org/mac" },
-  { label: "MusicBee", href: "https://getmusicbee.com/" },
+  { id: "apple-music", label: "Apple Music", href: "https://www.apple.com/apple-music/", secondary: { label: "Lossless audio", href: "https://support.apple.com/en-us/118295" } },
+  { id: "swinsian", label: "Swinsian", href: "https://swinsian.com/", secondary: { label: "Editing files", href: "https://swinsian.com/support/faq/" } },
+  { id: "fidelia", label: "Fidelia 2", href: "https://apps.apple.com/us/app/fidelia/id416135376?mt=12" },
+  { id: "pine", label: "Pine Player", href: "https://apps.apple.com/us/app/pine-player/id1112075769?mt=12" },
+  { id: "doppler", label: "Doppler", href: "https://brushedtype.co/doppler/" },
+  { id: "colibri", label: "Colibri", href: "https://colibri-lossless.com/" },
+  { id: "melody-haven", label: "Melody Haven", href: "https://apps.apple.com/app/id6754305219" },
+  { id: "petrichor", label: "Petrichor", href: "https://github.com/kushalpandya/Petrichor" },
+  { id: "roon", label: "Roon", href: "https://roon.app/", secondary: { label: "Roon Server", href: "https://roon.app/en/how-roon-works" } },
+  { id: "audirvana", label: "Audirvana", href: "https://audirvana.com/", secondary: { label: "Studio", href: "https://audirvana.com/audirvana-studio/" } },
+  { id: "foobar", label: "foobar2000 Mac", href: "https://www.foobar2000.org/mac", secondary: { label: "Formats", href: "https://www.foobar2000.org/formats" } },
+  { id: "musicbee", label: "MusicBee", href: "https://getmusicbee.com/" },
   {
-    label: "Vespertine",
+    id: "vespertine", label: "Vespertine",
     href: "https://vespertineapp.com/",
     secondary: { label: "GitHub", href: "https://github.com/vespertineapp/Vespertine" },
   },
   {
-    label: "Trove",
+    id: "trove", label: "Trove",
     href: "https://www.troveplayer.com/",
     secondary: { label: "App Store", href: "https://apps.apple.com/app/id6795033590" },
   },
-  { label: "Sonora HiFi", href: "https://sonora-hifi.com/" },
+  { id: "tonal", label: "Tonal", href: "https://ton.al/", secondary: { label: "App Store", href: "https://apps.apple.com/us/app/tonal/id6449281141" } },
+  { id: "sonora-hifi", label: "Sonora HiFi", href: "https://sonora-hifi.com/", secondary: { label: "English", href: "https://sonora-hifi.com/en/" } },
 ];
 
-export const PLAYER_TRADEOFFS: { name: string; summary: string }[] = [
-  {
-    name: "Roon",
-    summary:
-      "Best for synchronized multi-room RAAT hardware endpoints and integrated Qobuz or Tidal editorial browsing if you are comfortable running a core and paying a subscription.",
+export type RivalId = Exclude<PlayerId, "sonokeep">;
+export const RIVALS = COMPARE_PLAYERS.filter((p): p is ComparePlayer & { id: RivalId } => p.id !== "sonokeep");
+
+export function comparisonPath(id: RivalId) {
+  const slug = id === "foobar" ? "foobar2000-mac" : id === "pine" ? "pine-player" : id;
+  return "/compare/sonokeep-vs-" + slug;
+}
+
+// Describe the choice for this particular listener. Keep the comparable
+// specifications in COMPARE_ROWS so both table views use the same values.
+export const MATCHUPS: Record<RivalId, { here: string; there: string }> = {
+  "apple-music": {
+    here: "you’ve ripped CDs or bought FLAC albums and want to play them on your Mac without signing in.",
+    there: "you want to stream new releases and keep the same library on your Mac and iPhone.",
   },
-  {
-    name: "Swinsian 3",
-    summary:
-      "A mature native macOS library player ($34.95 one-time) with classic AppKit browsing, auto sample-rate switching, DSF support, and older macOS version support.",
+  swinsian: {
+    here: "you want to fix titles and covers without rewriting the files, then save several ways to browse them.",
+    there: "you need support for an older Mac or use patterns to find and replace text across hundreds of track titles.",
   },
-  {
-    name: "Fidelia 2",
-    summary:
-      "A Mac App Store audiophile player ($99.99 unlock) with Hog Mode, AU plugin hosting, DSD playback, and an iPhone companion app.",
+  fidelia: {
+    here: "you want to manage a large collection and keep your own headphone settings alongside it.",
+    there: "you use audio plug-ins to shape the sound or want Qobuz in the same player.",
   },
-  {
-    name: "Pine Player",
-    summary:
-      "A free Mac App Store playlist player with Exclusive Mode, auto sample-rate switching, and SACD ISO / DSD support for minimal playback without a library database.",
+  pine: {
+    here: "you want to search across albums, fix credits and carry over the ratings you’ve built up.",
+    there: "you’d rather open a playlist or a whole SACD disc image and skip setting up a library.",
   },
-  {
-    name: "Audirvana",
-    summary:
-      "Strong fit for listeners who want UPnP/DLNA network streaming, software upsampling, or Qobuz and Tidal integrated alongside local audio files.",
+  roon: {
+    here: "you listen to files on one Mac and want the library to work offline without an account.",
+    there: "you want the same song playing in several rooms and browse TIDAL or Qobuz alongside your albums.",
   },
-  {
-    name: "Doppler",
-    summary:
-      "Best for a clean macOS and iOS interface with straightforward Wi-Fi and USB iPhone syncing via Doppler Transfer for FLAC, ALAC, and WAV collections.",
+  audirvana: {
+    here: "you want one place to file new downloads, edit album details and play music through your Mac.",
+    there: "you send music to a network player or want Qobuz and TIDAL alongside your files in the Studio edition.",
   },
-  {
-    name: "Colibri",
-    summary:
-      "A focused, 100% offline Mac App Store player ($19.99 one-time, macOS 10.13+) for listeners who want playlist-centric Direct/Bit-Perfect USB DAC output, AirPlay 2 multi-room, auto sample-rate switching, DSD, and built-in extended codecs without a library database.",
+  foobar: {
+    here: "you want to bring over your foobar2000 history, browse by cover and organize new downloads automatically.",
+    there: "you want a small, playlist-focused Mac player that opens a wide range of older audio formats.",
   },
-  {
-    name: "Melody Haven",
-    summary:
-      "Strong multi-device Apple ecosystem reach across macOS, iOS, iPadOS, and CarPlay ($6.99 on Mac, US store), with playback from local folders, iCloud, NAS, ZIP/RAR archives, and SACD ISO files.",
+  musicbee: {
+    here: "you’re moving to Mac and want to bring your MusicBee playlists, ratings and play counts with you.",
+    there: "you listen on Windows and rely on plug-ins, custom panels or syncing an Android player.",
   },
-  {
-    name: "Petrichor",
-    summary:
-      "A free macOS player (MIT-licensed app shell with proprietary CrescendoKit audio engine) offering strictly read-only playback across 40+ file extensions (including DSD), folder views, and built-in internet radio.",
+  doppler: {
+    here: "you want a free Mac library with Column Browser, bit-perfect USB DAC output, and open SKS2 Wi-Fi sync to iPhone and iPad (iOS 17+).",
+    there: "you want USB cable transfers via Doppler Transfer and a minimalist album-first Mac and iOS app today on the App Store.",
   },
-  {
-    name: "Tonal",
-    summary:
-      "Tailored for album and classical collectors who want bit-perfect DAC output, SACD ISO import, and deep classical metadata via the web Tonal Editor inside self-contained .tonal containers.",
+  colibri: {
+    here: "you want to keep your listening history, group classical works and sort a whole collection.",
+    there: "you prefer opening playlists directly and want AirPlay 2 or support for an older Mac.",
   },
-  {
-    name: "Foobar2000 Mac",
-    summary:
-      "Lightweight, 100% offline free player with built-in decoding for wide legacy and lossless formats and a minimal playlist-driven interface.",
+  "melody-haven": {
+    here: "you want to unpack new albums, check the track names and file them into folders you control.",
+    there: "you play albums from ZIP files or iCloud and want to use CarPlay.",
   },
-  {
-    name: "MusicBee",
-    summary:
-      "Best for free local library curation on Windows with deep plugin customization. SonoKeep imports MusicBee libraries directly and brings that library-first discipline natively to macOS 14 Sonoma+ Universal (Apple Silicon & Intel).",
+  petrichor: {
+    here: "you want to fix a misspelling in the library today and decide later whether to write it to disk.",
+    there: "you use folders, internet radio and local playlists, and do your editing in another app.",
   },
-  {
-    name: "Apple Music",
-    summary:
-      "Best for streaming catalog convenience, Dolby Atmos mixes, and iCloud Library sync across Apple devices, even though it skips FLAC and exclusive USB DAC Hog mode.",
+  tonal: {
+    here: "you want to keep your existing audio files and group recordings by composer, work and movement.",
+    there: "you collect complete discs and want the web editor and self-contained album files that Tonal uses.",
   },
-  {
-    name: "Vespertine",
-    summary:
-      "Best if you want a free, open-source player for multichannel surround and SACD or DVD-Video disc images, with room correction.",
+  vespertine: {
+    here: "you want to bring in an existing library, compare duplicate tracks and sync music to a portable player.",
+    there: "you listen in surround sound, play SACD or DVD disc images, or use room correction.",
   },
-  {
-    name: "Trove",
-    summary:
-      "Best if you want one app on iPhone, iPad, Mac, and Apple Watch, including Watch playback without your phone.",
+  trove: {
+    here: "you organize music on a Mac and take copies with you on a USB drive or SD card.",
+    there: "you want to listen on Apple Watch without carrying your phone, using the Pro transfer feature.",
   },
-  {
-    name: "Sonora HiFi",
-    summary:
-      "Best if you want an analog hi-fi look with VU meters and an iPhone/iPad companion for remote control and listening away from the Mac (sold separately), on Apple Silicon, with a subscription or €249 lifetime license.",
+  "sonora-hifi": {
+    here: "you use an Intel Mac or want to keep listening offline without periodic license checks.",
+    there: "you have an Apple silicon Mac, like analog meters and want the separate mobile app for remote playback.",
   },
-  {
-    name: "SonoKeep",
-    summary:
-      "Best if you want a free, read-only-by-default library for Mac with customizable sidebar, density, columns, and named layouts, imports from Apple Music, MusicBee, foobar2000, or Swinsian 3, and USB DAC bit-perfect playback.",
-  },
-];
+};

@@ -3,12 +3,12 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://sonokeep.com/</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <image:image>
       <image:loc>https://sonokeep.com/assets/og-image.png</image:loc>
-      <image:title>SonoKeep for Mac: Your music library, back on your Mac</image:title>
+      <image:title>SonoKeep for Mac, iPhone and iPad</image:title>
     </image:image>
     <image:image>
       <image:loc>https://sonokeep.com/assets/screenshot-light.png</image:loc>
@@ -18,10 +18,18 @@
       <image:loc>https://sonokeep.com/assets/screenshot-dark.png</image:loc>
       <image:title>SonoKeep native macOS desktop window in dark mode</image:title>
     </image:image>
+    <image:image>
+      <image:loc>https://sonokeep.com/screens/phoneNow.webp</image:loc>
+      <image:title>SonoKeep for iPhone on iOS 17+</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://sonokeep.com/screens/padAlbum.webp</image:loc>
+      <image:title>SonoKeep for iPad on iPadOS 17+</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://sonokeep.com/features</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
     <image:image>
@@ -31,7 +39,7 @@
   </url>
   <url>
     <loc>https://sonokeep.com/compare</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
     <image:image>
@@ -41,31 +49,31 @@
   </url>
   <url>
     <loc>https://sonokeep.com/faq</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-12</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://sonokeep.com/support</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-12</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://sonokeep.com/privacy</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-12</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://sonokeep.com/changelog</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://sonokeep.com/press-kit</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -93,14 +101,78 @@
   </url>
   <url>
     <loc>https://sonokeep.com/guides/musicbee-alternatives-mac</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://sonokeep.com/guides/sonokeep-vs-swinsian-doppler-colibri</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-apple-music</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-swinsian</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-fidelia</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-pine-player</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-roon</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-audirvana</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-foobar2000-mac</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-musicbee</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-doppler</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-colibri</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-melody-haven</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-petrichor</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-tonal</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-vespertine</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-trove</loc>
+    <lastmod>2026-12-13</lastmod>
+  </url>
+  <url>
+    <loc>https://sonokeep.com/compare/sonokeep-vs-sonora-hifi</loc>
+    <lastmod>2026-12-13</lastmod>
   </url>
 </urlset>

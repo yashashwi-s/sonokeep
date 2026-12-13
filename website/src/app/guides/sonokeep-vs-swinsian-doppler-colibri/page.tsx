@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/IntentLink";
 import { JsonLd } from "@/components/JsonLd";
 import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
 
@@ -18,7 +18,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/guides/sonokeep-vs-swinsian-doppler-colibri",
   pageName: "SonoKeep vs Swinsian 3, Doppler, and Colibri",
-  dateModified: "2026-12-08",
+  dateModified: "2026-12-13",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Guides", item: `${SITE_URL}/features#guides` },
@@ -32,7 +32,7 @@ const jsonLd = buildJsonLdGraph({
     description:
       "Verified comparison of SonoKeep, Swinsian 3, Doppler, and Colibri covering pricing, exclusive USB DAC output, DSD64/128, tag rollback safety, and when each player wins.",
     datePublished: "2026-12-06",
-    dateModified: "2026-12-08",
+    dateModified: "2026-12-13",
   },
 });
 
@@ -57,7 +57,7 @@ export default function FourWayComparisonGuidePage() {
             safety side by side.
           </p>
           <p className="article-meta">
-            Last verified December 8, 2026 &middot; All four apps run offline
+            Last verified December 13, 2026 &middot; All four apps run offline
             without streaming subscriptions.
           </p>
         </div>
@@ -74,10 +74,13 @@ export default function FourWayComparisonGuidePage() {
                 500,000-track scale, fake-lossless spectrogram, New Music Inbox,
                 Portable Sync, bit-perfect CoreAudio HAL output, DSD64/128 DoP
                 v1.1, a live-filtering Column Browser, Classical view, and
-                atomic <code>.sktagbak</code> tag rollback. Choose{" "}
+                atomic <code>.sktagbak</code> tag rollback, plus native iPhone
+                and iPad apps (iOS 17.0+) synced directly over local Wi-Fi using
+                the open <code>SKS2</code> protocol. Choose{" "}
                 <strong>Swinsian 3</strong> ($34.95) for a mature macOS library
                 with older macOS support. Choose <strong>Doppler</strong> ($30)
-                if Wi-Fi/USB iPhone syncing today is your #1 requirement. Choose{" "}
+                if you want a minimalist App Store Mac and iOS setup with USB
+                cable transfer via Doppler Transfer today. Choose{" "}
                 <strong>Colibri</strong> ($19.99) if you want a minimal,
                 playlist-only bit-perfect DAC player with zero library database.
               </p>
@@ -108,10 +111,11 @@ export default function FourWayComparisonGuidePage() {
               </thead>
               <tbody>
                 <tr>
-                  <th scope="row">macOS Pricing</th>
+                  <th scope="row">macOS &amp; iOS Pricing</th>
                   <td className="col-sonokeep">
-                    Free. Every feature in 1.1 is free, including all 5 accents
-                    (Apache-2.0)
+                    Free on Mac, iPhone, and iPad (Apache-2.0), including all 5
+                    core accents. Optional $14.99 iOS Supporter cosmetics
+                    (Family Sharing)
                   </td>
                   <td>$34.95 one-time license</td>
                   <td>$30 one-time (Mac) + separate iOS app</td>
@@ -120,7 +124,8 @@ export default function FourWayComparisonGuidePage() {
                 <tr>
                   <th scope="row">Supported OS</th>
                   <td className="col-sonokeep">
-                    macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel)
+                    macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel),
+                    iOS 17.0+, iPadOS 17.0+ (Android coming soon)
                   </td>
                   <td>macOS (Intel &amp; Apple Silicon, incl. older macOS)</td>
                   <td>macOS &amp; iOS</td>
@@ -174,15 +179,16 @@ export default function FourWayComparisonGuidePage() {
                     Read-only default + opt-in <code>.sktagbak</code> rollback +
                     atomic Inbox undo
                   </td>
-                  <td>Direct file writes</td>
+                  <td>Writes by default. Can be disabled in preferences.</td>
                   <td>Direct tag edits</td>
                   <td>Read-only playback (no tag editor)</td>
                 </tr>
                 <tr>
-                  <th scope="row">iPhone Sync Today</th>
+                  <th scope="row">iPhone &amp; iPad Sync</th>
                   <td className="col-sonokeep">
-                    Not in SonoKeep yet (what&apos;s next); DAP, SD, USB, car,
-                    and Rockbox sync available
+                    Direct Wi-Fi Sync over open <code>SKS2</code> protocol
+                    (iOS/iPadOS 17.0+, up to 512 GB custom limits) plus DAP,
+                    SD, USB, car, and Rockbox sync on Mac.
                   </td>
                   <td>No</td>
                   <td>Yes (Doppler Transfer Wi-Fi/USB)</td>
@@ -223,11 +229,11 @@ export default function FourWayComparisonGuidePage() {
             <h2>When Doppler wins</h2>
             <p>
               Doppler ($30 one-time for Mac, plus a separate iOS purchase) wins
-              hands down if your top priority is syncing local FLAC, ALAC, and
-              WAV albums from Mac to iPhone over Wi-Fi or USB today. Doppler
-              focuses on clean everyday album listening and portable iOS
-              playback rather than documented Exclusive DAC Hog Mode, DSD, or a
-              multi-pane Column Browser.
+              if you want a minimalist album-first Mac and iOS app live on the
+              App Store today with both Wi-Fi and USB cable sync via Doppler
+              Transfer. Doppler focuses on clean everyday album listening and
+              portable iOS playback rather than documented Exclusive DAC Hog
+              Mode, DSD, or a multi-pane Column Browser.
             </p>
 
             <h2>When Colibri wins</h2>
@@ -252,6 +258,11 @@ export default function FourWayComparisonGuidePage() {
           <div className="section-header">
             <h2 id="related-h2">Related guides</h2>
           </div>
+          <nav className="jump-rail" aria-label="Individual comparisons">
+            <Link href="/compare/sonokeep-vs-swinsian">SonoKeep vs Swinsian 3</Link>
+            <Link href="/compare/sonokeep-vs-doppler">SonoKeep vs Doppler</Link>
+            <Link href="/compare/sonokeep-vs-colibri">SonoKeep vs Colibri</Link>
+          </nav>
           <div className="three-grid">
             <article className="three-item">
               <h3>

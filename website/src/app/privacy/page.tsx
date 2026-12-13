@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/IntentLink";
 import { JsonLd } from "@/components/JsonLd";
 import {
   AUTHOR_NAME,
@@ -23,7 +23,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/privacy",
   pageName: "SonoKeep Privacy Policy: Offline by Default on Mac",
-  dateModified: "2026-12-08",
+  dateModified: "2026-12-12",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Privacy", item: `${SITE_URL}/privacy` },
@@ -168,7 +168,7 @@ export default function PrivacyPage() {
             <div className="split-col">
               <h2 id="website-privacy-h2">Website privacy (sonokeep.com)</h2>
               <p>
-                This static website loads zero third-party ad trackers, zero
+                The web player uses a temporary local URL to play the file you select. Your file stays on your device. This static website loads zero third-party ad trackers, zero
                 external fonts, and zero cookies. It uses first-party,
                 cookieless Vercel Web Analytics and Vercel Speed Insights to
                 measure aggregate page views and Core Web Vitals. The appearance

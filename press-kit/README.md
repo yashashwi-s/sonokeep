@@ -1,18 +1,18 @@
-# SonoKeep 1.1 Press Kit
+# SonoKeep 1.2 Press Kit
 
-Press assets, product facts, and contact information for **SonoKeep 1.1** ("Your music library, back on your Mac.").
+Press assets, product facts, and contact information for **SonoKeep 1.2** ("Your music. Yours to keep.").
 
-Play the music you own, as a wall of albums or a fast song list. Bring your playlists, ratings and play counts from the app you use now. No subscription, and your files stay untouched unless you say so. Free. No subscription, no account. Every feature in 1.1 is free, including all 5 accents.
+Play the music you own across Mac (`macOS 14.0+`), iPhone, and iPad (`iOS/iPadOS 17.0+`), with direct local Wi-Fi sync over the open `SKS2` protocol. Bring your playlists, ratings, and play counts from the app you use now. No subscription, no account, and your files stay untouched unless you say so. Free on Mac; every playback, library, and sync feature is free on iPhone and iPad, with an optional `$14.99` Family Sharing cosmetics-only Supporter purchase.
 
 ## Included Assets
 
 | Asset | Path | Notes |
 | --- | --- | --- |
-| **App Icon (1024x1024 PNG)** | `press-kit/icons/sonokeep-icon-1024.png` | Official macOS application icon |
+| **App Icon (1024x1024 PNG)** | `press-kit/icons/sonokeep-icon-1024.png` | Official SonoKeep application icon |
 | **Social Card (1200x630 PNG)** | `website/public/assets/og-image.png` | Editorial Open Graph and social card |
-| **Product Screenshots** | `press-kit/screenshots/` | High-resolution macOS Light and Dark mode screenshots |
-| **One-Page Fact Sheet** | `press-kit/FACT_SHEET.md` | Verified 1.1.0 specs, formats, architecture, pricing, and links |
-| **Release Announcement** | `press-kit/PRESS_RELEASE.md` | Publication-ready SonoKeep 1.1 announcement |
+| **Product Screenshots** | `press-kit/screenshots/` | High-resolution macOS Light and Dark mode screenshots (plus iPhone & iPad captures in `website/public/screens/`) |
+| **One-Page Fact Sheet** | `press-kit/FACT_SHEET.md` | Verified 1.2.0 specs, formats, `SKS2` sync, architecture, pricing, and links |
+| **Release Announcement** | `press-kit/PRESS_RELEASE.md` | Publication-ready SonoKeep 1.2 announcement |
 
 ## Usage Guidelines
 

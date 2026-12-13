@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/IntentLink";
 import { JsonLd } from "@/components/JsonLd";
 import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
 
@@ -18,7 +18,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/guides/musicbee-alternatives-mac",
   pageName: "MusicBee Alternatives for Mac in 2026: Honest Comparison",
-  dateModified: "2026-12-08",
+  dateModified: "2026-12-13",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Guides", item: `${SITE_URL}/features#guides` },
@@ -32,7 +32,7 @@ const jsonLd = buildJsonLdGraph({
     description:
       "Honest breakdown of SonoKeep, Swinsian 3, Foobar2000 Mac, Petrichor, Colibri, Doppler, Roon, and Audirvana for listeners moving from MusicBee on Windows to macOS.",
     datePublished: "2026-12-06",
-    dateModified: "2026-12-08",
+    dateModified: "2026-12-13",
   },
 });
 
@@ -57,7 +57,7 @@ export default function MusicBeeAlternativesGuidePage() {
             of MusicBee you rely on.
           </p>
           <p className="article-meta">
-            Last verified December 8, 2026 &middot; Disclosure: SonoKeep is our
+            Last verified December 13, 2026 &middot; Disclosure: SonoKeep is our
             own app; every alternative below is judged on real strengths.
           </p>
         </div>
@@ -74,17 +74,20 @@ export default function MusicBeeAlternativesGuidePage() {
                 multi-pane Column Browser, 12 built-in formats, 500,000-track
                 scale, fake-lossless spectrogram, New Music Inbox, Portable
                 Sync, bit-perfect CoreAudio HAL USB DAC output, DoP v1.1
-                DSD64/128, and Safe Tag Writing rollback, choose{" "}
+                DSD64/128, and Safe Tag Writing rollback, plus native iPhone and
+                iPad apps (iOS 17.0+) with direct local Wi-Fi sync over the open
+                SKS2 protocol, choose{" "}
                 <strong>SonoKeep</strong>. For a mature paid macOS library with
-                older macOS support, choose <strong>Swinsian 3</strong>. For
-                iPhone syncing today, choose <strong>Doppler</strong>. For
+                older macOS support, choose <strong>Swinsian 3</strong>. For USB
+                cable iPhone transfers on the App Store today, choose{" "}
+                <strong>Doppler</strong>. For
                 playlist-only audiophile playback without a library database,
                 choose <strong>Colibri</strong> or{" "}
                 <strong>Foobar2000 Mac</strong>.
               </p>
             </div>
 
-            <h2>1. SonoKeep (Free Mac App Store, Apache-2.0 open source)</h2>
+            <h2>1. SonoKeep 1.2 (Free, Apache-2.0 open source)</h2>
             <p>
               <strong>Best match for:</strong> MusicBee users who want fast
               local library curation on huge collections plus bit-perfect USB
@@ -111,12 +114,15 @@ export default function MusicBeeAlternativesGuidePage() {
               </li>
               <li>
                 <strong>Honest trade-offs:</strong> Local library only (no
-                Qobuz/Tidal streaming). iPhone sync is what&apos;s next and is
-                not in SonoKeep yet (DAP, SD, USB, car, and Rockbox sync are
-                available today).
+                Qobuz/Tidal streaming). App Store releases for Mac, iPhone, and
+                iPad (iOS/iPadOS 17.0+ with SKS2 Wi-Fi sync) are coming soon
+                while full source is on GitHub; Android companion is coming
+                soon. Mac Portable Sync supports DAP, SD, USB, car, and Rockbox
+                devices.
               </li>
             </ul>
 
+            <p><Link className="text-link" href="/compare/sonokeep-vs-musicbee">Compare MusicBee and SonoKeep</Link></p>
             <h2>2. Swinsian 3 ($34.95 one-time license)</h2>
             <p>
               <strong>Best match for:</strong> Listeners who want a long-proven,
@@ -132,8 +138,7 @@ export default function MusicBeeAlternativesGuidePage() {
               </li>
               <li>
                 <strong>Honest trade-offs:</strong> Paid license ($34.95),
-                direct file tag writes without built-in atomic rollback
-                snapshots, and closed source.
+                closed source and direct tag writes by default. You can turn off file writes in preferences.
               </li>
             </ul>
 

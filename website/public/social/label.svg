@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <circle cx="120" cy="120" r="120" fill="#ff6a3e"/>
+  <g fill="none" stroke="#201410">
+    <circle cx="120" cy="120" r="113" opacity=".55"/>
+    <circle cx="120" cy="120" r="109" opacity=".34"/>
+    <circle cx="120" cy="120" r="30" opacity=".25"/>
+    <path d="M34 97h43m86 0h43M34 143h43m86 0h43"/>
+    <circle cx="120" cy="120" r="6" fill="#111"/>
+  </g>
+  <g text-anchor="middle" fill="#201410" font-family="Helvetica,Arial,sans-serif" font-weight="bold">
+    <text x="119" y="71" font-size="29" letter-spacing="-1.5">SonoKeep</text>
+    <text x="56" y="124" font-size="11">STEREO</text>
+    <text x="185" y="124" font-size="11">33 ⅓</text>
+    <text x="122" y="182" font-size="13" letter-spacing="3">SIDE A</text>
+  </g>
+</svg>

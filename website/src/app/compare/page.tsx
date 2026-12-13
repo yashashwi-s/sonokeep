@@ -1,27 +1,23 @@
-import Link from "next/link";
-import { Fragment } from "react";
+import Link from "@/components/IntentLink";
+import "./compare.css";
 import { CompareMatrix } from "@/components/CompareMatrix";
 import { JsonLd } from "@/components/JsonLd";
-import { PLAYER_TRADEOFFS, VENDOR_SOURCES } from "@/data/compare";
+import { DECISIONS } from "@/data/decisions";
+import { RIVALS, comparisonPath, VENDOR_SOURCES } from "@/data/compare";
 import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
 
+const title = "Compare 17 Music Players for Mac and Windows | SonoKeep";
 export const metadata = buildPageMetadata({
-  title:
-    "Compare SonoKeep vs Swinsian, Vespertine, Trove, Sonora HiFi & More",
-  description:
-    "Honest comparison of SonoKeep against Apple Music, Swinsian 3, Vespertine, Trove, Sonora HiFi, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, and more.",
-  ogDescription:
-    "Side-by-side comparison of 17 local Mac and Windows music players with verified facts and honest trade-offs.",
-  twitterDescription:
-    "Side-by-side comparison of SonoKeep, Apple Music, Swinsian 3, Vespertine, Trove, Sonora HiFi, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, and more.",
+  title,
+  description: "Compare SonoKeep with 16 music players. Choose by device, offline listening, library imports, tag editing, file formats and support for external audio equipment.",
   path: "/compare",
 });
 
 const jsonLd = buildJsonLdGraph({
   path: "/compare",
-  pageName:
-    "Compare SonoKeep vs Swinsian, Vespertine, Trove, Sonora HiFi & More",
-  dateModified: "2026-12-08",
+  pageName: title,
+  links: RIVALS.map(({ id, name }) => ({ name: "SonoKeep vs " + name, path: comparisonPath(id) })),
+  dateModified: "2026-12-13",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Compare", item: `${SITE_URL}/compare` },
@@ -33,99 +29,39 @@ export default function ComparePage() {
     <>
       <JsonLd data={jsonLd} />
 
-      <section className="page-head" aria-labelledby="compare-h1">
-        <div className="wrap">
-          <nav className="breadcrumbs" aria-label="Breadcrumb">
-            <Link href="/">Home</Link>
-            <span aria-hidden="true">/</span>
-            <span>Compare</span>
-          </nav>
-          <h1 id="compare-h1">
-            How SonoKeep compares to other local music players.
-          </h1>
-          <p className="lead">
-            No single player fits every setup. How SonoKeep compares with 16
-            other players: Apple Music, Swinsian 3, Fidelia 2, Pine Player,
-            Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody
-            Haven, Petrichor, Tonal, Vespertine, Trove, and Sonora HiFi.
-          </p>
-          <nav className="jump-rail" aria-label="Comparison sections">
-            <a href="#matrix-h2">Feature matrix</a>
-            <a href="#tradeoffs-h2">Who each player is best for</a>
-            <Link href="/guides/sonokeep-vs-swinsian-doppler-colibri">
-              Detailed comparisons
+      <CompareMatrix />
+      <section className="wrap matchup-links" id="guides" aria-labelledby="matchup-title">
+        <h2 id="matchup-title">Which player <em>fits?</em></h2>
+        <div>
+          {RIVALS.map(({ id, name }) => (
+            <Link key={id} href={comparisonPath(id)}>
+              <strong>SonoKeep vs {name}</strong>
+              <span>{DECISIONS[id].focus}</span>
             </Link>
+          ))}
+        </div>
+      </section>
+      <section className="wrap credits" aria-labelledby="sources-title">
+        <h2 id="sources-title">Sources &amp; dates</h2>
+        <p>Based on product information reviewed December 8 to 13, 2026. Prices and plans can change. The comparison covers SonoKeep 1.2 for Mac (macOS 14.0+), iPhone, and iPad (iOS/iPadOS 17.0+) with Direct Wi-Fi Sync over the open SKS2 protocol; Android is coming soon.</p>
+        <div className="source-links">
+          {VENDOR_SOURCES.map(source => (
+            <span key={source.href}>
+              <a href={source.href}>{source.label}</a>
+              {source.secondary && <> (<a href={source.secondary.href}>{source.secondary.label}</a>)</>}
+            </span>
+          ))}
+        </div>
+      </section>
+      <section className="compare-outro">
+        <div className="wrap">
+          <h2>Before you <em>switch.</em></h2>
+          <nav aria-label="More comparisons">
+            <Link href="/features#library-import">What comes with your library?</Link>
+            <Link href="/guides/musicbee-alternatives-mac">Moving from MusicBee to Mac</Link>
+            <Link href="/guides/sonokeep-vs-swinsian-doppler-colibri">Swinsian, Doppler and Colibri in detail</Link>
+            <Link href="/#listen">Try the web player</Link>
           </nav>
-        </div>
-      </section>
-
-      <section className="section" aria-labelledby="matrix-h2">
-        <div className="wrap">
-          <div className="section-header">
-            <h2 id="matrix-h2">Feature matrix</h2>
-            <p>
-              Last verified: December 8, 2026. Filter by category, pick a 1-to-1
-              matchup, or scroll horizontally to inspect all 17 players.
-            </p>
-          </div>
-        </div>
-
-        <CompareMatrix />
-
-        <div className="wrap">
-          <p className="table-meta">
-            Vendor sources checked Dec 2026:{" "}
-            {VENDOR_SOURCES.map((source, idx) => (
-              <Fragment key={source.href}>
-                {idx > 0 ? " \u00B7 " : ""}
-                <a href={source.href}>{source.label}</a>
-                {source.secondary ? (
-                  <>
-                    {" "}
-                    (<a href={source.secondary.href}>{source.secondary.label}</a>)
-                  </>
-                ) : null}
-              </Fragment>
-            ))}
-            .
-          </p>
-        </div>
-      </section>
-
-      <section
-        className="section section-surface"
-        aria-labelledby="tradeoffs-h2"
-      >
-        <div className="wrap">
-          <div className="section-header">
-            <h2 id="tradeoffs-h2">Who each player is best for</h2>
-            <p>
-              If your listening setup relies on one of the capabilities below,
-              choose the tool built for it.
-            </p>
-          </div>
-
-          <div className="three-grid">
-            {PLAYER_TRADEOFFS.map((item) => (
-              <article key={item.name} className="three-item">
-                <h3>{item.name}</h3>
-                <p>{item.summary}</p>
-              </article>
-            ))}
-          </div>
-
-          <div className="section-foot">
-            <p className="table-meta">
-              Read detailed side-by-side guides:{" "}
-              <Link href="/guides/sonokeep-vs-swinsian-doppler-colibri">
-                SonoKeep vs Swinsian 3, Doppler, and Colibri
-              </Link>{" "}
-              &middot;{" "}
-              <Link href="/guides/musicbee-alternatives-mac">
-                MusicBee Alternatives for Mac in 2026
-              </Link>
-            </p>
-          </div>
         </div>
       </section>
     </>

@@ -1,41 +1,37 @@
 import type { FaqEntry } from "@/lib/seo";
 
+const devices: FaqEntry = {
+  question: "Can I get SonoKeep on iPhone or iPad?",
+  answer: "Yes. SonoKeep 1.2 includes native iPhone and iPad apps for iOS 17.0 and iPadOS 17.0 or later, with Direct Wi-Fi Sync from your Mac over the open SKS2 protocol and zero cloud accounts. Source code is on GitHub now, App Store releases are coming soon, and an Android companion is coming soon.",
+};
+
+const browserPlayer: FaqEntry = {
+  question: "What happens when I play my own file here?",
+  answer: "Your browser plays the file directly from your device. This site never uploads it or saves a copy. Browser format support varies, so try an MP3 if a file won’t play.",
+};
+
+const price: FaqEntry = {
+  question: "Is SonoKeep free?",
+  answer: "Yes. SonoKeep for Mac is completely free. Every playback, library, and Wi-Fi sync feature on Mac, iPhone, and iPad is free with no account or subscription, including all 5 core accents and 4 core themes. An optional $14.99 one-time Supporter purchase on iPhone and iPad (with Apple Family Sharing) unlocks extra cosmetic themes, accents, app icons, and Now Playing styles.",
+};
+
 export const HOME_FAQS: FaqEntry[] = [
+  price, devices, browserPlayer,
   {
-    question:
-      "Can I browse by albums, song lists, or folders, and import from Apple Music or MusicBee?",
-    answer:
-      "Yes. SonoKeep lets you browse as a wall of albums or a fast song list with a multi-pane Column Browser, your own folder tree (visible in the sidebar by default), and Classical Works. You can customize sidebar items, row density, columns, and the right side panel, save named layouts, and import playlists, ratings, play counts, and Date Added from Apple Music, MusicBee, foobar2000, and Swinsian 3. What carries over depends on what your old app can share.",
+    question: "Will SonoKeep move my music or change my files?",
+    answer: "Your folders stay where they are. On Mac, edits to tags and artwork stay in your library by default. If you choose to write tags to disk, SonoKeep saves a backup first.",
   },
   {
-    question: "Which audio formats does SonoKeep play on the Mac App Store?",
-    answer:
-      "The Mac App Store edition plays 12 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and APE.",
+    question: "Can I bring my old playlists and ratings?",
+    answer: "Yes. On Mac, import playlists, ratings, play counts and dates added from Apple Music, MusicBee, foobar2000 or Swinsian 3. What transfers depends on what the other app can export.",
   },
   {
-    question: "Does SonoKeep modify or reorganize my music folders?",
-    answer:
-      "Not unless you say so. SonoKeep reads your folders where they are in read-only mode by default, and any edited tags or covers stay in SonoKeep through rescans and file changes. If you choose to write tags with Safe Tag Writing, it saves a .sktagbak backup first so you can undo the edit. The optional New Music Inbox files new downloads by your own rule as a tracked move with rollback undo.",
+    question: "How can I change the look of the player?",
+    answer: "On Mac, open the searchable Settings window to pick a theme and accent, reorder the sidebar, and save your favorite columns and row spacing as a layout. On iPhone and iPad, rearrange Home shelves, pin playlists, and match the same core themes and accents.",
   },
   {
-    question: "How does SonoKeep achieve bit-perfect USB DAC playback?",
-    answer:
-      "SonoKeep talks directly to CoreAudio HAL with Exclusive Mode and automatic hardware sample-rate switching per track. With DSP bypassed, PCM and DSD64/128 (via DoP v1.1) stream untouched without macOS mixer resampling. Leave those controls alone and it just plays.",
-  },
-  {
-    question: "How fast is SonoKeep on a 500,000-track library?",
-    answer:
-      "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track library: cold catalog open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the All Tracks catalog list holds steady at 18.8 MiB physical memory, with SQLite-backed album queries scaling cleanly across 50,000 and 200,000-track libraries. The Universal app is 41 MB installed (17 MB download).",
-  },
-  {
-    question: "Is SonoKeep free, and what about iPhone sync?",
-    answer:
-      "Free. No subscription, no account. Every feature in 1.1 is free, including all 5 accents (System, Vermilion, Slate Blue, Forest, Graphite) and Portable Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone sync is what's next: take your albums and playlists with you, without a streaming subscription. It is not in SonoKeep yet. I will give a date when it works.",
-  },
-  {
-    question: "Does SonoKeep collect data or need an account?",
-    answer:
-      "No. SonoKeep is offline by default with no account, zero telemetry, zero third-party packages, and zero idle network sockets. It goes online only when you manually trigger metadata, artwork, lyrics, or opt-in AccurateRip lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings.",
+    question: "Can I use an external DAC?",
+    answer: "Yes. On Mac, Exclusive Mode can match your DAC to each track’s sample rate. With processing off, supported DACs can also play DSD64 and DSD128 over DoP.",
   },
 ];
 
@@ -45,6 +41,11 @@ export const FAQ_SECTIONS: {
   surface?: boolean;
   items: FaqEntry[];
 }[] = [
+  {
+    id: "faq-devices",
+    heading: "iPhone, iPad and the web player",
+    items: [devices, browserPlayer],
+  },
   {
     id: "faq-audio-h2",
     heading: "Audio engine and USB DACs",
@@ -74,7 +75,7 @@ export const FAQ_SECTIONS: {
     surface: true,
     items: [
       {
-        question: "Which audio formats does SonoKeep play on the Mac App Store?",
+        question: "Which formats can I play on Mac?",
         answer:
           "The Mac App Store edition plays 12 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and APE. It does not bundle or run FFmpeg, fpcalc, or Discord IPC.",
       },
@@ -97,7 +98,7 @@ export const FAQ_SECTIONS: {
         question:
           "Can I customize the sidebar, columns, row density, and layouts?",
         answer:
-          "Yes. In SonoKeep 1.1 you can show, hide, and reorder sidebar items (with Folders visible by default), pick Compact, Standard, or Comfortable row density, choose per-layout columns, set the right side panel to Queue, Lyrics, Artwork/Inspector, or None, and save, rename, duplicate, delete, or reset named layouts (or jump between the 4 built-ins with ^⌘1 to ^⌘4). You also get Classical Works, single or multi-file CUE sheets, library import from Apple Music, MusicBee, foobar2000 (.fpl and foo_playcount), and Swinsian 3, plus an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).",
+          "Yes. In SonoKeep 1.2 you can search Settings with ⌘F, show, hide, and reorder sidebar items (with Folders visible by default), pick Compact, Standard, or Comfortable row density, choose per-layout columns, set the right side panel to Queue, Lyrics, Artwork/Inspector, or None, and save, rename, duplicate, delete, or reset named layouts (or jump between the 4 built-ins with ^⌘1 to ^⌘4). You also get Classical Works, single or multi-file CUE sheets, Digital Mixtape export, Streaming Playlist Matcher, Local Album Notes with Markdown export, library import from Apple Music, MusicBee, foobar2000 (.fpl and foo_playcount), and Swinsian 3, plus an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).",
       },
     ],
   },
@@ -105,11 +106,7 @@ export const FAQ_SECTIONS: {
     id: "faq-sys-h2",
     heading: "Pricing, hardware, and privacy",
     items: [
-      {
-        question: "What is the pricing for macOS, accents, portable sync, and iPhone sync?",
-        answer:
-          "Free. No subscription, no account. Every feature in 1.1 is free on the Mac App Store, including all 5 accents (System, Vermilion, Slate Blue, Forest, Graphite) and Portable Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods. iPhone sync is what's next: take your albums and playlists with you, without a streaming subscription. It is not in SonoKeep yet. I will give a date when it works.",
-      },
+      price,
       {
         question: "Which Macs and macOS versions does SonoKeep support?",
         answer:

@@ -16,7 +16,7 @@ const HTML_PAGES = [
   { file: "index.html", canonical: "https://sonokeep.com/", subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 7 },
   { file: "features.html", canonical: "https://sonokeep.com/features", subpage: true, isGuide: false, hasFaq: false },
   { file: "compare.html", canonical: "https://sonokeep.com/compare", subpage: true, isGuide: false, hasFaq: false },
-  { file: "faq.html", canonical: "https://sonokeep.com/faq", subpage: true, isGuide: false, hasFaq: true, expectedFaqCount: 12 },
+  { file: "faq.html", canonical: "https://sonokeep.com/faq", subpage: true, isGuide: false, hasFaq: true, expectedFaqCount: 14 },
   { file: "support.html", canonical: "https://sonokeep.com/support", subpage: true, isGuide: false, hasFaq: false },
   { file: "privacy.html", canonical: "https://sonokeep.com/privacy", subpage: true, isGuide: false, hasFaq: false },
   { file: "changelog.html", canonical: "https://sonokeep.com/changelog", subpage: true, isGuide: false, hasFaq: false },
@@ -27,6 +27,20 @@ const HTML_PAGES = [
   { file: "guides/musicbee-alternatives-mac.html", canonical: "https://sonokeep.com/guides/musicbee-alternatives-mac", subpage: true, isGuide: true, hasFaq: false },
   { file: "guides/sonokeep-vs-swinsian-doppler-colibri.html", canonical: "https://sonokeep.com/guides/sonokeep-vs-swinsian-doppler-colibri", subpage: true, isGuide: true, hasFaq: false }
 ];
+
+const comparisons = [
+  "apple-music", "swinsian", "fidelia", "pine-player", "roon", "audirvana",
+  "foobar2000-mac", "musicbee", "doppler", "colibri", "melody-haven",
+  "petrichor", "tonal", "vespertine", "trove", "sonora-hifi"
+].map((id) => {
+  const slug = "sonokeep-vs-" + id;
+  return {
+    file: "compare/" + slug + ".html", canonical: "https://sonokeep.com/compare/" + slug,
+    subpage: true, isGuide: true, hasFaq: false, image: "/social/" + slug + ".jpg"
+  };
+});
+HTML_PAGES.push(...comparisons);
+const titles = new Set(), descriptions = new Set();
 
 const INDEXNOW_KEY = "4d55311d619e492a8e05d55c2a0f869e";
 const INDEXNOW_FILE = `${INDEXNOW_KEY}.txt`;
@@ -92,7 +106,7 @@ function assertFooterCrossLinks(html, label) {
     assert.equal(html.includes(`href="${href}"`), true, `Missing footer link ${href} in ${label}`);
   }
   const footer = html.slice(html.indexOf("<footer"));
-  assert.equal(footer.includes('href="/press-kit"'), false, `Footer should not link Press Kit in ${label}`);
+  assert.equal(footer.includes('href="/press-kit"'), true, `Footer should link Press Kit in ${label}`);
   assert.equal(footer.includes(">yashashwi.me</a>"), false, `Footer should link author name, not bare yashashwi.me, in ${label}`);
 }
 
@@ -175,7 +189,7 @@ assert.equal(css.includes(".compare-table th.col-sonokeep"), true, "Missing .com
 assert.equal(css.includes("width: 200px;"), true, "Missing widened 200px SonoKeep column");
 assert.equal(/\.btn\s*\{[^}]*text-decoration:\s*none;/s.test(css), true, "Missing text-decoration: none on .btn");
 assert.equal(css.includes(".kbd-group"), true, "Missing .kbd-group styling");
-assert.equal(/@media\s*\(min-width:\s*681px\)\s*\{[^}]*\.mobile-drawer[^}]*display:\s*none;/s.test(css), true, "Missing desktop hide rule for .mobile-drawer");
+assert.equal(/@media\s*\(min-width:\s*876px\)\s*\{[^}]*\.mobile-drawer[^}]*display:\s*none;/s.test(css), true, "Missing desktop hide rule for .mobile-drawer");
 assert.equal(/#e2a03f|#38b87c/i.test(css), false, "Found rejected amber/emerald palette remnants in globals.css");
 
 const layoutTsx = fs.readFileSync(path.join(SRC_DIR, "app/layout.tsx"), "utf8");
@@ -189,7 +203,7 @@ assert.equal(faviconSvg.includes("#df511c"), true, "favicon.svg missing real ver
 assert.equal(/#e2a03f|#38b87c/i.test(faviconSvg), false, "favicon.svg contains old amber/emerald colors");
 pass("favicon.svg matches real SonoKeep icon palette");
 
-// 5. Inspect all 13 indexable HTML pages in out/
+// 5. Inspect all indexable HTML pages in out/
 const referencedLocalAssets = new Set();
 
 for (const page of HTML_PAGES) {
@@ -199,7 +213,7 @@ for (const page of HTML_PAGES) {
   assert.equal(/<script\b[^>]*\bsrc=["']https?:\/\//i.test(html), false, `External script CDN tag in ${page.file}`);
   assert.equal(/<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']https?:\/\//i.test(html), false, `External CSS CDN tag in ${page.file}`);
 
-  // Apple Smart App Banner required on all 13 indexable pages
+  // Apple Smart App Banner required on all indexable pages
   assert.equal(SMART_BANNER_RX.test(html), true, `Missing Apple Smart App Banner in ${page.file}`);
 
   // Dual theme-color meta tags
@@ -249,17 +263,15 @@ for (const page of HTML_PAGES) {
   for (const prop of ["og:title", "og:description", "og:url", "og:image"]) {
     assert.ok(new RegExp(`<meta\\s+property="${prop}"\\s+content="[^"]+"`, "i").test(html), `Missing ${prop} in ${page.file}`);
   }
-  assert.ok(
-    /<meta\s+property="og:image"\s+content="https:\/\/sonokeep\.com\/assets\/og-image\.png"\s*\/?>/i.test(html),
-    `og:image must point to https://sonokeep.com/assets/og-image.png in ${page.file}`
-  );
+  const imageUrl = "https://sonokeep.com" + (page.image ?? "/assets/og-image.png");
+  assert.ok(!titles.has(titleMatch[1]) && !descriptions.has(descMatch[1]), `Duplicate metadata in ${page.file}`);
+  titles.add(titleMatch[1]);
+  descriptions.add(descMatch[1]);
+  assert.ok(html.includes(`<meta property="og:image" content="${imageUrl}"`), `Wrong og:image in ${page.file}`);
   for (const tw of ["twitter:card", "twitter:title", "twitter:description", "twitter:image"]) {
     assert.ok(new RegExp(`<meta\\s+name="${tw}"\\s+content="[^"]+"`, "i").test(html), `Missing ${tw} in ${page.file}`);
   }
-  assert.ok(
-    /<meta\s+name="twitter:image"\s+content="https:\/\/sonokeep\.com\/assets\/og-image\.png"\s*\/?>/i.test(html),
-    `twitter:image must point to https://sonokeep.com/assets/og-image.png in ${page.file}`
-  );
+  assert.ok(html.includes(`<meta name="twitter:image" content="${imageUrl}"`), `Wrong twitter:image in ${page.file}`);
 
   // Unique DOM IDs (excluding Next.js internal script blocks)
   const bodyHtml = html.slice(html.indexOf("<body"));
@@ -277,7 +289,7 @@ for (const page of HTML_PAGES) {
   let am;
   while ((am = assetRx.exec(html)) !== null) {
     const p = am[1];
-    if (!p.startsWith("/_vercel/") && /\.(css|js|svg|png|jpg|jpeg|webp|avif|webmanifest|xml|txt)$/i.test(p)) {
+    if (!p.startsWith("/_vercel/") && /\.(css|js|svg|png|jpg|jpeg|webp|mp4|vtt|avif|webmanifest|xml|txt)$/i.test(p)) {
       referencedLocalAssets.add(p);
     }
   }
@@ -305,6 +317,26 @@ for (const page of HTML_PAGES) {
     assert.ok(article.headline && article.datePublished && article.dateModified, `Incomplete Article JSON-LD in ${page.file}`);
   }
 
+  if (page.image) {
+    const article = parsedLd["@graph"].find((node) => node["@type"] === "Article");
+    assert.equal(article.image, imageUrl);
+    assert.ok(article.citation?.length >= 2, `Missing sources in ${page.file}`);
+    assert.equal((bodyWithoutScripts.match(/<th scope="row">/g) || []).length, 5, `Missing comparison rows in ${page.file}`);
+    const sharp = (await import("sharp")).default;
+    const { width, height } = await sharp(path.join(OUT_DIR, page.image)).metadata();
+    assert.deepEqual([width, height], [1200, 630], page.image);
+  }
+  if (page.file === "compare.html") {
+    const list = parsedLd["@graph"].find((node) => node["@type"] === "WebPage").mainEntity;
+    assert.equal(list["@type"], "ItemList");
+    assert.equal(list?.itemListElement.length, comparisons.length);
+    for (const { canonical } of comparisons) {
+      assert.ok(bodyWithoutScripts.includes(`href="${new URL(canonical).pathname}"`), `Missing static link to ${canonical}`);
+    }
+  }
+  if (page.file === "features.html") {
+    assert.equal((bodyWithoutScripts.match(/<article id=/g) || []).length, 16);
+  }
   const person = parsedLd["@graph"].find((n) => n["@type"] === "Person");
   assert.equal(person.name, "Yashashwi Singhania");
   assert.equal(person.url, "https://yashashwi.me");
@@ -314,8 +346,9 @@ for (const page of HTML_PAGES) {
   ]);
 
   const software = parsedLd["@graph"].find((n) => n["@type"] === "SoftwareApplication");
-  assert.equal(software.operatingSystem, "macOS 14.0 or later", `OperatingSystem mismatch in JSON-LD of ${page.file}`);
-  assert.equal(software.offers.availability, "https://schema.org/PreOrder", `Missing PreOrder availability in ${page.file}`);
+  assert.equal(software.operatingSystem, "macOS 14.0 or later, iOS 17.0 or later, iPadOS 17.0 or later", `OperatingSystem mismatch in JSON-LD of ${page.file}`);
+  assert.equal(software.offers.price, "0", `Missing free offer in ${page.file}`);
+  assert.equal(software.offers.availability, undefined, `Unexpected store availability in ${page.file}`);
 
   // 1:1 FAQPage match (questions and answers)
   if (page.hasFaq) {
@@ -324,7 +357,7 @@ for (const page of HTML_PAGES) {
     const ldQuestions = faqNode.mainEntity.map((q) => decodeHtmlEntities(q.name));
     const ldAnswers = faqNode.mainEntity.map((q) => decodeHtmlEntities(q.acceptedAnswer.text));
 
-    const detailRx = /<details\b[^>]*>\s*<summary>([\s\S]*?)<\/summary>\s*<div class="faq-body">([\s\S]*?)<\/div>\s*<\/details>/gi;
+    const detailRx = /<details class="faq-item"[^>]*>\s*<summary>([\s\S]*?)<\/summary>\s*<div class="faq-body">([\s\S]*?)<\/div>\s*<\/details>/gi;
     const domItems = [...bodyWithoutScripts.matchAll(detailRx)];
 
     assert.equal(domItems.length, page.expectedFaqCount, `Expected ${page.expectedFaqCount} FAQs in ${page.file}, got ${domItems.length}`);
@@ -335,7 +368,7 @@ for (const page of HTML_PAGES) {
     }
   }
 }
-pass("All 13 indexable HTML pages passed Smart App Banner, dual theme-color, SEO, JSON-LD, Article/BreadcrumbList, footer cross-links, and 1:1 FAQ checks");
+pass("All indexable HTML pages passed Smart App Banner, dual theme-color, SEO, JSON-LD, Article/BreadcrumbList, footer cross-links, and 1:1 FAQ checks");
 
 // 6. Verify 404.html (single noindex meta, excludes Smart App Banner, has footer cross-links)
 const notFoundHtml = fs.readFileSync(path.join(OUT_DIR, "404.html"), "utf8");
@@ -347,43 +380,59 @@ assert.equal(/<script\b[^>]*\bsrc=["']https?:\/\//i.test(notFoundHtml), false, "
 assertFooterCrossLinks(notFoundHtml, "404.html");
 pass("404.html verified: noindex, excludes Smart App Banner, zero external scripts, standardized footer cross-links");
 
-// 7. Homepage content, Section 3 Story verbatim copy & screenshots check
+// 7. Homepage content, device previews, film and player checks
 const indexHtml = fs.readFileSync(path.join(OUT_DIR, "index.html"), "utf8");
 const indexText = decodeHtmlEntities(indexHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ""));
 assert.equal(indexHtml.includes("/assets/screenshot-light.webp"), true, "index.html missing screenshot-light.webp");
 assert.equal(indexHtml.includes("/assets/screenshot-light.png"), true, "index.html missing screenshot-light.png");
 assert.equal(/screenshot-dark[^"]*\.webp/.test(indexHtml), true, "index.html missing dark WebP hero");
 assert.equal(indexHtml.includes(".avif"), false, "index.html should not reference AVIF heroes");
-assert.equal(indexHtml.includes("<title>SonoKeep: Your Music Library, Back on Your Mac</title>"), true, "index.html missing exact Story title");
-const REQUIRED_STORY_PHRASES = [
-  "Your music library, back on your Mac.",
-  "Play the music you own, as a wall of albums or a fast song list. Bring your playlists, ratings and play counts from the app you use now. No subscription, and your files stay untouched unless you say so.",
-  "CDs you ripped, albums you bought, files you have kept for years. All in one place, on your own Mac.",
-  "Tell SonoKeep where your music is. You can start playing while it finds the rest.",
-  "Import playlists, ratings, play counts and Date Added from Apple Music, MusicBee, foobar2000 and Swinsian 3. What carries over depends on what your old app can share.",
-  "Albums or songs. Your call.",
-  "Flip through covers, narrow things down by genre and artist, or type a few letters and jump to the song. SonoKeep opens where you left off.",
-  "Choose what's in the sidebar, how dense the list is, which columns you see and what sits beside your music. Save it as a layout and switch any time.",
-  "See the matches before you choose one. In read-only mode, covers are saved in SonoKeep and not in your files.",
-  "SonoKeep reads your folders where they are and does not change them. If you choose to write tags, it saves a backup first so you can undo the edit.",
-  "Exclusive Mode for USB DACs, automatic sample-rate switching, DSD64/128, parametric EQ and headphone profiles. Leave them alone and it just plays.",
-  "iPhone sync. Take your albums and playlists with you, without a streaming subscription. It is not in SonoKeep yet. I will give a date when it works.",
-  "Free. No subscription, no account. Every feature in 1.1 is free, including all 5 accents.",
-  "It's your music. Keep it."
-];
-for (const phrase of REQUIRED_STORY_PHRASES) {
-  assert.equal(indexText.includes(phrase), true, `index.html missing exact Story phrase: ${phrase}`);
+assert.match(indexHtml, /<title>SonoKeep .*Mac, iPhone and iPad<\/title>/);
+for (const id of ["iphone", "ipad", "mac", "availability", "listen"]) {
+  assert.ok(indexHtml.includes(`id="${id}"`), `Missing #${id} section`);
+  assert.ok(indexHtml.includes(`href="/#${id}"`) || indexHtml.includes(`href="#${id}"`), `Missing #${id} link`);
 }
-assert.equal(indexHtml.includes("Coming soon to the Mac App Store"), true, "index.html missing Coming soon to the Mac App Store CTA");
-assert.equal(indexHtml.includes("macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel)"), true, "index.html missing macOS 14 Sonoma+ Universal copy");
-assert.equal(indexHtml.includes("41 MB installed (17 MB download)"), true, "index.html missing 41 MB installed (17 MB download) size copy");
-assert.equal(indexHtml.includes("12 built-in formats"), true, "index.html missing 12 built-in formats copy");
-assert.equal(indexHtml.includes("20.1 ms"), true, "index.html missing 20.1 ms cold open 500k metric");
-assert.equal(indexHtml.includes("0.55 ms"), true, "index.html missing 0.55 ms median broad search 500k metric");
-assert.equal(indexHtml.includes("18.8 MiB"), true, "index.html missing 18.8 MiB steady footprint 500k metric");
-assert.equal(indexHtml.includes("Mac App Store (free)"), true, "index.html missing sentence-case Mac App Store (free)");
-assert.equal(indexHtml.includes("Supported formats"), true, "index.html missing sentence-case Supported formats");
-pass("Homepage 1.1 Story verbatim copy, dual-theme Gallery screenshots, macOS 14 Sonoma+ Universal, 12 built-in formats, and 500k metrics verified");
+for (const text of [
+  "open SKS2 protocol", "App Store releases are coming soon", "iOS & iPadOS 17.0+", "$14.99 iOS Supporter",
+  "Watch with sound", "Play your own file", "12 built-in formats", "macOS 14 Sonoma",
+  "20.1 ms", "0.55 ms", "18.8 MiB",
+]) assert.ok(indexText.includes(text), `Missing homepage detail: ${text}`);
+assert.match(indexHtml, /class="brand-icon"[^>]*sonokeep-icon-128.png/);
+assert.match(indexHtml, /<video\b(?![^>]*\b(?:autoplay|src)=)[^>]*preload="none"/);
+assert.match(indexHtml, /<track[^>]*kind="captions"/);
+assert.match(indexHtml, /<input[^>]*type="file"[^>]*accept="audio/);
+assert.ok(indexHtml.includes('"@type":"VideoObject"') && indexHtml.includes('"duration":"PT40S"'));
+for (const file of ["still.webp", "inline-640.mp4", "inline-1024.mp4", "needle-drop.mp4", "needle-drop-720.mp4", "cover.webp", "needle-drop.vtt"]) {
+  referencedLocalAssets.add("/film/" + file);
+}
+for (const shot of ["phoneNow","phoneQueue","phoneAlbum","lyricA","home","pair","padAlbum","padSongs","padLyrics","padQueue","songs","tags","classical","electronic"]) {
+  referencedLocalAssets.add("/screens/" + shot + ".webp");
+  referencedLocalAssets.add("/previews/" + shot + ".webp");
+}
+pass("Three app galleries, logo, film, local player, release status and Mac benchmarks verified");
+
+const waveforms = JSON.parse(fs.readFileSync(path.join(SRC_DIR, "data/waveforms.json"), "utf8"));
+assert.equal(Object.keys(waveforms).length, 3, "Expected three demo recordings");
+for (const [track, samples] of Object.entries(waveforms)) {
+  assert.ok(samples.length && samples.every(height => height > 0 && height <= 44), `Invalid waveform: ${track}`);
+  referencedLocalAssets.add(`/records/${track}.webp`);
+  referencedLocalAssets.add(`/previews/${track}.webp`);
+  referencedLocalAssets.add(`/records/${track}.mp3`);
+}
+for (const asset of ["records/dunes.webp", "records/vinyl.webp", "fonts/inter.woff2", "fonts/instrument-italic.woff2"]) {
+  referencedLocalAssets.add(`/${asset}`);
+}
+for (const image of ["mac-dark", "mac-light", "vinyl", "dunes", "ocean"]) {
+  referencedLocalAssets.add(`/previews/${image}.webp`);
+}
+assert.match(indexHtml, /<link[^>]+href="\/previews\/dunes.webp"[^>]+fetchpriority="high"/i);
+assert.match(indexHtml, /<video[^>]+muted[^>]+playsInline[^>]+loop[^>]+poster="\/film\/still.webp"/i, "Inline film needs a muted loop and a fallback still");
+assert.match(indexHtml, /<video[^>]+controls[^>]+preload="none"/i, "Load the full film only on request");
+assert.match(indexHtml, /class="inline-play"/, "Inline film needs a play and pause control");
+for (const tag of indexHtml.match(/<img\b[^>]+>/g) ?? []) {
+  assert.ok(tag.includes('width="') && tag.includes('height="'), "Reserve image space: " + tag);
+}
+assert.match(indexHtml, /<audio\b(?![^>]*\bautoplay)/, "Sample player must not autoplay");
 
 // 8. Privacy, FAQ, Support, Changelog, Press Kit, and llms.txt checks
 const privacyHtml = fs.readFileSync(path.join(OUT_DIR, "privacy.html"), "utf8");
@@ -425,6 +474,14 @@ for (const key of requiredShortcuts) {
 
 const changelogHtml = fs.readFileSync(path.join(OUT_DIR, "changelog.html"), "utf8");
 for (const term of [
+  "1.2.0",
+  "iOS 17.0",
+  "SKS2",
+  "searchable Settings",
+  "Digital Mixtape",
+  "Streaming Playlist Matcher",
+  "Local Album Notes",
+  "$14.99",
   "1.1.0",
   "read-only edit preservation",
   "one-screen setup",
@@ -437,7 +494,7 @@ for (const term of [
   "Graphite",
   "Album Grid arrow navigation",
   "SQLite Album scaling",
-  "I will give a date when it works.",
+  "iPad",
   "1.0.0", "12 built-in formats", "New Music Inbox", "Spectrogram", "Portable", "500,000", "macOS 14", "41 MB", "17 MB", "0.95 s", "304 MiB", "Hog Mode", "DoP v1.1", ".sktagbak", "⌘K", "collapsible sidebar", "Grouping-aware", "Report a Bug"
 ]) {
   assert.equal(changelogHtml.toLowerCase().includes(term.toLowerCase()), true, `changelog.html missing release note item: ${term}`);
@@ -449,8 +506,14 @@ for (const term of [
   "/assets/og-image.png",
   "/assets/screenshot-dark.png",
   "/assets/screenshot-light.png",
-  "1.1.0",
-  "Every feature in 1.1 is free",
+  "1.2.0",
+  "iOS 17.0",
+  "SKS2",
+  "Digital Mixtape",
+  "Streaming Playlist Matcher",
+  "Local Album Notes",
+  "$14.99",
+  "/film/needle-drop.mp4", "/screens/phoneNow.webp", "/screens/padAlbum.webp",
   "Apache-2.0",
   "macOS 14.0 Sonoma",
   "12 built-in formats",
@@ -467,10 +530,10 @@ const llmsTxt = fs.readFileSync(path.join(OUT_DIR, "llms.txt"), "utf8");
 for (const page of HTML_PAGES) {
   assert.equal(llmsTxt.includes(page.canonical), true, `llms.txt missing canonical URL ${page.canonical}`);
 }
-for (const term of ["1.1.0", "Every feature in 1.1 is free", "I will give a date when it works.", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
+for (const term of ["1.2.0", "iOS/iPadOS 17.0+", "SKS2", "Digital Mixtape", "Streaming Playlist Matcher", "Local Album Notes", "$14.99", "iPad", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
   assert.equal(llmsTxt.includes(term), true, `llms.txt missing required detail: ${term}`);
 }
-pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), changelog.html (1.1.0 + 1.0.0), press-kit.html, and llms.txt verified");
+pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), changelog.html (1.2.0 + 1.1.0 + 1.0.0), press-kit.html, and llms.txt verified");
 
 // 9. Compare (all 17 players!) & Features honesty
 const compareHtml = fs.readFileSync(path.join(OUT_DIR, "compare.html"), "utf8");
@@ -480,7 +543,7 @@ assert.equal(
   true,
   "compare.html missing scroll region ARIA"
 );
-assert.equal(compareHtml.includes("Partial (Lossless)"), true, "compare.html missing Apple Music Partial (Lossless)");
+assert.equal(compareHtml.includes("Automatic rate switching on Mac is not documented"), true, "compare.html missing Apple Music Automatic rate switching on Mac is not documented");
 assert.equal(compareHtml.includes("Not documented"), true, "compare.html missing Not documented for unverified rival claims");
 for (const rival of [
   "Vespertine",
@@ -506,7 +569,7 @@ for (const guidePath of [
 }
 pass("compare.html (all 17 players, Trove App Store link, sticky 200px SonoKeep, honesty) and features.html verified");
 
-// 10. Verify vercel.json, robots.txt, sitemap.xml (all 13 URLs), site.webmanifest, and all referenced local assets in out/
+// 10. Verify vercel.json, robots.txt, sitemap.xml (all canonical URLs), site.webmanifest, and all referenced local assets in out/
 const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, "vercel.json"), "utf8"));
 assert.equal(vercel.framework, "nextjs", "vercel.json must specify framework: nextjs");
 assert.equal(vercel.outputDirectory, undefined, "vercel.json must not override outputDirectory when framework is nextjs (Vercel reads .next/routes-manifest.json and exports out/ automatically)");
@@ -526,7 +589,7 @@ assert.equal(locMatches.length, HTML_PAGES.length, `Expected ${HTML_PAGES.length
 for (const page of HTML_PAGES) {
   assert.ok(sitemap.includes(`<loc>${page.canonical}</loc>`), `sitemap.xml missing URL ${page.canonical}`);
 }
-assert.ok(sitemap.includes("<lastmod>2026-12-08</lastmod>"), "sitemap.xml missing <lastmod>2026-12-08</lastmod>");
+assert.ok(sitemap.includes("<lastmod>2026-12-12</lastmod>"), "sitemap.xml missing <lastmod>2026-12-12</lastmod>");
 assert.equal(sitemap.includes("<lastmod>2026-12-06</lastmod>"), false, "sitemap.xml still contains stale 2026-12-06 lastmod");
 assert.ok(sitemap.includes("<image:image>"), "sitemap.xml missing image:image tags");
 
@@ -538,7 +601,7 @@ for (const icon of manifest.icons) {
 }
 
 for (const assetUrl of referencedLocalAssets) {
-  const localPath = path.join(OUT_DIR, assetUrl.replace(/^\//, ""));
+  const localPath = path.join(OUT_DIR, decodeURIComponent(assetUrl).replace(/^\//, ""));
   assert.ok(fs.existsSync(localPath), `Missing referenced local asset in out/: ${assetUrl}`);
   assert.ok(fs.statSync(localPath).size > 0, `Empty referenced local asset in out/: ${assetUrl}`);
 }

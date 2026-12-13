@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/IntentLink";
 import { JsonLd } from "@/components/JsonLd";
 import {
   buildJsonLdGraph,
@@ -10,19 +10,19 @@ import {
 export const metadata = buildPageMetadata({
   title: "SonoKeep Changelog: Release Notes & Version History",
   description:
-    "Official SonoKeep release notes. Version 1.1.0 brings read-only edit preservation, one-screen setup with play while scanning, unified layouts and customisation, all 5 free accents, Album Grid arrow navigation, and 50k/200k SQLite album scaling.",
+    "Official SonoKeep release notes. Version 1.2.0 brings native iPhone and iPad apps (iOS/iPadOS 17.0+), Direct Wi-Fi Sync over the open SKS2 protocol, redesigned searchable Mac Settings, Digital Mixtape, Streaming Playlist Matcher, and Local Album Notes.",
   ogDescription:
-    "Version 1.1.0 and 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel).",
+    "Version 1.2.0, 1.1.0, and 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma+ (Universal) and iOS/iPadOS 17.0+.",
   twitterDescription:
-    "SonoKeep 1.1.0 release notes: read-only edit preservation, one-screen setup, unified layouts, 5 free accents, Album Grid arrow navigation, and SQLite album scaling.",
+    "SonoKeep 1.2.0 release notes: iPhone and iPad apps (iOS 17.0+), SKS2 Direct Wi-Fi Sync, searchable Mac Settings, Digital Mixtape, Streaming Playlist Matcher, and Local Album Notes.",
   path: "/changelog",
 });
 
 const jsonLd = buildJsonLdGraph({
   path: "/changelog",
   pageName: "SonoKeep Changelog: Release Notes & Version History",
-  dateModified: "2026-12-08",
-  softwareVersion: "1.1.0",
+  dateModified: "2026-12-13",
+  softwareVersion: "1.2.0",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Changelog", item: `${SITE_URL}/changelog` },
@@ -44,17 +44,95 @@ export default function ChangelogPage() {
           <h1 id="changelog-h1">SonoKeep Changelog.</h1>
           <p className="lead">
             Verified version history for SonoKeep on macOS 14.0 Sonoma or later
-            (Universal: Apple Silicon &amp; Intel). Full source history is
-            available on <a href={GITHUB_URL}>GitHub</a>.
+            (Universal: Apple Silicon &amp; Intel) and iOS/iPadOS 17.0 or later.
+            Full source history is available on <a href={GITHUB_URL}>GitHub</a>.
           </p>
           <nav className="jump-rail" aria-label="Release versions">
+            <a href="#v1-2-0">Version 1.2.0</a>
             <a href="#v1-1-0">Version 1.1.0</a>
             <a href="#v1-0-0">Version 1.0.0</a>
           </nav>
         </div>
       </section>
 
-      <section className="section" id="v1-1-0" aria-labelledby="v11-h2">
+      <section className="section" id="v1-2-0" aria-labelledby="v12-h2">
+        <div className="wrap">
+          <article className="prose">
+            <h2 id="v12-h2">Version 1.2.0 (December 2026)</h2>
+            <p>
+              SonoKeep 1.2.0 extends your owned music library across Mac,
+              iPhone, and iPad with direct local Wi-Fi sync over the open{" "}
+              <code>SKS2</code> protocol, adds a redesigned searchable Settings
+              window and unified theme tokens on macOS, and introduces Digital
+              Mixtape, Streaming Playlist Matcher, and Local Album Notes. Every
+              playback, library, and sync feature is free across all three
+              platforms, with an optional $14.99 one-time Family Sharing
+              cosmetics-only Supporter purchase on iPhone and iPad.
+            </p>
+
+            <h3>iPhone &amp; iPad Apps (iOS 17.0 / iPadOS 17.0+) &amp; SKS2 Direct Wi-Fi Sync</h3>
+            <ul>
+              <li>
+                <strong>Native iPhone &amp; iPad apps (iOS 17.0+):</strong>{" "}
+                Built on the shared SQLite catalog and audio engine with
+                customizable Home shelves, saved queues, synced LRC lyrics,
+                per-output 10-band EQ, typo-tolerant fuzzy search, tag editor
+                with separate plain and synced lyrics handling, CarPlay, Home
+                Screen widgets, and an adaptive iPad split layout with
+                persistent playback controls.
+              </li>
+              <li>
+                <strong>Direct Wi-Fi Sync (open <code>SKS2</code> protocol):</strong>{" "}
+                Local-network TLS pairing and incremental delta sync between
+                Mac, iPhone, and iPad with zero cloud accounts, per-device
+                transcoding (original lossless, AAC 256/320, or 16/44.1 ALAC),
+                custom storage limits up to 512 GB, and bidirectional metadata,
+                play count, and playlist updates. Android companion is coming
+                soon.
+              </li>
+            </ul>
+
+            <h3>Redesigned Mac Settings, Themes &amp; Craft</h3>
+            <ul>
+              <li>
+                <strong>Searchable Settings window:</strong> Press{" "}
+                <kbd>⌘F</kbd> in Settings to filter every option across panes
+                with keyboard navigation, clearer audio hardware controls,
+                database optimization, and quick links to the SonoKeep Charter
+                and Star on GitHub.
+              </li>
+              <li>
+                <strong>Unified Themes &amp; WCAG AA contrast:</strong> Paper,
+                Graphite Dark, Studio, and Studio Mono themes plus all 5 free
+                accents share identical calibrated color tokens across Mac,
+                iPhone, and iPad, with adaptive button contrast in Light and
+                Dark appearances and refined sidebar selection styling.
+              </li>
+            </ul>
+
+            <h3>Digital Mixtape, Streaming Playlist Matcher &amp; Local Album Notes</h3>
+            <ul>
+              <li>
+                <strong>Digital Mixtape:</strong> Export any curated playlist as
+                a self-contained portable mixtape folder with cover artwork,
+                liner notes, and relative playlists.
+              </li>
+              <li>
+                <strong>Streaming Playlist Matcher:</strong> Import exported
+                CSV, TXT, M3U, or M3U8 playlists and match tracks against the
+                music you already own locally with interactive match review.
+              </li>
+              <li>
+                <strong>Local Album Notes:</strong> Keep private on-device liner
+                notes per album on Mac, iPhone, and iPad, with Markdown archive
+                export in Settings.
+              </li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section className="section section-surface" id="v1-1-0" aria-labelledby="v11-h2">
         <div className="wrap">
           <article className="prose">
             <h2 id="v11-h2">Version 1.1.0 (December 2026, includes 1.0.1 fixes)</h2>
@@ -129,10 +207,10 @@ export default function ChangelogPage() {
                 memory.
               </li>
               <li>
-                <strong>What&apos;s next:</strong> iPhone sync is next. Take
-                your albums and playlists with you, without a streaming
-                subscription. It is not in SonoKeep yet. I will give a date when
-                it works.
+                <strong>Portable Sync foundation:</strong> Prepared the{" "}
+                <Link href="/#iphone">iPhone</Link> and{" "}
+                <Link href="/#ipad">iPad</Link> companion workflow ahead of
+                Direct Wi-Fi Sync in 1.2.0.
               </li>
             </ul>
           </article>
@@ -140,7 +218,7 @@ export default function ChangelogPage() {
       </section>
 
       <section
-        className="section section-surface"
+        className="section"
         id="v1-0-0"
         aria-labelledby="v1-h2"
       >

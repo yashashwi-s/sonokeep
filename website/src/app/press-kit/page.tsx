@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/IntentLink";
 import { JsonLd } from "@/components/JsonLd";
 import {
   AUTHOR_NAME,
@@ -13,19 +13,19 @@ import {
 export const metadata = buildPageMetadata({
   title: "SonoKeep Press Kit: App Icon, Screenshots & Fact Sheet",
   description:
-    "Official SonoKeep 1.1 press kit for journalists and reviewers: 1024px app icon, 1200x630 social card, Light and Dark macOS screenshots, verified fact sheet, boilerplate copy, Apache-2.0 source link, and press contact.",
+    "Official SonoKeep 1.2 press kit for journalists and reviewers: 1024px app icon, 1200x630 social card, launch film, Mac, iPhone, and iPad screenshots, verified 1.2.0 fact sheet, boilerplate copy, Apache-2.0 source link, and press contact.",
   ogDescription:
-    "Download official SonoKeep 1.1 brand assets, review verified technical facts and benchmarks, and reach press contact yashashwisinghania@gmail.com.",
+    "Download official SonoKeep 1.2 brand assets, review verified Mac, iPhone, and iPad technical facts and benchmarks, and reach press contact yashashwisinghania@gmail.com.",
   twitterDescription:
-    "Official SonoKeep 1.1 icon, screenshots, social card, verified fact sheet, and boilerplate descriptions for press and reviewers.",
+    "Official SonoKeep 1.2 icon, Mac/iPhone/iPad screenshots, social card, verified fact sheet, and boilerplate descriptions for press and reviewers.",
   path: "/press-kit",
 });
 
 const jsonLd = buildJsonLdGraph({
   path: "/press-kit",
   pageName: "SonoKeep Press Kit: App Icon, Screenshots & Fact Sheet",
-  dateModified: "2026-12-08",
-  softwareVersion: "1.1.0",
+  dateModified: "2026-12-13",
+  softwareVersion: "1.2.0",
   includeSoftwareMedia: true,
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
@@ -47,10 +47,27 @@ export default function PressKitPage() {
           </nav>
           <h1 id="press-h1">SonoKeep Press Kit.</h1>
           <p className="lead">
-            Direct links to high-resolution app artwork, verified 1.1.0
-            specifications, ready-to-quote descriptions, open-source repository,
-            and press contact details.
+            Direct links to high-resolution app artwork, the launch film, screenshots from all three apps, verified Mac specifications and press contact details.
           </p>
+        </div>
+      </section>
+
+      <section className="section section-surface" aria-labelledby="media-heading">
+        <div className="wrap spread">
+          <div>
+            <h2 id="media-heading">Needle <em>Drop.</em></h2>
+            <p>Our 40-second launch film features SonoKeep on Mac alongside iPhone and iPad captures from the iOS/iPadOS 17.0+ builds.</p>
+            <div className="cta-row">
+              <a href="/film/needle-drop.mp4" download className="btn btn-secondary">Download film</a>
+              <a href="/screens/phoneNow.webp" download className="btn btn-secondary">iPhone image</a>
+              <a href="/screens/padAlbum.webp" download className="btn btn-secondary">iPad image</a>
+            </div>
+          </div>
+          <video aria-label="Needle Drop" controls playsInline preload="none" poster="/film/cover.webp" width="1920" height="1080">
+            <source src="/film/needle-drop-720.mp4" media="(max-width: 760px)" type="video/mp4" />
+            <source src="/film/needle-drop.mp4" type="video/mp4" />
+            <track kind="captions" src="/film/needle-drop.vtt" srcLang="en" label="English"/>
+          </video>
         </div>
       </section>
 
@@ -84,7 +101,7 @@ export default function PressKitPage() {
               <h3>Social Card (1200 x 630 PNG)</h3>
               <p>
                 Editorial Open Graph and social preview card featuring the
-                SonoKeep 1.1 headline and Gallery screenshot.
+                SonoKeep logo and all three devices.
               </p>
               <div className="cta-row">
                 <a className="btn btn-secondary" href="/assets/og-image.png">
@@ -137,7 +154,7 @@ export default function PressKitPage() {
           <div className="section-header">
             <h2 id="facts-h2">Verified fact sheet</h2>
             <p>
-              Verified specifications for SonoKeep 1.1.0 as of December 8, 2026.
+              Verified specifications for SonoKeep 1.2.0 as of December 13, 2026.
             </p>
           </div>
 
@@ -150,7 +167,7 @@ export default function PressKitPage() {
             <table className="data-table">
               <caption>
                 Verified product specifications and benchmarks for SonoKeep
-                1.1.0
+                1.2.0
               </caption>
               <thead>
                 <tr>
@@ -161,11 +178,11 @@ export default function PressKitPage() {
               <tbody>
                 <tr>
                   <th scope="row">Product Name &amp; Version</th>
-                  <td>SonoKeep 1.1.0</td>
+                  <td>SonoKeep 1.2.0</td>
                 </tr>
                 <tr>
                   <th scope="row">Headline</th>
-                  <td>Your music library, back on your Mac.</td>
+                  <td>Your music. Yours to keep.</td>
                 </tr>
                 <tr>
                   <th scope="row">Developer</th>
@@ -183,28 +200,45 @@ export default function PressKitPage() {
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Platform</th>
+                  <th scope="row">Platforms</th>
                   <td>
                     macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp;
-                    Intel)
+                    Intel); iPhone &amp; iPad on iOS 17.0 / iPadOS 17.0 or
+                    later; Android companion coming soon
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">Pricing &amp; Distribution</th>
                   <td>
-                    Free. No subscription, no account. Every feature in 1.1 is
-                    free, including all 5 accents (System, Vermilion, Slate
-                    Blue, Forest, Graphite). Portable &amp; Folder Sync included
+                    Free on Mac, iPhone, and iPad with no account or
+                    subscription, including all 5 core accents (System,
+                    Vermilion, Slate Blue, Forest, Graphite) and 4 core themes
+                    (Paper, Graphite Dark, Studio, Studio Mono). Optional $14.99
+                    one-time Supporter purchase on iOS/iPadOS (with Family
+                    Sharing) unlocks extra cosmetic themes, accents, app icons,
+                    and Now Playing styles. Portable &amp; Folder Sync included
                     for DAPs, SD cards, USB drives, car drives, and Rockbox
                     iPods.
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">What&apos;s Next</th>
+                  <th scope="row">iPhone, iPad &amp; SKS2 Wi-Fi Sync</th>
                   <td>
-                    iPhone sync. Take your albums and playlists with you,
-                    without a streaming subscription. It is not in SonoKeep yet.
-                    I will give a date when it works.
+                    Native iOS 17.0+ and iPadOS 17.0+ apps with direct
+                    local-network TLS pairing and incremental delta sync over
+                    the open <code>SKS2</code> protocol (up to 512 GB custom
+                    limits, lossless or AAC/ALAC transcoding, bidirectional play
+                    counts and edits). Open source on GitHub; App Store releases
+                    coming soon.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">1.2 Curation &amp; Settings</th>
+                  <td>
+                    Searchable Mac Settings window (<code>⌘F</code>), Digital
+                    Mixtape export, Streaming Playlist Matcher (CSV, TXT, M3U,
+                    M3U8), and Local Album Notes across Mac, iPhone, and iPad
+                    with Markdown archive export.
                   </td>
                 </tr>
                 <tr>
@@ -297,34 +331,35 @@ export default function PressKitPage() {
             <div className="split-col">
               <h3>Short description</h3>
               <div className="quote-box">
-                Your music library, back on your Mac. Play the music you own, as
-                a wall of albums or a fast song list. Bring your playlists,
-                ratings and play counts from the app you use now. No
-                subscription, and your files stay untouched unless you say so.
+                SonoKeep is a free, open-source music player for Mac, iPhone, and iPad with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts.
               </div>
             </div>
 
             <div className="split-col">
               <h3>Long description</h3>
               <div className="quote-box">
-                SonoKeep 1.1 is a free, open-source (Apache-2.0) native macOS
-                14.0 Sonoma+ Universal music player and library manager for the
-                music you already own: CDs you ripped, albums you bought, files
-                you have kept for years. Tell SonoKeep where your music is and
-                start playing while it finds the rest, or import playlists,
-                ratings, play counts and Date Added from Apple Music, MusicBee,
-                foobar2000 and Swinsian 3. Choose what&apos;s in the sidebar,
-                how dense the list is, which columns you see and what sits
-                beside your music, save it as a layout, and switch any time.
-                SonoKeep reads your folders where they are and does not change
-                them; edited tags and covers stay in SonoKeep through rescans,
-                and Safe Tag Writing saves a .sktagbak backup first so every
-                edit is undoable. Exclusive Mode for USB DACs, automatic
-                sample-rate switching, DSD64/128, parametric EQ and headphone
-                profiles are ready when you want them, with 12 built-in formats
-                and a 500,000-track SQLite catalog. Free. No subscription, no
-                account. Every feature in 1.1 is free, including all 5 accents.
-                It&apos;s your music. Keep it.
+                SonoKeep 1.2 is a free, open-source (Apache-2.0) music player
+                and library manager for Mac (macOS 14.0 Sonoma+ Universal),
+                iPhone, and iPad (iOS/iPadOS 17.0+) built for the music you
+                already own. Tell SonoKeep where your music is and start playing
+                while it finds the rest, import playlists, ratings, play counts,
+                and Date Added from Apple Music, MusicBee, foobar2000, or
+                Swinsian 3, or match exported streaming playlists against local
+                files with Streaming Playlist Matcher. Pair directly over local
+                Wi-Fi between Mac, iPhone, and iPad using the open SKS2 protocol
+                with zero cloud servers, export portable Digital Mixtapes, keep
+                Local Album Notes with Markdown export, and customize searchable
+                Mac Settings, layouts, and themes across all three platforms.
+                SonoKeep reads your folders read-only by default, preserves
+                edits through rescans, and backs up files with .sktagbak
+                snapshots when Safe Tag Writing is enabled. Exclusive Mode for
+                USB DACs, automatic sample-rate switching, DSD64/128, parametric
+                EQ, and headphone profiles are ready when you want them, with 12
+                built-in formats and a 500,000-track SQLite catalog on Mac.
+                Every playback, library, and sync feature is free across Mac,
+                iPhone, and iPad, with an optional $14.99 Family Sharing
+                cosmetics-only Supporter purchase on iOS. It&apos;s your music.
+                Keep it.
               </div>
             </div>
           </div>
@@ -360,7 +395,7 @@ export default function PressKitPage() {
               <p>
                 Inspect the full Apache-2.0 source code on{" "}
                 <a href={GITHUB_URL}>GitHub</a>, read the{" "}
-                <Link href="/changelog">1.1.0 Changelog</Link>, or review our{" "}
+                <Link href="/changelog">1.2.0 Changelog</Link>, or review our{" "}
                 <Link href="/privacy">Privacy Policy</Link>.
               </p>
             </div>

@@ -1,20 +1,24 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/IntentLink";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GITHUB_URL } from "@/lib/seo";
 import { ThemeToggle } from "./ThemeToggle";
 
 const PRIMARY_LINKS = [
+  { href: "/#listen", label: "Listen" },
+  { href: "/#mac", label: "Mac" },
+  { href: "/#iphone", label: "iPhone" },
+  { href: "/#ipad", label: "iPad" },
   { href: "/features", label: "Features" },
   { href: "/compare", label: "Compare" },
-  { href: "/faq", label: "FAQ" },
-  { href: "/support", label: "Support" },
 ];
 
 const MOBILE_LINKS = [
   ...PRIMARY_LINKS,
+  { href: "/faq", label: "FAQ" },
+  { href: "/support", label: "Support" },
   { href: "/privacy", label: "Privacy" },
 ];
 
@@ -49,14 +53,8 @@ export function SiteHeader() {
       data-scrolled={scrolled || drawerOpen ? "true" : "false"}
     >
       <div className="wrap header-inner">
-        <Link className="brand" href="/" aria-label="SonoKeep home">
-          <img
-            className="brand-icon"
-            src="/assets/sonokeep-icon-128.png"
-            width={26}
-            height={26}
-            alt=""
-          />
+        <Link className="brand" href="/" onClick={() => setDrawerOpen(false)} aria-label="SonoKeep home">
+          <img className="brand-icon" width="50" height="50" src="/assets/sonokeep-icon-128.png" alt="" />
           <span>SonoKeep</span>
         </Link>
 
@@ -73,30 +71,8 @@ export function SiteHeader() {
         </nav>
 
         <div className="header-controls">
-          <a
-            className="star-repo-btn"
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Star SonoKeep on GitHub"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M8 1.75l1.87 3.79 4.18.61-3.02 2.95.71 4.16L8 11.3l-3.74 1.96.71-4.16-3.02-2.95 4.18-.61L8 1.75z"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>Star</span>
-          </a>
           <ThemeToggle />
+          <Link className="get-app" href="/#availability" onClick={() => setDrawerOpen(false)}>Get SonoKeep</Link>
           <button
             className="icon-btn menu-toggle"
             type="button"
@@ -131,6 +107,10 @@ export function SiteHeader() {
         data-open={drawerOpen ? "true" : "false"}
       >
         <div className="mobile-drawer-inner">
+          <Link href="/#availability" onClick={() => setDrawerOpen(false)}>
+            <img className="inline-block mr-2" src="/assets/sonokeep-icon-128.png" width="30" height="30" alt="" />
+            Get SonoKeep
+          </Link>
           {MOBILE_LINKS.map((item) => (
             <Link
               key={item.href}
@@ -147,7 +127,7 @@ export function SiteHeader() {
             rel="noopener noreferrer"
             onClick={() => setDrawerOpen(false)}
           >
-            Star on GitHub
+            Source on GitHub
           </a>
         </div>
       </nav>

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/IntentLink";
 import { JsonLd } from "@/components/JsonLd";
 import { KEYBOARD_SHORTCUTS } from "@/data/guides";
 import {
@@ -25,7 +25,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/support",
   pageName: "SonoKeep Support: Troubleshooting, Shortcuts & Bug Reports",
-  dateModified: "2026-12-08",
+  dateModified: "2026-12-12",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Support", item: `${SITE_URL}/support` },
@@ -48,13 +48,23 @@ export default function SupportPage() {
             Troubleshooting, shortcuts, and bug reports.
           </h1>
           <p className="lead">
-            Everything you need to verify USB DAC playback, look up macOS
-            keyboard shortcuts, back up your library, or reach the developer
-            directly.
+            Find help with the web player, iPhone and iPad Wi-Fi sync (iOS 17.0+), USB DAC playback, macOS keyboard shortcuts, and library backups.
           </p>
         </div>
       </section>
 
+      <section className="section" aria-labelledby="getting-started">
+        <div className="wrap split-grid">
+          <div className="split-col">
+            <h2 id="getting-started">Playing a file here</h2>
+            <p>Open the <Link href="/#listen">web player</Link>, choose Play your own file and pick one track. Try an MP3 if your browser can’t decode it. Use either track arrow to return to the samples.</p>
+          </div>
+          <div className="split-col">
+            <h2>iPhone, iPad, and SKS2 Wi-Fi Sync</h2>
+            <p>The <Link href="/#iphone">iPhone</Link> and <Link href="/#ipad">iPad</Link> apps run on iOS 17.0 / iPadOS 17.0 or later and pair directly with Mac over local Wi-Fi using the open <code>SKS2</code> protocol (with up to 512 GB custom limits). Portable Sync on Mac also handles SD cards, USB drives, and DAPs. Android companion is coming soon.</p>
+          </div>
+        </div>
+      </section>
       <section
         className="section"
         id="shortcuts"
