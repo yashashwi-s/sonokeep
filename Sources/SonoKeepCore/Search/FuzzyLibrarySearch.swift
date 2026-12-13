@@ -465,7 +465,7 @@ public enum FuzzySearchMatcher {
 
     /// Strips an optional leading LRC timestamp `[mm:ss.xx]` without regex compilation overhead.
     @inline(__always)
-    private static func stripLRCPrefix(_ line: String) -> String {
+    internal static func stripLRCPrefix(_ line: String) -> String {
         var working = line.trimmingCharacters(in: .whitespacesAndNewlines)
         while working.first == "[", let closeIdx = working.firstIndex(of: "]") {
             working = working[working.index(after: closeIdx)...].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -482,14 +482,20 @@ public enum FuzzySearchMatcher {
             .joined(separator: "\n")
     }
 
-    /// Extracts the lyric line that best matches `queryTokens` (exact, prefix, fuzzy, or phonetic).
+    /// Extracts the lyric line that best matches `queryTokens` (aligned with `scoreMatch`:
+    /// exact, prefix, fuzzy, fuzzy-prefix, and phonetic matching).
     public static func lyricSnippet(from lyrics: String, queryTokens: [String], maxLength: Int = 90) -> String? {
-        let validTokens = queryTokens.filter { $0.count >= 2 }
-        let pairedTokens = validTokens.map { ($0, Array($0.utf8)) }
+        let nonEmptyTokens = queryTokens.filter { !$0.isEmpty }
+        guard !nonEmptyTokens.isEmpty else { return nil }
+        let normQuery = nonEmptyTokens.joined(separator: " ")
+        let queryTokenBytes = nonEmptyTokens.map { Array($0.utf8) }
+        let pairedTokens = nonEmptyTokens.map { ($0, Array($0.utf8)) }
         let lines = lyrics.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline)
 
-        var bestLine: String?
-        var bestScore = 0.0
+        var bestFullLine: String?
+        var bestFullScore = -1.0
+        var bestPartialLine: String?
+        var bestPartialScore = 0.0
 
         for rawSub in lines {
             let trimmed = stripLRCPrefix(String(rawSub))
@@ -497,42 +503,43 @@ public enum FuzzySearchMatcher {
             let normLine = normalize(trimmed, stripLeadingThe: false)
             guard !normLine.isEmpty else { continue }
             let lineTokens = tokenize(normLine).map { Array($0.utf8) }
+            guard !lineTokens.isEmpty else { continue }
 
+            // First prefer lines that satisfy full scoreMatch across all query tokens on the same line.
+            if let fullScore = scoreMatch(
+                normalizedQuery: normQuery,
+                queryTokenBytes: queryTokenBytes,
+                candidateNormalized: normLine,
+                candidateTokens: lineTokens
+            ), fullScore > bestFullScore {
+                bestFullScore = fullScore
+                bestFullLine = trimmed
+            }
+
+            if bestFullLine != nil {
+                continue
+            }
+
+            // Fallback partial line scoring for direct callers passing multi-line queries.
             var lineScore = 0.0
             for (qStr, qBytes) in pairedTokens {
-                if normLine.contains(qStr) {
-                    lineScore += 4.0
-                    continue
-                }
-                let maxDist = maxAllowedDistance(forTokenLength: qBytes.count)
-                if maxDist > 0 {
-                    var bestWordBonus = 0.0
-                    for cBytes in lineTokens {
-                        if abs(cBytes.count - qBytes.count) <= maxDist,
-                           let dist = damerauLevenshteinBytes(qBytes, aCount: qBytes.count, cBytes, bCount: cBytes.count, maxDistance: maxDist) {
-                            let samePrefix = (!qBytes.isEmpty && !cBytes.isEmpty && qBytes[0] == cBytes[0]) ? 0.6 : 0.0
-                            let candidateBonus = max(1.0, 2.2 - Double(dist) * 0.4 + samePrefix)
-                            if candidateBonus > bestWordBonus { bestWordBonus = candidateBonus }
-                        }
-                    }
-                    if bestWordBonus > 0 {
-                        lineScore += bestWordBonus
-                    } else if qBytes.count >= 3 {
-                        let qPhon = phoneticKeyBytes(qBytes)
-                        if !qPhon.isEmpty, lineTokens.contains(where: { phoneticKeyBytes($0) == qPhon }) {
-                            lineScore += 1.5
-                        }
-                    }
+                if let tokenScore = scoreMatch(
+                    normalizedQuery: qStr,
+                    queryTokenBytes: [qBytes],
+                    candidateNormalized: normLine,
+                    candidateTokens: lineTokens
+                ) {
+                    lineScore += tokenScore
                 }
             }
 
-            if lineScore > bestScore {
-                bestScore = lineScore
-                bestLine = trimmed
+            if lineScore > bestPartialScore {
+                bestPartialScore = lineScore
+                bestPartialLine = trimmed
             }
         }
 
-        if let bestLine {
+        if let bestLine = bestFullLine ?? bestPartialLine {
             return String(bestLine.prefix(maxLength))
         }
         return nil
@@ -564,6 +571,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
 
     private struct IndexedName {
         let normalizedKey: String
+        let searchText: String
         let displayName: String
         let trackCount: Int
         let tokens: [[UInt8]]
@@ -575,23 +583,38 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         let tokens: [[UInt8]]
     }
 
-    private struct IndexedLyric {
-        let trackIndex: Int32
+    private struct IndexedLyricLine {
+        let rawTrimmed: String
         let normalized: String
         let tokens: [[UInt8]]
     }
 
-    /// Packed 2-byte prefix (`UInt16`) or 3-byte trigram (`UInt32`) inverted posting tables for zero-String-alloc lookup.
+    private struct IndexedLyric {
+        let trackIndex: Int32
+        let normalized: String
+        let tokens: [[UInt8]]
+        let lines: [IndexedLyricLine]
+    }
+
+    /// Packed 1-byte token (`UInt8`), 2-byte prefix (`UInt16`), or 3-byte trigram (`UInt32`) inverted posting tables for zero-String-alloc lookup.
     private struct FastPostingTable {
+        var singleChar: [UInt8: [Int32]] = [:]
         var prefix2: [UInt16: [Int32]] = [:]
         var trigram3: [UInt32: [Int32]] = [:]
 
         mutating func add(tokens: [[UInt8]], docID: Int32) {
+            var seenC1 = Set<UInt8>()
             var seenP2 = Set<UInt16>()
             var seenT3 = Set<UInt32>()
 
             for token in tokens {
                 let len = token.count
+                if len == 1 {
+                    let c1 = token[0]
+                    if seenC1.insert(c1).inserted {
+                        singleChar[c1, default: []].append(docID)
+                    }
+                }
                 if len >= 2 {
                     let p2 = (UInt16(token[0]) << 8) | UInt16(token[1])
                     if seenP2.insert(p2).inserted {
@@ -682,6 +705,12 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
 
             if len == 1 {
                 let targetByte = token[0]
+                if let exactSingle = singleChar[targetByte] {
+                    let sliceCount = min(exactSingle.count, maxPerPosting)
+                    for i in 0..<sliceCount {
+                        votes[exactSingle[i], default: 0] += 4
+                    }
+                }
                 for (p2, list) in prefix2 where UInt8(p2 >> 8) == targetByte {
                     for doc in list.prefix(maxPerPosting / 8) {
                         votes[doc, default: 0] += 1
@@ -765,7 +794,11 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
     private let playlistTable: FastPostingTable
     private let lyricTable: FastPostingTable
 
-    public init(tracks: [FuzzyTrackRecord], playlists: [FuzzyPlaylistRecord] = []) {
+    public init(
+        tracks: [FuzzyTrackRecord],
+        playlists: [FuzzyPlaylistRecord] = [],
+        groupedAlbums: [GroupedAlbum]? = nil
+    ) {
         var indexedSongs: [IndexedSong] = []
         indexedSongs.reserveCapacity(tracks.count)
         var sTable = FastPostingTable()
@@ -774,13 +807,26 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         var artistCounts: [String: (name: String, count: Int)] = [:]
         var composerCounts: [String: (name: String, count: Int)] = [:]
 
+        // Reuse the browser's grouping when available. A compilation can span artists
+        // and discs with different raw tags but must lead to one navigable album.
+        if let groupedAlbums {
+            for album in groupedAlbums {
+                albumMap[album.id] = (album.title, album.albumArtist, album.artworkHash)
+                let key = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+                let count = (artistCounts[key]?.count ?? 0) + album.tracks.count
+                artistCounts[key] = (album.albumArtist, count)
+            }
+        }
+
         var indexedLyrics: [IndexedLyric] = []
         var lTable = FastPostingTable()
 
         for (idx, rec) in tracks.enumerated() {
             let normTitle = FuzzySearchMatcher.normalize(rec.title)
             let titleToks = FuzzySearchMatcher.tokenize(normTitle).map { Array($0.utf8) }
-            let combinedStr = [rec.title, rec.artist, rec.album]
+            // Keep album hits in Albums. A loose phonetic match to one word in the
+            // title plus another word from the album is too weak to suggest a song.
+            let combinedStr = [rec.title, rec.artist]
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
             let normCombined = FuzzySearchMatcher.normalize(combinedStr, stripLeadingThe: false)
@@ -796,28 +842,21 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
             ))
             sTable.add(tokens: combinedToks, docID: docID)
 
-            // Collect unique albums
-            let trimmedAlbum = AlbumGrouper.cleanDisplayString(rec.album)
-            if !trimmedAlbum.isEmpty {
-                let resolvedArtist = rec.albumArtist.isEmpty ? rec.artist : rec.albumArtist
-                let key = "\(AlbumGrouper.normalizeGroupingToken(resolvedArtist))|\(AlbumGrouper.normalizeGroupingToken(trimmedAlbum))"
-                if albumMap[key] == nil {
-                    albumMap[key] = (trimmedAlbum, resolvedArtist, rec.artworkHash)
-                } else if albumMap[key]?.art == nil, let art = rec.artworkHash {
-                    albumMap[key]?.art = art
-                }
-            }
-
-            // Collect unique artists
-            let trimmedArtist = AlbumGrouper.cleanDisplayString(rec.artist)
-            if !trimmedArtist.isEmpty {
-                let key = FuzzySearchMatcher.normalize(trimmedArtist)
-                if !key.isEmpty {
-                    if let existing = artistCounts[key] {
-                        artistCounts[key] = (existing.name, existing.count + 1)
-                    } else {
-                        artistCounts[key] = (trimmedArtist, 1)
+            if groupedAlbums == nil {
+                let album = AlbumGrouper.stripDiscSuffix(from: rec.album).baseTitle
+                let artist = AlbumGrouper.cleanDisplayString(rec.albumArtist.isEmpty ? rec.artist : rec.albumArtist)
+                let artistKey = AlbumGrouper.normalizeGroupingToken(artist)
+                if !album.isEmpty {
+                    let key = "\(artistKey)|\(AlbumGrouper.normalizeGroupingToken(album))"
+                    if albumMap[key] == nil {
+                        albumMap[key] = (album, artist, rec.artworkHash)
+                    } else if albumMap[key]?.art == nil, let art = rec.artworkHash {
+                        albumMap[key]?.art = art
                     }
+                }
+                if !artistKey.isEmpty {
+                    let existing = artistCounts[artistKey]
+                    artistCounts[artistKey] = (existing?.name ?? artist, (existing?.count ?? 0) + 1)
                 }
             }
 
@@ -825,7 +864,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
             for comp in rec.composers {
                 let cleaned = AlbumGrouper.cleanDisplayString(comp)
                 guard !cleaned.isEmpty else { continue }
-                let key = FuzzySearchMatcher.normalize(cleaned)
+                let key = AlbumGrouper.normalizeGroupingToken(cleaned)
                 guard !key.isEmpty else { continue }
                 if let existing = composerCounts[key] {
                     composerCounts[key] = (existing.name, existing.count + 1)
@@ -834,14 +873,39 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
                 }
             }
 
-            // Index lyrics when present (strip LRC timestamps & metadata headers like [ti:...])
+            // Index lyrics per line when present (strip LRC timestamps & metadata headers like [ti:...])
             if let lyricRaw = rec.lyricsText, !lyricRaw.isEmpty {
-                let cleanedLyric = FuzzySearchMatcher.plainLyricText(from: lyricRaw)
-                let normLyric = FuzzySearchMatcher.normalize(cleanedLyric, stripLeadingThe: false)
-                if !normLyric.isEmpty {
-                    let lyricToks = Array(Set(FuzzySearchMatcher.tokenize(normLyric))).map { Array($0.utf8) }
+                let rawLines = lyricRaw.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline)
+                var indexedLines: [IndexedLyricLine] = []
+                indexedLines.reserveCapacity(rawLines.count)
+                var uniqueTokens = Set<String>()
+                var normalizedParts: [String] = []
+
+                for rawSub in rawLines {
+                    let trimmed = FuzzySearchMatcher.stripLRCPrefix(String(rawSub))
+                    guard !trimmed.isEmpty else { continue }
+                    let normLine = FuzzySearchMatcher.normalize(trimmed, stripLeadingThe: false)
+                    guard !normLine.isEmpty else { continue }
+                    let lineTokenStrings = FuzzySearchMatcher.tokenize(normLine)
+                    guard !lineTokenStrings.isEmpty else { continue }
+                    for tok in lineTokenStrings { uniqueTokens.insert(tok) }
+                    normalizedParts.append(normLine)
+                    indexedLines.append(IndexedLyricLine(
+                        rawTrimmed: trimmed,
+                        normalized: normLine,
+                        tokens: lineTokenStrings.map { Array($0.utf8) }
+                    ))
+                }
+
+                if !indexedLines.isEmpty {
+                    let lyricToks = uniqueTokens.map { Array($0.utf8) }
                     let lyricDocID = Int32(indexedLyrics.count)
-                    indexedLyrics.append(IndexedLyric(trackIndex: docID, normalized: normLyric, tokens: lyricToks))
+                    indexedLyrics.append(IndexedLyric(
+                        trackIndex: docID,
+                        normalized: normalizedParts.joined(separator: "\n"),
+                        tokens: lyricToks,
+                        lines: indexedLines
+                    ))
                     lTable.add(tokens: lyricToks, docID: lyricDocID)
                 }
             }
@@ -870,9 +934,10 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         indexedArtists.reserveCapacity(artistCounts.count)
         var arTable = FastPostingTable()
         for (key, val) in artistCounts {
-            let toks = FuzzySearchMatcher.tokenize(key).map { Array($0.utf8) }
+            let searchText = FuzzySearchMatcher.normalize(val.name)
+            let toks = FuzzySearchMatcher.tokenize(searchText).map { Array($0.utf8) }
             let docID = Int32(indexedArtists.count)
-            indexedArtists.append(IndexedName(normalizedKey: key, displayName: val.name, trackCount: val.count, tokens: toks))
+            indexedArtists.append(IndexedName(normalizedKey: key, searchText: searchText, displayName: val.name, trackCount: val.count, tokens: toks))
             arTable.add(tokens: toks, docID: docID)
         }
 
@@ -880,9 +945,10 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         indexedComposers.reserveCapacity(composerCounts.count)
         var cTable = FastPostingTable()
         for (key, val) in composerCounts {
-            let toks = FuzzySearchMatcher.tokenize(key).map { Array($0.utf8) }
+            let searchText = FuzzySearchMatcher.normalize(val.name)
+            let toks = FuzzySearchMatcher.tokenize(searchText).map { Array($0.utf8) }
             let docID = Int32(indexedComposers.count)
-            indexedComposers.append(IndexedName(normalizedKey: key, displayName: val.name, trackCount: val.count, tokens: toks))
+            indexedComposers.append(IndexedName(normalizedKey: key, searchText: searchText, displayName: val.name, trackCount: val.count, tokens: toks))
             cTable.add(tokens: toks, docID: docID)
         }
 
@@ -941,7 +1007,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
                 queryTokenBytes: queryTokenBytes,
                 candidateNormalized: item.normalizedTitle,
                 candidateTokens: item.titleTokens
-            ).map { $0 + 50.0 } // Boost title matches above album/artist-only song matches
+            ).map { $0 + 50.0 } // Boost title matches above artist-only song matches
 
             if bestScore == nil {
                 bestScore = FuzzySearchMatcher.scoreMatch(
@@ -996,7 +1062,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
             if let score = FuzzySearchMatcher.scoreMatch(
                 normalizedQuery: normQuery,
                 queryTokenBytes: queryTokenBytes,
-                candidateNormalized: item.normalizedKey,
+                candidateNormalized: item.searchText,
                 candidateTokens: item.tokens
             ) {
                 artistHits.append(FuzzyNameMatch(
@@ -1018,7 +1084,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
             if let score = FuzzySearchMatcher.scoreMatch(
                 normalizedQuery: normQuery,
                 queryTokenBytes: queryTokenBytes,
-                candidateNormalized: item.normalizedKey,
+                candidateNormalized: item.searchText,
                 candidateTokens: item.tokens
             ) {
                 composerHits.append(FuzzyNameMatch(
@@ -1059,19 +1125,30 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         playlistHits.sort { $0.score > $1.score }
         if playlistHits.count > cap { playlistHits.removeSubrange(cap..<playlistHits.count) }
 
-        // 6. Lyrics
+        // 6. Lyrics (require multi-token lyric queries to match on the same line)
         let lyricCandidates = lyricTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 150)
         var lyricHits: [FuzzyTrackMatch] = []
         for docID in lyricCandidates {
             let item = lyrics[Int(docID)]
-            if let score = FuzzySearchMatcher.scoreMatch(
-                normalizedQuery: normQuery,
-                queryTokenBytes: queryTokenBytes,
-                candidateNormalized: item.normalized,
-                candidateTokens: item.tokens
-            ) {
+            var bestLineScore: Double?
+            var bestLineText: String?
+            for line in item.lines {
+                if let lineScore = FuzzySearchMatcher.scoreMatch(
+                    normalizedQuery: normQuery,
+                    queryTokenBytes: queryTokenBytes,
+                    candidateNormalized: line.normalized,
+                    candidateTokens: line.tokens
+                ) {
+                    if bestLineScore == nil || lineScore > bestLineScore! {
+                        bestLineScore = lineScore
+                        bestLineText = line.rawTrimmed
+                    }
+                }
+            }
+            if let score = bestLineScore {
                 let song = songs[Int(item.trackIndex)].record
-                let snippet = song.lyricsText.flatMap { FuzzySearchMatcher.lyricSnippet(from: $0, queryTokens: queryTokens) }
+                let snippet = bestLineText.map { String($0.prefix(90)) }
+                    ?? song.lyricsText.flatMap { FuzzySearchMatcher.lyricSnippet(from: $0, queryTokens: queryTokens) }
                 lyricHits.append(FuzzyTrackMatch(
                     trackID: song.id,
                     title: song.title,

@@ -4,16 +4,26 @@ import SwiftUI
 /// Displays both Smart Playlists and Manual Playlists with create, edit, and confirmed delete actions.
 public struct PlaylistsView: View {
     @ObservedObject private var store: MobileLibraryStore
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @StateObject private var change = LibraryChange()
 
+    @StateObject private var creation = LibraryChange()
     @State private var showingNewManualSheet = false
     @State private var showingNewSmartSheet = false
     @State private var newManualName = ""
     @State private var newManualDescription = ""
+    @State private var confirmingDiscardNewManual = false
     @State private var manualPendingDeletion: ManualPlaylist?
     @State private var smartPendingDeletion: SmartPlaylist?
 
     public init(store: MobileLibraryStore) {
         self.store = store
+    }
+
+    private var hasNewManualEdits: Bool {
+        !newManualName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !newManualDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     public var body: some View {
@@ -24,16 +34,24 @@ public struct PlaylistsView: View {
                 } description: {
                     Text("Create a manual playlist or a rule-based smart playlist.")
                 } actions: {
-                    HStack(spacing: 10) {
+                    let buttonLayout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: 10))
+                        : AnyLayout(HStackLayout(spacing: 10))
+                    buttonLayout {
                         Button("New Playlist") {
+                            newManualName = ""
+                            newManualDescription = ""
                             showingNewManualSheet = true
                         }
                         .buttonStyle(.borderedProminent)
+                        .mobileProminentButtonTint()
+                        .mobilePointerHover(.highlight)
 
                         Button("New Smart Playlist") {
                             showingNewSmartSheet = true
                         }
                         .buttonStyle(.bordered)
+                        .mobilePointerHover(.highlight)
                     }
                 }
             } else {
@@ -48,20 +66,21 @@ public struct PlaylistsView: View {
                                     HStack(spacing: 12) {
                                         Image(systemName: "gearshape.2")
                                             .font(.title3)
-                                            .foregroundStyle(Color.accentColor)
+                                            .foregroundStyle(palette.accentColor)
                                             .frame(width: 34, height: 34)
                                             .accessibilityHidden(true)
 
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(playlist.name)
                                                 .font(.body)
-                                                .lineLimit(1)
+                                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                             Text(MobileLibraryFormatting.songCountLabel(count))
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
                                         }
                                     }
                                 }
+                                .mobilePointerHover(.highlight)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
                                         smartPendingDeletion = playlist
@@ -76,12 +95,12 @@ public struct PlaylistsView: View {
                     if !store.manualPlaylists.isEmpty {
                         Section("Playlists") {
                             ForEach(store.manualPlaylists) { playlist in
-                                let count = store.tracks(for: playlist).count
+                                let entries = store.tracks(for: playlist)
                                 NavigationLink {
                                     ManualPlaylistDetailView(playlistID: playlist.id, store: store)
                                 } label: {
                                     HStack(spacing: 12) {
-                                        let coverTrack = store.tracks(for: playlist).first
+                                        let coverTrack = entries.first
                                         MobileArtworkImage(
                                             artworkHash: coverTrack?.artworkHash,
                                             trackFilePath: coverTrack?.filePath,
@@ -94,11 +113,23 @@ public struct PlaylistsView: View {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(playlist.name)
                                                 .font(.body)
-                                                .lineLimit(1)
-                                            Text(MobileLibraryFormatting.songCountLabel(count))
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                                            Text(MobileLibraryFormatting.playlistCountSummary(
+                                                localCount: entries.count,
+                                                totalCount: playlist.trackIDs.count
+                                            ))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
                                         }
+                                    }
+                                }
+                                .mobilePointerHover(.highlight)
+                                .mobilePlaylistTrackDropTarget(
+                                    playlistID: playlist.id,
+                                    playlistName: playlist.name
+                                ) { droppedIDs, targetPlaylistID in
+                                    change.perform("Couldn't add these songs") {
+                                        try await store.addTracks(droppedIDs, toManualPlaylist: targetPlaylistID)
                                     }
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -113,6 +144,7 @@ public struct PlaylistsView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .mobileGroupedListSurface()
             }
         }
         .navigationTitle("Playlists")
@@ -134,9 +166,11 @@ public struct PlaylistsView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel("Create playlist")
             }
         }
+        .libraryChangeFeedback(change)
         .sheet(isPresented: $showingNewManualSheet) {
             NavigationStack {
                 Form {
@@ -145,18 +179,25 @@ public struct PlaylistsView: View {
                         TextField("Description (optional)", text: $newManualDescription)
                     }
                 }
+                .mobileGroupedListSurface()
                 .navigationTitle("New Playlist")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { showingNewManualSheet = false }
+                        Button("Cancel") {
+                            if hasNewManualEdits {
+                                confirmingDiscardNewManual = true
+                            } else {
+                                showingNewManualSheet = false
+                            }
+                        }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Create") {
                             let name = newManualName
                             let desc = newManualDescription
-                            Task {
-                                _ = try? await store.createManualPlaylist(name: name, description: desc)
+                            creation.perform("Couldn't create this playlist") {
+                                try await store.createManualPlaylist(name: name, description: desc)
                                 showingNewManualSheet = false
                             }
                         }
@@ -164,13 +205,28 @@ public struct PlaylistsView: View {
                         .disabled(newManualName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
+                .confirmationDialog(
+                    "Discard your playlist changes?",
+                    isPresented: $confirmingDiscardNewManual,
+                    titleVisibility: .visible
+                ) {
+                    Button("Discard Changes", role: .destructive) {
+                        showingNewManualSheet = false
+                    }
+                    Button("Keep Editing", role: .cancel) {}
+                }
             }
+            .mobilePresentationSizingForm()
+            .mobileSheetTheme()
+            .libraryChangeFeedback(creation)
+            .interactiveDismissDisabled(hasNewManualEdits || creation.isWorking)
         }
         .sheet(isPresented: $showingNewSmartSheet) {
             SmartPlaylistEditorView(store: store, existing: nil)
+                .mobileSheetTheme()
         }
         .confirmationDialog(
-            "Delete Playlist",
+            manualPendingDeletion.map { "Delete \"\($0.name)\"?" } ?? "Delete Playlist?",
             isPresented: Binding(
                 get: { manualPendingDeletion != nil },
                 set: { if !$0 { manualPendingDeletion = nil } }
@@ -179,16 +235,16 @@ public struct PlaylistsView: View {
         ) {
             if let target = manualPendingDeletion {
                 Button("Delete \"\(target.name)\"", role: .destructive) {
-                    Task { try? await store.deleteManualPlaylist(id: target.id) }
+                    change.perform("Couldn't delete this playlist") { try await store.deleteManualPlaylist(id: target.id) }
                     manualPendingDeletion = nil
                 }
             }
             Button("Cancel", role: .cancel) { manualPendingDeletion = nil }
         } message: {
-            Text("Deleting a playlist does not delete any songs from your library.")
+            Text("Deleting a playlist does not remove any songs from your library.")
         }
         .confirmationDialog(
-            "Delete Smart Playlist",
+            smartPendingDeletion.map { "Delete \"\($0.name)\"?" } ?? "Delete Smart Playlist?",
             isPresented: Binding(
                 get: { smartPendingDeletion != nil },
                 set: { if !$0 { smartPendingDeletion = nil } }
@@ -197,13 +253,13 @@ public struct PlaylistsView: View {
         ) {
             if let target = smartPendingDeletion {
                 Button("Delete \"\(target.name)\"", role: .destructive) {
-                    Task { try? await store.deleteSmartPlaylist(id: target.id) }
+                    change.perform("Couldn't delete this smart playlist") { try await store.deleteSmartPlaylist(id: target.id) }
                     smartPendingDeletion = nil
                 }
             }
             Button("Cancel", role: .cancel) { smartPendingDeletion = nil }
         } message: {
-            Text("Deleting a smart playlist does not delete any songs from your library.")
+            Text("Deleting a smart playlist does not remove any songs from your library.")
         }
     }
 }
@@ -211,30 +267,60 @@ public struct PlaylistsView: View {
 // MARK: - Manual Playlist Detail
 
 public struct ManualPlaylistDetailView: View {
+    private struct VisiblePlaylistEntry: Identifiable {
+        let slot: Int
+        let track: Track
+        var id: String { "\(slot)-\(track.id.uuidString)" }
+    }
+
     public let playlistID: UUID
+    public let showsNowPlayingToolbarItem: Bool
     @ObservedObject private var store: MobileLibraryStore
+    @StateObject private var change = LibraryChange()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var isReordering = false
     @State private var showingAddSongs = false
+    @StateObject private var rename = LibraryChange()
     @State private var showingRenameSheet = false
     @State private var draftName = ""
     @State private var draftDescription = ""
+    @State private var confirmingDiscardRename = false
     @State private var confirmingDelete = false
+    @State private var tracksToEditTags: [Track]?
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var removal: SongRemoval?
 
-    public init(playlistID: UUID, store: MobileLibraryStore) {
+    public init(
+        playlistID: UUID,
+        store: MobileLibraryStore,
+        showsNowPlayingToolbarItem: Bool = true
+    ) {
         self.playlistID = playlistID
         self.store = store
+        self.showsNowPlayingToolbarItem = showsNowPlayingToolbarItem
     }
 
     private var playlist: ManualPlaylist? {
         store.manualPlaylist(by: playlistID)
     }
 
+    private func hasRenameEdits(for playlist: ManualPlaylist) -> Bool {
+        draftName.trimmingCharacters(in: .whitespacesAndNewlines) != playlist.name
+            || draftDescription.trimmingCharacters(in: .whitespacesAndNewlines) != playlist.description
+    }
+
     public var body: some View {
         Group {
             if let playlist {
-                let playlistTracks = store.tracks(for: playlist)
+                let visibleEntries: [VisiblePlaylistEntry] = playlist.trackIDs.enumerated().compactMap { slot, id in
+                    guard let track = store.track(by: id) else { return nil }
+                    return VisiblePlaylistEntry(slot: slot, track: track)
+                }
+                let playlistTracks = visibleEntries.map(\.track)
+                let visibleSlots = visibleEntries.map(\.slot)
+
                 List {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
@@ -243,72 +329,83 @@ public struct ManualPlaylistDetailView: View {
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
+                            let missing = playlist.trackIDs.count - playlistTracks.count
+                            if missing > 0 {
+                                Text("\(MobileLibraryFormatting.songCountLabel(missing)) unavailable on this device")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                             let totalSecs = playlistTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
-                            Text("\(MobileLibraryFormatting.songCountLabel(playlistTracks.count)) · \(MobileLibraryFormatting.totalDurationSummary(totalSecs))")
+                            Text("\(MobileLibraryFormatting.playlistCountSummary(localCount: playlistTracks.count, totalCount: playlist.trackIDs.count)) · \(MobileLibraryFormatting.totalDurationSummary(totalSecs))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 
-                            HStack(spacing: 12) {
-                                Button {
-                                    store.play(tracks: playlistTracks, startingAt: 0)
-                                } label: {
-                                    Label("Play", systemImage: "play.fill")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(playlistTracks.isEmpty)
-
-                                Button {
-                                    store.play(tracks: playlistTracks.shuffled(), startingAt: 0)
-                                } label: {
-                                    Label("Shuffle", systemImage: "shuffle")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.bordered)
-                                .disabled(playlistTracks.isEmpty)
-                            }
+                            MobilePlayShuffleBar(
+                                playTitle: "Play",
+                                isDisabled: playlistTracks.isEmpty,
+                                regularMaxWidth: 380,
+                                onPlay: { store.play(tracks: playlistTracks, startingAt: 0) },
+                                onShuffle: { store.play(tracks: playlistTracks.shuffled(), startingAt: 0) }
+                            )
                         }
                         .padding(.vertical, 4)
                     }
 
                     if playlistTracks.isEmpty {
                         Section {
-                            ContentUnavailableView {
-                                Label("Empty Playlist", systemImage: "music.note.list")
-                            } description: {
-                                Text("Add songs from your library to build this playlist.")
-                            } actions: {
-                                Button("Add Songs") {
-                                    showingAddSongs = true
+                            if !playlist.trackIDs.isEmpty {
+                                ContentUnavailableView {
+                                    Label("No Songs on This Device", systemImage: "music.note.list")
+                                } description: {
+                                    Text("This playlist includes \(MobileLibraryFormatting.songCountLabel(playlist.trackIDs.count)) from your Mac that are not downloaded on this device. Adjust your sync scope in Settings to download them, or add local songs.")
+                                } actions: {
+                                    Button("Add Songs") {
+                                        showingAddSongs = true
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .mobileProminentButtonTint()
+                                    .mobilePointerHover(.highlight)
                                 }
-                                .buttonStyle(.borderedProminent)
+                            } else {
+                                ContentUnavailableView {
+                                    Label("Empty Playlist", systemImage: "music.note.list")
+                                } description: {
+                                    Text("Add songs from your library to build this playlist.")
+                                } actions: {
+                                    Button("Add Songs") {
+                                        showingAddSongs = true
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .mobileProminentButtonTint()
+                                    .mobilePointerHover(.highlight)
+                                }
                             }
                         }
                     } else {
                         Section("Songs") {
-                            ForEach(Array(playlistTracks.enumerated()), id: \.offset) { index, track in
-                                Button {
-                                    store.play(tracks: playlistTracks, startingAt: index)
-                                } label: {
+                            ForEach(Array(visibleEntries.enumerated()), id: \.element.id) { index, entry in
+                                let track = entry.track
+                                if isReordering {
                                     HStack(spacing: 12) {
-                                        MobileArtworkImage(
-                                            artworkHash: track.artworkHash,
-                                            trackFilePath: track.filePath,
-                                            size: 44,
-                                            cornerRadius: 6,
-                                            cache: store.artworkCache
-                                        )
-                                        .frame(width: 44, height: 44)
-
+                                        if !dynamicTypeSize.isAccessibilitySize {
+                                            MobileArtworkImage(
+                                                artworkHash: track.artworkHash,
+                                                trackFilePath: track.filePath,
+                                                size: 44,
+                                                cornerRadius: 6,
+                                                cache: store.artworkCache
+                                            )
+                                            .frame(width: 44, height: 44)
+                                        }
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(track.displayTitle)
                                                 .font(.body)
                                                 .foregroundStyle(.primary)
-                                                .lineLimit(1)
+                                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                             Text(track.artistDisplay)
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
-                                                .lineLimit(1)
+                                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                         }
                                         Spacer()
                                         Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
@@ -316,19 +413,45 @@ public struct ManualPlaylistDetailView: View {
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
                                     }
+                                } else {
+                                    MobileRichTrackRow(
+                                        track: track,
+                                        subtitle: track.artistDisplay,
+                                        showArtwork: true,
+                                        store: store,
+                                        onPlay: { store.play(tracks: playlistTracks, startingAt: index) },
+                                        onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                                        onEditTags: { tracksToEditTags = $0 },
+                                        onRequestRemoval: { removal = $0 }
+                                    )
                                 }
-                                .buttonStyle(.plain)
                             }
                             .onDelete { offsets in
-                                Task { try? await store.removeTracks(at: offsets, fromManualPlaylist: playlist.id) }
+                                change.perform("Couldn't remove these songs") {
+                                    try await store.removeTracks(
+                                        at: offsets,
+                                        fromManualPlaylist: playlist.id,
+                                        expectedTrackIDs: playlist.trackIDs,
+                                        visibleSlots: visibleSlots
+                                    )
+                                }
                             }
                             .onMove { source, destination in
-                                Task { try? await store.moveTracks(from: source, to: destination, inManualPlaylist: playlist.id) }
+                                change.perform("Couldn't reorder these songs") {
+                                    try await store.moveTracks(
+                                        from: source,
+                                        to: destination,
+                                        inManualPlaylist: playlist.id,
+                                        expectedTrackIDs: playlist.trackIDs,
+                                        visibleSlots: visibleSlots
+                                    )
+                                }
                             }
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
+                .mobileGroupedListSurface()
                 .environment(\.editMode, .constant(isReordering ? .active : .inactive))
                 .navigationTitle(playlist.name)
                 .toolbar {
@@ -336,6 +459,9 @@ public struct ManualPlaylistDetailView: View {
                         Button(isReordering ? "Done" : "Edit") {
                             isReordering.toggle()
                         }
+                        .mobilePointerHover(.highlight)
+                        .disabled(playlistTracks.isEmpty && !isReordering)
+
                         Menu {
                             Button {
                                 showingAddSongs = true
@@ -358,32 +484,43 @@ public struct ManualPlaylistDetailView: View {
                         } label: {
                             Image(systemName: "ellipsis.circle")
                         }
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel("Playlist actions")
                     }
                 }
                 .sheet(isPresented: $showingAddSongs) {
                     PlaylistTrackPickerSheet(store: store) { selectedIDs in
-                        Task { try? await store.addTracks(selectedIDs, toManualPlaylist: playlist.id) }
+                        try await store.addTracks(selectedIDs, toManualPlaylist: playlist.id)
                     }
+                    .mobileSheetTheme()
                 }
                 .sheet(isPresented: $showingRenameSheet) {
+                    let dirty = hasRenameEdits(for: playlist)
                     NavigationStack {
                         Form {
                             TextField("Name", text: $draftName)
-                            TextField("Description", text: $draftDescription)
+                            TextField("Description (optional)", text: $draftDescription)
                         }
+                        .mobileGroupedListSurface()
                         .navigationTitle("Edit Playlist")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("Cancel") { showingRenameSheet = false }
+                                Button("Cancel") {
+                                    if dirty {
+                                        confirmingDiscardRename = true
+                                    } else {
+                                        showingRenameSheet = false
+                                    }
+                                }
                             }
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Save") {
                                     var updated = playlist
                                     updated.name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
                                     updated.description = draftDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    Task {
-                                        try? await store.updateManualPlaylist(updated)
+                                    rename.perform("Couldn't save playlist details") {
+                                        try await store.updateManualPlaylistDetails(updated)
                                         showingRenameSheet = false
                                     }
                                 }
@@ -391,12 +528,26 @@ public struct ManualPlaylistDetailView: View {
                                 .disabled(draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             }
                         }
+                        .confirmationDialog(
+                            "Discard your playlist changes?",
+                            isPresented: $confirmingDiscardRename,
+                            titleVisibility: .visible
+                        ) {
+                            Button("Discard Changes", role: .destructive) {
+                                showingRenameSheet = false
+                            }
+                            Button("Keep Editing", role: .cancel) {}
+                        }
                     }
+                    .mobilePresentationSizingForm()
+                    .mobileSheetTheme()
+                    .libraryChangeFeedback(rename)
+                    .interactiveDismissDisabled(dirty || rename.isWorking)
                 }
-                .confirmationDialog("Delete Playlist", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                     Button("Delete \"\(playlist.name)\"", role: .destructive) {
-                        Task {
-                            try? await store.deleteManualPlaylist(id: playlist.id)
+                        change.perform("Couldn't delete this playlist") {
+                            try await store.deleteManualPlaylist(id: playlist.id)
                             dismiss()
                         }
                     }
@@ -408,6 +559,40 @@ public struct ManualPlaylistDetailView: View {
                 ContentUnavailableView("Playlist Not Found", systemImage: "list.bullet")
             }
         }
+        .modifier(ConditionalIPadNowPlayingToolbarModifier(enabled: showsNowPlayingToolbarItem))
+        .libraryChangeFeedback(change)
+        .sheet(isPresented: Binding(
+            get: { tracksToEditTags != nil },
+            set: { if !$0 { tracksToEditTags = nil } }
+        )) {
+            if let chosen = tracksToEditTags {
+                MobileTagEditorSheet(tracks: chosen, store: store)
+                    .mobileSheetTheme()
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { trackIDsToAddToPlaylist != nil },
+            set: { if !$0 { trackIDsToAddToPlaylist = nil } }
+        )) {
+            if let ids = trackIDsToAddToPlaylist {
+                AddToPlaylistSheet(trackIDs: ids, store: store)
+                    .mobileSheetTheme()
+            }
+        }
+        .confirmSongRemoval($removal, store: store)
+    }
+}
+
+private struct ConditionalIPadNowPlayingToolbarModifier: ViewModifier {
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.iPadNowPlayingToolbarItem()
+        } else {
+            content
+        }
     }
 }
 
@@ -416,10 +601,15 @@ public struct ManualPlaylistDetailView: View {
 public struct SmartPlaylistDetailView: View {
     public let playlistID: UUID
     @ObservedObject private var store: MobileLibraryStore
+    @StateObject private var change = LibraryChange()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var showingEditor = false
     @State private var confirmingDelete = false
+    @State private var tracksToEditTags: [Track]?
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var removal: SongRemoval?
 
     public init(playlistID: UUID, store: MobileLibraryStore) {
         self.playlistID = playlistID
@@ -430,10 +620,16 @@ public struct SmartPlaylistDetailView: View {
         store.smartPlaylist(by: playlistID)
     }
 
+    private func isSmartPlaylistPinned(_ id: UUID) -> Bool {
+        let targetID = HomeSectionKind.smartPlaylist(id).id
+        return store.homeConfig.sections.contains { $0.kind.id == targetID && $0.isVisible }
+    }
+
     public var body: some View {
         Group {
             if let playlist {
                 let matchedTracks = store.tracks(for: playlist)
+                let pinned = isSmartPlaylistPinned(playlist.id)
                 List {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
@@ -442,25 +638,13 @@ public struct SmartPlaylistDetailView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 
-                            HStack(spacing: 12) {
-                                Button {
-                                    store.play(tracks: matchedTracks, startingAt: 0)
-                                } label: {
-                                    Label("Play", systemImage: "play.fill")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(matchedTracks.isEmpty)
-
-                                Button {
-                                    store.play(tracks: matchedTracks.shuffled(), startingAt: 0)
-                                } label: {
-                                    Label("Shuffle", systemImage: "shuffle")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.bordered)
-                                .disabled(matchedTracks.isEmpty)
-                            }
+                            MobilePlayShuffleBar(
+                                playTitle: "Play",
+                                isDisabled: matchedTracks.isEmpty,
+                                regularMaxWidth: 380,
+                                onPlay: { store.play(tracks: matchedTracks, startingAt: 0) },
+                                onShuffle: { store.play(tracks: matchedTracks.shuffled(), startingAt: 0) }
+                            )
                         }
                         .padding(.vertical, 4)
                     }
@@ -476,55 +660,45 @@ public struct SmartPlaylistDetailView: View {
                     } else {
                         Section("Matching Songs") {
                             ForEach(Array(matchedTracks.enumerated()), id: \.element.id) { index, track in
-                                Button {
-                                    store.play(tracks: matchedTracks, startingAt: index)
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        MobileArtworkImage(
-                                            artworkHash: track.artworkHash,
-                                            trackFilePath: track.filePath,
-                                            size: 44,
-                                            cornerRadius: 6,
-                                            cache: store.artworkCache
-                                        )
-                                        .frame(width: 44, height: 44)
-
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(track.displayTitle)
-                                                .font(.body)
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                            Text(track.artistDisplay)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
-                                        Spacer()
-                                        Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .monospacedDigit()
-                                    }
-                                }
-                                .buttonStyle(.plain)
+                                MobileRichTrackRow(
+                                    track: track,
+                                    subtitle: track.artistDisplay,
+                                    showArtwork: true,
+                                    store: store,
+                                    onPlay: { store.play(tracks: matchedTracks, startingAt: index) },
+                                    onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                                    onEditTags: { tracksToEditTags = $0 },
+                                    onRequestRemoval: { removal = $0 }
+                                )
                             }
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
+                .mobileGroupedListSurface()
                 .navigationTitle(playlist.name)
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Button("Edit Rules") {
                             showingEditor = true
                         }
+                        .mobilePointerHover(.highlight)
+
                         Menu {
                             Button {
                                 var next = store.homeConfig
-                                next.addSmartPlaylist(id: playlist.id, title: playlist.name)
+                                if pinned {
+                                    next.remove(kind: .smartPlaylist(playlist.id))
+                                } else {
+                                    next.addSmartPlaylist(id: playlist.id, title: playlist.name)
+                                }
                                 store.updateHomeConfig(next)
+                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                             } label: {
-                                Label("Pin to Home", systemImage: "house")
+                                Label(
+                                    pinned ? "Remove from Home" : "Pin to Home",
+                                    systemImage: pinned ? "checkmark.circle.fill" : "house"
+                                )
                             }
                             Divider()
                             Button(role: .destructive) {
@@ -535,15 +709,18 @@ public struct SmartPlaylistDetailView: View {
                         } label: {
                             Image(systemName: "ellipsis.circle")
                         }
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel("Playlist actions")
                     }
                 }
                 .sheet(isPresented: $showingEditor) {
                     SmartPlaylistEditorView(store: store, existing: playlist)
+                        .mobileSheetTheme()
                 }
-                .confirmationDialog("Delete Smart Playlist", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                     Button("Delete \"\(playlist.name)\"", role: .destructive) {
-                        Task {
-                            try? await store.deleteSmartPlaylist(id: playlist.id)
+                        change.perform("Couldn't delete this smart playlist") {
+                            try await store.deleteSmartPlaylist(id: playlist.id)
                             dismiss()
                         }
                     }
@@ -555,6 +732,27 @@ public struct SmartPlaylistDetailView: View {
                 ContentUnavailableView("Smart Playlist Not Found", systemImage: "gearshape.2")
             }
         }
+        .iPadNowPlayingToolbarItem()
+        .libraryChangeFeedback(change)
+        .sheet(isPresented: Binding(
+            get: { tracksToEditTags != nil },
+            set: { if !$0 { tracksToEditTags = nil } }
+        )) {
+            if let chosen = tracksToEditTags {
+                MobileTagEditorSheet(tracks: chosen, store: store)
+                    .mobileSheetTheme()
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { trackIDsToAddToPlaylist != nil },
+            set: { if !$0 { trackIDsToAddToPlaylist = nil } }
+        )) {
+            if let ids = trackIDsToAddToPlaylist {
+                AddToPlaylistSheet(trackIDs: ids, store: store)
+                    .mobileSheetTheme()
+            }
+        }
+        .confirmSongRemoval($removal, store: store)
     }
 }
 
@@ -563,29 +761,46 @@ public struct SmartPlaylistDetailView: View {
 public struct AddToPlaylistSheet: View {
     public let trackIDs: [UUID]
     @ObservedObject private var store: MobileLibraryStore
+    private let onCompleted: (() -> Void)?
+    @StateObject private var change = LibraryChange()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var newPlaylistName = ""
 
-    public init(trackIDs: [UUID], store: MobileLibraryStore) {
+    public init(
+        trackIDs: [UUID],
+        store: MobileLibraryStore,
+        onCompleted: (() -> Void)? = nil
+    ) {
         self.trackIDs = trackIDs
         self.store = store
+        self.onCompleted = onCompleted
     }
 
     public var body: some View {
         NavigationStack {
             List {
                 Section("New Playlist") {
-                    HStack {
+                    let createLayout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    createLayout {
                         TextField("Playlist name", text: $newPlaylistName)
+                            .submitLabel(.done)
                         Button("Create") {
                             let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !name.isEmpty else { return }
-                            Task {
-                                _ = try? await store.createManualPlaylist(name: name, trackIDs: trackIDs)
+                            change.perform("Couldn't create this playlist") {
+                                try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
+                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                                onCompleted?()
                                 dismiss()
                             }
                         }
+                        .buttonStyle(.borderless)
+                        .frame(minHeight: 44)
                         .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
@@ -593,25 +808,35 @@ public struct AddToPlaylistSheet: View {
                 if !store.manualPlaylists.isEmpty {
                     Section("Existing Playlists") {
                         ForEach(store.manualPlaylists) { playlist in
+                            let localCount = store.tracks(for: playlist).count
                             Button {
-                                Task {
-                                    try? await store.addTracks(trackIDs, toManualPlaylist: playlist.id)
+                                change.perform("Couldn't add these songs") {
+                                    try await store.addTracks(trackIDs, toManualPlaylist: playlist.id)
+                                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                                    onCompleted?()
                                     dismiss()
                                 }
                             } label: {
                                 HStack {
                                     Text(playlist.name)
                                         .foregroundStyle(.primary)
+                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                     Spacer()
-                                    Text(MobileLibraryFormatting.songCountLabel(playlist.trackIDs.count))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                    Text(MobileLibraryFormatting.playlistCountSummary(
+                                        localCount: localCount,
+                                        totalCount: playlist.trackIDs.count
+                                    ))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                                 }
+                                .contentShape(Rectangle())
                             }
+                            .mobilePointerHover(.highlight)
                         }
                     }
                 }
             }
+            .mobileGroupedListSurface()
             .navigationTitle("Add \(MobileLibraryFormatting.songCountLabel(trackIDs.count))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -620,6 +845,9 @@ public struct AddToPlaylistSheet: View {
                 }
             }
         }
+        .mobilePresentationSizingForm()
+        .libraryChangeFeedback(change)
+        .interactiveDismissDisabled(change.isWorking)
     }
 }
 
@@ -627,8 +855,10 @@ public struct AddToPlaylistSheet: View {
 
 private struct PlaylistTrackPickerSheet: View {
     @ObservedObject var store: MobileLibraryStore
-    let onAdd: ([UUID]) -> Void
+    @StateObject private var change = LibraryChange()
+    let onAdd: ([UUID]) async throws -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var filterText = ""
     @State private var selectedIDs: Set<UUID> = []
@@ -648,11 +878,11 @@ private struct PlaylistTrackPickerSheet: View {
             List(filteredTracks, id: \.id, selection: $selectedIDs) { track in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.displayTitle)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     Text(track.artistDisplay)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 }
             }
             .environment(\.editMode, .constant(.active))
@@ -666,13 +896,18 @@ private struct PlaylistTrackPickerSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add (\(selectedIDs.count))") {
                         let ordered = store.tracks.map(\.id).filter { selectedIDs.contains($0) }
-                        onAdd(ordered)
-                        dismiss()
+                        change.perform("Couldn't add these songs") {
+                            try await onAdd(ordered)
+                            dismiss()
+                        }
                     }
                     .fontWeight(.semibold)
                     .disabled(selectedIDs.isEmpty)
                 }
             }
         }
+        .mobilePresentationSizingPage()
+        .libraryChangeFeedback(change)
+        .interactiveDismissDisabled(change.isWorking)
     }
 }

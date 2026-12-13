@@ -8,6 +8,7 @@ public enum SonoKeepKeyPress: Sendable {
     case rightArrow
     case `return`
     case escape
+    case space
 
     @available(macOS 14.0, *)
     fileprivate var swiftUIKey: KeyEquivalent {
@@ -18,6 +19,7 @@ public enum SonoKeepKeyPress: Sendable {
         case .rightArrow: return .rightArrow
         case .return: return .return
         case .escape: return .escape
+        case .space: return .space
         }
     }
 }

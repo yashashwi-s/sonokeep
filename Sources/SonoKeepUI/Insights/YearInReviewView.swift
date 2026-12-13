@@ -75,14 +75,14 @@ public struct YearInReviewExportConfiguration: Equatable, Sendable {
     public var theme: YearInReviewExportTheme
     public var selectedModules: Set<YearInReviewExportModule>
     public var hideTrackTitles: Bool
-    public var bitPerfectPercent: Double
+    public var bitPerfectPercent: Double?
 
     public init(
         preset: YearInReviewExportPreset = .square,
         theme: YearInReviewExportTheme = .paper,
         selectedModules: Set<YearInReviewExportModule> = Set(YearInReviewExportModule.allCases),
         hideTrackTitles: Bool = false,
-        bitPerfectPercent: Double = 0
+        bitPerfectPercent: Double? = nil
     ) {
         self.preset = preset
         self.theme = theme
@@ -253,8 +253,9 @@ public struct YearInReviewView: View {
             if let report {
                 YearInReviewExportSheet(
                     report: report,
-                    bitPerfectPercent: bitPerfectPercent ?? 0
+                    bitPerfectPercent: bitPerfectPercent
                 )
+                .skThemedPresentation(appState: appState)
             }
         }
     }
@@ -303,10 +304,10 @@ public struct YearInReviewView: View {
                     showExportSheet = true
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(palette.accent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .frame(minHeight: 24)
-                .help("Export a shareable Year in Review PNG card (Cmd+E)")
+                .help("Export a shareable Year in Review PNG card")
             }
         }
         .padding(.horizontal, SKTokens.space24)
@@ -431,6 +432,7 @@ public struct YearInReviewView: View {
                 .monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Top 5 Artists, Top 5 Albums (1 Cover Row), Top 10 Tracks
@@ -440,6 +442,7 @@ public struct YearInReviewView: View {
             Text("TOP ARTISTS")
                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
                 .foregroundStyle(palette.secondaryInk)
+                .accessibilityAddTraits(.isHeader)
 
             if artists.isEmpty {
                 Text("No artist plays recorded.")
@@ -483,6 +486,7 @@ public struct YearInReviewView: View {
             Text("TOP ALBUMS")
                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
                 .foregroundStyle(palette.secondaryInk)
+                .accessibilityAddTraits(.isHeader)
 
             if albums.isEmpty {
                 Text("No album plays recorded.")
@@ -519,6 +523,7 @@ public struct YearInReviewView: View {
             Text("TOP TRACKS")
                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
                 .foregroundStyle(palette.secondaryInk)
+                .accessibilityAddTraits(.isHeader)
 
             if tracks.isEmpty {
                 Text("No track plays recorded.")
@@ -547,7 +552,7 @@ public struct YearInReviewView: View {
 
                             Spacer()
 
-                            Text("\(item.playCount) plays")
+                            Text("\(item.playCount) \(item.playCount == 1 ? "play" : "plays")")
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                                 .monospacedDigit()
@@ -574,6 +579,7 @@ public struct YearInReviewView: View {
                 Text("PEAK LISTENING")
                     .font(SKTokens.monoCaption(textSize, weight: .semibold))
                     .foregroundStyle(palette.secondaryInk)
+                    .accessibilityAddTraits(.isHeader)
                 Text("·")
                     .foregroundStyle(palette.tertiaryInk)
                 Text(report.peakSummary)
@@ -652,6 +658,7 @@ public struct YearInReviewView: View {
             Text("MONTHS")
                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
                 .foregroundStyle(palette.secondaryInk)
+                .accessibilityAddTraits(.isHeader)
 
             Chart(0..<12, id: \.self) { idx in
                 BarMark(
@@ -696,6 +703,7 @@ public struct YearInReviewView: View {
             Text("PURITY")
                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
                 .foregroundStyle(palette.secondaryInk)
+                .accessibilityAddTraits(.isHeader)
 
             HStack(spacing: SKTokens.space16) {
                 HStack(spacing: 4) {
@@ -714,6 +722,7 @@ public struct YearInReviewView: View {
                             .frame(width: 14, height: 14)
                     }
                 }
+                .accessibilityHidden(true)
 
                 let bpSegment = bitPerfectPercent.map { String(format: " · %.0f%% bit-perfect minutes", $0) } ?? ""
                 Text(
@@ -741,6 +750,7 @@ public struct YearInReviewView: View {
                 Text("HIDDEN GEMS")
                     .font(SKTokens.monoCaption(textSize, weight: .semibold))
                     .foregroundStyle(palette.secondaryInk)
+                    .accessibilityAddTraits(.isHeader)
                 Text("·")
                     .foregroundStyle(palette.tertiaryInk)
                 Text("5 tracks replayed most from albums you otherwise rarely play")
@@ -775,7 +785,7 @@ public struct YearInReviewView: View {
 
                             Spacer()
 
-                            Text("\(item.playCount) plays")
+                            Text("\(item.playCount) \(item.playCount == 1 ? "play" : "plays")")
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                                 .monospacedDigit()
@@ -845,7 +855,7 @@ public struct YearInReviewView: View {
         if hours >= 1.0 {
             return String(format: "%.1f h", hours)
         }
-        return "\(plays) plays"
+        return "\(plays) \(plays == 1 ? "play" : "plays")"
     }
 
     private func formatInteger(_ value: Int) -> String {
@@ -867,12 +877,15 @@ public enum YearInReviewCardExportRenderer {
         artworkByHash: [String: NSImage] = [:]
     ) -> CGImage? {
         let size = configuration.preset.pixelSize
+        let exportColorScheme: ColorScheme = configuration.theme == .graphite ? .dark : .light
         let canvas = YearInReviewExportCardCanvas(
             report: report,
             configuration: configuration,
             artworkByHash: artworkByHash
         )
         .frame(width: size.width, height: size.height)
+        .environment(\.colorScheme, exportColorScheme)
+        .preferredColorScheme(exportColorScheme)
 
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = 1.0
@@ -1096,7 +1109,7 @@ struct YearInReviewExportCardCanvas: View {
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
                         Spacer()
-                        Text(artist.listeningHours >= 1 ? String(format: "%.1f h", artist.listeningHours) : "\(artist.playCount) plays")
+                        Text(artist.listeningHours >= 1 ? String(format: "%.1f h", artist.listeningHours) : "\(artist.playCount) \(artist.playCount == 1 ? "play" : "plays")")
                             .font(.system(size: 14, weight: .regular, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk)
                     }
@@ -1213,6 +1226,7 @@ struct YearInReviewExportCardCanvas: View {
 
     private var exportPurityStrip: some View {
         let filled = Int((report.purity.losslessPercent / 10.0).rounded())
+        let bitPerfectSegment = configuration.bitPerfectPercent.map { String(format: " · %.0f%% bit-perfect", $0) } ?? ""
         return HStack(spacing: 16) {
             HStack(spacing: 4) {
                 ForEach(0..<10, id: \.self) { i in
@@ -1223,10 +1237,10 @@ struct YearInReviewExportCardCanvas: View {
             }
             Text(
                 String(
-                    format: "PURITY  %.0f%% lossless · %.0f%% true hi-res · %.0f%% bit-perfect · %.0f%% suspect",
+                    format: "PURITY  %.0f%% lossless · %.0f%% true hi-res%@ · %.0f%% suspect",
                     report.purity.losslessPercent,
                     report.purity.trueHiResPercent,
-                    configuration.bitPerfectPercent,
+                    bitPerfectSegment,
                     report.purity.suspectPercent
                 )
             )
@@ -1242,17 +1256,30 @@ struct YearInReviewExportCardCanvas: View {
 
 private struct SharePickerButton: NSViewRepresentable {
     let title: String
+    let accessibilityLabelText: String
     let itemsProvider: () -> [Any]
+
+    init(
+        title: String,
+        accessibilityLabel: String = "Share Year in Review card",
+        itemsProvider: @escaping () -> [Any]
+    ) {
+        self.title = title
+        self.accessibilityLabelText = accessibilityLabel
+        self.itemsProvider = itemsProvider
+    }
 
     func makeNSView(context: Context) -> NSButton {
         let button = NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.showPicker(_:)))
         button.bezelStyle = .rounded
         button.controlSize = .small
+        button.setAccessibilityLabel(accessibilityLabelText)
         return button
     }
 
     func updateNSView(_ nsView: NSButton, context: Context) {
         nsView.title = title
+        nsView.setAccessibilityLabel(accessibilityLabelText)
         context.coordinator.itemsProvider = itemsProvider
     }
 
@@ -1286,7 +1313,7 @@ public struct YearInReviewExportSheet: View {
     @EnvironmentObject private var appState: AppState
 
     public let report: YearInReviewReport
-    public let bitPerfectPercent: Double
+    public let bitPerfectPercent: Double?
 
     @State private var preset: YearInReviewExportPreset = .square
     @State private var theme: YearInReviewExportTheme = .paper
@@ -1295,7 +1322,7 @@ public struct YearInReviewExportSheet: View {
     @State private var artworkByHash: [String: NSImage] = [:]
     @State private var statusMessage: String?
 
-    public init(report: YearInReviewReport, bitPerfectPercent: Double = 0) {
+    public init(report: YearInReviewReport, bitPerfectPercent: Double? = nil) {
         self.report = report
         self.bitPerfectPercent = bitPerfectPercent
     }
@@ -1331,6 +1358,7 @@ public struct YearInReviewExportSheet: View {
                 Button("Done") { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
             }
             .padding(SKTokens.space16)
             .background(palette.surface)
@@ -1344,6 +1372,7 @@ public struct YearInReviewExportSheet: View {
                         Text("PRESET")
                             .font(SKTokens.monoCaption(textSize, weight: .semibold))
                             .foregroundStyle(palette.secondaryInk)
+                            .accessibilityAddTraits(.isHeader)
                         Picker("Preset", selection: $preset) {
                             ForEach(YearInReviewExportPreset.allCases) { p in
                                 Text(p.shortLabel).tag(p)
@@ -1351,6 +1380,7 @@ public struct YearInReviewExportSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
+                        .accessibilityLabel("Card aspect ratio preset")
                         Text(preset.displayName)
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.tertiaryInk)
@@ -1361,6 +1391,7 @@ public struct YearInReviewExportSheet: View {
                         Text("THEME")
                             .font(SKTokens.monoCaption(textSize, weight: .semibold))
                             .foregroundStyle(palette.secondaryInk)
+                            .accessibilityAddTraits(.isHeader)
                         Picker("Theme", selection: $theme) {
                             ForEach(YearInReviewExportTheme.allCases) { t in
                                 Text(t.rawValue).tag(t)
@@ -1368,12 +1399,14 @@ public struct YearInReviewExportSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
+                        .accessibilityLabel("Card color theme")
                     }
 
                     VStack(alignment: .leading, spacing: SKTokens.space8) {
                         Text("MODULES (3-5)")
                             .font(SKTokens.monoCaption(textSize, weight: .semibold))
                             .foregroundStyle(palette.secondaryInk)
+                            .accessibilityAddTraits(.isHeader)
 
                         ForEach(YearInReviewExportModule.allCases) { mod in
                             let isOn = selectedModules.contains(mod)
@@ -1398,6 +1431,7 @@ public struct YearInReviewExportSheet: View {
                         Text("PRIVACY")
                             .font(SKTokens.monoCaption(textSize, weight: .semibold))
                             .foregroundStyle(palette.secondaryInk)
+                            .accessibilityAddTraits(.isHeader)
 
                         Toggle("Hide track titles", isOn: $hideTrackTitles)
                             .toggleStyle(.checkbox)
@@ -1431,6 +1465,7 @@ public struct YearInReviewExportSheet: View {
                             configuration: configuration,
                             artworkByHash: artworkByHash
                         )
+                        .environment(\.colorScheme, configuration.theme == .graphite ? .dark : .light)
                         .frame(width: target.width, height: target.height)
                         .scaleEffect(scale)
                         .frame(width: target.width * scale, height: target.height * scale)
@@ -1455,7 +1490,10 @@ public struct YearInReviewExportSheet: View {
                 .controlSize(.small)
                 .frame(minHeight: 24)
 
-                SharePickerButton(title: "Share") {
+                SharePickerButton(
+                    title: "Share",
+                    accessibilityLabel: "Share Year in Review card"
+                ) {
                     guard let data = YearInReviewCardExportRenderer.renderPNGData(
                         report: report,
                         configuration: configuration,
@@ -1470,13 +1508,14 @@ public struct YearInReviewExportSheet: View {
                 Spacer()
 
                 // One primary button
-                Button("Save PNG...") {
+                Button("Save PNG…") {
                     saveCardToDisk()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(palette.accent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .frame(minHeight: 24)
+                .keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, SKTokens.space16)
             .padding(.vertical, SKTokens.space12)
@@ -1539,7 +1578,7 @@ public struct YearInReviewExportSheet: View {
             try pngData.write(to: destURL, options: .atomic)
             statusMessage = "Saved \(destURL.lastPathComponent)."
         } catch {
-            statusMessage = "Save failed: \(error.localizedDescription)"
+            statusMessage = UserFacingErrorFormatter.format(error, fallback: "Could not save Year in Review card.")
         }
     }
 }

@@ -3,6 +3,74 @@ import SQLite3
 
 extension LibraryDatabase {
 
+    /// Called only for explicitly confirmed removals. Keep reference checks and deletion on
+    /// the same actor. A failed database operation must leave every audio file untouched.
+    /// Returns the number of managed files that could not be removed after a successful commit.
+    public func deleteMobileTracks(ids: [UUID], managedDirectory: URL?) throws -> Int {
+        let targets = Set(ids)
+        guard !targets.isEmpty else { return 0 }
+        guard let root = managedDirectory?.standardizedFileURL, root.isFileURL, root.path != "/" else {
+            try deleteTracks(ids: Array(targets))
+            return 0
+        }
+
+        let handle = try requireHandle()
+        let resolvedRoot = root.resolvingSymlinksInPath()
+        let lookup = try prepare("SELECT file_path FROM tracks WHERE id = ?;")
+        defer { sqlite3_finalize(lookup) }
+        var candidates: [String: URL] = [:]
+        for id in targets {
+            sqlite3_reset(lookup)
+            Self.bindText(lookup, 1, id.uuidString)
+            let result = sqlite3_step(lookup)
+            if result == SQLITE_DONE { continue }
+            guard result == SQLITE_ROW else { throw SonoKeepError.databaseError(Self.errorMessage(handle)) }
+            let path = Self.columnString(lookup, 0)
+            guard path.hasPrefix("/"), !path.utf8.contains(0), !path.split(separator: "/").contains("..") else { continue }
+            let file = URL(fileURLWithPath: path, isDirectory: false).standardizedFileURL
+            guard file.path.hasPrefix(root.path + "/") else { continue }
+            candidates[CanonicalPath.key(file.path)] = file
+        }
+        sqlite3_reset(lookup)
+
+        // CUE songs and imported aliases can share one file. Read paths only, never artwork,
+        // lyrics or an entire second copy of the library. Fail closed on an interrupted read.
+        if !candidates.isEmpty {
+            let remaining = try prepare("SELECT id, file_path FROM tracks;")
+            defer { sqlite3_finalize(remaining) }
+            let targetIDs = Set(targets.map(\.uuidString))
+            while !candidates.isEmpty {
+                let result = sqlite3_step(remaining)
+                if result == SQLITE_DONE { break }
+                guard result == SQLITE_ROW else { throw SonoKeepError.databaseError(Self.errorMessage(handle)) }
+                guard !targetIDs.contains(Self.columnString(remaining, 0)) else { continue }
+                let path = Self.columnString(remaining, 1)
+                guard !path.isEmpty else { continue }
+                candidates.removeValue(forKey: CanonicalPath.key(path))
+            }
+        }
+
+        try deleteTracks(ids: Array(targets))
+        var failed = 0
+        for file in candidates.values {
+            // A sibling named "MusicBackup", a directory, or a link through another
+            // directory must never be treated as one of the managed audio files.
+            let relative = file.path.dropFirst(root.path.count + 1)
+            let expected = resolvedRoot.appendingPathComponent(String(relative), isDirectory: false)
+            guard file.resolvingSymlinksInPath().path == expected.path else { continue }
+            do {
+                let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+                try FileManager.default.removeItem(at: file)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+                continue
+            } catch {
+                failed += 1
+            }
+        }
+        return failed
+    }
+
     // MARK: - Schema v6 Change Log (Fast Delta Sync)
 
     @discardableResult
@@ -57,6 +125,64 @@ extension LibraryDatabase {
             originDeviceID: originDeviceID,
             updatedAt: updatedAt
         )
+    }
+
+    /// Pending change log entry batched into an atomic tag-edit transaction.
+    public struct AtomicChangeLogRecord: Sendable, Hashable {
+        public let entityType: ChangeLogEntityType
+        public let entityID: String
+        public let op: ChangeLogOperation
+        public let payloadJSON: String
+        public let originDeviceID: String
+        public let updatedAt: Date
+
+        public init(
+            entityType: ChangeLogEntityType,
+            entityID: String,
+            op: ChangeLogOperation,
+            payloadJSON: String = "{}",
+            originDeviceID: String = "local",
+            updatedAt: Date = Date()
+        ) {
+            self.entityType = entityType
+            self.entityID = entityID
+            self.op = op
+            self.payloadJSON = payloadJSON
+            self.originDeviceID = originDeviceID
+            self.updatedAt = updatedAt
+        }
+    }
+
+    /// Persists optional artwork, updated tracks, and sync change_log rows inside a single SQLite transaction.
+    public func commitAtomicTagEdits(
+        artwork: CachedArtwork?,
+        tracks: [Track],
+        changeLogs: [AtomicChangeLogRecord]
+    ) throws {
+        try withTransaction {
+            if let artwork {
+                try saveArtwork(
+                    hash: artwork.hash,
+                    mimeType: artwork.mimeType,
+                    width: artwork.width,
+                    height: artwork.height,
+                    data: artwork.data
+                )
+            }
+            if !tracks.isEmpty {
+                try upsertTracks(tracks)
+            }
+            for entry in changeLogs {
+                try appendChangeLog(
+                    entityType: entry.entityType,
+                    entityID: entry.entityID,
+                    op: entry.op,
+                    payloadJSON: entry.payloadJSON,
+                    originDeviceID: entry.originDeviceID,
+                    updatedAt: entry.updatedAt
+                )
+            }
+        }
     }
 
     /// Queries incremental change log entries with `seq > afterSeq`, ordered ascending by `seq`.
@@ -252,6 +378,28 @@ extension LibraryDatabase {
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
+    }
+
+    /// Changing a queue name must not roll back playback progress from another window.
+    @discardableResult
+    public func renameSavedQueue(id: UUID, to name: String) throws -> Bool {
+        guard var current = try fetchSavedQueue(id: id) else { return false }
+        current.name = name
+        current.updatedAt = Date()
+        try upsertSavedQueue(current)
+        return true
+    }
+
+    /// A late playback tick may arrive after the listener has renamed or deleted a queue.
+    @discardableResult
+    public func updateSavedQueuePlayback(_ snapshot: SavedQueue) throws -> Bool {
+        guard var current = try fetchSavedQueue(id: snapshot.id) else { return false }
+        current.trackIDs = snapshot.trackIDs
+        current.currentIndex = snapshot.currentIndex
+        current.currentPositionSeconds = snapshot.currentPositionSeconds
+        current.updatedAt = snapshot.updatedAt
+        try upsertSavedQueue(current)
+        return true
     }
 
     public func fetchSavedQueues() throws -> [SavedQueue] {
@@ -500,7 +648,7 @@ extension LibraryDatabase {
     // MARK: - SQLite-Backed Fuzzy Mobile Search (<16 ms target)
 
     /// Builds an in-memory `FuzzyLibrarySearchIndex` snapshot from SQLite in a single lean projection.
-    public func buildFuzzySearchIndex() throws -> FuzzyLibrarySearchIndex {
+    public func buildFuzzySearchIndex(groupedAlbums: [GroupedAlbum]? = nil) throws -> FuzzyLibrarySearchIndex {
         let trackStmt = try prepare("""
         SELECT id, title, artist_display, album, album_artist_display, composers_json, artwork_hash, lyrics_plain, lyrics_synced_lrc
         FROM tracks;
@@ -541,7 +689,7 @@ extension LibraryDatabase {
             }
         }
 
-        return FuzzyLibrarySearchIndex(tracks: records, playlists: playlists)
+        return FuzzyLibrarySearchIndex(tracks: records, playlists: playlists, groupedAlbums: groupedAlbums)
     }
 
     /// Executes a SQLite FTS5 prefix + fuzzy candidate re-ranking search across songs, albums,

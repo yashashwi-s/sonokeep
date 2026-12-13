@@ -1,0 +1,154 @@
+import AppIntents
+import Foundation
+import WidgetKit
+
+// MARK: - Shared Interactive Widget & Control Center Playback Intents
+//
+// Compiled into BOTH `SonoKeepMobile` and `SonoKeepWidgets` so iOS can execute
+// `AudioPlaybackIntent` directly inside the main app process (waking audio even when
+// suspended or terminated) while widget views reference the exact same intent types.
+
+public struct TogglePlaybackWidgetIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Play or Pause SonoKeep"
+    public static var description = IntentDescription("Toggles playback in SonoKeep.")
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    public static var isDiscoverable: Bool = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        #if SONOKEEP_WIDGET_EXTENSION
+        let current = WidgetNowPlayingSnapshot.load()
+        WidgetCommandDispatcher.send(
+            .togglePlayPause,
+            optimisticIsPlaying: current.hasActiveTrack ? !current.isPlaying : nil
+        )
+        #else
+        await MainActor.run {
+            _ = MobileAppContainer.shared
+        }
+        await MobileIntentRouter.shared.togglePlayPause()
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+        #endif
+        return .result()
+    }
+}
+
+public struct NextTrackWidgetIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Next Song in SonoKeep"
+    public static var description = IntentDescription("Skips to the next song in SonoKeep.")
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    public static var isDiscoverable: Bool = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        #if SONOKEEP_WIDGET_EXTENSION
+        WidgetCommandDispatcher.send(.nextTrack)
+        #else
+        await MainActor.run {
+            _ = MobileAppContainer.shared
+        }
+        await MobileIntentRouter.shared.nextTrack()
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+        #endif
+        return .result()
+    }
+}
+
+public struct PreviousTrackWidgetIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Previous Song in SonoKeep"
+    public static var description = IntentDescription("Returns to the previous song in SonoKeep.")
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    public static var isDiscoverable: Bool = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        #if SONOKEEP_WIDGET_EXTENSION
+        WidgetCommandDispatcher.send(.previousTrack)
+        #else
+        await MainActor.run {
+            _ = MobileAppContainer.shared
+        }
+        await MobileIntentRouter.shared.previousTrack()
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+        #endif
+        return .result()
+    }
+}
+
+@available(iOS 18.0, *)
+public struct SetSonoKeepPlaybackControlIntent: SetValueIntent, AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Play or Pause"
+    public static var description = IntentDescription("Plays or pauses music in SonoKeep.")
+    public static var isDiscoverable: Bool = false
+
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+
+    @Parameter(title: "Playing")
+    public var value: Bool
+
+    public init() {
+        self.value = false
+    }
+
+    public init(value: Bool) {
+        self.value = value
+    }
+
+    public func perform() async throws -> some IntentResult {
+        #if SONOKEEP_WIDGET_EXTENSION
+        WidgetCommandDispatcher.send(
+            value ? .play : .pause,
+            optimisticIsPlaying: value
+        )
+        #else
+        await MainActor.run {
+            _ = MobileAppContainer.shared
+        }
+        await MobileIntentRouter.shared.setPlaying(value)
+        WidgetCenter.shared.reloadAllTimelines()
+        ControlCenter.shared.reloadAllControls()
+        #endif
+        return .result()
+    }
+}
+
+@available(iOS 18.0, *)
+public struct OpenSonoKeepControlIntent: AppIntent {
+    public static var title: LocalizedStringResource = "SonoKeep"
+    public static var description = IntentDescription("Opens SonoKeep.")
+    public static var openAppWhenRun: Bool = true
+    public static var isDiscoverable: Bool = false
+
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .foreground }
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        #if SONOKEEP_WIDGET_EXTENSION
+        WidgetCommandDispatcher.send(.openApp)
+        #else
+        await MainActor.run {
+            _ = MobileAppContainer.shared
+            MobileIntentRouter.shared.openDestination(.nowPlaying)
+        }
+        #endif
+        return .result()
+    }
+}

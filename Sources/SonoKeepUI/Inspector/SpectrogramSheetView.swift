@@ -223,6 +223,8 @@ public struct SpectrogramSheetView: View {
     @State private var localPlayheadSeconds: Double = 0
     @State private var exportNotice: String?
     @State private var loadedWaveformPeaks: [Float] = []
+    @State private var analysisTask: Task<Void, Never>?
+    @State private var analysisGeneration: Int = 0
 
     // Render at 2x Retina pixel density; plot margins match SpectralIntegrityAnalyzer proportions
     private let renderWidth: Int = 1760
@@ -309,7 +311,7 @@ public struct SpectrogramSheetView: View {
             controlsFooterBar
         }
         .padding(SKTokens.space16)
-        .frame(minWidth: 760, idealWidth: 880, minHeight: 480, idealHeight: 560)
+        .frame(minWidth: 820, idealWidth: 900, minHeight: 480, idealHeight: 560)
         .background(palette.background)
         .tint(palette.buttonTint)
         .navigationTitle(track.displayTitle)
@@ -324,23 +326,27 @@ public struct SpectrogramSheetView: View {
                 } else if !initialResult.cachedFramesDb.isEmpty {
                     analysisResult = SpectralIntegrityAnalyzer.rerenderSpectrogram(from: initialResult, options: desired)
                 } else {
-                    _ = Task<Void, Never> { await runAnalysis() }
+                    scheduleAnalysis()
                 }
             } else {
-                _ = Task<Void, Never> { await runAnalysis() }
+                scheduleAnalysis()
             }
         }
         .onChange(of: channelMode) { _, _ in
-            _ = Task<Void, Never> { await runAnalysis() }
+            scheduleAnalysis()
         }
         .onChange(of: fftSize) { _, _ in
-            _ = Task<Void, Never> { await runAnalysis() }
+            scheduleAnalysis()
         }
         .onChange(of: frequencyScale) { _, _ in
             rerenderOrAnalyze()
         }
         .onChange(of: spectrogramPalette) { _, _ in
             rerenderOrAnalyze()
+        }
+        .onDisappear {
+            analysisTask?.cancel()
+            analysisTask = nil
         }
     }
 
@@ -433,12 +439,16 @@ public struct SpectrogramSheetView: View {
                                     ProgressView().controlSize(.small)
                                     Text("Rendering spectrogram…")
                                         .font(SKTokens.captionFont(textSize))
-                                        .foregroundStyle(grayscaleCanvasInk.opacity(0.76))
+                                        .foregroundStyle(
+                                            spectrogramPalette == .grayscaleInk
+                                                ? grayscaleCanvasInk.opacity(0.76)
+                                                : Color.white.opacity(0.82)
+                                        )
                                 }
                             } else if let errorMessage {
                                 Text(errorMessage)
                                     .font(SKTokens.captionFont(textSize))
-                                    .foregroundStyle(SKTokens.criticalColor)
+                                    .foregroundStyle(canvasCriticalColor)
                                     .padding(SKTokens.space16)
                             }
                         }
@@ -456,7 +466,7 @@ public struct SpectrogramSheetView: View {
                     path.move(to: CGPoint(x: playheadX, y: plotRect.minY))
                     path.addLine(to: CGPoint(x: playheadX, y: plotRect.maxY))
                 }
-                .stroke(palette.accent, lineWidth: 1.5)
+                .stroke(canvasAccentColor, lineWidth: 1.5)
 
                 // Hover crosshair
                 if let pt = hoverPoint, plotRect.contains(pt) {
@@ -524,6 +534,19 @@ public struct SpectrogramSheetView: View {
 
     private var grayscaleCanvasPaperPill: Color {
         Color(red: 249.0 / 255.0, green: 248.0 / 255.0, blue: 244.0 / 255.0).opacity(0.92)
+    }
+
+    private var canvasCriticalColor: Color {
+        Color(nsColor: spectrogramPalette == .grayscaleInk ? SKTokens.criticalColorLightNS : SKTokens.criticalColorDarkNS)
+    }
+
+    private var canvasAccentColor: Color {
+        if palette.accentColor == .system {
+            return spectrogramPalette == .grayscaleInk ? grayscaleCanvasInk : Color.white
+        }
+        return Color(nsColor: spectrogramPalette == .grayscaleInk
+            ? SKTokens.accentLightNSColor(for: palette.accentColor)
+            : SKTokens.accentDarkNSColor(for: palette.accentColor))
     }
 
     private func frequencyTicksLayer(in plotRect: CGRect, totalWidth: CGFloat) -> some View {
@@ -598,9 +621,9 @@ public struct SpectrogramSheetView: View {
                     case .ceiling2205k:
                         return spectrogramPalette == .grayscaleInk ? SKTokens.cautionTextLight : SKTokens.cautionTextDark
                     case .lossy16k, .lossy195k:
-                        return SKTokens.criticalColor
+                        return canvasCriticalColor
                     case .detectedCutoff:
-                        return effectiveVerdict.isSuspect ? SKTokens.criticalColor : palette.accent
+                        return effectiveVerdict.isSuspect ? canvasCriticalColor : canvasAccentColor
                     }
                 }()
 
@@ -683,8 +706,32 @@ public struct SpectrogramSheetView: View {
                 RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                     .stroke(palette.hairline, lineWidth: hairline)
             )
+            .focusable()
+            .onKeyPressIfAvailable(.leftArrow) {
+                let target = max(0, currentPlayheadFraction * activeDurationSeconds - 5.0)
+                localPlayheadSeconds = target
+                seekPlayback(to: target)
+                return .handled
+            }
+            .onKeyPressIfAvailable(.rightArrow) {
+                let target = min(activeDurationSeconds, currentPlayheadFraction * activeDurationSeconds + 5.0)
+                localPlayheadSeconds = target
+                seekPlayback(to: target)
+                return .handled
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Waveform playback scrubber")
+            .accessibilityValue("\(WorkbenchFormatters.duration(currentPlayheadFraction * activeDurationSeconds)) of \(WorkbenchFormatters.duration(activeDurationSeconds))")
+            .accessibilityHint("Use Left or Right Arrow keys to seek by 5 seconds")
+            .accessibilityAdjustableAction { direction in
+                let currentSec = currentPlayheadFraction * activeDurationSeconds
+                let delta: Double = (direction == .increment) ? 5.0 : -5.0
+                let target = max(0, min(activeDurationSeconds, currentSec + delta))
+                localPlayheadSeconds = target
+                seekPlayback(to: target)
+            }
 
-            Text(hoverReadout ?? "hover: -")
+            Text(hoverReadout ?? "Cursor: -")
                 .font(SKTokens.monoCaption(textSize).monospacedDigit())
                 .foregroundStyle(palette.secondaryInk)
                 .frame(minWidth: 196, alignment: .trailing)
@@ -775,7 +822,10 @@ public struct SpectrogramSheetView: View {
 
     // MARK: - Analysis, Hover & Export Logic
 
-    private func currentRenderOptions() -> SpectrogramRenderOptions {
+    private func currentRenderOptions(
+        drawLegendText: Bool = false,
+        drawOverlayLabels: Bool = false
+    ) -> SpectrogramRenderOptions {
         SpectrogramRenderOptions(
             width: renderWidth,
             height: renderHeight,
@@ -785,9 +835,18 @@ public struct SpectrogramSheetView: View {
             channelMode: channelMode,
             minDb: -120.0,
             maxDb: 0.0,
-            drawLegendText: false,
-            drawOverlayLabels: false
+            drawLegendText: drawLegendText,
+            drawOverlayLabels: drawOverlayLabels
         )
+    }
+
+    private func scheduleAnalysis() {
+        analysisTask?.cancel()
+        analysisGeneration &+= 1
+        let generation = analysisGeneration
+        analysisTask = Task { @MainActor in
+            await runAnalysis(generation: generation)
+        }
     }
 
     private func rerenderOrAnalyze() {
@@ -797,7 +856,7 @@ public struct SpectrogramSheetView: View {
                 options: currentRenderOptions()
             )
         } else {
-            Task { await runAnalysis() }
+            scheduleAnalysis()
         }
     }
 
@@ -814,10 +873,14 @@ public struct SpectrogramSheetView: View {
         }
     }
 
-    private func runAnalysis() async {
+    private func runAnalysis(generation: Int) async {
         isAnalyzing = true
         errorMessage = nil
-        defer { isAnalyzing = false }
+        defer {
+            if analysisGeneration == generation {
+                isAnalyzing = false
+            }
+        }
 
         let opts = currentRenderOptions()
 
@@ -827,6 +890,7 @@ public struct SpectrogramSheetView: View {
                 renderSpectrogram: true,
                 options: opts
             )
+            guard !Task.isCancelled, analysisGeneration == generation else { return }
             analysisResult = result
             // P0-6: persist spectral verdict & detected cutoff into SQLite and AppState
             await appState.recordSpectralAnalysisResult(
@@ -835,7 +899,8 @@ public struct SpectrogramSheetView: View {
                 effectiveCutoffHz: result.effectiveCutoffHz
             )
         } catch {
-            errorMessage = "Could not render spectrogram: \(error.localizedDescription)"
+            guard !Task.isCancelled, analysisGeneration == generation else { return }
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not render spectrogram.")
         }
     }
 
@@ -904,7 +969,16 @@ public struct SpectrogramSheetView: View {
     }
 
     private func exportSpectrogramPNG() {
-        guard let image = analysisResult?.spectrogramImage else { return }
+        guard let result = analysisResult else { return }
+        let exportOptions = currentRenderOptions(drawLegendText: true, drawOverlayLabels: true)
+        let exportImage: CGImage?
+        if !result.cachedFramesDb.isEmpty {
+            exportImage = SpectralIntegrityAnalyzer.rerenderSpectrogram(from: result, options: exportOptions).spectrogramImage
+                ?? result.spectrogramImage
+        } else {
+            exportImage = result.spectrogramImage
+        }
+        guard let image = exportImage else { return }
         let safeName = track.displayTitle
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
@@ -923,7 +997,7 @@ public struct SpectrogramSheetView: View {
             try pngData.write(to: destination, options: .atomic)
             exportNotice = "Exported \(destination.lastPathComponent)"
         } catch {
-            exportNotice = "Export failed: \(error.localizedDescription)"
+            exportNotice = UserFacingErrorFormatter.format(error, fallback: "Could not export spectrogram image.")
         }
     }
 }

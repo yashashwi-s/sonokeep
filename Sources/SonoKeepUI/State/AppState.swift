@@ -129,6 +129,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     // MARK: - Core Services
     public let appDataDirectory: URL
+    public let albumNotesStore: LocalAlbumNotesStore
     public let database: LibraryDatabase
     public let virtualizedTrackStore: VirtualizedTrackStore
     public let playbackEngine: AudioPlaybackEngine
@@ -1059,6 +1060,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public var activeCoverPreviewOnApplied: (() -> Void)? = nil
     private var undoTransactionStackByManager: [ObjectIdentifier: [UUID]] = [:]
     private var pendingAfterRestoreCallbacks: [UUID: @MainActor () -> Void] = [:]
+    // Keep failed journal edits available when the inspector is closed or selection changes.
+    var unsavedAlbumNotes: [String: AlbumNoteRecord] = [:]
+
     @Published public var toast: ToastNotification?
     public var toastActionHandler: (@MainActor () -> Void)? = nil
 
@@ -1234,6 +1238,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.appDataDirectory = resolvedDir
         try? fm.createDirectory(at: resolvedDir, withIntermediateDirectories: true)
 
+        let albumNotesURL: URL
+        if inMemory {
+            albumNotesURL = fm.temporaryDirectory.appendingPathComponent("sonokeep-inmemory-album-notes-\(UUID().uuidString).json")
+        } else {
+            albumNotesURL = resolvedDir.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
+        }
+        self.albumNotesStore = LocalAlbumNotesStore(storageURL: albumNotesURL)
+
         let dbURL = resolvedDir.appendingPathComponent("library.sqlite")
         let snapshotsDir = resolvedDir.appendingPathComponent("TagSnapshots", isDirectory: true)
         try? fm.createDirectory(at: snapshotsDir, withIntermediateDirectories: true)
@@ -1323,6 +1335,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self._activeTabID = Published(initialValue: initialTab.id)
 
         self.appDataDirectory = primary.appDataDirectory
+        self.albumNotesStore = primary.albumNotesStore
         self.database = primary.database
         self.virtualizedTrackStore = primary.virtualizedTrackStore
         self.virtualizationThreshold = primary.virtualizationThreshold
@@ -2975,6 +2988,38 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         queueManager.remove(at: index)
+        syncQueueSnapshot()
+        preloadNextInEngine()
+    }
+
+    /// Count of queued tracks strictly after `queueCurrentIndex` (or all queued tracks when idle).
+    public var strictUpcomingQueueCount: Int {
+        let total = queueTrackIDs.count
+        guard total > 0 else { return 0 }
+        if let cur = queueCurrentIndex {
+            return max(0, total - (cur + 1))
+        }
+        return total
+    }
+
+    /// Atomically removes all queued tracks strictly after `queueCurrentIndex` (preserving playback history
+    /// and the currently playing track even when Repeat All is active).
+    public func clearUpcomingQueue() {
+        if let primary = primaryState {
+            primary.clearUpcomingQueue()
+            return
+        }
+        let total = queueManager.queue.count
+        guard total > 0 else { return }
+        if let cur = queueManager.currentIndex {
+            let start = cur + 1
+            guard start < total else { return }
+            queueManager.remove(atOffsets: IndexSet(integersIn: start..<total))
+        } else {
+            queueManager.clear()
+        }
+        activeAutoDJSeed = nil
+        autoDJTopUpTask?.cancel()
         syncQueueSnapshot()
         preloadNextInEngine()
     }
@@ -7376,7 +7421,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         preferences.themePreset = preset
         savePreferences()
         if recordUndo {
-            registerCustomisationUndo(actionName: "Change Surface") { target in
+            registerCustomisationUndo(actionName: "Change Theme") { target in
                 target.setThemePreset(previous, recordUndo: true)
             }
         }

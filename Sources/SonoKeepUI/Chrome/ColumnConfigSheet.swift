@@ -6,6 +6,8 @@ import SonoKeepCore
 public struct ColumnConfigSheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     public init() {}
 
@@ -82,7 +84,7 @@ public struct ColumnConfigSheet: View {
 
                         HStack(spacing: 4) {
                             TextField(
-                                "Width",
+                                "\(column.title) width",
                                 value: widthBinding(for: column),
                                 format: .number
                             )
@@ -91,17 +93,20 @@ public struct ColumnConfigSheet: View {
                             .monospacedDigit()
                             .frame(width: 58)
                             .controlSize(.small)
+                            .accessibilityLabel("\(column.title) width in points")
 
-                            Stepper("", value: widthBinding(for: column), in: 40...480, step: 10)
+                            Stepper("\(column.title) width", value: widthBinding(for: column), in: 34...650, step: 10)
                                 .labelsHidden()
                                 .controlSize(.small)
+                                .accessibilityLabel("\(column.title) width stepper")
+                                .accessibilityValue("\(Int(column.width)) points")
 
                             Text("pt")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
+                                .accessibilityHidden(true)
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("\(column.title) width \(Int(column.width)) points")
+                        .accessibilityElement(children: .contain)
 
                         HStack(spacing: 2) {
                             Button {
@@ -113,6 +118,7 @@ public struct ColumnConfigSheet: View {
                             .buttonStyle(.borderless)
                             .disabled(index == 0)
                             .help("Move Up")
+                            .accessibilityLabel("Move \(column.title) up")
 
                             Button {
                                 moveColumn(from: index, delta: 1)
@@ -123,6 +129,7 @@ public struct ColumnConfigSheet: View {
                             .buttonStyle(.borderless)
                             .disabled(index >= mergedColumns.count - 1)
                             .help("Move Down")
+                            .accessibilityLabel("Move \(column.title) down")
                         }
                     }
                     .padding(.vertical, 2)
@@ -151,6 +158,7 @@ public struct ColumnConfigSheet: View {
             .padding(.vertical, 12)
         }
         .frame(width: 500, height: 480)
+        .background(palette.background)
     }
 
     private func visibilityBinding(for column: TableColumnConfig) -> Binding<Bool> {
@@ -176,7 +184,7 @@ public struct ColumnConfigSheet: View {
             set: { rawWidth in
                 var cols = mergedColumns
                 guard let idx = cols.firstIndex(where: { $0.id == column.id }) else { return }
-                cols[idx].width = max(40, min(480, rawWidth.rounded()))
+                cols[idx].width = max(34, min(650, rawWidth.rounded()))
                 appState.updateActiveLayoutColumns(cols, actionName: "Resize Column")
             }
         )

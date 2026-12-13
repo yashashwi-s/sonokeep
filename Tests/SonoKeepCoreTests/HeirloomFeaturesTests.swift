@@ -330,6 +330,39 @@ final class HeirloomFeaturesTests: XCTestCase {
 
     // MARK: - 3. Local Album Notes Store Tests
 
+    func testNoteWriteFailureDoesNotChangeDraftBaselineOrEraseUnreadableJournal() async throws {
+        let directory = try makeTempDirectory(prefix: "NotesFailure")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("notes.json")
+        let store = LocalAlbumNotesStore(storageURL: url)
+        let note = AlbumNoteRecord(albumKey: "a", albumTitle: "A", albumArtist: "Artist", note: "Original")
+        try await store.save(note)
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        for operation in 0...2 {
+            do {
+                switch operation {
+                case 0: try await store.delete(forKey: "a")
+                case 1: try await store.save(albumKey: "a", albumTitle: "A", albumArtist: "Artist", note: "Replacement")
+                default: try await store.save(albumKey: "a", albumTitle: "A", albumArtist: "Artist", note: " ")
+                }
+                XCTFail("Writing to a directory must fail")
+            } catch {}
+            let saved = await store.note(forKey: "a")
+            XCTAssertEqual(saved, note)
+        }
+
+        try FileManager.default.removeItem(at: url)
+        let unreadable = Data("Incomplete journal".utf8)
+        try unreadable.write(to: url)
+        let reopened = LocalAlbumNotesStore(storageURL: url)
+        do {
+            try await reopened.save(note)
+            XCTFail("An unreadable journal must not be overwritten")
+        } catch {}
+        XCTAssertEqual(try Data(contentsOf: url), unreadable)
+    }
+
     func testLocalAlbumNotesStoreSaveReloadUpdateClearAndMarkdownExport() async throws {
         let root = try makeTempDirectory(prefix: "SonoKeepAlbumNotesTest")
         defer { try? FileManager.default.removeItem(at: root) }

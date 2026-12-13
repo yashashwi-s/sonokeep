@@ -288,7 +288,10 @@ public final class MobileSyncBackgroundTasks {
             try await taskSubmitter.submit(request)
             lastBackgroundSubmissionError = nil
         } catch {
-            lastBackgroundSubmissionError = error.localizedDescription
+            lastBackgroundSubmissionError = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not continue syncing in the background."
+            )
         }
     }
 
@@ -384,7 +387,10 @@ public final class MobileSyncBackgroundTasks {
                 lastBackgroundSubmissionError = nil
             } catch {
                 isOvernightTopUpScheduled = false
-                lastBackgroundSubmissionError = error.localizedDescription
+                lastBackgroundSubmissionError = UserFacingErrorFormatter.format(
+                    error,
+                    fallback: "Could not schedule overnight charging top-up."
+                )
             }
         } else {
             taskSubmitter.cancel(identifier: Self.overnightTopUpIdentifier)
@@ -425,6 +431,6 @@ public final class MobileSyncBackgroundTasks {
         if let title = currentTrackTitle, !title.isEmpty {
             return "\(safeCompleted) of \(safeTotal) · \(title)"
         }
-        return "\(safeCompleted) of \(safeTotal) tracks"
+        return "\(safeCompleted) of \(safeTotal) songs"
     }
 }

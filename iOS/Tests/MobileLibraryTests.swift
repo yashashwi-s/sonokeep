@@ -310,6 +310,52 @@ final class MobileLibraryTests: XCTestCase {
     // MARK: - 4. Manual & Smart Playlists + Customizable Home + Folders + Listening Stats
 
     @MainActor
+    func testMobilePlaylistChangesKeepUnavailableSlotsAndNestedRules() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cache = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let store = MobileLibraryStore(database: db,
+                                       artworkCache: MobileArtworkCache(cacheDirectory: cache, database: db),
+                                       userDefaults: makeIsolatedDefaults())
+        let a = makeTrack(title: "One", artists: ["The Players"], album: "Blue", genres: ["Jazz"])
+        let b = makeTrack(title: "Two", artists: ["The Players"], album: "Blue", genres: ["Rock"])
+        try await db.upsertTracks([a, b])
+        let missing = UUID()
+        var list = try await store.createManualPlaylist(name: "Mix", trackIDs: [a.id, missing, b.id, a.id])
+        try await store.moveTracks(from: [1], to: 0, inManualPlaylist: list.id)
+        XCTAssertEqual(store.manualPlaylist(by: list.id)?.trackIDs, [b.id, missing, a.id, a.id])
+        try await store.removeTracks(at: [1], fromManualPlaylist: list.id)
+        list.name = "Retitled"
+        try await store.updateManualPlaylistDetails(list)
+        XCTAssertEqual(store.manualPlaylist(by: list.id)?.trackIDs, [b.id, missing, a.id])
+        do {
+            try await store.removeTracks(at: [0], fromManualPlaylist: list.id, expectedTrackIDs: list.trackIDs)
+            XCTFail("A stale view must not delete a different song")
+        } catch {
+            XCTAssertEqual(store.manualPlaylist(by: list.id)?.trackIDs, [b.id, missing, a.id])
+        }
+
+        let either = SmartRuleGroup(matchMode: .any, children: [
+            .predicate(SmartRulePredicate(field: .genre, op: .equals, value: "Jazz")),
+            .predicate(SmartRulePredicate(field: .genre, op: .equals, value: "Soul"))
+        ])
+        let root = SmartRuleGroup(matchMode: .all, children: [
+            .predicate(SmartRulePredicate(field: .artist, op: .contains, value: "Players")), .group(either)
+        ])
+        let smart = SmartPlaylist(name: "Jazz or Soul", rootGroup: root)
+        XCTAssertTrue(SmartRuleRows.canSave(root))
+        XCTAssertFalse(SmartRuleRows.canSave(SmartRuleGroup(children: [.group(SmartRuleGroup())])))
+        let invalid = SmartRulePredicate(field: .rating, op: .between, value: "20")
+        XCTAssertFalse(SmartRuleRows.canSave(SmartRuleGroup(children: [.predicate(invalid)])))
+        try await store.upsertSmartPlaylist(smart)
+        let saved = try XCTUnwrap(store.smartPlaylist(by: smart.id))
+        XCTAssertEqual(saved.rootGroup, root)
+        let count = await store.smartPlaylistPreviewCount(saved)
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(store.tracks(for: saved).map(\.id), [a.id])
+    }
+
+    @MainActor
     func testPlaylistsHomeCustomizationFoldersAndOnDeviceStats() async throws {
         let db = try LibraryDatabase.inMemory()
         let cacheDir = try makeTempDirectory()
@@ -597,6 +643,7 @@ final class MobileLibraryTests: XCTestCase {
                 harborNightID,
                 "Query '\(query)' should rank 'Harbor Night' first in songs"
             )
+            XCTAssertFalse(results.songs.contains { $0.trackID == morningLightID })
             if let lyricHit = results.lyricsMatches.first(where: { $0.trackID == morningLightID }),
                let snippet = lyricHit.matchedLyricSnippet {
                 XCTAssertFalse(

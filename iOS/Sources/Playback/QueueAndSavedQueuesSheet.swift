@@ -15,9 +15,12 @@ public struct QueueAndSavedQueuesSheet: View {
 
     @ObservedObject public var controller: MobilePlaybackController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.editMode) private var editMode
+    @Environment(\.mobileThemePalette) private var palette
 
     @State private var selectedTab: Tab = .upNext
     @State private var isShowingSaveAlert = false
+    @State private var confirmingClear = false
     @State private var newQueueName = ""
     @State private var renamingQueue: SavedQueue?
     @State private var renameQueueName = ""
@@ -31,6 +34,24 @@ public struct QueueAndSavedQueuesSheet: View {
     public var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                if let message = controller.queueError ?? controller.lastPlaybackError, !message.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .foregroundStyle(palette.cautionColor)
+                            .accessibilityHidden(true)
+                        Text(message)
+                            .font(.callout)
+                            .foregroundStyle(palette.primaryInk)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Dismiss") {
+                            controller.clearQueueError()
+                            controller.clearPlaybackError()
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(palette.surfaceBackground)
+                }
                 Picker("Queue View", selection: $selectedTab) {
                     ForEach(Tab.allCases) { tab in
                         Text(tab.rawValue).tag(tab)
@@ -39,6 +60,9 @@ public struct QueueAndSavedQueuesSheet: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
+                .onChange(of: selectedTab) { _, _ in
+                    editMode?.wrappedValue = .inactive
+                }
 
                 if selectedTab == .upNext {
                     upNextList
@@ -69,6 +93,12 @@ public struct QueueAndSavedQueuesSheet: View {
                     }
                 }
             }
+            .confirmationDialog("Clear the queue and stop playback?", isPresented: $confirmingClear, titleVisibility: .visible) {
+                Button("Clear Queue", role: .destructive) { controller.clearQueue() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your saved queues and library will stay intact.")
+            }
             .alert("Save Queue", isPresented: $isShowingSaveAlert) {
                 TextField("Queue name", text: $newQueueName)
                 Button("Cancel", role: .cancel) {}
@@ -76,10 +106,12 @@ public struct QueueAndSavedQueuesSheet: View {
                     let name = newQueueName
                     Task {
                         await controller.saveCurrentQueue(named: name)
+                        if controller.queueError == nil { selectedTab = .savedQueues }
                     }
                 }
+                .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } message: {
-                Text("Saves the current tracks, position, and playback time so you can return later.")
+                Text("Saves the current songs, position, and playback time so you can return later.")
             }
             .alert("Rename Saved Queue", isPresented: Binding(
                 get: { renamingQueue != nil },
@@ -96,9 +128,10 @@ public struct QueueAndSavedQueuesSheet: View {
                     }
                     renamingQueue = nil
                 }
+                .disabled(renameQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .confirmationDialog(
-                "Delete Saved Queue",
+                deletingQueue.map { "Delete \"\($0.name)\"?" } ?? "Delete Saved Queue?",
                 isPresented: Binding(
                     get: { deletingQueue != nil },
                     set: { if !$0 { deletingQueue = nil } }
@@ -136,15 +169,15 @@ public struct QueueAndSavedQueuesSheet: View {
                 }
             } else {
                 let currentIdx = max(0, min(controller.queue.count - 1, controller.currentQueueIndex))
-                let historyCount = currentIdx
-                let activeAndUpcoming = Array(controller.queue[currentIdx..<controller.queue.count])
+                let tracks = controller.queue
+                let upcoming = (currentIdx + 1)..<tracks.count
 
                 ScrollViewReader { scrollProxy in
                     List {
-                        if historyCount > 0 {
+                        if currentIdx > 0 {
                             Section("Before This Song") {
-                                ForEach(0..<historyCount, id: \.self) { index in
-                                    upNextRow(index: index, track: controller.queue[index], isHistory: true)
+                                ForEach(0..<currentIdx, id: \.self) { index in
+                                    upNextRow(index: index, track: tracks[index], isHistory: true)
                                         .id("queue-row-\(index)")
                                 }
                                 .onDelete { offsets in
@@ -154,30 +187,40 @@ public struct QueueAndSavedQueuesSheet: View {
                         }
 
                         Section {
-                            ForEach(Array(activeAndUpcoming.enumerated()), id: \.offset) { relIdx, track in
-                                let absoluteIndex = currentIdx + relIdx
-                                upNextRow(index: absoluteIndex, track: track, isHistory: false)
-                                    .id(absoluteIndex == currentIdx ? "current-queue-row" : "queue-row-\(absoluteIndex)")
-                            }
-                            .onMove { source, destination in
-                                let shiftedSource = IndexSet(source.map { $0 + currentIdx })
-                                controller.moveQueueItem(from: shiftedSource, to: destination + currentIdx)
-                            }
-                            .onDelete { offsets in
-                                let shifted = IndexSet(offsets.map { $0 + currentIdx })
-                                controller.removeQueueItem(at: shifted)
-                            }
+                            upNextRow(index: currentIdx, track: tracks[currentIdx])
+                                .id("current-queue-row")
+                                .swipeActions {
+                                    Button("Remove", role: .destructive) {
+                                        controller.removeQueueItem(at: IndexSet(integer: currentIdx))
+                                    }
+                                }
                         } header: {
                             HStack {
-                                Text("Up Next (\(activeAndUpcoming.count) \(activeAndUpcoming.count == 1 ? "track" : "tracks"))")
+                                Text(controller.isPlaying ? "Now Playing" : "Current Song")
                                 Spacer()
-                                Button("Clear") {
-                                    controller.clearQueue()
-                                }
-                                .font(.caption)
+                                Button("Clear Queue", role: .destructive) { confirmingClear = true }
+                                    .font(.caption)
+                                    .textCase(nil)
                             }
-                        } footer: {
-                            Text("Tracks play in this exact order. SonoKeep never inserts unrequested songs.")
+                        }
+                        Section {
+                            if upcoming.isEmpty {
+                                Text("No more songs in the queue.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            ForEach(upcoming, id: \.self) { index in
+                                upNextRow(index: index, track: tracks[index])
+                            }
+                            .onMove { source, destination in
+                                let indexes = IndexSet(source.map { $0 + upcoming.lowerBound })
+                                controller.moveQueueItem(from: indexes, to: destination + upcoming.lowerBound)
+                            }
+                            .onDelete { offsets in
+                                controller.removeQueueItem(at: IndexSet(offsets.map { $0 + upcoming.lowerBound }))
+                            }
+                        } header: {
+                            Text("Up Next (\(upcoming.count))")
                         }
                     }
                     .listStyle(.insetGrouped)
@@ -194,7 +237,7 @@ public struct QueueAndSavedQueuesSheet: View {
 
     private func upNextRow(index: Int, track: Track, isHistory: Bool = false) -> some View {
         let isCurrent = (index == controller.currentQueueIndex)
-        let titleColor: Color = isCurrent ? .accentColor : (isHistory ? .secondary : .primary)
+        let titleColor: Color = isCurrent ? palette.accentColor : (isHistory ? palette.secondaryInk : palette.primaryInk)
         return Button {
             Task {
                 await controller.playQueueIndex(index)
@@ -204,13 +247,13 @@ public struct QueueAndSavedQueuesSheet: View {
                 if isCurrent {
                     Image(systemName: controller.isPlaying ? "waveform" : "speaker.wave.2.fill")
                         .font(.subheadline)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(palette.accentColor)
                         .frame(width: 22)
                         .accessibilityHidden(true)
                 } else {
                     Text("\(index + 1)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .frame(width: 22)
                 }
 
@@ -221,7 +264,7 @@ public struct QueueAndSavedQueuesSheet: View {
                         .lineLimit(1)
                     Text(trackSubtitle(track))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                 }
 
@@ -229,13 +272,15 @@ public struct QueueAndSavedQueuesSheet: View {
 
                 Text(formatDuration(track.effectiveDurationSeconds))
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
         .accessibilityLabel("\(track.displayTitle) by \(track.artistDisplay)")
-        .accessibilityValue(isCurrent ? (controller.isPlaying ? "Playing" : "Current track") : "Position \(index + 1)")
+        .accessibilityValue(isCurrent ? (controller.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
+        .accessibilityHint(isCurrent ? "Restarts the song" : "Plays from this position")
     }
 
     private var savedQueuesList: some View {
@@ -255,7 +300,7 @@ public struct QueueAndSavedQueuesSheet: View {
                         Button {
                             Task {
                                 await controller.switchToSavedQueue(saved.id)
-                                selectedTab = .upNext
+                                if controller.queueError == nil { selectedTab = .upNext }
                             }
                         } label: {
                             HStack(spacing: 12) {
@@ -285,6 +330,7 @@ public struct QueueAndSavedQueuesSheet: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 deletingQueue = saved
@@ -297,13 +343,13 @@ public struct QueueAndSavedQueuesSheet: View {
                             } label: {
                                 Label("Rename", systemImage: "pencil")
                             }
-                            .tint(.blue)
+                            .tint(palette.accentColor)
                         }
                         .contextMenu {
                             Button {
                                 Task {
                                     await controller.switchToSavedQueue(saved.id)
-                                    selectedTab = .upNext
+                                    if controller.queueError == nil { selectedTab = .upNext }
                                 }
                             } label: {
                                 Label("Switch to Queue", systemImage: "play")
@@ -341,11 +387,11 @@ public struct QueueAndSavedQueuesSheet: View {
     }
 
     private func savedQueueSummary(_ saved: SavedQueue) -> String {
-        let countLabel = "\(saved.trackIDs.count) \(saved.trackIDs.count == 1 ? "track" : "tracks")"
+        let countLabel = "\(saved.trackIDs.count) \(saved.trackIDs.count == 1 ? "song" : "songs")"
         guard !saved.trackIDs.isEmpty else { return countLabel }
-        let trackNum = min(saved.trackIDs.count, max(1, saved.currentIndex + 1))
+        let songNum = min(saved.trackIDs.count, max(1, saved.currentIndex + 1))
         let pos = formatDuration(saved.currentPositionSeconds)
-        return "\(countLabel) · Track \(trackNum) at \(pos)"
+        return "\(countLabel) · Song \(songNum) at \(pos)"
     }
 
     private func formatDuration(_ seconds: Double) -> String {

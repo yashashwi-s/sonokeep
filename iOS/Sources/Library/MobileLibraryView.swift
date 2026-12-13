@@ -6,6 +6,8 @@ import SwiftUI
 public struct MobileLibraryView: View {
     @ObservedObject private var store: MobileLibraryStore
     private let onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)?
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(
         store: MobileLibraryStore,
@@ -17,6 +19,18 @@ public struct MobileLibraryView: View {
 
     public var body: some View {
         List {
+            if let errorMessage = store.lastErrorMessage, !errorMessage.isEmpty {
+                Section {
+                    MobileLibraryErrorBanner(
+                        message: errorMessage,
+                        onRetry: { Task { await store.reload() } },
+                        onDismiss: { store.clearError() }
+                    )
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                    .listRowBackground(Color.clear)
+                }
+            }
+
             Section {
                 ForEach(MobileLibraryCategory.allCases) { category in
                     NavigationLink {
@@ -25,7 +39,7 @@ public struct MobileLibraryView: View {
                         HStack(spacing: 12) {
                             Image(systemName: category.systemImage)
                                 .font(.body)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(palette.accentColor)
                                 .frame(width: 26)
                                 .accessibilityHidden(true)
 
@@ -43,6 +57,7 @@ public struct MobileLibraryView: View {
                             }
                         }
                     }
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel("\(category.title), \(store.categoryCount(for: category)) \(store.categoryCount(for: category) == 1 ? "item" : "items")")
                 }
             }
@@ -57,18 +72,34 @@ public struct MobileLibraryView: View {
                             .foregroundStyle(.secondary)
 
                         if let onOpenEmptyStateAction {
-                            HStack(spacing: 10) {
-                                Button("From your Mac") {
-                                    onOpenEmptyStateAction(.fromMac)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
+                            let buttonLayout = dynamicTypeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                                : AnyLayout(HStackLayout(spacing: 10))
 
-                                Button("From Files") {
-                                    onOpenEmptyStateAction(.fromFiles)
+                            VStack(alignment: .leading, spacing: 10) {
+                                buttonLayout {
+                                    Button("From Your Mac") {
+                                        onOpenEmptyStateAction(.fromMac)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .mobileProminentButtonTint()
+                                    .controlSize(.regular)
+                                    .mobilePointerHover(.highlight)
+
+                                    Button("From Files") {
+                                        onOpenEmptyStateAction(.fromFiles)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.regular)
+                                    .mobilePointerHover(.highlight)
+                                }
+
+                                Button("Try sample music") {
+                                    onOpenEmptyStateAction(.trySampleMusic)
                                 }
                                 .buttonStyle(.bordered)
-                                .controlSize(.small)
+                                .controlSize(.regular)
+                                .mobilePointerHover(.highlight)
                             }
                             .padding(.top, 2)
                         }
@@ -96,26 +127,28 @@ public struct MobileLibraryView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(album.title)
                                             .font(.body)
-                                            .lineLimit(1)
+                                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                         Text(album.albumArtist)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                     }
                                 }
                             }
+                            .mobilePointerHover(.highlight)
                         }
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
         .navigationTitle("Library")
         .refreshable {
             await store.reload()
         }
         .task {
-            if store.tracks.isEmpty && !store.isLoading {
+            if !store.hasCompletedInitialLoad && !store.isLoading {
                 await store.reload()
             }
         }

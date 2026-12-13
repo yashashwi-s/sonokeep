@@ -275,9 +275,16 @@ final class Phase3AccessibilityTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(ratio, 4.5, "Graphite buttonTint white text contrast (\(ratio)) must be >= 4.5:1")
         }
 
-        // Studio & Studio Mono use nil so macOS system accent renders legible prominent buttons (never white-on-white in Dark Mode)
+        // Studio uses nil (macOS system accent); Studio Mono + System provides a monochrome fill >= 4.5:1 against white in Light & Dark.
         XCTAssertNil(studio.buttonTint)
-        XCTAssertNil(studioMono.buttonTint)
+        let monoTint = try? XCTUnwrap(studioMono.buttonTint)
+        XCTAssertNotNil(monoTint)
+        if let monoTint {
+            let lightRatio = contrastRatio(foreground: .white, background: NSColor(monoTint), appearance: .aqua)
+            let darkRatio = contrastRatio(foreground: .white, background: NSColor(monoTint), appearance: .darkAqua)
+            XCTAssertGreaterThanOrEqual(lightRatio, 4.5, "Studio Mono light buttonTint contrast (\(lightRatio)) must be >= 4.5:1")
+            XCTAssertGreaterThanOrEqual(darkRatio, 4.5, "Studio Mono dark buttonTint contrast (\(darkRatio)) must be >= 4.5:1")
+        }
     }
 
     // MARK: - C3: Playing Row Title Text Contrast (TrackTableView)

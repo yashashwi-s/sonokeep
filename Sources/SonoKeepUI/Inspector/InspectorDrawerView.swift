@@ -423,6 +423,9 @@ private struct InspectorTagsEditorTab: View {
     // Track dirty fields so <Multiple Values> fields are NEVER overwritten unless explicitly edited
     @State private var dirtyFields: Set<String> = []
     @State private var mixedFields: Set<String> = []
+    @State private var addedMultiValues: [String: [String]] = [:]
+    @State private var removedMultiValues: [String: [String]] = [:]
+    @State private var replacedMultiFields: Set<String> = []
 
     // Single-value string fields
     @State private var title: String = ""
@@ -558,25 +561,10 @@ private struct InspectorTagsEditorTab: View {
                         sectionTitle("Core Metadata")
 
                         trackedField("Title", key: "title", binding: $title)
-                        MultiValueChipEditor(
-                            title: "Artists",
-                            values: $artists,
-                            isMixed: mixedFields.contains("artists") && !dirtyFields.contains("artists"),
-                            onEdit: { dirtyFields.insert("artists") }
-                        )
+                        multiValueEditor(title: "Artists", key: "artists", values: $artists)
                         trackedField("Album", key: "album", binding: $album)
-                        MultiValueChipEditor(
-                            title: "Album Artists",
-                            values: $albumArtists,
-                            isMixed: mixedFields.contains("albumArtists") && !dirtyFields.contains("albumArtists"),
-                            onEdit: { dirtyFields.insert("albumArtists") }
-                        )
-                        MultiValueChipEditor(
-                            title: "Genres",
-                            values: $genres,
-                            isMixed: mixedFields.contains("genres") && !dirtyFields.contains("genres"),
-                            onEdit: { dirtyFields.insert("genres") }
-                        )
+                        multiValueEditor(title: "Album Artists", key: "albumArtists", values: $albumArtists)
+                        multiValueEditor(title: "Genres", key: "genres", values: $genres)
 
                         HStack(spacing: 5) {
                             trackedField("Track #", key: "trackNumber", binding: $trackNumber)
@@ -598,19 +586,16 @@ private struct InspectorTagsEditorTab: View {
                         trackedField("Catalog #", key: "catalogNumber", binding: $catalogNumber)
                         trackedField("Comment", key: "comment", binding: $comment)
 
-                        MultiValueChipEditor(
-                            title: "Moods",
-                            values: $moods,
-                            isMixed: mixedFields.contains("moods") && !dirtyFields.contains("moods"),
-                            onEdit: { dirtyFields.insert("moods") }
-                        )
+                        multiValueEditor(title: "Moods", key: "moods", values: $moods)
 
                         HStack(spacing: 14) {
-                            Toggle("Compilation", isOn: Binding(
+                            let compMixed = mixedFields.contains("isCompilation") && !dirtyFields.contains("isCompilation")
+                            let gapMixed = mixedFields.contains("isGapless") && !dirtyFields.contains("isGapless")
+                            Toggle(compMixed ? "Compilation (Mixed)" : "Compilation", isOn: Binding(
                                 get: { isCompilation },
                                 set: { isCompilation = $0; dirtyFields.insert("isCompilation") }
                             ))
-                            Toggle("Gapless", isOn: Binding(
+                            Toggle(gapMixed ? "Gapless (Mixed)" : "Gapless", isOn: Binding(
                                 get: { isGapless },
                                 set: { isGapless = $0; dirtyFields.insert("isGapless") }
                             ))
@@ -623,30 +608,15 @@ private struct InspectorTagsEditorTab: View {
 
                     DisclosureGroup("Classical", isExpanded: $showClassical) {
                         VStack(alignment: .leading, spacing: 7) {
-                            MultiValueChipEditor(
-                                title: "Composers",
-                                values: $composers,
-                                isMixed: mixedFields.contains("composers") && !dirtyFields.contains("composers"),
-                                onEdit: { dirtyFields.insert("composers") }
-                            )
+                            multiValueEditor(title: "Composers", key: "composers", values: $composers)
                             trackedField("Work", key: "work", binding: $work)
                             trackedField("Movement", key: "movement", binding: $movement)
                             HStack(spacing: 5) {
                                 trackedField("Mvt #", key: "movementNumber", binding: $movementNumber)
                                 trackedField("Mvt Total", key: "movementTotal", binding: $movementTotal)
                             }
-                            MultiValueChipEditor(
-                                title: "Conductors",
-                                values: $conductors,
-                                isMixed: mixedFields.contains("conductors") && !dirtyFields.contains("conductors"),
-                                onEdit: { dirtyFields.insert("conductors") }
-                            )
-                            MultiValueChipEditor(
-                                title: "Performers",
-                                values: $performers,
-                                isMixed: mixedFields.contains("performers") && !dirtyFields.contains("performers"),
-                                onEdit: { dirtyFields.insert("performers") }
-                            )
+                            multiValueEditor(title: "Conductors", key: "conductors", values: $conductors)
+                            multiValueEditor(title: "Performers", key: "performers", values: $performers)
                             trackedField("Orchestra", key: "orchestra", binding: $orchestra)
                         }
                         .padding(.top, 5)
@@ -672,21 +642,24 @@ private struct InspectorTagsEditorTab: View {
                     DisclosureGroup("Custom Fields (\(customRows.count))", isExpanded: $showCustomFields) {
                         VStack(alignment: .leading, spacing: 5) {
                             ForEach($customRows) { $row in
+                                let customKey = "custom:\(row.key)"
+                                let isCustomMixed = mixedFields.contains(customKey) && !dirtyFields.contains(customKey)
                                 HStack(spacing: 4) {
                                     Text(row.key)
                                         .font(.system(.caption2, design: .monospaced))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.secondaryInk)
                                         .frame(width: 84, alignment: .leading)
                                         .lineLimit(1)
-                                    TextField("Value", text: Binding(
+                                    TextField(isCustomMixed ? "<Multiple Values>" : "Value", text: Binding(
                                         get: { row.value },
                                         set: {
                                             row.value = $0
-                                            dirtyFields.insert("custom:\(row.key)")
+                                            dirtyFields.insert(customKey)
                                         }
                                     ))
                                     .textFieldStyle(.roundedBorder)
                                     .controlSize(.small)
+                                    .accessibilityLabel("Custom field \(row.key)")
                                     .onSubmit { submitEditsIfDirty() }
 
                                     Button {
@@ -697,9 +670,10 @@ private struct InspectorTagsEditorTab: View {
                                     } label: {
                                         Image(systemName: "minus.circle")
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(palette.secondaryInk)
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityLabel("Remove custom field \(row.key)")
                                 }
                             }
 
@@ -709,10 +683,12 @@ private struct InspectorTagsEditorTab: View {
                                     .controlSize(.small)
                                     .font(.system(.caption2, design: .monospaced))
                                     .frame(width: 88)
+                                    .accessibilityLabel("New custom field key")
                                     .onSubmit { addCustomFieldRow() }
                                 TextField("Value (semicolon separated)", text: $newCustomValue)
                                     .textFieldStyle(.roundedBorder)
                                     .controlSize(.small)
+                                    .accessibilityLabel("New custom field value")
                                     .onSubmit { addCustomFieldRow() }
                                 Button {
                                     addCustomFieldRow()
@@ -723,6 +699,7 @@ private struct InspectorTagsEditorTab: View {
                                 .buttonStyle(.plain)
                                 .foregroundStyle(palette.accentText)
                                 .disabled(newCustomKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                                .accessibilityLabel("Add custom field")
                             }
                             .padding(.top, 2)
                         }
@@ -765,10 +742,10 @@ private struct InspectorTagsEditorTab: View {
                     }
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .background(palette.background, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                     )
                 }
 
@@ -788,6 +765,7 @@ private struct InspectorTagsEditorTab: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .disabled(dirtyFields.isEmpty || isApplying)
 
@@ -809,7 +787,7 @@ private struct InspectorTagsEditorTab: View {
                 }
             }
             .padding(8)
-            .background(Color(nsColor: .controlBackgroundColor))
+            .background(palette.surface)
         }
         .onAppear {
             heldTracks = tracks
@@ -888,6 +866,7 @@ private struct InspectorTagsEditorTab: View {
                 Task { await applyEdits() }
             }
             .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
             .controlSize(.mini)
             .disabled(isApplying)
         }
@@ -929,6 +908,9 @@ private struct InspectorTagsEditorTab: View {
         let totalSkips = statsTracks.reduce(0) { $0 + $1.skipCount }
         let lastPlayed = statsTracks.compactMap(\.lastPlayed).max()
 
+        let isRatingMixed = mixedFields.contains("rating") && !dirtyFields.contains("rating")
+        let isLovedMixed = mixedFields.contains("isLoved") && !dirtyFields.contains("isLoved")
+
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 HStack(spacing: 2) {
@@ -947,29 +929,46 @@ private struct InspectorTagsEditorTab: View {
                         } label: {
                             Image(systemName: filled ? "star.fill" : (half ? "star.leadinghalf.filled" : "star"))
                                 .font(.caption)
-                                .foregroundStyle(filled || half ? palette.accent : Color.secondary.opacity(0.45))
+                                .foregroundStyle(filled || half ? palette.accent : palette.tertiaryInk)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Rate \(star) \(star == 1 ? "star" : "stars")")
+                        .accessibilityValue(isRatingMixed ? "Mixed" : (filled ? "Selected" : (half ? "Half star" : "Not selected")))
                     }
+                }
+
+                if isRatingMixed {
+                    Text("(Mixed)")
+                        .font(.caption2)
+                        .foregroundStyle(palette.tertiaryInk)
                 }
 
                 Spacer()
 
-                Button {
-                    let nextLoved = !isLoved
-                    isLoved = nextLoved
-                    if statsTracks.count == 1, let first = statsTracks.first {
-                        Task { await appState.setTrackLoved(trackID: first.id, isLoved: nextLoved) }
-                    } else {
-                        dirtyFields.insert("isLoved")
+                HStack(spacing: 4) {
+                    if isLovedMixed {
+                        Text("(Mixed)")
+                            .font(.caption2)
+                            .foregroundStyle(palette.tertiaryInk)
                     }
-                } label: {
-                    Image(systemName: isLoved ? "heart.fill" : "heart")
-                        .font(.caption)
-                        .foregroundStyle(isLoved ? palette.accent : Color.secondary)
+                    Button {
+                        let nextLoved = !isLoved
+                        isLoved = nextLoved
+                        if statsTracks.count == 1, let first = statsTracks.first {
+                            Task { await appState.setTrackLoved(trackID: first.id, isLoved: nextLoved) }
+                        } else {
+                            dirtyFields.insert("isLoved")
+                        }
+                    } label: {
+                        Image(systemName: isLoved ? "heart.fill" : "heart")
+                            .font(.caption)
+                            .foregroundStyle(isLoved ? palette.accent : palette.secondaryInk)
+                    }
+                    .buttonStyle(.plain)
+                    .help(isLoved ? "Loved" : "Mark as Loved")
+                    .accessibilityLabel(isLoved ? "Remove Loved status" : "Mark as Loved")
+                    .accessibilityValue(isLovedMixed ? "Mixed" : (isLoved ? "Loved" : "Not loved"))
                 }
-                .buttonStyle(.plain)
-                .help(isLoved ? "Loved" : "Mark as Loved")
             }
 
             HStack(spacing: 8) {
@@ -1032,9 +1031,60 @@ private struct InspectorTagsEditorTab: View {
 
     // MARK: - Load & Mixed-Value Detection
 
+    private func multiValueEditor(title: String, key: String, values: Binding<[String]>) -> some View {
+        let isFieldMixed = mixedFields.contains(key)
+        let isReplacing = replacedMultiFields.contains(key)
+        return MultiValueChipEditor(
+            title: title,
+            values: values,
+            isMixed: isFieldMixed,
+            isReplacingAll: isReplacing,
+            trackCount: activeTracks.count,
+            isDirty: dirtyFields.contains(key),
+            onAddValues: { added in
+                if isFieldMixed && !isReplacing {
+                    var currentAdded = addedMultiValues[key] ?? []
+                    var currentRemoved = removedMultiValues[key] ?? []
+                    for item in added {
+                        currentRemoved.removeAll { $0.caseInsensitiveCompare(item) == .orderedSame }
+                        if !currentAdded.contains(where: { $0.caseInsensitiveCompare(item) == .orderedSame }) {
+                            currentAdded.append(item)
+                        }
+                    }
+                    addedMultiValues[key] = currentAdded
+                    removedMultiValues[key] = currentRemoved
+                }
+                dirtyFields.insert(key)
+            },
+            onRemoveValue: { removed in
+                if isFieldMixed && !isReplacing {
+                    var currentAdded = addedMultiValues[key] ?? []
+                    var currentRemoved = removedMultiValues[key] ?? []
+                    let wasNewlyAdded = currentAdded.contains { $0.caseInsensitiveCompare(removed) == .orderedSame }
+                    currentAdded.removeAll { $0.caseInsensitiveCompare(removed) == .orderedSame }
+                    if !wasNewlyAdded && !currentRemoved.contains(where: { $0.caseInsensitiveCompare(removed) == .orderedSame }) {
+                        currentRemoved.append(removed)
+                    }
+                    addedMultiValues[key] = currentAdded
+                    removedMultiValues[key] = currentRemoved
+                }
+                dirtyFields.insert(key)
+            },
+            onReplaceAll: {
+                replacedMultiFields.insert(key)
+                addedMultiValues.removeValue(forKey: key)
+                removedMultiValues.removeValue(forKey: key)
+                dirtyFields.insert(key)
+            }
+        )
+    }
+
     private func loadFromTracks(_ sourceTracks: [Track]) {
         dirtyFields.removeAll()
         mixedFields.removeAll()
+        addedMultiValues.removeAll()
+        removedMultiValues.removeAll()
+        replacedMultiFields.removeAll()
         removedCustomKeys.removeAll()
 
         func unifiedString(_ key: String, extractor: (Track) -> String) -> String {
@@ -1093,24 +1143,42 @@ private struct InspectorTagsEditorTab: View {
         sortComposer = unifiedString("sortComposer") { $0.sortComposer ?? "" }
 
         let compVals = Set(sourceTracks.map(\.isCompilation))
+        if compVals.count > 1 { mixedFields.insert("isCompilation") }
         isCompilation = compVals.count == 1 ? (compVals.first ?? false) : false
         let gapVals = Set(sourceTracks.map(\.isGapless))
+        if gapVals.count > 1 { mixedFields.insert("isGapless") }
         isGapless = gapVals.count == 1 ? (gapVals.first ?? false) : false
 
         let ratings = Set(sourceTracks.map(\.rating))
-        rating = ratings.count == 1 ? (ratings.first ?? 0) : (sourceTracks.first?.rating ?? 0)
+        if ratings.count > 1 { mixedFields.insert("rating") }
+        rating = ratings.count == 1 ? (ratings.first ?? 0) : 0
         let loveds = Set(sourceTracks.map(\.isLoved))
+        if loveds.count > 1 { mixedFields.insert("isLoved") }
         isLoved = loveds.count == 1 ? (loveds.first ?? false) : false
 
         var allKeys = Set<String>()
         for t in sourceTracks { allKeys.formUnion(t.customFields.keys) }
         customRows = allKeys.sorted().map { key in
             let vals = Set(sourceTracks.map { ($0.customFields[key] ?? []).joined(separator: "; ") })
+            if vals.count > 1 { mixedFields.insert("custom:\(key)") }
             return CustomRow(key: key, value: vals.count == 1 ? (vals.first ?? "") : "")
         }
     }
 
     // MARK: - Commit Only Dirty Fields
+
+    private func multiOp(_ key: String, current: [String]) -> MultiValueOperation {
+        if !mixedFields.contains(key) || replacedMultiFields.contains(key) {
+            return .replace(current)
+        }
+        if let removed = removedMultiValues[key], !removed.isEmpty {
+            return .remove(removed)
+        }
+        if let added = addedMultiValues[key], !added.isEmpty {
+            return .add(added)
+        }
+        return .replace(current)
+    }
 
     private func buildCommitPayload() -> (tracks: [Track], operationName: String)? {
         let targetTracks = activeTracks.map { appState.tracksByID[$0.id] ?? $0 }
@@ -1119,13 +1187,13 @@ private struct InspectorTagsEditorTab: View {
         var changes = BatchTagChange()
         if dirtyFields.contains("title") { changes.title = title }
         if dirtyFields.contains("album") { changes.album = album }
-        if dirtyFields.contains("artists") { changes.artists = .replace(artists) }
-        if dirtyFields.contains("albumArtists") { changes.albumArtists = .replace(albumArtists) }
-        if dirtyFields.contains("genres") { changes.genres = .replace(genres) }
-        if dirtyFields.contains("composers") { changes.composers = .replace(composers) }
-        if dirtyFields.contains("conductors") { changes.conductors = .replace(conductors) }
-        if dirtyFields.contains("performers") { changes.performers = .replace(performers) }
-        if dirtyFields.contains("moods") { changes.moods = .replace(moods) }
+        if dirtyFields.contains("artists") { changes.artists = multiOp("artists", current: artists) }
+        if dirtyFields.contains("albumArtists") { changes.albumArtists = multiOp("albumArtists", current: albumArtists) }
+        if dirtyFields.contains("genres") { changes.genres = multiOp("genres", current: genres) }
+        if dirtyFields.contains("composers") { changes.composers = multiOp("composers", current: composers) }
+        if dirtyFields.contains("conductors") { changes.conductors = multiOp("conductors", current: conductors) }
+        if dirtyFields.contains("performers") { changes.performers = multiOp("performers", current: performers) }
+        if dirtyFields.contains("moods") { changes.moods = multiOp("moods", current: moods) }
 
         if dirtyFields.contains("trackNumber"), let n = Int(trackNumber.trimmingCharacters(in: .whitespaces)) { changes.trackNumber = n }
         if dirtyFields.contains("trackTotal"), let n = Int(trackTotal.trimmingCharacters(in: .whitespaces)) { changes.trackTotal = n }
@@ -1173,6 +1241,32 @@ private struct InspectorTagsEditorTab: View {
 
         var (updatedTracks, _) = TagWorkbench.batchEdit(tracks: targetTracks, changes: changes, operationName: opName)
 
+        // When a mixed multi-value field has BOTH removals and additions in the same save,
+        // `changes` carried `.remove(removed)` first; apply `.add(added)` as the follow-up pass.
+        var followUpAdditions = BatchTagChange()
+        var hasFollowUpAdditions = false
+        for (key, setter) in [
+            ("artists", { (c: inout BatchTagChange, vals: [String]) in c.artists = .add(vals) }),
+            ("albumArtists", { (c: inout BatchTagChange, vals: [String]) in c.albumArtists = .add(vals) }),
+            ("genres", { (c: inout BatchTagChange, vals: [String]) in c.genres = .add(vals) }),
+            ("composers", { (c: inout BatchTagChange, vals: [String]) in c.composers = .add(vals) }),
+            ("conductors", { (c: inout BatchTagChange, vals: [String]) in c.conductors = .add(vals) }),
+            ("performers", { (c: inout BatchTagChange, vals: [String]) in c.performers = .add(vals) }),
+            ("moods", { (c: inout BatchTagChange, vals: [String]) in c.moods = .add(vals) })
+        ] {
+            if dirtyFields.contains(key),
+               mixedFields.contains(key),
+               !replacedMultiFields.contains(key),
+               let removed = removedMultiValues[key], !removed.isEmpty,
+               let added = addedMultiValues[key], !added.isEmpty {
+                setter(&followUpAdditions, added)
+                hasFollowUpAdditions = true
+            }
+        }
+        if hasFollowUpAdditions {
+            (updatedTracks, _) = TagWorkbench.batchEdit(tracks: updatedTracks, changes: followUpAdditions, operationName: opName)
+        }
+
         for i in updatedTracks.indices {
             if dirtyFields.contains("trackNumber") && trackNumber.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].trackNumber = nil }
             if dirtyFields.contains("trackTotal") && trackTotal.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].trackTotal = nil }
@@ -1210,6 +1304,9 @@ private struct InspectorTagsEditorTab: View {
                     showLibraryOnlyCoachMark = true
                 }
                 dirtyFields.removeAll()
+                addedMultiValues.removeAll()
+                removedMultiValues.removeAll()
+                replacedMultiFields.removeAll()
                 removedCustomKeys.removeAll()
                 let refreshedIncoming = tracks.map { appState.tracksByID[$0.id] ?? $0 }
                 heldTracks = refreshedIncoming
@@ -1225,23 +1322,43 @@ private struct InspectorTagsEditorTab: View {
 // MARK: - Multi-Value Chip Editor (Flat Monochrome)
 
 private struct MultiValueChipEditor: View {
+    @Environment(\.skPalette) private var palette
     let title: String
     @Binding var values: [String]
     let isMixed: Bool
-    let onEdit: () -> Void
+    let isReplacingAll: Bool
+    let trackCount: Int
+    let isDirty: Bool
+    let onAddValues: ([String]) -> Void
+    let onRemoveValue: (String) -> Void
+    let onReplaceAll: () -> Void
 
     @State private var draftInput: String = ""
+
+    private var parsedDraftParts: [String] {
+        draftInput
+            .components(separatedBy: CharacterSet(charactersIn: ";·"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Text(title)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
-                if isMixed {
-                    Text("<Multiple Values>")
+                    .foregroundStyle(palette.secondaryInk)
+                if isDirty {
+                    Circle().fill(palette.accent).frame(width: 5, height: 5)
+                }
+                if isMixed && !isReplacingAll {
+                    Text("Shared across \(trackCount) \(trackCount == 1 ? "track" : "tracks")")
                         .font(.caption2.italic())
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.tertiaryInk)
+                } else if isMixed && isReplacingAll {
+                    Text("Replacing all \(trackCount) tracks")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(palette.cautionTextColor)
                 }
             }
 
@@ -1251,61 +1368,94 @@ private struct MultiValueChipEditor: View {
                         HStack(spacing: 4) {
                             Text(val)
                                 .font(.caption2)
+                                .foregroundStyle(palette.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 2)
                             Button {
-                                values.remove(at: idx)
-                                onEdit()
+                                let removed = values.remove(at: idx)
+                                onRemoveValue(removed)
                             } label: {
                                 Image(systemName: "xmark")
                                     .font(.system(size: 8))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryInk)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Remove \(val) from \(title.lowercased())")
                         }
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color(nsColor: .controlBackgroundColor))
+                        .background(palette.surface)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                         )
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                     }
                 }
             }
 
             HStack(spacing: 4) {
-                TextField(isMixed ? "Replace…" : "Add \(title.lowercased())…", text: $draftInput)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .onSubmit { addDraft() }
-                Button {
-                    addDraft()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.caption2)
-                }
-                .buttonStyle(.bordered)
+                TextField(
+                    isMixed && !isReplacingAll ? "Add to all \(trackCount) tracks…" : "Add \(title.lowercased())…",
+                    text: $draftInput
+                )
+                .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
-                .disabled(draftInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(isMixed && !isReplacingAll ? "Add \(title.lowercased()) to all tracks" : "Add \(title.lowercased())")
+                .onSubmit { addDraft() }
+
+                if isMixed && !isReplacingAll {
+                    Button("Add to all") {
+                        addDraft()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(parsedDraftParts.isEmpty)
+                    .help("Add without removing unique \(title.lowercased()) on individual tracks")
+
+                    Button("Replace all") {
+                        replaceAllFromDraft()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Replace \(title.lowercased()) across all \(trackCount) selected tracks")
+                } else {
+                    Button {
+                        addDraft()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.caption2)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(parsedDraftParts.isEmpty)
+                    .accessibilityLabel("Add \(title.lowercased())")
+                }
             }
         }
     }
 
     private func addDraft() {
-        let parts = draftInput
-            .components(separatedBy: ";")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        let parts = parsedDraftParts
         guard !parts.isEmpty else { return }
+        var added: [String] = []
         for part in parts {
             if !values.contains(where: { $0.caseInsensitiveCompare(part) == .orderedSame }) {
                 values.append(part)
+                added.append(part)
             }
         }
         draftInput = ""
-        onEdit()
+        onAddValues(added.isEmpty ? parts : added)
+    }
+
+    private func replaceAllFromDraft() {
+        let parts = parsedDraftParts
+        if !parts.isEmpty {
+            values = parts
+            draftInput = ""
+        }
+        onReplaceAll()
     }
 }
 
@@ -1329,6 +1479,8 @@ private struct InspectorArtworkTab: View {
     @State private var isDropTargeted: Bool = false
     @State private var statusText: String?
     @State private var showRemoveConfirmation: Bool = false
+    @State private var showExtractOverwriteConfirmation: Bool = false
+    @State private var pendingExtractFilename: String = ""
     @FocusState private var isArtworkCanvasFocused: Bool
 
     private let safeTagWritingHelp = "Turn on Safe Tag Writing in Settings ▸ General"
@@ -1401,15 +1553,15 @@ private struct InspectorArtworkTab: View {
 
                 // Artwork Canvas
                 ZStack {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(Color(nsColor: .controlBackgroundColor))
+                    RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                        .fill(palette.surface)
                         .aspectRatio(1, contentMode: .fit)
 
                     if let art = activeArtwork, let img = NSImage(data: art.data) {
                         Image(nsImage: img)
                             .resizable()
                             .scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
                             .padding(4)
                     } else if selectedKind == .frontCover, let hash = primaryTrack.artworkHash, !hash.isEmpty {
                         GeometryReader { geo in
@@ -1417,14 +1569,14 @@ private struct InspectorArtworkTab: View {
                                 hash: hash,
                                 fallbackPath: primaryTrack.filePath,
                                 size: min(geo.size.width, geo.size.height) - 8,
-                                cornerRadius: 4
+                                cornerRadius: SKTokens.artworkRadius
                             )
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     } else {
                         Text("No \(selectedKind.displayName)")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(palette.tertiaryInk)
                     }
 
                     if isWorking {
@@ -1432,17 +1584,17 @@ private struct InspectorArtworkTab: View {
                             .controlSize(.small)
                             .padding(10)
                             .background(.regularMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius))
                     }
                 }
                 .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
                         .strokeBorder(
-                            (isDropTargeted || isArtworkCanvasFocused) ? palette.accent : Color(nsColor: .separatorColor),
-                            lineWidth: (isDropTargeted || isArtworkCanvasFocused) ? 1.5 : 0.5
+                            (isDropTargeted || isArtworkCanvasFocused) ? palette.accent : palette.hairline,
+                            lineWidth: (isDropTargeted || isArtworkCanvasFocused) ? 1.5 : SKTokens.hairlineWidth()
                         )
                 )
-                .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
                 .focusable()
                 .focused($isArtworkCanvasFocused)
                 .onTapGesture {
@@ -1476,11 +1628,12 @@ private struct InspectorArtworkTab: View {
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
                         .disabled(currentPageOffset <= 0)
+                        .accessibilityLabel("Previous artwork page")
 
                         Spacer()
                         Text("Page \(currentPageOffset + 1) of \(matchingArtworkIndices.count)")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                         Spacer()
 
                         Button {
@@ -1492,6 +1645,7 @@ private struct InspectorArtworkTab: View {
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
                         .disabled(currentPageOffset + 1 >= matchingArtworkIndices.count)
+                        .accessibilityLabel("Next artwork page")
                     }
                 }
 
@@ -1519,8 +1673,8 @@ private struct InspectorArtworkTab: View {
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
-                        Color(nsColor: .controlBackgroundColor),
-                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        palette.surface,
+                        in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                     )
                 }
 
@@ -1530,6 +1684,7 @@ private struct InspectorArtworkTab: View {
                             Task { await embedFromFile(appendAsNewPage: false) }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .frame(maxWidth: .infinity)
                         .disabled(isWorking || isLibraryOnly)
@@ -1572,7 +1727,7 @@ private struct InspectorArtworkTab: View {
                     )
 
                     Button("Extract to Folder (cover.jpg)") {
-                        extractToFolder()
+                        requestExtractToFolder()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -1632,6 +1787,18 @@ private struct InspectorArtworkTab: View {
                     ? "This will remove \(selectedKind.displayName.lowercased()) from \(tracks.count) selected tracks."
                     : "This will remove \(selectedKind.displayName.lowercased()) from \"\(primaryTrack.displayTitle)\"."
             )
+        }
+        .confirmationDialog(
+            "Overwrite existing \(pendingExtractFilename)?",
+            isPresented: $showExtractOverwriteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Overwrite", role: .destructive) {
+                extractToFolder()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A file named \"\(pendingExtractFilename)\" already exists in this album folder.")
         }
         .onAppear { Task { await loadArtworks() } }
         .onChange(of: primaryTrack.id) { _, _ in
@@ -1738,7 +1905,7 @@ private struct InspectorArtworkTab: View {
             let data = try Data(contentsOf: url)
             await embedImageData(data, appendAsNewPage: appendAsNewPage)
         } catch {
-            statusText = "Failed to read image: \(error.localizedDescription)"
+            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not read image file.")
         }
     }
 
@@ -1882,7 +2049,32 @@ private struct InspectorArtworkTab: View {
                 operationName: "Fetch Cover Art Archive (\(selectedKind.displayName))"
             )
         } catch {
-            statusText = "Cover Art Archive error: \(error.localizedDescription)"
+            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not fetch artwork from Cover Art Archive.")
+        }
+    }
+
+    private func requestExtractToFolder() {
+        guard appState.preferences.tagWritePolicy == .canWriteTags else {
+            let msg = "Turn on Safe Tag Writing in Settings ▸ General."
+            statusText = msg
+            appState.showToast("Library Only Mode", detail: msg, isError: true)
+            return
+        }
+        let audioURL = URL(fileURLWithPath: primaryTrack.filePath)
+        let dir = audioURL.deletingLastPathComponent()
+        let stem = selectedKind == .frontCover ? "cover" : selectedKind.rawValue
+        let ext: String = {
+            let mime = (activeArtwork?.mimeType ?? "image/jpeg").lowercased()
+            if mime.contains("png") { return "png" }
+            if mime.contains("webp") { return "webp" }
+            return "jpg"
+        }()
+        let targetURL = dir.appendingPathComponent("\(stem).\(ext)")
+        if FileManager.default.fileExists(atPath: targetURL.path) {
+            pendingExtractFilename = targetURL.lastPathComponent
+            showExtractOverwriteConfirmation = true
+        } else {
+            extractToFolder()
         }
     }
 
@@ -1905,7 +2097,7 @@ private struct InspectorArtworkTab: View {
             statusText = "Extracted \(extracted.lastPathComponent)."
             appState.showToast("Artwork Extracted", detail: extracted.lastPathComponent)
         } catch {
-            statusText = "Extract failed: \(error.localizedDescription)"
+            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not extract artwork to folder.")
         }
     }
 
@@ -1978,7 +2170,7 @@ private struct InspectorArtworkTab: View {
                 statusText = "Resized artwork on \(modifiedTracks.count) \(countWord) to ≤\(maxDim) px."
                 appState.showToast("Bulk Resize Complete", detail: "Resized \(modifiedTracks.count) \(countWord)")
             } catch {
-                statusText = "Bulk resize failed: \(error.localizedDescription)"
+                statusText = UserFacingErrorFormatter.format(error, fallback: "Could not resize embedded artwork.")
             }
             return
         }
@@ -2000,7 +2192,7 @@ private struct InspectorArtworkTab: View {
                 operationName: "Resize \(selectedKind.displayName) to \(resizeMaxDim)px"
             )
         } catch {
-            statusText = "Resize failed: \(error.localizedDescription)"
+            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not resize embedded artwork.")
         }
     }
 
@@ -2139,6 +2331,7 @@ private extension ArtworkKind {
 
 internal struct InspectorLyricsTab: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
     let track: Track
     @Binding var followSelection: Bool
 
@@ -2158,6 +2351,24 @@ internal struct InspectorLyricsTab: View {
     @State private var isFetching: Bool = false
     @State private var isSaving: Bool = false
     @State private var statusText: String?
+    @State private var showSidecarOverwriteConfirmation: Bool = false
+    @State private var pendingSidecarFilename: String = ""
+    @State private var showEraseLyricsConfirmation: Bool = false
+
+    private var isLibraryOnly: Bool {
+        appState.preferences.tagWritePolicy == .neverModifyFiles
+    }
+
+    private var hasEditedLyricsContent: Bool {
+        !syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var trackHadExistingLyrics: Bool {
+        (track.hasLyricsFlag ?? false)
+            || !(track.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            || !(track.lyricsSyncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
 
     private var isInspectingPlayingTrack: Bool {
         appState.currentTrack?.id == track.id
@@ -2259,15 +2470,20 @@ internal struct InspectorLyricsTab: View {
 
             HStack(spacing: 6) {
                 Button("Save .lrc") {
-                    saveSidecarFile()
+                    requestSaveSidecarFile()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .frame(maxWidth: .infinity)
-                .disabled(syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(isLibraryOnly || !hasEditedLyricsContent)
+                .help(isLibraryOnly ? "Turn on Safe Tag Writing in Settings ▸ General" : "Save sidecar lyrics file next to the audio file")
 
                 Button {
-                    Task { await embedLyricsIntoTag() }
+                    if !hasEditedLyricsContent && trackHadExistingLyrics {
+                        showEraseLyricsConfirmation = true
+                    } else {
+                        Task { await embedLyricsIntoTag() }
+                    }
                 } label: {
                     if isSaving {
                         ProgressView().controlSize(.small)
@@ -2278,11 +2494,36 @@ internal struct InspectorLyricsTab: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
-                .disabled(isSaving)
+                .disabled(isSaving || (!hasEditedLyricsContent && !trackHadExistingLyrics))
             }
             .padding(8)
-            .background(Color(nsColor: .controlBackgroundColor))
+            .background(palette.surface)
+        }
+        .confirmationDialog(
+            "Overwrite existing \(pendingSidecarFilename)?",
+            isPresented: $showSidecarOverwriteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Overwrite", role: .destructive) {
+                saveSidecarFile()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A sidecar file named \"\(pendingSidecarFilename)\" already exists next to this track.")
+        }
+        .confirmationDialog(
+            "Erase embedded lyrics?",
+            isPresented: $showEraseLyricsConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Erase Lyrics", role: .destructive) {
+                Task { await embedLyricsIntoTag() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Both lyrics editors are blank. Continuing will remove the saved lyrics from \"\(track.displayTitle)\".")
         }
         .task(id: track.id) {
             await loadLyricsForTrack()
@@ -2308,7 +2549,7 @@ internal struct InspectorLyricsTab: View {
                 HStack(spacing: 4) {
                     Text("Shift:")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                     shiftButton("-0.5s", delta: -0.5)
                     shiftButton("-0.1s", delta: -0.1)
                     shiftButton("+0.1s", delta: 0.1)
@@ -2325,11 +2566,17 @@ internal struct InspectorLyricsTab: View {
 
                 TextEditor(text: $syncedLRCText)
                     .font(.system(.caption, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .background(palette.surface)
                     .padding(4)
+                    .accessibilityLabel("Synced LRC lyrics editor")
             } else {
                 TextEditor(text: $plainText)
                     .font(.callout)
+                    .scrollContentBackground(.hidden)
+                    .background(palette.surface)
                     .padding(4)
+                    .accessibilityLabel("Plain text lyrics editor")
             }
         }
     }
@@ -2369,7 +2616,25 @@ internal struct InspectorLyricsTab: View {
                 statusText = "No lyrics found on LRCLIB."
             }
         } catch {
-            statusText = "LRCLIB error: \(error.localizedDescription)"
+            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not fetch lyrics from LRCLIB.")
+        }
+    }
+
+    private func requestSaveSidecarFile() {
+        guard appState.preferences.tagWritePolicy == .canWriteTags else {
+            let msg = "Turn on Safe Tag Writing in Settings ▸ General."
+            statusText = msg
+            appState.showToast("Library Only Mode", detail: msg, isError: true)
+            return
+        }
+        let hasSynced = !syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let ext = hasSynced ? "lrc" : "txt"
+        let targetURL = URL(fileURLWithPath: track.filePath).deletingPathExtension().appendingPathExtension(ext)
+        if FileManager.default.fileExists(atPath: targetURL.path) {
+            pendingSidecarFilename = targetURL.lastPathComponent
+            showSidecarOverwriteConfirmation = true
+        } else {
+            saveSidecarFile()
         }
     }
 
@@ -2393,7 +2658,7 @@ internal struct InspectorLyricsTab: View {
             statusText = "Saved \(writtenURL.lastPathComponent)."
             appState.showToast("Lyrics Sidecar Saved", detail: writtenURL.lastPathComponent)
         } catch {
-            statusText = "Sidecar save failed: \(error.localizedDescription)"
+            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not save lyrics sidecar file.")
         }
     }
 
@@ -2629,7 +2894,7 @@ private struct InspectorDetailsAndQualityTab: View {
                     if track.isCorrupt {
                         Text("Corrupt")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(palette.criticalTextColor)
                     }
                     Spacer()
                 }
@@ -2849,7 +3114,7 @@ private struct InspectorDetailsAndQualityTab: View {
             guard primaryTrack?.id == targetID else { return }
             rawFrames = []
             rawFramesLoadedTrackID = targetID
-            rawFramesError = error.localizedDescription
+            rawFramesError = UserFacingErrorFormatter.format(error, fallback: "Could not inspect raw tag frames.")
         }
     }
 
@@ -2872,7 +3137,9 @@ private struct InspectorDetailsAndQualityTab: View {
 // MARK: - 5. Local Album Notes Section (Zero-Lock-In JSON Journal)
 
 private struct InspectorAlbumNotesSection: View {
+    @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
+    @State private var confirmClear = false
     let track: Track
 
     private enum NoteField: Hashable {
@@ -2881,6 +3148,7 @@ private struct InspectorAlbumNotesSection: View {
     }
 
     @State private var isExpanded: Bool = false
+    @State private var loadedTargetSignature: String = ""
     @State private var loadedAlbumKey: String = ""
     @State private var loadedAlbumTitle: String = ""
     @State private var loadedAlbumArtist: String = ""
@@ -2888,19 +3156,29 @@ private struct InspectorAlbumNotesSection: View {
     @State private var acquiredText: String = ""
     @State private var savedRecord: AlbumNoteRecord? = nil
     @State private var statusHint: String? = nil
+    @State private var failedToSave = false
+    @State private var isSavingNote = false
     @FocusState private var focusedField: NoteField?
 
-    private var albumKey: String {
-        LocalAlbumNotesStore.albumKey(for: track)
+    private var targetSignature: String {
+        "\(track.id.uuidString)|\(track.album)|\(track.albumArtistDisplay)|\(track.isCompilation)|\(appState.allTracks.count)"
     }
 
-    private var albumTitle: String {
+    private var fallbackAlbumTitle: String {
         let base = AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle
         return base.isEmpty ? "Unknown Album" : base
     }
 
-    private var albumArtist: String {
+    private var fallbackAlbumArtist: String {
         AlbumGrouper.resolvedAlbumArtist(for: track)
+    }
+
+    private var displayAlbumTitle: String {
+        loadedAlbumTitle.isEmpty ? fallbackAlbumTitle : loadedAlbumTitle
+    }
+
+    private var displayAlbumArtist: String {
+        loadedAlbumArtist.isEmpty ? fallbackAlbumArtist : loadedAlbumArtist
     }
 
     private var hasUnsavedChanges: Bool {
@@ -2925,19 +3203,31 @@ private struct InspectorAlbumNotesSection: View {
                 HStack(spacing: 6) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .frame(width: 10)
 
                     Text("Album Notes")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.ink)
 
-                    if !isExpanded, let saved = savedRecord, !saved.isEmpty {
-                        Text(saved.note.isEmpty ? saved.acquiredNote : saved.note)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                    if !isExpanded {
+                        if failedToSave {
+                            Text("Save failed")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(palette.criticalTextColor)
+                                .lineLimit(1)
+                        } else if hasUnsavedChanges {
+                            Text("Unsaved")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                        } else if let saved = savedRecord, !saved.isEmpty {
+                            Text(saved.note.isEmpty ? saved.acquiredNote : saved.note)
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
                     }
 
                     Spacer()
@@ -2945,29 +3235,36 @@ private struct InspectorAlbumNotesSection: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(albumTitle) · \(albumArtist)")
+                    Text("\(displayAlbumTitle) · \(displayAlbumArtist)")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                         .truncationMode(.tail)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Where acquired")
+                        Text("Where Acquired")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                         TextField("Record shop, Bandcamp, gift…", text: $acquiredText)
                             .textFieldStyle(.roundedBorder)
                             .controlSize(.small)
                             .font(.caption)
                             .focused($focusedField, equals: .acquired)
+                            .accessibilityLabel("Where Acquired")
+                            .onChange(of: acquiredText) { _, newValue in
+                                if newValue.count > LocalAlbumNotesStore.maxAcquiredNoteLength {
+                                    acquiredText = String(newValue.prefix(LocalAlbumNotesStore.maxAcquiredNoteLength))
+                                }
+                            }
                             .onSubmit {
                                 commitSave(
-                                    key: albumKey,
-                                    title: albumTitle,
-                                    artist: albumArtist,
+                                    key: loadedAlbumKey,
+                                    title: displayAlbumTitle,
+                                    artist: displayAlbumArtist,
                                     note: noteText,
                                     acquired: acquiredText
                                 )
@@ -2975,69 +3272,74 @@ private struct InspectorAlbumNotesSection: View {
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Personal notes")
+                        Text("Personal Notes")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                         ZStack(alignment: .topLeading) {
                             TextEditor(text: $noteText)
+                                .accessibilityLabel("Personal Notes")
                                 .font(.caption)
+                                .foregroundStyle(palette.ink)
                                 .scrollContentBackground(.hidden)
                                 .focused($focusedField, equals: .note)
                                 .padding(4)
+                                .onChange(of: noteText) { _, newValue in
+                                    if newValue.count > LocalAlbumNotesStore.maxNoteLength {
+                                        noteText = String(newValue.prefix(LocalAlbumNotesStore.maxNoteLength))
+                                    }
+                                }
                             if noteText.isEmpty {
                                 Text("Memories, pressing notes, first listen…")
                                     .font(.caption)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(palette.tertiaryInk)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 6)
                                     .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
                             }
                         }
                         .frame(height: 74)
-                        .background(Color(nsColor: .textBackgroundColor))
+                        .background(palette.surface)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                         )
                     }
 
                     HStack(spacing: 8) {
-                        Text(statusHint ?? "Saved locally to album-notes.json")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
+                        Text(failedToSave ? "Save failed. Draft kept here." : (hasUnsavedChanges ? "Unsaved changes" : (statusHint ?? "Stored on this Mac")))
+                            .font(.caption)
+                            .foregroundStyle(failedToSave ? palette.criticalTextColor : palette.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Spacer()
 
                         if hasAnyContent {
-                            Button("Clear") {
-                                noteText = ""
-                                acquiredText = ""
-                                commitSave(
-                                    key: albumKey,
-                                    title: albumTitle,
-                                    artist: albumArtist,
-                                    note: "",
-                                    acquired: ""
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            Button("Delete Note…", role: .destructive) { confirmClear = true }
+                                .controlSize(.small)
+                                .disabled(isSavingNote)
+                                .confirmationDialog("Delete the note for “\(displayAlbumTitle)”?", isPresented: $confirmClear) {
+                                    Button("Delete Note", role: .destructive) {
+                                        commitSave(key: loadedAlbumKey, title: displayAlbumTitle, artist: displayAlbumArtist, note: "", acquired: "")
+                                    }
+                                    Button("Cancel", role: .cancel) {}
+                                } message: {
+                                    Text("This also removes the acquisition details from this Mac.")
+                                }
                         }
 
                         Button("Save") {
                             commitSave(
-                                key: albumKey,
-                                title: albumTitle,
-                                artist: albumArtist,
+                                key: loadedAlbumKey,
+                                title: displayAlbumTitle,
+                                artist: displayAlbumArtist,
                                 note: noteText,
                                 acquired: acquiredText
                             )
                         }
                         .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                        .disabled(!hasUnsavedChanges)
+                        .controlSize(.small)
+                        .disabled(isSavingNote || (!hasUnsavedChanges && !failedToSave))
                     }
                 }
                 .padding(.top, 2)
@@ -3045,88 +3347,120 @@ private struct InspectorAlbumNotesSection: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .task(id: albumKey) {
-            if !loadedAlbumKey.isEmpty && loadedAlbumKey != albumKey && hasUnsavedChanges {
-                let prevKey = loadedAlbumKey
-                let prevTitle = loadedAlbumTitle
-                let prevArtist = loadedAlbumArtist
-                let prevNote = noteText
-                let prevAcquired = acquiredText
-                _ = try? await LocalAlbumNotesStore.shared.save(
-                    albumKey: prevKey,
-                    albumTitle: prevTitle,
-                    albumArtist: prevArtist,
-                    note: prevNote,
-                    acquiredNote: prevAcquired
-                )
-            }
+        .disabled(loadedTargetSignature != targetSignature)
+        .task(id: targetSignature) {
+            let currentSig = targetSignature
+            let identity = await resolveCanonicalAlbumIdentity()
+            guard !Task.isCancelled, currentSig == targetSignature else { return }
 
-            let targetKey = albumKey
-            let record = await LocalAlbumNotesStore.shared.note(forKey: targetKey)
-            guard targetKey == albumKey else { return }
+            if !loadedAlbumKey.isEmpty && loadedAlbumKey != identity.key && hasUnsavedChanges {
+                await savePreviousDraft()
+            }
+            let targetKey = identity.key
+            let record = await appState.albumNotesStore.note(forKey: targetKey)
+            guard !Task.isCancelled, currentSig == targetSignature else { return }
+            let draft = appState.unsavedAlbumNotes[targetKey]
+            loadedTargetSignature = currentSig
             loadedAlbumKey = targetKey
-            loadedAlbumTitle = albumTitle
-            loadedAlbumArtist = albumArtist
+            loadedAlbumTitle = identity.title
+            loadedAlbumArtist = identity.artist
             savedRecord = record
-            noteText = record?.note ?? ""
-            acquiredText = record?.acquiredNote ?? ""
+            noteText = String(((draft ?? record)?.note ?? "").prefix(LocalAlbumNotesStore.maxNoteLength))
+            acquiredText = String(((draft ?? record)?.acquiredNote ?? "").prefix(LocalAlbumNotesStore.maxAcquiredNoteLength))
             statusHint = nil
+            failedToSave = draft != nil
         }
         .onChange(of: focusedField) { oldValue, newValue in
-            if oldValue != nil && newValue == nil && hasUnsavedChanges {
-                commitSave(
-                    key: albumKey,
-                    title: albumTitle,
-                    artist: albumArtist,
-                    note: noteText,
-                    acquired: acquiredText
-                )
+            if oldValue != nil && newValue == nil && hasUnsavedChanges && !confirmClear && !isSavingNote && loadedTargetSignature == targetSignature {
+                commitSave(key: loadedAlbumKey, title: loadedAlbumTitle, artist: loadedAlbumArtist,
+                           note: noteText, acquired: acquiredText)
             }
         }
         .onDisappear {
-            if !loadedAlbumKey.isEmpty && hasUnsavedChanges {
-                let key = loadedAlbumKey
-                let title = loadedAlbumTitle
-                let artist = loadedAlbumArtist
-                let note = noteText
-                let acquired = acquiredText
-                Task {
-                    _ = try? await LocalAlbumNotesStore.shared.save(
-                        albumKey: key,
-                        albumTitle: title,
-                        albumArtist: artist,
-                        note: note,
-                        acquiredNote: acquired
-                    )
-                }
-            }
+            guard !loadedAlbumKey.isEmpty, hasUnsavedChanges, !confirmClear, !isSavingNote else { return }
+            commitSave(key: loadedAlbumKey, title: loadedAlbumTitle, artist: loadedAlbumArtist,
+                       note: noteText, acquired: acquiredText)
         }
     }
 
-    private func commitSave(
-        key: String,
-        title: String,
-        artist: String,
-        note: String,
-        acquired: String
-    ) {
-        Task {
-            do {
-                let updated = try await LocalAlbumNotesStore.shared.save(
-                    albumKey: key,
-                    albumTitle: title,
-                    albumArtist: artist,
-                    note: note,
-                    acquiredNote: acquired
-                )
-                guard key == albumKey else { return }
-                savedRecord = updated
-                noteText = updated?.note ?? ""
-                acquiredText = updated?.acquiredNote ?? ""
-                statusHint = updated == nil ? "Cleared" : "Saved"
-            } catch {
-                statusHint = "Could not save note"
+    private func resolveCanonicalAlbumIdentity() async -> (key: String, title: String, artist: String) {
+        let currentTrack = track
+        let baseTitle = AlbumGrouper.stripDiscSuffix(from: currentTrack.album).baseTitle
+        let fallbackTitle = baseTitle.isEmpty ? "Unknown Album" : baseTitle
+        let fallbackArtist = AlbumGrouper.resolvedAlbumArtist(for: currentTrack)
+        let fallbackKey = LocalAlbumNotesStore.albumKey(for: currentTrack)
+
+        let allTracksSnapshot = appState.allTracks
+        guard !allTracksSnapshot.isEmpty, !baseTitle.isEmpty else {
+            return (fallbackKey, fallbackTitle, fallbackArtist)
+        }
+
+        let targetAlbumToken = AlbumGrouper.normalizeGroupingToken(fallbackTitle)
+        let compute: @Sendable () -> (String, String, String) = {
+            let siblings = allTracksSnapshot.filter { candidate in
+                let candBase = AlbumGrouper.stripDiscSuffix(from: candidate.album).baseTitle
+                return AlbumGrouper.normalizeGroupingToken(candBase) == targetAlbumToken
             }
+            if !siblings.isEmpty,
+               let grouped = AlbumGrouper.group(tracks: siblings).first(where: { $0.trackIDs.contains(currentTrack.id) }) {
+                return (
+                    LocalAlbumNotesStore.albumKey(for: grouped),
+                    grouped.title,
+                    grouped.albumArtist
+                )
+            }
+            return (fallbackKey, fallbackTitle, fallbackArtist)
+        }
+
+        if allTracksSnapshot.count <= 4_000 {
+            return compute()
+        }
+        return await Task.detached(priority: .userInitiated) {
+            compute()
+        }.value
+    }
+
+    private func savePreviousDraft() async {
+        let clampedNote = String(noteText.prefix(LocalAlbumNotesStore.maxNoteLength))
+        let clampedAcquired = String(acquiredText.prefix(LocalAlbumNotesStore.maxAcquiredNoteLength))
+        let draft = AlbumNoteRecord(albumKey: loadedAlbumKey, albumTitle: loadedAlbumTitle,
+                                    albumArtist: loadedAlbumArtist, note: clampedNote, acquiredNote: clampedAcquired)
+        await saveDraft(draft, originalNote: clampedNote, originalAcquired: clampedAcquired)
+    }
+
+    private func commitSave(key: String, title: String, artist: String, note: String, acquired: String) {
+        guard !key.isEmpty, key == loadedAlbumKey, !isSavingNote else { return }
+        let clampedNote = String(note.prefix(LocalAlbumNotesStore.maxNoteLength))
+        let clampedAcquired = String(acquired.prefix(LocalAlbumNotesStore.maxAcquiredNoteLength))
+        let draft = AlbumNoteRecord(albumKey: key, albumTitle: title, albumArtist: artist, note: clampedNote, acquiredNote: clampedAcquired)
+        Task { await saveDraft(draft, originalNote: clampedNote, originalAcquired: clampedAcquired) }
+    }
+
+    private func saveDraft(_ draft: AlbumNoteRecord, originalNote: String, originalAcquired: String) async {
+        let key = draft.albumKey
+        isSavingNote = true
+        defer { isSavingNote = false }
+        appState.unsavedAlbumNotes[key] = draft
+        do {
+            let updated = try await appState.albumNotesStore.save(draft)
+            guard appState.unsavedAlbumNotes[key] == draft else { return }
+            appState.unsavedAlbumNotes.removeValue(forKey: key)
+            guard key == loadedAlbumKey else { return }
+            savedRecord = updated
+            failedToSave = false
+            // A keystroke arriving during a disk write belongs to the next revision.
+            guard noteText == originalNote && acquiredText == originalAcquired else { return }
+            noteText = updated?.note ?? ""
+            acquiredText = updated?.acquiredNote ?? ""
+            statusHint = updated == nil ? "Deleted" : "Saved"
+        } catch {
+            guard appState.unsavedAlbumNotes[key] == draft else { return }
+            if key == loadedAlbumKey { failedToSave = true }
+            appState.showToast(
+                "Couldn’t save the note for “\(draft.albumTitle)”",
+                detail: "Your draft is kept in Album Notes until you quit SonoKeep.",
+                isError: true, durationSeconds: 8
+            )
         }
     }
 }

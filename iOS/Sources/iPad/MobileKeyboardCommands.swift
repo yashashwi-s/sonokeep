@@ -9,8 +9,9 @@ import UIKit
 public enum MobileTextInputFocusDetector {
     public static func isEditingTextInput() -> Bool {
         for scene in UIApplication.shared.connectedScenes {
-            guard let windowScene = scene as? UIWindowScene else { continue }
-            for window in windowScene.windows where window.isKeyWindow || !window.isHidden {
+            guard let windowScene = scene as? UIWindowScene,
+                  windowScene.activationState == .foregroundActive else { continue }
+            for window in windowScene.windows where window.isKeyWindow {
                 if containsActiveTextInput(in: window) {
                     return true
                 }
@@ -54,12 +55,13 @@ public final class MobileTextInputFocusObserver: ObservableObject {
             UITextField.textDidEndEditingNotification,
             UITextView.textDidEndEditingNotification,
             UIResponder.keyboardDidHideNotification,
-            UIScene.didActivateNotification
+            UIScene.didActivateNotification,
+            UIWindow.didBecomeKeyNotification
         ]
 
         for name in beginNotifications {
             let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor [weak self] in
+                MainActor.assumeIsolated {
                     self?.refreshFromSystem()
                 }
             }
@@ -68,7 +70,7 @@ public final class MobileTextInputFocusObserver: ObservableObject {
 
         for name in endNotifications {
             let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor [weak self] in
+                MainActor.assumeIsolated {
                     self?.refreshFromSystem()
                 }
             }
@@ -102,42 +104,42 @@ public final class MobileTextInputFocusObserver: ObservableObject {
 public struct MobileKeyboardCommandActions {
     public var isPlaying: Bool
     public var canNavigateTracks: Bool
-    public var onTogglePlayPause: () -> Void
-    public var onNextTrack: () -> Void
-    public var onPreviousTrack: () -> Void
-    public var onCommandUp: () -> Void
-    public var onCommandDown: () -> Void
-    public var onSelectHome: () -> Void
-    public var onSelectLibrary: () -> Void
-    public var onSelectSearch: () -> Void
-    public var onFocusSearch: () -> Void
+    public var onTogglePlayPause: (() -> Void)?
+    public var onNextTrack: (() -> Void)?
+    public var onPreviousTrack: (() -> Void)?
+    public var onCommandUp: (() -> Void)?
+    public var onCommandDown: (() -> Void)?
+    public var onSelectHome: (() -> Void)?
+    public var onSelectLibrary: (() -> Void)?
+    public var onSelectSearch: (() -> Void)?
+    public var onFocusSearch: (() -> Void)?
     public var onOpenNewWindow: (() -> Void)?
     public var onOpenNowPlayingWindow: (() -> Void)?
-    public var onToggleLyrics: () -> Void
-    public var onToggleQueue: () -> Void
-    public var onOpenSettings: () -> Void
-    public var onImportFromFiles: () -> Void
-    public var onSyncWithMacNow: () -> Void
+    public var onToggleLyrics: (() -> Void)?
+    public var onToggleQueue: (() -> Void)?
+    public var onOpenSettings: (() -> Void)?
+    public var onImportFromFiles: (() -> Void)?
+    public var onSyncWithMacNow: (() -> Void)?
 
     public init(
         isPlaying: Bool = false,
         canNavigateTracks: Bool = true,
-        onTogglePlayPause: @escaping () -> Void = {},
-        onNextTrack: @escaping () -> Void = {},
-        onPreviousTrack: @escaping () -> Void = {},
-        onCommandUp: @escaping () -> Void = {},
-        onCommandDown: @escaping () -> Void = {},
-        onSelectHome: @escaping () -> Void = {},
-        onSelectLibrary: @escaping () -> Void = {},
-        onSelectSearch: @escaping () -> Void = {},
-        onFocusSearch: @escaping () -> Void = {},
+        onTogglePlayPause: (() -> Void)? = nil,
+        onNextTrack: (() -> Void)? = nil,
+        onPreviousTrack: (() -> Void)? = nil,
+        onCommandUp: (() -> Void)? = nil,
+        onCommandDown: (() -> Void)? = nil,
+        onSelectHome: (() -> Void)? = nil,
+        onSelectLibrary: (() -> Void)? = nil,
+        onSelectSearch: (() -> Void)? = nil,
+        onFocusSearch: (() -> Void)? = nil,
         onOpenNewWindow: (() -> Void)? = nil,
         onOpenNowPlayingWindow: (() -> Void)? = nil,
-        onToggleLyrics: @escaping () -> Void = {},
-        onToggleQueue: @escaping () -> Void = {},
-        onOpenSettings: @escaping () -> Void = {},
-        onImportFromFiles: @escaping () -> Void = {},
-        onSyncWithMacNow: @escaping () -> Void = {}
+        onToggleLyrics: (() -> Void)? = nil,
+        onToggleQueue: (() -> Void)? = nil,
+        onOpenSettings: (() -> Void)? = nil,
+        onImportFromFiles: (() -> Void)? = nil,
+        onSyncWithMacNow: (() -> Void)? = nil
     ) {
         self.isPlaying = isPlaying
         self.canNavigateTracks = canNavigateTracks
@@ -208,106 +210,110 @@ public struct MobileKeyboardCommands: Commands {
             Divider()
 
             Button("Import from Files") {
-                actions?.onImportFromFiles()
+                actions?.onImportFromFiles?()
             }
             .keyboardShortcut("i", modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onImportFromFiles == nil)
 
             Button("Sync with Mac Now") {
-                actions?.onSyncWithMacNow()
+                actions?.onSyncWithMacNow?()
             }
             .keyboardShortcut("s", modifiers: [.command, .shift])
-            .disabled(actions == nil)
+            .disabled(actions?.onSyncWithMacNow == nil)
         }
 
         // Settings shortcut (Command + Comma)
         CommandGroup(replacing: .appSettings) {
             Button("Settings") {
-                actions?.onOpenSettings()
+                actions?.onOpenSettings?()
             }
             .keyboardShortcut(",", modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onOpenSettings == nil)
         }
 
         // Playback menu
         CommandMenu("Playback") {
             Button(actions?.isPlaying == true ? "Pause" : "Play") {
                 guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
-                actions?.onTogglePlayPause()
+                actions?.onTogglePlayPause?()
             }
             .keyboardShortcut(.space, modifiers: [])
-            .disabled(actions == nil || focusObserver.isEditingText)
+            .disabled(actions?.onTogglePlayPause == nil || actions?.canNavigateTracks == false || focusObserver.isEditingText)
 
             Divider()
 
             Button("Next Track") {
-                actions?.onNextTrack()
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                actions?.onNextTrack?()
             }
             .keyboardShortcut(.rightArrow, modifiers: .command)
-            .disabled(actions == nil || actions?.canNavigateTracks == false)
+            .disabled(actions?.onNextTrack == nil || actions?.canNavigateTracks == false || focusObserver.isEditingText)
 
             Button("Previous Track") {
-                actions?.onPreviousTrack()
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                actions?.onPreviousTrack?()
             }
             .keyboardShortcut(.leftArrow, modifiers: .command)
-            .disabled(actions == nil || actions?.canNavigateTracks == false)
+            .disabled(actions?.onPreviousTrack == nil || actions?.canNavigateTracks == false || focusObserver.isEditingText)
 
             Divider()
 
             Button("Skip Forward 15 Seconds") {
-                actions?.onCommandUp()
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                actions?.onCommandUp?()
             }
             .keyboardShortcut(.upArrow, modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onCommandUp == nil || actions?.canNavigateTracks == false || focusObserver.isEditingText)
 
             Button("Skip Back 15 Seconds") {
-                actions?.onCommandDown()
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                actions?.onCommandDown?()
             }
             .keyboardShortcut(.downArrow, modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onCommandDown == nil || actions?.canNavigateTracks == false || focusObserver.isEditingText)
 
             Divider()
 
             Button("Toggle Lyrics") {
-                actions?.onToggleLyrics()
+                actions?.onToggleLyrics?()
             }
             .keyboardShortcut("l", modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onToggleLyrics == nil)
 
             Button("Toggle Queue") {
-                actions?.onToggleQueue()
+                actions?.onToggleQueue?()
             }
             .keyboardShortcut("u", modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onToggleQueue == nil)
         }
 
         // Navigate menu
         CommandMenu("Navigate") {
             Button("Home") {
-                actions?.onSelectHome()
+                actions?.onSelectHome?()
             }
             .keyboardShortcut("1", modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onSelectHome == nil)
 
             Button("Library") {
-                actions?.onSelectLibrary()
+                actions?.onSelectLibrary?()
             }
             .keyboardShortcut("2", modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onSelectLibrary == nil)
 
             Button("Search") {
-                actions?.onSelectSearch()
+                actions?.onSelectSearch?()
             }
             .keyboardShortcut("3", modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onSelectSearch == nil)
 
             Divider()
 
             Button("Focus Search") {
-                actions?.onFocusSearch()
+                actions?.onFocusSearch?()
             }
             .keyboardShortcut("f", modifiers: .command)
-            .disabled(actions == nil)
+            .disabled(actions?.onFocusSearch == nil)
         }
     }
 }

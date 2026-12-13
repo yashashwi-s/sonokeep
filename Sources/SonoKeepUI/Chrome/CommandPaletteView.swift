@@ -2,8 +2,17 @@ import AppKit
 import SwiftUI
 import SonoKeepCore
 
+public extension Notification.Name {
+    static let commandPaletteFileInbox = Notification.Name("audio.sonokeep.commandPaletteFileInbox")
+    static let commandPaletteKeepDuplicate = Notification.Name("audio.sonokeep.commandPaletteKeepDuplicate")
+    static let commandPaletteTrashDuplicates = Notification.Name("audio.sonokeep.commandPaletteTrashDuplicates")
+    static let commandPaletteRadioNotThis = Notification.Name("audio.sonokeep.commandPaletteRadioNotThis")
+}
+
 public struct CommandPaletteView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     @State private var query: String = ""
@@ -32,18 +41,18 @@ public struct CommandPaletteView: View {
 
             VStack(spacing: 0) {
                 headerSearchBar
-                Divider()
+                palette.hairline.frame(height: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
                 resultsList
-                Divider()
+                palette.hairline.frame(height: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
                 footerHintBar
             }
             .frame(width: 560)
             .frame(maxHeight: 420)
-            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(palette.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(
-                        Color.primary.opacity(colorSchemeContrast == .increased ? 0.45 : 0.14),
+                        palette.hairline,
                         lineWidth: colorSchemeContrast == .increased ? 1.0 : 0.75
                     )
             )
@@ -89,13 +98,14 @@ public struct CommandPaletteView: View {
     private var headerSearchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .regular))
-                .foregroundStyle(.secondary)
+                .font(.system(size: max(13, textSize.bodyFontSize + 1), weight: .regular))
+                .foregroundStyle(palette.secondaryInk)
                 .accessibilityHidden(true)
 
             TextField("Jump to view, layout, playlist, track, or command…", text: $query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14))
+                .font(.system(size: max(13, textSize.bodyFontSize + 1)))
+                .foregroundStyle(palette.ink)
                 .focused($isQueryFocused)
                 .onSubmit {
                     executeSelected()
@@ -108,7 +118,7 @@ public struct CommandPaletteView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
@@ -118,13 +128,13 @@ public struct CommandPaletteView: View {
                 dismissPalette()
             } label: {
                 Text("Esc")
-                    .font(Font.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize, weight: .medium))
+                    .foregroundStyle(palette.secondaryInk)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
                     )
             }
             .buttonStyle(.plain)
@@ -132,6 +142,7 @@ public struct CommandPaletteView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
+        .background(palette.surface)
     }
 
     private var resultsList: some View {
@@ -139,8 +150,8 @@ public struct CommandPaletteView: View {
             if entries.isEmpty {
                 VStack(spacing: 6) {
                     Text("No matching commands, playlists, or tracks")
-                        .font(Font.callout)
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 .frame(maxWidth: .infinity, minHeight: 140)
             } else {
@@ -171,26 +182,27 @@ public struct CommandPaletteView: View {
     }
 
     private func paletteRow(entry: ResolvedEntry, isSelected: Bool) -> some View {
-        let primaryText = isSelected ? Color(nsColor: .alternateSelectedControlTextColor) : Color.primary
-        let secondaryText = isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : Color.secondary
+        let primaryText = isSelected ? palette.ink : palette.ink
+        let secondaryText = isSelected ? palette.secondaryInk : palette.tertiaryInk
+        let iconTint = isSelected ? palette.accentText : palette.secondaryInk
         let isKeyShortcut = entry.item.shortcutHint.map { hint in
             hint.contains("⌘") || hint.contains("⇧") || hint.contains("⌥") || hint.contains("⌃") || hint == "[" || hint == "]" || hint == "\\"
         } ?? false
 
         return HStack(spacing: 9) {
             Image(systemName: entry.item.systemImage)
-                .font(Font.callout)
-                .foregroundStyle(isSelected ? primaryText : Color.secondary)
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(iconTint)
                 .frame(width: 18, alignment: .center)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.item.title)
-                    .font(Font.callout.weight(.medium))
+                    .font(SKTokens.bodyFont(textSize, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(primaryText)
                     .lineLimit(1)
                 if !entry.item.subtitle.isEmpty {
                     Text(entry.item.subtitle)
-                        .font(.system(size: 11))
+                        .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(secondaryText)
                         .lineLimit(1)
                 }
@@ -199,32 +211,32 @@ public struct CommandPaletteView: View {
             Spacer(minLength: 8)
 
             Text(entry.item.category)
-                .font(Font.caption)
+                .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(secondaryText)
 
             if let hint = entry.item.shortcutHint {
                 if isKeyShortcut {
                     Text(hint)
-                        .font(Font.caption.weight(.medium).monospaced())
-                        .foregroundStyle(isSelected ? primaryText.opacity(0.9) : Color.secondary)
+                        .font(SKTokens.monoCaption(textSize, weight: .medium))
+                        .foregroundStyle(isSelected ? palette.accentText : palette.secondaryInk)
                         .padding(.horizontal, 4.5)
                         .padding(.vertical, 1.5)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
                                 .strokeBorder(
-                                    isSelected ? primaryText.opacity(0.35) : Color.primary.opacity(0.14),
-                                    lineWidth: 0.5
+                                    isSelected ? palette.selectionBorder : palette.hairline,
+                                    lineWidth: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased)
                                 )
                         )
                 } else {
                     Text(hint)
-                        .font(Font.caption.weight(.medium))
-                        .foregroundStyle(secondaryText)
+                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                        .foregroundStyle(isSelected ? palette.accentText : palette.secondaryInk)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
                         .background(
                             Capsule(style: .continuous)
-                                .fill(isSelected ? primaryText.opacity(0.18) : Color.primary.opacity(0.07))
+                                .fill(isSelected ? palette.accentSoftFill : palette.ink.opacity(0.07))
                         )
                 }
             }
@@ -232,8 +244,15 @@ public struct CommandPaletteView: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
         .background(
-            isSelected ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            isSelected ? palette.selectionBackground : Color.clear,
+            in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .strokeBorder(
+                    isSelected ? palette.selectionBorder : Color.clear,
+                    lineWidth: isSelected ? SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased) : 0
+                )
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(entry.item.title), \(entry.item.category)")
@@ -247,14 +266,14 @@ public struct CommandPaletteView: View {
             Text("↵ Run")
             Text("Esc Close")
             Spacer()
-            Text("\(entries.count) results")
+            Text(entries.count == 1 ? "1 result" : "\(entries.count) results")
                 .monospacedDigit()
         }
-        .font(Font.caption)
-        .foregroundStyle(.secondary)
+        .font(SKTokens.captionFont(textSize))
+        .foregroundStyle(palette.secondaryInk)
         .padding(.horizontal, 14)
         .frame(height: 26)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        .background(palette.surface)
     }
 
     // MARK: - Search Engine (Zero Main-Thread Stutter at 200k Tracks)
@@ -492,7 +511,11 @@ public struct CommandPaletteView: View {
                 ),
                 score: 0
             ) {
-                appState.destination = .inbox
+                NotificationCenter.default.post(
+                    name: .commandPaletteFileInbox,
+                    object: nil,
+                    userInfo: ["stateID": ObjectIdentifier(appState)]
+                )
             })
         }
         if appState.destination == .duplicateFinder {
@@ -506,7 +529,13 @@ public struct CommandPaletteView: View {
                     shortcutHint: "K"
                 ),
                 score: 0
-            ) {})
+            ) {
+                NotificationCenter.default.post(
+                    name: .commandPaletteKeepDuplicate,
+                    object: nil,
+                    userInfo: ["stateID": ObjectIdentifier(appState)]
+                )
+            })
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "dup-trash-others",
@@ -517,7 +546,13 @@ public struct CommandPaletteView: View {
                     shortcutHint: "⌘⌫"
                 ),
                 score: 0
-            ) {})
+            ) {
+                NotificationCenter.default.post(
+                    name: .commandPaletteTrashDuplicates,
+                    object: nil,
+                    userInfo: ["stateID": ObjectIdentifier(appState)]
+                )
+            })
         }
         if appState.destination == .radio {
             list.append(ResolvedEntry(
@@ -530,7 +565,13 @@ public struct CommandPaletteView: View {
                     shortcutHint: "⌘⌫"
                 ),
                 score: 0
-            ) {})
+            ) {
+                NotificationCenter.default.post(
+                    name: .commandPaletteRadioNotThis,
+                    object: nil,
+                    userInfo: ["stateID": ObjectIdentifier(appState)]
+                )
+            })
         }
 
         // Unified Workspace Layouts (Built-in ^⌘1-4 + User Saved Layouts)
@@ -694,7 +735,7 @@ public struct CommandPaletteView: View {
             item: CommandPaletteItem(
                 id: "cmd-output-airplay",
                 title: "Output Devices & AirPlay",
-                subtitle: "Switch CoreAudio DAC or multi-room AirPlay speakers",
+                subtitle: "Switch CoreAudio DAC or AirPlay output",
                 category: "Playback",
                 systemImage: "airplayaudio",
                 shortcutHint: "⌥⌘O"
@@ -788,17 +829,23 @@ public struct CommandPaletteView: View {
             score: 0
         ) {
             appState.destination = .insights(.yearInReview)
-            Task {
+            let state = appState
+            Task { @MainActor in
+                await state.ensureAllTracksHydratedIfNeeded()
                 let year = Calendar.current.component(.year, from: Date())
-                let events = (try? await appState.database.fetchPlayHistory(limit: 500_000)) ?? appState.playHistory
-                let report = YearInReviewService().computeReport(
-                    year: year,
-                    playEvents: events,
-                    libraryTracks: appState.allTracks
-                )
-                appState.activeSheet = .yearInReviewExport(
+                let fallbackEvents = state.playHistory
+                let events = (try? await state.database.fetchPlayHistory(limit: 500_000)) ?? fallbackEvents
+                let tracksSnapshot = state.allTracks
+                let report = await Task.detached(priority: .userInitiated) {
+                    YearInReviewService().computeReport(
+                        year: year,
+                        playEvents: events,
+                        libraryTracks: tracksSnapshot
+                    )
+                }.value
+                state.activeSheet = .yearInReviewExport(
                     report: report,
-                    bitPerfectPercent: appState.bitPerfectPlaybackPercent
+                    bitPerfectPercent: state.bitPerfectPlaybackPercent
                 )
             }
         })
@@ -1149,7 +1196,7 @@ public struct CommandPaletteView: View {
                 item: CommandPaletteItem(
                     id: "mp-\(mp.id.uuidString)",
                     title: mp.name,
-                    subtitle: "\(mp.trackIDs.count) tracks",
+                    subtitle: mp.trackIDs.count == 1 ? "1 track" : "\(mp.trackIDs.count) tracks",
                     category: "Playlist",
                     systemImage: "music.note.list"
                 ),

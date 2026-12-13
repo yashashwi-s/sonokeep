@@ -373,7 +373,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             phase = .idle
         } catch {
             if case .pairing = phase {
-                phase = previousPhase == .searching ? .searching : .error(error.localizedDescription)
+                phase = previousPhase == .searching
+                    ? .searching
+                    : .error(UserFacingErrorFormatter.format(
+                        error,
+                        fallback: "Could not pair with this Mac. Try again."
+                    ))
             }
             throw error
         }
@@ -459,6 +464,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     // MARK: - Sync Orchestration
 
     public func syncNow() async {
+        await syncNow(preferredPeerIDString: nil)
+    }
+
+    public func syncNow(preferredPeerID: UUID?) async {
+        await syncNow(preferredPeerIDString: preferredPeerID?.uuidString)
+    }
+
+    public func syncNow(preferredPeerIDString: String?) async {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
 
@@ -469,11 +482,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         do {
             try await reloadPairedPeers()
         } catch {
-            phase = .error(error.localizedDescription)
+            phase = .error(UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not load paired Macs."
+            ))
             return
         }
 
-        guard let peer = selectTargetPeerForSync() else {
+        guard let peer = selectTargetPeerForSync(preferredPeerID: preferredPeerIDString) else {
             phase = .error(MobileSyncClientError.noPairedMac.localizedDescription)
             return
         }
@@ -500,7 +516,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 self.phase = .storageFull(neededBytes: needed, availableBytes: available)
             } catch {
                 if !self.isBackgroundExpirationActive {
-                    self.phase = .error(error.localizedDescription)
+                    self.phase = .error(UserFacingErrorFormatter.format(
+                        error,
+                        fallback: "Could not finish syncing with your Mac. Try again."
+                    ))
                 }
             }
         }
@@ -732,7 +751,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 throw CancellationError()
             }
             backgroundTasks.finishContinuedTask(success: false)
-            phase = .error(error.localizedDescription)
+            phase = .error(UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not finish syncing with your Mac. Try again."
+            ))
             throw error
         }
     }
@@ -743,9 +765,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// Every pending track not included in `consentedTrackIDs` remains protected on device.
     @discardableResult
     public func confirmPendingDeletions(_ consentedTrackIDs: Set<UUID>) async throws -> SyncDeletionDecision {
-        let localTracks = try await database.fetchAllTracks()
-        let localTrackByID = Dictionary(uniqueKeysWithValues: localTracks.map { ($0.id, $0) })
-        let localTrackIDs = Set(localTrackByID.keys)
+        let localTrackIDs = Set(try await database.fetchOrderedTrackIDs(onlineOnly: false))
         let pendingIDs = Set(pendingDeletions.map(\.trackID))
         let remotePresentIDs = localTrackIDs.subtracting(pendingIDs)
 
@@ -760,18 +780,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         let deleteSet = Set(decision.allowedToDelete)
-        let pathsToMaybeRemove: [String] = decision.allowedToDelete.compactMap { localTrackByID[$0]?.filePath }
-
-        try await database.deleteTracks(ids: decision.allowedToDelete)
-
-        // Remove audio files on disk only when no remaining track still points to the same path.
-        let remainingTracks = try await database.fetchAllTracks()
-        let stillReferencedPaths = Set(remainingTracks.map(\.filePath))
-        for path in Set(pathsToMaybeRemove) where !path.isEmpty && !stillReferencedPaths.contains(path) {
-            if path.hasPrefix(scheduler.musicDirectoryURL.path) {
-                try? FileManager.default.removeItem(atPath: path)
-            }
-        }
+        let leftover = try await database.deleteMobileTracks(
+            ids: decision.allowedToDelete, managedDirectory: scheduler.musicDirectoryURL
+        )
 
         pendingDeletions.removeAll { deleteSet.contains($0.trackID) }
         persistedState.pendingDeletions = pendingDeletions
@@ -782,6 +793,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
         notificationCenter.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
         await refreshScopeCatalog()
+        if leftover > 0 { throw MusicCleanupError(count: leftover) }
         return decision
     }
 
@@ -1652,7 +1664,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
     }
 
-    private func selectTargetPeerForSync() -> SyncPeerRecord? {
+    private func selectTargetPeerForSync(preferredPeerID: String? = nil) -> SyncPeerRecord? {
+        if let preferredPeerID,
+           let preferred = pairedPeers.first(where: {
+               $0.peerID.caseInsensitiveCompare(preferredPeerID) == .orderedSame
+           }) {
+            return preferred
+        }
         if let cp = activeCheckpoint,
            let match = pairedPeers.first(where: { $0.peerID == cp.peerID }),
            resolveSyncEndpoint(forPeerID: match.peerID) != nil {

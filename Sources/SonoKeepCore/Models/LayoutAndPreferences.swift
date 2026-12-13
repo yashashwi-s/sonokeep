@@ -729,7 +729,7 @@ public enum SKThemePreset: String, Codable, Sendable, CaseIterable, Hashable, Id
     public var displayName: String {
         switch self {
         case .braunPaper: return "Paper"
-        case .braunGraphite: return "Graphite"
+        case .braunGraphite: return "Graphite Dark"
         case .studio: return "Studio"
         case .studioMono: return "Studio Mono"
         }
@@ -864,9 +864,8 @@ public enum SKAccentColor: String, Codable, Sendable, CaseIterable, Hashable, Id
 
     public static func defaultAccent(for preset: SKThemePreset) -> SKAccentColor {
         switch preset {
-        case .studio: return .system
+        case .studio, .studioMono: return .system
         case .braunPaper, .braunGraphite: return .vermilion
-        case .studioMono: return .graphite
         }
     }
 }

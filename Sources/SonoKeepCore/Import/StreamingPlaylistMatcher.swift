@@ -358,7 +358,8 @@ public enum StreamingPlaylistMatcher {
         var pendingRawLine: String? = nil
 
         func flushPendingIfNeeded() {
-            if let title = pendingTitle, !title.isEmpty {
+            guard let title = pendingTitle else { return }
+            if !title.isEmpty {
                 entries.append(StreamingPlaylistEntry(
                     index: entries.count,
                     title: title,
@@ -394,7 +395,9 @@ public enum StreamingPlaylistMatcher {
                     let label = afterPrefix[afterPrefix.index(after: commaIdx)...]
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     let (artist, title) = splitArtistAndTitle(label)
-                    pendingArtist = artist
+                    if !artist.isEmpty || pendingArtist == nil {
+                        pendingArtist = artist
+                    }
                     pendingTitle = title
                     pendingRawLine = trimmed
                 }
@@ -416,14 +419,16 @@ public enum StreamingPlaylistMatcher {
                     let cleanedStem = stripLeadingTrackNumber(stem)
                     let (artist, title) = splitArtistAndTitle(cleanedStem)
                     if !title.isEmpty {
+                        let resolvedArtist = artist.isEmpty ? (pendingArtist ?? "") : artist
                         entries.append(StreamingPlaylistEntry(
                             index: entries.count,
                             title: title,
-                            artist: artist,
+                            artist: resolvedArtist,
                             album: pendingAlbum,
                             rawLine: trimmed
                         ))
                         pendingAlbum = ""
+                        pendingArtist = nil
                     }
                 }
             }
@@ -1041,8 +1046,12 @@ public enum StreamingPlaylistMatcher {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static let leadingListPrefixRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "^\\s*(?:\\d{1,4}[\\.\\)]\\s+|[\\-\\*\u{2022}]\\s+)"
+    )
+
     private static func stripLeadingListPrefix(_ text: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: #"^\s*(?:\d{1,4}[\.\)]\s+|[\-\*\u{2022}]\s+)"#) else {
+        guard let regex = leadingListPrefixRegex else {
             return text
         }
         let ns = text as NSString

@@ -14,6 +14,8 @@ public struct MobileAdaptiveShellView<
     CompactLibraryContent: View,
     LibraryCategoryContent: View,
     PlaylistContent: View,
+    SmartPlaylistContent: View,
+    DeepLinkContent: View,
     SearchContent: View,
     CompactNowPlayingContent: View,
     IPadNowPlayingContent: View,
@@ -23,10 +25,12 @@ public struct MobileAdaptiveShellView<
     SyncContent: View,
     SettingsContent: View
 >: View {
+    public let isLoadingInitialLibrary: Bool
     public let isLibraryEmpty: Bool
     public let cosmetics: CosmeticPreferences
     public let entitlement: SupporterEntitlement
     public let sidebarPlaylists: [ManualPlaylist]
+    public let sidebarSmartPlaylists: [SmartPlaylist]
     public let syncPhase: MobileSyncPhase
     public let nowPlayingState: IPadNowPlayingState
     public let nowPlayingActions: IPadNowPlayingActions
@@ -43,8 +47,10 @@ public struct MobileAdaptiveShellView<
     private let compactLibraryContent: () -> CompactLibraryContent
     private let libraryCategoryContent: (MobileLibraryCategory) -> LibraryCategoryContent
     private let playlistDetailContent: (UUID) -> PlaylistContent
+    private let smartPlaylistDetailContent: (UUID) -> SmartPlaylistContent
+    private let deepLinkDestinationContent: (MobileDeepLinkDestination) -> DeepLinkContent
     private let searchContent: () -> SearchContent
-    private let compactNowPlayingContent: (Binding<IPadNowPlayingPanel>) -> CompactNowPlayingContent
+    private let compactNowPlayingContent: (Binding<IPadNowPlayingPanel?>) -> CompactNowPlayingContent
     private let iPadNowPlayingContent: (Binding<IPadNowPlayingPanel>) -> IPadNowPlayingContent
     private let miniArtworkContent: (Track?) -> MiniArtworkContent
     private let emptyStateContent: () -> EmptyStateContent
@@ -54,13 +60,22 @@ public struct MobileAdaptiveShellView<
 
     @State private var selectedTab: MobileRootTab = .home
     @State private var sidebarDestination: IPadSidebarDestination = .home
+    @State private var iPadDetailPath = NavigationPath()
+    @State private var compactLibraryPath = NavigationPath()
     @State private var lastLibraryCategory: MobileLibraryCategory = .albums
     @State private var isPresentingNowPlaying = false
     @State private var nowPlayingPanel: IPadNowPlayingPanel = .upNext
+    @State private var compactPanel: IPadNowPlayingPanel?
     @State private var activeCompactSheet: CompactUtilitySheet?
+    @State private var pendingActionAfterNowPlayingDismiss: PostNowPlayingAction?
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.openWindow) private var openWindow
+
+    private enum PostNowPlayingAction {
+        case openCompactSettings
+        case importFromFiles
+    }
 
     public enum CompactUtilitySheet: String, Identifiable {
         case settings
@@ -71,10 +86,12 @@ public struct MobileAdaptiveShellView<
     }
 
     public init(
+        isLoadingInitialLibrary: Bool = false,
         isLibraryEmpty: Bool = false,
         cosmetics: CosmeticPreferences = CosmeticPreferences(),
         entitlement: SupporterEntitlement = .free,
         sidebarPlaylists: [ManualPlaylist] = [],
+        sidebarSmartPlaylists: [SmartPlaylist] = [],
         syncPhase: MobileSyncPhase = .idle,
         nowPlayingState: IPadNowPlayingState = .empty,
         nowPlayingActions: IPadNowPlayingActions = IPadNowPlayingActions(),
@@ -89,8 +106,10 @@ public struct MobileAdaptiveShellView<
         @ViewBuilder compactLibrary: @escaping () -> CompactLibraryContent,
         @ViewBuilder libraryCategory: @escaping (MobileLibraryCategory) -> LibraryCategoryContent,
         @ViewBuilder playlistDetail: @escaping (UUID) -> PlaylistContent,
+        @ViewBuilder smartPlaylistDetail: @escaping (UUID) -> SmartPlaylistContent,
+        @ViewBuilder deepLinkDestination: @escaping (MobileDeepLinkDestination) -> DeepLinkContent,
         @ViewBuilder search: @escaping () -> SearchContent,
-        @ViewBuilder compactNowPlaying: @escaping (Binding<IPadNowPlayingPanel>) -> CompactNowPlayingContent,
+        @ViewBuilder compactNowPlaying: @escaping (Binding<IPadNowPlayingPanel?>) -> CompactNowPlayingContent,
         @ViewBuilder iPadNowPlaying: @escaping (Binding<IPadNowPlayingPanel>) -> IPadNowPlayingContent,
         @ViewBuilder miniArtwork: @escaping (Track?) -> MiniArtworkContent,
         @ViewBuilder emptyState: @escaping () -> EmptyStateContent,
@@ -98,10 +117,12 @@ public struct MobileAdaptiveShellView<
         @ViewBuilder syncStatus: @escaping () -> SyncContent,
         @ViewBuilder settings: @escaping () -> SettingsContent
     ) {
+        self.isLoadingInitialLibrary = isLoadingInitialLibrary
         self.isLibraryEmpty = isLibraryEmpty
         self.cosmetics = cosmetics
         self.entitlement = entitlement
         self.sidebarPlaylists = sidebarPlaylists
+        self.sidebarSmartPlaylists = sidebarSmartPlaylists
         self.syncPhase = syncPhase
         self.nowPlayingState = nowPlayingState
         self.nowPlayingActions = nowPlayingActions
@@ -116,6 +137,8 @@ public struct MobileAdaptiveShellView<
         self.compactLibraryContent = compactLibrary
         self.libraryCategoryContent = libraryCategory
         self.playlistDetailContent = playlistDetail
+        self.smartPlaylistDetailContent = smartPlaylistDetail
+        self.deepLinkDestinationContent = deepLinkDestination
         self.searchContent = search
         self.compactNowPlayingContent = compactNowPlaying
         self.iPadNowPlayingContent = iPadNowPlaying
@@ -131,10 +154,13 @@ public struct MobileAdaptiveShellView<
             if horizontalSizeClass == .regular {
                 IPadWorkspaceView(
                     selection: $sidebarDestination,
+                    detailPath: $iPadDetailPath,
                     isPresentingNowPlaying: $isPresentingNowPlaying,
                     nowPlayingPanel: $nowPlayingPanel,
+                    isLoadingInitialLibrary: isLoadingInitialLibrary,
                     isLibraryEmpty: isLibraryEmpty,
                     sidebarPlaylists: sidebarPlaylists,
+                    sidebarSmartPlaylists: sidebarSmartPlaylists,
                     syncPhase: syncPhase,
                     nowPlayingState: nowPlayingState,
                     nowPlayingActions: nowPlayingActions,
@@ -144,8 +170,9 @@ public struct MobileAdaptiveShellView<
                     home: homeContent,
                     libraryCategory: libraryCategoryContent,
                     playlistDetail: playlistDetailContent,
+                    smartPlaylistDetail: smartPlaylistDetailContent,
+                    deepLinkDestination: deepLinkDestinationContent,
                     search: searchContent,
-                    nowPlaying: iPadNowPlayingContent,
                     miniArtwork: miniArtworkContent,
                     emptyState: emptyStateContent,
                     importHub: importHubContent,
@@ -158,6 +185,55 @@ public struct MobileAdaptiveShellView<
         }
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         .mobileKeyboardActions(keyboardCommandActions)
+        .fullScreenCover(
+            isPresented: $isPresentingNowPlaying,
+            onDismiss: {
+                compactPanel = nil
+                if let pending = pendingActionAfterNowPlayingDismiss {
+                    pendingActionAfterNowPlayingDismiss = nil
+                    switch pending {
+                    case .openCompactSettings:
+                        activeCompactSheet = .settings
+                    case .importFromFiles:
+                        onImportFromFiles()
+                    }
+                }
+            }
+        ) {
+            Group {
+                if horizontalSizeClass == .regular {
+                    iPadNowPlayingContent($nowPlayingPanel)
+                } else {
+                    compactNowPlayingContent($compactPanel)
+                }
+            }
+            .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        }
+        .onChange(of: horizontalSizeClass) { oldSize, newSize in
+            if oldSize == .regular && newSize == .compact {
+                switch sidebarDestination {
+                case .settings:
+                    activeCompactSheet = .settings
+                case .macSync:
+                    activeCompactSheet = .macSync
+                case .importMusic:
+                    activeCompactSheet = .importMusic
+                default:
+                    break
+                }
+            } else if oldSize == .compact && newSize == .regular, let sheet = activeCompactSheet {
+                activeCompactSheet = nil
+                iPadDetailPath = NavigationPath()
+                switch sheet {
+                case .settings:
+                    sidebarDestination = .settings
+                case .macSync:
+                    sidebarDestination = .macSync
+                case .importMusic:
+                    sidebarDestination = .importMusic
+                }
+            }
+        }
         .onChange(of: sidebarDestination) { _, destination in
             if case .library(let category) = destination {
                 lastLibraryCategory = category
@@ -178,6 +254,56 @@ public struct MobileAdaptiveShellView<
                 sidebarDestination = .search
             }
         }
+        .onAppear {
+            MobileIntentRouter.shared.onOpenDestination = { destination in
+                handleDeepLink(destination)
+            }
+            if let pending = MobileIntentRouter.shared.consumePendingDestination() {
+                handleDeepLink(pending)
+            }
+        }
+    }
+
+    private func handleDeepLink(_ destination: MobileDeepLinkDestination) {
+        switch destination {
+        case .nowPlaying:
+            activeCompactSheet = nil
+            isPresentingNowPlaying = true
+        case .home:
+            isPresentingNowPlaying = false
+            activeCompactSheet = nil
+            selectedTab = .home
+            iPadDetailPath = NavigationPath()
+            sidebarDestination = .home
+        case .library:
+            isPresentingNowPlaying = false
+            activeCompactSheet = nil
+            selectedTab = .library
+            compactLibraryPath = NavigationPath()
+            iPadDetailPath = NavigationPath()
+            sidebarDestination = .library(.albums)
+        case .loved:
+            isPresentingNowPlaying = false
+            activeCompactSheet = nil
+            selectedTab = .library
+            compactLibraryPath = NavigationPath([MobileDeepLinkDestination.loved])
+            iPadDetailPath = NavigationPath([MobileDeepLinkDestination.loved])
+            sidebarDestination = .library(.songs)
+        case .recentlyAdded:
+            isPresentingNowPlaying = false
+            activeCompactSheet = nil
+            selectedTab = .library
+            compactLibraryPath = NavigationPath([MobileDeepLinkDestination.recentlyAdded])
+            iPadDetailPath = NavigationPath([MobileDeepLinkDestination.recentlyAdded])
+            sidebarDestination = .library(.albums)
+        case .search:
+            isPresentingNowPlaying = false
+            activeCompactSheet = nil
+            selectedTab = .search
+            iPadDetailPath = NavigationPath()
+            sidebarDestination = .search
+            onFocusSearch()
+        }
     }
 
     // MARK: - iPhone / Compact Stage Manager 3-Tab Shell
@@ -189,10 +315,6 @@ public struct MobileAdaptiveShellView<
                 .environment(\.mobileLayoutMetrics, metrics)
         }
         .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
-        .fullScreenCover(isPresented: $isPresentingNowPlaying) {
-            compactNowPlayingContent($nowPlayingPanel)
-                .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
-        }
         .sheet(item: $activeCompactSheet) { sheet in
             NavigationStack {
                 Group {
@@ -238,20 +360,20 @@ public struct MobileAdaptiveShellView<
                             }
                         )
                     }
-            } else {
+            } else if nowPlayingState.currentTrack != nil {
                 baseTabView
                     .tabViewBottomAccessory {
-                        if nowPlayingState.currentTrack != nil {
-                            CompactMiniPlayerAccessoryView(
-                                state: nowPlayingState,
-                                actions: nowPlayingActions,
-                                artwork: miniArtworkContent,
-                                onExpand: {
-                                    isPresentingNowPlaying = true
-                                }
-                            )
-                        }
+                        CompactMiniPlayerAccessoryView(
+                            state: nowPlayingState,
+                            actions: nowPlayingActions,
+                            artwork: miniArtworkContent,
+                            onExpand: {
+                                isPresentingNowPlaying = true
+                            }
+                        )
                     }
+            } else {
+                baseTabView
             }
         } else if #available(iOS 18.0, *) {
             compactModernTabView(dockLegacyMiniPlayer: true)
@@ -303,7 +425,9 @@ public struct MobileAdaptiveShellView<
         applyingLegacyMiniPlayerInset(enabled: dockLegacyMiniPlayer) {
             NavigationStack {
                 Group {
-                    if isLibraryEmpty {
+                    if isLoadingInitialLibrary {
+                        ProgressView("Loading library")
+                    } else if isLibraryEmpty {
                         emptyStateContent()
                     } else {
                         homeContent()
@@ -321,13 +445,21 @@ public struct MobileAdaptiveShellView<
 
     private func compactLibraryNavigationStack(dockLegacyMiniPlayer: Bool) -> some View {
         applyingLegacyMiniPlayerInset(enabled: dockLegacyMiniPlayer) {
-            NavigationStack {
+            NavigationStack(path: $compactLibraryPath) {
                 Group {
-                    if isLibraryEmpty {
+                    if isLoadingInitialLibrary {
+                        ProgressView("Loading library")
+                            .navigationTitle("SonoKeep")
+                    } else if isLibraryEmpty {
                         emptyStateContent()
+                            .navigationTitle("SonoKeep")
                     } else {
                         compactLibraryContent()
                     }
+                }
+                .id(isLibraryEmpty)
+                .navigationDestination(for: MobileDeepLinkDestination.self) { destination in
+                    deepLinkDestinationContent(destination)
                 }
                 .toolbar {
                     compactUtilityToolbar
@@ -339,11 +471,20 @@ public struct MobileAdaptiveShellView<
     private func compactSearchNavigationStack(dockLegacyMiniPlayer: Bool) -> some View {
         applyingLegacyMiniPlayerInset(enabled: dockLegacyMiniPlayer) {
             NavigationStack {
-                if isLibraryEmpty {
-                    emptyStateContent()
-                } else {
-                    searchContent()
+                Group {
+                    if isLoadingInitialLibrary {
+                        ProgressView("Loading library")
+                            .navigationTitle("SonoKeep")
+                            .toolbar { compactUtilityToolbar }
+                    } else if isLibraryEmpty {
+                        emptyStateContent()
+                            .navigationTitle("SonoKeep")
+                            .toolbar { compactUtilityToolbar }
+                    } else {
+                        searchContent()
+                    }
                 }
+                .id(isLibraryEmpty)
             }
         }
     }
@@ -426,19 +567,27 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onSelectHome: {
+                isPresentingNowPlaying = false
                 selectedTab = .home
+                iPadDetailPath = NavigationPath()
                 sidebarDestination = .home
             },
             onSelectLibrary: {
+                isPresentingNowPlaying = false
                 selectedTab = .library
+                iPadDetailPath = NavigationPath()
                 sidebarDestination = .library(lastLibraryCategory)
             },
             onSelectSearch: {
+                isPresentingNowPlaying = false
                 selectedTab = .search
+                iPadDetailPath = NavigationPath()
                 sidebarDestination = .search
             },
             onFocusSearch: {
+                isPresentingNowPlaying = false
                 selectedTab = .search
+                iPadDetailPath = NavigationPath()
                 sidebarDestination = .search
                 onFocusSearch()
             },
@@ -449,7 +598,10 @@ public struct MobileAdaptiveShellView<
                 openWindow(id: MobileWindowID.nowPlaying)
             },
             onToggleLyrics: {
-                if isPresentingNowPlaying && nowPlayingPanel == .lyrics {
+                if horizontalSizeClass != .regular {
+                    compactPanel = isPresentingNowPlaying && compactPanel == .lyrics ? nil : .lyrics
+                    isPresentingNowPlaying = true
+                } else if isPresentingNowPlaying && nowPlayingPanel == .lyrics {
                     isPresentingNowPlaying = false
                 } else {
                     nowPlayingPanel = .lyrics
@@ -457,7 +609,10 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onToggleQueue: {
-                if isPresentingNowPlaying && nowPlayingPanel == .upNext {
+                if horizontalSizeClass != .regular {
+                    compactPanel = isPresentingNowPlaying && compactPanel == .upNext ? nil : .upNext
+                    isPresentingNowPlaying = true
+                } else if isPresentingNowPlaying && nowPlayingPanel == .upNext {
                     isPresentingNowPlaying = false
                 } else {
                     nowPlayingPanel = .upNext
@@ -466,13 +621,23 @@ public struct MobileAdaptiveShellView<
             },
             onOpenSettings: {
                 if horizontalSizeClass == .regular {
+                    isPresentingNowPlaying = false
+                    iPadDetailPath = NavigationPath()
                     sidebarDestination = .settings
+                } else if isPresentingNowPlaying {
+                    pendingActionAfterNowPlayingDismiss = .openCompactSettings
+                    isPresentingNowPlaying = false
                 } else {
                     activeCompactSheet = .settings
                 }
             },
             onImportFromFiles: {
-                onImportFromFiles()
+                if isPresentingNowPlaying {
+                    pendingActionAfterNowPlayingDismiss = .importFromFiles
+                    isPresentingNowPlaying = false
+                } else {
+                    onImportFromFiles()
+                }
             },
             onSyncWithMacNow: {
                 onSyncWithMacNow()
@@ -508,6 +673,7 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
     public var body: some View {
         let isInline = placement == .inline
         let artworkSize: CGFloat = isInline ? 28 : 36
+        let buttonSize: CGFloat = isInline ? 36 : MobileDesignTokens.minTapTarget
 
         HStack(spacing: isInline ? MobileDesignTokens.space8 : MobileDesignTokens.space12) {
             Button {
@@ -537,7 +703,8 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Now Playing: \(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")")
+            .mobilePointerHover(.highlight)
+            .accessibilityLabel(accessibleNowPlayingLabel)
             .accessibilityHint("Open Now Playing")
 
             Button {
@@ -545,9 +712,11 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
             } label: {
                 Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
                     .font(.body.weight(.semibold))
-                    .frame(minWidth: 36, minHeight: 36)
+                    .frame(minWidth: buttonSize, minHeight: buttonSize)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .mobilePointerHover(.highlight)
             .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
 
             if !isInline {
@@ -556,18 +725,29 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
                 } label: {
                     Image(systemName: "forward.fill")
                         .font(.body)
-                        .frame(minWidth: 36, minHeight: 36)
+                        .frame(minWidth: buttonSize, minHeight: buttonSize)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(!state.canSkipForward)
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel("Next track")
             }
         }
         .padding(.horizontal, MobileDesignTokens.space12)
         .padding(.vertical, MobileDesignTokens.space4)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    private var accessibleNowPlayingLabel: String {
+        guard let track = state.currentTrack else { return "Now Playing: Not Playing" }
+        let title = MobileDesignTokens.trackDisplayTitle(for: track)
+        let artist = MobileDesignTokens.artistDisplayName(for: track)
+        return "Now Playing: \(title) by \(artist), \(state.isPlaying ? "Playing" : "Paused")"
     }
 }
 
-// MARK: - iOS 17–25 Docked Mini-Player Bar (Above Tab Bar)
+// MARK: - iOS 17 to 25 Docked Mini-Player Bar (Above Tab Bar)
 
 public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
     public let state: IPadNowPlayingState
@@ -622,7 +802,8 @@ public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Now Playing: \(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")")
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel(accessibleNowPlayingLabel)
                 .accessibilityHint("Open Now Playing")
 
                 Button {
@@ -630,10 +811,11 @@ public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
                 } label: {
                     Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
                         .font(.body.weight(.semibold))
-                        .frame(minWidth: 40, minHeight: 40)
+                        .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
 
                 Button {
@@ -641,11 +823,12 @@ public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
                 } label: {
                     Image(systemName: "forward.fill")
                         .font(.body)
-                        .frame(minWidth: 40, minHeight: 40)
+                        .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(state.queue.count <= 1 && state.repeatMode == .off)
+                .disabled(!state.canSkipForward)
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel("Next track")
             }
             .padding(.horizontal, MobileDesignTokens.space12)
@@ -663,6 +846,13 @@ public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
         )
         .padding(.horizontal, MobileDesignTokens.space8)
         .padding(.bottom, MobileDesignTokens.space4)
+    }
+
+    private var accessibleNowPlayingLabel: String {
+        guard let track = state.currentTrack else { return "Now Playing: Not Playing" }
+        let title = MobileDesignTokens.trackDisplayTitle(for: track)
+        let artist = MobileDesignTokens.artistDisplayName(for: track)
+        return "Now Playing: \(title) by \(artist), \(state.isPlaying ? "Playing" : "Paused")"
     }
 }
 

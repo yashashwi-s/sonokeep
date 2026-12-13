@@ -75,6 +75,7 @@ public actor LibraryDatabase {
     private nonisolated let handleLock = OSAllocatedUnfairLock(initialState: SQLiteHandleBox(handle: nil))
     public nonisolated let databaseURL: URL?
     internal nonisolated let isInMemory: Bool
+    private var transactionDepth: Int = 0
 
     public static let currentSchemaVersion: Int = 6
 
@@ -1783,14 +1784,34 @@ public actor LibraryDatabase {
 
     internal func withTransaction<T>(_ body: () throws -> T) throws -> T {
         let handle = try requireHandle()
-        try Self.executeRaw(handle, sql: "BEGIN IMMEDIATE;")
-        do {
-            let result = try body()
-            try Self.executeRaw(handle, sql: "COMMIT;")
-            return result
-        } catch {
-            try? Self.executeRaw(handle, sql: "ROLLBACK;")
-            throw error
+        if transactionDepth == 0 {
+            try Self.executeRaw(handle, sql: "BEGIN IMMEDIATE;")
+            transactionDepth = 1
+            do {
+                let result = try body()
+                try Self.executeRaw(handle, sql: "COMMIT;")
+                transactionDepth = 0
+                return result
+            } catch {
+                try? Self.executeRaw(handle, sql: "ROLLBACK;")
+                transactionDepth = 0
+                throw error
+            }
+        } else {
+            let savepoint = "sk_sp_\(transactionDepth)"
+            try Self.executeRaw(handle, sql: "SAVEPOINT \(savepoint);")
+            transactionDepth += 1
+            do {
+                let result = try body()
+                try Self.executeRaw(handle, sql: "RELEASE SAVEPOINT \(savepoint);")
+                transactionDepth -= 1
+                return result
+            } catch {
+                try? Self.executeRaw(handle, sql: "ROLLBACK TO SAVEPOINT \(savepoint);")
+                try? Self.executeRaw(handle, sql: "RELEASE SAVEPOINT \(savepoint);")
+                transactionDepth -= 1
+                throw error
+            }
         }
     }
 

@@ -22,11 +22,24 @@ public struct MobileTagEditorSheet: View {
         case discTotal
         case isCompilation
         case lyrics
+        case lyricsSyncedLRC
+    }
+
+    private enum LyricsEditorTab: String, CaseIterable, Identifiable {
+        case plain = "Plain"
+        case synced = "Synced (.lrc)"
+
+        var id: String { rawValue }
     }
 
     @ObservedObject private var store: MobileLibraryStore
     private let tracks: [Track]
+    private let onSaved: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mobileThemePalette) private var palette
+    @FocusState private var focusedField: EditableFieldKey?
 
     @State private var titleText: String
     @State private var artistText: String
@@ -40,7 +53,10 @@ public struct MobileTagEditorSheet: View {
     @State private var discNumberText: String
     @State private var discTotalText: String
     @State private var isCompilation: Bool
-    @State private var lyricsText: String
+    @State private var plainLyricsText: String
+    @State private var syncedLRCText: String
+    @State private var lyricsTab: LyricsEditorTab = .plain
+    @State private var trackHasSyncedLyrics: Bool = false
 
     @State private var dirtyFields: Set<EditableFieldKey> = []
     @State private var isMixedField: Set<EditableFieldKey>
@@ -50,6 +66,7 @@ public struct MobileTagEditorSheet: View {
     @State private var replacementPreviewImage: UIImage?
     @State private var removeArtwork = false
     @State private var showingFileImporter = false
+    @State private var showingDiscardConfirmation = false
 
     @State private var isSaving = false
     @State private var errorMessage: String?
@@ -58,9 +75,10 @@ public struct MobileTagEditorSheet: View {
         tracks.count > 1
     }
 
-    public init(tracks: [Track], store: MobileLibraryStore) {
+    public init(tracks: [Track], store: MobileLibraryStore, onSaved: (() -> Void)? = nil) {
         self.tracks = tracks
         self.store = store
+        self.onSaved = onSaved
 
         var mixed: Set<EditableFieldKey> = []
 
@@ -103,7 +121,9 @@ public struct MobileTagEditorSheet: View {
             mixed.insert(.isCompilation)
         }
 
-        let initialLyrics = tracks.count == 1 ? (tracks.first?.lyricsPlain ?? "") : ""
+        let initialPlainLyrics = tracks.count == 1 ? (tracks.first?.lyricsPlain ?? "") : ""
+        let initialSyncedLyrics = tracks.count == 1 ? (tracks.first?.lyricsSyncedLRC ?? "") : ""
+        let initialHasSynced = tracks.count == 1 && !(initialSyncedLyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         if tracks.count > 1 {
             mixed.insert(.lyrics)
         }
@@ -120,7 +140,10 @@ public struct MobileTagEditorSheet: View {
         _discNumberText = State(initialValue: initialDiscNum)
         _discTotalText = State(initialValue: initialDiscTotal)
         _isCompilation = State(initialValue: firstComp)
-        _lyricsText = State(initialValue: initialLyrics)
+        _plainLyricsText = State(initialValue: initialPlainLyrics)
+        _syncedLRCText = State(initialValue: initialSyncedLyrics)
+        _trackHasSyncedLyrics = State(initialValue: initialHasSynced)
+        _lyricsTab = State(initialValue: (initialHasSynced && initialPlainLyrics.isEmpty) ? .synced : .plain)
         _isMixedField = State(initialValue: mixed)
     }
 
@@ -140,28 +163,66 @@ public struct MobileTagEditorSheet: View {
     public var body: some View {
         NavigationStack {
             Form {
+                if let errorMessage, !errorMessage.isEmpty {
+                    Section {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .foregroundStyle(palette.criticalColor)
+                                .accessibilityHidden(true)
+                            Text(errorMessage)
+                                .font(.footnote)
+                                .foregroundStyle(palette.criticalColor)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
                 artworkSection
                 coreMetadataSection
                 numberingSection
                 lyricsSection
                 syncPolicyFooterSection
             }
+            .mobileGroupedListSurface()
             .navigationTitle(sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        dismiss()
+                        if hasUnsavedChanges {
+                            showingDiscardConfirmation = true
+                        } else {
+                            dismiss()
+                        }
                     }
                     .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        focusedField = nil
                         Task { await saveEdits() }
                     }
                     .fontWeight(.semibold)
                     .disabled(isSaving || !hasUnsavedChanges)
                 }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        focusedField = nil
+                    }
+                }
+            }
+            .interactiveDismissDisabled(hasUnsavedChanges || isSaving)
+            .confirmationDialog(
+                "Discard your tag changes?",
+                isPresented: $showingDiscardConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Discard Changes", role: .destructive) {
+                    dismiss()
+                }
+                Button("Keep Editing", role: .cancel) {}
+            } message: {
+                Text("Your unsaved edits will not be kept.")
             }
             .fileImporter(
                 isPresented: $showingFileImporter,
@@ -229,6 +290,7 @@ public struct MobileTagEditorSheet: View {
                 Label("Choose from Photos", systemImage: "photo.on.rectangle")
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
             }
+            .mobilePointerHover(.highlight)
 
             Button {
                 showingFileImporter = true
@@ -236,23 +298,37 @@ public struct MobileTagEditorSheet: View {
                 Label("Choose from Files", systemImage: "folder")
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
             }
+            .mobilePointerHover(.highlight)
 
-            if tracks.contains(where: { $0.artworkHash != nil }) || replacementArtworkData != nil {
+            if removeArtwork {
+                if tracks.contains(where: { $0.artworkHash != nil }) {
+                    Button {
+                        removeArtwork = false
+                        errorMessage = nil
+                    } label: {
+                        Label("Restore Original Artwork", systemImage: "arrow.uturn.backward")
+                            .foregroundStyle(palette.accentColor)
+                            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    }
+                    .mobilePointerHover(.highlight)
+                }
+            } else if tracks.contains(where: { $0.artworkHash != nil }) || replacementArtworkData != nil {
                 Button(role: .destructive) {
                     replacementArtworkData = nil
                     replacementPreviewImage = nil
                     removeArtwork = true
                 } label: {
                     Label("Remove Artwork", systemImage: "trash")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(palette.criticalColor)
                         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                 }
+                .mobilePointerHover(.highlight)
             }
         }
     }
 
     private var coreMetadataSection: some View {
-        Section("Tags") {
+        Section {
             labeledTextField("Title", text: $titleText, key: .title)
             labeledTextField("Artist", text: $artistText, key: .artists)
             labeledTextField("Album", text: $albumText, key: .album)
@@ -260,30 +336,38 @@ public struct MobileTagEditorSheet: View {
             labeledTextField("Composer", text: $composerText, key: .composers)
             labeledTextField("Genre", text: $genreText, key: .genres)
             labeledTextField("Year", text: $yearText, key: .year, keyboard: .numberPad)
+        } header: {
+            Text("Tags")
+        } footer: {
+            Text("Separate multiple artists, composers, or genres with a semicolon (;).")
         }
     }
 
     private var numberingSection: some View {
         Section("Track & Disc") {
-            HStack(alignment: .center, spacing: 10) {
-                Text("Track")
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 96, alignment: .leading)
-                labeledCompactNumber("Track", text: $trackNumberText, key: .trackNumber)
-                Text("of")
-                    .foregroundStyle(.secondary)
-                labeledCompactNumber("Total", text: $trackTotalText, key: .trackTotal)
-            }
+            numberPairRow(
+                rowLabel: "Track",
+                numberPlaceholder: "Track",
+                numberAccessibility: "Track number",
+                numberText: $trackNumberText,
+                numberKey: .trackNumber,
+                totalPlaceholder: "Total",
+                totalAccessibility: "Total tracks",
+                totalText: $trackTotalText,
+                totalKey: .trackTotal
+            )
 
-            HStack(alignment: .center, spacing: 10) {
-                Text("Disc")
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 96, alignment: .leading)
-                labeledCompactNumber("Disc", text: $discNumberText, key: .discNumber)
-                Text("of")
-                    .foregroundStyle(.secondary)
-                labeledCompactNumber("Total", text: $discTotalText, key: .discTotal)
-            }
+            numberPairRow(
+                rowLabel: "Disc",
+                numberPlaceholder: "Disc",
+                numberAccessibility: "Disc number",
+                numberText: $discNumberText,
+                numberKey: .discNumber,
+                totalPlaceholder: "Total",
+                totalAccessibility: "Total discs",
+                totalText: $discTotalText,
+                totalKey: .discTotal
+            )
 
             Toggle(isOn: Binding(
                 get: { isCompilation },
@@ -296,7 +380,7 @@ public struct MobileTagEditorSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Part of a Compilation")
                     if isMixedField.contains(.isCompilation) {
-                        Text("Multiple values")
+                        Text("Multiple Values")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -306,52 +390,103 @@ public struct MobileTagEditorSheet: View {
     }
 
     private var lyricsSection: some View {
-        Section {
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: Binding(
-                    get: { lyricsText },
+        let showFormatPicker = !isBatchEdit && (trackHasSyncedLyrics || !syncedLRCText.isEmpty)
+        let activeBinding: Binding<String> = {
+            if showFormatPicker && lyricsTab == .synced {
+                return Binding(
+                    get: { syncedLRCText },
                     set: { newValue in
-                        lyricsText = newValue
-                        dirtyFields.insert(.lyrics)
-                        isMixedField.remove(.lyrics)
+                        syncedLRCText = newValue
+                        dirtyFields.insert(.lyricsSyncedLRC)
                     }
-                ))
-                .frame(minHeight: 110)
-                .accessibilityLabel("Lyrics")
-
-                if lyricsText.isEmpty && isBatchEdit && isMixedField.contains(.lyrics) {
-                    Text("Different lyrics across selected songs")
-                        .font(.body)
-                        .foregroundStyle(.tertiary)
-                        .padding(.top, 8)
-                        .padding(.leading, 5)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                )
+            }
+            return Binding(
+                get: { plainLyricsText },
+                set: { newValue in
+                    plainLyricsText = newValue
+                    dirtyFields.insert(.lyrics)
+                    isMixedField.remove(.lyrics)
                 }
+            )
+        }()
+        let hasAnyLyrics = !plainLyricsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return Section {
+            if showFormatPicker {
+                Picker("Lyrics Format", selection: $lyricsTab) {
+                    ForEach(LyricsEditorTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: activeBinding)
+                    .font(showFormatPicker && lyricsTab == .synced ? .body.monospaced() : .body)
+                    .frame(minHeight: 110)
+                    .focused($focusedField, equals: (showFormatPicker && lyricsTab == .synced) ? .lyricsSyncedLRC : .lyrics)
+                    .accessibilityLabel(showFormatPicker && lyricsTab == .synced ? "Synced LRC lyrics" : "Plain lyrics")
+
+                if activeBinding.wrappedValue.isEmpty {
+                    let placeholderText: String? = {
+                        if isBatchEdit && isMixedField.contains(.lyrics) {
+                            return "Multiple Values"
+                        }
+                        if showFormatPicker && lyricsTab == .synced {
+                            return "[00:12.40] Timestamped .lrc lines..."
+                        }
+                        return "Plain lyrics..."
+                    }()
+                    if let placeholderText {
+                        Text(placeholderText)
+                            .font(.body)
+                            .foregroundStyle(.tertiary)
+                            .padding(.top, 8)
+                            .padding(.leading, 5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+
+            if hasAnyLyrics || (!isBatchEdit && trackHasSyncedLyrics) {
+                Button(role: .destructive) {
+                    plainLyricsText = ""
+                    syncedLRCText = ""
+                    dirtyFields.insert(.lyrics)
+                    dirtyFields.insert(.lyricsSyncedLRC)
+                    isMixedField.remove(.lyrics)
+                } label: {
+                    Label("Clear All Lyrics", systemImage: "trash")
+                        .foregroundStyle(palette.criticalColor)
+                }
+                .mobilePointerHover(.highlight)
             }
         } header: {
             Text("Lyrics")
         } footer: {
             if isBatchEdit && isMixedField.contains(.lyrics) {
                 Text("Leave unchanged to keep each song's existing lyrics, or type here to replace lyrics on all selected songs.")
+            } else if showFormatPicker {
+                Text("Plain lyrics and synced (.lrc) lyrics are stored separately. When synced lyrics are present, Now Playing displays them first.")
             }
         }
     }
 
     private var syncPolicyFooterSection: some View {
         Section {
-            if let errorMessage, !errorMessage.isEmpty {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
+            EmptyView()
         } footer: {
-            Text("Edits are saved on this device and sync back to your Mac under your Mac's tag-writing setting.")
+            Text("Edits are saved on this device and sync back to your Mac under your Mac's Library Only or Safe Tag Writing setting.")
         }
     }
 
     // MARK: - Field Helpers
 
+    @ViewBuilder
     private func labeledTextField(
         _ label: String,
         text: Binding<String>,
@@ -359,29 +494,100 @@ public struct MobileTagEditorSheet: View {
         keyboard: UIKeyboardType = .default
     ) -> some View {
         let placeholder = isMixedField.contains(key) ? "Multiple Values" : label
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label)
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 96, alignment: .leading)
-            TextField(placeholder, text: Binding(
-                get: { text.wrappedValue },
-                set: { next in
-                    text.wrappedValue = next
-                    dirtyFields.insert(key)
-                    isMixedField.remove(key)
-                }
-            ))
-            .keyboardType(keyboard)
-            .multilineTextAlignment(.leading)
+        let fieldBinding = Binding(
+            get: { text.wrappedValue },
+            set: { next in
+                text.wrappedValue = next
+                dirtyFields.insert(key)
+                isMixedField.remove(key)
+            }
+        )
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                TextField(placeholder, text: fieldBinding)
+                    .keyboardType(keyboard)
+                    .focused($focusedField, equals: key)
+                    .multilineTextAlignment(.leading)
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(label)
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 96, alignment: .leading)
+                TextField(placeholder, text: fieldBinding)
+                    .keyboardType(keyboard)
+                    .focused($focusedField, equals: key)
+                    .multilineTextAlignment(.leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func numberPairRow(
+        rowLabel: String,
+        numberPlaceholder: String,
+        numberAccessibility: String,
+        numberText: Binding<String>,
+        numberKey: EditableFieldKey,
+        totalPlaceholder: String,
+        totalAccessibility: String,
+        totalText: Binding<String>,
+        totalKey: EditableFieldKey
+    ) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(rowLabel)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                labeledCompactNumber(
+                    numberPlaceholder,
+                    accessibilityLabel: numberAccessibility,
+                    text: numberText,
+                    key: numberKey
+                )
+                Text("of")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                labeledCompactNumber(
+                    totalPlaceholder,
+                    accessibilityLabel: totalAccessibility,
+                    text: totalText,
+                    key: totalKey
+                )
+            }
+        } else {
+            HStack(alignment: .center, spacing: 10) {
+                Text(rowLabel)
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 96, alignment: .leading)
+                labeledCompactNumber(
+                    numberPlaceholder,
+                    accessibilityLabel: numberAccessibility,
+                    text: numberText,
+                    key: numberKey
+                )
+                Text("of")
+                    .foregroundStyle(.secondary)
+                labeledCompactNumber(
+                    totalPlaceholder,
+                    accessibilityLabel: totalAccessibility,
+                    text: totalText,
+                    key: totalKey
+                )
+            }
         }
     }
 
     private func labeledCompactNumber(
-        _ label: String,
+        _ placeholderLabel: String,
+        accessibilityLabel: String,
         text: Binding<String>,
         key: EditableFieldKey
     ) -> some View {
-        let placeholder = isMixedField.contains(key) ? "Mixed" : label
+        let placeholder = isMixedField.contains(key) ? "Multiple Values" : placeholderLabel
         return TextField(placeholder, text: Binding(
             get: { text.wrappedValue },
             set: { next in
@@ -391,29 +597,41 @@ public struct MobileTagEditorSheet: View {
             }
         ))
         .keyboardType(.numberPad)
+        .focused($focusedField, equals: key)
         .textFieldStyle(.roundedBorder)
-        .accessibilityLabel(label)
+        .accessibilityLabel(accessibilityLabel)
     }
 
     // MARK: - Loading & Saving
 
     private func hydrateSingleTrackLyricsIfNeeded() async {
         guard tracks.count == 1, let track = tracks.first else { return }
-        if track.lyricsPlain == nil && track.hasLyrics {
+        if track.hasLyrics || track.lyricsPlain == nil || track.lyricsSyncedLRC == nil {
             let loaded = await store.fetchFullLyrics(for: track.id)
             if !dirtyFields.contains(.lyrics) {
-                lyricsText = loaded.plain ?? loaded.syncedLRC ?? ""
+                plainLyricsText = loaded.plain ?? ""
+            }
+            if !dirtyFields.contains(.lyricsSyncedLRC) {
+                syncedLRCText = loaded.syncedLRC ?? ""
+            }
+            let hasSynced = !(loaded.syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            trackHasSyncedLyrics = hasSynced
+            let hasPlain = !(plainLyricsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if hasSynced && !hasPlain {
+                lyricsTab = .synced
             }
         }
     }
 
     private func loadPickedPhoto(_ item: PhotosPickerItem) async {
+        defer { selectedPhotoItem = nil }
         do {
             if let data = try await item.loadTransferable(type: Data.self), !data.isEmpty {
                 applyReplacementArtwork(data)
             }
         } catch {
-            errorMessage = "Could not load selected photo."
+            errorMessage = "Couldn't load the selected photo."
+            MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
 
@@ -428,10 +646,13 @@ public struct MobileTagEditorSheet: View {
             if let data = try? Data(contentsOf: url), !data.isEmpty {
                 applyReplacementArtwork(data)
             } else {
-                errorMessage = "Could not read selected image file."
+                errorMessage = "Couldn't read the selected image file."
+                MobileHaptics.error(reduceMotion: reduceMotion)
             }
         case .failure(let error):
-            errorMessage = error.localizedDescription
+            if let cocoa = error as? CocoaError, cocoa.code == .userCancelled { return }
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Couldn't open the selected image file.")
+            MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
 
@@ -443,13 +664,29 @@ public struct MobileTagEditorSheet: View {
             errorMessage = nil
         } else {
             errorMessage = "The selected file is not a supported image."
+            MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
 
+    private func validatedOptionalInt(
+        _ raw: String,
+        fieldName: String,
+        range: ClosedRange<Int>
+    ) -> Int?? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return .some(nil)
+        }
+        guard let parsed = Int(trimmed), range.contains(parsed) else {
+            errorMessage = "Enter a valid \(fieldName) between \(range.lowerBound) and \(range.upperBound), or leave it blank."
+            MobileHaptics.error(reduceMotion: reduceMotion)
+            return nil
+        }
+        return .some(parsed)
+    }
+
     private func saveEdits() async {
-        isSaving = true
         errorMessage = nil
-        defer { isSaving = false }
 
         var draft = MobileTagEditDraft()
 
@@ -472,41 +709,59 @@ public struct MobileTagEditorSheet: View {
             draft.genres = .set(MobileLibraryFormatting.parseMultiValueTag(genreText))
         }
         if dirtyFields.contains(.year) {
-            let trimmed = yearText.trimmingCharacters(in: .whitespacesAndNewlines)
-            draft.year = .set(trimmed.isEmpty ? nil : Int(trimmed))
+            guard let parsed = validatedOptionalInt(yearText, fieldName: "year", range: 1...9999) else { return }
+            draft.year = .set(parsed)
         }
         if dirtyFields.contains(.trackNumber) {
-            let trimmed = trackNumberText.trimmingCharacters(in: .whitespacesAndNewlines)
-            draft.trackNumber = .set(trimmed.isEmpty ? nil : Int(trimmed))
+            guard let parsed = validatedOptionalInt(trackNumberText, fieldName: "track number", range: 1...999) else { return }
+            draft.trackNumber = .set(parsed)
         }
         if dirtyFields.contains(.trackTotal) {
-            let trimmed = trackTotalText.trimmingCharacters(in: .whitespacesAndNewlines)
-            draft.trackTotal = .set(trimmed.isEmpty ? nil : Int(trimmed))
+            guard let parsed = validatedOptionalInt(trackTotalText, fieldName: "total tracks", range: 1...999) else { return }
+            draft.trackTotal = .set(parsed)
         }
         if dirtyFields.contains(.discNumber) {
-            let trimmed = discNumberText.trimmingCharacters(in: .whitespacesAndNewlines)
-            draft.discNumber = .set(trimmed.isEmpty ? nil : Int(trimmed))
+            guard let parsed = validatedOptionalInt(discNumberText, fieldName: "disc number", range: 1...999) else { return }
+            draft.discNumber = .set(parsed)
         }
         if dirtyFields.contains(.discTotal) {
-            let trimmed = discTotalText.trimmingCharacters(in: .whitespacesAndNewlines)
-            draft.discTotal = .set(trimmed.isEmpty ? nil : Int(trimmed))
+            guard let parsed = validatedOptionalInt(discTotalText, fieldName: "total discs", range: 1...999) else { return }
+            draft.discTotal = .set(parsed)
         }
         if dirtyFields.contains(.isCompilation) {
             draft.isCompilation = .set(isCompilation)
         }
+
+        let trimmedPlain = plainLyricsText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedSynced = syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines)
+
         if dirtyFields.contains(.lyrics) {
-            let trimmed = lyricsText.trimmingCharacters(in: .whitespacesAndNewlines)
-            draft.lyricsPlain = .set(trimmed.isEmpty ? nil : lyricsText)
+            draft.lyricsPlain = .set(trimmedPlain.isEmpty ? nil : plainLyricsText)
+            if trimmedPlain.isEmpty && (isBatchEdit || trimmedSynced.isEmpty) {
+                draft.lyricsSyncedLRC = .set(nil)
+            }
+        }
+        if dirtyFields.contains(.lyricsSyncedLRC) {
+            draft.lyricsSyncedLRC = .set(trimmedSynced.isEmpty ? nil : syncedLRCText)
+            if trimmedSynced.isEmpty && trimmedPlain.isEmpty {
+                draft.lyricsPlain = .set(nil)
+            }
         }
 
         draft.replacementArtworkData = replacementArtworkData
         draft.removeArtwork = removeArtwork
 
+        isSaving = true
+        defer { isSaving = false }
+
         do {
             try await store.applyTagEdits(draft, to: tracks.map(\.id))
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            onSaved?()
             dismiss()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Couldn't save your tag edits. Try again.")
+            MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
 }

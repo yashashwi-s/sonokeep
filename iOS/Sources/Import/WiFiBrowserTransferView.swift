@@ -1,13 +1,17 @@
 import SwiftUI
 import UIKit
 
-/// Native iOS 26 Browser Wi-Fi Transfer screen.
+/// Native iOS 17.0+ / iPadOS 17.0+ Browser Wi-Fi Transfer screen.
 /// Starts the local HTTP upload server automatically while open and stops it immediately when dismissed.
 public struct WiFiBrowserTransferView: View {
     @ObservedObject public var importManager: MobileImportManager
     public var showsDoneButton: Bool
     @State private var didCopyAddress = false
+    @State private var copyResetTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(importManager: MobileImportManager, showsDoneButton: Bool = false) {
         self.importManager = importManager
@@ -23,28 +27,38 @@ public struct WiFiBrowserTransferView: View {
                             .font(.system(.title2, design: .monospaced).weight(.semibold))
                             .foregroundStyle(.primary)
                             .textSelection(.enabled)
-                            .minimumScaleFactor(0.75)
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel("Wi-Fi transfer address \(address)")
 
-                        HStack(spacing: 12) {
+                        let actionLayout = typeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                            : AnyLayout(HStackLayout(spacing: 12))
+                        actionLayout {
                             Button {
                                 UIPasteboard.general.string = address
                                 didCopyAddress = true
-                                Task {
+                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                                UIAccessibility.post(notification: .announcement, argument: "Address copied")
+                                copyResetTask?.cancel()
+                                copyResetTask = Task {
                                     try? await Task.sleep(nanoseconds: 2_000_000_000)
+                                    guard !Task.isCancelled else { return }
                                     didCopyAddress = false
                                 }
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: didCopyAddress ? "checkmark" : "square.on.square")
                                         .font(.subheadline.weight(.medium))
+                                        .accessibilityHidden(true)
                                     Text(didCopyAddress ? "Copied" : "Copy Address")
                                         .font(.subheadline.weight(.medium))
                                 }
                                 .padding(.horizontal, 4)
                             }
                             .buttonStyle(.borderedProminent)
+                            .mobileProminentButtonTint()
+                            .controlSize(.regular)
+                            .mobilePointerHover(.highlight)
 
                             Button {
                                 importManager.stopWiFiTransferServer()
@@ -53,6 +67,8 @@ public struct WiFiBrowserTransferView: View {
                                 Text("Stop")
                             }
                             .buttonStyle(.bordered)
+                            .controlSize(.regular)
+                            .mobilePointerHover(.highlight)
                         }
 
                         if !importManager.isLocalWiFiAvailable {
@@ -61,6 +77,13 @@ public struct WiFiBrowserTransferView: View {
                                 .foregroundStyle(.secondary)
                         }
                     } else {
+                        if let errorMessage = importManager.wifiTransferErrorMessage, !errorMessage.isEmpty {
+                            Label(errorMessage, systemImage: "exclamationmark.triangle")
+                                .font(.footnote)
+                                .foregroundStyle(palette.criticalColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
                         HStack(spacing: 12) {
                             Text("Transfer server is stopped.")
                                 .font(.subheadline)
@@ -69,9 +92,13 @@ public struct WiFiBrowserTransferView: View {
                             Button("Start") {
                                 Task {
                                     await importManager.startWiFiTransferServer()
+                                    UIApplication.shared.isIdleTimerDisabled = importManager.isWiFiTransferRunning
                                 }
                             }
                             .buttonStyle(.borderedProminent)
+                            .mobileProminentButtonTint()
+                            .controlSize(.regular)
+                            .mobilePointerHover(.highlight)
                         }
                     }
                 }
@@ -129,6 +156,9 @@ public struct WiFiBrowserTransferView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
+        .mobilePresentationSizingForm()
         .navigationTitle("Wi-Fi Transfer")
         .navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
@@ -142,13 +172,15 @@ public struct WiFiBrowserTransferView: View {
             }
         }
         .task {
-            UIApplication.shared.isIdleTimerDisabled = true
             await importManager.startWiFiTransferServer()
+            UIApplication.shared.isIdleTimerDisabled = importManager.isWiFiTransferRunning
         }
         .onChange(of: importManager.isWiFiTransferRunning) { _, running in
             UIApplication.shared.isIdleTimerDisabled = running
         }
         .onDisappear {
+            copyResetTask?.cancel()
+            copyResetTask = nil
             UIApplication.shared.isIdleTimerDisabled = false
             importManager.stopWiFiTransferServer()
         }
@@ -170,13 +202,13 @@ public struct WiFiBrowserTransferView: View {
     private func iconColor(for status: WiFiTransferRecord.Status) -> Color {
         switch status {
         case .imported:
-            return .green
+            return palette.primaryInk
         case .duplicate:
-            return .secondary
+            return palette.secondaryInk
         case .refused:
-            return .orange
+            return palette.cautionColor
         case .failed:
-            return .red
+            return palette.criticalColor
         }
     }
 }

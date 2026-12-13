@@ -5,6 +5,7 @@ import SonoKeepIntegrations
 
 public struct ClassicalBrowserView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
 
     private struct ComposerEntry: Identifiable, Hashable, Sendable {
@@ -66,11 +67,28 @@ public struct ClassicalBrowserView: View {
                     if let recording = activeRecording {
                         movementsDetailPane(recording: recording)
                             .frame(minWidth: 320, maxWidth: .infinity)
+                    } else if filteredComposers.isEmpty && !composerFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 26, weight: .light))
+                                .foregroundStyle(palette.tertiaryInk)
+                            Text("No Matching Composers")
+                                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                                .foregroundStyle(palette.ink)
+                            Button("Clear Filter") {
+                                composerFilter = ""
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(palette.background)
                     } else {
                         Text("Select a work recording to inspect movements.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.bodyFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(palette.background)
                     }
                 }
             }
@@ -97,49 +115,106 @@ public struct ClassicalBrowserView: View {
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
+                    .accessibilityHidden(true)
                 TextField("Filter composers…", text: $composerFilter)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.ink)
                 if !composerFilter.isEmpty {
                     Button { composerFilter = "" } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Clear composer filter")
                 }
             }
             .padding(.horizontal, 7)
             .frame(height: 24)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous).strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth()))
             .padding(8)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(palette.background)
 
             Divider()
 
-            List(filteredComposers, selection: Binding(
-                get: { activeComposer },
-                set: { newVal in
-                    selectedComposer = newVal
-                    selectedRecordingID = nil
-                    refreshActiveComposerAndWork()
+            if filteredComposers.isEmpty && !composerFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 22, weight: .light))
+                        .foregroundStyle(palette.tertiaryInk)
+                    Text("No Matching Composers")
+                        .font(SKTokens.bodyFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.ink)
+                    Button("Clear Filter") {
+                        composerFilter = ""
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
-            )) { comp in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(comp.name)
-                        .font(.system(size: 12, weight: .medium))
-                        .lineLimit(1)
-                    Text("\(comp.workCount) work\(comp.workCount == 1 ? "" : "s") · \(comp.movementCount) mvts")
-                        .font(Font.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.surface)
+            } else {
+                List(filteredComposers, selection: Binding(
+                    get: { activeComposer },
+                    set: { newVal in
+                        selectedComposer = newVal
+                        selectedRecordingID = nil
+                        refreshActiveComposerAndWork()
+                    }
+                )) { comp in
+                    let isSelected = activeComposer == comp.name
+                    let useCustomSelection = !(palette.preset == .studio && palette.accentColor == .system)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(comp.name)
+                            .font(SKTokens.bodyFont(textSize, weight: .medium))
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                        Text("\(comp.workCount) work\(comp.workCount == 1 ? "" : "s") · \(comp.movementCount) \(comp.movementCount == 1 ? "mvt" : "mvts")")
+                            .font(SKTokens.captionFont(textSize).monospacedDigit())
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .padding(.vertical, 2)
+                    .listRowBackground(
+                        isSelected && useCustomSelection
+                            ? RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous).fill(palette.selectionBackground)
+                            : nil
+                    )
+                    .contextMenu {
+                        Button("Play Composer") {
+                            let tracks = composerTracks(for: comp.name)
+                            Task { await appState.playTracks(tracks) }
+                        }
+                        Button("Play Next") {
+                            appState.playNext(composerTracks(for: comp.name))
+                        }
+                        Button("Add to Queue") {
+                            appState.appendToQueue(composerTracks(for: comp.name))
+                        }
+                    }
+                    .tag(comp.name)
                 }
-                .padding(.vertical, 2)
-                .tag(comp.name)
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .background(palette.surface)
             }
-            .listStyle(.inset)
         }
+    }
+
+    private func composerTracks(for composerName: String) -> [Track] {
+        let groups = workGroupsByComposer[composerName] ?? []
+        var ids: [UUID] = []
+        var seen = Set<UUID>()
+        for group in groups {
+            for rec in group.recordings {
+                for tid in rec.summary.trackIDs where seen.insert(tid).inserted {
+                    ids.append(tid)
+                }
+            }
+        }
+        return ids.compactMap { appState.tracksByID[$0] }
     }
 
     // MARK: - Pane 2: Works & Recordings
@@ -148,16 +223,16 @@ public struct ClassicalBrowserView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("Works & Recordings")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.secondaryInk)
                 Spacer()
                 Text("\(activeWorkGroups.count) work\(activeWorkGroups.count == 1 ? "" : "s")")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize).monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk)
             }
             .padding(.horizontal, 10)
             .frame(height: 32)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(palette.background)
 
             Divider()
 
@@ -166,77 +241,122 @@ public struct ClassicalBrowserView: View {
                     ForEach(activeWorkGroups) { group in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(group.workName)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.primary)
+                                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                                .foregroundStyle(palette.ink)
                                 .padding(.horizontal, 4)
 
                             ForEach(group.recordings) { row in
-                                let rec = row.summary
-                                let isSelected = activeRecording?.id == row.id
-
-                                HStack(spacing: 8) {
-                                    CachedArtworkView(
-                                        hash: row.artworkHash,
-                                        fallbackPath: row.fallbackFilePath,
-                                        size: 36,
-                                        cornerRadius: 3
-                                    )
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        let ensembleLine = [rec.conductor, rec.orchestra]
-                                            .filter { !$0.isEmpty }
-                                            .joined(separator: " · ")
-                                        Text(ensembleLine.isEmpty ? (rec.album.isEmpty ? "Recording" : rec.album) : ensembleLine)
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(isSelected ? Color.white : Color.primary)
-                                            .lineLimit(1)
-
-                                        HStack(spacing: 4) {
-                                            Text("\(rec.movementCount) mvts · \(SonoKeepFormatters.duration(rec.totalDurationSeconds))")
-                                                .monospacedDigit()
-                                            if row.isHiRes {
-                                                Text("· Hi-Res")
-                                            }
-                                        }
-                                        .font(Font.caption)
-                                        .foregroundStyle(isSelected ? Color.white.opacity(0.8) : Color.secondary)
-                                    }
-                                    Spacer(minLength: 4)
-                                }
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 6)
-                                .background(
-                                    isSelected ? Color.accentColor : Color(nsColor: .controlBackgroundColor).opacity(0.55),
-                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                )
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    selectedRecordingID = row.id
-                                    refreshActiveRecording()
-                                    if NSApp.currentEvent?.clickCount == 2 {
-                                        let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
-                                        Task { await appState.playTracks(recTracks) }
-                                    }
-                                }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityLabel("\(group.workName), \(rec.conductor) \(rec.orchestra), \(rec.movementCount) movements")
-                                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
-                                .accessibilityAction {
-                                    selectedRecordingID = row.id
-                                    refreshActiveRecording()
-                                }
-                                .accessibilityAction(named: "Play Recording") {
-                                    let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
-                                    Task { await appState.playTracks(recTracks) }
-                                }
-                                .focusable()
+                                recordingRowView(row: row, workName: group.workName)
                             }
                         }
                     }
                 }
                 .padding(8)
             }
-            .background(Color(nsColor: .textBackgroundColor))
+            .background(palette.surface)
+        }
+    }
+
+    private func recordingRowView(row: RecordingRowModel, workName: String) -> some View {
+        let rec = row.summary
+        let isSelected = activeRecording?.id == row.id
+        let ensembleLine = [rec.conductor, rec.orchestra]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        let displayTitle = ensembleLine.isEmpty ? (rec.album.isEmpty ? "Recording" : rec.album) : ensembleLine
+        let movementWord = rec.movementCount == 1 ? "mvt" : "mvts"
+        let movementWordFull = rec.movementCount == 1 ? "movement" : "movements"
+        let rowBg: Color = isSelected ? palette.selectionBackground : palette.background.opacity(0.6)
+        let rowBorder: Color = isSelected ? palette.selectionBorder : Color.clear
+
+        return HStack(spacing: 8) {
+            CachedArtworkView(
+                hash: row.artworkHash,
+                fallbackPath: row.fallbackFilePath,
+                size: 36,
+                cornerRadius: SKTokens.artworkRadius
+            )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(displayTitle)
+                    .font(SKTokens.bodyFont(textSize, weight: .medium))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+
+                HStack(spacing: 4) {
+                    Text("\(rec.movementCount) \(movementWord) · \(SonoKeepFormatters.duration(rec.totalDurationSeconds))")
+                        .monospacedDigit()
+                    if row.isHiRes {
+                        Text("· Hi-Res")
+                    }
+                }
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+            }
+            Spacer(minLength: 4)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 6)
+        .background(rowBg, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .strokeBorder(rowBorder, lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            selectedRecordingID = row.id
+            refreshActiveRecording()
+            if NSApp.currentEvent?.clickCount == 2 {
+                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
+                Task { await appState.playTracks(recTracks) }
+            }
+        }
+        .contextMenu {
+            Button("Play Recording") {
+                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
+                Task { await appState.playTracks(recTracks) }
+            }
+            Button("Play Next") {
+                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
+                appState.playNext(recTracks)
+            }
+            Button("Add to Queue") {
+                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
+                appState.appendToQueue(recTracks)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(workName), \(rec.conductor) \(rec.orchestra), \(rec.movementCount) \(movementWordFull)")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityAction {
+            selectedRecordingID = row.id
+            refreshActiveRecording()
+        }
+        .accessibilityAction(named: "Play Recording") {
+            let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
+            Task { await appState.playTracks(recTracks) }
+        }
+        .focusable()
+        .onKeyPressIfAvailable(.return) {
+            selectedRecordingID = row.id
+            refreshActiveRecording()
+            let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
+            Task { await appState.playTracks(recTracks) }
+            return .handled
+        }
+        .onKeyPressIfAvailable(.space) {
+            guard !SKGlobalKeyMonitorPolicy.isEditableTextResponder(NSApp?.keyWindow?.firstResponder) else {
+                return .ignored
+            }
+            selectedRecordingID = row.id
+            refreshActiveRecording()
+            if let currentID = appState.currentTrack?.id, rec.trackIDs.contains(currentID) {
+                appState.togglePlayPause()
+            } else {
+                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
+                Task { await appState.playTracks(recTracks) }
+            }
+            return .handled
         }
     }
 
@@ -251,22 +371,23 @@ public struct ClassicalBrowserView: View {
                     hash: recording.artworkHash,
                     fallbackPath: recording.fallbackFilePath,
                     size: 78,
-                    cornerRadius: 4
+                    cornerRadius: SKTokens.artworkRadius
                 )
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(summary.composer)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.secondaryInk)
                     Text(summary.work)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: max(14, textSize.bodyFontSize + 1), weight: .semibold))
+                        .foregroundStyle(palette.ink)
                         .lineLimit(2)
 
                     let ensemble = [summary.conductor, summary.orchestra].filter { !$0.isEmpty }.joined(separator: " · ")
                     if !ensemble.isEmpty {
                         Text(ensemble)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.bodyFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                     }
 
                     HStack(spacing: 5) {
@@ -275,7 +396,7 @@ public struct ClassicalBrowserView: View {
                                 .lineLimit(1)
                             Text("·")
                         }
-                        Text("\(activeMovements.count) movements").monospacedDigit()
+                        Text("\(activeMovements.count) \(activeMovements.count == 1 ? "movement" : "movements")").monospacedDigit()
                         Text("·")
                         Text(SonoKeepFormatters.duration(summary.totalDurationSeconds)).monospacedDigit()
                         if recording.isHiRes {
@@ -283,8 +404,8 @@ public struct ClassicalBrowserView: View {
                             Text("Hi-Res")
                         }
                     }
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
 
                     HStack(spacing: 6) {
                         Button {
@@ -293,6 +414,7 @@ public struct ClassicalBrowserView: View {
                             Label("Play Work", systemImage: "play.fill")
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
 
                         Button {
@@ -316,7 +438,7 @@ public struct ClassicalBrowserView: View {
                 Spacer()
             }
             .padding(12)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(palette.background)
 
             Divider()
 
@@ -328,7 +450,7 @@ public struct ClassicalBrowserView: View {
                 }
                 .padding(8)
             }
-            .background(Color(nsColor: .textBackgroundColor))
+            .background(palette.surface)
         }
     }
 
@@ -337,17 +459,76 @@ public struct ClassicalBrowserView: View {
         let isSelected = appState.selectedTrackIDs.contains(track.id)
         let mvtNum = track.movementNumber ?? index
         let mvtTitle = (track.movement?.isEmpty == false ? track.movement! : track.displayTitle)
+        let rowBg: Color = isSelected ? palette.selectionBackground : Color.clear
 
-        return HStack(spacing: 10) {
+        return movementRowContent(track: track, mvtNum: mvtNum, mvtTitle: mvtTitle, isPlaying: isPlaying)
+            .opacity(track.isOffline ? 0.45 : 1.0)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(rowBg, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                appState.selectedTrackIDs = [track.id]
+                if NSApp.currentEvent?.clickCount == 2 {
+                    Task { await appState.playTrack(track, inContext: workMovements) }
+                }
+            }
+            .contextMenu {
+                Button("Play from This Movement") {
+                    Task { await appState.playTrack(track, inContext: workMovements) }
+                }
+                Button("Play Next") { appState.playNext([track]) }
+                Button("Add to Queue") { appState.appendToQueue([track]) }
+                Divider()
+                Button("Open in Tag Workbench") {
+                    appState.selectedTrackIDs = [track.id]
+                    appState.destination = .tagWorkbench
+                }
+                Button("Reveal in Finder") { FinderIntegration.revealInFinder(tracks: [track]) }
+                    .disabled(track.isOffline)
+                Button("Quick Look") { QuickLookPreviewController.shared.showPreviewPanel(for: [track]) }
+                    .disabled(track.isOffline)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Movement \(mvtNum): \(mvtTitle), \(SonoKeepFormatters.duration(track.effectiveDurationSeconds))")
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+            .accessibilityAction {
+                appState.selectedTrackIDs = [track.id]
+            }
+            .accessibilityAction(named: "Play Movement") {
+                Task { await appState.playTrack(track, inContext: workMovements) }
+            }
+            .focusable()
+            .onKeyPressIfAvailable(.return) {
+                appState.selectedTrackIDs = [track.id]
+                Task { await appState.playTrack(track, inContext: workMovements) }
+                return .handled
+            }
+            .onKeyPressIfAvailable(.space) {
+                guard !SKGlobalKeyMonitorPolicy.isEditableTextResponder(NSApp?.keyWindow?.firstResponder) else {
+                    return .ignored
+                }
+                appState.selectedTrackIDs = [track.id]
+                if isPlaying {
+                    appState.togglePlayPause()
+                } else {
+                    Task { await appState.playTrack(track, inContext: workMovements) }
+                }
+                return .handled
+            }
+    }
+
+    private func movementRowContent(track: Track, mvtNum: Int, mvtTitle: String, isPlaying: Bool) -> some View {
+        HStack(spacing: 10) {
             Group {
                 if isPlaying {
                     Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
-                        .font(Font.caption)
-                        .foregroundStyle(Color.accentColor)
+                        .font(.caption)
+                        .foregroundStyle(palette.accent)
                 } else {
                     Text(SonoKeepFormatters.romanNumeral(mvtNum))
-                        .font(.system(size: 11, weight: .medium, design: .serif))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: max(11, textSize.captionFontSize), weight: .medium, design: .serif))
+                        .foregroundStyle(palette.secondaryInk)
                 }
             }
             .frame(width: 28, alignment: .trailing)
@@ -356,18 +537,18 @@ public struct ClassicalBrowserView: View {
                 HStack(spacing: 5) {
                     if track.isOffline {
                         Image(systemName: "externaldrive.badge.xmark")
-                            .font(Font.caption)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     Text(mvtTitle)
-                        .font(.system(size: 12, weight: isPlaying ? .semibold : .regular))
-                        .foregroundStyle(isPlaying ? Color.accentColor : .primary)
+                        .font(SKTokens.bodyFont(textSize, weight: isPlaying ? .semibold : .regular))
+                        .foregroundStyle(isPlaying ? palette.accentText : palette.ink)
                         .lineLimit(2)
                 }
                 if !track.performerDisplay.isEmpty {
                     Text(track.performerDisplay)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                 }
             }
@@ -375,64 +556,27 @@ public struct ClassicalBrowserView: View {
             Spacer(minLength: 8)
 
             Text(track.formatBadge)
-                .font(Font.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(SKTokens.captionFont(textSize).monospacedDigit())
+                .foregroundStyle(palette.secondaryInk)
 
             Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds))
-                .font(Font.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(SKTokens.bodyFont(textSize).monospacedDigit())
+                .foregroundStyle(palette.secondaryInk)
                 .frame(width: 48, alignment: .trailing)
         }
-        .opacity(track.isOffline ? 0.45 : 1.0)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            isSelected ? Color.accentColor.opacity(0.12) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            appState.selectedTrackIDs = [track.id]
-            if NSApp.currentEvent?.clickCount == 2 {
-                Task { await appState.playTrack(track, inContext: workMovements) }
-            }
-        }
-        .contextMenu {
-            Button("Play from This Movement") {
-                Task { await appState.playTrack(track, inContext: workMovements) }
-            }
-            Button("Play Next") { appState.playNext([track]) }
-            Button("Add to Queue") { appState.appendToQueue([track]) }
-            Divider()
-            Button("Open in Tag Workbench") {
-                appState.selectedTrackIDs = [track.id]
-                appState.destination = .tagWorkbench
-            }
-            Button("Reveal in Finder") { FinderIntegration.revealInFinder(tracks: [track]) }
-            Button("Quick Look") { QuickLookPreviewController.shared.showPreviewPanel(for: [track]) }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Movement \(mvtNum): \(mvtTitle), \(SonoKeepFormatters.duration(track.effectiveDurationSeconds))")
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
-        .accessibilityAction {
-            appState.selectedTrackIDs = [track.id]
-        }
-        .accessibilityAction(named: "Play Movement") {
-            Task { await appState.playTrack(track, inContext: workMovements) }
-        }
-        .focusable()
     }
 
     private var emptyClassicalState: some View {
         VStack(spacing: 10) {
             Image(systemName: "music.quarternote.3")
                 .font(.system(size: 30, weight: .light))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(palette.tertiaryInk)
             Text("No Classical Works Tagged")
-                .font(.system(size: 13, weight: .semibold))
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
             Text("Tracks with Composer, Work, Conductor, and Movement tags organize into works here.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
             HStack(spacing: 8) {
@@ -441,16 +585,18 @@ public struct ClassicalBrowserView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                if appState.allTracks.isEmpty {
+                if appState.shouldShowEmptyLibrary {
                     Button("Load Sample Library") {
                         Task { await appState.loadDemoLibrary() }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.background)
     }
 
     // MARK: - Cached Index Builder

@@ -6,6 +6,8 @@ import SonoKeepCore
 public struct ManageLayoutsSheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     @State private var renamingLayout: WorkspaceLayout? = nil
     @State private var renameDraft: String = ""
@@ -28,10 +30,11 @@ public struct ManageLayoutsSheet: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Manage Layouts")
-                        .font(.headline)
+                        .font(.system(size: textSize.bodyFontSize + 2, weight: .semibold))
+                        .foregroundStyle(palette.ink)
                     Text("Built-in presets can be reset at any time. Custom layouts can be renamed, duplicated, or deleted.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 Spacer()
                 Button("Done") { dismiss() }
@@ -51,8 +54,8 @@ public struct ManageLayoutsSheet: View {
                 Section("Saved Layouts") {
                     if userLayouts.isEmpty {
                         Text("No saved layouts yet. Click “Save Current Layout…” to capture your current workspace.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                     } else {
                         ForEach(userLayouts) { layout in
                             userLayoutRow(layout)
@@ -61,6 +64,7 @@ public struct ManageLayoutsSheet: View {
                 }
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
 
             Divider()
 
@@ -70,14 +74,15 @@ public struct ManageLayoutsSheet: View {
                     showSaveNewPrompt = true
                 }
                 Spacer()
-                Text("\(appState.savedLayouts.count) layouts")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("\(appState.savedLayouts.count) \(appState.savedLayouts.count == 1 ? "layout" : "layouts")")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
         .frame(width: 560, height: 470)
+        .background(palette.background)
         .sheet(isPresented: $showSaveNewPrompt) {
             layoutNamePromptSheet(
                 title: "Save Current Layout",
@@ -90,6 +95,7 @@ public struct ManageLayoutsSheet: View {
             } onCancel: {
                 showSaveNewPrompt = false
             }
+            .skThemedPresentation(appState: appState)
         }
         .sheet(item: $renamingLayout) { layout in
             layoutNamePromptSheet(
@@ -103,6 +109,7 @@ public struct ManageLayoutsSheet: View {
             } onCancel: {
                 renamingLayout = nil
             }
+            .skThemedPresentation(appState: appState)
         }
         .confirmationDialog(
             "Delete Layout “\(layoutPendingDelete?.name ?? "")”?",
@@ -132,29 +139,31 @@ public struct ManageLayoutsSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(layout.name)
-                        .fontWeight(isActive ? .semibold : .regular)
+                        .font(SKTokens.bodyFont(textSize, weight: isActive ? .semibold : .regular))
+                        .foregroundStyle(palette.ink)
                     if let kind = layout.builtInKind {
                         Text("⌃⌘\(kind.shortcutDigit)")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     if layout.isModifiedFromDefault {
                         Text("Modified")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5)
+                            .font(.system(size: max(10, textSize.captionFontSize - 1)))
+                            .foregroundStyle(palette.secondaryInk)
+                            .padding(.horizontal, 6)
                             .padding(.vertical, 1)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
+                            .background(
+                                palette.ink.opacity(0.07),
+                                in: RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                            )
                     }
                     if isActive {
-                        Text("Active")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        activeBadge
                     }
                 }
                 Text(layout.summaryDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
             }
 
             Spacer(minLength: 8)
@@ -185,16 +194,15 @@ public struct ManageLayoutsSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(layout.name)
-                        .fontWeight(isActive ? .semibold : .regular)
+                        .font(SKTokens.bodyFont(textSize, weight: isActive ? .semibold : .regular))
+                        .foregroundStyle(palette.ink)
                     if isActive {
-                        Text("Active")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        activeBadge
                     }
                 }
                 Text(layout.summaryDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
             }
 
             Spacer(minLength: 8)
@@ -237,6 +245,18 @@ public struct ManageLayoutsSheet: View {
         .padding(.vertical, 2)
     }
 
+    private var activeBadge: some View {
+        Text("Active")
+            .font(.system(size: max(10, textSize.captionFontSize - 1), weight: .semibold))
+            .foregroundStyle(palette.accentText)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(
+                palette.accentSoftFill,
+                in: RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+            )
+    }
+
     private func layoutNamePromptSheet(
         title: String,
         placeholder: String,
@@ -247,7 +267,8 @@ public struct ManageLayoutsSheet: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
-                .font(.headline)
+                .font(.system(size: textSize.bodyFontSize + 2, weight: .semibold))
+                .foregroundStyle(palette.ink)
             TextField(placeholder, text: text)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit {
@@ -263,11 +284,13 @@ public struct ManageLayoutsSheet: View {
                     if !trimmed.isEmpty { onConfirm(trimmed) }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .keyboardShortcut(.defaultAction)
                 .disabled(text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(18)
         .frame(width: 340)
+        .background(palette.background)
     }
 }

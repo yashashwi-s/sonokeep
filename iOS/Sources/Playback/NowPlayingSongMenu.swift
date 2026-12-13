@@ -1,0 +1,107 @@
+import SwiftUI
+import SonoKeepCore
+
+private struct NowPlayingLibraryKey: EnvironmentKey {
+    static let defaultValue: MobileLibraryStore? = nil
+}
+
+extension EnvironmentValues {
+    var nowPlayingLibrary: MobileLibraryStore? {
+        get { self[NowPlayingLibraryKey.self] }
+        set { self[NowPlayingLibraryKey.self] = newValue }
+    }
+}
+
+/// The same actions are available in the compact player, the split player and its own window.
+/// Destinations capture the song the listener chose even if playback advances during an edit.
+struct NowPlayingSongMenu: View {
+    let track: Track
+    @ObservedObject var store: MobileLibraryStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var destination: Destination?
+
+    private enum Destination: Identifiable {
+        case album(String), artist(String), playlist(UUID), tags(Track)
+
+        var id: String {
+            switch self {
+            case .album(let key): return "album-\(key)"
+            case .artist(let key): return "artist-\(key)"
+            case .playlist(let id): return "playlist-\(id)"
+            case .tags(let song): return "tags-\(song.id)"
+            }
+        }
+    }
+
+    var body: some View {
+        Menu {
+            if let album = store.album(containing: track.id) {
+                Button {
+                    destination = .album(album.id)
+                } label: {
+                    Label("Go to Album", systemImage: "square.stack")
+                }
+                Button {
+                    destination = .artist(AlbumGrouper.normalizeGroupingToken(album.albumArtist))
+                } label: {
+                    Label(album.albumArtist == track.artistDisplay ? "Go to Artist" : "Go to Album Artist",
+                          systemImage: "music.mic")
+                }
+                Divider()
+            }
+            Button {
+                destination = .playlist(track.id)
+            } label: {
+                Label("Add to Playlist", systemImage: "text.badge.plus")
+            }
+            Button {
+                destination = .tags(track)
+            } label: {
+                Label("Edit Tags", systemImage: "tag")
+            }
+            Button {
+                MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
+                Task { await store.toggleLoved(for: track) }
+            } label: {
+                Label(track.isLoved ? "Remove from Loved" : "Love Song",
+                      systemImage: track.isLoved ? "heart.slash" : "heart")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.headline)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .mobilePointerHover(.highlight)
+        .accessibilityLabel("More song actions")
+        .accessibilityValue(track.displayTitle)
+        .sheet(item: $destination) { selection in
+            Group {
+                switch selection {
+                case .album(let id):
+                    detail { AlbumDetailView(albumID: id, store: store) }
+                case .artist(let key):
+                    detail { ArtistDetailView(artistKey: key, store: store) }
+                case .playlist(let id):
+                    AddToPlaylistSheet(trackIDs: [id], store: store)
+                case .tags(let song):
+                    MobileTagEditorSheet(tracks: [song], store: store)
+                }
+            }
+            .mobileSheetTheme()
+        }
+    }
+
+    private func detail<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        NavigationStack {
+            content()
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { destination = nil }
+                    }
+                }
+        }
+        .mobilePresentationSizingPage()
+    }
+}

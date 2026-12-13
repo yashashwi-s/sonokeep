@@ -8,10 +8,30 @@ import SonoKeepAudio
 /// High-frequency timeline updates are isolated to `MiniPlayerTimelineView`.
 public struct MenuBarMiniPlayerView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
     public let onOpenMainWindow: (() -> Void)?
 
     public init(onOpenMainWindow: (() -> Void)? = nil) {
         self.onOpenMainWindow = onOpenMainWindow
+    }
+
+    private var playPauseAccessibilityLabel: String {
+        switch appState.playbackStatus {
+        case .loading: return "Loading track"
+        case .playing: return "Pause"
+        case .paused, .stopped: return "Play"
+        }
+    }
+
+    private var playPauseAccessibilityValue: String {
+        switch appState.playbackStatus {
+        case .loading: return "Loading"
+        case .playing: return "Playing"
+        case .paused: return "Paused"
+        case .stopped: return "Stopped"
+        }
     }
 
     public var body: some View {
@@ -22,46 +42,53 @@ public struct MenuBarMiniPlayerView: View {
                     hash: appState.currentTrack?.artworkHash,
                     fallbackPath: appState.currentTrack?.filePath,
                     size: 48,
-                    cornerRadius: 4
+                    cornerRadius: SKTokens.artworkRadius
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
                     if let track = appState.currentTrack {
                         Text(track.displayTitle)
-                            .font(Font.callout.weight(.semibold))
+                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.ink)
                             .lineLimit(1)
 
                         Text(artistAlbumLine(for: track))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
 
                         HStack(spacing: 5) {
-                            let style = SignalQualityStyle.forBadge(appState.signalPath.badge)
+                            let style = SignalQualityStyle.forBadge(appState.signalPath.badge, accent: palette.accent)
                             Circle()
                                 .fill(style.dotColor)
                                 .frame(width: 6, height: 6)
                                 .help("Signal Path: \(style.label)")
+                                .accessibilityHidden(true)
 
                             Text(PlayerIcons.compactFormatSummary(for: track))
-                                .font(.system(size: 10).monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(palette.secondaryInk)
                                 .lineLimit(1)
                         }
                         .padding(.top, 1)
                     } else {
                         Text("SonoKeep")
-                            .font(Font.callout.weight(.semibold))
+                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.ink)
                         Text("Not Playing")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             // Isolated 5Hz Timeline Scrubber
-            MiniPlayerTimelineView(progress: appState.playbackProgress) { targetSeconds in
+            MiniPlayerTimelineView(
+                progress: appState.playbackProgress,
+                isIdle: appState.currentTrack == nil,
+                fallbackDurationSeconds: appState.currentTrack?.effectiveDurationSeconds ?? 0
+            ) { targetSeconds in
                 appState.seek(to: targetSeconds)
             }
 
@@ -74,7 +101,7 @@ public struct MenuBarMiniPlayerView: View {
                 } label: {
                     Image(systemName: "backward.fill")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(appState.currentTrack == nil ? .tertiary : .primary)
+                        .foregroundStyle(appState.currentTrack == nil ? palette.tertiaryInk : palette.ink)
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain)
@@ -85,22 +112,31 @@ public struct MenuBarMiniPlayerView: View {
                 Button {
                     appState.togglePlayPause()
                 } label: {
-                    Image(systemName: appState.playbackStatus == .playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .offset(x: appState.playbackStatus == .playing ? 0 : 1)
-                        .frame(width: 28, height: 28)
+                    Group {
+                        if appState.playbackStatus == .loading {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: appState.playbackStatus == .playing ? "pause.fill" : "play.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(palette.ink)
+                                .offset(x: appState.playbackStatus == .playing ? 0 : 1)
+                        }
+                    }
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Play or Pause")
-                .accessibilityLabel(appState.playbackStatus == .playing ? "Pause" : "Play")
+                .help(playPauseAccessibilityLabel)
+                .accessibilityLabel(playPauseAccessibilityLabel)
+                .accessibilityValue(playPauseAccessibilityValue)
 
                 Button {
                     Task { await appState.nextTrack() }
                 } label: {
                     Image(systemName: "forward.fill")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(appState.currentTrack == nil ? .tertiary : .primary)
+                        .foregroundStyle(appState.currentTrack == nil ? palette.tertiaryInk : palette.ink)
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain)
@@ -112,8 +148,8 @@ public struct MenuBarMiniPlayerView: View {
                     appState.stopAfterCurrent.toggle()
                 } label: {
                     Image(systemName: appState.stopAfterCurrent ? "stop.circle.fill" : "stop.circle")
-                        .font(Font.body.weight(.medium))
-                        .foregroundStyle(appState.stopAfterCurrent ? Color.accentColor : .secondary)
+                        .font(SKTokens.bodyFont(textSize, weight: .medium))
+                        .foregroundStyle(appState.stopAfterCurrent ? palette.accent : palette.secondaryInk)
                         .frame(width: 22, height: 24)
                 }
                 .buttonStyle(.plain)
@@ -138,8 +174,8 @@ public struct MenuBarMiniPlayerView: View {
                         Task { await appState.setTrackLoved(trackID: track.id, isLoved: nextLoved) }
                     } label: {
                         Image(systemName: track.isLoved ? "heart.fill" : "heart")
-                            .font(Font.subheadline.weight(.medium))
-                            .foregroundStyle(track.isLoved ? Color.accentColor : .secondary)
+                            .font(SKTokens.bodyFont(textSize, weight: .medium))
+                            .foregroundStyle(track.isLoved ? palette.accent : palette.secondaryInk)
                     }
                     .buttonStyle(.plain)
                     .help(track.isLoved ? "Unlove Track" : "Love Track")
@@ -147,35 +183,12 @@ public struct MenuBarMiniPlayerView: View {
                 }
             }
 
-            // Compact Volume Control
-            HStack(spacing: 6) {
-                Button {
-                    appState.isMuted.toggle()
-                } label: {
-                    Image(systemName: appState.isMuted || appState.volume <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 15)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(appState.isMuted ? "Unmute" : "Mute")
+            // Dedicated In-App Volume (honors Exclusive Mode hardware lock + accurate muted VoiceOver)
+            TransportAppVolumeControlView(showReadout: false, sliderWidth: 210)
 
-                Slider(
-                    value: Binding<Double>(
-                        get: { Double(appState.isMuted ? 0 : appState.volume) },
-                        set: { val in
-                            if appState.isMuted && val > 0 { appState.isMuted = false }
-                            appState.volume = Float(val)
-                        }
-                    ),
-                    in: 0.0...1.0
-                )
-                .controlSize(.small)
-                .accessibilityLabel("Mini player volume")
-                .accessibilityValue("\(Int((appState.volume * 100).rounded())) percent")
-            }
-
-            Divider()
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
 
             // Quick Output Device Menu + Open Window Button
             HStack(spacing: 8) {
@@ -204,10 +217,11 @@ public struct MenuBarMiniPlayerView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: appState.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                         Text(appState.activeOutputDevice?.name ?? "System Output")
-                            .font(.caption)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.ink)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -230,6 +244,7 @@ public struct MenuBarMiniPlayerView: View {
         }
         .padding(12)
         .frame(width: 280)
+        .background(palette.background)
     }
 
     private func artistAlbumLine(for track: Track) -> String {
@@ -243,25 +258,39 @@ public struct MenuBarMiniPlayerView: View {
 
 private struct MiniPlayerTimelineView: View {
     @ObservedObject var progress: PlaybackProgressState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    let isIdle: Bool
+    let fallbackDurationSeconds: Double
     let onSeek: (Double) -> Void
+
+    private var effectiveDuration: Double {
+        if progress.durationSeconds > 0 { return progress.durationSeconds }
+        return fallbackDurationSeconds
+    }
 
     var body: some View {
         VStack(spacing: 2) {
             WaveformSeekbarView(
                 peaks: progress.currentWaveform,
                 currentTime: progress.currentTimeSeconds,
-                duration: progress.durationSeconds,
+                duration: effectiveDuration,
                 onSeek: onSeek
             )
             .frame(height: 18)
+            .opacity(isIdle ? 0.35 : 1.0)
+            .disabled(isIdle)
+            .allowsHitTesting(!isIdle)
+            .accessibilityHidden(isIdle)
 
             HStack {
                 Text(WaveformSeekbarView.formatTimestamp(progress.currentTimeSeconds))
                 Spacer()
-                Text(WaveformSeekbarView.formatTimestamp(progress.durationSeconds))
+                Text(WaveformSeekbarView.formatTimestamp(effectiveDuration))
             }
-            .font(Font.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .font(SKTokens.monoCaption(textSize))
+            .monospacedDigit()
+            .foregroundStyle(palette.secondaryInk)
         }
     }
 }
@@ -293,12 +322,21 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
                 self?.onOpenMainWindow?()
                 NSApp.activateAppCompat()
             })
-            .environmentObject(appState)
+            .skThemedPresentation(appState: appState)
         )
         hosting.sizingOptions = .preferredContentSize
         self.popover.contentViewController = hosting
+        syncPopoverAppearance()
 
         observePlaybackState()
+    }
+
+    private func syncPopoverAppearance() {
+        let palette = SKTokens.palette(
+            for: appState.preferences.themePreset,
+            accent: appState.preferences.accentColor
+        )
+        popover.appearance = SKTokens.nsAppearance(for: palette.preferredColorScheme)
     }
 
     /// Shows or removes the macOS menu-bar status item cleanly.
@@ -335,6 +373,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
             setEnabled(true)
         }
         guard let button = statusItem?.button else { return }
+        syncPopoverAppearance()
         appState.refreshAudioDevices()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
@@ -465,6 +504,15 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
                 self?.setEnabled(enabled)
             }
             .store(in: &cancellables)
+
+        appState.$preferences
+            .map(\.themePreset)
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.syncPopoverAppearance()
+            }
+            .store(in: &cancellables)
     }
 
     private func updateStatusItemAppearance() {
@@ -570,11 +618,30 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
 public final class FloatingMiniPlayerController: NSObject {
     private let appState: AppState
     private var panel: NSPanel?
+    private var cancellables: Set<AnyCancellable> = []
     public var onOpenMainWindow: (() -> Void)?
 
     public init(appState: AppState) {
         self.appState = appState
         super.init()
+
+        appState.$preferences
+            .map(\.themePreset)
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.syncPanelAppearance()
+            }
+            .store(in: &cancellables)
+    }
+
+    private func syncPanelAppearance() {
+        let palette = SKTokens.palette(
+            for: appState.preferences.themePreset,
+            accent: appState.preferences.accentColor
+        )
+        SKTokens.syncWindowAppearance(panel, for: palette)
+        panel?.backgroundColor = palette.backgroundNSColor
     }
 
     public var isVisible: Bool {
@@ -615,7 +682,7 @@ public final class FloatingMiniPlayerController: NSObject {
                     self?.onOpenMainWindow?()
                     NSApp.activateAppCompat()
                 })
-                .environmentObject(appState)
+                .skThemedPresentation(appState: appState)
             )
             hosting.sizingOptions = .preferredContentSize
             newPanel.contentViewController = hosting
@@ -630,9 +697,11 @@ public final class FloatingMiniPlayerController: NSObject {
                 newPanel.setFrameOrigin(origin)
             }
             self.panel = newPanel
+            syncPanelAppearance()
             targetPanel = newPanel
         }
 
+        syncPanelAppearance()
         appState.refreshAudioDevices()
         targetPanel.orderFrontRegardless()
     }

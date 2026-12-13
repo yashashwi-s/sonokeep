@@ -14,11 +14,13 @@ public struct MacSyncPairingSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.mobileThemePalette) private var palette
 
     @State private var selectedMac: SyncDiscoveredMac?
     @State private var codeInput: String = ""
     @State private var isPairing: Bool = false
     @State private var errorMessage: String?
+    @State private var discoveryAttempt = 0
     @State private var showSearchTroubleshooting: Bool = false
     @FocusState private var isCodeFieldFocused: Bool
 
@@ -50,21 +52,38 @@ public struct MacSyncPairingSheet: View {
                     .disabled(isPairing)
                 }
             }
-            .onAppear {
-                syncManager.startDiscovery()
-            }
-            .task {
+            .interactiveDismissDisabled(isPairing)
+            .task(id: discoveryAttempt) {
                 showSearchTroubleshooting = false
+                syncManager.startDiscovery()
                 try? await Task.sleep(nanoseconds: 12_000_000_000)
                 if !Task.isCancelled && syncManager.discoveredMacs.isEmpty {
-                    showSearchTroubleshooting = true
+                    if reduceMotion {
+                        showSearchTroubleshooting = true
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            showSearchTroubleshooting = true
+                        }
+                    }
+                    #if canImport(UIKit)
+                    UIAccessibility.post(
+                        notification: .announcement,
+                        argument: "Still looking for your Mac. Troubleshooting options are available."
+                    )
+                    #endif
                 }
             }
             .onDisappear {
+                if syncManager.pairedPeers.isEmpty { syncManager.stopDiscovery() }
                 clearTransientCode()
             }
         }
-        .presentationBackground(.regularMaterial)
+        .mobilePresentationSizingForm()
+        .presentationBackground(
+            palette.usesCustomSurface
+                ? AnyShapeStyle(palette.groupedBackground)
+                : AnyShapeStyle(.regularMaterial)
+        )
     }
 
     // MARK: - Step 1: Mac Discovery
@@ -76,10 +95,10 @@ public struct MacSyncPairingSheet: View {
                     VStack(spacing: 12) {
                         ProgressView()
                             .controlSize(.regular)
-                        Text("Looking for your Mac")
+                        Text("Looking for Your Mac")
                             .font(.headline)
                             .multilineTextAlignment(.center)
-                        Text("Open SonoKeep on your Mac on the same Wi-Fi network or nearby. Open Devices and choose Pair iPhone or iPad to show a 6-digit code.")
+                        Text("In SonoKeep on your Mac, open Devices and choose Pair iPhone or iPad to get a 6-digit code.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -89,17 +108,8 @@ public struct MacSyncPairingSheet: View {
                     .accessibilityElement(children: .combine)
                 }
 
-                Section("How Pairing Works") {
-                    Label("Both devices stay on your local network with no cloud account.", systemImage: "wifi")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Label("Your Mac generates a single-use 6-digit code to set up an encrypted Keychain link.", systemImage: "lock.shield")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
                 if showSearchTroubleshooting {
-                    Section("Still Looking for Your Mac") {
+                    Section("Still Looking for Your Mac?") {
                         Text("Make sure SonoKeep is open on your Mac, both devices are on the same Wi-Fi network, and Local Network access is enabled for SonoKeep.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -110,17 +120,28 @@ public struct MacSyncPairingSheet: View {
                                 UIApplication.shared.open(url)
                             }
                         } label: {
-                            Label("Open iOS Settings", systemImage: "gearshape")
+                            Label("Open Settings", systemImage: "gearshape")
                         }
+                        .mobilePointerHover(.highlight)
                         #endif
 
                         Button {
-                            showSearchTroubleshooting = false
-                            syncManager.startDiscovery()
+                            syncManager.stopDiscovery()
+                            discoveryAttempt += 1
                         } label: {
                             Label("Search Again", systemImage: "arrow.clockwise")
                         }
+                        .mobilePointerHover(.highlight)
                     }
+                }
+
+                Section("How Pairing Works") {
+                    Label("Both devices stay on your local network with no cloud account.", systemImage: "wifi")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Label("Use the code once. Future transfers are encrypted.", systemImage: "lock.shield")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             } else {
                 Section {
@@ -159,8 +180,8 @@ public struct MacSyncPairingSheet: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
                         .disabled(isAlreadyPaired)
+                        .mobilePointerHover(.highlight)
                         .accessibilityLabel(mac.displayName)
                         .accessibilityValue(statusSubtitle(for: mac, isAlreadyPaired: isAlreadyPaired))
                         .accessibilityHint(isAlreadyPaired ? "Already paired with this device" : "Tap to enter the 6-digit pairing code")
@@ -173,6 +194,7 @@ public struct MacSyncPairingSheet: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
     }
 
     // MARK: - Step 2: One-Time 6-Digit Numeric Code Entry
@@ -202,7 +224,7 @@ public struct MacSyncPairingSheet: View {
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(palette.criticalColor)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                         .accessibilityLabel("Pairing error: \(errorMessage)")
@@ -220,18 +242,25 @@ public struct MacSyncPairingSheet: View {
                             Text(isPairing ? "Pairing with Mac" : "Pair")
                                 .font(.body.weight(.semibold))
                         }
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: 32)
                         .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
+                    .mobileProminentButtonTint()
+                    .mobilePointerHover(.highlight)
                     .disabled(codeInput.count != SyncPairingManager.codeLength || isPairing)
 
-                    Button("Choose a Different Mac") {
+                    Button {
                         clearTransientCode()
                         errorMessage = nil
                         selectedMac = nil
+                    } label: {
+                        Text("Choose a Different Mac")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
+                    .mobilePointerHover(.highlight)
                     .disabled(isPairing)
                 }
 
@@ -243,6 +272,7 @@ public struct MacSyncPairingSheet: View {
             }
             .padding()
         }
+        .background(palette.usesCustomSurface ? palette.groupedBackground : Color.clear)
         .onAppear {
             isCodeFieldFocused = true
         }
@@ -251,26 +281,6 @@ public struct MacSyncPairingSheet: View {
     private var sixDigitCodeBoxes: some View {
         let digits = Array(codeInput)
         return ZStack {
-            // Accessible backing TextField for native numeric keypad and VoiceOver input.
-            TextField("6-digit pairing code", text: $codeInput)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .focused($isCodeFieldFocused)
-                .opacity(0.01)
-                .frame(width: 1, height: 1)
-                .onChange(of: codeInput) { _, newValue in
-                    let filtered = String(newValue.filter(\.isNumber).prefix(SyncPairingManager.codeLength))
-                    if filtered != newValue {
-                        codeInput = filtered
-                    }
-                    if errorMessage != nil && !filtered.isEmpty {
-                        errorMessage = nil
-                    }
-                }
-                .accessibilityLabel("6-digit pairing code")
-                .accessibilityValue(accessibleCodeValue)
-                .accessibilityHint("Enter the 6-digit number shown on your Mac")
-
             HStack(spacing: 8) {
                 ForEach(0..<SyncPairingManager.codeLength, id: \.self) { index in
                     let charText = index < digits.count ? String(digits[index]) : ""
@@ -286,21 +296,40 @@ public struct MacSyncPairingSheet: View {
                         .frame(maxWidth: 48, minHeight: 56)
                         .background(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color(.secondarySystemGroupedBackground))
+                                .fill(palette.surfaceBackground)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(isActive ? Color.accentColor : Color(.separator), lineWidth: borderWidth)
+                                .stroke(isActive ? palette.accentColor : palette.separator, lineWidth: borderWidth)
                         )
-                        .accessibilityHidden(true)
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                isCodeFieldFocused = true
-            }
+            .accessibilityHidden(true)
+
+            // Full-width accessible backing TextField spanning all 6 code boxes for touch and VoiceOver.
+            TextField("", text: $codeInput)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .focused($isCodeFieldFocused)
+                .disabled(isPairing)
+                .foregroundStyle(.clear)
+                .tint(.clear)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .contentShape(Rectangle())
+                .onChange(of: codeInput) { _, newValue in
+                    let filtered = String(newValue.filter(\.isNumber).prefix(SyncPairingManager.codeLength))
+                    if filtered != newValue {
+                        codeInput = filtered
+                    }
+                    if errorMessage != nil && !filtered.isEmpty {
+                        errorMessage = nil
+                    }
+                }
+                .accessibilityLabel("6-digit pairing code")
+                .accessibilityValue(accessibleCodeValue)
+                .accessibilityHint("Enter the 6-digit number shown on your Mac")
         }
-        .accessibilityElement(children: .contain)
+        .frame(maxWidth: CGFloat(SyncPairingManager.codeLength) * 56)
     }
 
     // MARK: - Actions
@@ -327,16 +356,23 @@ public struct MacSyncPairingSheet: View {
         do {
             try await syncManager.pair(with: mac, sixDigitCode: code)
             clearTransientCode()
-            triggerHaptic(success: true)
+            MobileHaptics.pairingSucceeded(reduceMotion: reduceMotion)
             isPairing = false
             onPaired?()
             dismiss()
         } catch {
             clearTransientCode()
-            triggerHaptic(success: false)
-            errorMessage = error.localizedDescription
+            MobileHaptics.error(reduceMotion: reduceMotion)
+            let formatted = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not pair with this Mac. Check the 6-digit code and try again."
+            )
+            errorMessage = formatted
             isPairing = false
             isCodeFieldFocused = true
+            #if canImport(UIKit)
+            UIAccessibility.post(notification: .announcement, argument: "Pairing error: \(formatted)")
+            #endif
         }
     }
 
@@ -358,13 +394,5 @@ public struct MacSyncPairingSheet: View {
             return "Pairing code open on Mac"
         }
         return "Available on local network"
-    }
-
-    private func triggerHaptic(success: Bool) {
-        #if canImport(UIKit)
-        guard !reduceMotion else { return }
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(success ? .success : .error)
-        #endif
     }
 }

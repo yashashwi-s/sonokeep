@@ -7,61 +7,22 @@ import UIKit
 // MARK: - Native Adaptive Cosmetic Colors (5 Free Mac Accents + Supporter Extras)
 
 public enum MobileCosmeticColors {
-    /// Adaptive WCAG AA accent color for the 5 permanently free Mac-matched accents.
+    /// Adaptive WCAG AA accent color for the 5 free Mac-matched accents (delegated to `MobileDesignTokens`).
     public static func color(for accent: SKAccentColor) -> Color {
-        switch accent {
-        case .system:
-            return Color.accentColor
-        case .vermilion:
-            return adaptiveColor(
-                light: (194, 67, 14),
-                dark: (245, 122, 66)
-            )
-        case .slateBlue:
-            return adaptiveColor(
-                light: (51, 92, 142),
-                dark: (121, 168, 220)
-            )
-        case .forest:
-            return adaptiveColor(
-                light: (40, 97, 71),
-                dark: (107, 184, 148)
-            )
-        case .graphite:
-            return adaptiveColor(
-                light: (75, 75, 73),
-                dark: (184, 182, 176)
-            )
-        }
+        MobileDesignTokens.accentColor(for: accent)
     }
 
-    /// Adaptive WCAG AA accent color for optional Supporter cosmetic accents.
+    /// Adaptive WCAG AA accent color for optional Supporter cosmetic accents (delegated to `MobileDesignTokens`).
     public static func color(for accent: SupporterAccentColor) -> Color {
-        switch accent {
-        case .amber:
-            return adaptiveColor(light: (156, 94, 12), dark: (235, 174, 64))
-        case .cobalt:
-            return adaptiveColor(light: (30, 78, 168), dark: (110, 162, 245))
-        case .rosewood:
-            return adaptiveColor(light: (152, 52, 74), dark: (230, 126, 148))
-        case .sage:
-            return adaptiveColor(light: (66, 108, 78), dark: (138, 188, 152))
-        case .copper:
-            return adaptiveColor(light: (158, 76, 40), dark: (228, 144, 104))
-        case .plum:
-            return adaptiveColor(light: (116, 56, 134), dark: (196, 138, 214))
-        }
+        MobileDesignTokens.accentColor(for: accent)
     }
 
-    /// Resolves the effective active SwiftUI accent tint given user preferences and Supporter entitlement.
+    /// Resolves the effective active SwiftUI accent color given user preferences and Supporter entitlement.
     public static func effectiveAccentColor(
         preferences: CosmeticPreferences,
         entitlement: SupporterEntitlement
     ) -> Color {
-        if let supporterAccent = preferences.activeSupporterAccent(entitlement: entitlement) {
-            return color(for: supporterAccent)
-        }
-        return color(for: preferences.freeAccent)
+        MobileDesignTokens.palette(cosmetics: preferences, entitlement: entitlement).accentColor
     }
 
     /// Resolves optional preferred color scheme for the active theme preset (nil follows system appearance).
@@ -69,19 +30,7 @@ public enum MobileCosmeticColors {
         preferences: CosmeticPreferences,
         entitlement: SupporterEntitlement
     ) -> ColorScheme? {
-        if let supporterTheme = preferences.activeSupporterTheme(entitlement: entitlement) {
-            switch supporterTheme {
-            case .midnightOLED: return .dark
-            case .warmVinyl: return .dark
-            case .nordicFrost: return .light
-            case .sepiaTape: return .light
-            }
-        }
-        switch preferences.freeTheme {
-        case .studio, .studioMono: return nil
-        case .braunPaper: return .light
-        case .braunGraphite: return .dark
-        }
+        MobileDesignTokens.palette(cosmetics: preferences, entitlement: entitlement).preferredColorScheme
     }
 
     public static func themeDescription(for preset: SKThemePreset) -> String {
@@ -138,44 +87,27 @@ public enum MobileCosmeticColors {
 
     @ViewBuilder
     public static func themeSwatchPreview(for theme: SKThemePreset, accent: Color) -> some View {
-        let canvas: Color = {
-            switch theme {
-            case .studio: return Color(uiColor: .systemBackground)
-            case .braunPaper: return Color(red: 0.97, green: 0.96, blue: 0.93)
-            case .braunGraphite: return Color(red: 0.14, green: 0.15, blue: 0.16)
-            case .studioMono: return Color(red: 0.11, green: 0.11, blue: 0.11)
-            }
-        }()
-        let surface: Color = {
-            switch theme {
-            case .studio: return Color(uiColor: .secondarySystemBackground)
-            case .braunPaper: return Color(red: 0.93, green: 0.91, blue: 0.87)
-            case .braunGraphite: return Color(red: 0.21, green: 0.22, blue: 0.24)
-            case .studioMono: return Color(red: 0.18, green: 0.18, blue: 0.18)
-            }
-        }()
-        themeSwatchTile(canvas: canvas, surface: surface, accent: accent)
+        let previewPalette = MobileDesignTokens.palette(
+            cosmetics: CosmeticPreferences(freeTheme: theme)
+        )
+        themeSwatchTile(
+            canvas: previewPalette.canvasBackground,
+            surface: previewPalette.surfaceBackground,
+            accent: accent
+        )
     }
 
     @ViewBuilder
     public static func supporterThemeSwatchPreview(for theme: SupporterThemePreset, accent: Color) -> some View {
-        let canvas: Color = {
-            switch theme {
-            case .midnightOLED: return .black
-            case .warmVinyl: return Color(red: 0.14, green: 0.11, blue: 0.09)
-            case .nordicFrost: return Color(red: 0.93, green: 0.95, blue: 0.97)
-            case .sepiaTape: return Color(red: 0.96, green: 0.93, blue: 0.88)
-            }
-        }()
-        let surface: Color = {
-            switch theme {
-            case .midnightOLED: return Color(red: 0.09, green: 0.09, blue: 0.10)
-            case .warmVinyl: return Color(red: 0.22, green: 0.18, blue: 0.14)
-            case .nordicFrost: return Color(red: 0.86, green: 0.90, blue: 0.94)
-            case .sepiaTape: return Color(red: 0.91, green: 0.86, blue: 0.79)
-            }
-        }()
-        themeSwatchTile(canvas: canvas, surface: surface, accent: accent)
+        let previewPalette = MobileDesignTokens.palette(
+            cosmetics: CosmeticPreferences(supporterTheme: theme),
+            entitlement: SupporterEntitlement(isSupporter: true)
+        )
+        themeSwatchTile(
+            canvas: previewPalette.canvasBackground,
+            surface: previewPalette.surfaceBackground,
+            accent: accent
+        )
     }
 
     @ViewBuilder
@@ -270,27 +202,6 @@ public enum MobileCosmeticColors {
         )
         .accessibilityHidden(true)
     }
-
-    private static func adaptiveColor(
-        light: (Int, Int, Int),
-        dark: (Int, Int, Int)
-    ) -> Color {
-        let lightUI = UIColor(
-            red: CGFloat(light.0) / 255.0,
-            green: CGFloat(light.1) / 255.0,
-            blue: CGFloat(light.2) / 255.0,
-            alpha: 1.0
-        )
-        let darkUI = UIColor(
-            red: CGFloat(dark.0) / 255.0,
-            green: CGFloat(dark.1) / 255.0,
-            blue: CGFloat(dark.2) / 255.0,
-            alpha: 1.0
-        )
-        return Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark ? darkUI : lightUI
-        })
-    }
 }
 
 // MARK: - StoreKit 2 Supporter Store Manager
@@ -311,8 +222,17 @@ public final class SupporterStoreManager: ObservableObject {
     private let userDefaults: UserDefaults
     private var transactionUpdatesTask: Task<Void, Never>?
 
+    public var loadedDisplayPrice: String? {
+        product?.displayPrice
+    }
+
     public var displayPrice: String {
-        product?.displayPrice ?? "$14.99"
+        product?.displayPrice ?? ""
+    }
+
+    public func clearTransientMessages() {
+        statusMessage = nil
+        errorMessage = nil
     }
 
     public var isSupporter: Bool {
@@ -362,8 +282,14 @@ public final class SupporterStoreManager: ObservableObject {
         do {
             let products = try await Product.products(for: [SupporterProduct.productID])
             product = products.first(where: { $0.id == SupporterProduct.productID })
+            if product == nil {
+                errorMessage = "Supporter details are currently unavailable. Check your App Store connection and try again."
+            }
         } catch {
-            errorMessage = "Could not load App Store product details."
+            errorMessage = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not load App Store product details."
+            )
         }
     }
 
@@ -388,7 +314,7 @@ public final class SupporterStoreManager: ObservableObject {
     }
 
     public func purchase() async {
-        guard !isPurchasing else { return }
+        guard !isPurchasing && !isRestoring else { return }
         if product == nil {
             await loadProduct()
         }
@@ -428,12 +354,15 @@ public final class SupporterStoreManager: ObservableObject {
                 break
             }
         } catch {
-            errorMessage = "Purchase could not be completed. \(error.localizedDescription)"
+            errorMessage = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Purchase could not be completed. Please try again."
+            )
         }
     }
 
     public func restorePurchases() async {
-        guard !isRestoring else { return }
+        guard !isRestoring && !isPurchasing else { return }
         isRestoring = true
         errorMessage = nil
         statusMessage = nil
@@ -448,7 +377,10 @@ public final class SupporterStoreManager: ObservableObject {
                 statusMessage = "No previous Supporter purchase was found for this Apple Account."
             }
         } catch {
-            errorMessage = "Could not restore purchases. \(error.localizedDescription)"
+            errorMessage = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not restore purchases. Please try again."
+            )
         }
     }
 
@@ -456,6 +388,7 @@ public final class SupporterStoreManager: ObservableObject {
 
     /// Applies an alternate home-screen app icon via `UIApplication.shared.setAlternateIconName`.
     /// Default icon is always free; alternate icons require Supporter entitlement.
+    /// Mutates `preferences.appIcon` and `activeAppIcon` only after the system call succeeds.
     @discardableResult
     public func applyAppIcon(
         _ icon: AlternateAppIcon,
@@ -466,19 +399,24 @@ public final class SupporterStoreManager: ObservableObject {
             return false
         }
 
-        preferences.appIcon = icon
-        activeAppIcon = icon
-
         guard UIApplication.shared.supportsAlternateIcons else {
+            preferences.appIcon = icon
+            activeAppIcon = icon
+            errorMessage = nil
             return true
         }
 
         do {
             try await UIApplication.shared.setAlternateIconName(icon.iconName)
+            preferences.appIcon = icon
+            activeAppIcon = icon
             errorMessage = nil
             return true
         } catch {
-            errorMessage = "Could not change app icon on this device."
+            errorMessage = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not change the app icon on this device."
+            )
             return false
         }
     }

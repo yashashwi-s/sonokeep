@@ -2,15 +2,20 @@ import SwiftUI
 import UIKit
 import SonoKeepCore
 
+enum AppearanceCopy {
+    static let includedAccents = "The five Mac accent colors are included for everyone."
+    static let includedFeatures = "Lossless playback, the equalizer, library tools, and Wi-Fi sync are free."
+}
+
 /// Native grouped Appearance settings screen for iPhone and iPad.
-/// All 5 Mac accents and 4 base themes are permanently free.
+/// All 5 Mac accents and 4 base themes are included at no cost.
 /// Optional Supporter cosmetics are cleanly labeled; tapping a locked item opens the optional
 /// Supporter sheet without any promotional banners or nagging.
 public struct MobileAppearanceSettingsView: View {
     @Binding public var cosmetics: CosmeticPreferences
     public let entitlement: SupporterEntitlement
     public let onOpenSupporter: () -> Void
-    public let onSelectAppIcon: ((AlternateAppIcon) -> Void)?
+    public let onSelectAppIcon: ((AlternateAppIcon) async -> String?)?
 
     @State private var appIconErrorMessage: String?
 
@@ -21,7 +26,7 @@ public struct MobileAppearanceSettingsView: View {
         cosmetics: Binding<CosmeticPreferences>,
         entitlement: SupporterEntitlement = .free,
         onOpenSupporter: @escaping () -> Void = {},
-        onSelectAppIcon: ((AlternateAppIcon) -> Void)? = nil
+        onSelectAppIcon: ((AlternateAppIcon) async -> String?)? = nil
     ) {
         self._cosmetics = cosmetics
         self.entitlement = entitlement
@@ -29,16 +34,28 @@ public struct MobileAppearanceSettingsView: View {
         self.onSelectAppIcon = onSelectAppIcon
     }
 
+    private var customRowBackground: Color? {
+        palette.usesCustomSurface ? palette.surfaceBackground : nil
+    }
+
     public var body: some View {
         Form {
             freeAccentsSection
+                .listRowBackground(customRowBackground)
             supporterAccentsSection
+                .listRowBackground(customRowBackground)
             freeThemesSection
+                .listRowBackground(customRowBackground)
             supporterThemesSection
+                .listRowBackground(customRowBackground)
             nowPlayingStyleSection
+                .listRowBackground(customRowBackground)
             appIconSection
+                .listRowBackground(customRowBackground)
         }
         .formStyle(.grouped)
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
@@ -77,7 +94,6 @@ public struct MobileAppearanceSettingsView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("\(accent.displayName) accent")
                 .accessibilityValue(isSelected ? "Selected" : "Not selected")
@@ -86,7 +102,7 @@ public struct MobileAppearanceSettingsView: View {
         } header: {
             Text("Accent Color")
         } footer: {
-            Text("All five Mac accent colors are free. Album artwork supplies color in Now Playing and album screens.")
+            Text(AppearanceCopy.includedAccents)
         }
     }
 
@@ -108,7 +124,7 @@ public struct MobileAppearanceSettingsView: View {
                 } label: {
                     HStack(spacing: MobileDesignTokens.space12) {
                         accentSwatch(
-                            color: MobileDesignTokens.accentButtonFill(for: accent),
+                            color: MobileDesignTokens.swatchColor(for: accent),
                             isSystem: false
                         )
 
@@ -121,10 +137,9 @@ public struct MobileAppearanceSettingsView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("\(accent.displayName) Supporter accent")
-                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Supporter"))
+                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Included with Supporter"))
                 .accessibilityHint(isUnlocked ? "Double tap to apply." : "Opens optional Supporter details.")
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
@@ -140,6 +155,7 @@ public struct MobileAppearanceSettingsView: View {
             ForEach(SKThemePreset.allCases) { theme in
                 let isSelected = cosmetics.activeSupporterTheme(entitlement: entitlement) == nil
                     && cosmetics.freeTheme == theme
+                let displayName = MobileDesignTokens.themeDisplayName(for: theme)
 
                 Button {
                     cosmetics.supporterTheme = nil
@@ -149,7 +165,7 @@ public struct MobileAppearanceSettingsView: View {
                     HStack(spacing: MobileDesignTokens.space12) {
                         MobileCosmeticColors.themeSwatchPreview(for: theme, accent: palette.accentColor)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(theme == .braunGraphite ? "Graphite Dark" : theme.displayName)
+                            Text(displayName)
                                 .foregroundStyle(palette.primaryInk)
                             Text(MobileCosmeticColors.themeDescription(for: theme))
                                 .font(.caption)
@@ -167,9 +183,8 @@ public struct MobileAppearanceSettingsView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
-                .accessibilityLabel("\(theme.displayName) theme")
+                .accessibilityLabel("\(displayName) theme")
                 .accessibilityValue(isSelected ? "Selected" : "Not selected")
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
@@ -210,10 +225,9 @@ public struct MobileAppearanceSettingsView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("\(theme.displayName) Supporter theme")
-                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Supporter"))
+                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Included with Supporter"))
                 .accessibilityHint(isUnlocked ? "Double tap to apply." : "Opens optional Supporter details.")
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
@@ -261,10 +275,10 @@ public struct MobileAppearanceSettingsView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("\(style.displayName) Now Playing style")
-                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Supporter"))
+                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Included with Supporter"))
+                .accessibilityHint(isUnlocked ? "Double tap to apply." : "Opens optional Supporter details.")
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         } header: {
@@ -306,10 +320,10 @@ public struct MobileAppearanceSettingsView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("\(icon.displayName) app icon")
-                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Supporter"))
+                .accessibilityValue(isSelected ? "Selected" : (isUnlocked ? "Available" : "Included with Supporter"))
+                .accessibilityHint(isUnlocked ? "Double tap to apply." : "Opens optional Supporter details.")
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
 
@@ -321,7 +335,7 @@ public struct MobileAppearanceSettingsView: View {
         } header: {
             Text("App Icon")
         } footer: {
-            Text("Optional Supporter unlocks extra visual cosmetics only. Playback, equalizer, and Mac sync are free forever.")
+            Text(AppearanceCopy.includedFeatures)
         }
     }
 
@@ -361,21 +375,37 @@ public struct MobileAppearanceSettingsView: View {
 
     private func applyAppIcon(_ icon: AlternateAppIcon) {
         appIconErrorMessage = nil
-        cosmetics.appIcon = icon
-        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
 
         if let onSelectAppIcon {
-            onSelectAppIcon(icon)
+            Task {
+                if let errorText = await onSelectAppIcon(icon) {
+                    appIconErrorMessage = errorText
+                    MobileHaptics.error(reduceMotion: reduceMotion)
+                } else {
+                    cosmetics.appIcon = icon
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                }
+            }
             return
         }
 
-        guard UIApplication.shared.supportsAlternateIcons else { return }
-        UIApplication.shared.setAlternateIconName(icon.iconName) { error in
-            if let error {
-                Task { @MainActor in
-                    appIconErrorMessage = "Could not change app icon: \(error.localizedDescription)"
-                    MobileHaptics.error(reduceMotion: reduceMotion)
-                }
+        guard UIApplication.shared.supportsAlternateIcons else {
+            cosmetics.appIcon = icon
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            return
+        }
+
+        Task {
+            do {
+                try await UIApplication.shared.setAlternateIconName(icon.iconName)
+                cosmetics.appIcon = icon
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            } catch {
+                appIconErrorMessage = UserFacingErrorFormatter.format(
+                    error,
+                    fallback: "Could not change the app icon on this device."
+                )
+                MobileHaptics.error(reduceMotion: reduceMotion)
             }
         }
     }

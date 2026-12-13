@@ -9,15 +9,20 @@ public struct AlbumDetailView: View {
     @ObservedObject private var store: MobileLibraryStore
 
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var heroTint: Color?
     @State private var tracksToEditTags: [Track]?
     @State private var tracksToAddToPlaylist: [UUID]?
-    @State private var tracksPendingDeletion: [Track]?
+    @State private var removal: SongRemoval?
     @State private var albumNote: AlbumNoteRecord?
     @State private var isEditingAlbumNote: Bool = false
+    @State private var navigatedArtistKey: String?
 
     public init(albumID: String, store: MobileLibraryStore) {
         self.albumID = albumID
@@ -37,8 +42,11 @@ public struct AlbumDetailView: View {
     private func discSections(for album: GroupedAlbum) -> [DiscSection] {
         var grouped: [Int: [Track]] = [:]
         for track in album.tracks {
-            let disc = track.discNumber ?? AlbumGrouper.stripDiscSuffix(from: track.album).inferredDisc ?? 1
-            grouped[max(1, disc), default: []].append(track)
+            let explicit = (track.discNumber ?? 0) > 0 ? track.discNumber : nil
+            let inferred = AlbumGrouper.stripDiscSuffix(from: track.album).inferredDisc
+            let validInferred = (inferred ?? 0) > 0 ? inferred : nil
+            let disc = explicit ?? validInferred ?? 1
+            grouped[disc, default: []].append(track)
         }
         return grouped.keys.sorted().map { discNum in
             DiscSection(discNumber: discNum, tracks: grouped[discNum] ?? [])
@@ -73,6 +81,7 @@ public struct AlbumDetailView: View {
         )) {
             if let tracks = tracksToEditTags {
                 MobileTagEditorSheet(tracks: tracks, store: store)
+                    .mobileSheetTheme()
             }
         }
         .sheet(isPresented: Binding(
@@ -81,41 +90,26 @@ public struct AlbumDetailView: View {
         )) {
             if let ids = tracksToAddToPlaylist {
                 AddToPlaylistSheet(trackIDs: ids, store: store)
+                    .mobileSheetTheme()
             }
         }
         .sheet(isPresented: $isEditingAlbumNote) {
             if let album {
                 MobileAlbumNoteEditorSheet(
                     album: album,
+                    notesStore: store.albumNotesStore,
                     existingRecord: albumNote
                 ) { updated in
                     albumNote = updated
                 }
+                .mobileSheetTheme()
             }
         }
-        .confirmationDialog(
-            "Delete from Library",
-            isPresented: Binding(
-                get: { tracksPendingDeletion != nil },
-                set: { if !$0 { tracksPendingDeletion = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            if let targets = tracksPendingDeletion {
-                Button("Delete \(MobileLibraryFormatting.songCountLabel(targets.count))", role: .destructive) {
-                    Task {
-                        try? await store.deleteTracks(ids: targets.map(\.id), removeManagedLocalFiles: true)
-                    }
-                    tracksPendingDeletion = nil
-                }
-            }
-            Button("Cancel", role: .cancel) {
-                tracksPendingDeletion = nil
-            }
-        } message: {
-            if let targets = tracksPendingDeletion {
-                Text("Remove \(MobileLibraryFormatting.songCountLabel(targets.count)) from this device. This does not delete files on your Mac.")
-            }
+        .confirmSongRemoval($removal, store: store) {
+            if store.album(by: albumID) == nil { dismiss() }
+        }
+        .navigationDestination(item: $navigatedArtistKey) { key in
+            ArtistDetailView(artistKey: key, store: store)
         }
     }
 
@@ -161,16 +155,20 @@ public struct AlbumDetailView: View {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(palette.canvasBackground)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
                         store.playNext(album.tracks)
+                        MobileHaptics.queueAdded(reduceMotion: reduceMotion)
                     } label: {
                         Label("Play Next", systemImage: "text.insert")
                     }
                     Button {
                         store.addToQueue(album.tracks)
+                        MobileHaptics.queueAdded(reduceMotion: reduceMotion)
                     } label: {
                         Label("Add to Queue", systemImage: "text.append")
                     }
@@ -187,6 +185,7 @@ public struct AlbumDetailView: View {
                     }
                     let allLoved = album.tracks.allSatisfy(\.isLoved)
                     Button {
+                        MobileHaptics.loveToggled(isLoved: !allLoved, reduceMotion: reduceMotion)
                         Task {
                             await store.setLoved(!allLoved, for: album.trackIDs)
                         }
@@ -198,13 +197,14 @@ public struct AlbumDetailView: View {
                     }
                     Divider()
                     Button(role: .destructive) {
-                        tracksPendingDeletion = album.tracks
+                        removal = SongRemoval(album.tracks, album: album.title)
                     } label: {
-                        Label("Delete Album", systemImage: "trash")
+                        Label("Remove Album from Device", systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel("Album actions")
             }
         }
@@ -219,7 +219,7 @@ public struct AlbumDetailView: View {
             }
         }
         .task(id: album.id) {
-            albumNote = await LocalAlbumNotesStore.shared.note(for: album)
+            albumNote = await store.albumNotesStore.note(for: album)
         }
     }
 
@@ -232,6 +232,7 @@ public struct AlbumDetailView: View {
                     Image(systemName: "note.text")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Text("Album Notes")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
@@ -261,39 +262,69 @@ public struct AlbumDetailView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(albumNote == nil ? "Add album note for \(album.title)" : "Edit album note for \(album.title)")
+        .mobilePointerHover(.highlight)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(albumNote == nil ? "Double tap to add an album note for \(album.title)" : "Double tap to edit the album note for \(album.title)")
     }
 
     private var heroTintBackground: Color {
         guard colorSchemeContrast != .increased, let heroTint else {
-            return Color(uiColor: .systemBackground)
+            return palette.canvasBackground
         }
         return heroTint.opacity(0.08)
     }
 
     @ViewBuilder
+    private func artistHeaderLink(for album: GroupedAlbum, font: Font, alignment: TextAlignment) -> some View {
+        let artistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+        if !album.isCompilation, store.artist(byNormalizedKey: artistKey) != nil {
+            Button {
+                navigatedArtistKey = artistKey
+            } label: {
+                HStack(spacing: 4) {
+                    Text(album.albumArtist)
+                        .font(font)
+                        .foregroundStyle(palette.accentColor)
+                        .multilineTextAlignment(alignment)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accentColor.opacity(0.8))
+                        .accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(.plain)
+            .mobilePointerHover(.highlight)
+            .accessibilityHint("Opens artist page")
+        } else {
+            Text(album.albumArtist)
+                .font(font)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(alignment)
+        }
+    }
+
+    @ViewBuilder
     private func albumHeroHeader(_ album: GroupedAlbum) -> some View {
-        if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+        let useSideBySide = metrics.containerWidth >= 560 && !dynamicTypeSize.isAccessibilitySize
+        if useSideBySide {
+            let artEdge: CGFloat = metrics.containerWidth < 680 ? 180 : 240
             HStack(alignment: .center, spacing: 24) {
                 MobileArtworkImage(
                     artworkHash: album.artworkHash,
                     trackFilePath: album.tracks.first?.filePath,
-                    size: 240,
+                    size: artEdge,
                     cornerRadius: 12,
                     cache: store.artworkCache,
                     accessibilityLabelText: "Album artwork for \(album.title)"
                 )
-                .frame(width: 240, height: 240)
+                .frame(width: artEdge, height: artEdge)
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text(album.title)
                         .font(.title2.weight(.semibold))
                         .multilineTextAlignment(.leading)
 
-                    Text(album.albumArtist)
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
+                    artistHeaderLink(for: album, font: .title3, alignment: .leading)
 
                     let metaLine = albumHeaderMetadataLine(album)
                     if !metaLine.isEmpty {
@@ -303,25 +334,11 @@ public struct AlbumDetailView: View {
                             .multilineTextAlignment(.leading)
                     }
 
-                    HStack(spacing: 12) {
-                        Button {
-                            store.playAlbum(album, shuffled: false)
-                        } label: {
-                            Label("Play", systemImage: "play.fill")
-                                .frame(minWidth: 112)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.regular)
-
-                        Button {
-                            store.playAlbum(album, shuffled: true)
-                        } label: {
-                            Label("Shuffle", systemImage: "shuffle")
-                                .frame(minWidth: 112)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
+                    ViewThatFits(in: .horizontal) {
+                        playbackButtons(album, stacked: false)
+                        playbackButtons(album, stacked: true)
                     }
+                    .frame(maxWidth: 380, alignment: .leading)
                     .padding(.top, 6)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -344,10 +361,7 @@ public struct AlbumDetailView: View {
                         .font(.title3.weight(.semibold))
                         .multilineTextAlignment(.center)
 
-                    Text(album.albumArtist)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                    artistHeaderLink(for: album, font: .subheadline, alignment: .center)
 
                     let metaLine = albumHeaderMetadataLine(album)
                     if !metaLine.isEmpty {
@@ -358,29 +372,35 @@ public struct AlbumDetailView: View {
                     }
                 }
 
-                HStack(spacing: 12) {
-                    Button {
-                        store.playAlbum(album, shuffled: false)
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
-
-                    Button {
-                        store.playAlbum(album, shuffled: true)
-                    } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                }
-                .padding(.top, 2)
+                playbackButtons(album, stacked: dynamicTypeSize.isAccessibilitySize)
+                    .frame(maxWidth: horizontalSizeClass == .regular ? 380 : .infinity)
+                    .padding(.top, 2)
             }
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private func playbackButtons(_ album: GroupedAlbum, stacked: Bool) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            Button {
+                store.playAlbum(album, shuffled: false)
+            } label: {
+                Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .mobileProminentButtonTint()
+            .mobilePointerHover(.highlight)
+
+            Button {
+                store.playAlbum(album, shuffled: true)
+            } label: {
+                Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .mobilePointerHover(.highlight)
+        }
+        .controlSize(.large)
     }
 
     private func albumHeaderMetadataLine(_ album: GroupedAlbum) -> String {
@@ -398,7 +418,6 @@ public struct AlbumDetailView: View {
     }
 
     private func albumTrackRow(track: Track, album: GroupedAlbum) -> some View {
-        let indexInAlbum = album.tracks.firstIndex(where: { $0.id == track.id }) ?? 0
         let isPlayingThis = store.nowPlayingTrackID == track.id
         let showArtistSubtitle = album.isCompilation
             || (!track.artistDisplay.isEmpty
@@ -406,13 +425,14 @@ public struct AlbumDetailView: View {
 
         return HStack(spacing: 12) {
             Button {
-                store.play(tracks: album.tracks, startingAt: indexInAlbum)
+                guard let index = album.tracks.firstIndex(where: { $0.id == track.id }) else { return }
+                store.play(tracks: album.tracks, startingAt: index)
             } label: {
                 HStack(spacing: 12) {
                     if isPlayingThis {
                         Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
                             .font(.subheadline)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(palette.accentColor)
                             .frame(minWidth: 24, alignment: .trailing)
                             .accessibilityHidden(true)
                     } else {
@@ -421,19 +441,20 @@ public struct AlbumDetailView: View {
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                             .frame(minWidth: 24, alignment: .trailing)
+                            .accessibilityHidden(track.trackNumber == nil)
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.displayTitle)
                             .font(.body.weight(isPlayingThis ? .semibold : .regular))
-                            .foregroundStyle(isPlayingThis ? Color.accentColor : Color.primary)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                            .foregroundStyle(isPlayingThis ? palette.accentColor : Color.primary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                         if showArtistSubtitle {
                             Text(track.artistDisplay)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         }
                     }
 
@@ -442,7 +463,7 @@ public struct AlbumDetailView: View {
                     if track.isLoved {
                         Image(systemName: "heart.fill")
                             .font(.caption)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(palette.accentColor)
                             .accessibilityLabel("Loved")
                     }
 
@@ -467,49 +488,41 @@ public struct AlbumDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(isPlayingThis ? (store.isPlaybackPlaying ? "Playing" : "Paused") : "")
 
             Menu {
-                Button {
-                    store.playNext([track])
-                } label: {
-                    Label("Play Next", systemImage: "text.insert")
-                }
-                Button {
-                    store.addToQueue([track])
-                } label: {
-                    Label("Add to Queue", systemImage: "text.append")
-                }
-                Button {
-                    tracksToAddToPlaylist = [track.id]
-                } label: {
-                    Label("Add to Playlist", systemImage: "text.badge.plus")
-                }
-                Divider()
-                Button {
-                    Task { await store.toggleLoved(for: track) }
-                } label: {
-                    Label(track.isLoved ? "Remove Love" : "Love", systemImage: track.isLoved ? "heart.slash" : "heart")
-                }
-                MobileStarRatingMenu(currentRating: track.rating) { stars in
-                    Task { await store.setStarRating(stars, for: [track.id]) }
-                }
-                Button {
-                    tracksToEditTags = [track]
-                } label: {
-                    Label("Edit Tags", systemImage: "tag")
-                }
-                Divider()
-                Button(role: .destructive) {
-                    tracksPendingDeletion = [track]
-                } label: {
-                    Label("Delete from Library", systemImage: "trash")
-                }
+                MobileTrackActionsMenuContent(
+                    track: track,
+                    store: store,
+                    onPlay: nil,
+                    onAddToPlaylist: { tracksToAddToPlaylist = $0 },
+                    onEditTags: { tracksToEditTags = $0 },
+                    onRequestRemoval: { removal = $0 }
+                )
             } label: {
                 Image(systemName: "ellipsis")
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel("More actions for \(track.displayTitle)")
+        }
+        .mobilePointerHover(.highlight)
+        .mobileDraggableTrack(track)
+        .contextMenu {
+            MobileTrackActionsMenuContent(
+                track: track,
+                store: store,
+                onPlay: {
+                    guard let index = album.tracks.firstIndex(where: { $0.id == track.id }) else { return }
+                    store.play(tracks: album.tracks, startingAt: index)
+                },
+                onAddToPlaylist: { tracksToAddToPlaylist = $0 },
+                onEditTags: { tracksToEditTags = $0 },
+                onRequestRemoval: { removal = $0 }
+            )
         }
     }
 }
@@ -518,20 +531,35 @@ public struct AlbumDetailView: View {
 
 private struct MobileAlbumNoteEditorSheet: View {
     let album: GroupedAlbum
+    let notesStore: LocalAlbumNotesStore
     let existingRecord: AlbumNoteRecord?
     let onSaved: (AlbumNoteRecord?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var acquiredNote: String
     @State private var noteText: String
-    @State private var isSaving: Bool = false
+    @StateObject private var change = LibraryChange()
+    @State private var confirmDiscard = false
+    @State private var confirmDelete = false
+
+    private var hasEdits: Bool {
+        noteText.trimmingCharacters(in: .whitespacesAndNewlines) != (existingRecord?.note ?? "")
+            || acquiredNote.trimmingCharacters(in: .whitespacesAndNewlines) != (existingRecord?.acquiredNote ?? "")
+    }
+
+    private var isBlank: Bool {
+        noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && acquiredNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     init(
         album: GroupedAlbum,
+        notesStore: LocalAlbumNotesStore,
         existingRecord: AlbumNoteRecord?,
         onSaved: @escaping (AlbumNoteRecord?) -> Void
     ) {
         self.album = album
+        self.notesStore = notesStore
         self.existingRecord = existingRecord
         self.onSaved = onSaved
         self._acquiredNote = State(initialValue: existingRecord?.acquiredNote ?? "")
@@ -553,56 +581,81 @@ private struct MobileAlbumNoteEditorSheet: View {
                 }
 
                 Section("Where Acquired") {
-                    TextField("Record shop, Bandcamp, gift...", text: $acquiredNote)
+                    TextField("Record shop, Bandcamp, gift...", text: $acquiredNote, axis: .vertical)
+                        .accessibilityLabel("Where acquired")
                 }
 
                 Section("Personal Notes") {
-                    TextEditor(text: $noteText)
-                        .frame(minHeight: 160)
+                    ZStack(alignment: .topLeading) {
+                        TextEditor(text: $noteText)
+                            .accessibilityLabel("Personal notes")
+                            .frame(minHeight: 160)
+
+                        if noteText.isEmpty {
+                            Text("Liner notes, pressing details, memories...")
+                                .font(.body)
+                                .foregroundStyle(.tertiary)
+                                .padding(.top, 8)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
 
                 if existingRecord != nil {
                     Section {
-                        Button("Delete Note", role: .destructive) {
-                            saveNote(note: "", acquired: "")
-                        }
-                        .disabled(isSaving)
+                        Button("Delete Note", role: .destructive) { confirmDelete = true }
                     }
                 }
             }
+            .mobileGroupedListSurface()
             .navigationTitle("Album Notes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        dismiss()
+                        if hasEdits { confirmDiscard = true } else { dismiss() }
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        saveNote(note: noteText, acquired: acquiredNote)
+                        if isBlank { confirmDelete = true }
+                        else { saveNote(note: noteText, acquired: acquiredNote, failureTitle: "Couldn't save this note") }
                     }
-                    .disabled(isSaving)
+                    .fontWeight(.semibold)
+                    .disabled(!hasEdits)
                 }
             }
+            .confirmationDialog("Discard your note changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard Changes", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
+            .confirmationDialog("Delete the note for \"\(album.title)\"?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete Note", role: .destructive) {
+                    saveNote(note: "", acquired: "", failureTitle: "Couldn't delete this note")
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This also removes the acquisition details from this device.")
+            }
         }
+        .mobilePresentationSizingForm()
+        .interactiveDismissDisabled(hasEdits || change.isWorking)
+        .libraryChangeFeedback(change)
     }
 
-    private func saveNote(note: String, acquired: String) {
-        isSaving = true
-        Task {
-            let updated = try? await LocalAlbumNotesStore.shared.save(
+    private func saveNote(note: String, acquired: String, failureTitle: String) {
+        change.perform(failureTitle) {
+            let updated = try await notesStore.save(
                 albumKey: LocalAlbumNotesStore.albumKey(for: album),
                 albumTitle: album.title,
                 albumArtist: album.albumArtist,
                 note: note,
                 acquiredNote: acquired
             )
-            await MainActor.run {
-                isSaving = false
-                onSaved(updated)
-                dismiss()
-            }
+            onSaved(updated)
+            dismiss()
         }
     }
 }

@@ -7,6 +7,8 @@ import SonoKeepIntegrations
 
 public struct AutoTagWizardView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
     @Environment(\.dismiss) private var dismiss
 
     private let explicitTrackIDs: [UUID]?
@@ -31,6 +33,7 @@ public struct AutoTagWizardView: View {
 
     // Results & Diff Plan state
     @State private var isLookingUp: Bool = false
+    @State private var lookupTask: Task<Void, Never>?
     @State private var lookupError: String?
     @State private var acoustIDNote: String?
     @State private var candidates: [ScoredAutoTagCandidate] = []
@@ -96,34 +99,34 @@ public struct AutoTagWizardView: View {
                         candidateListPanel
                     }
                     .padding(12)
-                    .frame(minWidth: 330, idealWidth: 400)
+                    .frame(minWidth: 230, idealWidth: 360)
 
                     VStack(spacing: 10) {
                         diffPlanPanel(for: track)
                     }
                     .padding(12)
-                    .frame(minWidth: 380, idealWidth: 490)
+                    .frame(minWidth: 240, idealWidth: 440)
                 }
             } else {
                 VStack(spacing: 6) {
                     Text("No Tracks Selected")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                     #if MAC_APP_STORE
                     Text("Select one or more tracks to search MusicBrainz or Discogs.")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.tertiaryInk)
                     #else
                     Text("Select one or more tracks to search MusicBrainz, Discogs, or AcoustID.")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.tertiaryInk)
                     #endif
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 740, minHeight: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(minWidth: 480, minHeight: 360)
+        .background(palette.background)
         .onAppear {
             if acoustIDAPIKey.isEmpty,
                let legacyKey = UserDefaults.standard.string(forKey: "MusicBee.AcoustIDAPIKey"),
@@ -136,7 +139,14 @@ public struct AutoTagWizardView: View {
             }
             syncQueryFieldsFromActiveTrack()
         }
+        .onDisappear {
+            lookupTask?.cancel()
+            lookupTask = nil
+        }
         .onChange(of: activeTrackID) { _ in
+            lookupTask?.cancel()
+            lookupTask = nil
+            isLookingUp = false
             syncQueryFieldsFromActiveTrack()
             candidates = []
             selectedCandidateID = nil
@@ -184,12 +194,13 @@ public struct AutoTagWizardView: View {
                 }
             }
             .labelsHidden()
+            .accessibilityLabel("Select track to auto-tag")
             .controlSize(.small)
 
             if let track = activeTrack, let idx = targetTracks.firstIndex(where: { $0.id == track.id }) {
                 Text("\(idx + 1)/\(targetTracks.count)")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
 
                 Button {
                     if idx > 0 { activeTrackID = targetTracks[idx - 1].id }
@@ -199,6 +210,7 @@ public struct AutoTagWizardView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(idx <= 0)
+                .accessibilityLabel("Previous track")
 
                 Button {
                     if idx + 1 < targetTracks.count { activeTrackID = targetTracks[idx + 1].id }
@@ -208,6 +220,7 @@ public struct AutoTagWizardView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(idx + 1 >= targetTracks.count)
+                .accessibilityLabel("Next track")
             }
         }
     }
@@ -240,14 +253,14 @@ public struct AutoTagWizardView: View {
                             SecureField("API key (persisted)", text: $acoustIDAPIKey)
                                 .textFieldStyle(.roundedBorder)
                                 .controlSize(.small)
-                            Text("fpcalc ready")
+                            Text("Fingerprint ready")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                         }
                     } else {
-                        Text("AcoustID requires fpcalc (Chromaprint) CLI. MusicBrainz and Discogs search work without it.")
+                        Text("Acoustic fingerprinting requires the Chromaprint helper. MusicBrainz and Discogs search work without it.")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                     }
                 }
                 #endif
@@ -271,7 +284,7 @@ public struct AutoTagWizardView: View {
 
                 HStack(spacing: 8) {
                     Button {
-                        Task { await runLookup(for: track) }
+                        startLookup(for: track)
                     } label: {
                         if isLookingUp {
                             HStack(spacing: 5) {
@@ -283,13 +296,14 @@ public struct AutoTagWizardView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(isLookingUp || (!useMusicBrainz && !useDiscogs && (AppDistribution.isMacAppStore || !useAcoustID)))
 
                     if !candidates.isEmpty {
-                        Text("\(candidates.count) match(es)")
+                        Text("\(candidates.count) \(candidates.count == 1 ? "match" : "matches")")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     Spacer()
                 }
@@ -297,13 +311,13 @@ public struct AutoTagWizardView: View {
                 if let acoustIDNote {
                     Text(acoustIDNote)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
 
                 if let lookupError {
                     Text(lookupError)
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(palette.criticalTextColor)
                 }
             }
         }
@@ -314,26 +328,26 @@ public struct AutoTagWizardView: View {
     private var candidateListPanel: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("CANDIDATES")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .font(SKTokens.captionFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.secondaryInk)
 
             if isLookingUp {
                 VStack(spacing: 8) {
                     ProgressView()
                     Text("Querying metadata providers…")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if candidates.isEmpty {
                 Text("Run a search to rank candidates.")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(palette.tertiaryInk)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                     )
             } else {
                 ScrollView {
@@ -344,12 +358,12 @@ public struct AutoTagWizardView: View {
                         }
                     }
                 }
-                .background(Color(nsColor: .textBackgroundColor))
+                .background(palette.background)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
             }
         }
         .frame(maxHeight: .infinity)
@@ -406,10 +420,11 @@ public struct AutoTagWizardView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
+            .background(isSelected ? palette.accentSoftFill : Color.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: - Interactive Field Diff & Cover Art Panel
@@ -433,14 +448,14 @@ public struct AutoTagWizardView: View {
                             if plan.candidate.confidence < 0.65 {
                                 Text("Low confidence · review fields")
                                     .font(.caption2)
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(palette.criticalTextColor)
                             }
                         }
 
                         if plan.items.isEmpty {
                             Text("All fields already match this candidate.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                                 .padding(.vertical, 12)
                                 .frame(maxWidth: .infinity)
                         } else {
@@ -451,15 +466,16 @@ public struct AutoTagWizardView: View {
                                 Text("New").frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                             .padding(.horizontal, 6)
 
                             ScrollView {
                                 LazyVStack(spacing: 0) {
                                     ForEach(plan.items.indices, id: \.self) { idx in
                                         let item = plan.items[idx]
+                                        let fieldName = item.entry.field == .custom ? (item.entry.customKey ?? "Custom") : item.entry.field.displayLabel
                                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                            Toggle("", isOn: Binding(
+                                            Toggle("Apply \(fieldName) change", isOn: Binding(
                                                 get: { diffPlan?.items[idx].isSelected ?? false },
                                                 set: { diffPlan?.items[idx].isSelected = $0 }
                                             ))
@@ -467,22 +483,22 @@ public struct AutoTagWizardView: View {
                                             .labelsHidden()
                                             .frame(width: 18)
 
-                                            Text(item.entry.field == .custom ? (item.entry.customKey ?? "Custom") : item.entry.field.displayLabel)
+                                            Text(fieldName)
                                                 .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(palette.secondaryInk)
                                                 .frame(width: 96, alignment: .leading)
                                                 .lineLimit(1)
 
                                             Text(item.entry.oldValue.isEmpty ? "(empty)" : item.entry.oldValue)
                                                 .font(.system(.caption, design: .monospaced))
-                                                .foregroundStyle(item.entry.oldValue.isEmpty ? .tertiary : .secondary)
+                                                .foregroundStyle(item.entry.oldValue.isEmpty ? palette.tertiaryInk : palette.secondaryInk)
                                                 .strikethrough(item.isSelected && !item.entry.oldValue.isEmpty)
                                                 .lineLimit(2)
                                                 .frame(maxWidth: .infinity, alignment: .leading)
 
                                             Text(item.entry.newValue)
                                                 .font(.system(.caption, design: .monospaced))
-                                                .foregroundStyle(item.isSelected ? .primary : .tertiary)
+                                                .foregroundStyle(item.isSelected ? palette.ink : palette.tertiaryInk)
                                                 .lineLimit(2)
                                                 .frame(maxWidth: .infinity, alignment: .leading)
                                         }
@@ -492,10 +508,10 @@ public struct AutoTagWizardView: View {
                                     }
                                 }
                             }
-                            .background(Color(nsColor: .textBackgroundColor))
+                            .background(palette.background)
                             .overlay(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                             )
                             .frame(minHeight: 150, maxHeight: 280)
                         }
@@ -505,12 +521,12 @@ public struct AutoTagWizardView: View {
                 // Cover Art Preview
                 WorkbenchCard(
                     title: "Cover Art",
-                    subtitle: plan.candidate.musicBrainzReleaseID.map { "MBID: \($0)" }
+                    subtitle: plan.candidate.musicBrainzReleaseID != nil ? "Cover Art Archive" : nil
                 ) {
                     HStack(spacing: 12) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Color(nsColor: .textBackgroundColor))
+                            RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                                .fill(palette.background)
                                 .frame(width: 80, height: 80)
 
                             if let art = fetchedCoverArt, let img = NSImage(data: art.data) {
@@ -518,17 +534,17 @@ public struct AutoTagWizardView: View {
                                     .resizable()
                                     .scaledToFill()
                                     .frame(width: 80, height: 80)
-                                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
                             } else if isFetchingCoverArt {
                                 ProgressView().controlSize(.small)
                             } else {
                                 Image(systemName: "photo")
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(palette.tertiaryInk)
                             }
                         }
                         .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                         )
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -589,18 +605,19 @@ public struct AutoTagWizardView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(isApplying || (plan.selectedItems.isEmpty && !(!isLibraryOnly && includeCoverArt && fetchedCoverArt != nil)))
                 }
             } else {
                 Text("Select a candidate on the left to review field changes.")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(palette.tertiaryInk)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                     )
             }
         }
@@ -616,6 +633,13 @@ public struct AutoTagWizardView: View {
         queryISRC = track.isrc ?? ""
     }
 
+    private func startLookup(for track: Track) {
+        lookupTask?.cancel()
+        lookupTask = Task {
+            await runLookup(for: track)
+        }
+    }
+
     private func runLookup(for track: Track) async {
         isLookingUp = true
         lookupError = nil
@@ -625,7 +649,10 @@ public struct AutoTagWizardView: View {
         diffPlan = nil
         fetchedCoverArt = nil
         coverArtMessage = nil
-        defer { isLookingUp = false }
+        defer {
+            isLookingUp = false
+            lookupTask = nil
+        }
 
         let token = appState.preferences.discogsPersonalToken.isEmpty ? nil : appState.preferences.discogsPersonalToken
         let key = acoustIDAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -655,11 +682,11 @@ public struct AutoTagWizardView: View {
                         fpcalcURL: fpcalcURL
                     )
                     if chromaprintResult == nil {
-                        acoustIDNote = "fpcalc did not return a Chromaprint fingerprint for this file."
+                        acoustIDNote = "Could not generate an acoustic fingerprint for this file."
                     }
                 }
             } else {
-                acoustIDNote = "AcoustID skipped: requires fpcalc (Chromaprint) CLI."
+                acoustIDNote = "AcoustID skipped because the Chromaprint helper is not installed."
             }
         }
         #endif
@@ -713,6 +740,7 @@ public struct AutoTagWizardView: View {
             return all
         }
 
+        guard !Task.isCancelled else { return }
         let ranked = appState.autoTagMatcher.combineAndRank(candidates: collected, for: track)
         self.candidates = ranked
         if let top = ranked.first {
@@ -825,7 +853,7 @@ public struct AutoTagWizardView: View {
             }
             coverArtMessage = "No cover art found for this release."
         } catch {
-            coverArtMessage = "Cover art fetch failed: \(error.localizedDescription)"
+            coverArtMessage = UserFacingErrorFormatter.format(error, fallback: "Could not download cover art.")
         }
     }
 

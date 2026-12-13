@@ -56,12 +56,20 @@ public struct AlbumNotesArchive: Codable, Sendable, Hashable {
 public actor LocalAlbumNotesStore {
     public static let defaultFilename = "album-notes.json"
     public static let defaultMarkdownFilename = "album-notes.md"
+    public static let maxAcquiredNoteLength = 200
+    public static let maxNoteLength = 4000
 
     /// Shared store backed by `<Application Support>/SonoKeep/album-notes.json`.
     public static let shared = LocalAlbumNotesStore()
 
     public let storageURL: URL
     private var recordsByKey: [String: AlbumNoteRecord]
+    private var needsReloadBeforeWriting = false
+    public private(set) var lastLoadErrorMessage: String?
+
+    public var hasUnreadDiskError: Bool {
+        needsReloadBeforeWriting
+    }
 
     public static var defaultStorageURL: URL {
         let fm = FileManager.default
@@ -74,7 +82,43 @@ public actor LocalAlbumNotesStore {
 
     public init(storageURL: URL = LocalAlbumNotesStore.defaultStorageURL) {
         self.storageURL = storageURL.standardizedFileURL
-        self.recordsByKey = Self.loadFromDiskUnchecked(at: storageURL.standardizedFileURL)
+        self.recordsByKey = [:]
+        if FileManager.default.fileExists(atPath: self.storageURL.path) {
+            do {
+                self.recordsByKey = try Self.decodeRecords(from: Data(contentsOf: self.storageURL))
+                self.lastLoadErrorMessage = nil
+            } catch {
+                self.needsReloadBeforeWriting = true
+                self.lastLoadErrorMessage = UserFacingErrorFormatter.format(
+                    error,
+                    fallback: "Couldn't read saved album notes."
+                )
+            }
+        }
+    }
+
+    /// Copies a legacy `album-notes.json` file into a new storage destination (such as an iOS App Group
+    /// container) if the destination does not yet exist and the legacy file is valid.
+    @discardableResult
+    public static func migrateLegacyFileIfNeeded(from legacyURL: URL, to destinationURL: URL) -> Bool {
+        let source = legacyURL.standardizedFileURL
+        let destination = destinationURL.standardizedFileURL
+        guard source != destination else { return false }
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: source.path),
+              !fm.fileExists(atPath: destination.path) else {
+            return false
+        }
+        do {
+            let parent = destination.deletingLastPathComponent()
+            try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+            let data = try Data(contentsOf: source)
+            _ = try decodeRecords(from: data)
+            try data.write(to: destination, options: [.atomic])
+            return true
+        } catch {
+            return false
+        }
     }
 
     // MARK: - Canonical Album Key Helpers
@@ -100,21 +144,36 @@ public actor LocalAlbumNotesStore {
 
     // MARK: - Read API
 
+    private func retryReloadFromDiskIfNeeded() {
+        guard needsReloadBeforeWriting else { return }
+        do {
+            try reloadFromDisk()
+            lastLoadErrorMessage = nil
+        } catch {
+            lastLoadErrorMessage = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Couldn't read saved album notes."
+            )
+        }
+    }
+
     public func note(forKey albumKey: String) -> AlbumNoteRecord? {
-        recordsByKey[albumKey]
+        retryReloadFromDiskIfNeeded()
+        return recordsByKey[albumKey]
     }
 
     public func note(for track: Track) -> AlbumNoteRecord? {
-        recordsByKey[Self.albumKey(for: track)]
+        note(forKey: Self.albumKey(for: track))
     }
 
     public func note(for album: GroupedAlbum) -> AlbumNoteRecord? {
-        recordsByKey[Self.albumKey(for: album)]
+        note(forKey: Self.albumKey(for: album))
     }
 
     /// Returns all saved non-empty album notes sorted alphabetically by artist then album title.
     public func allNotes() -> [AlbumNoteRecord] {
-        Self.sortedRecords(Array(recordsByKey.values))
+        retryReloadFromDiskIfNeeded()
+        return Self.sortedRecords(Array(recordsByKey.values))
     }
 
     // MARK: - Write & Persistence API
@@ -130,12 +189,17 @@ public actor LocalAlbumNotesStore {
         acquiredNote: String = "",
         updatedAt: Date = Date()
     ) throws -> AlbumNoteRecord? {
-        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedAcquired = acquiredNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNote = String(
+            note.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(Self.maxNoteLength)
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAcquired = String(
+            acquiredNote.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(Self.maxAcquiredNoteLength)
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
 
         if trimmedNote.isEmpty && trimmedAcquired.isEmpty {
-            recordsByKey.removeValue(forKey: albumKey)
-            try persistToDisk(timestamp: updatedAt)
+            try commit(nil, forKey: albumKey, timestamp: updatedAt)
             return nil
         }
 
@@ -151,8 +215,7 @@ public actor LocalAlbumNotesStore {
             acquiredNote: trimmedAcquired,
             updatedAt: updatedAt
         )
-        recordsByKey[albumKey] = record
-        try persistToDisk(timestamp: updatedAt)
+        try commit(record, forKey: albumKey, timestamp: updatedAt)
         return record
     }
 
@@ -171,8 +234,19 @@ public actor LocalAlbumNotesStore {
 
     /// Removes the saved note for `albumKey` and persists atomically.
     public func delete(forKey albumKey: String) throws {
-        recordsByKey.removeValue(forKey: albumKey)
-        try persistToDisk(timestamp: Date())
+        try commit(nil, forKey: albumKey, timestamp: Date())
+    }
+
+    private func commit(_ record: AlbumNoteRecord?, forKey key: String, timestamp: Date) throws {
+        // Never overwrite an unreadable journal with an empty, newly initialized dictionary.
+        if needsReloadBeforeWriting { try reloadFromDisk() }
+        let previous = recordsByKey[key]
+        recordsByKey[key] = record
+        do { try persistToDisk(timestamp: timestamp) }
+        catch {
+            recordsByKey[key] = previous
+            throw error
+        }
     }
 
     /// Reloads notes directly from `storageURL` on disk.
@@ -180,10 +254,15 @@ public actor LocalAlbumNotesStore {
         let fm = FileManager.default
         guard fm.fileExists(atPath: storageURL.path) else {
             recordsByKey = [:]
+            needsReloadBeforeWriting = false
+            lastLoadErrorMessage = nil
             return
         }
+        needsReloadBeforeWriting = true
         let data = try Data(contentsOf: storageURL)
         recordsByKey = try Self.decodeRecords(from: data)
+        needsReloadBeforeWriting = false
+        lastLoadErrorMessage = nil
     }
 
     // MARK: - Zero-Lock-In Markdown Export
@@ -274,15 +353,6 @@ public actor LocalAlbumNotesStore {
             if albumCmp != .orderedSame { return albumCmp == .orderedAscending }
             return lhs.albumKey < rhs.albumKey
         }
-    }
-
-    private static func loadFromDiskUnchecked(at url: URL) -> [String: AlbumNoteRecord] {
-        guard FileManager.default.fileExists(atPath: url.path),
-              let data = try? Data(contentsOf: url),
-              let decoded = try? decodeRecords(from: data) else {
-            return [:]
-        }
-        return decoded
     }
 
     private static func decodeRecords(from data: Data) throws -> [String: AlbumNoteRecord] {

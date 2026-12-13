@@ -41,7 +41,7 @@ public struct SidebarView: View {
             case .deleteManualPlaylist(let p): return "Delete Playlist “\(p.name)”?"
             case .deleteSmartPlaylist(let sp): return "Delete Smart Playlist “\(sp.name)”?"
             case .deletePlaylistFolder(let f): return "Delete Folder “\(f.name)”?"
-            case .removeSourceAndDeleteTracks(let s): return "Remove “\(s.name)” and Delete Library Tracks?"
+            case .removeSourceAndDeleteTracks(let s): return "Remove “\(s.name)” and Remove Tracks from Library?"
             }
         }
 
@@ -54,7 +54,7 @@ public struct SidebarView: View {
             case .deletePlaylistFolder:
                 return "This deletes the playlist folder. Playlists inside it will remain in your library."
             case .removeSourceAndDeleteTracks:
-                return "This removes the source and deletes all of its indexed track entries from SonoKeep’s library. Audio files on disk will not be deleted."
+                return "This removes the source and removes all of its indexed track entries from SonoKeep’s library. Audio files on disk will not be deleted."
             }
         }
 
@@ -63,7 +63,7 @@ public struct SidebarView: View {
             case .deleteManualPlaylist: return "Delete Playlist"
             case .deleteSmartPlaylist: return "Delete Smart Playlist"
             case .deletePlaylistFolder: return "Delete Folder"
-            case .removeSourceAndDeleteTracks: return "Remove Source & Tracks"
+            case .removeSourceAndDeleteTracks: return "Remove Source & Remove Tracks"
             }
         }
     }
@@ -78,24 +78,11 @@ public struct SidebarView: View {
 
     public init() {}
 
-    private var selectionBinding: Binding<SidebarDestination?> {
-        Binding(
-            get: {
-                // P1-5: highlight the single Insights sidebar row for both Overview and Year in Review
-                if case .insights = appState.destination {
-                    return .insights(.overview)
-                }
-                return appState.destination
-            },
-            set: { newValue in
-                if let newValue {
-                    if case .insights = newValue, case .insights = appState.destination {
-                        return
-                    }
-                    appState.destination = newValue
-                }
-            }
-        )
+    private func selectDestination(_ newValue: SidebarDestination) {
+        if case .insights = newValue, case .insights = appState.destination {
+            return
+        }
+        appState.destination = newValue
     }
 
     private var shouldShowInboxRow: Bool {
@@ -107,40 +94,41 @@ public struct SidebarView: View {
         return appState.hasClassicalTracks
     }
 
-    public var body: some View {
-        List(selection: selectionBinding) {
-            if shouldShowInboxRow {
-                inboxSection
-            }
-            ForEach(appState.preferences.sidebarConfig.visibleSections()) { sectionID in
-                sectionView(for: sectionID)
-            }
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private func isDestinationSelected(_ destination: SidebarDestination) -> Bool {
+        if case .insights = destination, case .insights = appState.destination {
+            return true
         }
-        .listStyle(.sidebar)
-        .listItemTint(.monochrome)
-        .scrollContentBackground(.hidden)
-        .background(palette.background)
+        return appState.destination == destination
+    }
+
+    public var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if shouldShowInboxRow {
+                    inboxSection
+                }
+                ForEach(appState.preferences.sidebarConfig.visibleSections()) { sectionID in
+                    sectionView(for: sectionID)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+        }
+        .background(palette.background.ignoresSafeArea())
         .onDeleteCommand {
             handleSidebarDeleteCommand()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                LinearGradient(
-                    colors: [palette.background.opacity(0), palette.background],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 12)
-                .allowsHitTesting(false)
-                Divider()
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
                 sidebarBottomActionBar
             }
-            .background(
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: 12)
-                    palette.background
-                }
-            )
+            .background(palette.background)
         }
         .sheet(item: $renamingPlaylist) { playlist in
             RenameItemSheet(
@@ -151,6 +139,7 @@ public struct SidebarView: View {
                     Task { await commitPlaylistRename(playlist, to: newName) }
                 }
             )
+            .skThemedPresentation(appState: appState)
         }
         .sheet(item: $renamingSmartPlaylist) { sp in
             RenameItemSheet(
@@ -161,6 +150,7 @@ public struct SidebarView: View {
                     Task { await commitSmartPlaylistRename(sp, to: newName) }
                 }
             )
+            .skThemedPresentation(appState: appState)
         }
         .sheet(item: $renamingFolder) { folder in
             RenameItemSheet(
@@ -171,6 +161,7 @@ public struct SidebarView: View {
                     Task { await commitFolderRename(folder, to: newName) }
                 }
             )
+            .skThemedPresentation(appState: appState)
         }
         .confirmationDialog(
             pendingDestructiveAction?.title ?? "",
@@ -217,7 +208,7 @@ public struct SidebarView: View {
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .frame(width: 24, height: 22)
                     .contentShape(Rectangle())
             }
@@ -234,7 +225,7 @@ public struct SidebarView: View {
     }
 
     private var inboxSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 2) {
             sidebarRow(.inbox, title: "Inbox", icon: "tray", badgeCount: appState.inboxAlbumCount)
                 .accessibilityLabel(
                     appState.inboxAlbumCount > 0
@@ -285,50 +276,67 @@ public struct SidebarView: View {
     }
 
     @ViewBuilder
-    private func collapsibleSectionHeader<MenuContent: View>(
+    private func collapsibleSidebarSection<SectionContent: View, MenuContent: View>(
         _ title: String,
         isExpanded: Binding<Bool>,
-        @ViewBuilder contextMenuContent: () -> MenuContent
+        @ViewBuilder content: () -> SectionContent,
+        @ViewBuilder headerContextMenu: () -> MenuContent
     ) -> some View {
-        HStack(spacing: 0) {
-            Text(title)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                isExpanded.wrappedValue.toggle()
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                    isExpanded.wrappedValue.toggle()
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(title)
+                        .font(SKTokens.captionFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-        }
-        .padding(.trailing, 20)
-        .contextMenu {
-            contextMenuContent()
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title) section")
+            .accessibilityValue(isExpanded.wrappedValue ? "Expanded" : "Collapsed")
+            .contextMenu {
+                headerContextMenu()
+            }
+
+            if isExpanded.wrappedValue {
+                VStack(alignment: .leading, spacing: 2) {
+                    content()
+                }
+            }
         }
     }
 
     private var librarySection: some View {
-        Section(isExpanded: $libraryExpanded) {
+        collapsibleSidebarSection("Library", isExpanded: $libraryExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .library)) { item in
                 configuredItemRow(item)
             }
-        } header: {
-            collapsibleSectionHeader("Library", isExpanded: $libraryExpanded) {
-                sectionHeaderContextMenu(for: .library)
-            }
+        } headerContextMenu: {
+            sectionHeaderContextMenu(for: .library)
         }
     }
 
     private var listenSection: some View {
-        Section(isExpanded: $listenExpanded) {
+        collapsibleSidebarSection("Listen", isExpanded: $listenExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .listen)) { item in
                 configuredItemRow(item)
             }
-        } header: {
-            collapsibleSectionHeader("Listen", isExpanded: $listenExpanded) {
-                sectionHeaderContextMenu(for: .listen)
-            }
+        } headerContextMenu: {
+            sectionHeaderContextMenu(for: .listen)
         }
     }
 
@@ -337,7 +345,7 @@ public struct SidebarView: View {
     }
 
     private var devicesSection: some View {
-        Section(isExpanded: $devicesExpanded) {
+        collapsibleSidebarSection("Devices", isExpanded: $devicesExpanded) {
             if livePortableDevices.isEmpty {
                 sidebarRow(.devices, title: "Portable & Folder Sync", icon: "externaldrive")
             } else {
@@ -345,15 +353,13 @@ public struct SidebarView: View {
                     sidebarRow(.device(device.id), title: device.name, icon: device.kind.systemImage)
                 }
             }
-        } header: {
-            collapsibleSectionHeader("Devices", isExpanded: $devicesExpanded) {
-                sectionHeaderContextMenu(for: .devices)
-            }
+        } headerContextMenu: {
+            sectionHeaderContextMenu(for: .devices)
         }
     }
 
     private var playlistsSection: some View {
-        Section(isExpanded: $playlistsExpanded) {
+        collapsibleSidebarSection("Playlists", isExpanded: $playlistsExpanded) {
             let rootFolders = appState.playlistFolders
                 .filter { $0.parentFolderID == nil }
                 .sorted { ($0.sortOrder, $0.name.lowercased()) < ($1.sortOrder, $1.name.lowercased()) }
@@ -407,35 +413,70 @@ public struct SidebarView: View {
                     onDelete: { pendingDestructiveAction = .deleteManualPlaylist(playlist) }
                 )
             }
-        } header: {
-            collapsibleSectionHeader("Playlists", isExpanded: $playlistsExpanded) {
-                Button("New Playlist…") {
-                    appState.activeSheet = .newManualPlaylist
-                }
-                Button("New Playlist Folder…") {
-                    appState.activeSheet = .newPlaylistFolder
-                }
-                Divider()
-                sectionHeaderContextMenu(for: .playlists)
+        } headerContextMenu: {
+            Button("New Playlist…") {
+                appState.activeSheet = .newManualPlaylist
             }
+            Button("New Playlist Folder…") {
+                appState.activeSheet = .newPlaylistFolder
+            }
+            Divider()
+            sectionHeaderContextMenu(for: .playlists)
         }
     }
 
     private var smartPlaylistsSection: some View {
-        Section(isExpanded: $smartPlaylistsExpanded) {
+        collapsibleSidebarSection("Smart Playlists", isExpanded: $smartPlaylistsExpanded) {
             ForEach(appState.smartPlaylists) { sp in
-                HStack(spacing: 8) {
-                    Image(systemName: "gearshape")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16)
-                    Text(sp.name)
-                        .lineLimit(1)
+                let dest = SidebarDestination.smartPlaylist(sp.id)
+                let selected = isDestinationSelected(dest)
+                Button {
+                    selectDestination(dest)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: max(12, textSize.bodyFontSize - 0.5), weight: selected ? .medium : .regular))
+                            .foregroundStyle(selected ? palette.accent : palette.secondaryInk)
+                            .frame(width: 16)
+                        Text(sp.name)
+                            .font(SKTokens.bodyFont(textSize, weight: selected ? .medium : .regular))
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(selected ? palette.selectionBackground : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(
+                                selected && contrast == .increased ? palette.selectionBorder : Color.clear,
+                                lineWidth: 1
+                            )
+                    )
+                    .contentShape(Rectangle())
                 }
-                .tag(SidebarDestination.smartPlaylist(sp.id))
+                .buttonStyle(.plain)
                 .contextMenu {
                     Button("Play Smart Playlist") {
                         Task { await playSmartPlaylist(sp) }
                     }
+                    Button("Play Next") {
+                        Task {
+                            let tracks = await resolveSmartPlaylistTracks(sp)
+                            if !tracks.isEmpty { appState.playNext(tracks) }
+                        }
+                    }
+                    Button("Add to Queue") {
+                        Task {
+                            let tracks = await resolveSmartPlaylistTracks(sp)
+                            if !tracks.isEmpty { appState.appendToQueue(tracks) }
+                        }
+                    }
+                    Divider()
                     Button("Edit Rules…") {
                         appState.activeSheet = .smartPlaylistEditor(sp)
                     }
@@ -455,91 +496,112 @@ public struct SidebarView: View {
                     }
                 }
                 .accessibilityLabel("Smart Playlist \(sp.name)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-        } header: {
-            collapsibleSectionHeader("Smart Playlists", isExpanded: $smartPlaylistsExpanded) {
-                Button("New Smart Playlist…") {
-                    appState.activeSheet = .smartPlaylistEditor(nil)
-                }
-                Divider()
-                sectionHeaderContextMenu(for: .smartPlaylists)
+        } headerContextMenu: {
+            Button("New Smart Playlist…") {
+                appState.activeSheet = .smartPlaylistEditor(nil)
             }
+            Divider()
+            sectionHeaderContextMenu(for: .smartPlaylists)
         }
     }
 
     private var browseSection: some View {
-        Section(isExpanded: $browseExpanded) {
+        collapsibleSidebarSection("Browse", isExpanded: $browseExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .browse)) { item in
                 configuredItemRow(item)
             }
-        } header: {
-            collapsibleSectionHeader("Browse", isExpanded: $browseExpanded) {
-                sectionHeaderContextMenu(for: .browse)
-            }
+        } headerContextMenu: {
+            sectionHeaderContextMenu(for: .browse)
         }
     }
 
     private var toolsSection: some View {
-        Section(isExpanded: $toolsExpanded) {
+        collapsibleSidebarSection("Tools", isExpanded: $toolsExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .tools)) { item in
                 configuredItemRow(item)
             }
-        } header: {
-            collapsibleSectionHeader("Tools", isExpanded: $toolsExpanded) {
-                sectionHeaderContextMenu(for: .tools)
-            }
+        } headerContextMenu: {
+            sectionHeaderContextMenu(for: .tools)
         }
-        .listItemTint(.monochrome)
     }
 
     private var sourcesSection: some View {
-        Section(isExpanded: $sourcesExpanded) {
+        collapsibleSidebarSection("Sources", isExpanded: $sourcesExpanded) {
             if appState.sources.isEmpty {
                 Button {
                     appState.activeSheet = .addSource
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Image(systemName: "folder.badge.plus")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: max(12, textSize.bodyFontSize - 0.5)))
+                            .foregroundStyle(palette.secondaryInk)
                             .frame(width: 16)
                         Text("Add Music Folder…")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.bodyFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else {
                 ForEach(appState.sources) { source in
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(source.isOnline ? palette.ink : palette.tertiaryInk)
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-                        Image(systemName: sourceIcon(for: source))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 16)
-                        Text(source.name)
-                            .font(SKTokens.bodyFont(textSize))
-                            .lineLimit(1)
-                            .foregroundStyle(source.isOnline ? .primary : .secondary)
-                        Spacer(minLength: 4)
-                        if source.isInbox {
-                            Text("Inbox")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    let dest = SidebarDestination.source(source.id)
+                    let selected = isDestinationSelected(dest)
+                    Button {
+                        selectDestination(dest)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(source.isOnline ? (selected ? palette.accent : palette.ink) : palette.tertiaryInk)
+                                .frame(width: 6, height: 6)
+                                .accessibilityHidden(true)
+                            Image(systemName: sourceIcon(for: source))
+                                .font(.system(size: max(12, textSize.bodyFontSize - 0.5), weight: selected ? .medium : .regular))
+                                .foregroundStyle(selected ? palette.accent : palette.secondaryInk)
+                                .frame(width: 16)
+                            Text(source.name)
+                                .font(SKTokens.bodyFont(textSize, weight: selected ? .medium : .regular))
+                                .lineLimit(1)
+                                .foregroundStyle(source.isOnline ? palette.ink : palette.secondaryInk)
+                            Spacer(minLength: 4)
+                            if source.isInbox {
+                                Text("Inbox")
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                            if !source.isOnline {
+                                Text("Offline")
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
                         }
-                        if !source.isOnline {
-                            Text("Offline")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(selected ? palette.selectionBackground : Color.clear)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    selected && contrast == .increased ? palette.selectionBorder : Color.clear,
+                                    lineWidth: 1
+                                )
+                        )
+                        .contentShape(Rectangle())
                     }
-                    .tag(SidebarDestination.source(source.id))
+                    .buttonStyle(.plain)
                     .help("\(source.rootPath) (\(source.isOnline ? "Online" : "Offline"))")
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Source \(source.name)")
                     .accessibilityValue(source.isOnline ? "Online" : "Offline")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                     .contextMenu {
                         if !source.isOnline {
                             Button("Reconnect Folder…") {
@@ -559,20 +621,18 @@ public struct SidebarView: View {
                         Button("Remove Source (Keep Tracks)") {
                             Task { await appState.removeSource(source, deleteTracks: false) }
                         }
-                        Button("Remove Source & Delete Tracks", role: .destructive) {
+                        Button("Remove Source & Remove Tracks from Library", role: .destructive) {
                             pendingDestructiveAction = .removeSourceAndDeleteTracks(source)
                         }
                     }
                 }
             }
-        } header: {
-            collapsibleSectionHeader("Sources", isExpanded: $sourcesExpanded) {
-                Button("Add Music Folder…") {
-                    appState.activeSheet = .addSource
-                }
-                Divider()
-                sectionHeaderContextMenu(for: .sources)
+        } headerContextMenu: {
+            Button("Add Music Folder…") {
+                appState.activeSheet = .addSource
             }
+            Divider()
+            sectionHeaderContextMenu(for: .sources)
         }
     }
 
@@ -641,17 +701,50 @@ public struct SidebarView: View {
         badgeCount: Int = 0,
         itemID: SidebarItemID? = nil
     ) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
-            Text(title)
-                .font(SKTokens.bodyFont(textSize))
-                .lineLimit(1)
+        let selected = isDestinationSelected(destination)
+        return Button {
+            selectDestination(destination)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: max(12, textSize.bodyFontSize - 0.5), weight: selected ? .medium : .regular))
+                    .foregroundStyle(selected ? palette.accent : palette.secondaryInk)
+                    .frame(width: 16)
+                Text(title)
+                    .font(SKTokens.bodyFont(textSize, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if badgeCount > 0 {
+                    Text("\(badgeCount)")
+                        .font(SKTokens.monoCaption(textSize, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(selected ? palette.accentText : palette.secondaryInk)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(selected ? palette.accentSoftFill : palette.ink.opacity(0.08))
+                        )
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(selected ? palette.selectionBackground : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(
+                        selected && contrast == .increased ? palette.selectionBorder : Color.clear,
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding))
-        .badge(badgeCount)
-        .tag(destination)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
             if let itemID {
                 Button("Hide from Sidebar") {
@@ -675,18 +768,23 @@ public struct SidebarView: View {
     // MARK: - Actions
 
     private func playManualPlaylist(_ playlist: ManualPlaylist) async {
-        let tracks = playlist.trackIDs.compactMap { appState.tracksByID[$0] }
+        let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
         await appState.playTracks(tracks)
     }
 
-    private func playSmartPlaylist(_ sp: SmartPlaylist) async {
+    private func resolveSmartPlaylistTracks(_ sp: SmartPlaylist) async -> [Track] {
+        await appState.ensureAllTracksHydratedIfNeeded()
         let sourceNames = Dictionary(uniqueKeysWithValues: appState.sources.map { ($0.id, $0.name) })
-        let tracks = appState.smartPlaylistEvaluator.evaluate(
+        return appState.smartPlaylistEvaluator.evaluate(
             sp,
             tracks: appState.allTracks,
             virtualTagDefinitions: appState.virtualTags,
             sourceNames: sourceNames
         )
+    }
+
+    private func playSmartPlaylist(_ sp: SmartPlaylist) async {
+        let tracks = await resolveSmartPlaylistTracks(sp)
         await appState.playTracks(tracks)
     }
 
@@ -756,24 +854,20 @@ public struct SidebarView: View {
         panel.allowedContentTypes = [UTType(filenameExtension: "m3u8") ?? .plainText]
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let sourceNames = Dictionary(uniqueKeysWithValues: appState.sources.map { ($0.id, $0.name) })
-        let tracks = appState.smartPlaylistEvaluator.evaluate(
-            sp,
-            tracks: appState.allTracks,
-            virtualTagDefinitions: appState.virtualTags,
-            sourceNames: sourceNames
-        )
-        do {
-            try PlaylistFileIO.exportPlaylist(
-                name: sp.name,
-                tracks: tracks,
-                to: url,
-                format: .m3u8,
-                useRelativePaths: true
-            )
-            appState.showToast("Exported M3U8", detail: url.lastPathComponent)
-        } catch {
-            appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+        Task { @MainActor in
+            let tracks = await resolveSmartPlaylistTracks(sp)
+            do {
+                try PlaylistFileIO.exportPlaylist(
+                    name: sp.name,
+                    tracks: tracks,
+                    to: url,
+                    format: .m3u8,
+                    useRelativePaths: true
+                )
+                appState.showToast("Exported M3U8", detail: url.lastPathComponent)
+            } catch {
+                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            }
         }
     }
 
@@ -813,18 +907,20 @@ public struct SidebarView: View {
         panel.allowedContentTypes = [UTType(filenameExtension: "m3u8") ?? .plainText]
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let tracks = playlist.trackIDs.compactMap { appState.tracksByID[$0] }
-        do {
-            try PlaylistFileIO.exportPlaylist(
-                name: playlist.name,
-                tracks: tracks,
-                to: url,
-                format: .m3u8,
-                useRelativePaths: true
-            )
-            appState.showToast("Exported M3U8", detail: url.lastPathComponent)
-        } catch {
-            appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+        Task { @MainActor in
+            let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
+            do {
+                try PlaylistFileIO.exportPlaylist(
+                    name: playlist.name,
+                    tracks: tracks,
+                    to: url,
+                    format: .m3u8,
+                    useRelativePaths: true
+                )
+                appState.showToast("Exported M3U8", detail: url.lastPathComponent)
+            } catch {
+                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            }
         }
     }
 }
@@ -832,6 +928,11 @@ public struct SidebarView: View {
 // MARK: - Nested Folder & Drop-Enabled Playlist Rows
 
 private struct PlaylistFolderDisclosureRow: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.skRowDensity) private var rowDensity
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let folder: PlaylistFolder
     let allFolders: [PlaylistFolder]
     let allPlaylists: [ManualPlaylist]
@@ -853,46 +954,81 @@ private struct PlaylistFolderDisclosureRow: View {
             .filter { $0.folderID == folder.id }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
-        DisclosureGroup(isExpanded: $isExpanded) {
-            ForEach(childFolders) { sub in
-                PlaylistFolderDisclosureRow(
-                    folder: sub,
-                    allFolders: allFolders,
-                    allPlaylists: allPlaylists,
-                    onPlay: onPlay,
-                    onRenamePlaylist: onRenamePlaylist,
-                    onExportM3U8: onExportM3U8,
-                    onDeletePlaylist: onDeletePlaylist,
-                    onRenameFolder: onRenameFolder,
-                    onDeleteFolder: onDeleteFolder,
-                    onCreatePlaylistInFolder: onCreatePlaylistInFolder
-                )
-            }
-            ForEach(childPlaylists) { playlist in
-                ManualPlaylistSidebarRow(
-                    playlist: playlist,
-                    onPlay: { onPlay(playlist) },
-                    onRename: { onRenamePlaylist(playlist) },
-                    onExportM3U8: { onExportM3U8(playlist) },
-                    onDelete: { onDeletePlaylist(playlist) }
-                )
-            }
-        } label: {
-            Label(folder.name, systemImage: "folder")
-                .lineLimit(1)
-                .listItemTint(.monochrome)
-                .contextMenu {
-                    Button("New Playlist in Folder") { onCreatePlaylistInFolder(folder) }
-                    Button("Rename Folder…") { onRenameFolder(folder) }
-                    Divider()
-                    Button("Delete Folder", role: .destructive) { onDeleteFolder(folder) }
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                    isExpanded.toggle()
                 }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .frame(width: 10)
+                        .accessibilityHidden(true)
+                    Image(systemName: "folder")
+                        .font(.system(size: max(12, textSize.bodyFontSize - 0.5)))
+                        .foregroundStyle(palette.secondaryInk)
+                        .frame(width: 16)
+                    Text(folder.name)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Playlist Folder \(folder.name)")
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .contextMenu {
+                Button("New Playlist in Folder") { onCreatePlaylistInFolder(folder) }
+                Button("Rename Folder…") { onRenameFolder(folder) }
+                Divider()
+                Button("Delete Folder", role: .destructive) { onDeleteFolder(folder) }
+            }
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(childFolders) { sub in
+                        PlaylistFolderDisclosureRow(
+                            folder: sub,
+                            allFolders: allFolders,
+                            allPlaylists: allPlaylists,
+                            onPlay: onPlay,
+                            onRenamePlaylist: onRenamePlaylist,
+                            onExportM3U8: onExportM3U8,
+                            onDeletePlaylist: onDeletePlaylist,
+                            onRenameFolder: onRenameFolder,
+                            onDeleteFolder: onDeleteFolder,
+                            onCreatePlaylistInFolder: onCreatePlaylistInFolder
+                        )
+                    }
+                    ForEach(childPlaylists) { playlist in
+                        ManualPlaylistSidebarRow(
+                            playlist: playlist,
+                            onPlay: { onPlay(playlist) },
+                            onRename: { onRenamePlaylist(playlist) },
+                            onExportM3U8: { onExportM3U8(playlist) },
+                            onDelete: { onDeletePlaylist(playlist) }
+                        )
+                    }
+                }
+                .padding(.leading, 14)
+            }
         }
     }
 }
 
 private struct ManualPlaylistSidebarRow: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.skRowDensity) private var rowDensity
+    @Environment(\.colorSchemeContrast) private var contrast
 
     let playlist: ManualPlaylist
     let onPlay: () -> Void
@@ -902,38 +1038,69 @@ private struct ManualPlaylistSidebarRow: View {
 
     @State private var isDropTargeted = false
 
+    private var isSelected: Bool {
+        appState.destination == .manualPlaylist(playlist.id)
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "music.note.list")
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
-            Text(playlist.name)
-                .lineLimit(1)
-        }
-            .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: isDropTargeted ? 1.5 : 0)
+        Button {
+            appState.destination = .manualPlaylist(playlist.id)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "music.note.list")
+                    .font(.system(size: max(12, textSize.bodyFontSize - 0.5), weight: isSelected ? .medium : .regular))
+                    .foregroundStyle(isSelected ? palette.accent : palette.secondaryInk)
+                    .frame(width: 16)
+                Text(playlist.name)
+                    .font(SKTokens.bodyFont(textSize, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSelected ? palette.selectionBackground : Color.clear)
             )
-            .tag(SidebarDestination.manualPlaylist(playlist.id))
-            .onDrop(of: [.sonoKeepTrackID, .fileURL, .utf8PlainText], isTargeted: $isDropTargeted) { providers in
-                handleDrop(providers: providers)
-            }
-            .contextMenu {
-                Button("Play") { onPlay() }
-                Button("Play Next") {
-                    Task {
-                        let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
-                        if !tracks.isEmpty { appState.playNext(tracks) }
-                    }
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(
+                        isDropTargeted
+                            ? palette.accent
+                            : (isSelected && contrast == .increased ? palette.selectionBorder : Color.clear),
+                        lineWidth: isDropTargeted ? 1.5 : 1
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onDrop(of: [.sonoKeepTrackID, .fileURL, .utf8PlainText], isTargeted: $isDropTargeted) { providers in
+            handleDrop(providers: providers)
+        }
+        .contextMenu {
+            Button("Play") { onPlay() }
+            Button("Play Next") {
+                Task {
+                    let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
+                    if !tracks.isEmpty { appState.playNext(tracks) }
                 }
-                Divider()
-                Button("Rename…") { onRename() }
-                Button("Export M3U8…") { onExportM3U8() }
-                Divider()
-                Button("Delete", role: .destructive) { onDelete() }
             }
-            .accessibilityLabel("Playlist \(playlist.name), \(playlist.trackIDs.count) tracks")
-            .accessibilityHint("Drop tracks here to add to playlist")
+            Button("Add to Queue") {
+                Task {
+                    let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
+                    if !tracks.isEmpty { appState.appendToQueue(tracks) }
+                }
+            }
+            Divider()
+            Button("Rename…") { onRename() }
+            Button("Export M3U8…") { onExportM3U8() }
+            Divider()
+            Button("Delete", role: .destructive) { onDelete() }
+        }
+        .accessibilityLabel("Playlist \(playlist.name), \(playlist.trackIDs.count) \(playlist.trackIDs.count == 1 ? "track" : "tracks")")
+        .accessibilityHint("Drop tracks here to add to playlist")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
@@ -1020,6 +1187,7 @@ private struct ManualPlaylistSidebarRow: View {
 }
 
 private struct RenameItemSheet: View {
+    @Environment(\.skPalette) private var palette
     let title: String
     let initialName: String
     @Binding var text: String
@@ -1031,6 +1199,7 @@ private struct RenameItemSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
                 .font(.headline)
+                .foregroundStyle(palette.ink)
             TextField("Name", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .focused($isFieldFocused)
@@ -1046,6 +1215,7 @@ private struct RenameItemSheet: View {
         }
         .padding(20)
         .frame(width: 320)
+        .background(palette.background)
         .onAppear {
             if text.isEmpty { text = initialName }
             isFieldFocused = true

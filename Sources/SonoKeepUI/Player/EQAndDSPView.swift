@@ -9,6 +9,9 @@ import SonoKeepAudio
 /// AutoEQ headphone profiles across launches via `AppState`.
 public struct EQAndDSPView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
 
     public let isPopover: Bool
     public let onOpenFullStudio: (() -> Void)?
@@ -36,6 +39,17 @@ public struct EQAndDSPView: View {
         "31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"
     ]
 
+    private static let spokenBandLabels: [String] = [
+        "31 Hertz", "62 Hertz", "125 Hertz", "250 Hertz", "500 Hertz",
+        "1 kilohertz", "2 kilohertz", "4 kilohertz", "8 kilohertz", "16 kilohertz"
+    ]
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(palette.hairline)
+            .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+    }
+
     public init(isPopover: Bool = false, onOpenFullStudio: (() -> Void)? = nil) {
         self.isPopover = isPopover
         self.onOpenFullStudio = onOpenFullStudio
@@ -62,6 +76,7 @@ public struct EQAndDSPView: View {
         }
         .sheet(isPresented: $showSavePresetSheet) {
             savePresetSheet
+                .skThemedPresentation(appState: appState)
         }
     }
 
@@ -71,7 +86,8 @@ public struct EQAndDSPView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Equalizer & Effects")
-                    .font(.subheadline.weight(.semibold))
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
                 Spacer()
                 Button("Open Full Console…") {
                     if let onOpenFullStudio {
@@ -81,7 +97,7 @@ public struct EQAndDSPView: View {
                     }
                 }
                 .buttonStyle(.link)
-                .font(.caption)
+                .font(SKTokens.captionFont(textSize))
             }
 
             Picker("DSP Section", selection: $popoverTab) {
@@ -100,11 +116,11 @@ public struct EQAndDSPView: View {
                         graphicEQSection(compact: true)
                     case .parametric:
                         headphoneProfileSection(compact: true)
-                        Divider()
+                        hairline
                         parametricEQSection(compact: true)
                     case .dynamics:
                         replayGainSection
-                        Divider()
+                        hairline
                         crossfeedAndTransitionsSection
                     }
                 }
@@ -114,6 +130,7 @@ public struct EQAndDSPView: View {
         }
         .padding(12)
         .frame(width: 420)
+        .background(palette.background)
     }
 
     // MARK: - Full Console Layout
@@ -123,41 +140,45 @@ public struct EQAndDSPView: View {
             HStack(spacing: 10) {
                 Text("Equalizer & Effects")
                     .font(.headline)
+                    .foregroundStyle(palette.ink)
                 Spacer()
-                let badgeStyle = SignalQualityStyle.forBadge(appState.currentTrack == nil ? nil : appState.signalPath.badge)
+                let badgeStyle = SignalQualityStyle.forBadge(appState.currentTrack == nil ? nil : appState.signalPath.badge, accent: palette.accent)
                 HStack(spacing: 5) {
                     Circle()
                         .fill(badgeStyle.dotColor)
                         .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
                     Text(badgeStyle.label)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
 
-            Divider()
+            hairline
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     graphicEQSection(compact: false)
 
-                    Divider()
+                    hairline
 
                     parametricEQSection(compact: false)
 
-                    Divider()
+                    hairline
 
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 16) {
                             headphoneProfileSection(compact: false)
-                            Divider()
+                            hairline
                             crossfeedAndTransitionsSection
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Divider()
+                        Rectangle()
+                            .fill(palette.hairline)
+                            .frame(width: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
 
                         replayGainSection
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -166,73 +187,34 @@ public struct EQAndDSPView: View {
                 .padding(18)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
     }
 
     // MARK: - 10-Band Graphic Equalizer + Log-Scale Response Plot
 
     private func graphicEQSection(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Toggle("Equalizer", isOn: Binding(
-                    get: { appState.preferences.eqEnabled },
-                    set: { enabled in
-                        appState.preferences.eqEnabled = enabled
-                        appState.playbackEngine.equalizer.isEnabled = enabled
-                        curveRevision &+= 1
-                        appState.savePreferences()
+            if compact {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        equalizerToggleControl
+                        Spacer(minLength: 4)
+                        equalizerPresetPickerControl
+                        deleteCustomPresetButton
                     }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .font(.subheadline.weight(.semibold))
-
-                Picker("Preset", selection: Binding<String>(
-                    get: { appState.activeEQPreset.id },
-                    set: { presetID in
-                        if let preset = appState.eqPresets.first(where: { $0.id == presetID }) {
-                            applySelectedPreset(preset)
-                        }
-                    }
-                )) {
-                    ForEach(appState.eqPresets) { preset in
-                        Text(preset.name).tag(preset.id)
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        equalizerActionButtons
                     }
                 }
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(minWidth: 115, maxWidth: 170)
-                .accessibilityLabel("Equalizer preset")
-
-                if !appState.activeEQPreset.isBuiltIn {
-                    Button(role: .destructive) {
-                        deleteActiveCustomPreset()
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.caption)
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Delete custom preset \"\(appState.activeEQPreset.name)\"")
-                    .accessibilityLabel("Delete custom equalizer preset")
+            } else {
+                HStack(spacing: 8) {
+                    equalizerToggleControl
+                    equalizerPresetPickerControl
+                    deleteCustomPresetButton
+                    Spacer(minLength: 4)
+                    equalizerActionButtons
                 }
-
-                Spacer(minLength: 4)
-
-                Button("Reset Flat") {
-                    resetEqualizerFlat()
-                }
-                .controlSize(.small)
-
-                Button("Save Preset…") {
-                    newPresetName = ""
-                    if isPopover {
-                        isInlineSavingPreset = true
-                        isInlinePresetFieldFocused = true
-                    } else {
-                        showSavePresetSheet = true
-                    }
-                }
-                .controlSize(.small)
             }
 
             if isPopover && isInlineSavingPreset {
@@ -275,8 +257,8 @@ public struct EQAndDSPView: View {
 
             HStack(spacing: 8) {
                 Text("Preamp")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
                     .frame(width: 48, alignment: .leading)
 
                 Slider(
@@ -309,24 +291,30 @@ public struct EQAndDSPView: View {
                     curveRevision &+= 1
                     persistLiveEQPresetNow()
                 }
+                .accessibilityAction(named: "Reset to 0 decibels") {
+                    resetPreampToZero()
+                }
 
-                Text(String(format: "%+.1f dB", preampDb))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 52, alignment: .trailing)
-                    .onTapGesture(count: 2) {
-                        preampDb = 0.0
-                        appState.playbackEngine.equalizer.preampDb = 0.0
-                        curveRevision &+= 1
-                        persistLiveEQPresetNow()
-                    }
-                    .help("Double-click to reset preamp to 0.0 dB")
+                Button {
+                    resetPreampToZero()
+                } label: {
+                    Text(String(format: "%+.1f dB", preampDb))
+                        .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
+                        .foregroundStyle(abs(preampDb) > 0.05 ? palette.accentText : palette.secondaryInk)
+                        .frame(width: 54, alignment: .trailing)
+                }
+                .buttonStyle(.plain)
+                .help("Click to reset preamp to 0.0 dB")
+                .accessibilityLabel("Reset preamp to 0 decibels")
+                .accessibilityValue(String(format: "%+.1f decibels", preampDb))
             }
 
             HStack(spacing: compact ? 4 : 8) {
                 ForEach(0..<10, id: \.self) { index in
                     VerticalEQFader(
                         label: Self.bandLabels[index],
+                        spokenLabel: Self.spokenBandLabels[index],
                         value: Binding(
                             get: { index < graphicGains.count ? graphicGains[index] : 0.0 },
                             set: { newGain in
@@ -348,6 +336,83 @@ public struct EQAndDSPView: View {
             }
             .padding(.top, 2)
         }
+    }
+
+    private var equalizerToggleControl: some View {
+        Toggle("Equalizer", isOn: Binding(
+            get: { appState.preferences.eqEnabled },
+            set: { enabled in
+                appState.preferences.eqEnabled = enabled
+                appState.playbackEngine.equalizer.isEnabled = enabled
+                curveRevision &+= 1
+                appState.savePreferences()
+            }
+        ))
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+        .foregroundStyle(palette.ink)
+    }
+
+    private var equalizerPresetPickerControl: some View {
+        Picker("Preset", selection: Binding<String>(
+            get: { appState.activeEQPreset.id },
+            set: { presetID in
+                if let preset = appState.eqPresets.first(where: { $0.id == presetID }) {
+                    applySelectedPreset(preset)
+                }
+            }
+        )) {
+            ForEach(appState.eqPresets) { preset in
+                Text(preset.name).tag(preset.id)
+            }
+        }
+        .labelsHidden()
+        .controlSize(.small)
+        .frame(minWidth: 115, maxWidth: 170)
+        .accessibilityLabel("Equalizer preset")
+    }
+
+    @ViewBuilder
+    private var deleteCustomPresetButton: some View {
+        if !appState.activeEQPreset.isBuiltIn {
+            Button(role: .destructive) {
+                deleteActiveCustomPreset()
+            } label: {
+                Image(systemName: "trash")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.criticalTextColor)
+            }
+            .buttonStyle(.borderless)
+            .help("Delete custom preset \"\(appState.activeEQPreset.name)\"")
+            .accessibilityLabel("Delete custom equalizer preset")
+        }
+    }
+
+    @ViewBuilder
+    private var equalizerActionButtons: some View {
+        Button("Reset Flat") {
+            resetEqualizerFlat()
+        }
+        .controlSize(.small)
+
+        Button("Save Preset…") {
+            newPresetName = ""
+            if isPopover {
+                isInlineSavingPreset = true
+                isInlinePresetFieldFocused = true
+            } else {
+                showSavePresetSheet = true
+            }
+        }
+        .controlSize(.small)
+    }
+
+    private func resetPreampToZero() {
+        preampDb = 0.0
+        appState.playbackEngine.equalizer.preampDb = 0.0
+        curveRevision &+= 1
+        persistLiveEQPresetNow()
     }
 
     // MARK: - Parametric EQ Bands
@@ -384,7 +449,7 @@ public struct EQAndDSPView: View {
         let usesGain = (band.filterType != .lowPass && band.filterType != .highPass)
 
         return HStack(spacing: 6) {
-            Toggle("", isOn: Binding(
+            Toggle("Enable band \(index + 1)", isOn: Binding(
                 get: { band.isEnabled },
                 set: { enabled in
                     updateParametricBand(at: index, immediatePersist: true) { $0.isEnabled = enabled }
@@ -491,7 +556,7 @@ public struct EQAndDSPView: View {
                             }
                         }
                     ),
-                    in: -12.0...12.0,
+                    in: -18.0...18.0,
                     onEditingChanged: { editing in
                         if !editing {
                             flushPendingEQPersist()
@@ -583,14 +648,16 @@ public struct EQAndDSPView: View {
     // MARK: - ReplayGain
 
     private var replayGainSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        let isOff = (appState.preferences.replayGain.mode == .off)
+        return VStack(alignment: .leading, spacing: 9) {
             Text("ReplayGain")
-                .font(.subheadline.weight(.semibold))
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
 
             HStack {
                 Text("Mode")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
                 Spacer()
                 Picker("ReplayGain Mode", selection: Binding(
                     get: { appState.preferences.replayGain.mode },
@@ -626,6 +693,8 @@ public struct EQAndDSPView: View {
                 step: 0.5,
                 formatted: String(format: "%+.1f dB", appState.preferences.replayGain.preampDb)
             )
+            .disabled(isOff)
+            .opacity(isOff ? 0.55 : 1.0)
 
             labeledSliderRow(
                 title: "Non-RG Preamp",
@@ -642,6 +711,8 @@ public struct EQAndDSPView: View {
                 step: 0.5,
                 formatted: String(format: "%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb)
             )
+            .disabled(isOff)
+            .opacity(isOff ? 0.55 : 1.0)
 
             Toggle("Prevent Clipping (Peak Limiter)", isOn: Binding(
                 get: { appState.preferences.replayGain.preventClipping },
@@ -653,14 +724,17 @@ public struct EQAndDSPView: View {
             ))
             .toggleStyle(.switch)
             .controlSize(.small)
-            .font(.caption)
+            .font(SKTokens.captionFont(textSize))
+            .foregroundStyle(palette.ink)
+            .disabled(isOff)
+            .opacity(isOff ? 0.55 : 1.0)
 
             if let track = appState.currentTrack {
                 let trackGain = track.replayGainTrackDb.map { String(format: "%+.2f dB", $0) } ?? "Not set"
                 let albumGain = track.replayGainAlbumDb.map { String(format: "%+.2f dB", $0) } ?? "Not set"
                 Text("Current track · Track \(trackGain) · Album \(albumGain)")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
             }
         }
     }
@@ -738,9 +812,15 @@ public struct EQAndDSPView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Save Custom EQ Preset")
                 .font(.headline)
+                .foregroundStyle(palette.ink)
 
             TextField("Preset Name", text: $newPresetName)
                 .textFieldStyle(.roundedBorder)
+                .onSubmit {
+                    guard !newPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                    saveCustomPreset()
+                    showSavePresetSheet = false
+                }
 
             HStack {
                 Spacer()
@@ -759,6 +839,7 @@ public struct EQAndDSPView: View {
         }
         .padding(16)
         .frame(width: 300)
+        .background(palette.background)
     }
 
     // MARK: - Shared Row Helper
@@ -772,8 +853,8 @@ public struct EQAndDSPView: View {
     ) -> some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
                 .frame(width: 88, alignment: .leading)
 
             Slider(value: value, in: range, step: step)
@@ -786,8 +867,9 @@ public struct EQAndDSPView: View {
                 }
 
             Text(formatted)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(SKTokens.monoCaption(textSize))
+                .monospacedDigit()
+                .foregroundStyle(palette.secondaryInk)
                 .frame(width: 54, alignment: .trailing)
         }
     }
@@ -953,6 +1035,9 @@ public struct EQAndDSPView: View {
 // MARK: - Hairline-Bordered Log-Scale Frequency Response Plot
 
 private struct FrequencyResponseCurveCanvas: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
     let equalizer: EqualizerDSP
     let isEffectivelyActive: Bool
     let parametricBands: [EQBand]
@@ -982,9 +1067,9 @@ private struct FrequencyResponseCurveCanvas: View {
                 height: max(10, size.height - insetTop - insetBottom)
             )
 
-            let bgPath = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4)
-            context.fill(bgPath, with: .color(Color(nsColor: .controlBackgroundColor)))
-            context.stroke(bgPath, with: .color(Color.primary.opacity(0.12)), lineWidth: 0.5)
+            let bgPath = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: SKTokens.controlRadius)
+            context.fill(bgPath, with: .color(palette.surface))
+            context.stroke(bgPath, with: .color(palette.hairline), lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
 
             func xForFreq(_ f: Double) -> CGFloat {
                 let norm = (log10(max(Self.minFreq, min(Self.maxFreq, f))) - log10(Self.minFreq))
@@ -1006,13 +1091,13 @@ private struct FrequencyResponseCurveCanvas: View {
                 let isZero = abs(db) < 0.01
                 context.stroke(
                     line,
-                    with: .color(Color.primary.opacity(isZero ? 0.22 : 0.07)),
+                    with: .color(palette.ink.opacity(isZero ? 0.24 : 0.08)),
                     lineWidth: isZero ? 0.75 : 0.5
                 )
 
                 let label = Text(db == 0 ? "0" : String(format: "%+.0f", db))
-                    .font(Font.caption2.monospacedDigit())
-                    .foregroundColor(.secondary)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundColor(palette.secondaryInk)
                 context.draw(label, at: CGPoint(x: insetLeft - 4, y: y), anchor: .trailing)
             }
 
@@ -1021,11 +1106,11 @@ private struct FrequencyResponseCurveCanvas: View {
                 var line = Path()
                 line.move(to: CGPoint(x: x, y: plotRect.minY))
                 line.addLine(to: CGPoint(x: x, y: plotRect.maxY))
-                context.stroke(line, with: .color(Color.primary.opacity(0.06)), lineWidth: 0.5)
+                context.stroke(line, with: .color(palette.ink.opacity(0.07)), lineWidth: 0.5)
 
                 let label = Text(labelStr)
-                    .font(Font.caption2.monospacedDigit())
-                    .foregroundColor(.secondary)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundColor(palette.secondaryInk)
                 context.draw(label, at: CGPoint(x: x, y: plotRect.maxY + 8), anchor: .center)
             }
 
@@ -1054,8 +1139,8 @@ private struct FrequencyResponseCurveCanvas: View {
             fillPath.addLine(to: CGPoint(x: plotRect.maxX, y: zeroY))
             fillPath.closeSubpath()
 
-            let strokeColor: Color = isEffectivelyActive ? .accentColor : .secondary.opacity(0.55)
-            context.fill(fillPath, with: .color(strokeColor.opacity(isEffectivelyActive ? 0.12 : 0.05)))
+            let strokeColor: Color = isEffectivelyActive ? palette.accent : palette.secondaryInk.opacity(0.55)
+            context.fill(fillPath, with: .color(strokeColor.opacity(isEffectivelyActive ? 0.14 : 0.05)))
             context.stroke(
                 curve,
                 with: .color(strokeColor),
@@ -1067,8 +1152,8 @@ private struct FrequencyResponseCurveCanvas: View {
                 let db = equalizer.combinedMagnitudeResponseDb(atFrequencyHz: band.frequencyHz)
                 let y = yForDb(db)
                 let dotRect = CGRect(x: x - 3, y: y - 3, width: 6, height: 6)
-                context.fill(Path(ellipseIn: dotRect), with: .color(Color.accentColor))
-                context.stroke(Path(ellipseIn: dotRect), with: .color(Color(nsColor: .controlBackgroundColor)), lineWidth: 1)
+                context.fill(Path(ellipseIn: dotRect), with: .color(palette.accent))
+                context.stroke(Path(ellipseIn: dotRect), with: .color(palette.surface), lineWidth: 1)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -1080,7 +1165,10 @@ private struct FrequencyResponseCurveCanvas: View {
 // MARK: - Vertical EQ Fader
 
 private struct VerticalEQFader: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
     let label: String
+    let spokenLabel: String
     @Binding var value: Double
     let range: ClosedRange<Double>
     let isActive: Bool
@@ -1088,13 +1176,17 @@ private struct VerticalEQFader: View {
     let onCommit: () -> Void
 
     @State private var isDragging: Bool = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         VStack(spacing: 4) {
             Text(String(format: "%+.1f", value))
-                .font(.system(size: 9, weight: .regular).monospacedDigit())
-                .foregroundStyle(abs(value) > 0.05 && isActive ? Color.accentColor : .secondary)
-                .frame(height: 12)
+                .font(SKTokens.monoCaption(textSize))
+                .monospacedDigit()
+                .foregroundStyle(abs(value) > 0.05 && isActive ? palette.accentText : palette.secondaryInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(height: 14)
 
             GeometryReader { geo in
                 let h = max(20, geo.size.height)
@@ -1105,12 +1197,12 @@ private struct VerticalEQFader: View {
 
                 ZStack {
                     RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                        .fill(Color.primary.opacity(0.14))
+                        .fill(palette.ink.opacity(0.14))
                         .frame(width: 3, height: h)
                         .position(x: midX, y: midY)
 
                     Rectangle()
-                        .fill(Color.primary.opacity(0.28))
+                        .fill(palette.ink.opacity(0.28))
                         .frame(width: 10, height: 0.75)
                         .position(x: midX, y: midY)
 
@@ -1118,19 +1210,19 @@ private struct VerticalEQFader: View {
                     let fillHeight = abs(thumbY - midY)
                     if fillHeight > 0.5 {
                         RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                            .fill(isActive ? Color.accentColor : Color.secondary.opacity(0.45))
+                            .fill(isActive ? palette.accent : palette.secondaryInk.opacity(0.45))
                             .frame(width: 3, height: fillHeight)
                             .position(x: midX, y: fillTop + fillHeight * 0.5)
                     }
 
                     RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                        .fill(Color(nsColor: .controlColor))
+                        .fill(palette.surface)
                         .frame(width: 14, height: 9)
                         .overlay(
                             RoundedRectangle(cornerRadius: 2.5, style: .continuous)
                                 .strokeBorder(
-                                    isDragging ? Color.accentColor : Color.primary.opacity(0.28),
-                                    lineWidth: isDragging ? 1.25 : 0.75
+                                    (isDragging || isFocused) ? palette.accent : palette.ink.opacity(0.32),
+                                    lineWidth: (isDragging || isFocused) ? 1.25 : 0.75
                                 )
                         )
                         .position(x: midX, y: min(max(thumbY, 4.5), h - 4.5))
@@ -1161,17 +1253,41 @@ private struct VerticalEQFader: View {
             .frame(height: trackHeight)
 
             Text(label)
-                .font(Font.caption2.weight(.regular).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(height: 13)
+                .font(SKTokens.monoCaption(textSize))
+                .monospacedDigit()
+                .foregroundStyle(palette.secondaryInk)
+                .frame(height: 14)
         }
+        .padding(.vertical, 2)
         .frame(maxWidth: .infinity)
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .strokeBorder(isFocused ? palette.accent : Color.clear, lineWidth: 1)
+        )
+        .focusable()
+        .focused($isFocused)
+        .focusEffectDisabledIfAvailable()
+        .onKeyPressIfAvailable(.upArrow) {
+            value = min(range.upperBound, ((value + 0.5) * 2.0).rounded() / 2.0)
+            onCommit()
+            return .handled
+        }
+        .onKeyPressIfAvailable(.downArrow) {
+            value = max(range.lowerBound, ((value - 0.5) * 2.0).rounded() / 2.0)
+            onCommit()
+            return .handled
+        }
+        .help("\(spokenLabel): \(String(format: "%+.1f dB", value)). Double-click or use arrow keys to adjust.")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label) Hz equalizer band")
+        .accessibilityLabel("\(spokenLabel) equalizer band")
         .accessibilityValue(String(format: "%+.1f decibels", value))
         .accessibilityAdjustableAction { direction in
             let delta: Double = (direction == .increment) ? 1.0 : -1.0
             value = max(range.lowerBound, min(range.upperBound, value + delta))
+            onCommit()
+        }
+        .accessibilityAction(named: "Reset to 0 decibels") {
+            value = 0.0
             onCommit()
         }
     }

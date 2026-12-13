@@ -4,6 +4,8 @@ import SonoKeepCore
 
 public struct VirtualTagsEditorView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     @State private var selectedTagID: UUID?
     @State private var editID: UUID = UUID()
@@ -13,6 +15,7 @@ public struct VirtualTagsEditorView: View {
     @State private var editExpression: String = ""
     @State private var editIsBuiltIn: Bool = false
     @State private var searchText: String = ""
+    @State private var confirmDeleteTag: Bool = false
 
     public init() {}
 
@@ -79,16 +82,19 @@ public struct VirtualTagsEditorView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("Virtual Tags")
-                    .font(.subheadline.weight(.semibold))
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
                 Spacer()
                 Button("New Virtual Tag") {
                     beginNewVirtualTag()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            .background(palette.surface)
 
             Divider()
 
@@ -114,7 +120,7 @@ public struct VirtualTagsEditorView: View {
                             if customs.isEmpty {
                                 Text("No custom tags")
                                     .font(.caption)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(palette.tertiaryInk)
                             } else {
                                 ForEach(customs) { tag in
                                     virtualTagListRow(tag).tag(tag.id)
@@ -123,6 +129,8 @@ public struct VirtualTagsEditorView: View {
                         }
                     }
                     .listStyle(.sidebar)
+                    .scrollContentBackground(.hidden)
+                    .background(palette.surface)
                 }
                 .frame(minWidth: 210, idealWidth: 240, maxWidth: 300)
 
@@ -138,7 +146,19 @@ public struct VirtualTagsEditorView: View {
                 .frame(minWidth: 440)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
+        .confirmationDialog(
+            "Delete virtual tag \"\(editDisplayName.isEmpty ? sanitizedKey : editDisplayName)\"?",
+            isPresented: $confirmDeleteTag,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Virtual Tag", role: .destructive) {
+                Task { await deleteCurrentVirtualTag() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Any Smart Playlists or table columns referencing v:\(sanitizedKey) will stop matching this virtual tag.")
+        }
         .onAppear {
             if selectedTagID == nil, let first = appState.virtualTags.first {
                 selectedTagID = first.id
@@ -212,26 +232,29 @@ public struct VirtualTagsEditorView: View {
             VStack(alignment: .leading, spacing: 8) {
                 TextEditor(text: $editExpression)
                     .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(palette.ink)
+                    .scrollContentBackground(.hidden)
                     .frame(minHeight: 76, maxHeight: 130)
                     .padding(4)
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(isValid ? Color(nsColor: .separatorColor) : Color.red.opacity(0.6), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .strokeBorder(isValid ? palette.hairline : palette.criticalTextColor.opacity(0.65), lineWidth: SKTokens.hairlineWidth())
                     )
+                    .accessibilityLabel("Virtual tag expression")
                     .disabled(editIsBuiltIn)
 
                 HStack(spacing: 6) {
                     Text(isValid ? "Syntax valid" : (errorMsg ?? "Invalid expression"))
                         .font(.caption2)
-                        .foregroundStyle(isValid ? Color.secondary : Color.red)
+                        .foregroundStyle(isValid ? palette.secondaryInk : palette.criticalTextColor)
                     Spacer()
                 }
 
                 // Functions
                 Text("Functions")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 4)], alignment: .leading, spacing: 4) {
                     ForEach(functionReferenceChips, id: \.label) { chip in
@@ -241,13 +264,14 @@ public struct VirtualTagsEditorView: View {
                         } label: {
                             Text("\(chip.label)()")
                                 .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(palette.ink)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 3)
                                 .frame(maxWidth: .infinity)
-                                .background(Color(nsColor: .textBackgroundColor))
+                                .background(palette.background)
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                        .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                                 )
                         }
                         .buttonStyle(.plain)
@@ -259,7 +283,7 @@ public struct VirtualTagsEditorView: View {
                 // Track Fields
                 Text("Fields")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 4)], alignment: .leading, spacing: 4) {
                     ForEach(fieldIdentifierChips, id: \.self) { ident in
@@ -269,13 +293,13 @@ public struct VirtualTagsEditorView: View {
                         } label: {
                             Text(ident)
                                 .font(.system(.caption2, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                                 .lineLimit(1)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .frame(maxWidth: .infinity)
-                                .background(Color.primary.opacity(0.04))
-                                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                                .background(palette.ink.opacity(0.05))
+                                .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .disabled(editIsBuiltIn)
@@ -290,18 +314,20 @@ public struct VirtualTagsEditorView: View {
                             cloneCurrentAsCustom()
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                     } else {
                         Button("Save") {
                             Task { await saveCurrentVirtualTag(isValid: isValid) }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(!isValid || sanitizedKey.isEmpty || editDisplayName.trimmingCharacters(in: .whitespaces).isEmpty)
 
                         if appState.virtualTags.contains(where: { $0.id == editID && !$0.isBuiltIn }) {
-                            Button("Delete", role: .destructive) {
-                                Task { await deleteCurrentVirtualTag() }
+                            Button("Delete…", role: .destructive) {
+                                confirmDeleteTag = true
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -314,11 +340,11 @@ public struct VirtualTagsEditorView: View {
     }
 
     private var liveOutputPreviewCard: some View {
-        WorkbenchCard(title: "Live Output (\(previewTracks.count) tracks)") {
+        WorkbenchCard(title: "Live Output (\(previewTracks.count) \(previewTracks.count == 1 ? "track" : "tracks"))") {
             if previewTracks.isEmpty {
                 Text("No tracks loaded.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
             } else {
                 VStack(spacing: 0) {
                     ForEach(previewTracks) { track in
@@ -334,15 +360,16 @@ public struct VirtualTagsEditorView: View {
                         HStack(spacing: 8) {
                             Text(track.displayTitle)
                                 .font(.caption)
+                                .foregroundStyle(palette.ink)
                                 .lineLimit(1)
                             Text(track.artistDisplay)
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                                 .lineLimit(1)
                             Spacer()
                             Text(output.text.isEmpty ? "(empty)" : output.text)
                                 .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(output.isError ? Color.red : (output.text.isEmpty ? Color(nsColor: .tertiaryLabelColor) : Color.primary))
+                                .foregroundStyle(output.isError ? palette.criticalTextColor : (output.text.isEmpty ? palette.tertiaryInk : palette.ink))
                                 .lineLimit(1)
                         }
                         .padding(.vertical, 4)

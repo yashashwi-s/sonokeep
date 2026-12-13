@@ -35,7 +35,13 @@ extension LibraryDatabase {
     t.dynamic_range_dr,
     t.spectral_verdict,
     t.album_type,
-    t.resume_position_seconds
+    t.resume_position_seconds,
+    t.date_added,
+    t.composer_display,
+    t.work,
+    t.movement,
+    t.conductors_json,
+    t.replaygain_track_db
     """
 
     internal static func readTrackRowSummary(from stmt: OpaquePointer) -> (rowID: Int64, summary: TrackRowSummary) {
@@ -64,6 +70,12 @@ extension LibraryDatabase {
         let spectralVerdict = columnOptionalString(stmt, 22)
         let albumType = columnOptionalString(stmt, 23)
         let resumePos = columnOptionalDouble(stmt, 24)
+        let dateAdded = columnOptionalDate(stmt, 25)
+        let composer = columnString(stmt, 26)
+        let work = columnString(stmt, 27)
+        let movement = columnString(stmt, 28)
+        let conductor = decodeStringArray(columnString(stmt, 29)).joined(separator: "; ")
+        let replayGainTrackDb = columnOptionalDouble(stmt, 30)
 
         let summary = TrackRowSummary(
             id: id,
@@ -89,7 +101,13 @@ extension LibraryDatabase {
             dynamicRange: dynamicRange,
             spectralVerdict: spectralVerdict,
             albumType: albumType,
-            resumePositionSeconds: resumePos
+            resumePositionSeconds: resumePos,
+            dateAdded: dateAdded,
+            composer: composer,
+            work: work,
+            movement: movement,
+            conductor: conductor,
+            replayGainTrackDb: replayGainTrackDb
         )
         return (rowID, summary)
     }

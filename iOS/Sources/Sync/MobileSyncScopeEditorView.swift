@@ -7,7 +7,10 @@ import SonoKeepSync
 /// directly on iPhone or iPad. Changes sync with Mac via `scopeUpdate` / `scopeGet` LWW.
 public struct MobileSyncScopeEditorView: View {
     @ObservedObject private var syncManager: MobileSyncManager
+    public let isPresentedAsSheet: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var draftScope: SyncScopeConfiguration
     @State private var spaceLimitGB: Double
@@ -18,8 +21,12 @@ public struct MobileSyncScopeEditorView: View {
     private static let presetLimitGBs: [Int] = [8, 16, 32, 64, 128]
     private static let bytesPerGB: Int64 = 1_000_000_000
 
-    public init(syncManager: MobileSyncManager) {
+    public init(
+        syncManager: MobileSyncManager,
+        isPresentedAsSheet: Bool = false
+    ) {
         self.syncManager = syncManager
+        self.isPresentedAsSheet = isPresentedAsSheet
         let initial = syncManager.scope
         _draftScope = State(initialValue: initial)
         if let limitBytes = initial.spaceLimitBytes, limitBytes > 0 {
@@ -44,14 +51,19 @@ public struct MobileSyncScopeEditorView: View {
             spaceLimitSection
             formatSection
         }
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Sync Scope")
         .navigationBarTitleDisplayMode(.inline)
+        .iPadNowPlayingToolbarItem()
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") {
-                    dismiss()
+            if isPresentedAsSheet {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                    .disabled(isSaving)
                 }
-                .disabled(isSaving)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -67,6 +79,7 @@ public struct MobileSyncScopeEditorView: View {
                 .disabled(isSaving)
             }
         }
+        .mobilePresentationSizingPage()
         .task {
             await syncManager.refreshScopeCatalog()
         }
@@ -210,13 +223,20 @@ public struct MobileSyncScopeEditorView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(Self.presetLimitGBs, id: \.self) { preset in
-                                Button("\(preset) GB") {
+                                let isPresetSelected = Int(spaceLimitGB) == preset
+                                Button {
                                     spaceLimitGB = Double(preset)
                                     draftScope.spaceLimitBytes = Int64(preset) * Self.bytesPerGB
+                                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                                } label: {
+                                    Text("\(preset) GB")
+                                        .frame(minHeight: 28)
                                 }
                                 .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .tint(Int(spaceLimitGB) == preset ? .accentColor : .secondary)
+                                .controlSize(.regular)
+                                .tint(isPresetSelected ? palette.accentColor : palette.secondaryInk)
+                                .mobilePointerHover(.highlight)
+                                .accessibilityAddTraits(isPresetSelected ? .isSelected : [])
                             }
                         }
                     }
@@ -242,7 +262,7 @@ public struct MobileSyncScopeEditorView: View {
 
     private var formatSection: some View {
         Section {
-            Toggle("Save space (AAC 256)", isOn: $draftScope.saveSpaceTranscodeAAC256)
+            Toggle("Save Space (AAC 256)", isOn: $draftScope.saveSpaceTranscodeAAC256)
         } header: {
             Text("Audio Format")
         } footer: {
@@ -278,6 +298,7 @@ private struct ScopeAlbumPickerView: View {
     let albums: [GroupedAlbum]
     @Binding var selectedKeys: Set<String>
     @State private var query: String = ""
+    @Environment(\.mobileThemePalette) private var palette
 
     private var filteredAlbums: [GroupedAlbum] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -317,16 +338,20 @@ private struct ScopeAlbumPickerView: View {
                             Spacer(minLength: 8)
                             if isSelected {
                                 Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(palette.accentColor)
                                     .accessibilityHidden(true)
                             }
                         }
                     }
+                    .mobilePointerHover(.highlight)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Albums")
+        .iPadNowPlayingToolbarItem()
         .searchable(text: $query, prompt: "Filter albums")
     }
 }
@@ -336,6 +361,7 @@ private struct ScopeArtistPickerView: View {
     @Binding var selectedArtists: Set<String>
     @State private var query: String = ""
     @State private var customArtistName: String = ""
+    @Environment(\.mobileThemePalette) private var palette
 
     private var allDisplayArtists: [String] {
         let union = Set(artists).union(selectedArtists)
@@ -345,18 +371,31 @@ private struct ScopeArtistPickerView: View {
         return sorted.filter { $0.localizedCaseInsensitiveContains(trimmed) }
     }
 
+    private func addCustomArtist() {
+        let cleaned = customArtistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        selectedArtists.insert(cleaned)
+        customArtistName = ""
+    }
+
     var body: some View {
         List {
             Section("Add Artist Name") {
-                HStack {
+                HStack(spacing: 12) {
                     TextField("Artist name on Mac", text: $customArtistName)
                         .autocorrectionDisabled()
-                    Button("Add") {
-                        let cleaned = customArtistName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !cleaned.isEmpty else { return }
-                        selectedArtists.insert(cleaned)
-                        customArtistName = ""
+                        .submitLabel(.done)
+                        .onSubmit(addCustomArtist)
+
+                    Button {
+                        addCustomArtist()
+                    } label: {
+                        Text("Add")
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.borderless)
+                    .mobilePointerHover(.highlight)
                     .disabled(customArtistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -381,17 +420,21 @@ private struct ScopeArtistPickerView: View {
                                 Spacer(minLength: 8)
                                 if isSelected {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(palette.accentColor)
                                         .accessibilityHidden(true)
                                 }
                             }
                         }
+                        .mobilePointerHover(.highlight)
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
             }
         }
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Artists")
+        .iPadNowPlayingToolbarItem()
         .searchable(text: $query, prompt: "Filter artists")
     }
 }
@@ -399,6 +442,7 @@ private struct ScopeArtistPickerView: View {
 private struct ScopeManualPlaylistPickerView: View {
     let playlists: [ManualPlaylist]
     @Binding var selectedIDs: Set<UUID>
+    @Environment(\.mobileThemePalette) private var palette
 
     var body: some View {
         List {
@@ -422,7 +466,7 @@ private struct ScopeManualPlaylistPickerView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(playlist.name)
                                     .foregroundStyle(.primary)
-                                Text("\(playlist.trackIDs.count) songs")
+                                Text(MobileLibraryFormatting.songCountLabel(playlist.trackIDs.count))
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
@@ -430,22 +474,27 @@ private struct ScopeManualPlaylistPickerView: View {
                             Spacer(minLength: 8)
                             if isSelected {
                                 Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(palette.accentColor)
                                     .accessibilityHidden(true)
                             }
                         }
                     }
+                    .mobilePointerHover(.highlight)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Playlists")
+        .iPadNowPlayingToolbarItem()
     }
 }
 
 private struct ScopeSmartPlaylistPickerView: View {
     let playlists: [SmartPlaylist]
     @Binding var selectedIDs: Set<UUID>
+    @Environment(\.mobileThemePalette) private var palette
 
     var body: some View {
         List {
@@ -471,15 +520,19 @@ private struct ScopeSmartPlaylistPickerView: View {
                             Spacer(minLength: 8)
                             if isSelected {
                                 Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(palette.accentColor)
                                     .accessibilityHidden(true)
                             }
                         }
                     }
+                    .mobilePointerHover(.highlight)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Smart Playlists")
+        .iPadNowPlayingToolbarItem()
     }
 }

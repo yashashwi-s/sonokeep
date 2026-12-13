@@ -176,6 +176,7 @@ public struct StartingViewPickerSheet: View {
     @State private var hoveredChoice: StartingViewChoice? = nil
     @State private var capturedSnapshot: StartingViewPreviewSnapshot? = nil
     @State private var hasRefreshedInitialSnapshot: Bool = false
+    @State private var snapshotBuildTask: Task<Void, Never>? = nil
     @FocusState private var focusedChoice: StartingViewChoice?
 
     public init() {}
@@ -184,18 +185,48 @@ public struct StartingViewPickerSheet: View {
         StartingViewPreviewSnapshot(albums: [], songs: [], totalAlbumCount: 0, totalTrackCount: 0)
     }
 
+    private var previewHeight: CGFloat {
+        switch textSize {
+        case .compact: return 216
+        case .standard: return 228
+        case .large: return 256
+        case .extraLarge: return 284
+        }
+    }
+
     private func captureSnapshot(from tracks: [Track]) {
         guard !tracks.isEmpty else { return }
         let totalCount = appState.libraryStats.totalTracks > 0
             ? appState.libraryStats.totalTracks
             : tracks.count
         let hadInitial = (capturedSnapshot != nil)
-        capturedSnapshot = StartingViewPreviewSnapshot.build(
-            from: tracks,
-            totalTrackCountOverride: totalCount
-        )
-        if hadInitial {
-            hasRefreshedInitialSnapshot = true
+        snapshotBuildTask?.cancel()
+        snapshotBuildTask = nil
+
+        if tracks.count <= 2_000 {
+            capturedSnapshot = StartingViewPreviewSnapshot.build(
+                from: tracks,
+                totalTrackCountOverride: totalCount
+            )
+            if hadInitial {
+                hasRefreshedInitialSnapshot = true
+            }
+            return
+        }
+
+        let tracksCopy = tracks
+        snapshotBuildTask = Task {
+            let built = await Task.detached(priority: .userInitiated) {
+                StartingViewPreviewSnapshot.build(
+                    from: tracksCopy,
+                    totalTrackCountOverride: totalCount
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            capturedSnapshot = built
+            if hadInitial {
+                hasRefreshedInitialSnapshot = true
+            }
         }
     }
 
@@ -232,8 +263,12 @@ public struct StartingViewPickerSheet: View {
             Divider()
             footerBar
         }
-        .frame(minWidth: 700, idealWidth: 740, minHeight: 470, idealHeight: 500)
+        .frame(minWidth: 700, idealWidth: 740, minHeight: previewHeight + 250, idealHeight: previewHeight + 280)
         .background(palette.background)
+        .onDisappear {
+            snapshotBuildTask?.cancel()
+            snapshotBuildTask = nil
+        }
         .onKeyPressIfAvailable(.leftArrow) {
             selectedChoice = .albums
             focusedChoice = .albums
@@ -330,7 +365,8 @@ public struct StartingViewPickerSheet: View {
                 Divider()
 
                 preview()
-                    .frame(maxWidth: .infinity, minHeight: 224, maxHeight: 224, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: previewHeight, maxHeight: previewHeight, alignment: .topLeading)
+                    .clipped()
                     .background(palette.background.opacity(0.55))
 
                 Divider()
@@ -457,7 +493,7 @@ public struct StartingViewPickerSheet: View {
                             .frame(width: 36, alignment: .trailing)
                     }
                     .padding(.horizontal, 12)
-                    .frame(height: 31)
+                    .frame(height: max(28, textSize.bodyFontSize + 18))
                     .background(index.isMultiple(of: 2) ? Color.clear : palette.ink.opacity(0.03))
                 }
             }

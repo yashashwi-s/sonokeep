@@ -6,6 +6,8 @@ import SonoKeepCore
 public struct SleepTimerSheet: View {
     @ObservedObject public var controller: MobilePlaybackController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mobileThemePalette) private var palette
 
     @State private var customMinutes: Int = 20
 
@@ -16,7 +18,9 @@ public struct SleepTimerSheet: View {
     }
 
     private var hasActiveTimer: Bool {
-        controller.sleepTimerEndOfSong || controller.sleepTimerRemainingSeconds != nil
+        controller.sleepTimerEndOfSong
+            || controller.isSleepTimerTimedActive
+            || controller.sleepTimerRemainingSeconds != nil
     }
 
     public var body: some View {
@@ -24,52 +28,52 @@ public struct SleepTimerSheet: View {
             List {
                 if hasActiveTimer {
                     Section("Active Timer") {
-                        HStack {
-                            Label(activeStatusTitle, systemImage: "moon")
-                            Spacer()
-                            if let remaining = controller.sleepTimerRemainingSeconds {
-                                Text(Self.formatCountdown(remaining))
-                                    .font(.body.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                        SleepTimerActiveCountdownRow(
+                            clock: controller.clock,
+                            sleepTimerEndOfSong: controller.sleepTimerEndOfSong
+                        )
 
                         Button(role: .destructive) {
                             controller.cancelSleepTimer()
+                            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         } label: {
                             Text("Turn Off Sleep Timer")
                         }
+                        .mobilePointerHover(.highlight)
                     }
                 }
 
                 Section("Stop Playback") {
                     Button {
                         controller.setSleepTimerEndOfSong()
+                        MobileHaptics.sleepTimerSet(reduceMotion: reduceMotion)
                         dismiss()
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("End of this song")
                                     .foregroundStyle(.primary)
-                                Text("Stops cleanly with a gentle fade out when the current track finishes.")
+                                Text("Stops cleanly with a gentle fade out when the current song finishes.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
                             if controller.sleepTimerEndOfSong {
                                 Image(systemName: "checkmark")
-                                    .foregroundStyle(.tint)
+                                    .foregroundStyle(palette.accentColor)
                                     .accessibilityHidden(true)
                             }
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
                     .accessibilityAddTraits(controller.sleepTimerEndOfSong ? [.isSelected] : [])
 
                     ForEach(presets, id: \.self) { minutes in
                         Button {
                             controller.setSleepTimer(minutes: minutes)
+                            MobileHaptics.sleepTimerSet(reduceMotion: reduceMotion)
                             dismiss()
                         } label: {
                             HStack {
@@ -80,6 +84,7 @@ public struct SleepTimerSheet: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
                     }
                 }
 
@@ -96,11 +101,13 @@ public struct SleepTimerSheet: View {
 
                     Button {
                         controller.setSleepTimer(minutes: customMinutes)
+                        MobileHaptics.sleepTimerSet(reduceMotion: reduceMotion)
                         dismiss()
                     } label: {
                         Text("Start \(customMinutes)-Minute Timer")
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
+                    .mobilePointerHover(.highlight)
                 }
             }
             .listStyle(.insetGrouped)
@@ -115,13 +122,7 @@ public struct SleepTimerSheet: View {
             }
         }
         .presentationBackground(.regularMaterial)
-    }
-
-    private var activeStatusTitle: String {
-        if controller.sleepTimerEndOfSong {
-            return "Stops at end of this song"
-        }
-        return "Time remaining"
+        .mobilePresentationSizingForm()
     }
 
     public static func formatCountdown(_ seconds: Double) -> String {
@@ -133,5 +134,45 @@ public struct SleepTimerSheet: View {
             return String(format: "%d:%02d:%02d", hours, mins, secs)
         }
         return String(format: "%d:%02d", mins, secs)
+    }
+
+    public static func spokenCountdown(_ seconds: Double) -> String {
+        let clamped = max(0, Int(seconds.rounded(.up)))
+        let hours = clamped / 3600
+        let mins = (clamped % 3600) / 60
+        let secs = clamped % 60
+        var parts: [String] = []
+        if hours > 0 {
+            parts.append(hours == 1 ? "1 hour" : "\(hours) hours")
+        }
+        if mins > 0 {
+            parts.append(mins == 1 ? "1 minute" : "\(mins) minutes")
+        }
+        if secs > 0 || parts.isEmpty {
+            parts.append(secs == 1 ? "1 second" : "\(secs) seconds")
+        }
+        return parts.joined(separator: " ")
+    }
+}
+
+private struct SleepTimerActiveCountdownRow: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let sleepTimerEndOfSong: Bool
+
+    var body: some View {
+        HStack {
+            Label(
+                sleepTimerEndOfSong ? "Stops at end of this song" : "Time remaining",
+                systemImage: "moon.zzz"
+            )
+            Spacer()
+            if let remaining = clock.sleepTimerRemainingSeconds {
+                Text(SleepTimerSheet.formatCountdown(remaining))
+                    .font(.body.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(SleepTimerSheet.spokenCountdown(remaining))
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

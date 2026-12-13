@@ -6,6 +6,8 @@ import SonoKeepMetadata
 
 public struct TagWorkbenchView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     private enum TargetScope: String, CaseIterable, Identifiable {
         case selected
@@ -56,6 +58,7 @@ public struct TagWorkbenchView: View {
     // Tab 0: Action Groups
     @State private var selectedActionGroupID: UUID? = TagActionGroup.builtIns.first?.id
     @State private var draftActionGroup: TagActionGroup? = TagActionGroup.builtIns.first
+    @State private var pendingDeleteActionGroup: TagActionGroup?
 
     // Tab 1: Find & Replace
     @State private var findReplaceFields: Set<TagField> = [.title, .album, .artist]
@@ -94,18 +97,26 @@ public struct TagWorkbenchView: View {
     @State private var organizeShowUnchanged: Bool = false
     @State private var organizePlan: [OrganizePlanItem] = []
     @State private var isExecutingMoves: Bool = false
+    @State private var showExecuteMovesConfirmation: Bool = false
 
     // Tab 7: ReplayGain
     @State private var rgScanMode: ReplayGainScanMode = .album
     @State private var isScanningRG: Bool = false
     @State private var rgProgress: Double = 0
+    @State private var rgCompletedCount: Int = 0
+    @State private var rgTotalCount: Int = 0
     @State private var rgStatusText: String = ""
     @State private var rgRows: [ReplayGainRow] = []
     @State private var rgScannedByTrackID: [UUID: ReplayGainRow] = [:]
+    @State private var rgScanTask: Task<Void, Never>?
     @State private var rgUseAlbumGainForPermanent: Bool = true
     @State private var rgCreateBackupForPermanent: Bool = true
     @State private var showPermanentGainConfirmation: Bool = false
     @State private var isApplyingPermanentGain: Bool = false
+    @State private var permanentGainCompleted: Int = 0
+    @State private var permanentGainTotal: Int = 0
+    @State private var permanentGainStatusText: String = ""
+    @State private var permanentGainTask: Task<Void, Never>?
 
     // Tab 8: Snapshots & Undo
     @State private var expandedTransactionIDs: Set<UUID> = []
@@ -161,7 +172,7 @@ public struct TagWorkbenchView: View {
                 }
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
         .onAppear {
             if appState.selectedTracks.isEmpty {
                 scope = appState.displayedTracks.isEmpty ? .entireLibrary : .currentView
@@ -173,6 +184,12 @@ public struct TagWorkbenchView: View {
             }
             syncActionGroupSelection()
         }
+        .onDisappear {
+            rgScanTask?.cancel()
+            rgScanTask = nil
+            permanentGainTask?.cancel()
+            permanentGainTask = nil
+        }
         .onChange(of: appState.tagActionGroups) { _, _ in
             syncActionGroupSelection()
         }
@@ -180,13 +197,43 @@ public struct TagWorkbenchView: View {
             errorMessage = nil
             clearPreview()
         }
+        .alert("Delete Action Group?", isPresented: Binding(
+            get: { pendingDeleteActionGroup != nil },
+            set: { if !$0 { pendingDeleteActionGroup = nil } }
+        ), presenting: pendingDeleteActionGroup) { group in
+            Button("Cancel", role: .cancel) {
+                pendingDeleteActionGroup = nil
+            }
+            Button("Delete", role: .destructive) {
+                let id = group.id
+                pendingDeleteActionGroup = nil
+                Task {
+                    await appState.deleteTagActionGroup(id: id)
+                    selectedActionGroupID = appState.tagActionGroups.first?.id
+                    draftActionGroup = appState.tagActionGroups.first
+                    clearPreview()
+                }
+            }
+        } message: { group in
+            Text("Delete \"\(group.name)\"? This removes the saved pipeline from SonoKeep.")
+        }
+        .alert("Rename & Move Files?", isPresented: $showExecuteMovesConfirmation) {
+            Button("Cancel", role: .cancel) {}
+            Button("Move Files", role: .destructive) {
+                Task { await executeOrganizePlan() }
+            }
+        } message: {
+            let movingCount = organizePlan.filter(\.willChange).count
+            let rootName = URL(fileURLWithPath: organizeRootPath).lastPathComponent
+            Text("Move and rename \(movingCount) \(movingCount == 1 ? "file" : "files") under \"\(rootName.isEmpty ? organizeRootPath : rootName)\"? A snapshot will be recorded so you can undo from Snapshots.")
+        }
         .alert("Permanently Rewrite Audio Gain?", isPresented: $showPermanentGainConfirmation) {
             Button("Cancel", role: .cancel) {}
             Button("Apply Permanent Gain", role: .destructive) {
-                Task { await runPermanentGainAdjustment() }
+                startPermanentGainAdjustment()
             }
         } message: {
-            Text("Re-encodes \(rgRows.count) \(rgRows.count == 1 ? "file" : "files") via ffmpeg volume filter. \(rgCreateBackupForPermanent ? "Creates a .pre-gain.bak backup first." : "Backups are off. Originals will be overwritten.")")
+            Text("Re-encodes \(rgRows.count) \(rgRows.count == 1 ? "file" : "files") to permanently adjust audio volume. \(rgCreateBackupForPermanent ? "A backup copy of each original file will be created first." : "Backups are off. Original files will be overwritten.")")
         }
     }
 
@@ -204,7 +251,8 @@ public struct TagWorkbenchView: View {
     private var topHeaderBar: some View {
         HStack(spacing: 12) {
             Text("Tag Workbench")
-                .font(.subheadline.weight(.semibold))
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
 
             Spacer()
 
@@ -215,6 +263,7 @@ public struct TagWorkbenchView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .accessibilityLabel("Target scope")
             .controlSize(.small)
             .frame(maxWidth: 340)
 
@@ -240,32 +289,33 @@ public struct TagWorkbenchView: View {
                             if tab == .snapshots && !appState.tagTransactions.isEmpty {
                                 Text("(\(appState.tagTransactions.count))")
                                     .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                                    .foregroundStyle(isActive ? palette.accent : palette.secondaryInk)
                             }
                         }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
-                        .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(isActive ? palette.accent : palette.secondaryInk)
                         .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(isActive ? Color.accentColor.opacity(0.10) : Color.clear)
+                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                .fill(isActive ? palette.accentSoftFill : Color.clear)
                         )
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isActive ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
         }
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        .background(palette.surface)
     }
 
     private var emptyScopeBanner: some View {
         HStack(spacing: 8) {
             Text("No tracks in scope (\(scope == .selected ? "Selected" : "Current View")).")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryInk)
             Spacer()
             if !appState.allTracks.isEmpty {
                 Button("Use Library (\(appState.allTracks.count))") {
@@ -278,12 +328,12 @@ public struct TagWorkbenchView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .fill(palette.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
         )
     }
 
@@ -351,23 +401,24 @@ public struct TagWorkbenchView: View {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(group.name)
                                             .font(.caption.weight(isSelected ? .semibold : .regular))
-                                            .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+                                            .foregroundStyle(isSelected ? palette.accent : palette.ink)
                                             .lineLimit(1)
                                         Text("\(group.steps.count) step\(group.steps.count == 1 ? "" : "s")\(group.isBuiltIn ? " · Built-in" : " · Custom")")
                                             .font(.caption2)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(palette.secondaryInk)
                                     }
                                     Spacer()
                                 }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 5)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .fill(isSelected ? Color.accentColor.opacity(0.10) : Color.clear)
+                                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                        .fill(isSelected ? palette.accentSoftFill : Color.clear)
                                 )
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
                 }
@@ -521,13 +572,7 @@ public struct TagWorkbenchView: View {
                         .disabled(group.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                         Button("Delete", role: .destructive) {
-                            Task {
-                                let id = group.id
-                                await appState.deleteTagActionGroup(id: id)
-                                selectedActionGroupID = appState.tagActionGroups.first?.id
-                                draftActionGroup = appState.tagActionGroups.first
-                                clearPreview()
-                            }
+                            pendingDeleteActionGroup = group
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -552,6 +597,7 @@ public struct TagWorkbenchView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(isApplying || targetTracks.isEmpty || group.steps.filter(\.isEnabled).isEmpty)
                 }
@@ -570,13 +616,13 @@ public struct TagWorkbenchView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Toggle("", isOn: step.isEnabled)
+                Toggle("Enable step \(index + 1): \(actionStepTitle(step.wrappedValue.kind))", isOn: step.isEnabled)
                     .toggleStyle(.checkbox)
                     .labelsHidden()
 
                 Text("\(index + 1). \(actionStepTitle(step.wrappedValue.kind))")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(step.wrappedValue.isEnabled ? .primary : .secondary)
+                    .foregroundStyle(step.wrappedValue.isEnabled ? palette.ink : palette.secondaryInk)
 
                 Spacer()
 
@@ -584,22 +630,28 @@ public struct TagWorkbenchView: View {
                     Button(action: onMoveUp) {
                         Image(systemName: "chevron.up")
                             .font(.caption2)
+                            .frame(width: 22, height: 22)
                     }
                     .buttonStyle(.borderless)
                     .disabled(index == 0)
+                    .accessibilityLabel("Move step \(index + 1) up")
 
                     Button(action: onMoveDown) {
                         Image(systemName: "chevron.down")
                             .font(.caption2)
+                            .frame(width: 22, height: 22)
                     }
                     .buttonStyle(.borderless)
                     .disabled(index + 1 >= totalCount)
+                    .accessibilityLabel("Move step \(index + 1) down")
 
                     Button(role: .destructive, action: onDelete) {
                         Image(systemName: "xmark")
                             .font(.caption2)
+                            .frame(width: 22, height: 22)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Delete step \(index + 1)")
                 }
             }
 
@@ -609,12 +661,12 @@ public struct TagWorkbenchView: View {
         }
         .padding(8)
         .background(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(Color(nsColor: .textBackgroundColor))
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .fill(palette.background)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
         )
     }
 
@@ -730,9 +782,9 @@ public struct TagWorkbenchView: View {
                 }
 
             case .cleanJunkComments:
-                Text("Strips URLs, EAC/ripper watermarks, iTunNORM blocks, and hex padding from Comment.")
+                Text("Strips URLs, ripper watermarks, volume normalization blocks, and padding from Comment.")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
 
             case .tagFromFilename:
                 HStack(spacing: 6) {
@@ -766,17 +818,18 @@ public struct TagWorkbenchView: View {
                             .font(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .foregroundStyle(isOn ? Color.accentColor : .secondary)
+                            .foregroundStyle(isOn ? palette.accent : palette.secondaryInk)
                             .background(
-                                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(isOn ? Color.accentColor.opacity(0.10) : Color(nsColor: .controlBackgroundColor))
+                                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                    .fill(isOn ? palette.accentSoftFill : palette.surface)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .strokeBorder(isOn ? Color.accentColor.opacity(0.4) : Color(nsColor: .separatorColor), lineWidth: 0.5)
+                                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                    .strokeBorder(isOn ? palette.accent.opacity(0.4) : palette.hairline, lineWidth: SKTokens.hairlineWidth())
                             )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
                     .disabled(disabled)
                 }
             }
@@ -877,7 +930,7 @@ public struct TagWorkbenchView: View {
             pendingUpdatedTracks = res.updatedTracks
             activePreview = res.preview
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not preview action group.")
         }
     }
 
@@ -903,7 +956,7 @@ public struct TagWorkbenchView: View {
                 }
             }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not apply action group.")
         }
     }
 
@@ -962,6 +1015,7 @@ public struct TagWorkbenchView: View {
                         runFindReplacePreview()
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(targetTracks.isEmpty || findReplaceFields.isEmpty || regexPattern.isEmpty)
                 }
@@ -992,7 +1046,7 @@ public struct TagWorkbenchView: View {
             pendingUpdatedTracks = result.updatedTracks
             activePreview = result.preview
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not run regular expression search.")
         }
     }
 
@@ -1029,6 +1083,7 @@ public struct TagWorkbenchView: View {
                 HStack(spacing: 8) {
                     Button("Preview Case") { runCasePreview() }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(targetTracks.isEmpty || caseTrimFields.isEmpty)
 
@@ -1128,6 +1183,7 @@ public struct TagWorkbenchView: View {
                         runSplitArtistTitlePreview()
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(targetTracks.isEmpty)
                 }
@@ -1152,6 +1208,7 @@ public struct TagWorkbenchView: View {
                     runAutoNumberPreview()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .disabled(targetTracks.isEmpty)
             }
@@ -1179,7 +1236,7 @@ public struct TagWorkbenchView: View {
             pendingUpdatedTracks = res.updatedTracks
             activePreview = res.preview
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not split artist and title.")
         }
     }
 
@@ -1257,6 +1314,7 @@ public struct TagWorkbenchView: View {
                             runCopyFormatPreview()
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(targetTracks.isEmpty || formatTemplate.isEmpty || (formatTargetField == .custom && formatCustomKey.trimmingCharacters(in: .whitespaces).isEmpty))
                     }
@@ -1275,6 +1333,7 @@ public struct TagWorkbenchView: View {
                         runSortTagsPreview()
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(targetTracks.isEmpty)
                 }
@@ -1335,6 +1394,7 @@ public struct TagWorkbenchView: View {
                             runTagFromFilenamePreview()
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(targetTracks.isEmpty || filenameParsePattern.isEmpty)
                     }
@@ -1374,7 +1434,7 @@ public struct TagWorkbenchView: View {
                             organizeRootPath = effectiveRootPath
                         }
                         if !plan.isEmpty {
-                            appState.showToast("Organization Rule Applied", detail: "\(plan.count) track(s) planned")
+                            appState.showToast("Organization Rule Applied", detail: "\(plan.count) \(plan.count == 1 ? "track" : "tracks") planned")
                         }
                     }
                 )
@@ -1422,6 +1482,7 @@ public struct TagWorkbenchView: View {
                             previewOrganizeMoves()
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(targetTracks.isEmpty || organizeRootPath.isEmpty || organizePattern.isEmpty)
                     }
@@ -1437,14 +1498,14 @@ public struct TagWorkbenchView: View {
                         HStack {
                             Text("\(movingCount) \(movingCount == 1 ? "move" : "moves") · \(organizePlan.count - movingCount) unchanged")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                             Spacer()
                             Button("Clear") { organizePlan = [] }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
 
                             Button {
-                                Task { await executeOrganizePlan() }
+                                showExecuteMovesConfirmation = true
                             } label: {
                                 if isExecutingMoves {
                                     ProgressView().controlSize(.small)
@@ -1453,6 +1514,7 @@ public struct TagWorkbenchView: View {
                                 }
                             }
                             .buttonStyle(.borderedProminent)
+                            .tint(palette.buttonTint)
                             .controlSize(.small)
                             .disabled(movingCount == 0 || isExecutingMoves || appState.preferences.tagWritePolicy == .neverModifyFiles)
                             .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Move and rename files on disk")
@@ -1463,16 +1525,16 @@ public struct TagWorkbenchView: View {
                                 ForEach(visiblePlan) { item in
                                     HStack(spacing: 6) {
                                         Text(item.sourcePath)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(palette.secondaryInk)
                                             .lineLimit(1)
                                             .truncationMode(.head)
                                             .frame(maxWidth: .infinity, alignment: .leading)
 
                                         Text(item.willChange ? "→" : "=")
-                                            .foregroundStyle(.tertiary)
+                                            .foregroundStyle(palette.tertiaryInk)
 
                                         Text(item.destinationPath)
-                                            .foregroundStyle(item.willChange ? .primary : .secondary)
+                                            .foregroundStyle(item.willChange ? palette.ink : palette.secondaryInk)
                                             .lineLimit(1)
                                             .truncationMode(.head)
                                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1480,7 +1542,7 @@ public struct TagWorkbenchView: View {
                                         if item.collisionResolved {
                                             Text("Renamed")
                                                 .font(.caption2)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(palette.secondaryInk)
                                         }
                                     }
                                     .font(.system(.caption2, design: .monospaced))
@@ -1490,10 +1552,10 @@ public struct TagWorkbenchView: View {
                                 }
                             }
                         }
-                        .background(Color(nsColor: .textBackgroundColor))
+                        .background(palette.background)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                         )
                         .frame(minHeight: 110, maxHeight: 220)
                     }
@@ -1509,7 +1571,7 @@ public struct TagWorkbenchView: View {
             pendingUpdatedTracks = res.updatedTracks
             activePreview = res.preview
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not parse tags from filenames.")
         }
     }
 
@@ -1625,8 +1687,9 @@ public struct TagWorkbenchView: View {
                 throw error
             }
         } catch {
-            errorMessage = "File move failed (rolled back): \(error.localizedDescription)"
-            appState.showToast("Organize Failed", detail: error.localizedDescription, isError: true)
+            let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not move files.")
+            errorMessage = "File move rolled back: \(formatted)"
+            appState.showToast("Organize Failed", detail: formatted, isError: true)
         }
     }
 
@@ -1643,13 +1706,14 @@ public struct TagWorkbenchView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                    .accessibilityLabel("Loudness scan mode")
                     .controlSize(.small)
                     .frame(maxWidth: 300)
 
                     Spacer()
 
                     Button {
-                        Task { await runReplayGainScan() }
+                        startReplayGainScan()
                     } label: {
                         if isScanningRG {
                             HStack(spacing: 5) {
@@ -1661,17 +1725,34 @@ public struct TagWorkbenchView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
-                    .disabled(isScanningRG || targetTracks.filter { !$0.isOffline }.isEmpty)
+                    .disabled(isScanningRG || isApplyingPermanentGain || targetTracks.filter { !$0.isOffline }.isEmpty)
                 }
 
                 if isScanningRG {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ProgressView(value: rgProgress, total: 1.0)
-                        Text(rgStatusText)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+                    WorkbenchBatchProgressBar(
+                        title: rgStatusText.isEmpty ? "Scanning loudness…" : rgStatusText,
+                        completed: rgCompletedCount,
+                        total: rgTotalCount,
+                        fraction: rgProgress,
+                        onCancel: {
+                            rgScanTask?.cancel()
+                            rgScanTask = nil
+                        }
+                    )
+                }
+
+                if isApplyingPermanentGain {
+                    WorkbenchBatchProgressBar(
+                        title: permanentGainStatusText.isEmpty ? "Applying permanent gain…" : permanentGainStatusText,
+                        completed: permanentGainCompleted,
+                        total: permanentGainTotal,
+                        onCancel: {
+                            permanentGainTask?.cancel()
+                            permanentGainTask = nil
+                        }
+                    )
                 }
 
                 if !rgRows.isEmpty {
@@ -1687,7 +1768,7 @@ public struct TagWorkbenchView: View {
                         Text("Alb Peak").frame(width: 60, alignment: .trailing)
                     }
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .padding(.horizontal, 8)
 
                     ScrollView {
@@ -1695,10 +1776,11 @@ public struct TagWorkbenchView: View {
                             ForEach(rgRows) { row in
                                 HStack(spacing: 8) {
                                     Text(row.trackTitle)
+                                        .foregroundStyle(palette.ink)
                                         .lineLimit(1)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     Text(row.album.isEmpty ? "None" : row.album)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.secondaryInk)
                                         .lineLimit(1)
                                         .frame(width: 120, alignment: .leading)
                                     Text("DR\(row.drScore)")
@@ -1706,7 +1788,7 @@ public struct TagWorkbenchView: View {
                                         .frame(width: 40, alignment: .trailing)
                                     Text(String(format: "%.1f dB", row.peakToLoudnessRatio))
                                         .monospacedDigit()
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.secondaryInk)
                                         .frame(width: 56, alignment: .trailing)
                                     Text(String(format: "%.1f", row.integratedLUFS))
                                         .monospacedDigit()
@@ -1716,14 +1798,14 @@ public struct TagWorkbenchView: View {
                                         .frame(width: 72, alignment: .trailing)
                                     Text(String(format: "%.4f", row.trackPeak))
                                         .monospacedDigit()
-                                        .foregroundStyle(row.trackPeak > 1.0 ? .red : .secondary)
+                                        .foregroundStyle(row.trackPeak > 1.0 ? palette.criticalTextColor : palette.secondaryInk)
                                         .frame(width: 60, alignment: .trailing)
                                     Text(row.albumGainDb.map { String(format: "%+.2f dB", $0) } ?? "")
                                         .monospacedDigit()
                                         .frame(width: 72, alignment: .trailing)
                                     Text(row.albumPeak.map { String(format: "%.4f", $0) } ?? "")
                                         .monospacedDigit()
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.secondaryInk)
                                         .frame(width: 60, alignment: .trailing)
                                 }
                                 .font(.caption)
@@ -1734,10 +1816,10 @@ public struct TagWorkbenchView: View {
                             }
                         }
                     }
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                     )
                     .frame(minHeight: 140, maxHeight: 260)
 
@@ -1746,13 +1828,14 @@ public struct TagWorkbenchView: View {
                             Task { await writeScannedReplayGainTags() }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(isApplying || isApplyingPermanentGain)
 
                         Spacer()
 
                         #if !MAC_APP_STORE
-                        Toggle("Backup (.pre-gain.bak)", isOn: $rgCreateBackupForPermanent)
+                        Toggle("Keep backup copies", isOn: $rgCreateBackupForPermanent)
                             .toggleStyle(.checkbox)
                             .font(.caption)
 
@@ -1774,11 +1857,18 @@ public struct TagWorkbenchView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(isApplyingPermanentGain || isScanningRG || appState.preferences.tagWritePolicy == .neverModifyFiles)
-                        .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Permanently rewrite audio gain via ffmpeg")
+                        .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Permanently rewrite audio volume in files")
                         #endif
                     }
                 }
             }
+        }
+    }
+
+    private func startReplayGainScan() {
+        rgScanTask?.cancel()
+        rgScanTask = Task {
+            await runReplayGainScan()
         }
     }
 
@@ -1790,9 +1880,12 @@ public struct TagWorkbenchView: View {
         rgRows = []
         rgScannedByTrackID = [:]
         rgProgress = 0
+        rgCompletedCount = 0
+        rgTotalCount = online.count
         defer {
             isScanningRG = false
             rgStatusText = ""
+            rgScanTask = nil
         }
 
         var rows: [ReplayGainRow] = []
@@ -1801,11 +1894,14 @@ public struct TagWorkbenchView: View {
         switch rgScanMode {
         case .track:
             for (idx, track) in online.enumerated() {
-                rgStatusText = "Scanning \(track.displayTitle) (\(idx + 1)/\(online.count))…"
+                if Task.isCancelled { break }
+                rgStatusText = "Scanning \(track.displayTitle)…"
+                rgCompletedCount = idx
                 rgProgress = Double(idx) / Double(max(1, online.count))
                 let url = URL(fileURLWithPath: track.filePath)
                 do {
                     let dr = try await DynamicRangeScanner.scanTrack(at: url)
+                    if Task.isCancelled { break }
                     let rawGain = dr.integratedLUFS.isFinite ? (ReplayGainScanner.referenceTargetLUFS - dr.integratedLUFS) : 0.0
                     let trackGainDb = (rawGain * 100.0).rounded() / 100.0
                     let trackPeak = dr.peakDb > -120.0 ? pow(10.0, dr.peakDb / 20.0) : 0.0
@@ -1825,8 +1921,11 @@ public struct TagWorkbenchView: View {
                     rows.append(row)
                     byID[track.id] = row
                 } catch {
-                    errorMessage = "Scan error on \(track.displayTitle): \(error.localizedDescription)"
+                    if Task.isCancelled { break }
+                    errorMessage = "Could not scan \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Loudness analysis failed."))"
                 }
+                rgCompletedCount = idx + 1
+                rgProgress = Double(idx + 1) / Double(max(1, online.count))
             }
 
         case .album:
@@ -1838,21 +1937,26 @@ public struct TagWorkbenchView: View {
             let albumGroups = Array(grouped.values)
             var doneTracks = 0
             for albumTracks in albumGroups {
+                if Task.isCancelled { break }
                 let albumName = albumTracks.first?.album ?? "Single"
                 var scanned: [(track: Track, dr: DynamicRangeResult, trackGainDb: Double, trackPeak: Double)] = []
                 for track in albumTracks {
-                    rgStatusText = "Scanning \"\(albumName)\" · \(track.displayTitle) (\(doneTracks + 1)/\(online.count))…"
+                    if Task.isCancelled { break }
+                    rgStatusText = "Scanning \"\(albumName)\" · \(track.displayTitle)…"
                     let url = URL(fileURLWithPath: track.filePath)
                     do {
                         let dr = try await DynamicRangeScanner.scanTrack(at: url)
+                        if Task.isCancelled { break }
                         let rawGain = dr.integratedLUFS.isFinite ? (ReplayGainScanner.referenceTargetLUFS - dr.integratedLUFS) : 0.0
                         let trackGainDb = (rawGain * 100.0).rounded() / 100.0
                         let trackPeak = dr.peakDb > -120.0 ? pow(10.0, dr.peakDb / 20.0) : 0.0
                         scanned.append((track, dr, trackGainDb, trackPeak))
                     } catch {
-                        errorMessage = "Album scan error on \(track.displayTitle): \(error.localizedDescription)"
+                        if Task.isCancelled { break }
+                        errorMessage = "Could not scan \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Loudness analysis failed."))"
                     }
                     doneTracks += 1
+                    rgCompletedCount = doneTracks
                     rgProgress = Double(doneTracks) / Double(max(1, online.count))
                 }
 
@@ -1890,9 +1994,13 @@ public struct TagWorkbenchView: View {
             }
         }
 
-        rgProgress = 1.0
         rgRows = rows
         rgScannedByTrackID = byID
+        if Task.isCancelled {
+            appState.showToast("Loudness Scan Cancelled", detail: "\(rows.count) \(rows.count == 1 ? "track" : "tracks") scanned before stopping.")
+        } else {
+            rgProgress = 1.0
+        }
     }
 
     private func writeScannedReplayGainTags() async {
@@ -1919,6 +2027,13 @@ public struct TagWorkbenchView: View {
         )
     }
 
+    private func startPermanentGainAdjustment() {
+        permanentGainTask?.cancel()
+        permanentGainTask = Task {
+            await runPermanentGainAdjustment()
+        }
+    }
+
     private func runPermanentGainAdjustment() async {
         #if MAC_APP_STORE
         return
@@ -1931,13 +2046,25 @@ public struct TagWorkbenchView: View {
         guard !rgRows.isEmpty else { return }
         isApplyingPermanentGain = true
         errorMessage = nil
-        defer { isApplyingPermanentGain = false }
+        permanentGainCompleted = 0
+        permanentGainTotal = rgRows.count
+        permanentGainStatusText = ""
+        defer {
+            isApplyingPermanentGain = false
+            permanentGainStatusText = ""
+            permanentGainTask = nil
+        }
 
         var succeeded = 0
         var updatedTracks: [Track] = []
 
-        for row in rgRows {
-            guard var track = appState.tracksByID[row.id] else { continue }
+        for (idx, row) in rgRows.enumerated() {
+            if Task.isCancelled { break }
+            guard var track = appState.tracksByID[row.id] else {
+                permanentGainCompleted = idx + 1
+                continue
+            }
+            permanentGainStatusText = "Adjusting \(track.displayTitle)…"
             let url = URL(fileURLWithPath: track.filePath)
             let gain = (rgScanMode == .album && rgUseAlbumGainForPermanent)
                 ? (row.albumGainDb ?? row.trackGainDb)
@@ -1957,14 +2084,21 @@ public struct TagWorkbenchView: View {
                 updatedTracks.append(track)
                 succeeded += 1
             } catch {
-                errorMessage = "Permanent gain failed on \(track.displayTitle): \(error.localizedDescription)"
+                errorMessage = "Permanent gain failed on \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Could not rewrite audio gain."))"
             }
+            permanentGainCompleted = idx + 1
         }
 
         if !updatedTracks.isEmpty {
             try? await appState.database.upsertTracks(updatedTracks)
             await appState.reloadTracksFromDatabase()
-            appState.showToast("Permanent Gain Applied", detail: "Adjusted \(succeeded) \(succeeded == 1 ? "file" : "files")")
+            if Task.isCancelled {
+                appState.showToast("Permanent Gain Cancelled", detail: "Adjusted \(succeeded) \(succeeded == 1 ? "file" : "files") before stopping.")
+            } else {
+                appState.showToast("Permanent Gain Applied", detail: "Adjusted \(succeeded) \(succeeded == 1 ? "file" : "files")")
+            }
+        } else if Task.isCancelled {
+            appState.showToast("Permanent Gain Cancelled", detail: "No files were modified.")
         }
         #endif
     }
@@ -1986,10 +2120,10 @@ public struct TagWorkbenchView: View {
                         Divider()
                     }
                 }
-                .background(Color(nsColor: .textBackgroundColor))
+                .background(palette.background)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                 )
             }
         }
@@ -2007,10 +2141,11 @@ public struct TagWorkbenchView: View {
                 } label: {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 14)
+                        .foregroundStyle(palette.secondaryInk)
+                        .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isExpanded ? "Collapse snapshot details" : "Expand snapshot details")
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
@@ -2104,8 +2239,8 @@ public struct TagWorkbenchView: View {
                             }
                         }
                         .padding(6)
-                        .background(Color(nsColor: .controlBackgroundColor).opacity(0.6))
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .background(palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                     }
                 }
                 .padding(.leading, 22)
@@ -2145,6 +2280,7 @@ public struct TagWorkbenchView: View {
 // MARK: - Compact Token Chips
 
 private struct FlowChipsView: View {
+    @Environment(\.skPalette) private var palette
     let items: [String]
     let onTap: (String) -> Void
 
@@ -2158,15 +2294,15 @@ private struct FlowChipsView: View {
                 } label: {
                     Text(token)
                         .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .frame(maxWidth: .infinity)
-                        .background(Color(nsColor: .textBackgroundColor))
+                        .background(palette.background)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                         )
                 }
                 .buttonStyle(.plain)

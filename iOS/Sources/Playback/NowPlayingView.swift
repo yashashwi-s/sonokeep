@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import SonoKeepCore
 
-/// Native iOS 26/27 Now Playing view supporting subtle album-art color wash,
+/// Compact Now Playing view supporting subtle album-art color wash,
 /// optional Supporter `NowPlayingStyle`, real format & route telemetry, inline synced/unsynced
 /// Lyrics, AirPlay picker, Per-Route EQ, Sleep Timer, Queue & Saved Queues, and clear error banner.
 public struct NowPlayingView: View {
@@ -15,8 +15,22 @@ public struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var showingLyrics = false
-    @State private var showingQueueSheet = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.nowPlayingLibrary) private var library
+    @State private var localPanel: IPadNowPlayingPanel?
+    private let selectedPanel: Binding<IPadNowPlayingPanel?>?
+    private var panel: Binding<IPadNowPlayingPanel?> { selectedPanel ?? $localPanel }
+    private var showingLyrics: Bool { panel.wrappedValue == .lyrics }
+    private var showingQueue: Binding<Bool> {
+        Binding(
+            get: { panel.wrappedValue == .upNext || panel.wrappedValue == .savedQueues },
+            set: { visible in
+                if visible { panel.wrappedValue = .upNext }
+                else if !showingLyrics { panel.wrappedValue = nil }
+            }
+        )
+    }
     @State private var showingEQSheet = false
     @State private var showingSleepTimerSheet = false
 
@@ -24,20 +38,39 @@ public struct NowPlayingView: View {
         controller: MobilePlaybackController,
         style: NowPlayingStyle = .standard,
         onDismiss: (() -> Void)? = nil,
-        onEditTags: ((Track) -> Void)? = nil
+        onEditTags: ((Track) -> Void)? = nil,
+        panel: Binding<IPadNowPlayingPanel?>? = nil
     ) {
         self.controller = controller
         self.style = style
         self.onDismiss = onDismiss
         self.onEditTags = onEditTags
+        self.selectedPanel = panel
     }
 
-    private var hasActiveSleepTimer: Bool {
-        controller.sleepTimerEndOfSong || controller.sleepTimerRemainingSeconds != nil
+    private var activeRouteEQSettings: EQSettings {
+        controller.perRouteEQ.settings(for: controller.telemetry.outputRouteKind)
     }
 
-    private var isActiveRouteEQEnabled: Bool {
-        controller.perRouteEQ.settings(for: controller.telemetry.outputRouteKind).isEnabled
+    private var isActiveRouteDSPActive: Bool {
+        let settings = activeRouteEQSettings
+        return settings.isEnabled
+            || settings.headphoneProfileID != nil
+            || settings.crossfeedPreset != .off
+    }
+
+    private var activeRouteDSPAccessibilityValue: String {
+        let settings = activeRouteEQSettings
+        var activeParts: [String] = []
+        if settings.isEnabled { activeParts.append("Equalizer on") }
+        if settings.headphoneProfileID != nil { activeParts.append("Headphone profile on") }
+        if settings.crossfeedPreset != .off { activeParts.append("Crossfeed on") }
+        return activeParts.isEmpty ? "Off" : activeParts.joined(separator: ", ")
+    }
+
+    private var currentTrackIdentity: String {
+        let idString = controller.currentTrack?.id.uuidString ?? "none"
+        return "\(controller.currentQueueIndex)-\(idString)"
     }
 
     public var body: some View {
@@ -55,46 +88,9 @@ public struct NowPlayingView: View {
                 }
 
                 if let track = controller.currentTrack {
-                    if showingLyrics {
-                        VStack(spacing: 8) {
-                            compactHeaderForLyrics(track: track)
-                            formatTelemetryBadge
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 8)
-
-                        NowPlayingLiveLyricsView(
-                            clock: controller.clock,
-                            lyrics: controller.currentLyrics,
-                            syncedLines: controller.parsedSyncedLyrics,
-                            onSeek: { seconds in
-                                controller.seek(to: seconds)
-                            }
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        Spacer(minLength: 8)
-                        VStack(spacing: 16) {
-                            artworkSection(for: track)
-                            trackMetadataAndLoveRow(for: track)
-                            formatTelemetryBadge
-                        }
-                        .padding(.horizontal, 24)
-                        Spacer(minLength: 12)
+                    GeometryReader { space in
+                        playerBody(track, size: space.size)
                     }
-
-                    VStack(spacing: 14) {
-                        NowPlayingScrubberView(
-                            clock: controller.clock,
-                            fallbackDuration: track.effectiveDurationSeconds,
-                            onSeek: { controller.seek(to: $0) }
-                        )
-                        transportControls
-                        utilityActionBar
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 4)
-                    .padding(.bottom, 16)
                 } else {
                     ContentUnavailableView {
                         Label("Not Playing", systemImage: "music.note")
@@ -105,26 +101,148 @@ public struct NowPlayingView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingQueueSheet) {
-            QueueAndSavedQueuesSheet(controller: controller)
+        .sheet(isPresented: showingQueue) {
+            QueueAndSavedQueuesSheet(controller: controller,
+                                     initialTab: panel.wrappedValue == .savedQueues ? .savedQueues : .upNext)
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.regularMaterial)
+                .mobileSheetTheme()
         }
         .sheet(isPresented: $showingEQSheet) {
             PerRouteEQSheet(controller: controller)
                 .presentationDetents([.large])
+                .presentationBackground(.regularMaterial)
+                .mobileSheetTheme()
         }
         .sheet(isPresented: $showingSleepTimerSheet) {
             SleepTimerSheet(controller: controller)
                 .presentationDetents([.medium, .large])
+                .mobileSheetTheme()
         }
+    }
+
+    @ViewBuilder
+    private func playerBody(_ track: Track, size: CGSize) -> some View {
+        let sideBySide = size.width >= 540 && size.width > size.height && !typeSize.isAccessibilitySize
+        if sideBySide {
+            HStack(spacing: 22) {
+                Group {
+                    if showingLyrics {
+                        liveLyrics
+                    } else {
+                        artworkSection(for: track, maxEdge: min(size.height - 16, size.width * 0.4))
+                    }
+                }
+                .frame(width: size.width * 0.4)
+                ScrollView {
+                    VStack(spacing: 8) {
+                        trackMetadataAndLoveRow(for: track)
+                        if style != .technicalConsole {
+                            formatTelemetryBadge
+                        }
+                        controls(track, compact: true)
+                    }
+                    .padding(.vertical, 6)
+                    .frame(minHeight: size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .padding(.horizontal, 20)
+        } else if typeSize.isAccessibilitySize || size.height < 380 {
+            if showingLyrics {
+                // Keep LyricsView as the sole vertical ScrollView at Accessibility Dynamic Type sizes.
+                VStack(spacing: 8) {
+                    compactHeaderForLyrics(track: track)
+                        .padding(.horizontal, 16)
+                    liveLyrics
+                    controls(track, compact: true)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 10)
+                }
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        trackMetadataAndLoveRow(for: track)
+                        controls(track, compact: false)
+                        artworkSection(for: track, maxEdge: 200)
+                        if style != .technicalConsole {
+                            formatTelemetryBadge
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+            }
+        } else {
+            // Reserve intrinsic space for transport, then fit the artwork to what is left.
+            VStack(spacing: 8) {
+                if showingLyrics {
+                    compactHeaderForLyrics(track: track)
+                        .padding(.horizontal, 20)
+                    if style != .technicalConsole {
+                        formatTelemetryBadge
+                    }
+                    liveLyrics
+                } else {
+                    GeometryReader { remaining in
+                        let isFullBleed = (style == .fullBleedArtwork)
+                        ScrollView {
+                            VStack(spacing: 14) {
+                                artworkSection(
+                                    for: track,
+                                    maxEdge: isFullBleed
+                                        ? min(remaining.size.width, max(120, remaining.size.height - 136))
+                                        : max(96, remaining.size.height - 152)
+                                )
+                                trackMetadataAndLoveRow(for: track)
+                                    .padding(.horizontal, isFullBleed ? 22 : 0)
+                                if style != .technicalConsole {
+                                    formatTelemetryBadge
+                                        .padding(.horizontal, isFullBleed ? 22 : 0)
+                                }
+                            }
+                            .padding(.vertical, isFullBleed ? 4 : 8)
+                            .frame(minHeight: remaining.size.height)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                    }
+                    .padding(.horizontal, style == .fullBleedArtwork ? 0 : 22)
+                }
+                controls(track, compact: size.height < 620)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
+            }
+        }
+    }
+
+    private var liveLyrics: some View {
+        NowPlayingLiveLyricsView(
+            clock: controller.clock, lyrics: controller.currentLyrics,
+            syncedLines: controller.parsedSyncedLyrics, onSeek: { controller.seek(to: $0) }
+        )
+        .id(currentTrackIdentity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func controls(_ track: Track, compact: Bool) -> some View {
+        VStack(spacing: compact ? 6 : 14) {
+            NowPlayingScrubberView(
+                clock: controller.clock, fallbackDuration: track.effectiveDurationSeconds,
+                onSeek: { controller.seek(to: $0) }
+            )
+            .id("\(controller.currentQueueIndex)-\(track.id.uuidString)")
+            transportControls
+            utilityActionBar
+        }
+        .frame(maxWidth: 430)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Subtle Album-Art Background Wash (Zero Glows / Zero Gradients)
 
     private var subtleBackgroundWash: some View {
         ZStack {
-            Color(.systemBackground)
+            palette.canvasBackground
             if let tint = controller.currentArtworkTintColor {
                 tint.opacity(colorScheme == .dark ? 0.14 : 0.08)
             }
@@ -166,7 +284,9 @@ public struct NowPlayingView: View {
 
             Spacer()
 
-            if let track = controller.currentTrack, let onEditTags {
+            if let track = controller.currentTrack, let library {
+                NowPlayingSongMenu(track: track, store: library)
+            } else if let track = controller.currentTrack, let onEditTags {
                 Menu {
                     Button {
                         onEditTags(track)
@@ -204,11 +324,11 @@ public struct NowPlayingView: View {
             || (controller.repeatMode == .all && controller.queue.count > 1)
         return HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+                .foregroundStyle(palette.cautionColor)
                 .accessibilityHidden(true)
             Text(message)
                 .font(.caption)
-                .foregroundStyle(.primary)
+                .foregroundStyle(palette.primaryInk)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if canSkip {
@@ -217,76 +337,86 @@ public struct NowPlayingView: View {
                         await controller.nextTrack()
                     }
                 }
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .buttonStyle(.bordered)
-                .controlSize(.mini)
+                .controlSize(.regular)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             Button {
                 controller.clearPlaybackError()
             } label: {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 32, height: 32)
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss error")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color(.secondarySystemBackground))
+        .background(palette.surfaceBackground)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: - Artwork Presentation (Respects NowPlayingStyle)
 
     @ViewBuilder
-    private func artworkSection(for track: Track) -> some View {
+    private func artworkSection(for track: Track, maxEdge: CGFloat) -> some View {
+        let edge = max(56, maxEdge)
         switch style {
         case .standard:
-            artworkSquare(cornerRadius: 14, maxDimension: 320)
+            artworkSquare(cornerRadius: 14, maxDimension: min(edge, 320))
         case .fullBleedArtwork:
-            artworkSquare(cornerRadius: 18, maxDimension: 360)
+            artworkSquare(cornerRadius: 0, maxDimension: edge, showsBorder: false)
         case .technicalConsole:
             HStack(alignment: .center, spacing: 16) {
-                artworkSquare(cornerRadius: 10, maxDimension: 120)
+                artworkSquare(cornerRadius: 10, maxDimension: min(edge, 108))
                 VStack(alignment: .leading, spacing: 6) {
                     Text(controller.telemetry.codecName.isEmpty ? track.format.displayName : controller.telemetry.codecName)
                         .font(.title3.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(palette.primaryInk)
                     if controller.telemetry.bitDepth > 0 && controller.telemetry.sampleRateHz > 0 {
-                        Text("\(controller.telemetry.bitDepth)-bit / \(formattedSampleRate(controller.telemetry.sampleRateHz))")
+                        Text("\(controller.telemetry.bitDepth)-bit / \(MobileDesignTokens.formatSampleRate(hz: controller.telemetry.sampleRateHz))")
                             .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     Text(controller.telemetry.outputRouteName)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                     if let rg = controller.telemetry.replayGainDB {
-                        Text(String(format: "ReplayGain %+.1f dB", rg))
+                        Text(String(format: "Loudness %+.1f dB", rg))
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(14)
-            .background(Color(.secondarySystemBackground))
+            .background(palette.surfaceBackground)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         case .vinylDisc:
+            let diameter = min(edge, 280)
             ZStack {
                 Circle()
                     .fill(Color(.secondarySystemFill))
-                    .frame(width: 280, height: 280)
-                artworkCircle(diameter: 256)
+                    .frame(width: diameter, height: diameter)
+                artworkCircle(diameter: diameter * 0.91)
                 Circle()
-                    .fill(Color(.systemBackground))
-                    .frame(width: 24, height: 24)
+                    .fill(palette.canvasBackground)
+                    .frame(width: diameter * 0.09, height: diameter * 0.09)
             }
             .accessibilityHidden(true)
         }
     }
 
-    private func artworkSquare(cornerRadius: CGFloat, maxDimension: CGFloat) -> some View {
+    private func artworkSquare(
+        cornerRadius: CGFloat,
+        maxDimension: CGFloat,
+        showsBorder: Bool = true
+    ) -> some View {
         Group {
             if let image = controller.currentArtworkImage {
                 Image(uiImage: image)
@@ -297,17 +427,19 @@ public struct NowPlayingView: View {
                     Color(.secondarySystemFill)
                     Image(systemName: "music.note")
                         .font(.system(size: 48))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
             }
         }
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: maxDimension, maxHeight: maxDimension)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color(.separator).opacity(0.25), lineWidth: 0.5)
-        )
+        .overlay {
+            if showsBorder {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(palette.separator.opacity(0.35), lineWidth: 0.5)
+            }
+        }
         .accessibilityHidden(true)
     }
 
@@ -355,12 +487,12 @@ public struct NowPlayingView: View {
                 Text(track.displayTitle)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
 
                 Text(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
                     .font(.body)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -370,18 +502,19 @@ public struct NowPlayingView: View {
 
     private var loveButton: some View {
         Button {
+            MobileHaptics.loveToggled(isLoved: !controller.isCurrentTrackLoved, reduceMotion: reduceMotion)
             Task {
                 await controller.toggleLoveCurrentTrack()
             }
         } label: {
             Image(systemName: controller.isCurrentTrackLoved ? "heart.fill" : "heart")
                 .font(.title3)
-                .foregroundStyle(controller.isCurrentTrackLoved ? Color.accentColor : Color.secondary)
+                .foregroundStyle(controller.isCurrentTrackLoved ? palette.accentColor : palette.secondaryInk)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(controller.isCurrentTrackLoved ? "Remove from Loved" : "Love track")
+        .accessibilityLabel(controller.isCurrentTrackLoved ? "Remove from Loved" : "Love Song")
         .accessibilityAddTraits(controller.isCurrentTrackLoved ? [.isSelected] : [])
     }
 
@@ -399,19 +532,19 @@ public struct NowPlayingView: View {
                 HStack(spacing: 6) {
                     Image(systemName: controller.telemetry.outputRouteKind.systemImage)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .accessibilityHidden(true)
 
                     Text(fullBadge)
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color(.secondarySystemBackground))
-                .clipShape(Capsule())
+                .background(palette.surfaceBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Audio format and output: \(fullBadge)")
             }
@@ -421,19 +554,22 @@ public struct NowPlayingView: View {
     // MARK: - Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat)
 
     private var transportControls: some View {
-        HStack(spacing: 24) {
+        HStack(spacing: 0) {
             Button {
                 controller.toggleShuffle()
             } label: {
                 Image(systemName: "shuffle")
                     .font(.body)
-                    .foregroundStyle(controller.isShuffleEnabled ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(controller.isShuffleEnabled ? palette.accentColor : Color.secondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .background(controller.isShuffleEnabled ? palette.accentColor.opacity(0.13) : .clear, in: Circle())
             .accessibilityLabel(controller.isShuffleEnabled ? "Shuffle on" : "Shuffle off")
             .accessibilityAddTraits(controller.isShuffleEnabled ? [.isSelected] : [])
+
+            Spacer(minLength: 0)
 
             Button {
                 Task {
@@ -447,7 +583,9 @@ public struct NowPlayingView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Previous track")
+            .accessibilityLabel("Previous song")
+
+            Spacer(minLength: 0)
 
             Button {
                 controller.togglePlayPause()
@@ -461,6 +599,8 @@ public struct NowPlayingView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(controller.isPlaying ? "Pause" : "Play")
 
+            Spacer(minLength: 0)
+
             Button {
                 Task {
                     await controller.nextTrack()
@@ -473,19 +613,22 @@ public struct NowPlayingView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(controller.queue.count <= 1 && controller.repeatMode == .off)
-            .accessibilityLabel("Next track")
+            .disabled(controller.currentQueueIndex + 1 >= controller.queue.count && controller.repeatMode != .all)
+            .accessibilityLabel("Next song")
+
+            Spacer(minLength: 0)
 
             Button {
                 controller.cycleRepeatMode()
             } label: {
                 Image(systemName: repeatSymbolName)
                     .font(.body)
-                    .foregroundStyle(controller.repeatMode == .off ? Color.secondary : Color.accentColor)
+                    .foregroundStyle(controller.repeatMode == .off ? Color.secondary : palette.accentColor)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .background(controller.repeatMode == .off ? .clear : palette.accentColor.opacity(0.13), in: Circle())
             .accessibilityLabel(repeatAccessibilityLabel)
             .accessibilityAddTraits(controller.repeatMode == .off ? [] : [.isSelected])
         }
@@ -495,19 +638,19 @@ public struct NowPlayingView: View {
     // MARK: - Bottom Utility Bar (Lyrics, AirPlay, EQ, Sleep Timer, Queue — each once)
 
     private var utilityActionBar: some View {
-        HStack {
+        HStack(spacing: 0) {
             Button {
                 if reduceMotion {
-                    showingLyrics.toggle()
+                    panel.wrappedValue = showingLyrics ? nil : .lyrics
                 } else {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        showingLyrics.toggle()
+                        panel.wrappedValue = showingLyrics ? nil : .lyrics
                     }
                 }
             } label: {
                 Image(systemName: showingLyrics ? "quote.bubble.fill" : "quote.bubble")
                     .font(.body)
-                    .foregroundStyle(showingLyrics ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(showingLyrics ? palette.accentColor : Color.secondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -515,58 +658,45 @@ public struct NowPlayingView: View {
             .accessibilityLabel(showingLyrics ? "Hide lyrics" : "Show lyrics")
             .accessibilityAddTraits(showingLyrics ? [.isSelected] : [])
 
-            Spacer()
+            Spacer(minLength: 0)
 
             AirPlayRoutePickerRepresentable(
                 tintColor: .secondaryLabel,
-                activeTintColor: .tintColor
+                activeTintColor: UIColor(palette.accentColor)
             )
             .frame(width: 44, height: 44)
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Button {
                 showingEQSheet = true
             } label: {
-                Image(systemName: "slider.vertical.3")
+                Image(systemName: "slider.horizontal.3")
                     .font(.body)
-                    .foregroundStyle(isActiveRouteEQEnabled ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(isActiveRouteDSPActive ? palette.accentColor : palette.secondaryInk)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Equalizer")
-            .accessibilityValue(isActiveRouteEQEnabled ? "Enabled" : "Off")
+            .accessibilityValue(activeRouteDSPAccessibilityValue)
 
-            Spacer()
+            Spacer(minLength: 0)
 
-            Button {
+            NowPlayingSleepTimerButton(
+                clock: controller.clock,
+                sleepTimerEndOfSong: controller.sleepTimerEndOfSong,
+                isAccessibilitySize: typeSize.isAccessibilitySize,
+                accentColor: palette.accentColor,
+                secondaryColor: palette.secondaryInk
+            ) {
                 showingSleepTimerSheet = true
-            } label: {
-                if let rem = controller.sleepTimerRemainingSeconds {
-                    Text(SleepTimerSheet.formatCountdown(rem))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(Color.accentColor)
-                        .frame(minWidth: 44, minHeight: 44)
-                } else if controller.sleepTimerEndOfSong {
-                    Text("End")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(minWidth: 44, minHeight: 44)
-                } else {
-                    Image(systemName: hasActiveSleepTimer ? "moon.fill" : "moon")
-                        .font(.body)
-                        .foregroundStyle(hasActiveSleepTimer ? Color.accentColor : Color.secondary)
-                        .frame(width: 44, height: 44)
-                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(sleepTimerAccessibilityLabel)
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Button {
-                showingQueueSheet = true
+                panel.wrappedValue = .upNext
             } label: {
                 Image(systemName: "list.bullet.rectangle")
                     .font(.body)
@@ -596,30 +726,56 @@ public struct NowPlayingView: View {
         case .one: return "Repeat current song"
         }
     }
+}
 
-    private var sleepTimerAccessibilityLabel: String {
-        if controller.sleepTimerEndOfSong {
+/// Sleep timer button isolated onto `MobilePlaybackClock` so 1-second countdown ticks
+/// never invalidate `NowPlayingView` or the root shell.
+private struct NowPlayingSleepTimerButton: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let sleepTimerEndOfSong: Bool
+    let isAccessibilitySize: Bool
+    let accentColor: Color
+    let secondaryColor: Color
+    let onTap: () -> Void
+
+    private var hasActiveTimer: Bool {
+        sleepTimerEndOfSong || clock.sleepTimerRemainingSeconds != nil
+    }
+
+    private var accessibilityLabelText: String {
+        if sleepTimerEndOfSong {
             return "Sleep timer set to end of this song"
         }
-        if let rem = controller.sleepTimerRemainingSeconds {
-            return "Sleep timer, \(SleepTimerSheet.formatCountdown(rem)) remaining"
+        if let rem = clock.sleepTimerRemainingSeconds {
+            return "Sleep timer, \(SleepTimerSheet.spokenCountdown(rem)) remaining"
         }
         return "Sleep timer"
     }
 
-    private func formatTime(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
-        let mins = total / 60
-        let secs = total % 60
-        return String(format: "%d:%02d", mins, secs)
-    }
-
-    private func formattedSampleRate(_ hz: Int) -> String {
-        let khz = Double(hz) / 1000.0
-        if khz.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(format: "%.0f kHz", khz)
+    var body: some View {
+        Button(action: onTap) {
+            Group {
+                if let rem = clock.sleepTimerRemainingSeconds, !isAccessibilitySize {
+                    Text(SleepTimerSheet.formatCountdown(rem))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(accentColor)
+                        .frame(minWidth: 44, minHeight: 44)
+                } else if sleepTimerEndOfSong && !isAccessibilitySize {
+                    Text("End")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(accentColor)
+                        .frame(minWidth: 44, minHeight: 44)
+                } else {
+                    Image(systemName: hasActiveTimer ? "moon.zzz.fill" : "moon.zzz")
+                        .font(.body)
+                        .foregroundStyle(hasActiveTimer ? accentColor : secondaryColor)
+                        .frame(width: 44, height: 44)
+                }
+            }
+            .contentShape(Rectangle())
         }
-        return String(format: "%.1f kHz", khz)
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabelText)
     }
 }
 
@@ -657,17 +813,23 @@ private struct NowPlayingScrubberView: View {
                     }
                 }
             )
+            .disabled(effectiveDuration <= 0)
             .accessibilityLabel("Playback position")
+            .accessibilityAdjustableAction { direction in
+                onSeek(min(effectiveDuration, max(0, displayedTime + (direction == .increment ? 15 : -15))))
+            }
             .accessibilityValue("\(formatTime(displayedTime)) of \(formatTime(effectiveDuration))")
 
             HStack {
                 Text(formatTime(displayedTime))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel("Elapsed \(formatSpokenTime(displayedTime))")
                 Spacer()
                 Text("-\(formatTime(max(0.0, effectiveDuration - displayedTime)))")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel("Remaining \(formatSpokenTime(max(0.0, effectiveDuration - displayedTime)))")
             }
         }
     }
@@ -675,6 +837,10 @@ private struct NowPlayingScrubberView: View {
     private func formatTime(_ seconds: Double) -> String {
         let total = max(0, Int(seconds.rounded(.down)))
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    private func formatSpokenTime(_ seconds: Double) -> String {
+        SleepTimerSheet.spokenCountdown(seconds)
     }
 }
 

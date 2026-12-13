@@ -144,6 +144,34 @@ public struct ColumnBrowserView: View {
                             Task { await appState.playTracks(tracksToPlay) }
                         }
                     },
+                    onPlayCurrentSelection: {
+                        let tracksToPlay = appState.displayedTracks
+                        if !tracksToPlay.isEmpty {
+                            Task { await appState.playTracks(tracksToPlay) }
+                        }
+                    },
+                    onPlayNextItem: { value in
+                        focusedPaneIndex = paneIndex
+                        handleItemSelect(paneIndex: paneIndex, field: field, value: value, additive: false, rangeValues: nil, toggleOffIfSingle: false)
+                        let tracksToQueue = appState.displayedTracks
+                        if !tracksToQueue.isEmpty {
+                            appState.playNext(tracksToQueue)
+                        }
+                    },
+                    onQueueItem: { value in
+                        focusedPaneIndex = paneIndex
+                        handleItemSelect(paneIndex: paneIndex, field: field, value: value, additive: false, rangeValues: nil, toggleOffIfSingle: false)
+                        let tracksToQueue = appState.displayedTracks
+                        if !tracksToQueue.isEmpty {
+                            appState.appendToQueue(tracksToQueue)
+                        }
+                    },
+                    onFocusAdjacentPane: { delta in
+                        let next = paneIndex + delta
+                        if next >= 0 && next < panes.count {
+                            focusedPaneIndex = next
+                        }
+                    },
                     onChangeField: { newField in
                         replacePaneField(at: paneIndex, with: newField)
                     },
@@ -430,6 +458,10 @@ private struct ColumnBrowserPane: View {
     let onSelectAll: () -> Void
     let onSelectItem: (String, Bool, [String]?) -> Void
     let onDoubleClickItem: (String) -> Void
+    let onPlayCurrentSelection: () -> Void
+    let onPlayNextItem: (String) -> Void
+    let onQueueItem: (String) -> Void
+    let onFocusAdjacentPane: (Int) -> Void
     let onChangeField: (BrowserPaneField) -> Void
     let onAddPane: (BrowserPaneField) -> Void
     let onRemovePane: () -> Void
@@ -438,14 +470,20 @@ private struct ColumnBrowserPane: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.skRowDensity) private var rowDensity
+    @Environment(\.colorSchemeContrast) private var contrast
 
     @State private var anchorValue: String?
     @State private var filterText: String = ""
     @State private var isFilterVisible: Bool = false
+    @State private var cachedFilteredItems: [String] = []
     @FocusState private var isFilterFieldFocused: Bool
 
     private var filteredItems: [String] {
-        ColumnBrowserFilterEngine.filter(items, query: filterText)
+        cachedFilteredItems
+    }
+
+    private func recomputeFilteredItems() {
+        cachedFilteredItems = ColumnBrowserFilterEngine.filter(items, query: filterText)
     }
 
     private var genreCaseVariantGroupCount: Int {
@@ -459,25 +497,59 @@ private struct ColumnBrowserPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Rectangle()
+                .fill(isFocused ? palette.accent : Color.clear)
+                .frame(height: 1.5)
             paneHeader
             if isFilterVisible || !filterText.isEmpty {
                 paneFilterBar
             }
-            Divider()
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
             paneList
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(palette.surface)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ColumnBrowserView.paneAccessibilityLabel(for: field))
         .accessibilityIdentifier("columnBrowserPane.\(field.rawValue)")
         .focusable()
         .focusEffectDisabledIfAvailable()
+        .onAppear {
+            recomputeFilteredItems()
+        }
+        .onChange(of: items) { _, _ in
+            recomputeFilteredItems()
+        }
+        .onChange(of: filterText) { _, _ in
+            recomputeFilteredItems()
+        }
+        .onChange(of: field) { _, _ in
+            clearPaneFilter()
+            anchorValue = nil
+            recomputeFilteredItems()
+        }
         .onKeyPressIfAvailable(.upArrow) {
             stepSelection(delta: -1)
             return .handled
         }
         .onKeyPressIfAvailable(.downArrow) {
             stepSelection(delta: 1)
+            return .handled
+        }
+        .onKeyPressIfAvailable(.leftArrow) {
+            guard !isFilterFieldFocused else { return .ignored }
+            onFocusAdjacentPane(-1)
+            return .handled
+        }
+        .onKeyPressIfAvailable(.rightArrow) {
+            guard !isFilterFieldFocused else { return .ignored }
+            onFocusAdjacentPane(1)
+            return .handled
+        }
+        .onKeyPressIfAvailable(.return) {
+            guard !isFilterFieldFocused else { return .ignored }
+            onPlayCurrentSelection()
             return .handled
         }
         .onKeyPressIfAvailable(.escape) {
@@ -593,7 +665,7 @@ private struct ColumnBrowserPane: View {
             } label: {
                 Text(field.displayName)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .lineLimit(1)
             }
             .menuStyle(.borderlessButton)
@@ -620,7 +692,7 @@ private struct ColumnBrowserPane: View {
 
             Text("\(filteredItems.count)")
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryInk)
                 .accessibilityLabel("\(filteredItems.count) \(field.displayName.lowercased()) \(filteredItems.count == 1 ? "item" : "items")")
         }
         .padding(.horizontal, 8)
@@ -696,6 +768,20 @@ private struct ColumnBrowserPane: View {
                                     onSelectItem(item, additive, nil)
                                 }
                             }
+                            .contextMenu {
+                                Button("Play") {
+                                    anchorValue = item
+                                    onDoubleClickItem(item)
+                                }
+                                Button("Play Next") {
+                                    anchorValue = item
+                                    onPlayNextItem(item)
+                                }
+                                Button("Add to Queue") {
+                                    anchorValue = item
+                                    onQueueItem(item)
+                                }
+                            }
                     }
 
                     let variantCount = genreCaseVariantGroupCount
@@ -706,7 +792,7 @@ private struct ColumnBrowserPane: View {
                             HStack {
                                 Text("\(variantCount) case variant\(variantCount == 1 ? "" : "s") · Clean Up…")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
                                 Spacer(minLength: 2)
                             }
@@ -730,26 +816,34 @@ private struct ColumnBrowserPane: View {
         }
     }
 
+    private var usesNativeStudioSystemSelection: Bool {
+        palette.preset == .studio && palette.accentColor == .system
+    }
+
     private var selectedRowFill: Color {
-        if palette.preset == .studio {
-            return isFocused ? Color(nsColor: .selectedContentBackgroundColor) : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+        if usesNativeStudioSystemSelection {
+            return isFocused
+                ? Color(nsColor: .selectedContentBackgroundColor)
+                : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
         }
-        return isFocused ? palette.accent : palette.ink.opacity(0.10)
+        return isFocused ? palette.selectionBackground : palette.selectionUnfocusedBackground
     }
 
     private var selectedRowForeground: Color {
-        if isFocused {
-            if palette.preset == .studio {
-                return Color(nsColor: .alternateSelectedControlTextColor)
-            }
-            return palette.preset == .studioMono ? palette.background : Color.white
+        if isFocused && usesNativeStudioSystemSelection {
+            return Color(nsColor: .alternateSelectedControlTextColor)
         }
         return palette.ink
     }
 
     private var allRow: some View {
         let isAllSelected = selectedValues.isEmpty
-        return HStack(spacing: 4) {
+        return HStack(spacing: 6) {
+            if isAllSelected && !usesNativeStudioSystemSelection {
+                Capsule()
+                    .fill(isFocused ? palette.accent : palette.tertiaryInk)
+                    .frame(width: 2.5, height: 12)
+            }
             Text("All")
                 .font(SKTokens.bodyFont(textSize, weight: isAllSelected ? .medium : .regular))
                 .foregroundStyle(isAllSelected ? selectedRowForeground : palette.ink)
@@ -775,17 +869,22 @@ private struct ColumnBrowserPane: View {
            let lower = AttributedString.Index(range.lowerBound, within: attributed),
            let upper = AttributedString.Index(range.upperBound, within: attributed) {
             attributed[lower..<upper].font = SKTokens.bodyFont(textSize, weight: .semibold)
-            attributed[lower..<upper].backgroundColor = (isSelected && isFocused)
+            attributed[lower..<upper].backgroundColor = (isSelected && isFocused && usesNativeStudioSystemSelection)
                 ? Color.white.opacity(0.22)
-                : palette.accent.opacity(0.18)
+                : palette.accentSoftFill
         }
         return attributed
     }
 
     private func paneRow(label: String, isSelected: Bool) -> some View {
         HStack(spacing: 6) {
+            if isSelected && !usesNativeStudioSystemSelection {
+                Capsule()
+                    .fill(isFocused ? palette.accent : palette.tertiaryInk)
+                    .frame(width: 2.5, height: 12)
+            }
             Text(highlightedLabel(for: label, isSelected: isSelected))
-                .font(SKTokens.bodyFont(textSize))
+                .font(SKTokens.bodyFont(textSize, weight: isSelected ? .medium : .regular))
                 .foregroundStyle(isSelected ? selectedRowForeground : palette.ink)
                 .lineLimit(1)
                 .truncationMode(.tail)

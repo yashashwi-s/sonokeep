@@ -304,10 +304,20 @@ public enum AlbumGrouper {
         for key in bucketOrder {
             guard let rawTracks = buckets[key], !rawTracks.isEmpty else { continue }
 
+            let normalizedDisc: (Track) -> Int = { track in
+                if let explicit = track.discNumber, explicit > 0 {
+                    return explicit
+                }
+                if let inferred = stripDiscSuffix(from: track.album).inferredDisc, inferred > 0 {
+                    return inferred
+                }
+                return 1
+            }
+
             // Sort tracks cleanly across discs and track numbers (inferring disc number from title suffix if missing)
             let sortedTracks = rawTracks.sorted { lhs, rhs in
-                let d1 = lhs.discNumber ?? stripDiscSuffix(from: lhs.album).inferredDisc ?? 1
-                let d2 = rhs.discNumber ?? stripDiscSuffix(from: rhs.album).inferredDisc ?? 1
+                let d1 = normalizedDisc(lhs)
+                let d2 = normalizedDisc(rhs)
                 if d1 != d2 { return d1 < d2 }
                 let t1 = lhs.trackNumber ?? Int.max
                 let t2 = rhs.trackNumber ?? Int.max
@@ -323,8 +333,8 @@ public enum AlbumGrouper {
                 ? "Various Artists"
                 : pickDisplayAlbumArtist(from: sortedTracks)
 
-            let discSet = Set(sortedTracks.map { $0.discNumber ?? stripDiscSuffix(from: $0.album).inferredDisc ?? 1 })
-            let maxDiscTotal = sortedTracks.compactMap(\.discTotal).max() ?? 1
+            let discSet = Set(sortedTracks.map { normalizedDisc($0) })
+            let maxDiscTotal = sortedTracks.compactMap(\.discTotal).filter { $0 > 0 }.max() ?? 1
             let discCount = max(1, max(discSet.count, maxDiscTotal))
 
             let years = sortedTracks.compactMap(\.year).filter { $0 > 0 }

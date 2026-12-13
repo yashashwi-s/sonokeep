@@ -12,6 +12,7 @@ public struct MobileSettingsState: Sendable, Equatable {
     public var activeRouteName: String
     public var perRouteEQ: PerRouteEQStore
     public var sleepTimerStatusText: String
+    public var sleepTimerEndOfSong: Bool
 
     // Import & Library
     public var isImporting: Bool
@@ -42,6 +43,7 @@ public struct MobileSettingsState: Sendable, Equatable {
         activeRouteName: String = "Speaker",
         perRouteEQ: PerRouteEQStore = PerRouteEQStore(),
         sleepTimerStatusText: String = "Off",
+        sleepTimerEndOfSong: Bool = false,
         isImporting: Bool = false,
         importProgressText: String? = nil,
         lastImportSummary: String? = nil,
@@ -61,6 +63,7 @@ public struct MobileSettingsState: Sendable, Equatable {
         self.activeRouteName = activeRouteName
         self.perRouteEQ = perRouteEQ
         self.sleepTimerStatusText = sleepTimerStatusText
+        self.sleepTimerEndOfSong = sleepTimerEndOfSong
         self.isImporting = isImporting
         self.importProgressText = importProgressText
         self.lastImportSummary = lastImportSummary
@@ -78,7 +81,7 @@ public struct MobileSettingsState: Sendable, Equatable {
 
 public struct MobileSettingsActions {
     public var onOpenSupporter: () -> Void
-    public var onSelectAppIcon: ((AlternateAppIcon) -> Void)?
+    public var onSelectAppIcon: ((AlternateAppIcon) async -> String?)?
     public var onStartLoudnessScan: () -> Void
     public var onStopLoudnessScan: () -> Void
     public var onOpenPerRouteEQ: () -> Void
@@ -103,7 +106,7 @@ public struct MobileSettingsActions {
 
     public init(
         onOpenSupporter: @escaping () -> Void = {},
-        onSelectAppIcon: ((AlternateAppIcon) -> Void)? = nil,
+        onSelectAppIcon: ((AlternateAppIcon) async -> String?)? = nil,
         onStartLoudnessScan: @escaping () -> Void = {},
         onStopLoudnessScan: @escaping () -> Void = {},
         onOpenPerRouteEQ: @escaping () -> Void = {},
@@ -143,8 +146,11 @@ public struct MobileSettingsActions {
 // MARK: - Unified Mobile Settings View
 
 /// Clean grouped native iOS/iPadOS Settings hub connecting Appearance, Playback, Library & Import,
-/// Mac Sync, Storage & Privacy, and optional Supporter cosmetics.
+/// Mac Sync, Storage & Privacy, optional Supporter cosmetics, and SonoKeep Charter.
 public struct MobileSettingsView: View {
+    private static let githubURL = URL(string: "https://github.com/yashashwi-s/sonokeep")
+    private static let privacyPolicyURL = URL(string: "https://sonokeep.com/privacy")
+
     @Binding public var cosmetics: CosmeticPreferences
     @Binding public var loudnessLevellingEnabled: Bool
     @Binding public var crossfadeEnabled: Bool
@@ -153,10 +159,14 @@ public struct MobileSettingsView: View {
 
     public let state: MobileSettingsState
     public let actions: MobileSettingsActions
+    public let syncManager: MobileSyncManager?
+    public let playbackClock: MobilePlaybackClock?
+    public let albumNotesStore: LocalAlbumNotesStore?
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.iPadSelectSidebarDestination) private var iPadSelectSidebarDestination
 
     public init(
         cosmetics: Binding<CosmeticPreferences>,
@@ -165,7 +175,10 @@ public struct MobileSettingsView: View {
         crossfadeDurationSeconds: Binding<Double>,
         syncScope: Binding<SyncScopeConfiguration>,
         state: MobileSettingsState = MobileSettingsState(),
-        actions: MobileSettingsActions = MobileSettingsActions()
+        actions: MobileSettingsActions = MobileSettingsActions(),
+        syncManager: MobileSyncManager? = nil,
+        playbackClock: MobilePlaybackClock? = nil,
+        albumNotesStore: LocalAlbumNotesStore? = nil
     ) {
         self._cosmetics = cosmetics
         self._loudnessLevellingEnabled = loudnessLevellingEnabled
@@ -174,18 +187,40 @@ public struct MobileSettingsView: View {
         self._syncScope = syncScope
         self.state = state
         self.actions = actions
+        self.syncManager = syncManager
+        self.playbackClock = playbackClock
+        self.albumNotesStore = albumNotesStore
+    }
+
+    private var customRowBackground: Color? {
+        palette.usesCustomSurface ? palette.surfaceBackground : nil
+    }
+
+    private var isCurrentlySyncing: Bool {
+        if case .syncing = state.syncPhase { return true }
+        return false
     }
 
     public var body: some View {
         Form {
             appearanceAndPlaybackSection
+                .listRowBackground(customRowBackground)
             libraryAndImportSection
+                .listRowBackground(customRowBackground)
             macSyncSection
+                .listRowBackground(customRowBackground)
             storageAndPrivacySection
+                .listRowBackground(customRowBackground)
             supporterSection
+                .listRowBackground(customRowBackground)
+            charterSection
+                .listRowBackground(customRowBackground)
             aboutSection
+                .listRowBackground(customRowBackground)
         }
         .formStyle(.grouped)
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Settings")
     }
 
@@ -201,13 +236,13 @@ public struct MobileSettingsView: View {
                     onSelectAppIcon: actions.onSelectAppIcon
                 )
             } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    Label("Appearance", systemImage: "paintbrush")
-                        .foregroundStyle(palette.primaryInk)
-                    Spacer()
+                LabeledContent {
                     Text(palette.activeAccentDisplayName)
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
+                } label: {
+                    Label("Appearance", systemImage: "paintbrush")
+                        .foregroundStyle(palette.primaryInk)
                 }
             }
             .mobilePointerHover(.highlight)
@@ -224,20 +259,21 @@ public struct MobileSettingsView: View {
                     activeRouteName: state.activeRouteName,
                     perRouteEQ: state.perRouteEQ,
                     sleepTimerStatusText: state.sleepTimerStatusText,
+                    sleepTimerEndOfSong: state.sleepTimerEndOfSong,
+                    playbackClock: playbackClock,
                     onStartLoudnessScan: actions.onStartLoudnessScan,
                     onStopLoudnessScan: actions.onStopLoudnessScan,
                     onOpenPerRouteEQ: actions.onOpenPerRouteEQ,
                     onOpenSleepTimer: actions.onOpenSleepTimer
                 )
             } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    Label("Playback", systemImage: "speaker.wave.2")
-                        .foregroundStyle(palette.primaryInk)
-                    Spacer()
+                LabeledContent {
                     Text(playbackSummary)
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
+                } label: {
+                    Label("Playback", systemImage: "speaker.wave.2")
+                        .foregroundStyle(palette.primaryInk)
                 }
             }
             .mobilePointerHover(.highlight)
@@ -256,18 +292,11 @@ public struct MobileSettingsView: View {
                 Button {
                     actions.onOpenAddMusic()
                 } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        Label("Add Music", systemImage: "plus.circle")
-                            .foregroundStyle(palette.primaryInk)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
+                    Label("Add Music", systemImage: "plus.circle")
+                        .foregroundStyle(palette.primaryInk)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
             }
 
@@ -290,23 +319,18 @@ public struct MobileSettingsView: View {
                 Button {
                     actions.onOpenWiFiTransfer()
                 } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        Label("Browser Wi-Fi Transfer", systemImage: "wifi")
-                            .foregroundStyle(palette.primaryInk)
-                        Spacer()
+                    LabeledContent {
                         if state.isWiFiTransferRunning {
                             Text("Active")
                                 .font(.subheadline)
                                 .foregroundStyle(palette.accentColor)
                         }
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .accessibilityHidden(true)
+                    } label: {
+                        Label("Browser Wi-Fi Transfer", systemImage: "wifi")
+                            .foregroundStyle(palette.primaryInk)
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
                 .accessibilityValue(state.isWiFiTransferRunning ? (state.wifiTransferURL ?? "Active") : "Stopped")
             }
@@ -326,8 +350,10 @@ public struct MobileSettingsView: View {
             Text(progress)
         } else if let summary = state.lastImportSummary, !summary.isEmpty {
             Text(summary)
+        } else if horizontalSizeClass == .regular {
+            Text("Rescan linked folders from Files or external drives. Use Add Music in the sidebar to import new folders or start Wi-Fi transfer.")
         } else {
-            Text("Import local audio files or link folders from Files, transfer over local Wi-Fi, or pull DRM-free tracks from the Music app.")
+            Text("Import local audio files or link folders from Files, transfer over local Wi-Fi, or pull DRM-free songs from the Music app.")
         }
     }
 
@@ -336,39 +362,47 @@ public struct MobileSettingsView: View {
     private var macSyncSection: some View {
         let primaryPeer = state.pairedPeers.first
         let isPaired = primaryPeer != nil
+        let peerTitle: String = {
+            guard let primaryPeer else { return "Pair with Mac" }
+            if state.pairedPeers.count > 1 {
+                return "\(primaryPeer.displayName) +\(state.pairedPeers.count - 1)"
+            }
+            return primaryPeer.displayName
+        }()
 
         return Section {
-            Button {
-                actions.onOpenMacSync()
-            } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(primaryPeer?.displayName ?? "Pair with Mac")
-                            .foregroundStyle(palette.primaryInk)
-                        Text(macSyncSubtitle(primaryPeer: primaryPeer))
-                            .font(.caption)
-                            .foregroundStyle(syncStatusColor)
-                            .lineLimit(2)
-                    }
-
-                    Spacer()
-
-                    if case .syncing = state.syncPhase {
-                        ProgressView()
-                            .controlSize(.small)
+            if horizontalSizeClass == .regular {
+                Button {
+                    if let selectSidebar = iPadSelectSidebarDestination {
+                        selectSidebar(.macSync)
                     } else {
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .accessibilityHidden(true)
+                        actions.onOpenMacSync()
                     }
+                } label: {
+                    macSyncHeaderRow(title: peerTitle, primaryPeer: primaryPeer)
                 }
-                .contentShape(Rectangle())
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Mac Sync")
+                .accessibilityValue(macSyncSubtitle(primaryPeer: primaryPeer))
+            } else if isPaired, let syncManager {
+                NavigationLink {
+                    MacSyncDetailView(syncManager: syncManager)
+                } label: {
+                    macSyncHeaderRow(title: peerTitle, primaryPeer: primaryPeer)
+                }
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Mac Sync")
+                .accessibilityValue(macSyncSubtitle(primaryPeer: primaryPeer))
+            } else {
+                Button {
+                    actions.onOpenMacSync()
+                } label: {
+                    macSyncHeaderRow(title: peerTitle, primaryPeer: primaryPeer)
+                }
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Mac Sync")
+                .accessibilityValue(macSyncSubtitle(primaryPeer: primaryPeer))
             }
-            .buttonStyle(.plain)
-            .mobilePointerHover(.highlight)
-            .accessibilityLabel("Mac Sync")
-            .accessibilityValue(macSyncSubtitle(primaryPeer: primaryPeer))
 
             if isPaired {
                 Button {
@@ -377,10 +411,11 @@ public struct MobileSettingsView: View {
                 } label: {
                     Label("Sync with Mac Now", systemImage: "arrow.triangle.2.circlepath")
                 }
+                .disabled(isCurrentlySyncing)
                 .mobilePointerHover(.highlight)
 
                 Toggle(
-                    "Keep screen awake while syncing",
+                    "Keep Screen Awake While Syncing",
                     isOn: Binding(
                         get: { syncScope.keepScreenAwakeWhileSyncing },
                         set: { newValue in
@@ -391,7 +426,7 @@ public struct MobileSettingsView: View {
                 )
 
                 Toggle(
-                    "Overnight charging top-up",
+                    "Overnight Charging Top-Up",
                     isOn: Binding(
                         get: { syncScope.allowOvernightChargingTopUp },
                         set: { newValue in
@@ -401,35 +436,67 @@ public struct MobileSettingsView: View {
                     )
                 )
 
-                Button {
-                    actions.onOpenSyncScope()
-                } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        Label("Sync Scope", systemImage: "slider.horizontal.below.rectangle")
-                            .foregroundStyle(palette.primaryInk)
-                            .lineLimit(1)
-                        Spacer()
-                        Text(syncScopeSummary)
-                            .font(.subheadline)
-                            .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .accessibilityHidden(true)
+                if let syncManager {
+                    NavigationLink {
+                        MobileSyncScopeEditorView(syncManager: syncManager, isPresentedAsSheet: false)
+                    } label: {
+                        LabeledContent {
+                            Text(syncScopeSummary)
+                                .font(.subheadline)
+                                .foregroundStyle(palette.secondaryInk)
+                        } label: {
+                            Label("Sync Scope", systemImage: "slider.horizontal.below.rectangle")
+                                .foregroundStyle(palette.primaryInk)
+                        }
                     }
-                    .contentShape(Rectangle())
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("Sync scope and space limit")
+                    .accessibilityValue(syncScopeSummary)
+                } else {
+                    Button {
+                        actions.onOpenSyncScope()
+                    } label: {
+                        LabeledContent {
+                            Text(syncScopeSummary)
+                                .font(.subheadline)
+                                .foregroundStyle(palette.secondaryInk)
+                        } label: {
+                            Label("Sync Scope", systemImage: "slider.horizontal.below.rectangle")
+                                .foregroundStyle(palette.primaryInk)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("Sync scope and space limit")
+                    .accessibilityValue(syncScopeSummary)
                 }
-                .buttonStyle(.plain)
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("Sync scope and space limit")
-                .accessibilityValue(syncScopeSummary)
             }
         } header: {
             Text("Mac Sync")
         } footer: {
             Text("Transfers directly from your Mac over local Wi-Fi. Plays, ratings, and edits merge both ways.")
         }
+    }
+
+    private func macSyncHeaderRow(title: String, primaryPeer: SyncPeerRecord?) -> some View {
+        HStack(spacing: MobileDesignTokens.space12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .foregroundStyle(palette.primaryInk)
+                Text(macSyncSubtitle(primaryPeer: primaryPeer))
+                    .font(.caption)
+                    .foregroundStyle(syncStatusColor)
+                    .lineLimit(2)
+            }
+
+            Spacer()
+
+            if isCurrentlySyncing {
+                ProgressView()
+                    .controlSize(.small)
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     // MARK: - Section 4: Storage & Privacy
@@ -440,21 +507,25 @@ public struct MobileSettingsView: View {
                 if let customClear = actions.onClearArtworkCache {
                     MobileStorageAndPrivacyView(
                         initialUsage: state.storageUsage,
+                        albumNotesStore: albumNotesStore,
                         onClearArtworkCache: customClear
                     )
                 } else {
-                    MobileStorageAndPrivacyView(initialUsage: state.storageUsage)
+                    MobileStorageAndPrivacyView(
+                        initialUsage: state.storageUsage,
+                        albumNotesStore: albumNotesStore
+                    )
                 }
             } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    Label("Storage & Privacy", systemImage: "internaldrive")
-                        .foregroundStyle(palette.primaryInk)
-                    Spacer()
+                LabeledContent {
                     if let usage = state.storageUsage {
                         Text(MobileStorageUsage.formatBytes(usage.totalUsedBytes))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
+                } label: {
+                    Label("Storage & Privacy", systemImage: "internaldrive")
+                        .foregroundStyle(palette.primaryInk)
                 }
             }
             .mobilePointerHover(.highlight)
@@ -471,34 +542,48 @@ public struct MobileSettingsView: View {
             Button {
                 actions.onOpenSupporter()
             } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    Label("SonoKeep Supporter", systemImage: "heart")
-                        .foregroundStyle(palette.primaryInk)
-                        .lineLimit(1)
-                    Spacer()
+                LabeledContent {
                     Text(state.entitlement.isSupporter ? "Active" : "Optional")
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.tertiaryInk)
-                        .accessibilityHidden(true)
+                } label: {
+                    Label("SonoKeep Supporter", systemImage: "heart")
+                        .foregroundStyle(palette.primaryInk)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
             .accessibilityLabel("SonoKeep Supporter")
             .accessibilityValue(state.entitlement.isSupporter ? "Active" : "Optional cosmetics")
         }
     }
 
-    // MARK: - Section 6: Open Source & About
+    // MARK: - Section 6: SonoKeep Charter
+
+    private var charterSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
+                Text("Your music stays on your devices with no accounts, no ads, and no cloud lock-in.")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.primaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Lossless playback, per-output EQ, tag editing, smart playlists, album notes, and direct Wi-Fi sync with your Mac are included at no cost.")
+                    .font(.footnote)
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, MobileDesignTokens.space4)
+            .accessibilityElement(children: .combine)
+        } header: {
+            Text("SonoKeep Charter")
+        }
+    }
+
+    // MARK: - Section 7: Open Source & About
 
     private var aboutSection: some View {
         Section {
-            if let githubURL = URL(string: "https://github.com/yashashwi-s/sonokeep") {
+            if let githubURL = Self.githubURL {
                 Link(destination: githubURL) {
                     HStack {
                         Label("Star on GitHub", systemImage: "star")
@@ -513,7 +598,7 @@ public struct MobileSettingsView: View {
                 .mobilePointerHover(.highlight)
             }
 
-            if let privacyURL = URL(string: "https://sonokeep.audio/privacy") {
+            if let privacyURL = Self.privacyPolicyURL {
                 Link(destination: privacyURL) {
                     HStack {
                         Label("Privacy Policy", systemImage: "hand.raised")
@@ -528,13 +613,13 @@ public struct MobileSettingsView: View {
                 .mobilePointerHover(.highlight)
             }
 
-            HStack {
-                Text("Version")
-                    .foregroundStyle(palette.primaryInk)
-                Spacer()
+            LabeledContent {
                 Text(state.appVersion)
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(palette.secondaryInk)
+            } label: {
+                Text("Version")
+                    .foregroundStyle(palette.primaryInk)
             }
             .accessibilityElement(children: .combine)
         } header: {
@@ -548,7 +633,10 @@ public struct MobileSettingsView: View {
         var items: [String] = []
         if loudnessLevellingEnabled { items.append("Loudness On") }
         if crossfadeEnabled { items.append(String(format: "Crossfade %.0fs", crossfadeDurationSeconds)) }
-        if state.perRouteEQ.settings(for: state.activeRouteKind).isEnabled { items.append("EQ On") }
+        let activeEQ = state.perRouteEQ.settings(for: state.activeRouteKind)
+        if activeEQ.isEnabled || activeEQ.headphoneProfileID != nil || activeEQ.crossfeedPreset != .off {
+            items.append("EQ On")
+        }
         return items.isEmpty ? "Standard" : items.joined(separator: " · ")
     }
 
@@ -560,7 +648,7 @@ public struct MobileSettingsView: View {
             return state.syncPhase.statusLine
         }
         if let lastDate = state.lastSyncDate {
-            let formatted = RelativeDateTimeFormatter().localizedString(for: lastDate, relativeTo: Date())
+            let formatted = lastDate.formatted(.relative(presentation: .named))
             return "Last synced \(formatted)"
         }
         return state.syncPhase.statusLine
@@ -580,7 +668,7 @@ public struct MobileSettingsView: View {
     private var syncScopeSummary: String {
         var parts: [String] = []
         if syncScope.syncEntireLibrary {
-            parts.append("Entire library")
+            parts.append("Entire Library")
         } else {
             let count = syncScope.albumKeys.count
                 + syncScope.artistNames.count

@@ -25,6 +25,7 @@ public struct MainWindowView: View {
     private struct FocusFacetSignature: Equatable {
         let isFilterBarVisible: Bool
         let count: Int
+        let totalTracks: Int
         let firstID: UUID?
         let lastID: UUID?
     }
@@ -45,31 +46,13 @@ public struct MainWindowView: View {
         FocusFacetSignature(
             isFilterBarVisible: isFilterBarVisible,
             count: appState.allTracks.count,
+            totalTracks: appState.libraryStats.totalTracks,
             firstID: appState.allTracks.first?.id,
             lastID: appState.allTracks.last?.id
         )
     }
 
     public init() {}
-
-    private func syncAppAppearance(for scheme: ColorScheme?) {
-        let env = ProcessInfo.processInfo.environment
-        if let raw = (env["SONOKEEP_APPEARANCE"] ?? env["MUSICBEE_APPEARANCE"])?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !raw.isEmpty {
-            return
-        }
-        guard let app = NSApp else { return }
-        switch scheme {
-        case .dark:
-            app.appearance = NSAppearance(named: .darkAqua)
-        case .light:
-            app.appearance = NSAppearance(named: .aqua)
-        case nil:
-            app.appearance = nil
-        @unknown default:
-            app.appearance = nil
-        }
-    }
 
     private var resolvedPalette: SKTokens.Palette {
         SKTokens.palette(
@@ -109,16 +92,18 @@ public struct MainWindowView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.caption)
-                            .foregroundStyle(.orange)
-                        Text("Database failed to open. Running in temporary in-memory mode; changes will not be saved. (\(dbErr))")
+                            .foregroundStyle(palette.cautionTextColor)
+                            .accessibilityHidden(true)
+                        Text("Database failed to open. Running in temporary in-memory mode; changes will not be saved.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.cautionTextColor)
                             .lineLimit(2)
+                            .help(dbErr)
                         Spacer()
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Color.orange.opacity(0.10))
+                    .background(SKTokens.cautionColor.opacity(0.12))
                     Divider()
                 }
                 if appState.tabs.count > 1 && !appState.isInNowPlaying {
@@ -164,7 +149,8 @@ public struct MainWindowView: View {
                 HStack(spacing: 8) {
                     Image(systemName: toast.isError ? "exclamationmark.triangle" : "checkmark")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(toast.isError ? SKTokens.criticalColor : palette.secondaryInk)
+                        .foregroundStyle(toast.isError ? palette.criticalTextColor : palette.secondaryInk)
+                        .accessibilityHidden(true)
                     Text(toast.title)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.ink)
@@ -187,16 +173,18 @@ public struct MainWindowView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .frame(maxWidth: 480)
-                .background(.thickMaterial, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+                .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
                         .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
                 )
-                .shadow(color: Color.black.opacity(0.18), radius: 8, y: 2)
+                .shadow(color: Color.black.opacity(0.14), radius: 6, y: 2)
                 .padding(.bottom, Self.transportHeight + 12)
                 .allowsHitTesting(toast.actionTitle != nil)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(toast.title)
+                .accessibilityLabel(
+                    toast.detail.flatMap { $0.isEmpty ? nil : "\(toast.title). \($0)" } ?? toast.title
+                )
                 .accessibilityAction(named: Text(toast.actionTitle ?? "Dismiss")) {
                     if toast.actionTitle != nil {
                         appState.triggerToastAction()
@@ -251,7 +239,7 @@ public struct MainWindowView: View {
         .writingToolsDisabledIfAvailable()
         .onAppear {
             appState.undoManager = undoManager
-            syncAppAppearance(for: palette.preferredColorScheme)
+            SKTokens.syncAppAppearance(for: palette.preferredColorScheme)
             if appState.isInNowPlaying {
                 columnVisibility = .detailOnly
             }
@@ -262,7 +250,7 @@ public struct MainWindowView: View {
                 accent: appState.preferences.accentColor,
                 increaseContrast: colorSchemeContrast == .increased
             )
-            syncAppAppearance(for: nextPalette.preferredColorScheme)
+            SKTokens.syncAppAppearance(for: nextPalette.preferredColorScheme)
         }
         .onChange(of: undoManager) { _, newManager in
             appState.undoManager = newManager
@@ -300,19 +288,13 @@ public struct MainWindowView: View {
             appState.handleSheetDismissed()
         }) { sheet in
             sheetContent(for: sheet)
-                .environmentObject(appState)
-                .environment(\.skPalette, palette)
-                .environment(\.skTextSize, textSize)
-                .preferredColorScheme(palette.preferredColorScheme)
+                .skThemedPresentation(appState: appState)
         }
         .sheet(item: $appState.pendingFirstTagEditPrompt, onDismiss: {
             appState.handleSheetDismissed()
         }) { prompt in
             FirstTagEditPolicyPromptSheet(prompt: prompt)
-                .environmentObject(appState)
-                .environment(\.skPalette, palette)
-                .environment(\.skTextSize, textSize)
-                .preferredColorScheme(palette.preferredColorScheme)
+                .skThemedPresentation(appState: appState)
         }
         .sheet(item: $appState.activeCoverPreview, onDismiss: {
             appState.activeCoverPreviewOnApplied = nil
@@ -321,41 +303,42 @@ public struct MainWindowView: View {
             CoverMatchPreviewSheet(model: model) {
                 appState.activeCoverPreviewOnApplied?()
             }
-            .environmentObject(appState)
-            .environment(\.skPalette, palette)
-            .environment(\.skTextSize, textSize)
-            .preferredColorScheme(palette.preferredColorScheme)
+            .skThemedPresentation(appState: appState)
         }
         .sheet(isPresented: $showSearchSyntaxSheet) {
             SearchSyntaxCheatSheetView()
+                .skThemedPresentation(appState: appState)
         }
         .sheet(isPresented: $appState.isColumnConfigSheetPresented) {
             ColumnConfigSheet()
-                .environmentObject(appState)
-                .environment(\.skPalette, palette)
-                .environment(\.skTextSize, textSize)
-                .environment(\.skRowDensity, rowDensity)
-                .preferredColorScheme(palette.preferredColorScheme)
+                .skThemedPresentation(appState: appState)
         }
         .sheet(isPresented: $appState.isManageLayoutsSheetPresented) {
             ManageLayoutsSheet()
-                .environmentObject(appState)
-                .environment(\.skPalette, palette)
-                .environment(\.skTextSize, textSize)
-                .environment(\.skRowDensity, rowDensity)
-                .preferredColorScheme(palette.preferredColorScheme)
+                .skThemedPresentation(appState: appState)
         }
         .sheet(isPresented: $appState.isSidebarCustomizationSheetPresented) {
             SidebarCustomizationSheet()
-                .environmentObject(appState)
-                .environment(\.skPalette, palette)
-                .environment(\.skTextSize, textSize)
-                .environment(\.skRowDensity, rowDensity)
-                .preferredColorScheme(palette.preferredColorScheme)
+                .skThemedPresentation(appState: appState)
         }
         .task(id: focusFacetSignature) {
             guard isFilterBarVisible else { return }
             let snapshot = appState.allTracks
+            if snapshot.isEmpty && appState.libraryStats.totalTracks > 0 {
+                let db = appState.database
+                let raw = (try? await db.fetchDistinctBrowserFacets(fields: [.decade, .genre], sourceID: nil)) ?? []
+                guard !Task.isCancelled else { return }
+                let decadeStrings = raw.indices.contains(0) ? raw[0] : []
+                let genreStrings = raw.indices.contains(1) ? raw[1] : []
+                let decades = decadeStrings
+                    .compactMap { Int($0.trimmingCharacters(in: CharacterSet(charactersIn: "sS "))) }
+                    .filter { $0 > 1000 }
+                    .sorted(by: >)
+                let genres = genreStrings.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                availableDecades = decades
+                availableGenres = genres
+                return
+            }
             let computed = await Task.detached(priority: .utility) { () -> ([Int], [String]) in
                 var decadeSet = Set<Int>()
                 var genreSet = Set<String>()
@@ -395,40 +378,45 @@ public struct MainWindowView: View {
             showSearchSyntaxSheet = true
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.revealCurrentTrack"))) { note in
-            if let stateID = note.userInfo?["stateID"] as? ObjectIdentifier,
-               stateID != ObjectIdentifier(appState) {
-                return
-            }
-            let targetID = (note.userInfo?["trackID"] as? UUID) ?? (note.object as? UUID) ?? appState.currentTrack?.id
-            guard let trackID = targetID else { return }
-            let isTableDestination: Bool
-            switch appState.destination {
-            case .allTracks, .inbox, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
-                isTableDestination = true
-            default:
-                isTableDestination = false
-            }
-            let isDisplayed = appState.displayedTracks.contains { $0.id == trackID }
-            if !isTableDestination || !isDisplayed {
-                if !isTableDestination {
-                    appState.destination = .allTracks
-                }
-                if !appState.searchQuery.isEmpty {
-                    appState.searchQuery = ""
-                }
-                if appState.focusFilter.isActive {
-                    appState.clearFocusFilter()
-                }
-                if appState.columnBrowserSelections.values.contains(where: { !$0.isEmpty }) {
-                    appState.clearColumnBrowserSelections()
-                }
-                if !appState.displayedTracks.contains(where: { $0.id == trackID }) && appState.destination != .allTracks {
-                    appState.destination = .allTracks
-                }
-            }
-            appState.selectedTrackIDs = [trackID]
-            pendingRevealTrackID = trackID
+            handleRevealCurrentTrack(note)
         }
+    }
+
+    private func handleRevealCurrentTrack(_ note: Notification) {
+        if let stateID = note.userInfo?["stateID"] as? ObjectIdentifier,
+           stateID != ObjectIdentifier(appState) {
+            return
+        }
+        let targetID = (note.userInfo?["trackID"] as? UUID) ?? (note.object as? UUID) ?? appState.currentTrack?.id
+        guard let trackID = targetID else { return }
+        let isTableDestination: Bool
+        switch appState.destination {
+        case .allTracks, .inbox, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
+            isTableDestination = true
+        default:
+            isTableDestination = false
+        }
+        let trackAlreadyVisibleInTable = isTableDestination
+            && !appState.isVirtualizedLibraryMode
+            && appState.displayedTracks.contains(where: { $0.id == trackID })
+
+        if !isTableDestination {
+            appState.destination = .allTracks
+        }
+        if !trackAlreadyVisibleInTable {
+            let hasColumnFilter = appState.showColumnBrowser && appState.columnBrowserSelections.values.contains { !$0.isEmpty }
+            let hasFilters = !appState.searchQuery.isEmpty || appState.focusFilter.isActive || hasColumnFilter
+            if !appState.isVirtualizedLibraryMode && hasFilters {
+                if !appState.searchQuery.isEmpty { appState.searchQuery = "" }
+                if appState.focusFilter.isActive { appState.focusFilter = FocusFilterState() }
+                if hasColumnFilter { appState.columnBrowserSelections.removeAll() }
+                appState.destination = .allTracks
+            } else if !isTableDestination {
+                appState.destination = .allTracks
+            }
+        }
+        appState.selectedTrackIDs = [trackID]
+        pendingRevealTrackID = trackID
     }
 
     // MARK: - Title, Subtitle & Search Suggestions
@@ -458,7 +446,9 @@ public struct MainWindowView: View {
         let baseSummary: String
         switch appState.destination {
         case .albums:
-            let albumCount = appState.albums.count
+            let albumCount = appState.libraryStats.totalAlbums > 0
+                ? appState.libraryStats.totalAlbums
+                : appState.albums.count
             let countLabel = "\(albumCount.formatted()) album\(albumCount == 1 ? "" : "s")"
             baseSummary = composeSubtitleParts(countLabel: countLabel)
         case .inbox:
@@ -470,7 +460,7 @@ public struct MainWindowView: View {
             baseSummary = statusSummaryText
         }
 
-        let selectedCount = appState.selectedTracks.count
+        let selectedCount = appState.selectedTrackIDs.count
         if selectedCount > 0 && appState.destination != .albums {
             return "\(selectedCount.formatted()) selected · \(baseSummary)"
         }
@@ -526,21 +516,17 @@ public struct MainWindowView: View {
     // MARK: - Native macOS Style Workspace Tab Bar (Safari / Finder Equal-Width Strip)
 
     private var workspaceTabBar: some View {
-        VStack(spacing: 0) {
+        let shouldScrollTabs = appState.tabs.count > 5
+        return VStack(spacing: 0) {
             HStack(spacing: 0) {
-                ForEach(Array(appState.tabs.enumerated()), id: \.element.id) { index, tab in
-                    let isActive = (tab.id == appState.activeTabID)
-                    let nextIsActive = (index + 1 < appState.tabs.count)
-                        && (appState.tabs[index + 1].id == appState.activeTabID)
-
-                    WorkspaceTabItemView(
-                        title: tab.title,
-                        isActive: isActive,
-                        canClose: appState.tabs.count > 1,
-                        showTrailingSeparator: !isActive && !nextIsActive && index < appState.tabs.count - 1,
-                        onSelect: { appState.selectTab(id: tab.id) },
-                        onClose: { appState.closeTab(id: tab.id) }
-                    )
+                if shouldScrollTabs {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 0) {
+                            workspaceTabItems(minWidth: 110)
+                        }
+                    }
+                } else {
+                    workspaceTabItems(minWidth: nil)
                 }
 
                 Divider()
@@ -551,7 +537,7 @@ public struct MainWindowView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(resolvedPalette.secondaryInk)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
@@ -560,9 +546,53 @@ public struct MainWindowView: View {
                 .accessibilityLabel("New Workspace Tab")
             }
             .frame(height: 28)
-            .background(Color.primary.opacity(0.035))
+            .background(resolvedPalette.background)
 
-            Divider()
+            Rectangle()
+                .fill(resolvedPalette.hairline)
+                .frame(height: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
+        }
+    }
+
+    @ViewBuilder
+    private func workspaceTabItems(minWidth: CGFloat?) -> some View {
+        ForEach(Array(appState.tabs.enumerated()), id: \.element.id) { index, tab in
+            let isActive = (tab.id == appState.activeTabID)
+            let nextIsActive = (index + 1 < appState.tabs.count)
+                && (appState.tabs[index + 1].id == appState.activeTabID)
+
+            WorkspaceTabItemView(
+                title: tab.title,
+                isActive: isActive,
+                canClose: appState.tabs.count > 1,
+                showTrailingSeparator: !isActive && !nextIsActive && index < appState.tabs.count - 1,
+                onSelect: { appState.selectTab(id: tab.id) },
+                onClose: { appState.closeTab(id: tab.id) },
+                onCloseOthers: { closeOtherTabs(keeping: tab.id) },
+                onDuplicate: { duplicateTab(tab) }
+            )
+            .frame(minWidth: minWidth)
+        }
+    }
+
+    private func closeOtherTabs(keeping id: UUID) {
+        let others = appState.tabs.map(\.id).filter { $0 != id }
+        appState.selectTab(id: id)
+        for otherID in others {
+            appState.closeTab(id: otherID)
+        }
+    }
+
+    private func duplicateTab(_ tab: WorkspaceTab) {
+        appState.openNewTab(
+            destination: tab.destination,
+            focusFilter: tab.focusFilter
+        )
+        if !tab.searchQuery.isEmpty {
+            appState.searchQuery = tab.searchQuery
+        }
+        if !tab.columnBrowserSelections.isEmpty {
+            appState.columnBrowserSelections = tab.columnBrowserSelections
         }
     }
 
@@ -760,7 +790,7 @@ public struct MainWindowView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(resolvedPalette.surface)
     }
 
     private func handleEmptyPlaylistDrop(providers: [NSItemProvider], playlistID: UUID) -> Bool {
@@ -870,9 +900,11 @@ public struct MainWindowView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(resolvedPalette.surface)
 
-            Divider()
+            Rectangle()
+                .fill(resolvedPalette.hairline)
+                .frame(height: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
         }
     }
 
@@ -1269,6 +1301,7 @@ private struct NowPlayingScrubBarView: View {
                 }
             )
             .controlSize(.small)
+            .tint(palette.accent)
             .disabled(effectiveDuration <= 0)
             .accessibilityLabel("Playback position")
 
@@ -1338,7 +1371,7 @@ private struct NowPlayingSyncedLyricsView: View {
                             .padding(.vertical, 6)
                             .background(
                                 RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                                    .fill(isActive ? palette.accent.opacity(0.10) : Color.clear)
+                                    .fill(isActive ? palette.accentSoftFill : Color.clear)
                             )
                             .contentShape(Rectangle())
                         }
@@ -1397,7 +1430,7 @@ private struct NowPlayingAudioDetailsPopover: View {
                 )
                 detailRow(
                     label: "Bit Depth",
-                    value: track.bitDepth > 0 ? "\(track.bitDepth)-bit" : "—"
+                    value: track.bitDepth > 0 ? "\(track.bitDepth)-bit" : "-"
                 )
                 if track.bitrateKbps > 0 {
                     detailRow(label: "Bitrate", value: "\(track.bitrateKbps) kbps")
@@ -1477,12 +1510,15 @@ private struct NowPlayingAudioDetailsPopover: View {
 }
 
 private struct WorkspaceTabItemView: View {
+    @Environment(\.skPalette) private var palette
     let title: String
     let isActive: Bool
     let canClose: Bool
     let showTrailingSeparator: Bool
     let onSelect: () -> Void
     let onClose: () -> Void
+    let onCloseOthers: () -> Void
+    let onDuplicate: () -> Void
 
     @State private var isHovered: Bool = false
     @State private var isCloseHovered: Bool = false
@@ -1490,9 +1526,9 @@ private struct WorkspaceTabItemView: View {
     var body: some View {
         ZStack {
             if isActive {
-                Color(nsColor: .textBackgroundColor)
+                palette.surface
             } else if isHovered {
-                Color.primary.opacity(0.03)
+                palette.ink.opacity(0.04)
             } else {
                 Color.clear
             }
@@ -1502,11 +1538,11 @@ private struct WorkspaceTabItemView: View {
                     Button(action: onClose) {
                         Image(systemName: "xmark")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(isCloseHovered ? .primary : .secondary)
+                            .foregroundStyle(isCloseHovered ? palette.ink : palette.secondaryInk)
                             .frame(width: 16, height: 16)
                             .background(
                                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(isCloseHovered ? Color.primary.opacity(0.12) : Color.clear)
+                                    .fill(isCloseHovered ? palette.ink.opacity(0.12) : Color.clear)
                             )
                             .contentShape(Rectangle())
                     }
@@ -1523,7 +1559,7 @@ private struct WorkspaceTabItemView: View {
 
                 Text(title)
                     .font(.caption.weight(isActive ? .semibold : .regular))
-                    .foregroundStyle(isActive ? .primary : .secondary)
+                    .foregroundStyle(isActive ? palette.ink : palette.secondaryInk)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -1535,15 +1571,22 @@ private struct WorkspaceTabItemView: View {
             .padding(.horizontal, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if isActive {
+                Rectangle()
+                    .fill(palette.accent)
+                    .frame(height: 1.5)
+            }
+        }
         .overlay(alignment: .leading) {
             if isActive {
-                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 0.5)
+                Rectangle().fill(palette.hairline).frame(width: 0.5)
             }
         }
         .overlay(alignment: .trailing) {
             if isActive || showTrailingSeparator {
                 Rectangle()
-                    .fill(Color(nsColor: .separatorColor))
+                    .fill(palette.hairline)
                     .frame(width: 0.5)
                     .padding(.vertical, isActive ? 0 : 6)
             }
@@ -1551,6 +1594,21 @@ private struct WorkspaceTabItemView: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { isHovered = $0 }
+        .contextMenu {
+            Button("Duplicate Tab", action: onDuplicate)
+            Divider()
+            Button("Close Tab", action: onClose)
+                .disabled(!canClose)
+            Button("Close Other Tabs", action: onCloseOthers)
+                .disabled(!canClose)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title) tab")
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: "Select Tab", onSelect)
+        .accessibilityAction(named: "Close Tab") {
+            if canClose { onClose() }
+        }
     }
 }
 

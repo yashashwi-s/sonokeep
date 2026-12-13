@@ -6,11 +6,14 @@ import SonoKeepMetadata
 
 public struct DuplicateFinderView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     @State private var method: DuplicateMatchMethod = .tags
     @State private var fingerprintThreshold: Double = 0.85
     @State private var durationToleranceSeconds: Double = 3.0
     @State private var isScanning: Bool = false
+    @State private var scanTask: Task<Void, Never>?
     @State private var mergePlayStatsIntoKept: Bool = true
     @State private var keepOverrides: [UUID: UUID] = [:]
     @State private var excludedGroupIDs: Set<UUID> = []
@@ -67,21 +70,23 @@ public struct DuplicateFinderView: View {
                     }
 
                     if isScanning {
-                        HStack(spacing: 10) {
-                            ProgressView().controlSize(.small)
-                            Text("Scanning \(appState.allTracks.count) \(appState.allTracks.count == 1 ? "track" : "tracks")…")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(12)
+                        WorkbenchBatchProgressBar(
+                            title: "Scanning \(appState.allTracks.count) \(appState.allTracks.count == 1 ? "track" : "tracks")…",
+                            onCancel: {
+                                scanTask?.cancel()
+                                scanTask = nil
+                                isScanning = false
+                                statusBanner = "Duplicate scan cancelled."
+                            }
+                        )
                     } else if groups.isEmpty {
                         VStack(spacing: 6) {
                             Text("No Duplicate Clusters")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                             Text("Choose a matching mode above and click Scan.")
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(palette.tertiaryInk)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 48)
@@ -98,7 +103,11 @@ public struct DuplicateFinderView: View {
                 .padding(14)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
+        .onDisappear {
+            scanTask?.cancel()
+            scanTask = nil
+        }
         .alert("Move \(nonKeptTracks.count) \(nonKeptTracks.count == 1 ? "Duplicate" : "Duplicates") to Trash?", isPresented: $showTrashConfirmation) {
             Button("Cancel", role: .cancel) {}
             Button("Move to Trash", role: .destructive) {
@@ -126,6 +135,7 @@ public struct DuplicateFinderView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .accessibilityLabel("Duplicate scan mode")
                 .controlSize(.small)
                 .frame(width: 360)
 
@@ -133,32 +143,36 @@ public struct DuplicateFinderView: View {
                     HStack(spacing: 4) {
                         Text("Min:")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                         Slider(value: $fingerprintThreshold, in: 0.70...0.99, step: 0.01)
                             .controlSize(.small)
                             .frame(width: 100)
+                            .accessibilityLabel("Minimum acoustic fingerprint similarity")
+                            .accessibilityValue("\(Int((fingerprintThreshold * 100).rounded())) percent")
                         Text("\(Int((fingerprintThreshold * 100).rounded()))%")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                             .frame(width: 32, alignment: .trailing)
                     }
                 } else if method == .tags {
                     HStack(spacing: 4) {
                         Text("Tol:")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                         Slider(value: $durationToleranceSeconds, in: 1...15, step: 1)
                             .controlSize(.small)
                             .frame(width: 88)
+                            .accessibilityLabel("Duration tolerance")
+                            .accessibilityValue("Plus or minus \(Int(durationToleranceSeconds)) seconds")
                         Text("±\(Int(durationToleranceSeconds))s")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                             .frame(width: 32, alignment: .trailing)
                     }
                 }
 
                 Button {
-                    Task { await runDuplicateScan() }
+                    startDuplicateScan()
                 } label: {
                     if isScanning {
                         ProgressView().controlSize(.small)
@@ -167,6 +181,7 @@ public struct DuplicateFinderView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .disabled(isScanning || appState.allTracks.isEmpty)
             }
@@ -200,7 +215,7 @@ public struct DuplicateFinderView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .tint(palette.criticalTextColor)
                 .controlSize(.small)
                 .disabled(nonKeptTracks.isEmpty || isTrashing || appState.preferences.tagWritePolicy == .neverModifyFiles)
                 .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Move non-kept duplicate files to macOS Trash")
@@ -220,7 +235,7 @@ public struct DuplicateFinderView: View {
         return WorkbenchCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Toggle("", isOn: Binding(
+                    Toggle("Include \(titleHint) duplicate cluster", isOn: Binding(
                         get: { !isSkipped },
                         set: { include in
                             if include { excludedGroupIDs.remove(group.id) }
@@ -232,24 +247,25 @@ public struct DuplicateFinderView: View {
 
                     Text(titleHint)
                         .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.ink)
                         .lineLimit(1)
                     if !artistHint.isEmpty {
                         Text("· \(artistHint)")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                     }
 
                     Text("· \(group.reason)")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.tertiaryInk)
                         .lineLimit(1)
 
                     Spacer()
 
-                    Text("\(clusterTracks.count) copies")
+                    Text("\(clusterTracks.count) \(clusterTracks.count == 1 ? "copy" : "copies")")
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
 
                     ConfidenceScoreBar(score: group.confidence)
                         .frame(width: 96)
@@ -291,16 +307,16 @@ public struct DuplicateFinderView: View {
                 if isKept {
                     Text(isRecommended ? "Keep (Best)" : "Keep")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(palette.accent)
                 } else {
                     Text(groupSkipped ? "Skipped" : "Trash")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(groupSkipped ? Color.secondary : Color.red)
+                        .foregroundStyle(groupSkipped ? palette.secondaryInk : palette.criticalTextColor)
                 }
                 Spacer()
                 Text(String(format: "Score %.0f", qualityScore))
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
             }
 
             Divider()
@@ -320,13 +336,13 @@ public struct DuplicateFinderView: View {
                         ? "\(track.artworkWidth)×\(track.artworkHeight)"
                         : (track.hasFrontCover ? "Embedded" : "None")
                 )
-                specRow("Stats", "\(String(format: "%.1f", track.starRating))★ · \(track.playCount) plays")
+                specRow("Stats", "\(String(format: "%.1f", track.starRating))★ · \(track.playCount) \(track.playCount == 1 ? "play" : "plays")")
                 specRow("Album", track.album.isEmpty ? "None" : track.album)
             }
 
             Text(track.filePath)
                 .font(.system(.caption2, design: .monospaced))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(palette.tertiaryInk)
                 .lineLimit(2)
                 .truncationMode(.middle)
                 .help(track.filePath)
@@ -352,17 +368,18 @@ public struct DuplicateFinderView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help("Play")
+                .accessibilityLabel("Play \(track.displayTitle)")
             }
         }
         .padding(9)
         .frame(width: 248)
         .background(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(isKept ? Color.accentColor.opacity(0.06) : Color(nsColor: .textBackgroundColor))
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .fill(isKept ? palette.accentSoftFill : palette.background)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(isKept ? Color.accentColor.opacity(0.65) : Color(nsColor: .separatorColor), lineWidth: isKept ? 1 : 0.5)
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .strokeBorder(isKept ? palette.accent.opacity(0.65) : palette.hairline, lineWidth: isKept ? 1 : SKTokens.hairlineWidth())
         )
     }
 
@@ -380,13 +397,23 @@ public struct DuplicateFinderView: View {
 
     // MARK: - Actions
 
+    private func startDuplicateScan() {
+        scanTask?.cancel()
+        scanTask = Task {
+            await runDuplicateScan()
+        }
+    }
+
     private func runDuplicateScan() async {
         isScanning = true
         statusBanner = nil
         errorBanner = nil
         keepOverrides = [:]
         excludedGroupIDs = []
-        defer { isScanning = false }
+        defer {
+            isScanning = false
+            scanTask = nil
+        }
 
         let tracks = appState.allTracks
         let selectedMethod = method
@@ -399,6 +426,7 @@ public struct DuplicateFinderView: View {
             fingerprintThreshold: fpThresh,
             durationToleranceSeconds: durTol
         )
+        guard !Task.isCancelled else { return }
 
         let newlyEnriched = zip(tracks, enriched).compactMap { orig, upd -> Track? in
             (orig.fileHash != upd.fileHash || orig.audioFingerprint != upd.audioFingerprint) ? upd : nil
@@ -408,6 +436,7 @@ public struct DuplicateFinderView: View {
             await appState.reloadTracksFromDatabase()
         }
 
+        guard !Task.isCancelled else { return }
         appState.latestDuplicateGroups = foundGroups
         statusBanner = foundGroups.isEmpty
             ? "No duplicate clusters found across \(tracks.count) \(tracks.count == 1 ? "track" : "tracks")."
@@ -455,10 +484,14 @@ public struct DuplicateFinderView: View {
 
         do {
             if !filePathsToTrash.isEmpty {
-                _ = try DuplicateFinder.trashDuplicates(
-                    filePaths: filePathsToTrash,
-                    policy: appState.preferences.tagWritePolicy
-                )
+                let paths = filePathsToTrash
+                let policy = appState.preferences.tagWritePolicy
+                _ = try await Task.detached(priority: .userInitiated) {
+                    try DuplicateFinder.trashDuplicates(
+                        filePaths: paths,
+                        policy: policy
+                    )
+                }.value
             }
             if !keptTracksToUpdate.isEmpty {
                 try await appState.database.upsertTracks(keptTracksToUpdate)
@@ -472,8 +505,9 @@ public struct DuplicateFinderView: View {
             statusBanner = "Moved \(filePathsToTrash.count) \(filePathsToTrash.count == 1 ? "file" : "files") to Trash and removed \(trackIDsToRemove.count) library \(trackIDsToRemove.count == 1 ? "entry" : "entries")."
             appState.showToast("Duplicates Trashed", detail: "\(filePathsToTrash.count) \(filePathsToTrash.count == 1 ? "file" : "files") moved to Trash")
         } catch {
-            errorBanner = "Trash operation failed: \(error.localizedDescription)"
-            appState.showToast("Duplicate Cleanup Failed", detail: error.localizedDescription, isError: true)
+            let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not move duplicates to Trash.")
+            errorBanner = formatted
+            appState.showToast("Duplicate Cleanup Failed", detail: formatted, isError: true)
         }
     }
 }

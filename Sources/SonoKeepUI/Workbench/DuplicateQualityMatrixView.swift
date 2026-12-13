@@ -215,6 +215,38 @@ public final class DuplicateUndoSessionStore: ObservableObject {
     @Published public var undoStack: [TrashedDuplicateUndoBatch] = []
     @Published public var hasScanned: Bool = false
     public init() {}
+
+    @discardableResult
+    public func undoLastTrashBatch(appState: AppState) async -> (status: String?, error: String?) {
+        guard let batch = undoStack.popLast() else { return (nil, nil) }
+        let fm = FileManager.default
+        var restoredFiles = 0
+        var lastError: String?
+
+        for pair in batch.restoredFilePairs {
+            do {
+                if fm.fileExists(atPath: pair.trashedURL.path) {
+                    try fm.createDirectory(at: pair.originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    if !fm.fileExists(atPath: pair.originalURL.path) {
+                        try fm.moveItem(at: pair.trashedURL, to: pair.originalURL)
+                        restoredFiles += 1
+                    }
+                }
+            } catch {
+                lastError = "Could not restore \(pair.originalURL.lastPathComponent): \(UserFacingErrorFormatter.format(error, fallback: "File restore failed."))"
+            }
+        }
+
+        let toUpsert = batch.removedTracks + batch.previousKeptTracks
+        if !toUpsert.isEmpty {
+            try? await appState.database.upsertTracks(toUpsert)
+            await appState.reloadTracksFromDatabase()
+        }
+        appState.latestDuplicateGroups = batch.previousGroups
+        let status = "Restored \(restoredFiles) \(restoredFiles == 1 ? "file" : "files") and \(batch.removedTracks.count) library \(batch.removedTracks.count == 1 ? "entry" : "entries")."
+        appState.showToast("Undo Move to Trash", detail: status, isError: lastError != nil)
+        return (status, lastError)
+    }
 }
 
 public struct DuplicateQualityMatrixView: View {
@@ -245,6 +277,13 @@ public struct DuplicateQualityMatrixView: View {
 
     @State private var statusBanner: String?
     @State private var errorBanner: String?
+    @State private var scanTask: Task<Void, Never>?
+
+    private var isLibraryOnly: Bool {
+        appState.preferences.tagWritePolicy == .neverModifyFiles
+    }
+
+    private let libraryOnlyTrashHelp = "Turn on Safe Tag Writing in Settings ▸ General to move files to Trash"
 
     private var undoStack: [TrashedDuplicateUndoBatch] {
         sessionStore.undoStack
@@ -316,8 +355,18 @@ public struct DuplicateQualityMatrixView: View {
                             Text("Scanning \(appState.allTracks.count) tracks for duplicates…")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
+                            Spacer()
+                            Button("Cancel") {
+                                scanTask?.cancel()
+                                scanTask = nil
+                                isScanning = false
+                                statusBanner = "Duplicate scan cancelled."
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
                         }
                         .padding(SKTokens.space12)
+                        .skCard(padding: SKTokens.space8)
                     } else if clusters.isEmpty {
                         // P1-14: distinguish never-scanned vs clean scan; keep single Scan primary action in header
                         VStack(spacing: SKTokens.space8) {
@@ -378,6 +427,16 @@ public struct DuplicateQualityMatrixView: View {
             }
             return .ignored
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteKeepDuplicate"))) { _ in
+            setFocusedCopyAsKeep()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteTrashDuplicates"))) { _ in
+            promptTrashForFocusedCluster()
+        }
+        .onDisappear {
+            scanTask?.cancel()
+            scanTask = nil
+        }
         .sheet(isPresented: $showBulkTrashConfirmSheet) {
             trashConfirmationSheet(
                 clustersToProcess: clusters,
@@ -385,6 +444,7 @@ public struct DuplicateQualityMatrixView: View {
                 bytesToReclaim: reclaimableBytes,
                 onDismiss: { showBulkTrashConfirmSheet = false }
             )
+            .skThemedPresentation(appState: appState)
         }
         .sheet(item: $pendingSingleClusterTrash) { cluster in
             let keepID = activeKeepTrackID(for: cluster)
@@ -396,9 +456,11 @@ public struct DuplicateQualityMatrixView: View {
                 bytesToReclaim: bytes,
                 onDismiss: { pendingSingleClusterTrash = nil }
             )
+            .skThemedPresentation(appState: appState)
         }
         .sheet(item: $spectrogramTrack) { track in
             SpectrogramSheetView(track: track)
+                .skThemedPresentation(appState: appState)
         }
     }
 
@@ -430,6 +492,8 @@ public struct DuplicateQualityMatrixView: View {
                     Slider(value: $fingerprintThreshold, in: 0.70...0.99, step: 0.01)
                         .controlSize(.small)
                         .frame(width: 88)
+                        .accessibilityLabel("Minimum fingerprint similarity")
+                        .accessibilityValue("\(Int((fingerprintThreshold * 100).rounded())) percent")
                     Text("\(Int((fingerprintThreshold * 100).rounded()))%")
                         .font(SKTokens.monoCaption(textSize).monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
@@ -443,6 +507,8 @@ public struct DuplicateQualityMatrixView: View {
                     Slider(value: $durationToleranceSeconds, in: 1...15, step: 1)
                         .controlSize(.small)
                         .frame(width: 76)
+                        .accessibilityLabel("Duration tolerance")
+                        .accessibilityValue("\(Int(durationToleranceSeconds)) seconds")
                     Text("±\(Int(durationToleranceSeconds))s")
                         .font(SKTokens.monoCaption(textSize).monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
@@ -450,18 +516,24 @@ public struct DuplicateQualityMatrixView: View {
                 }
             }
 
-            Button {
-                Task { await runDuplicateScan() }
-            } label: {
-                if isScanning {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Text("Scan")
+            if isScanning {
+                Button("Cancel") {
+                    scanTask?.cancel()
+                    scanTask = nil
+                    isScanning = false
+                    statusBanner = "Duplicate scan cancelled."
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            } else {
+                Button("Scan") {
+                    scanTask?.cancel()
+                    scanTask = Task { await runDuplicateScan() }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(appState.allTracks.isEmpty)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(isScanning || appState.allTracks.isEmpty)
         }
         .padding(.horizontal, SKTokens.space16)
         .padding(.vertical, SKTokens.space12)
@@ -504,9 +576,10 @@ public struct DuplicateQualityMatrixView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
-            .tint(palette.accent)
+            .tint(palette.buttonTint)
             .controlSize(.regular)
-            .disabled(count == 0 || isTrashing)
+            .disabled(isLibraryOnly || count == 0 || isTrashing)
+            .help(isLibraryOnly ? libraryOnlyTrashHelp : "Move non-kept duplicate copies to macOS Trash")
         }
         .skCard(padding: SKTokens.space12)
     }
@@ -543,10 +616,11 @@ public struct DuplicateQualityMatrixView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(cluster.copies.count <= 1)
+                .disabled(isLibraryOnly || cluster.copies.count <= 1 || isTrashing)
+                .help(isLibraryOnly ? libraryOnlyTrashHelp : "Move non-kept copies in this cluster to Trash")
             }
 
-            // Matrix: fixed attribute labels + horizontally scrollable copy columns (4 visible comfortably)
+            // Matrix: fixed attribute labels + horizontally scrollable copy columns (adapts cleanly on narrow windows)
             HStack(alignment: .top, spacing: 0) {
                 attributeLabelsColumn
                     .frame(width: rowLabelWidth, alignment: .leading)
@@ -554,36 +628,70 @@ public struct DuplicateQualityMatrixView: View {
                 Divider()
 
                 if cluster.copies.count <= 3 {
-                    HStack(alignment: .top, spacing: 0) {
-                        ForEach(Array(cluster.copies.enumerated()), id: \.element.id) { copyIdx, cell in
-                            let isKeep = cell.track.id == keepID
-                            let isRecommended = cell.track.id == cluster.recommendedKeepTrackID
-                            let isFocusedCopy = isFocusedCluster && copyIdx == focusedCopyIndex
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 0) {
+                            ForEach(Array(cluster.copies.enumerated()), id: \.element.id) { copyIdx, cell in
+                                let isKeep = cell.track.id == keepID
+                                let isRecommended = cell.track.id == cluster.recommendedKeepTrackID
+                                let isFocusedCopy = isFocusedCluster && copyIdx == focusedCopyIndex
 
-                            copyColumn(
-                                cell: cell,
-                                copyNumber: copyIdx + 1,
-                                isKeep: isKeep,
-                                isRecommended: isRecommended,
-                                isFocused: isFocusedCopy,
-                                onSelectCopy: {
-                                    focusedClusterIndex = clusterIndex
-                                    focusedCopyIndex = copyIdx
-                                },
-                                onSetKeep: {
-                                    keepOverrides[cluster.groupID] = cell.track.id
-                                    focusedClusterIndex = clusterIndex
-                                    focusedCopyIndex = copyIdx
+                                copyColumn(
+                                    cell: cell,
+                                    copyNumber: copyIdx + 1,
+                                    isKeep: isKeep,
+                                    isRecommended: isRecommended,
+                                    isFocused: isFocusedCopy,
+                                    onSelectCopy: {
+                                        focusedClusterIndex = clusterIndex
+                                        focusedCopyIndex = copyIdx
+                                    },
+                                    onSetKeep: {
+                                        keepOverrides[cluster.groupID] = cell.track.id
+                                        focusedClusterIndex = clusterIndex
+                                        focusedCopyIndex = copyIdx
+                                    }
+                                )
+                                .frame(minWidth: copyColumnWidth, maxWidth: .infinity)
+
+                                if copyIdx < cluster.copies.count - 1 {
+                                    Divider()
                                 }
-                            )
-                            .frame(minWidth: copyColumnWidth, maxWidth: .infinity)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
 
-                            if copyIdx < cluster.copies.count - 1 {
-                                Divider()
+                        ScrollView(.horizontal, showsIndicators: true) {
+                            HStack(alignment: .top, spacing: 0) {
+                                ForEach(Array(cluster.copies.enumerated()), id: \.element.id) { copyIdx, cell in
+                                    let isKeep = cell.track.id == keepID
+                                    let isRecommended = cell.track.id == cluster.recommendedKeepTrackID
+                                    let isFocusedCopy = isFocusedCluster && copyIdx == focusedCopyIndex
+
+                                    copyColumn(
+                                        cell: cell,
+                                        copyNumber: copyIdx + 1,
+                                        isKeep: isKeep,
+                                        isRecommended: isRecommended,
+                                        isFocused: isFocusedCopy,
+                                        onSelectCopy: {
+                                            focusedClusterIndex = clusterIndex
+                                            focusedCopyIndex = copyIdx
+                                        },
+                                        onSetKeep: {
+                                            keepOverrides[cluster.groupID] = cell.track.id
+                                            focusedClusterIndex = clusterIndex
+                                            focusedCopyIndex = copyIdx
+                                        }
+                                    )
+                                    .frame(width: copyColumnWidth)
+
+                                    if copyIdx < cluster.copies.count - 1 {
+                                        Divider()
+                                    }
+                                }
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity)
                 } else {
                     ScrollView(.horizontal, showsIndicators: true) {
                         HStack(alignment: .top, spacing: 0) {
@@ -849,15 +957,16 @@ public struct DuplicateQualityMatrixView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .keyboardShortcut(.cancelAction)
 
-                Button("Move \(count) \(count == 1 ? "file" : "files") to Trash") {
+                Button("Move \(count) \(count == 1 ? "file" : "files") to Trash", role: .destructive) {
                     onDismiss()
                     Task { await trashNonKeptDuplicates(in: clustersToProcess) }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(SKTokens.criticalColor)
+                .tint(palette.criticalTextColor)
                 .controlSize(.small)
-                .disabled(count == 0)
+                .disabled(isLibraryOnly || count == 0)
             }
         }
         .padding(SKTokens.space16)
@@ -891,6 +1000,10 @@ public struct DuplicateQualityMatrixView: View {
     }
 
     private func promptTrashForFocusedCluster() {
+        guard !isLibraryOnly else {
+            errorBanner = libraryOnlyTrashHelp
+            return
+        }
         guard clusters.indices.contains(focusedClusterIndex) else { return }
         pendingSingleClusterTrash = clusters[focusedClusterIndex]
     }
@@ -921,6 +1034,7 @@ public struct DuplicateQualityMatrixView: View {
             fingerprintThreshold: fingerprintThreshold,
             durationToleranceSeconds: durationToleranceSeconds
         )
+        guard !Task.isCancelled else { return }
 
         let newlyEnriched = zip(tracks, enriched).compactMap { orig, upd -> Track? in
             (orig.fileHash != upd.fileHash || orig.audioFingerprint != upd.audioFingerprint) ? upd : nil
@@ -1042,9 +1156,10 @@ public struct DuplicateQualityMatrixView: View {
             previousGroups: previousGroups
         )
         sessionStore.undoStack.append(batch)
-        undoManager?.registerUndo(withTarget: sessionStore) { _ in
+        let capturedAppState = appState
+        undoManager?.registerUndo(withTarget: sessionStore) { target in
             Task { @MainActor in
-                await self.undoLastTrashBatch()
+                _ = await target.undoLastTrashBatch(appState: capturedAppState)
             }
         }
         undoManager?.setActionName("Move Duplicates to Trash")
@@ -1064,31 +1179,13 @@ public struct DuplicateQualityMatrixView: View {
     }
 
     private func undoLastTrashBatch() async {
-        guard let batch = sessionStore.undoStack.popLast() else { return }
-        let fm = FileManager.default
-        var restoredFiles = 0
-
-        for pair in batch.restoredFilePairs {
-            do {
-                if fm.fileExists(atPath: pair.trashedURL.path) {
-                    try fm.createDirectory(at: pair.originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    if !fm.fileExists(atPath: pair.originalURL.path) {
-                        try fm.moveItem(at: pair.trashedURL, to: pair.originalURL)
-                        restoredFiles += 1
-                    }
-                }
-            } catch {
-                errorBanner = "Partial undo error restoring \(pair.originalURL.lastPathComponent): \(error.localizedDescription)"
-            }
+        let result = await sessionStore.undoLastTrashBatch(appState: appState)
+        if let err = result.error {
+            errorBanner = err
         }
-
-        let toUpsert = batch.removedTracks + batch.previousKeptTracks
-        if !toUpsert.isEmpty {
-            try? await appState.database.upsertTracks(toUpsert)
-            await appState.reloadTracksFromDatabase()
+        if let status = result.status {
+            statusBanner = status
         }
-        appState.latestDuplicateGroups = batch.previousGroups
-        statusBanner = "Restored \(restoredFiles) \(restoredFiles == 1 ? "file" : "files") and \(batch.removedTracks.count) library entries."
     }
 
     private func recycleFilesToTrash(_ urls: [URL]) async throws -> [URL: URL] {

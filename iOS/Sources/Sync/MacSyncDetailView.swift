@@ -9,8 +9,11 @@ public struct MacSyncDetailView: View {
 
     @State private var isShowingPairingSheet = false
     @State private var peerPendingUnpair: SyncPeerRecord?
-    @State private var isShowingConfirmRemovalAlert = false
-    @State private var removalErrorMessage: String?
+    @State private var pendingRemovalIDs: Set<UUID> = []
+    @StateObject private var removal = LibraryChange()
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(syncManager: MobileSyncManager) {
         self.syncManager = syncManager
@@ -34,6 +37,8 @@ public struct MacSyncDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Mac Sync")
         .toolbar {
             if !syncManager.pairedPeers.isEmpty {
@@ -43,15 +48,17 @@ public struct MacSyncDetailView: View {
                     } label: {
                         Label("Pair Another Mac", systemImage: "plus")
                     }
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel("Pair another Mac")
                 }
             }
         }
         .sheet(isPresented: $isShowingPairingSheet) {
             MacSyncPairingSheet(syncManager: syncManager)
+                .mobileSheetTheme()
         }
         .confirmationDialog(
-            "Unpair \(peerPendingUnpair?.displayName ?? "Mac")",
+            "Unpair \(peerPendingUnpair?.displayName ?? "Mac")?",
             isPresented: Binding(
                 get: { peerPendingUnpair != nil },
                 set: { if !$0 { peerPendingUnpair = nil } }
@@ -70,34 +77,23 @@ public struct MacSyncDetailView: View {
         } message: {
             Text("Unpairing removes this device's sync key. Your downloaded songs remain on this device.")
         }
+        .libraryChangeFeedback(removal)
         .alert(
-            "Remove \(syncManager.pendingDeletions.count) \(syncManager.pendingDeletions.count == 1 ? "Song" : "Songs")",
-            isPresented: $isShowingConfirmRemovalAlert
-        ) {
+            "Remove \(pendingRemovalIDs.count) \(pendingRemovalIDs.count == 1 ? "Song" : "Songs")?",
+            isPresented: Binding(
+                get: { !pendingRemovalIDs.isEmpty },
+                set: { if !$0 { pendingRemovalIDs = [] } }
+            ),
+            presenting: pendingRemovalIDs
+        ) { ids in
             Button("Remove from Device", role: .destructive) {
-                let ids = Set(syncManager.pendingDeletions.map(\.trackID))
-                Task {
-                    do {
-                        _ = try await syncManager.confirmPendingDeletions(ids)
-                    } catch {
-                        removalErrorMessage = error.localizedDescription
-                    }
+                removal.perform("Couldn’t remove these songs") {
+                    _ = try await syncManager.confirmPendingDeletions(ids)
                 }
             }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("These songs left your Mac sync scope. Removing them deletes the copies on this device while leaving your Mac library untouched.")
-        }
-        .alert(
-            "Removal Failed",
-            isPresented: Binding(
-                get: { removalErrorMessage != nil },
-                set: { if !$0 { removalErrorMessage = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) { removalErrorMessage = nil }
-        } message: {
-            Text(removalErrorMessage ?? "")
+        } message: { _ in
+            Text("These songs left your Mac sync scope. SonoKeep will remove their local copies. Your Mac library will stay unchanged.")
         }
         .onAppear {
             syncManager.startDiscovery()
@@ -126,7 +122,7 @@ public struct MacSyncDetailView: View {
                     if total > 0 {
                         ProgressView(value: Double(completed), total: Double(max(1, total)))
                             .accessibilityLabel("Sync progress")
-                            .accessibilityValue("\(completed) of \(total) tracks")
+                            .accessibilityValue("\(completed) of \(total) songs")
                     } else {
                         ProgressView()
                     }
@@ -150,14 +146,18 @@ public struct MacSyncDetailView: View {
                         syncManager.cancelSync()
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .controlSize(.regular)
+                    .mobilePointerHover(.highlight)
 
                 case .pausedBackground:
                     Button("Resume Sync") {
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         Task { await syncManager.syncNow() }
                     }
                     .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                    .mobileProminentButtonTint()
+                    .controlSize(.regular)
+                    .mobilePointerHover(.highlight)
 
                 case .storageFull(_, let availableBytes):
                     Text("Available on device: \(formattedByteCount(availableBytes))")
@@ -165,16 +165,18 @@ public struct MacSyncDetailView: View {
                         .foregroundStyle(.secondary)
 
                     NavigationLink("Adjust Sync Scope or Save Space") {
-                        MobileSyncScopeEditorView(syncManager: syncManager)
+                        MobileSyncScopeEditorView(syncManager: syncManager, isPresentedAsSheet: false)
                     }
                     .font(.footnote.weight(.medium))
 
                 case .error:
                     Button("Try Again") {
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         Task { await syncManager.syncNow() }
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .controlSize(.regular)
+                    .mobilePointerHover(.highlight)
 
                 default:
                     if let lastSync = syncManager.lastSyncDate {
@@ -209,6 +211,9 @@ public struct MacSyncDetailView: View {
                         isShowingPairingSheet = true
                     }
                     .buttonStyle(.borderedProminent)
+                    .mobileProminentButtonTint()
+                    .controlSize(.regular)
+                    .mobilePointerHover(.highlight)
                 }
                 .listRowBackground(Color.clear)
             } else {
@@ -225,11 +230,17 @@ public struct MacSyncDetailView: View {
                                 Text(peer.displayName)
                                     .font(.body.weight(.semibold))
                                 HStack(spacing: 6) {
-                                    Text(inRange ? "In range" : "Not in range")
-                                        .foregroundStyle(inRange ? .green : .secondary)
+                                    if inRange {
+                                        Label("In range", systemImage: "checkmark.circle")
+                                            .labelStyle(.titleAndIcon)
+                                            .foregroundStyle(palette.primaryInk)
+                                    } else {
+                                        Text("Not in range")
+                                            .foregroundStyle(palette.secondaryInk)
+                                    }
                                     if !peer.deviceModel.isEmpty {
                                         Text("· \(peer.deviceModel)")
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(palette.secondaryInk)
                                     }
                                 }
                                 .font(.footnote)
@@ -244,19 +255,26 @@ public struct MacSyncDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
 
-                        HStack(spacing: 12) {
+                        let actionLayout = typeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                            : AnyLayout(HStackLayout(spacing: 12))
+                        actionLayout {
                             Button("Sync Now") {
-                                Task { await syncManager.syncNow() }
+                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                                Task { await syncManager.syncNow(preferredPeerIDString: peer.peerID) }
                             }
                             .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
+                            .mobileProminentButtonTint()
+                            .controlSize(.regular)
+                            .mobilePointerHover(.highlight)
                             .disabled(isCurrentlySyncing)
 
                             Button("Unpair", role: .destructive) {
                                 peerPendingUnpair = peer
                             }
                             .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .controlSize(.regular)
+                            .mobilePointerHover(.highlight)
                             .disabled(isCurrentlySyncing)
                         }
                         .padding(.top, 2)
@@ -289,19 +307,24 @@ public struct MacSyncDetailView: View {
                 }
             }
 
-            HStack(spacing: 12) {
+            let buttons = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 12))
+            buttons {
                 Button("Keep on Device") {
                     let ids = Set(syncManager.pendingDeletions.map(\.trackID))
                     syncManager.dismissPendingDeletions(ids)
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
+                .controlSize(.regular)
+                .mobilePointerHover(.highlight)
 
                 Button("Remove from Device", role: .destructive) {
-                    isShowingConfirmRemovalAlert = true
+                    pendingRemovalIDs = Set(syncManager.pendingDeletions.map(\.trackID))
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
+                .controlSize(.regular)
+                .mobilePointerHover(.highlight)
             }
             .padding(.vertical, 4)
         } header: {
@@ -316,7 +339,7 @@ public struct MacSyncDetailView: View {
     private var scopeSection: some View {
         Section("What Syncs") {
             NavigationLink {
-                MobileSyncScopeEditorView(syncManager: syncManager)
+                MobileSyncScopeEditorView(syncManager: syncManager, isPresentedAsSheet: false)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Sync Scope")
@@ -327,10 +350,11 @@ public struct MacSyncDetailView: View {
                 }
                 .padding(.vertical, 2)
             }
+            .mobilePointerHover(.highlight)
 
             if syncManager.estimatedTransferBytes > 0 || syncManager.matchedTrackCount > 0 {
                 LabeledContent("Estimated Scope") {
-                    Text("\(syncManager.matchedTrackCount) songs · \(formattedByteCount(syncManager.estimatedTransferBytes))")
+                    Text("\(MobileLibraryFormatting.songCountLabel(syncManager.matchedTrackCount)) · \(formattedByteCount(syncManager.estimatedTransferBytes))")
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -404,10 +428,10 @@ public struct MacSyncDetailView: View {
 
     private var phaseTintColor: Color {
         switch syncManager.phase {
-        case .idle: return .secondary
-        case .searching, .pairing, .syncing: return .accentColor
-        case .pausedBackground: return .orange
-        case .storageFull, .error: return .red
+        case .idle: return palette.secondaryInk
+        case .searching, .pairing, .syncing: return palette.accentColor
+        case .pausedBackground: return palette.cautionColor
+        case .storageFull, .error: return palette.criticalColor
         }
     }
 

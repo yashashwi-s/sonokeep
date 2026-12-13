@@ -5,6 +5,9 @@ import SonoKeepCore
 /// match counts, Clear, and Save as Smart Playlist. Shown only when searching, filtering, or toggled via ⇧⌘F.
 public struct FilterBar: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
 
     let availableDecades: [Int]
     let availableGenres: [String]
@@ -52,9 +55,10 @@ public struct FilterBar: View {
                     Divider()
                         .frame(height: 14)
 
-                    Text("\(appState.displayedTracks.count.formatted()) of \(appState.currentDestinationUnfilteredCount.formatted())")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    Text("\(appState.effectiveDisplayedTrackCount.formatted()) of \(appState.currentDestinationUnfilteredCount.formatted())")
+                        .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                         .fixedSize()
 
@@ -63,7 +67,7 @@ public struct FilterBar: View {
                     }
                     .buttonStyle(.borderless)
                     .controlSize(.small)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .help("Clear Search and Filters (Esc)")
 
                     if hasQuery || appState.focusFilter.isActive {
@@ -76,15 +80,18 @@ public struct FilterBar: View {
                         .fixedSize()
                         .popover(isPresented: $showSaveSmartPopover, arrowEdge: .bottom) {
                             saveSmartPlaylistPopover
+                                .skThemedPresentation(appState: appState)
                         }
                     }
                 }
             }
             .padding(.horizontal, 12)
             .frame(height: 28)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(palette.background)
 
-            Divider()
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
         }
     }
 
@@ -259,7 +266,7 @@ public struct FilterBar: View {
     }
 
     private var hideSuspectToggle: some View {
-        Toggle("Hide suspect files", isOn: $appState.focusFilter.hideSuspectFiles)
+        Toggle("Hide Suspect Files", isOn: $appState.focusFilter.hideSuspectFiles)
             .toggleStyle(.button)
             .controlSize(.small)
             .help("Hide tracks flagged as upsampled, fake hi-res, or lossy origin")
@@ -271,15 +278,21 @@ public struct FilterBar: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Save as Smart Playlist")
                 .font(.headline)
+                .foregroundStyle(palette.ink)
             if hasQuery {
                 Text(appState.searchQuery)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
                     .lineLimit(2)
-            } else if appState.focusFilter.isActive {
-                Text("Combines active Focus filters into a live Smart Playlist.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            }
+            if appState.focusFilter.isActive {
+                Text(
+                    hasQuery
+                        ? "Plus active Focus filters."
+                        : "Combines active Focus filters into a live Smart Playlist."
+                )
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
             }
             TextField("Smart Playlist Name", text: $smartPlaylistName)
                 .textFieldStyle(.roundedBorder)
@@ -288,13 +301,16 @@ public struct FilterBar: View {
             HStack {
                 Spacer()
                 Button("Cancel") { showSaveSmartPopover = false }
+                    .keyboardShortcut(.cancelAction)
                 Button("Save") { commitSaveSmartPlaylist() }
                     .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                     .disabled(smartPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(16)
         .frame(width: 290)
+        .background(palette.background)
         .onAppear {
             isSmartPlaylistFieldFocused = true
         }

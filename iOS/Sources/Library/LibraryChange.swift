@@ -1,0 +1,409 @@
+import SonoKeepCore
+import SwiftUI
+
+struct MusicCleanupError: LocalizedError {
+    let count: Int
+    var errorDescription: String? {
+        let files = count == 1 ? "one audio file remains" : "\(count) audio files remain"
+        return "The songs were removed from your library, but \(files) in SonoKeep storage."
+    }
+}
+
+/// One submission per form. Dismissal lives inside the success path of the caller.
+@MainActor
+final class LibraryChange: ObservableObject {
+    struct Failure: Identifiable {
+        let id = UUID()
+        let title: String
+        let detail: String
+    }
+
+    @Published private(set) var isWorking = false
+    @Published var failure: Failure?
+
+    func perform(_ failureTitle: String, _ work: @escaping @MainActor () async throws -> Void) {
+        guard !isWorking else { return }
+        isWorking = true
+        failure = nil
+        Task {
+            defer { isWorking = false }
+            do { try await work() }
+            catch let error as MusicCleanupError {
+                MobileHaptics.error()
+                failure = Failure(title: "Some storage is still in use", detail: error.localizedDescription)
+            }
+            catch {
+                MobileHaptics.error()
+                failure = Failure(
+                    title: failureTitle,
+                    detail: UserFacingErrorFormatter.format(error, fallback: "Please try again.")
+                )
+            }
+        }
+    }
+}
+
+extension View {
+    @MainActor
+    func libraryChangeFeedback(_ change: LibraryChange) -> some View {
+        disabled(change.isWorking)
+            .overlay {
+                if change.isWorking {
+                    ProgressView()
+                        .padding(16)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .accessibilityLabel("Updating library")
+                }
+            }
+            .alert(item: Binding(get: { change.failure }, set: { change.failure = $0 })) { failure in
+                Alert(title: Text(failure.title), message: Text(failure.detail), dismissButton: .default(Text("OK")))
+            }
+    }
+}
+
+/// Freeze the exact songs at the moment a removal is requested, including during a sync.
+struct SongRemoval {
+    let ids: [UUID]
+    let title: String
+
+    init(_ tracks: [Track], album: String? = nil) {
+        ids = tracks.map(\.id)
+        let name = album ?? (tracks.count == 1 ? tracks.first?.displayTitle : nil)
+        title = name.map { "Remove \"\($0)\" from This Device?" } ?? "Remove Songs from This Device?"
+    }
+}
+
+private struct SongRemovalConfirmation: ViewModifier {
+    let store: MobileLibraryStore
+    @Binding var request: SongRemoval?
+    let onSuccess: @MainActor () -> Void
+    @StateObject private var removal = LibraryChange()
+
+    func body(content: Content) -> some View {
+        content
+            .libraryChangeFeedback(removal)
+            .confirmationDialog(
+                request?.title ?? "Remove from This Device?",
+                isPresented: Binding(
+                    get: { request != nil },
+                    set: { if !$0 { request = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: request
+            ) { removalRequest in
+                Button("Remove \(MobileLibraryFormatting.songCountLabel(removalRequest.ids.count))", role: .destructive) {
+                    removal.perform("Couldn't remove these songs") {
+                        try await store.deleteTracks(ids: removalRequest.ids, removeManagedLocalFiles: true)
+                        onSuccess()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("SonoKeep will remove these songs from this library and delete local copies that no other song uses. Files on your Mac and in other folders will stay unchanged.")
+            }
+    }
+}
+
+extension View {
+    func confirmSongRemoval(_ request: Binding<SongRemoval?>, store: MobileLibraryStore, onSuccess: @escaping @MainActor () -> Void = {}) -> some View {
+        modifier(SongRemovalConfirmation(store: store, request: request, onSuccess: onSuccess))
+    }
+}
+
+// MARK: - Shared Library UI Components (Play/Shuffle, Error Banner, Rich Track Row & Actions)
+
+struct MobileLibraryErrorBanner: View {
+    let message: String
+    let onRetry: (() -> Void)?
+    let onDismiss: () -> Void
+
+    @Environment(\.mobileThemePalette) private var palette
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(palette.cautionColor)
+                .accessibilityHidden(true)
+
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(palette.primaryInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let onRetry {
+                Button("Try Again", action: onRetry)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss error")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.separator.opacity(0.6), lineWidth: palette.hairlineWidth)
+        )
+    }
+}
+
+struct MobilePlayShuffleBar: View {
+    let playTitle: String
+    let isDisabled: Bool
+    let regularMaxWidth: CGFloat?
+    let onPlay: () -> Void
+    let onShuffle: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    init(
+        playTitle: String = "Play",
+        isDisabled: Bool = false,
+        regularMaxWidth: CGFloat? = 380,
+        onPlay: @escaping () -> Void,
+        onShuffle: @escaping () -> Void
+    ) {
+        self.playTitle = playTitle
+        self.isDisabled = isDisabled
+        self.regularMaxWidth = regularMaxWidth
+        self.onPlay = onPlay
+        self.onShuffle = onShuffle
+    }
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+
+        layout {
+            Button(action: onPlay) {
+                Label(playTitle, systemImage: "play.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .mobileProminentButtonTint()
+            .mobilePointerHover(.highlight)
+            .disabled(isDisabled)
+
+            Button(action: onShuffle) {
+                Label("Shuffle", systemImage: "shuffle")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .mobilePointerHover(.highlight)
+            .disabled(isDisabled)
+        }
+        .frame(maxWidth: (horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize) ? regularMaxWidth : .infinity, alignment: .leading)
+    }
+}
+
+struct MobileTrackActionsMenuContent: View {
+    let track: Track
+    @ObservedObject var store: MobileLibraryStore
+    let onPlay: (() -> Void)?
+    let onAddToPlaylist: ([UUID]) -> Void
+    let onEditTags: ([Track]) -> Void
+    let onRequestRemoval: (SongRemoval) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if let onPlay {
+            Button(action: onPlay) {
+                Label("Play", systemImage: "play")
+            }
+        }
+        Button {
+            store.playNext([track])
+            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+        } label: {
+            Label("Play Next", systemImage: "text.insert")
+        }
+        Button {
+            store.addToQueue([track])
+            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+        } label: {
+            Label("Add to Queue", systemImage: "text.append")
+        }
+        Button {
+            onAddToPlaylist([track.id])
+        } label: {
+            Label("Add to Playlist", systemImage: "text.badge.plus")
+        }
+        Divider()
+        Button {
+            MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
+            Task { await store.toggleLoved(for: track) }
+        } label: {
+            Label(
+                track.isLoved ? "Remove from Loved" : "Love Song",
+                systemImage: track.isLoved ? "heart.slash" : "heart"
+            )
+        }
+        MobileStarRatingMenu(currentRating: track.rating) { stars in
+            Task { await store.setStarRating(stars, for: [track.id]) }
+        }
+        Button {
+            onEditTags([track])
+        } label: {
+            Label("Edit Tags", systemImage: "tag")
+        }
+        Divider()
+        Button(role: .destructive) {
+            onRequestRemoval(SongRemoval([track]))
+        } label: {
+            Label("Remove from Device", systemImage: "trash")
+        }
+    }
+}
+
+struct MobileRichTrackRow: View {
+    let track: Track
+    let subtitle: String
+    let showArtwork: Bool
+    @ObservedObject var store: MobileLibraryStore
+    let onPlay: () -> Void
+    let onAddToPlaylist: ([UUID]) -> Void
+    let onEditTags: ([Track]) -> Void
+    let onRequestRemoval: (SongRemoval) -> Void
+
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    init(
+        track: Track,
+        subtitle: String? = nil,
+        showArtwork: Bool = true,
+        store: MobileLibraryStore,
+        onPlay: @escaping () -> Void,
+        onAddToPlaylist: @escaping ([UUID]) -> Void,
+        onEditTags: @escaping ([Track]) -> Void,
+        onRequestRemoval: @escaping (SongRemoval) -> Void
+    ) {
+        self.track = track
+        self.subtitle = subtitle ?? track.artistDisplay
+        self.showArtwork = showArtwork
+        self.store = store
+        self.onPlay = onPlay
+        self.onAddToPlaylist = onAddToPlaylist
+        self.onEditTags = onEditTags
+        self.onRequestRemoval = onRequestRemoval
+    }
+
+    var body: some View {
+        let isPlayingThis = store.nowPlayingTrackID == track.id
+        HStack(spacing: 8) {
+            Button(action: onPlay) {
+                HStack(spacing: 12) {
+                    if showArtwork && !dynamicTypeSize.isAccessibilitySize {
+                        ZStack {
+                            MobileArtworkImage(
+                                artworkHash: track.artworkHash,
+                                trackFilePath: track.filePath,
+                                size: 44,
+                                cornerRadius: 6,
+                                cache: store.artworkCache
+                            )
+                            .frame(width: 44, height: 44)
+
+                            if isPlayingThis {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Color.black.opacity(0.45))
+                                    .frame(width: 44, height: 44)
+                                Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    } else if isPlayingThis {
+                        Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
+                            .font(.caption)
+                            .foregroundStyle(palette.accentColor)
+                            .frame(width: 18)
+                            .accessibilityHidden(true)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.displayTitle)
+                            .font(.body.weight(isPlayingThis ? .semibold : .regular))
+                            .foregroundStyle(isPlayingThis ? palette.accentColor : palette.primaryInk)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        }
+                    }
+
+                    Spacer(minLength: 8)
+
+                    if track.isLoved {
+                        Image(systemName: "heart.fill")
+                            .font(.caption)
+                            .foregroundStyle(palette.accentColor)
+                            .accessibilityLabel("Loved")
+                    }
+
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
+                            .monospacedDigit()
+                    }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(isPlayingThis ? (store.isPlaybackPlaying ? "Playing" : "Paused") : "")
+            .accessibilityHint("Plays this song")
+
+            Menu {
+                MobileTrackActionsMenuContent(
+                    track: track,
+                    store: store,
+                    onPlay: onPlay,
+                    onAddToPlaylist: onAddToPlaylist,
+                    onEditTags: onEditTags,
+                    onRequestRemoval: onRequestRemoval
+                )
+            } label: {
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .mobilePointerHover(.highlight)
+            .accessibilityLabel("More actions for \(track.displayTitle)")
+        }
+        .mobilePointerHover(.highlight)
+        .mobileDraggableTrack(track)
+        .contextMenu {
+            MobileTrackActionsMenuContent(
+                track: track,
+                store: store,
+                onPlay: onPlay,
+                onAddToPlaylist: onAddToPlaylist,
+                onEditTags: onEditTags,
+                onRequestRemoval: onRequestRemoval
+            )
+        }
+    }
+}

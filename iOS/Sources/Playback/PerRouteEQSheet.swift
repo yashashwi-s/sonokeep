@@ -9,6 +9,8 @@ public struct PerRouteEQSheet: View {
     @ObservedObject public var controller: MobilePlaybackController
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.mobileThemePalette) private var palette
 
     @State private var selectedRoute: AudioOutputRouteKind
 
@@ -61,6 +63,8 @@ public struct PerRouteEQSheet: View {
                 }
             }
         }
+        .presentationBackground(.regularMaterial)
+        .mobilePresentationSizingForm()
     }
 
     private var routeSelectionSection: some View {
@@ -138,7 +142,7 @@ public struct PerRouteEQSheet: View {
                     in: -12.0...12.0,
                     step: 0.5
                 )
-                .tint(currentSettings.isEnabled ? Color.accentColor : Color.secondary)
+                .tint(currentSettings.isEnabled ? palette.accentColor : palette.secondaryInk)
                 .disabled(!currentSettings.isEnabled)
                 .accessibilityLabel("Preamp gain")
                 .accessibilityValue(formatDb(currentSettings.preampDb))
@@ -150,7 +154,7 @@ public struct PerRouteEQSheet: View {
 
     private var tenBandSection: some View {
         Section("10-Band Graphic EQ") {
-            if horizontalSizeClass == .regular {
+            if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
                 LazyVGrid(
                     columns: [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)],
                     spacing: 12
@@ -199,7 +203,7 @@ public struct PerRouteEQSheet: View {
                 in: -12.0...12.0,
                 step: 0.5
             )
-            .tint(currentSettings.isEnabled ? Color.accentColor : Color.secondary)
+            .tint(currentSettings.isEnabled ? palette.accentColor : palette.secondaryInk)
             .disabled(!currentSettings.isEnabled)
             .accessibilityLabel("\(Self.bandLabels[index]) band")
             .accessibilityValue(formatDb(gain))
@@ -259,6 +263,7 @@ public struct PerRouteEQSheet: View {
                 Text("Reset \(selectedRoute.displayName) to Flat")
                     .frame(maxWidth: .infinity, alignment: .center)
             }
+            .mobilePointerHover(.highlight)
             .disabled(isAlreadyFlatAndOff)
         }
     }

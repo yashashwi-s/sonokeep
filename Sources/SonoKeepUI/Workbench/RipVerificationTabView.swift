@@ -51,6 +51,25 @@ public enum RipVerificationPresentation {
         }
     }
 
+    public static func cleanOutcomeText(for outcome: RipVerificationOutcome) -> String {
+        switch outcome {
+        case .accurate(let confidence):
+            return "Accurate (confidence \(confidence))"
+        case .notInDatabase:
+            return "Not in database"
+        case .mismatch(let tracks):
+            if tracks.count == 1, let first = tracks.first {
+                return "Mismatch · track \(first)"
+            } else if !tracks.isEmpty {
+                let list = tracks.map(String.init).joined(separator: ", ")
+                return "Mismatch · tracks \(list)"
+            }
+            return "Mismatch"
+        case .localChecksumsOnly:
+            return "Local checksums only"
+        }
+    }
+
     public static func accessibilitySummary(for outcome: RipVerificationOutcome) -> String {
         switch outcome {
         case .accurate(let confidence):
@@ -119,11 +138,16 @@ public struct RipVerificationTabView: View {
 
     private let verificationService = RipVerificationService()
 
+    @State private var losslessAlbums: [RipAlbumCandidate] = []
+    @State private var isLoadingCandidates: Bool = false
     @State private var reportsByAlbumID: [String: AlbumRipVerificationReport] = [:]
     @State private var standaloneParsedLogs: [ParsedRipLog] = []
     @State private var expandedAlbumIDs: Set<String> = []
     @State private var verifyingAlbumID: String?
     @State private var isBatchVerifying: Bool = false
+    @State private var batchCompleted: Int = 0
+    @State private var batchTotal: Int = 0
+    @State private var batchTask: Task<Void, Never>?
     @State private var statusBanner: String?
     @State private var errorBanner: String?
 
@@ -137,9 +161,9 @@ public struct RipVerificationTabView: View {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
     }
 
-    /// Groups lossless 16-bit / 44.1 kHz album directories from the library for verification.
-    private var losslessAlbums: [RipAlbumCandidate] {
-        let candidates = appState.allTracks.filter { track in
+    /// Groups lossless 16-bit / 44.1 kHz album directories from the library off the main thread.
+    private nonisolated static func scanLosslessAlbumCandidates(from allTracks: [Track]) -> [RipAlbumCandidate] {
+        let candidates = allTracks.filter { track in
             let ext = URL(fileURLWithPath: track.filePath).pathExtension.lowercased()
             return RipVerificationService.supportedLosslessExtensions.contains(ext)
                 && track.sampleRate == 44_100
@@ -187,6 +211,20 @@ public struct RipVerificationTabView: View {
             VStack(alignment: .leading, spacing: SKTokens.space16) {
                 optInHeaderCard
 
+                if isBatchVerifying {
+                    WorkbenchBatchProgressBar(
+                        title: "Verifying albums against AccurateRip…",
+                        completed: batchCompleted,
+                        total: batchTotal,
+                        onCancel: {
+                            batchTask?.cancel()
+                            batchTask = nil
+                            isBatchVerifying = false
+                            statusBanner = "AccurateRip verification cancelled after \(batchCompleted) of \(batchTotal) albums."
+                        }
+                    )
+                }
+
                 if let statusBanner {
                     WorkbenchNoticeBar(message: statusBanner, isError: false) {
                         self.statusBanner = nil
@@ -204,6 +242,20 @@ public struct RipVerificationTabView: View {
             .padding(SKTokens.space16)
         }
         .background(palette.background)
+        .task(id: appState.libraryDataRevision) {
+            isLoadingCandidates = true
+            let snapshot = appState.allTracks
+            let scanned = await Task.detached(priority: .utility) {
+                Self.scanLosslessAlbumCandidates(from: snapshot)
+            }.value
+            guard !Task.isCancelled else { return }
+            losslessAlbums = scanned
+            isLoadingCandidates = false
+        }
+        .onDisappear {
+            batchTask?.cancel()
+            batchTask = nil
+        }
     }
 
     // MARK: - Opt-In Toggle Card (Off by Default)
@@ -226,7 +278,8 @@ public struct RipVerificationTabView: View {
 
                 if isAccurateRipEnabled {
                     Button {
-                        Task { await verifyAllAlbums() }
+                        batchTask?.cancel()
+                        batchTask = Task { await verifyAllAlbums() }
                     } label: {
                         if isBatchVerifying {
                             ProgressView().controlSize(.small)
@@ -235,6 +288,7 @@ public struct RipVerificationTabView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(isBatchVerifying || losslessAlbums.isEmpty)
                 }
@@ -264,7 +318,7 @@ public struct RipVerificationTabView: View {
 
                 Spacer()
 
-                Button("Parse .log File...") {
+                Button("Parse .log File…") {
                     pickAndParseLocalLogs()
                 }
                 .buttonStyle(.bordered)
@@ -296,7 +350,7 @@ public struct RipVerificationTabView: View {
                 let detailParts = [
                     log.tool.displayName,
                     log.readMode,
-                    "\(log.tracks.count) tracks",
+                    "\(log.tracks.count) \(log.tracks.count == 1 ? "track" : "tracks")",
                     log.hasNoErrorsFooter ? "No errors occurred" : nil
                 ].compactMap { $0 }
 
@@ -353,7 +407,7 @@ public struct RipVerificationTabView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .medium))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
-                    Text("\(album.artist) · \(album.trackURLs.count) tracks\(album.localLogURL != nil ? " · local .log found" : "")")
+                    Text("\(album.artist) · \(album.trackURLs.count) \(album.trackURLs.count == 1 ? "track" : "tracks")\(album.localLogURL != nil ? " · local .log found" : "")")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -424,13 +478,27 @@ public struct RipVerificationTabView: View {
                             Spacer()
 
                             if detail.isMatched, let conf = detail.matchedConfidence {
-                                Text("✓ confidence \(conf)")
-                                    .font(SKTokens.monoCaption(textSize).monospacedDigit())
-                                    .foregroundStyle(palette.ink)
+                                HStack(spacing: 4) {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 9, weight: .semibold))
+                                    Text("confidence \(conf)")
+                                }
+                                .font(SKTokens.monoCaption(textSize).monospacedDigit())
+                                .foregroundStyle(palette.ink)
                             } else if report.usedNetworkLookup {
-                                Text(report.outcome == .notInDatabase ? "Not in database" : "✕ Mismatch")
+                                if report.outcome == .notInDatabase {
+                                    Text("Not in database")
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.secondaryInk)
+                                } else {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 9, weight: .semibold))
+                                        Text("Mismatch")
+                                    }
                                     .font(SKTokens.monoCaption(textSize))
-                                    .foregroundStyle(report.outcome == .notInDatabase ? palette.secondaryInk : SKTokens.criticalColor)
+                                    .foregroundStyle(palette.criticalTextColor)
+                                }
                             }
                         }
                     }
@@ -444,16 +512,21 @@ public struct RipVerificationTabView: View {
 
     @ViewBuilder
     private func outcomeBadge(for outcome: RipVerificationOutcome) -> some View {
-        let label = RipVerificationPresentation.outcomeLabel(for: outcome)
+        let label = RipVerificationPresentation.cleanOutcomeText(for: outcome)
         let axLabel = RipVerificationPresentation.accessibilitySummary(for: outcome)
 
         switch outcome {
         case .accurate:
-            // Good state: ink + check glyph (NO green per Opus Spec §2 & §12)
-            Text(label)
-                .font(SKTokens.monoCaption(textSize, weight: .medium).monospacedDigit())
-                .foregroundStyle(palette.ink)
-                .accessibilityLabel(axLabel)
+            // Good state: ink + SF Symbol check (NO green per Opus Spec §2 & §12)
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9, weight: .semibold))
+                Text(label)
+            }
+            .font(SKTokens.monoCaption(textSize, weight: .medium).monospacedDigit())
+            .foregroundStyle(palette.ink)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(axLabel)
 
         case .notInDatabase, .localChecksumsOnly:
             Text(label)
@@ -462,13 +535,18 @@ public struct RipVerificationTabView: View {
                 .accessibilityLabel(axLabel)
 
         case .mismatch:
-            Text(label)
-                .font(SKTokens.monoCaption(textSize, weight: .semibold).monospacedDigit())
-                .foregroundStyle(SKTokens.criticalColor)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(SKTokens.criticalColor.opacity(0.10), in: Capsule())
-                .accessibilityLabel(axLabel)
+            HStack(spacing: 4) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                Text(label)
+            }
+            .font(SKTokens.monoCaption(textSize, weight: .semibold).monospacedDigit())
+            .foregroundStyle(palette.criticalTextColor)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(palette.criticalTextColor.opacity(0.10), in: Capsule())
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(axLabel)
         }
     }
 
@@ -492,7 +570,7 @@ public struct RipVerificationTabView: View {
             standaloneParsedLogs.insert(parsed, at: 0)
             statusBanner = "Parsed \(parsed.tool.displayName) log (\(url.lastPathComponent)) offline."
         } catch {
-            errorBanner = "Could not parse log \(url.lastPathComponent): \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not parse log \(url.lastPathComponent).")
         }
     }
 
@@ -510,31 +588,39 @@ public struct RipVerificationTabView: View {
                 using: verificationService
             )
             reportsByAlbumID[album.id] = report
-            statusBanner = "\(album.album): \(RipVerificationPresentation.outcomeLabel(for: report.outcome))"
+            statusBanner = "\(album.album): \(RipVerificationPresentation.cleanOutcomeText(for: report.outcome))"
         } catch {
-            errorBanner = "Verification failed for \(album.album): \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not verify \(album.album).")
         }
     }
 
     private func verifyAllAlbums() async {
         guard isAccurateRipEnabled else { return }
-        isBatchVerifying = true
-        errorBanner = nil
-        defer { isBatchVerifying = false }
-
         let albums = losslessAlbums
+        isBatchVerifying = true
+        batchCompleted = 0
+        batchTotal = albums.count
+        errorBanner = nil
+        defer {
+            isBatchVerifying = false
+            batchTask = nil
+        }
+
         var verifiedCount = 0
-        for album in albums {
+        for (idx, album) in albums.enumerated() {
+            if Task.isCancelled { return }
             let guardObj = RipVerificationGuard(isAccurateRipEnabled: isAccurateRipEnabled)
             if let report = try? await guardObj.verifyAlbum(
                 trackURLs: album.trackURLs,
                 ripLogURL: album.localLogURL,
                 using: verificationService
             ) {
+                if Task.isCancelled { return }
                 reportsByAlbumID[album.id] = report
                 verifiedCount += 1
             }
+            batchCompleted = idx + 1
         }
-        statusBanner = "Verified \(verifiedCount) of \(albums.count) albums against AccurateRip."
+        statusBanner = "Verified \(verifiedCount) of \(albums.count) \(albums.count == 1 ? "album" : "albums") against AccurateRip."
     }
 }

@@ -100,11 +100,7 @@ public struct SonicRadioView: View {
     @State private var showSeedPickerPopover: Bool = false
     @State private var seedPickerQuery: String = ""
 
-    @State private var isAnalyzingLibrary: Bool = false
     @State private var isGenerating: Bool = false
-    @State private var analysisCompleted: Int = 0
-    @State private var analysisTotal: Int = 0
-    @State private var analysisTask: Task<Void, Never>?
     @State private var generationTask: Task<Void, Never>?
     @State private var generationNonce: UInt64 = 1
 
@@ -191,6 +187,12 @@ public struct SonicRadioView: View {
             generationTask?.cancel()
             // P1-16: do not cancel background sonic library analysis when leaving Radio
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteRadioNotThis"))) { _ in
+            if let selID = selectedQueueTrackID ?? queueItems.first?.track.id,
+               let item = queueItems.first(where: { $0.track.id == selID }) {
+                dismissQueueItem(item)
+            }
+        }
     }
 
     // MARK: - Header (Seed Drop Slot + Transparent Mode Badge)
@@ -264,14 +266,13 @@ public struct SonicRadioView: View {
                 } label: {
                     Text(seedTrack == nil ? "Pick Track…" : "Change…")
                         .font(SKTokens.captionFont(textSize, weight: .medium))
-                        .foregroundStyle(palette.ink)
                 }
                 .buttonStyle(.bordered)
-                .tint(palette.ink)
                 .controlSize(.small)
                 .frame(minHeight: 24)
                 .popover(isPresented: $showSeedPickerPopover, arrowEdge: .bottom) {
                     seedPickerPopoverContent
+                        .skThemedPresentation(appState: appState)
                 }
 
                 if let current = appState.currentTrack, current.id != seedTrack?.id {
@@ -322,7 +323,7 @@ public struct SonicRadioView: View {
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
 
-            TextField("Search title, artist, or album...", text: $seedPickerQuery)
+            TextField("Search title, artist, or album…", text: $seedPickerQuery)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
 
@@ -407,6 +408,7 @@ public struct SonicRadioView: View {
         .accessibilityHint("Click to view engine details and library analysis options")
         .popover(isPresented: $showModePopover, arrowEdge: .bottom) {
             modePopoverContent(info)
+                .skThemedPresentation(appState: appState)
         }
     }
 
@@ -427,19 +429,20 @@ public struct SonicRadioView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if isAnalyzingLibrary {
+            if appState.isAnalyzingSonicLibrary {
+                let completed = appState.sonicAnalysisCompleted
+                let total = appState.sonicAnalysisTotal
                 VStack(alignment: .leading, spacing: SKTokens.space4) {
-                    ProgressView(value: Double(analysisCompleted), total: Double(max(1, analysisTotal)))
+                    ProgressView(value: Double(completed), total: Double(max(1, total)))
                         .tint(palette.accent)
                     HStack {
-                        Text("Analyzing \(analysisCompleted) of \(analysisTotal) tracks...")
+                        Text("Analyzing \(completed) of \(total) \(total == 1 ? "track" : "tracks")…")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.secondaryInk)
                             .monospacedDigit()
                         Spacer()
                         Button("Stop") {
-                            analysisTask?.cancel()
-                            isAnalyzingLibrary = false
+                            appState.cancelSonicLibraryAnalysis()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
@@ -476,6 +479,9 @@ public struct SonicRadioView: View {
 
     private func stationTile(for preset: RadioPreset) -> some View {
         let isSelected = selectedPreset == preset
+        let isMetadataFallback = (preset == .sonicMix && !modePresentation.isSonicActive)
+        let resolvedTitle = isMetadataFallback ? "Metadata Mix" : preset.displayName
+        let resolvedSubtitle = isMetadataFallback ? "Library flow" : preset.subtitle
         return Button {
             withAnimation(SKTokens.standardAnimation(reduceMotion: reduceMotion)) {
                 selectedPreset = preset
@@ -487,12 +493,11 @@ public struct SonicRadioView: View {
                     .frame(height: 2)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    let isMetadataFallback = (preset == .sonicMix && !modePresentation.isSonicActive)
-                    Text(isMetadataFallback ? "Metadata Mix" : preset.displayName)
+                    Text(resolvedTitle)
                         .font(SKTokens.bodyFont(textSize, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? palette.ink : palette.secondaryInk)
                         .lineLimit(1)
-                    Text(isMetadataFallback ? "Library flow" : preset.subtitle)
+                    Text(resolvedSubtitle)
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.tertiaryInk)
                         .lineLimit(1)
@@ -512,7 +517,7 @@ public struct SonicRadioView: View {
         }
         .buttonStyle(.plain)
         .help(stationTooltip(for: preset))
-        .accessibilityLabel("\(preset.displayName), \(preset.subtitle)")
+        .accessibilityLabel("\(resolvedTitle), \(resolvedSubtitle)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
@@ -565,8 +570,6 @@ public struct SonicRadioView: View {
                 refreshModeAndQueue()
             }
             .buttonStyle(.bordered)
-            .tint(palette.ink)
-            .foregroundStyle(palette.ink)
             .controlSize(.small)
             .frame(minHeight: 24)
             .disabled(presetRequiresSeed && seedTrack == nil)
@@ -578,8 +581,6 @@ public struct SonicRadioView: View {
                     appState.appendToQueue(tracks)
                 }
                 .buttonStyle(.bordered)
-                .tint(palette.ink)
-                .foregroundStyle(palette.ink)
                 .controlSize(.small)
                 .frame(minHeight: 24)
 
@@ -588,7 +589,7 @@ public struct SonicRadioView: View {
                     playStation(startingAt: 0)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(palette.accent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .frame(minHeight: 24)
             }
@@ -732,10 +733,8 @@ public struct SonicRadioView: View {
             } label: {
                 Text("Not this")
                     .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
             }
             .buttonStyle(.bordered)
-            .tint(palette.ink)
             .controlSize(.small)
             .frame(minHeight: 24)
             .help("Skip and down-weight this track for \(selectedPreset.displayName) (Cmd+Delete)")
@@ -743,13 +742,19 @@ public struct SonicRadioView: View {
         }
         .padding(.horizontal, SKTokens.space24)
         .padding(.vertical, SKTokens.space8)
-        .background(isSelected ? palette.accent.opacity(0.08) : Color.clear)
+        .background(isSelected ? palette.accentSoftFill : Color.clear)
         .contentShape(Rectangle())
+        .focusable()
+        .onKeyPressIfAvailable(.return) {
+            selectedQueueTrackID = item.track.id
+            playStation(startingAt: index)
+            return .handled
+        }
         .onTapGesture {
             selectedQueueTrackID = item.track.id
-        }
-        .onTapGesture(count: 2) {
-            playStation(startingAt: index)
+            if NSApp.currentEvent?.clickCount == 2 {
+                playStation(startingAt: index)
+            }
         }
     }
 

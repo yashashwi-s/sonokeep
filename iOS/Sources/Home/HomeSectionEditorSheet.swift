@@ -5,10 +5,13 @@ import SwiftUI
 public struct HomeSectionEditorSheet: View {
     @ObservedObject private var store: MobileLibraryStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.mobileThemePalette) private var palette
 
     @State private var draftConfig: HomeSectionConfig
     @State private var showingSmartPlaylistPicker = false
     @State private var showingGenrePicker = false
+    @State private var showingDiscardConfirmation = false
+    @State private var showingResetConfirmation = false
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -24,6 +27,19 @@ public struct HomeSectionEditorSheet: View {
         .savedQueues
     ]
 
+    private var hasUnsavedChanges: Bool {
+        draftConfig != store.homeConfig
+    }
+
+    private func isCustomSection(_ kind: HomeSectionKind) -> Bool {
+        switch kind {
+        case .smartPlaylist, .genre:
+            return true
+        case .recentlyAdded, .albums, .mostPlayed, .loved, .thisTimeLastYear, .savedQueues:
+            return false
+        }
+    }
+
     public var body: some View {
         NavigationStack {
             List {
@@ -32,13 +48,18 @@ public struct HomeSectionEditorSheet: View {
                 addCustomSectionsGroup
                 resetSectionGroup
             }
+            .mobileGroupedListSurface()
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Customize Home")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        dismiss()
+                        if hasUnsavedChanges {
+                            showingDiscardConfirmation = true
+                        } else {
+                            dismiss()
+                        }
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -51,11 +72,39 @@ public struct HomeSectionEditorSheet: View {
             }
             .sheet(isPresented: $showingSmartPlaylistPicker) {
                 smartPlaylistPickerSheet
+                    .mobileSheetTheme()
             }
             .sheet(isPresented: $showingGenrePicker) {
                 genrePickerSheet
+                    .mobileSheetTheme()
+            }
+            .confirmationDialog(
+                "Discard changes to Home?",
+                isPresented: $showingDiscardConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Discard Changes", role: .destructive) {
+                    dismiss()
+                }
+                Button("Keep Editing", role: .cancel) {}
+            } message: {
+                Text("Your changes to Home sections have not been saved.")
+            }
+            .confirmationDialog(
+                "Reset Home to default layout?",
+                isPresented: $showingResetConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Reset Layout", role: .destructive) {
+                    draftConfig = .default
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your custom section order and pinned sections will be replaced with the default layout.")
             }
         }
+        .interactiveDismissDisabled(hasUnsavedChanges)
+        .mobilePresentationSizingForm()
     }
 
     // MARK: - Active Sections
@@ -63,30 +112,33 @@ public struct HomeSectionEditorSheet: View {
     private var activeSectionsGroup: some View {
         Section {
             ForEach($draftConfig.sections) { $item in
-                HStack(spacing: 12) {
-                    Image(systemName: item.kind.systemImage)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24)
-                        .accessibilityHidden(true)
-
-                    Text(sectionTitle(for: item))
-                        .lineLimit(2)
-
-                    Spacer()
-
-                    Toggle("", isOn: $item.isVisible)
-                        .labelsHidden()
-                        .accessibilityLabel("Show \(sectionTitle(for: item)) on Home")
+                Toggle(isOn: $item.isVisible) {
+                    Label {
+                        Text(sectionTitle(for: item))
+                            .lineLimit(2)
+                    } icon: {
+                        Image(systemName: item.kind.systemImage)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
                 }
-                .accessibilityElement(children: .combine)
+                .deleteDisabled(!isCustomSection(item.kind))
+                .accessibilityLabel("Show \(sectionTitle(for: item)) on Home")
             }
             .onMove { source, destination in
                 draftConfig.move(fromOffsets: source, toOffset: destination)
             }
+            .onDelete { offsets in
+                for index in offsets.sorted(by: >)
+                    where draftConfig.sections.indices.contains(index)
+                    && isCustomSection(draftConfig.sections[index].kind) {
+                    draftConfig.sections.remove(at: index)
+                }
+            }
         } header: {
             Text("Home Sections")
         } footer: {
-            Text("Drag rows to reorder or toggle visibility. Empty sections stay hidden automatically until they have content.")
+            Text("Drag rows to reorder, toggle visibility, or remove pinned smart playlists and genres. Empty sections stay hidden automatically until they have content.")
         }
     }
 
@@ -103,8 +155,15 @@ public struct HomeSectionEditorSheet: View {
                     Button {
                         draftConfig.setVisible(kind, visible: true)
                     } label: {
-                        Label(kind.defaultTitle, systemImage: kind.systemImage)
+                        Label {
+                            Text(kind.defaultTitle)
+                        } icon: {
+                            Image(systemName: kind.systemImage)
+                                .foregroundStyle(palette.accentColor)
+                                .accessibilityHidden(true)
+                        }
                     }
+                    .mobilePointerHover(.highlight)
                 }
             }
         }
@@ -118,18 +177,32 @@ public struct HomeSectionEditorSheet: View {
             Button {
                 showingSmartPlaylistPicker = true
             } label: {
-                Label("Add Smart Playlist Section", systemImage: "gearshape.2")
-                    .foregroundStyle(smartDisabled ? Color.secondary : Color.accentColor)
+                Label {
+                    Text("Add Smart Playlist Section")
+                } icon: {
+                    Image(systemName: "gearshape.2")
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(smartDisabled ? Color.secondary : palette.accentColor)
             }
+            .accessibilityLabel("Add Smart Playlist Section")
+            .mobilePointerHover(.highlight)
             .disabled(smartDisabled)
 
             let genreDisabled = store.genres.isEmpty
             Button {
                 showingGenrePicker = true
             } label: {
-                Label("Add Genre Section", systemImage: "guitars")
-                    .foregroundStyle(genreDisabled ? Color.secondary : Color.accentColor)
+                Label {
+                    Text("Add Genre Section")
+                } icon: {
+                    Image(systemName: "guitars")
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(genreDisabled ? Color.secondary : palette.accentColor)
             }
+            .accessibilityLabel("Add Genre Section")
+            .mobilePointerHover(.highlight)
             .disabled(genreDisabled)
         } header: {
             Text("Pin Smart Playlist or Genre")
@@ -143,8 +216,10 @@ public struct HomeSectionEditorSheet: View {
     private var resetSectionGroup: some View {
         Section {
             Button("Reset to Default Layout") {
-                draftConfig = .default
+                showingResetConfirmation = true
             }
+            .disabled(draftConfig == .default)
+            .mobilePointerHover(.highlight)
         }
     }
 
@@ -169,18 +244,30 @@ public struct HomeSectionEditorSheet: View {
                             showingSmartPlaylistPicker = false
                         } label: {
                             HStack {
-                                Label(playlist.name, systemImage: "gearshape.2")
-                                    .foregroundStyle(.primary)
+                                Label {
+                                    Text(playlist.name)
+                                        .foregroundStyle(.primary)
+                                } icon: {
+                                    Image(systemName: "gearshape.2")
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
+                                }
                                 Spacer()
                                 if alreadyAdded {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(palette.accentColor)
+                                        .accessibilityHidden(true)
                                 }
                             }
+                            .contentShape(Rectangle())
                         }
+                        .mobilePointerHover(.highlight)
+                        .accessibilityAddTraits(alreadyAdded ? .isSelected : [])
+                        .accessibilityValue(alreadyAdded ? "Pinned" : "")
                     }
                 }
             }
+            .mobileGroupedListSurface()
             .navigationTitle("Smart Playlists")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -191,6 +278,7 @@ public struct HomeSectionEditorSheet: View {
                 }
             }
         }
+        .mobilePresentationSizingForm()
     }
 
     private var genrePickerSheet: some View {
@@ -200,7 +288,7 @@ public struct HomeSectionEditorSheet: View {
                     ContentUnavailableView(
                         "No Genres",
                         systemImage: "guitars",
-                        description: Text("Genres appear once tracks have genre tags.")
+                        description: Text("Genres appear once songs have genre tags.")
                     )
                 } else {
                     ForEach(store.genres) { genre in
@@ -220,13 +308,19 @@ public struct HomeSectionEditorSheet: View {
                                     .foregroundStyle(.secondary)
                                 if alreadyAdded {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(palette.accentColor)
+                                        .accessibilityHidden(true)
                                 }
                             }
+                            .contentShape(Rectangle())
                         }
+                        .mobilePointerHover(.highlight)
+                        .accessibilityAddTraits(alreadyAdded ? .isSelected : [])
+                        .accessibilityValue(alreadyAdded ? "Pinned" : "")
                     }
                 }
             }
+            .mobileGroupedListSurface()
             .navigationTitle("Genres")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -237,6 +331,7 @@ public struct HomeSectionEditorSheet: View {
                 }
             }
         }
+        .mobilePresentationSizingForm()
     }
 
     private func sectionTitle(for item: HomeSectionItem) -> String {

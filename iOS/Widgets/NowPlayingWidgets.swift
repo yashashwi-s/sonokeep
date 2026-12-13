@@ -65,31 +65,100 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         self.updatedAt = updatedAt
     }
 
+    private static let widgetAccentDefaultsKey = "audio.sonokeep.mobile.activeAccentRawValue.v1"
+    private static let cosmeticsDefaultsKey = "audio.sonokeep.mobile.cosmeticPreferences.v1"
+    private static let entitlementDefaultsKey = "audio.sonokeep.mobile.supporterEntitlement.v1"
+
     var hasActiveTrack: Bool {
         trackID != nil || (!title.isEmpty && title != "Not Playing")
     }
 
     var accentColor: Color {
-        switch SKAccentColor(rawValue: accentRawValue) ?? .system {
+        Self.resolveAccentColor(rawValue: Self.activeAccentRawValue(fallback: accentRawValue))
+    }
+
+    private static func activeAccentRawValue(fallback: String) -> String {
+        if let defaults = UserDefaults(suiteName: MobileAppGroup.identifier) {
+            if let explicit = defaults.string(forKey: widgetAccentDefaultsKey), !explicit.isEmpty {
+                return explicit
+            }
+            if let cosmeticsData = defaults.data(forKey: cosmeticsDefaultsKey),
+               let cosmetics = try? JSONDecoder().decode(CosmeticPreferences.self, from: cosmeticsData) {
+                let entitlement: SupporterEntitlement
+                if let entData = defaults.data(forKey: entitlementDefaultsKey),
+                   let decoded = try? JSONDecoder().decode(SupporterEntitlement.self, from: entData) {
+                    entitlement = decoded
+                } else {
+                    entitlement = .free
+                }
+                if let supporterAccent = cosmetics.activeSupporterAccent(entitlement: entitlement) {
+                    return "supporter:\(supporterAccent.rawValue)"
+                }
+                return cosmetics.freeAccent.rawValue
+            }
+        }
+        return fallback
+    }
+
+    private static func adaptiveColor(
+        light: (Double, Double, Double),
+        dark: (Double, Double, Double)
+    ) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: rgb.0 / 255.0, green: rgb.1 / 255.0, blue: rgb.2 / 255.0, alpha: 1.0)
+        })
+    }
+
+    private static func resolveAccentColor(rawValue: String) -> Color {
+        let supporterKey: String?
+        if rawValue.hasPrefix("supporter:") {
+            supporterKey = String(rawValue.dropFirst("supporter:".count))
+        } else {
+            supporterKey = rawValue
+        }
+
+        if let supporterKey, let supporterAccent = SupporterAccentColor(rawValue: supporterKey) {
+            switch supporterAccent {
+            case .amber:
+                return adaptiveColor(light: (154, 91, 0), dark: (240, 178, 74))
+            case .cobalt:
+                return adaptiveColor(light: (31, 79, 163), dark: (118, 165, 248))
+            case .rosewood:
+                return adaptiveColor(light: (142, 46, 66), dark: (229, 128, 150))
+            case .sage:
+                return adaptiveColor(light: (60, 102, 80), dark: (136, 186, 159))
+            case .copper:
+                return adaptiveColor(light: (153, 73, 34), dark: (228, 145, 102))
+            case .plum:
+                return adaptiveColor(light: (105, 54, 120), dark: (195, 142, 211))
+            }
+        }
+
+        switch SKAccentColor(rawValue: rawValue) ?? .system {
         case .system:
             return .accentColor
         case .vermilion:
-            return Color(red: 0.85, green: 0.34, blue: 0.14)
+            return adaptiveColor(light: (182, 58, 10), dark: (245, 124, 68))
         case .slateBlue:
-            return Color(red: 0.25, green: 0.44, blue: 0.66)
+            return adaptiveColor(light: (38, 87, 146), dark: (114, 174, 244))
         case .forest:
-            return Color(red: 0.20, green: 0.48, blue: 0.35)
+            return adaptiveColor(light: (27, 98, 66), dark: (90, 197, 149))
         case .graphite:
-            return Color(red: 0.42, green: 0.42, blue: 0.41)
+            return adaptiveColor(light: (68, 71, 76), dark: (192, 195, 202))
         }
     }
 
     static func load() -> WidgetNowPlayingSnapshot {
-        guard let data = try? Data(contentsOf: MobileAppGroup.widgetSnapshotURL),
-              let decoded = try? JSONDecoder().decode(WidgetNowPlayingSnapshot.self, from: data) else {
-            return WidgetNowPlayingSnapshot()
+        var snapshot: WidgetNowPlayingSnapshot
+        if let data = try? Data(contentsOf: MobileAppGroup.widgetSnapshotURL),
+           let decoded = try? JSONDecoder().decode(WidgetNowPlayingSnapshot.self, from: data) {
+            snapshot = decoded
+        } else {
+            snapshot = WidgetNowPlayingSnapshot()
         }
-        return decoded
+        snapshot.accentRawValue = activeAccentRawValue(fallback: snapshot.accentRawValue)
+        return snapshot
     }
 
     func save() {
@@ -171,57 +240,6 @@ enum WidgetArtworkLoader {
             return nil
         }
         return UIImage(cgImage: cgImage)
-    }
-}
-
-// MARK: - Interactive Widget App Intents
-
-struct TogglePlaybackWidgetIntent: AudioPlaybackIntent {
-    static var title: LocalizedStringResource = "Play or Pause SonoKeep"
-    static var description = IntentDescription("Toggles playback in SonoKeep.")
-    @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { .background }
-    static var isDiscoverable: Bool = false
-
-    init() {}
-
-    func perform() async throws -> some IntentResult {
-        let current = WidgetNowPlayingSnapshot.load()
-        WidgetCommandDispatcher.send(
-            .togglePlayPause,
-            optimisticIsPlaying: current.hasActiveTrack ? !current.isPlaying : nil
-        )
-        return .result()
-    }
-}
-
-struct NextTrackWidgetIntent: AudioPlaybackIntent {
-    static var title: LocalizedStringResource = "Next Track in SonoKeep"
-    static var description = IntentDescription("Skips to the next track in SonoKeep.")
-    @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { .background }
-    static var isDiscoverable: Bool = false
-
-    init() {}
-
-    func perform() async throws -> some IntentResult {
-        WidgetCommandDispatcher.send(.nextTrack)
-        return .result()
-    }
-}
-
-struct PreviousTrackWidgetIntent: AudioPlaybackIntent {
-    static var title: LocalizedStringResource = "Previous Track in SonoKeep"
-    static var description = IntentDescription("Returns to the previous track in SonoKeep.")
-    @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { .background }
-    static var isDiscoverable: Bool = false
-
-    init() {}
-
-    func perform() async throws -> some IntentResult {
-        WidgetCommandDispatcher.send(.previousTrack)
-        return .result()
     }
 }
 
@@ -323,6 +341,7 @@ private struct ArtworkThumbnailView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .accessibilityHidden(true)
     }
 }
 
@@ -370,13 +389,15 @@ struct NowPlayingWidgetView: View {
 
                 Button(intent: TogglePlaybackWidgetIntent()) {
                     Image(systemName: entry.snapshot.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: isStandBy ? 16 : 14, weight: .semibold))
-                        .frame(width: isStandBy ? 36 : 32, height: isStandBy ? 36 : 32)
+                        .font(.system(size: isStandBy ? 16 : 15, weight: .semibold))
+                        .frame(width: isStandBy ? 44 : 38, height: isStandBy ? 44 : 38)
                         .foregroundStyle(isStandBy ? .primary : entry.snapshot.accentColor)
                         .background(
                             Circle()
                                 .fill(Color.primary.opacity(isStandBy ? 0.18 : 0.08))
                         )
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                         .widgetAccentable()
                 }
                 .buttonStyle(.plain)
@@ -402,7 +423,7 @@ struct NowPlayingWidgetView: View {
         .widgetURL(WidgetDeepLinks.nowPlaying)
         .containerBackground(for: .widget) {
             if isStandBy {
-                Color.black
+                Color.clear
             } else {
                 Rectangle().fill(.background)
             }
@@ -453,17 +474,17 @@ struct NowPlayingWidgetView: View {
     // MARK: - Home Screen Large
 
     private var largeView: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             Link(destination: WidgetDeepLinks.nowPlaying) {
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     ArtworkThumbnailView(
                         artwork: entry.artwork,
-                        cornerRadius: 14,
+                        cornerRadius: 12,
                         accentColor: entry.snapshot.accentColor
                     )
-                    .frame(width: 96, height: 96)
+                    .frame(width: 76, height: 76)
 
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(entry.snapshot.isPlaying ? "Now Playing" : "SonoKeep")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(entry.snapshot.accentColor)
@@ -495,7 +516,7 @@ struct NowPlayingWidgetView: View {
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Quick Access")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -526,21 +547,31 @@ struct NowPlayingWidgetView: View {
     private var accessoryCircularView: some View {
         ZStack {
             AccessoryWidgetBackground()
-            Button(intent: TogglePlaybackWidgetIntent()) {
-                Gauge(value: entry.snapshot.isPlaying ? 1.0 : 0.0, in: 0.0...1.0) {
-                    Text("SonoKeep")
-                } currentValueLabel: {
-                    Image(systemName: circularSymbolName)
-                        .font(.system(size: 18, weight: .semibold))
-                        .widgetAccentable()
+            if entry.snapshot.hasActiveTrack {
+                Button(intent: TogglePlaybackWidgetIntent()) {
+                    circularGauge
                 }
-                .gaugeStyle(.accessoryCircularCapacity)
+                .buttonStyle(.plain)
+                .accessibilityLabel(entry.snapshot.isPlaying ? "Pause SonoKeep" : "Play SonoKeep")
+            } else {
+                circularGauge
+                    .accessibilityLabel("Open SonoKeep")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(entry.snapshot.isPlaying ? "Pause SonoKeep" : "Play SonoKeep")
         }
         .widgetURL(WidgetDeepLinks.nowPlaying)
         .containerBackground(.clear, for: .widget)
+    }
+
+    private var circularGauge: some View {
+        Gauge(value: entry.snapshot.isPlaying ? 1.0 : 0.0, in: 0.0...1.0) {
+            Text("SonoKeep")
+        } currentValueLabel: {
+            Image(systemName: circularSymbolName)
+                .font(.system(size: 18, weight: .semibold))
+                .widgetAccentable()
+                .accessibilityHidden(true)
+        }
+        .gaugeStyle(.accessoryCircularCapacity)
     }
 
     private var accessoryRectangularView: some View {
@@ -549,6 +580,7 @@ struct NowPlayingWidgetView: View {
                 Image(systemName: entry.snapshot.isPlaying ? "waveform" : "music.note")
                     .font(.caption2.weight(.semibold))
                     .widgetAccentable()
+                    .accessibilityHidden(true)
                 Text(entry.snapshot.isPlaying ? "Playing" : "SonoKeep")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -597,21 +629,21 @@ struct NowPlayingWidgetView: View {
     }
 
     private var transportBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Button(intent: PreviousTrackWidgetIntent()) {
                 Image(systemName: "backward.fill")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.08)))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Previous Track")
+            .accessibilityLabel("Previous Song")
 
             Button(intent: TogglePlaybackWidgetIntent()) {
                 Image(systemName: entry.snapshot.isPlaying ? "pause.fill" : "play.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(entry.snapshot.accentColor)
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.10)))
                     .widgetAccentable()
             }
@@ -621,11 +653,11 @@ struct NowPlayingWidgetView: View {
             Button(intent: NextTrackWidgetIntent()) {
                 Image(systemName: "forward.fill")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.08)))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Next Track")
+            .accessibilityLabel("Next Song")
         }
     }
 
@@ -637,6 +669,7 @@ struct NowPlayingWidgetView: View {
                     .foregroundStyle(entry.snapshot.accentColor)
                     .frame(width: 22)
                     .widgetAccentable()
+                    .accessibilityHidden(true)
                 Text(title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
@@ -644,9 +677,10 @@ struct NowPlayingWidgetView: View {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.primary.opacity(0.06))
@@ -666,7 +700,7 @@ struct SonoKeepNowPlayingWidget: Widget {
             NowPlayingWidgetView(entry: entry)
         }
         .configurationDisplayName("Now Playing")
-        .description("Shows the current track and playback controls for SonoKeep.")
+        .description("Shows the current song and playback controls for SonoKeep.")
         .supportedFamilies([
             .systemSmall,
             .systemMedium,

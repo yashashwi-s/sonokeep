@@ -19,7 +19,7 @@ public enum SyncDeviceKind: String, Codable, Sendable, Hashable, CaseIterable, I
     public var displayName: String {
         switch self {
         case .portableFolder: return "Portable & Folder Sync"
-        case .iphoneCompanion: return "Your iPhone"
+        case .iphoneCompanion: return "iPhone & iPad"
         case .ipodClassic: return "Rockbox / Portable"
         case .brimdropAndroid: return "Android (Coming Soon)"
         }
@@ -580,7 +580,7 @@ public enum BrimdropAlbumHandoffHelper {
                 timestamp: Date(),
                 status: .failed,
                 stagingDirectoryURL: nil,
-                detail: error.localizedDescription
+                detail: UserFacingErrorFormatter.format(error, fallback: "Could not stage album for transfer.")
             )
         }
     }
@@ -639,6 +639,7 @@ public struct DevicesSyncHubView: View {
     @State private var portableProgressText: String?
     @State private var portablePlanTask: Task<Void, Never>?
     @State private var portableSyncTask: Task<Void, Never>?
+    @State private var pendingPruneSyncDevice: PairedDeviceDescriptor?
     @State private var isHydratingDeviceProfile: Bool = false
     @State private var addTargetKind: PortableDeviceKind = .portablePlayer
     @State private var lastManifestSyncDate: Date?
@@ -808,6 +809,22 @@ public struct DevicesSyncHubView: View {
         }
         .sheet(isPresented: $showAddDeviceSheet) {
             addDeviceSheet
+                .skThemedPresentation(appState: appState)
+        }
+        .alert("Remove Unselected Files from Drive?", isPresented: Binding(
+            get: { pendingPruneSyncDevice != nil },
+            set: { if !$0 { pendingPruneSyncDevice = nil } }
+        ), presenting: pendingPruneSyncDevice) { device in
+            Button("Cancel", role: .cancel) {
+                pendingPruneSyncDevice = nil
+            }
+            Button("Sync & Remove Files", role: .destructive) {
+                pendingPruneSyncDevice = nil
+                runPortableSyncNow(for: device)
+            }
+        } message: { device in
+            let removeCount = currentPortablePlan?.removeCount ?? 0
+            Text("This sync will remove \(removeCount) previously synced \(removeCount == 1 ? "file" : "files") from \"\(device.name)\" that are no longer selected. Files not synced by SonoKeep will not be touched.")
         }
         .onDisappear {
             releaseActiveScopedPortableURL()
@@ -829,7 +846,7 @@ public struct DevicesSyncHubView: View {
                     openYourIPhoneTarget()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(palette.accent)
+                .tint(palette.buttonTint)
                 .controlSize(.regular)
 
                 Button("Choose Sync Folder or Drive…") {
@@ -1025,11 +1042,12 @@ public struct DevicesSyncHubView: View {
 
                     if let vol = matchedVolume {
                         Button("Eject Safely") {
-                            try? portableSyncEngine.ejectVolume(at: vol.url)
-                            refreshRemovableVolumes()
+                            ejectPortableVolume(vol)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .disabled(isSyncingPortable)
+                        .help(isSyncingPortable ? "Wait for sync to finish or cancel before ejecting." : "Safely eject \(vol.name)")
                     }
                 }
 
@@ -1117,19 +1135,19 @@ public struct DevicesSyncHubView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Plan: \(plan.copyCount) \(plan.copyCount == 1 ? "copy" : "copies") · \(plan.transcodeCount) transcode · \(plan.skipCount) unchanged\(plan.removeCount > 0 ? " · \(plan.removeCount) remove" : "")")
                                 .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(plan.exceedsCapacity ? SKTokens.criticalColor : palette.ink)
+                                .foregroundStyle(plan.exceedsCapacity ? palette.criticalTextColor : palette.ink)
                                 .monospacedDigit()
                             if plan.exceedsCapacity {
                                 Text("Not enough free space on destination drive for this selection.")
                                     .font(SKTokens.captionFont(textSize))
-                                    .foregroundStyle(SKTokens.criticalColor)
+                                    .foregroundStyle(palette.criticalTextColor)
                             } else if let progress = portableProgressText {
                                 Text(progress)
                                     .font(SKTokens.captionFont(textSize))
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
                             } else {
-                                Text("Writes relative .m3u8 playlists and tracks synced files in .sonokeep-sync-manifest.json.")
+                                Text("Exports relative .m3u8 playlists and remembers synced files so future syncs only copy changes.")
                                     .font(SKTokens.captionFont(textSize))
                                     .foregroundStyle(palette.secondaryInk)
                             }
@@ -1151,7 +1169,11 @@ public struct DevicesSyncHubView: View {
                     }
 
                     Button {
-                        runPortableSyncNow(for: device)
+                        if let plan = currentPortablePlan, plan.removeCount > 0 {
+                            pendingPruneSyncDevice = device
+                        } else {
+                            runPortableSyncNow(for: device)
+                        }
                     } label: {
                         if isSyncingPortable {
                             HStack(spacing: SKTokens.space8) {
@@ -1163,7 +1185,7 @@ public struct DevicesSyncHubView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(palette.accent)
+                    .tint(palette.buttonTint)
                     .disabled(
                         isSyncingPortable
                             || targetURL == nil
@@ -1172,6 +1194,7 @@ public struct DevicesSyncHubView: View {
                             || (currentPortablePlan?.exceedsCapacity == true)
                             || (!portableSyncEntireLibrary && selectedPortablePlaylistIDs.isEmpty)
                     )
+                    .help(portableSyncDisabledReason(targetURL: targetURL) ?? "Start incremental sync to this drive or folder")
                 }
             }
         }
@@ -1239,7 +1262,7 @@ public struct DevicesSyncHubView: View {
                         HStack(alignment: .firstTextBaseline, spacing: SKTokens.space8) {
                             Text(entry.title)
                                 .font(SKTokens.bodyFont(textSize, weight: .medium))
-                                .foregroundStyle(entry.isError ? SKTokens.criticalColor : palette.ink)
+                                .foregroundStyle(entry.isError ? palette.criticalTextColor : palette.ink)
                             Text(entry.detail)
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
@@ -1255,25 +1278,23 @@ public struct DevicesSyncHubView: View {
             }
         }
 
-        // Quick entry to live Your iPhone Wi-Fi Sync when not yet added to sidebar
+        // Quick entry to live iPhone & iPad Wi-Fi Sync when not yet added to sidebar
         if !activeDevices.contains(where: { $0.kind == .iphoneCompanion }) {
             HStack(spacing: SKTokens.space8) {
                 Image(systemName: "iphone")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(palette.ink)
-                Text("Your iPhone and iPad Wi-Fi Sync is available over local network.")
+                Text("iPhone & iPad Wi-Fi Sync is available over local network.")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
-                Button("Set Up Your iPhone") {
+                Button("Set Up iPhone & iPad") {
                     openYourIPhoneTarget()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
             }
-            .padding(.horizontal, SKTokens.space12)
-            .padding(.vertical, SKTokens.space8)
-            .skCard(padding: SKTokens.space8)
+            .skCard(padding: SKTokens.space12)
         }
 
         // Honest compact Android roadmap note
@@ -1313,6 +1334,42 @@ public struct DevicesSyncHubView: View {
 
     private func refreshRemovableVolumes() {
         detectedRemovableVolumes = portableSyncEngine.detectMountedRemovableVolumes()
+    }
+
+    private func ejectPortableVolume(_ vol: RemovableVolumeInfo) {
+        guard !isSyncingPortable else { return }
+        do {
+            try portableSyncEngine.ejectVolume(at: vol.url)
+            refreshRemovableVolumes()
+            appendActivity(
+                kind: .portableFolder,
+                title: "Ejected \(vol.name)",
+                detail: "Safe to disconnect.",
+                isError: false
+            )
+            appState.showToast("Ejected Safely", detail: vol.name)
+        } catch {
+            let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not eject drive. Make sure no files are in use.")
+            appendActivity(
+                kind: .portableFolder,
+                title: "Eject failed",
+                detail: formatted,
+                isError: true
+            )
+            appState.showToast("Eject Failed", detail: formatted, isError: true)
+        }
+    }
+
+    private func portableSyncDisabledReason(targetURL: URL?) -> String? {
+        if isSyncingPortable { return "Sync is already in progress." }
+        if targetURL == nil { return "Choose a destination drive or folder first." }
+        if !targetExistsOnDisk { return "Destination drive or folder is currently disconnected." }
+        if appState.allTracks.isEmpty { return "Add tracks to your library before syncing." }
+        if currentPortablePlan?.exceedsCapacity == true { return "Not enough free space on destination drive for this selection." }
+        if !portableSyncEntireLibrary && selectedPortablePlaylistIDs.isEmpty {
+            return "Select at least one playlist or enable Sync entire library."
+        }
+        return nil
     }
 
     private func releaseActiveScopedPortableURL() {
@@ -1606,7 +1663,9 @@ public struct DevicesSyncHubView: View {
                     isSyncingPortable = false
                     portableProgressText = nil
                     portableSyncTask = nil
-                    appendActivity(kind: .portableFolder, title: "Sync failed", detail: error.localizedDescription, isError: true)
+                    let formatted = UserFacingErrorFormatter.format(error, fallback: "Portable sync failed.")
+                    appendActivity(kind: .portableFolder, title: "Sync failed", detail: formatted, isError: true)
+                    appState.showToast("Portable Sync Failed", detail: formatted, isError: true)
                 }
             }
         }
@@ -1662,7 +1721,7 @@ public struct DevicesSyncHubView: View {
                     HStack(alignment: .firstTextBaseline, spacing: SKTokens.space12) {
                         Image(systemName: entry.isError ? "xmark.circle" : "checkmark")
                             .font(SKTokens.captionFont(textSize, weight: .semibold))
-                            .foregroundStyle(entry.isError ? SKTokens.criticalColor : palette.ink)
+                            .foregroundStyle(entry.isError ? palette.criticalTextColor : palette.ink)
                             .frame(width: 16)
 
                         VStack(alignment: .leading, spacing: 2) {
@@ -1671,7 +1730,7 @@ public struct DevicesSyncHubView: View {
                                 .foregroundStyle(palette.ink)
                             Text(entry.detail)
                                 .font(SKTokens.captionFont(textSize))
-                                .foregroundStyle(entry.isError ? SKTokens.criticalColor : palette.secondaryInk)
+                                .foregroundStyle(entry.isError ? palette.criticalTextColor : palette.secondaryInk)
                         }
 
                         Spacer(minLength: SKTokens.space8)
@@ -1710,7 +1769,7 @@ public struct DevicesSyncHubView: View {
 
                 addDeviceOptionRow(
                     kind: .iphoneCompanion,
-                    title: "Your iPhone",
+                    title: "iPhone & iPad",
                     subtitle: "Encrypted local Wi-Fi sync for iPhone and iPad with selective scope and optional AAC 256."
                 ) {
                     showAddDeviceSheet = false
@@ -1746,7 +1805,7 @@ public struct DevicesSyncHubView: View {
                     choosePortableSyncFolder(forExistingDevice: nil, presetKind: chosenKind)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(palette.accent)
+                .tint(palette.buttonTint)
             }
         }
         .padding(SKTokens.space24)
@@ -1794,7 +1853,7 @@ public struct DevicesSyncHubView: View {
             return
         }
         let descriptor = PairedDeviceDescriptor(
-            name: "Your iPhone",
+            name: "iPhone & iPad",
             kind: .iphoneCompanion,
             mountURL: nil,
             isConnected: true
@@ -1865,13 +1924,14 @@ public struct DevicesSyncHubView: View {
             } catch {
                 await MainActor.run {
                     isExportingCompanion = false
+                    let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not export companion sync package.")
                     appendActivity(
                         kind: .iphoneCompanion,
                         title: "Export failed",
-                        detail: error.localizedDescription,
+                        detail: formatted,
                         isError: true
                     )
-                    appState.showToast("Companion Export Failed", detail: error.localizedDescription, isError: true)
+                    appState.showToast("Companion Export Failed", detail: formatted, isError: true)
                 }
             }
         }
@@ -2033,13 +2093,14 @@ public struct DevicesSyncHubView: View {
             } catch {
                 await MainActor.run {
                     isSyncingIPod = false
+                    let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not sync iPod.")
                     appendActivity(
                         kind: .ipodClassic,
                         title: "Sync failed",
-                        detail: error.localizedDescription,
+                        detail: formatted,
                         isError: true
                     )
-                    appState.showToast("iPod Sync Failed", detail: error.localizedDescription, isError: true)
+                    appState.showToast("iPod Sync Failed", detail: formatted, isError: true)
                 }
             }
         }
@@ -2058,13 +2119,14 @@ public struct DevicesSyncHubView: View {
             )
             appState.showToast("Ejected Safely", detail: volume.name)
         } catch {
+            let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not eject iPod.")
             appendActivity(
                 kind: .ipodClassic,
                 title: "Eject failed",
-                detail: error.localizedDescription,
+                detail: formatted,
                 isError: true
             )
-            appState.showToast("Eject Failed", detail: error.localizedDescription, isError: true)
+            appState.showToast("Eject Failed", detail: formatted, isError: true)
         }
     }
 
@@ -2083,7 +2145,7 @@ public struct DevicesSyncHubView: View {
         if record.status == .failed {
             appState.showToast("Brimdrop Transfer Failed", detail: record.detail, isError: true)
         } else {
-            appState.showToast("Brimdrop Transfer Ready", detail: "\(record.albumTitle) -> \(device.name)")
+            appState.showToast("Brimdrop Transfer Ready", detail: "\(record.albumTitle) → \(device.name)")
         }
     }
 
@@ -2290,11 +2352,11 @@ private struct YourIPhoneSyncPageView: View {
                     Spacer(minLength: SKTokens.space8)
 
                     if controller.activePairingSession == nil {
-                        Button("Pair New iPhone or iPad") {
+                        Button("Pair iPhone or iPad") {
                             Task { await controller.startPairingSession() }
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(palette.accent)
+                        .tint(palette.buttonTint)
                         .controlSize(.regular)
                     } else {
                         Button("New Code") {
@@ -2331,10 +2393,10 @@ private struct YourIPhoneSyncPageView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Expires in \(formattedCountdown(controller.pairingSecondsRemaining))")
                                 .font(SKTokens.monoCaption(textSize, weight: .medium))
-                                .foregroundStyle(controller.pairingSecondsRemaining <= 30 ? SKTokens.criticalColor : palette.secondaryInk)
+                                .foregroundStyle(controller.pairingSecondsRemaining <= 30 ? palette.criticalTextColor : palette.secondaryInk)
                                 .monospacedDigit()
 
-                            Text("Open SonoKeep on your iPhone or iPad, tap From your Mac, and enter this code.")
+                            Text("Open SonoKeep on your iPhone or iPad, choose From Your Mac (or Settings → Mac Sync → Pair with Mac), and enter this code.")
                                 .font(SKTokens.bodyFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -2359,7 +2421,7 @@ private struct YourIPhoneSyncPageView: View {
                 if let err = controller.statusError, !err.isEmpty {
                     Text(err)
                         .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(SKTokens.criticalColor)
+                        .foregroundStyle(palette.criticalTextColor)
                 }
             }
         }
@@ -2370,7 +2432,7 @@ private struct YourIPhoneSyncPageView: View {
     private var pairedDevicesSection: some View {
         sectionCard(title: "Paired Devices") {
             if controller.pairedPeers.isEmpty {
-                Text("No paired iPhone or iPad yet. Select Pair New iPhone or iPad above to display a single-use 6-digit code.")
+                Text("No paired iPhone or iPad yet. Select Pair iPhone or iPad above to display a single-use 6-digit code.")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -2435,6 +2497,18 @@ private struct YourIPhoneSyncPageView: View {
 
                 Spacer(minLength: SKTokens.space8)
 
+                if isSyncingThisPeer {
+                    Button("Cancel") {
+                        Task {
+                            await controller.stopServer()
+                            await controller.startServerIfNeeded()
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Cancel active Wi-Fi sync transfer")
+                }
+
                 Button("Sync Now") {
                     controller.selectedPeerID = peer.peerID
                     Task { await controller.triggerSyncNow(forPeerID: peer.peerID) }
@@ -2466,7 +2540,7 @@ private struct YourIPhoneSyncPageView: View {
                                 .lineLimit(1)
                         }
                         Spacer(minLength: SKTokens.space8)
-                        Text("\(completed)/\(total) tracks")
+                        Text("\(completed)/\(total) \(total == 1 ? "track" : "tracks")")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.secondaryInk)
                             .monospacedDigit()
@@ -2486,7 +2560,7 @@ private struct YourIPhoneSyncPageView: View {
                let notice = controller.telemetry.storageFullNotice {
                 Text("Device storage is full. Need \(SyncHubFormatters.bytes(notice.shortfallBytes)) more space or a smaller sync scope.")
                     .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(SKTokens.criticalColor)
+                    .foregroundStyle(palette.criticalTextColor)
                     .padding(.leading, 34)
             }
         }
@@ -2578,7 +2652,7 @@ private struct YourIPhoneSyncPageView: View {
                                 }
                             )
                         ) {
-                            ForEach(MacSyncSpaceLimitPreset.allCases) { preset in
+                            ForEach(MacSyncSpaceLimitPreset.cases(including: scope.spaceLimitBytes)) { preset in
                                 Text(preset.displayName).tag(preset)
                             }
                         }
@@ -2637,8 +2711,8 @@ private struct YourIPhoneSyncPageView: View {
                             .foregroundStyle(palette.tertiaryInk)
                         Text(
                             appState.preferences.tagWritePolicy == .neverModifyFiles
-                                ? "Read-Only Library is active: tag edits from iPhone update SonoKeep only and never modify audio files on disk."
-                                : "Safe Tag Writing is active: tag edits from iPhone write atomically with undo snapshots."
+                                ? "Library Only is active: tag edits from your iPhone or iPad update SonoKeep only and never modify audio files on disk."
+                                : "Safe Tag Writing is active: tag edits from your iPhone or iPad write atomically with undo snapshots."
                         )
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
@@ -2707,6 +2781,7 @@ private struct YourIPhoneSyncPageView: View {
             HStack(spacing: SKTokens.space8) {
                 TextField("Filter albums…", text: $albumSearch)
                     .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
                 if !scope.albumKeys.isEmpty {
                     Button("Clear") {
                         var next = scope
@@ -2777,6 +2852,7 @@ private struct YourIPhoneSyncPageView: View {
             HStack(spacing: SKTokens.space8) {
                 TextField("Filter artists…", text: $artistSearch)
                     .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
                 if !scope.artistNames.isEmpty {
                     Button("Clear") {
                         var next = scope
@@ -3018,7 +3094,7 @@ private struct YourIPhoneSyncPageView: View {
                         HStack(alignment: .firstTextBaseline, spacing: SKTokens.space12) {
                             Image(systemName: entry.isError ? "xmark.circle" : "checkmark")
                                 .font(SKTokens.captionFont(textSize, weight: .semibold))
-                                .foregroundStyle(entry.isError ? SKTokens.criticalColor : palette.ink)
+                                .foregroundStyle(entry.isError ? palette.criticalTextColor : palette.ink)
                                 .frame(width: 16)
 
                             VStack(alignment: .leading, spacing: 2) {
@@ -3027,7 +3103,7 @@ private struct YourIPhoneSyncPageView: View {
                                     .foregroundStyle(palette.ink)
                                 Text(entry.detail)
                                     .font(SKTokens.captionFont(textSize))
-                                    .foregroundStyle(entry.isError ? SKTokens.criticalColor : palette.secondaryInk)
+                                    .foregroundStyle(entry.isError ? palette.criticalTextColor : palette.secondaryInk)
                             }
 
                             Spacer(minLength: SKTokens.space8)

@@ -393,6 +393,174 @@ public enum ImportWizardEngine {
         }
     }
 
+    public struct GenericImportMergeResult: Sendable {
+        public let addedTracks: [Track]
+        public let updatedTracks: [Track]
+        public let remappedManualPlaylists: [ManualPlaylist]
+        public let addedPlaylistCount: Int
+        public let updatedPlaylistCount: Int
+        public let protectedArtworkCount: Int
+    }
+
+    public static func mergeNonAppleMusicImport(
+        incomingTracks: [Track],
+        incomingManualPlaylists: [ManualPlaylist],
+        existingTracks: [Track],
+        existingManualPlaylists: [ManualPlaylist],
+        options: AppleMusicIncrementalOptions
+    ) -> GenericImportMergeResult {
+        var existingByPath: [String: Track] = [:]
+        existingByPath.reserveCapacity(existingTracks.count)
+        for track in existingTracks {
+            let key = CanonicalPath.key(track.filePath)
+            if existingByPath[key] == nil {
+                existingByPath[key] = track
+            }
+        }
+
+        var idRemap: [UUID: UUID] = [:]
+        idRemap.reserveCapacity(incomingTracks.count)
+
+        var addedTracks: [Track] = []
+        var updatedTracks: [Track] = []
+        var seenNewPathKeys = Set<String>()
+        var updatedExistingIDs = Set<UUID>()
+        var protectedArtworkCount = 0
+
+        for incoming in incomingTracks {
+            let key = CanonicalPath.key(incoming.filePath)
+            if let existing = existingByPath[key] {
+                idRemap[incoming.id] = existing.id
+                guard updatedExistingIDs.insert(existing.id).inserted else { continue }
+
+                let hadExistingArtwork = AppleMusicIncrementalImporter.hasExistingArtwork(existing)
+                if hadExistingArtwork {
+                    protectedArtworkCount += 1
+                }
+
+                var merged = existing
+                switch options.playCountMergeMode {
+                case .takeMaximum:
+                    merged.playCount = max(existing.playCount, incoming.playCount)
+                case .preferIncoming:
+                    merged.playCount = incoming.playCount
+                case .preserveLocal:
+                    break
+                }
+
+                if let incLastPlayed = incoming.lastPlayed {
+                    switch options.playCountMergeMode {
+                    case .takeMaximum:
+                        if let curLastPlayed = existing.lastPlayed {
+                            merged.lastPlayed = max(curLastPlayed, incLastPlayed)
+                        } else {
+                            merged.lastPlayed = incLastPlayed
+                        }
+                    case .preferIncoming:
+                        merged.lastPlayed = incLastPlayed
+                    case .preserveLocal:
+                        break
+                    }
+                }
+
+                if incoming.rating > 0 {
+                    if options.conflictPolicy == .preferIncoming || existing.rating == 0 {
+                        merged.rating = incoming.rating
+                    }
+                }
+                if options.conflictPolicy == .preferIncoming {
+                    merged.isLoved = incoming.isLoved
+                } else if incoming.isLoved {
+                    merged.isLoved = true
+                }
+
+                if options.conflictPolicy == .preferIncoming {
+                    if !incoming.title.isEmpty { merged.title = incoming.title }
+                    if !incoming.artists.isEmpty { merged.artists = incoming.artists }
+                    if !incoming.album.isEmpty { merged.album = incoming.album }
+                    if !incoming.albumArtists.isEmpty { merged.albumArtists = incoming.albumArtists }
+                    if !incoming.genres.isEmpty { merged.genres = incoming.genres }
+                    if let y = incoming.year { merged.year = y }
+                    if let tn = incoming.trackNumber { merged.trackNumber = tn }
+                    if let tt = incoming.trackTotal { merged.trackTotal = tt }
+                    if let dn = incoming.discNumber { merged.discNumber = dn }
+                    if let dt = incoming.discTotal { merged.discTotal = dt }
+                    if let c = incoming.comment, !c.isEmpty { merged.comment = c }
+                    if let g = incoming.grouping, !g.isEmpty { merged.grouping = g }
+                    if !incoming.composers.isEmpty { merged.composers = incoming.composers }
+                    if let w = incoming.work, !w.isEmpty { merged.work = w }
+                    if let m = incoming.movement, !m.isEmpty { merged.movement = m }
+                    if !incoming.conductors.isEmpty { merged.conductors = incoming.conductors }
+                    if !incoming.performers.isEmpty { merged.performers = incoming.performers }
+                    if let orch = incoming.orchestra, !orch.isEmpty { merged.orchestra = orch }
+                    if let lbl = incoming.recordLabel, !lbl.isEmpty { merged.recordLabel = lbl }
+                    if let bpm = incoming.bpm { merged.bpm = bpm }
+                    if let mk = incoming.musicalKey, !mk.isEmpty { merged.musicalKey = mk }
+                }
+
+                // Strictly preserve existing manual/embedded artwork regardless of conflictPolicy.
+                if hadExistingArtwork {
+                    merged.artworkHash = existing.artworkHash
+                    merged.hasFrontCover = existing.hasFrontCover
+                    merged.artworkWidth = existing.artworkWidth
+                    merged.artworkHeight = existing.artworkHeight
+                } else if let incHash = incoming.artworkHash, !incHash.isEmpty {
+                    merged.artworkHash = incHash
+                    merged.hasFrontCover = incoming.hasFrontCover
+                    merged.artworkWidth = incoming.artworkWidth
+                    merged.artworkHeight = incoming.artworkHeight
+                }
+
+                if merged != existing {
+                    updatedTracks.append(merged)
+                }
+            } else {
+                if seenNewPathKeys.insert(key).inserted {
+                    idRemap[incoming.id] = incoming.id
+                    addedTracks.append(incoming)
+                } else if let firstAdded = addedTracks.first(where: { CanonicalPath.key($0.filePath) == key }) {
+                    idRemap[incoming.id] = firstAdded.id
+                }
+            }
+        }
+
+        let existingPlaylistsByLowerName = Dictionary(
+            existingManualPlaylists.map { ($0.name.lowercased(), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var remappedPlaylists: [ManualPlaylist] = []
+        var addedPlaylistCount = 0
+        var updatedPlaylistCount = 0
+
+        for incomingPlaylist in incomingManualPlaylists {
+            var seenInPlaylist = Set<UUID>()
+            let remappedIDs = incomingPlaylist.trackIDs.compactMap { rawID -> UUID? in
+                let mapped = idRemap[rawID] ?? rawID
+                return seenInPlaylist.insert(mapped).inserted ? mapped : nil
+            }
+            if var matched = existingPlaylistsByLowerName[incomingPlaylist.name.lowercased()] {
+                matched.trackIDs = remappedIDs
+                matched.dateModified = Date()
+                remappedPlaylists.append(matched)
+                updatedPlaylistCount += 1
+            } else {
+                var fresh = incomingPlaylist
+                fresh.trackIDs = remappedIDs
+                remappedPlaylists.append(fresh)
+                addedPlaylistCount += 1
+            }
+        }
+
+        return GenericImportMergeResult(
+            addedTracks: addedTracks,
+            updatedTracks: updatedTracks,
+            remappedManualPlaylists: remappedPlaylists,
+            addedPlaylistCount: addedPlaylistCount,
+            updatedPlaylistCount: updatedPlaylistCount,
+            protectedArtworkCount: protectedArtworkCount
+        )
+    }
+
     private static func buildGenericDryRun(
         source: ImportSourceKind,
         sourceURL: URL,
@@ -435,9 +603,15 @@ public enum ImportWizardEngine {
                     newValue: "\(incoming.rating)"
                 ))
             }
-            let nextPlays = options.playCountMergeMode == .preferIncoming
-                ? incoming.playCount
-                : max(existing.playCount, incoming.playCount)
+            let nextPlays: Int
+            switch options.playCountMergeMode {
+            case .preferIncoming:
+                nextPlays = incoming.playCount
+            case .takeMaximum:
+                nextPlays = max(existing.playCount, incoming.playCount)
+            case .preserveLocal:
+                nextPlays = existing.playCount
+            }
             if nextPlays != existing.playCount {
                 trackChanged = true
                 diffs.append(ImportFieldDiff(
@@ -610,6 +784,7 @@ public struct ImportWizardSheet: View {
         }
         .frame(minWidth: 640, idealWidth: 700, minHeight: 480, idealHeight: 540)
         .background(palette.background)
+        .tint(palette.buttonTint)
         .onAppear {
             // If opened directly on Step 2 (Re-import Changes), trigger dry-run immediately
             if state.step == .changes && state.dryRunSummary == nil {
@@ -705,7 +880,7 @@ public struct ImportWizardSheet: View {
             // File picker card
             VStack(alignment: .leading, spacing: SKTokens.space12) {
                 HStack(spacing: SKTokens.space8) {
-                    Button("Choose \(state.source.displayName) File...") {
+                    Button("Choose \(state.source.displayName) File…") {
                         pickPrimarySourceFile()
                     }
                     .buttonStyle(.bordered)
@@ -720,7 +895,7 @@ public struct ImportWizardSheet: View {
                     }
 
                     if state.source == .musicBee || state.source == .foobar2000 {
-                        Button(state.source == .musicBee ? "Add Playlists (.m3u8/.xspf)..." : "Add foo_playcount XML...") {
+                        Button(state.source == .musicBee ? "Add Playlists (.m3u8/.xspf)…" : "Add foo_playcount XML…") {
                             pickAuxiliaryFiles()
                         }
                         .buttonStyle(.bordered)
@@ -761,7 +936,7 @@ public struct ImportWizardSheet: View {
                         TextField("From (e.g. C:\\Music)", text: $state.remapFromPrefix)
                             .textFieldStyle(.roundedBorder)
                             .font(SKTokens.monoCaption(textSize))
-                        Text("->")
+                        Text("→")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.tertiaryInk)
                         TextField("To (e.g. /Volumes/Music)", text: $state.remapToPrefix)
@@ -781,7 +956,7 @@ public struct ImportWizardSheet: View {
             if isRunningDryRun {
                 HStack(spacing: SKTokens.space8) {
                     ProgressView().controlSize(.small)
-                    Text("Computing dry-run diff from \(state.source.displayName)...")
+                    Text("Computing dry-run diff from \(state.source.displayName)…")
                         .font(SKTokens.bodyFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
@@ -856,7 +1031,7 @@ public struct ImportWizardSheet: View {
                                                 .font(SKTokens.monoCaption(textSize))
                                                 .foregroundStyle(palette.tertiaryInk)
                                                 .strikethrough(!d.oldValue.isEmpty)
-                                            Text("->")
+                                            Text("→")
                                                 .font(SKTokens.monoCaption(textSize))
                                                 .foregroundStyle(palette.tertiaryInk)
                                             Text(d.newValue.isEmpty ? "(empty)" : d.newValue)
@@ -869,6 +1044,13 @@ public struct ImportWizardSheet: View {
                                 }
                                 Divider()
                             }
+                        }
+
+                        if sortedPaths.count > 40 {
+                            Text("Showing first 40 of \(sortedPaths.count) tracks.")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
+                                .padding(.top, 2)
                         }
                     }
                     .skCard(padding: SKTokens.space12)
@@ -883,6 +1065,11 @@ public struct ImportWizardSheet: View {
                             Text(warning)
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
+                        }
+                        if summary.warnings.count > 5 {
+                            Text("Showing first 5 of \(summary.warnings.count) warnings.")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
                         }
                     }
                     .skCard(padding: SKTokens.space12)
@@ -959,6 +1146,9 @@ public struct ImportWizardSheet: View {
                     .labelsHidden()
                     .controlSize(.small)
                     .frame(width: 300)
+                    .onChange(of: state.playCountMergeMode) { _, _ in
+                        Task { await executeDryRun() }
+                    }
                 }
             }
             .skCard(padding: SKTokens.space12)
@@ -972,7 +1162,7 @@ public struct ImportWizardSheet: View {
             if isApplyingImport {
                 HStack(spacing: SKTokens.space8) {
                     ProgressView().controlSize(.small)
-                    Text("Applying \(state.source.displayName) import into your library...")
+                    Text("Applying \(state.source.displayName) import into your library…")
                         .font(SKTokens.bodyFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
@@ -999,16 +1189,18 @@ public struct ImportWizardSheet: View {
 
     private var footerNavigationBar: some View {
         HStack(spacing: SKTokens.space8) {
-            if state.step != .apply {
+            if state.step != .apply || (errorMessage != nil && !isApplyingImport) {
                 Button("Cancel") {
                     dismiss()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .keyboardShortcut(.cancelAction)
             }
 
-            if state.step == .changes || state.step == .options {
+            if state.step == .changes || state.step == .options || (state.step == .apply && errorMessage != nil && !isApplyingImport) {
                 Button("Back") {
+                    errorMessage = nil
                     state.goBack()
                 }
                 .buttonStyle(.bordered)
@@ -1025,7 +1217,9 @@ public struct ImportWizardSheet: View {
                     Task { await executeDryRun() }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
+                .keyboardShortcut(.defaultAction)
                 .disabled(state.primaryFileURL == nil || isRunningDryRun)
 
             case .changes:
@@ -1033,7 +1227,9 @@ public struct ImportWizardSheet: View {
                     state.advance()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
+                .keyboardShortcut(.defaultAction)
                 .disabled(state.dryRunSummary == nil || isRunningDryRun)
 
             case .options:
@@ -1042,16 +1238,30 @@ public struct ImportWizardSheet: View {
                     Task { await commitImport() }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
+                .keyboardShortcut(.defaultAction)
                 .disabled(state.dryRunSummary == nil || isApplyingImport)
 
             case .apply:
-                Button("Done") {
-                    dismiss()
+                if errorMessage != nil && !isApplyingImport {
+                    Button("Retry") {
+                        Task { await commitImport() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
+                    .controlSize(.small)
+                    .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
+                    .controlSize(.small)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(isApplyingImport)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(isApplyingImport)
             }
         }
         .padding(.horizontal, SKTokens.space16)
@@ -1112,7 +1322,7 @@ public struct ImportWizardSheet: View {
             }.value
             state.dryRunSummary = summary
         } catch {
-            errorMessage = "Dry-run diff failed: \(error.localizedDescription)"
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not compute import preview.")
         }
     }
 
@@ -1120,19 +1330,28 @@ public struct ImportWizardSheet: View {
         guard let url = state.primaryFileURL, let summary = state.dryRunSummary else { return }
         isApplyingImport = true
         errorMessage = nil
+        applyCompletedMessage = nil
         defer { isApplyingImport = false }
+
+        let existingTracks = appState.allTracks
+        let existingManual = appState.manualPlaylists
+        let existingSmart = appState.smartPlaylists
+        let existingFolders = appState.playlistFolders
+        let options = state.effectiveIncrementalOptions
 
         do {
             if state.source == .appleMusic {
-                let applyRes = try AppleMusicIncrementalImporter.reimportChanges(
-                    from: url,
-                    existingTracks: appState.allTracks,
-                    existingManualPlaylists: appState.manualPlaylists,
-                    existingSmartPlaylists: appState.smartPlaylists,
-                    existingFolders: appState.playlistFolders,
-                    options: state.effectiveIncrementalOptions,
-                    bookmarkStore: .shared
-                )
+                let applyRes = try await Task.detached(priority: .userInitiated) {
+                    try AppleMusicIncrementalImporter.reimportChanges(
+                        from: url,
+                        existingTracks: existingTracks,
+                        existingManualPlaylists: existingManual,
+                        existingSmartPlaylists: existingSmart,
+                        existingFolders: existingFolders,
+                        options: options,
+                        bookmarkStore: .shared
+                    )
+                }.value
                 let changed = applyRes.addedTracks + applyRes.updatedTracks
                 if !changed.isEmpty {
                     try await appState.database.upsertTracks(changed)
@@ -1149,29 +1368,48 @@ public struct ImportWizardSheet: View {
                 for sp in applyRes.diff.newSmartPlaylists {
                     try? await appState.database.upsertSmartPlaylist(sp)
                 }
+                appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
+                appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+                appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
                 await appState.reloadTracksFromDatabase()
-                applyCompletedMessage = "Added \(applyRes.addedTracks.count) tracks, updated \(applyRes.updatedTracks.count) tracks, and protected \(applyRes.artworkProtectionsEnforced) existing manual artworks."
+                applyCompletedMessage = "Added \(applyRes.addedTracks.count) \(applyRes.addedTracks.count == 1 ? "track" : "tracks"), updated \(applyRes.updatedTracks.count) \(applyRes.updatedTracks.count == 1 ? "track" : "tracks"), and protected \(applyRes.artworkProtectionsEnforced) existing manual \(applyRes.artworkProtectionsEnforced == 1 ? "artwork" : "artworks")."
             } else {
-                if !summary.incomingTracks.isEmpty {
-                    try await appState.database.upsertTracks(summary.incomingTracks)
+                let merged = await Task.detached(priority: .userInitiated) {
+                    ImportWizardEngine.mergeNonAppleMusicImport(
+                        incomingTracks: summary.incomingTracks,
+                        incomingManualPlaylists: summary.incomingManualPlaylists,
+                        existingTracks: existingTracks,
+                        existingManualPlaylists: existingManual,
+                        options: options
+                    )
+                }.value
+                let changed = merged.addedTracks + merged.updatedTracks
+                if !changed.isEmpty {
+                    try await appState.database.upsertTracks(changed)
                 }
                 for folder in summary.incomingFolders {
                     try? await appState.database.upsertPlaylistFolder(folder)
                 }
-                for pl in summary.incomingManualPlaylists {
+                for pl in merged.remappedManualPlaylists {
                     try? await appState.database.upsertManualPlaylist(pl)
                 }
                 for sp in summary.incomingSmartPlaylists {
                     try? await appState.database.upsertSmartPlaylist(sp)
                 }
+                appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
+                appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+                appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
                 await appState.reloadTracksFromDatabase()
-                let addedLabel = summary.addedTrackCount == 1 ? "new track" : "new tracks"
-                let updatedLabel = summary.changedTrackCount == 1 ? "track" : "tracks"
-                let plLabel = summary.addedPlaylistCount == 1 ? "playlist" : "playlists"
-                applyCompletedMessage = "Imported \(summary.addedTrackCount) \(addedLabel), updated \(summary.changedTrackCount) \(updatedLabel), and imported \(summary.addedPlaylistCount) \(plLabel). Manual artwork was preserved."
+                let addedCount = merged.addedTracks.count
+                let updatedCount = merged.updatedTracks.count
+                let playlistTotal = merged.addedPlaylistCount + merged.updatedPlaylistCount + summary.incomingSmartPlaylists.count
+                let addedLabel = addedCount == 1 ? "new track" : "new tracks"
+                let updatedLabel = updatedCount == 1 ? "track" : "tracks"
+                let plLabel = playlistTotal == 1 ? "playlist" : "playlists"
+                applyCompletedMessage = "Imported \(addedCount) \(addedLabel), updated \(updatedCount) \(updatedLabel), and imported \(playlistTotal) \(plLabel). Manual artwork was preserved."
             }
         } catch {
-            errorMessage = "Import failed: \(error.localizedDescription)"
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not complete the library import.")
         }
     }
 }

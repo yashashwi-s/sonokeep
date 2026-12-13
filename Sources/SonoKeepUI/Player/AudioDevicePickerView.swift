@@ -6,20 +6,23 @@ import SonoKeepAudio
 
 /// Native macOS `AVRoutePickerView` wrapper for system AirPlay 2 output routing.
 public struct AirPlayRoutePickerButton: NSViewRepresentable {
+    @Environment(\.skPalette) private var palette
+
     public init() {}
 
     public func makeNSView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.isRoutePickerButtonBordered = true
-        picker.setRoutePickerButtonColor(.labelColor, for: .normal)
-        picker.setRoutePickerButtonColor(.controlAccentColor, for: .active)
+        picker.setRoutePickerButtonColor(palette.inkNSColor, for: .normal)
+        picker.setRoutePickerButtonColor(palette.buttonFillNSColor, for: .active)
         picker.setAccessibilityLabel("AirPlay Output")
         picker.setAccessibilityHelp("Select an AirPlay 2 speaker or HomePod for system audio output")
         return picker
     }
 
     public func updateNSView(_ nsView: AVRoutePickerView, context: Context) {
-        nsView.setRoutePickerButtonColor(.controlAccentColor, for: .active)
+        nsView.setRoutePickerButtonColor(palette.inkNSColor, for: .normal)
+        nsView.setRoutePickerButtonColor(palette.buttonFillNSColor, for: .active)
     }
 }
 
@@ -28,12 +31,22 @@ public struct AirPlayRoutePickerButton: NSViewRepresentable {
 /// Starts Bonjour/SSDP discovery strictly on appear and stops it on disappear.
 public struct AudioDevicePickerView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
 
     public let embedded: Bool
     @State private var inspectedDeviceUID: String? = nil
 
     public init(embedded: Bool = false) {
         self.embedded = embedded
+    }
+
+    private var disconnectedSavedDeviceUIDs: [String] {
+        let connectedUIDs = Set(appState.outputDevices.map(\.uid))
+        return appState.preferences.perDeviceAudioSettings.keys
+            .filter { !connectedUIDs.contains($0) }
+            .sorted()
     }
 
     private var selectedDevice: AudioDeviceInfo? {
@@ -55,6 +68,7 @@ public struct AudioDevicePickerView: View {
                 }
                 .frame(width: 360)
                 .frame(maxHeight: 540)
+                .background(palette.background)
             }
         }
         .onAppear {
@@ -80,14 +94,15 @@ public struct AudioDevicePickerView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("Output Devices")
-                        .font(.subheadline.weight(.semibold))
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
                     Spacer()
                     Button {
                         appState.refreshAudioDevices()
                     } label: {
                         Image(systemName: "arrow.clockwise")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     .buttonStyle(.borderless)
                     .help("Refresh audio devices")
@@ -96,8 +111,8 @@ public struct AudioDevicePickerView: View {
 
                 if appState.outputDevices.isEmpty {
                     Text("No CoreAudio output devices detected.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                         .padding(.vertical, 4)
                 } else {
                     VStack(spacing: 2) {
@@ -106,20 +121,58 @@ public struct AudioDevicePickerView: View {
                         }
                     }
                 }
+
+                if !disconnectedSavedDeviceUIDs.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Disconnected")
+                            .font(SKTokens.captionFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .padding(.top, 6)
+                        ForEach(disconnectedSavedDeviceUIDs, id: \.self) { uid in
+                            let saved = appState.preferences.perDeviceAudioSettings[uid]
+                            HStack(spacing: 8) {
+                                Image(systemName: "cable.connector.slash")
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(palette.tertiaryInk)
+                                    .frame(width: 18, alignment: .center)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(AudioOutputPopoverView.friendlyDeviceName(forUID: uid))
+                                        .font(SKTokens.bodyFont(textSize))
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                    Text(AudioOutputPopoverView.savedSettingsSummary(saved))
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Text("Disconnected")
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(palette.tertiaryInk)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("\(AudioOutputPopoverView.friendlyDeviceName(forUID: uid)), Disconnected")
+                        }
+                    }
+                }
             }
 
-            Divider()
+            pickerHairline
 
             // MARK: AirPlay 2 & Discovered LAN Renderers
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Text("AirPlay & Network")
-                        .font(.subheadline.weight(.semibold))
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
                     Spacer()
                     HStack(spacing: 6) {
                         Text("AirPlay Output…")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                         AirPlayRoutePickerButton()
                             .frame(width: 26, height: 20)
                     }
@@ -128,15 +181,15 @@ public struct AudioDevicePickerView: View {
                 if appState.networkRenderers.isEmpty {
                     HStack(spacing: 6) {
                         Text("Scanning local network for AirPlay and UPnP/OpenHome renderers…")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                         Spacer(minLength: 4)
                         Button("Rescan") {
                             appState.networkRendererDiscovery.stopDiscovery()
                             appState.networkRendererDiscovery.startDiscovery(includeSSDP: true)
                         }
                         .buttonStyle(.link)
-                        .font(.caption2)
+                        .font(SKTokens.captionFont(textSize))
                     }
                 } else {
                     VStack(spacing: 2) {
@@ -147,14 +200,14 @@ public struct AudioDevicePickerView: View {
                 }
 
                 Text("AirPlay 2 routes via the macOS AirPlay picker above. Discovered UPnP/DLNA and OpenHome devices are listed for availability only; direct network transport is not active.")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             // MARK: Per-Device Hardware Settings
             if let device = selectedDevice {
-                Divider()
+                pickerHairline
                 perDeviceSettingsSection(for: device)
             }
         }
@@ -172,26 +225,26 @@ public struct AudioDevicePickerView: View {
             HStack(spacing: 8) {
                 Image(systemName: PlayerIcons.symbol(for: device.transportType))
                     .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(isActive ? Color.accentColor : .secondary)
+                    .foregroundStyle(isActive ? palette.accent : palette.secondaryInk)
                     .frame(width: 18, alignment: .center)
 
                 VStack(alignment: .leading, spacing: 1.5) {
                     HStack(spacing: 5) {
                         Text(device.name)
-                            .font(Font.callout.weight(isActive ? .medium : .regular))
-                            .foregroundStyle(.primary)
+                            .font(SKTokens.bodyFont(textSize, weight: isActive ? .medium : .regular))
+                            .foregroundStyle(palette.ink)
                             .lineLimit(1)
 
                         if device.isDefault {
                             Text("Default")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
                         }
                     }
 
                     Text(deviceDetailLine(device))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                 }
 
@@ -200,15 +253,15 @@ public struct AudioDevicePickerView: View {
                 if isActive {
                     Image(systemName: "checkmark")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(palette.accent)
                 }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
             .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(isActive ? Color.accentColor.opacity(0.10) : Color.clear)
+                RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                    .fill(isActive ? palette.selectionBackground : Color.clear)
             )
         }
         .buttonStyle(.plain)
@@ -273,19 +326,19 @@ public struct AudioDevicePickerView: View {
     ) -> some View {
         HStack(spacing: 8) {
             Image(systemName: PlayerIcons.symbol(for: renderer.rendererProtocol))
-                .font(Font.callout.weight(.regular))
-                .foregroundStyle(isActive ? Color.accentColor : .secondary)
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(isActive ? palette.accent : palette.secondaryInk)
                 .frame(width: 18, alignment: .center)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(renderer.name)
-                    .font(.system(size: 12, weight: isActive ? .medium : .regular))
-                    .foregroundStyle(.primary)
+                    .font(SKTokens.bodyFont(textSize, weight: isActive ? .medium : .regular))
+                    .foregroundStyle(palette.ink)
                     .lineLimit(1)
 
                 Text(rendererDetailLine(renderer))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
                     .lineLimit(1)
             }
 
@@ -294,18 +347,18 @@ public struct AudioDevicePickerView: View {
             if isActive {
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(palette.accent)
             } else if let trailingText {
                 Text(trailingText)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(isActive ? Color.accentColor.opacity(0.10) : Color.clear)
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .fill(isActive ? palette.selectionBackground : Color.clear)
         )
     }
 
@@ -331,83 +384,97 @@ public struct AudioDevicePickerView: View {
                 applyUpdatedDeviceSettings(updated, device: device)
             }
         )
+        let isActiveDevice = appState.activeOutputDevice?.uid == device.uid
+        let isExclusiveLive = isActiveDevice && (appState.signalPath.isExclusiveMode || appState.playbackEngine.isExclusiveModeActive)
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.name)
-                    .font(.subheadline.weight(.semibold))
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
                     .lineLimit(1)
                 if !device.supportedSampleRates.isEmpty {
                     let ratesText = device.supportedSampleRates
                         .map { PlayerIcons.formatSampleRate($0) }
                         .joined(separator: ", ")
                     Text("Supported rates: \(ratesText)")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(2)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 7) {
-                Toggle("Bit-Perfect Mode", isOn: Binding(
-                    get: { settingsBinding.wrappedValue.bitPerfectEnabled },
-                    set: { val in
-                        var s = settingsBinding.wrappedValue
-                        s.bitPerfectEnabled = val
-                        if !val {
-                            s.dsdOverPCM = false
-                            s.exclusiveModeEnabled = false
+            VStack(alignment: .leading, spacing: 9) {
+                trailingToggleRow(
+                    title: "Bit-Perfect Mode",
+                    subtitle: nil,
+                    isOn: Binding(
+                        get: { settingsBinding.wrappedValue.bitPerfectEnabled },
+                        set: { val in
+                            var s = settingsBinding.wrappedValue
+                            s.bitPerfectEnabled = val
+                            if !val {
+                                s.dsdOverPCM = false
+                                s.exclusiveModeEnabled = false
+                            }
+                            settingsBinding.wrappedValue = s
                         }
-                        settingsBinding.wrappedValue = s
-                    }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                    )
+                )
 
-                Toggle(isOn: Binding(
-                    get: { device.supportsHogMode ? settingsBinding.wrappedValue.exclusiveModeEnabled : false },
-                    set: { val in
-                        var s = settingsBinding.wrappedValue
-                        s.exclusiveModeEnabled = val
-                        if val { s.bitPerfectEnabled = true }
-                        settingsBinding.wrappedValue = s
-                    }
-                )) {
-                    Text(device.supportsHogMode ? "Exclusive / Hog Mode" : "Exclusive / Hog Mode (Unsupported)")
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .disabled(!device.supportsHogMode)
+                trailingToggleRow(
+                    title: device.supportsHogMode ? "Exclusive Mode" : "Exclusive Mode (Unsupported)",
+                    subtitle: exclusiveStatusSubtitle(
+                        device: device,
+                        enabled: settingsBinding.wrappedValue.exclusiveModeEnabled,
+                        isExclusiveLive: isExclusiveLive
+                    ),
+                    isOn: Binding(
+                        get: { device.supportsHogMode ? settingsBinding.wrappedValue.exclusiveModeEnabled : false },
+                        set: { val in
+                            var s = settingsBinding.wrappedValue
+                            s.exclusiveModeEnabled = val
+                            if val { s.bitPerfectEnabled = true }
+                            settingsBinding.wrappedValue = s
+                        }
+                    ),
+                    disabled: !device.supportsHogMode
+                )
 
-                Toggle("Auto Sample-Rate Switching", isOn: Binding(
-                    get: { settingsBinding.wrappedValue.autoSampleRateSwitching },
-                    set: { val in
-                        var s = settingsBinding.wrappedValue
-                        s.autoSampleRateSwitching = val
-                        settingsBinding.wrappedValue = s
-                    }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                trailingToggleRow(
+                    title: "Auto Sample-Rate Switching",
+                    subtitle: nil,
+                    isOn: Binding(
+                        get: { settingsBinding.wrappedValue.autoSampleRateSwitching },
+                        set: { val in
+                            var s = settingsBinding.wrappedValue
+                            s.autoSampleRateSwitching = val
+                            settingsBinding.wrappedValue = s
+                        }
+                    )
+                )
 
-                Toggle("DSD over PCM (DoP v1.1)", isOn: Binding(
-                    get: { settingsBinding.wrappedValue.dsdOverPCM },
-                    set: { val in
-                        var s = settingsBinding.wrappedValue
-                        s.dsdOverPCM = val
-                        if val { s.bitPerfectEnabled = true }
-                        settingsBinding.wrappedValue = s
-                    }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                trailingToggleRow(
+                    title: "DSD over PCM (DoP v1.1)",
+                    subtitle: nil,
+                    isOn: Binding(
+                        get: { settingsBinding.wrappedValue.dsdOverPCM },
+                        set: { val in
+                            var s = settingsBinding.wrappedValue
+                            s.dsdOverPCM = val
+                            if val { s.bitPerfectEnabled = true }
+                            settingsBinding.wrappedValue = s
+                        }
+                    )
+                )
 
-                Divider()
-                    .padding(.vertical, 1)
+                pickerHairline
+                    .padding(.vertical, 2)
 
-                HStack {
+                HStack(alignment: .center, spacing: 12) {
                     Text("Max Sample Rate")
-                        .font(.caption)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.ink)
                     Spacer()
                     Picker("Max Sample Rate", selection: Binding<Double>(
                         get: { settingsBinding.wrappedValue.maxSampleRateHz ?? 0 },
@@ -423,14 +490,15 @@ public struct AudioDevicePickerView: View {
                         Text("192 kHz").tag(192_000.0)
                         Text("384 kHz").tag(384_000.0)
                     }
+                    .pickerStyle(.menu)
                     .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 145)
+                    .frame(width: embedded ? 180 : 150)
                 }
 
-                HStack {
+                HStack(alignment: .center, spacing: 12) {
                     Text("Crossfeed")
-                        .font(.caption)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.ink)
                     Spacer()
                     Picker("Crossfeed", selection: Binding(
                         get: { settingsBinding.wrappedValue.crossfeedPreset },
@@ -444,14 +512,15 @@ public struct AudioDevicePickerView: View {
                             Text(shortCrossfeedLabel(preset)).tag(preset)
                         }
                     }
+                    .pickerStyle(.menu)
                     .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 145)
+                    .frame(width: embedded ? 180 : 150)
                 }
 
-                HStack {
+                HStack(alignment: .center, spacing: 12) {
                     Text("Headphone Profile")
-                        .font(.caption)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.ink)
                     Spacer()
                     Picker("Headphone Profile", selection: Binding<String>(
                         get: { settingsBinding.wrappedValue.preferredHeadphoneProfileID ?? "" },
@@ -466,9 +535,9 @@ public struct AudioDevicePickerView: View {
                             Text(profile.name).tag(profile.id)
                         }
                     }
+                    .pickerStyle(.menu)
                     .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 145)
+                    .frame(width: embedded ? 180 : 150)
                 }
 
                 if !embedded {
@@ -478,12 +547,54 @@ public struct AudioDevicePickerView: View {
                             appState.destination = .eqAndDSP
                         }
                         .buttonStyle(.link)
-                        .font(.caption)
+                        .font(SKTokens.captionFont(textSize))
                     }
                 }
             }
-            .font(.caption)
         }
+    }
+
+    private func trailingToggleRow(
+        title: String,
+        subtitle: String?,
+        isOn: Binding<Bool>,
+        disabled: Bool = false
+    ) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.ink.opacity(disabled ? 0.55 : 1.0))
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk.opacity(disabled ? 0.65 : 1.0))
+                }
+            }
+            Spacer(minLength: 12)
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(disabled)
+        }
+    }
+
+    private func exclusiveStatusSubtitle(device: AudioDeviceInfo, enabled: Bool, isExclusiveLive: Bool) -> String? {
+        guard device.supportsHogMode, enabled || isExclusiveLive else { return nil }
+        if isExclusiveLive {
+            return "Active: digital volume bypassed."
+        }
+        if appState.activeOutputDevice?.uid == device.uid && appState.playbackStatus == .playing {
+            return "Device busy: playing in shared output mode."
+        }
+        return "Armed: acquires exclusive DAC access during playback."
+    }
+
+    private var pickerHairline: some View {
+        Rectangle()
+            .fill(palette.hairline)
+            .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
     }
 
     private func applyUpdatedDeviceSettings(_ settings: PerDeviceAudioSettings, device: AudioDeviceInfo) {

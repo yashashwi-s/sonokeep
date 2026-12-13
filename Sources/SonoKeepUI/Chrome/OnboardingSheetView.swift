@@ -92,19 +92,19 @@ public struct OnboardingSheetView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: SKTokens.space16) {
-                headerSection
-                choicesList
-                readOnlyFooterNotice
+            ScrollView {
+                VStack(alignment: .leading, spacing: SKTokens.space16) {
+                    headerSection
+                    choicesList
+                    readOnlyFooterNotice
+                }
+                .padding(SKTokens.space24)
             }
-            .padding(SKTokens.space24)
-
-            Spacer(minLength: 0)
 
             Divider()
             footerBar
         }
-        .frame(minWidth: 500, idealWidth: 530, minHeight: 380)
+        .frame(minWidth: 500, idealWidth: 530, minHeight: 400, idealHeight: 430)
         .background(palette.background)
     }
 
@@ -117,9 +117,10 @@ public struct OnboardingSheetView: View {
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
             }
             Text(OnboardingSetupCopy.title)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: textSize.bodyFontSize + 5, weight: .semibold))
                 .foregroundStyle(palette.ink)
             Spacer()
         }
@@ -196,7 +197,7 @@ public struct OnboardingSheetView: View {
                 VStack(alignment: .leading, spacing: SKTokens.space8) {
                     Text(err)
                         .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(SKTokens.criticalColor)
+                        .foregroundStyle(palette.criticalTextColor)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Button("Choose Library.xml…") {
@@ -230,6 +231,7 @@ public struct OnboardingSheetView: View {
                         Task { await commitAppleMusicImport(preview) }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(isApplyingAppleMusicImport)
                 }
@@ -302,7 +304,9 @@ public struct OnboardingSheetView: View {
                     pickMusicFolderAndScan()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.regular)
+                .keyboardShortcut(.defaultAction)
                 .disabled(isCheckingAppleMusic || isApplyingAppleMusicImport || isLoadingDemo)
             }
         }
@@ -322,12 +326,19 @@ public struct OnboardingSheetView: View {
 
     private var footerBar: some View {
         HStack(spacing: SKTokens.space12) {
-            Button(isLoadingDemo ? "Loading Sample Library…" : "Try Sample Library") {
+            Button {
                 loadDemoAndFinish()
+            } label: {
+                HStack(spacing: 6) {
+                    if isLoadingDemo {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                    Text(isLoadingDemo ? "Loading Sample Library…" : "Try Sample Library")
+                }
             }
-            .buttonStyle(.plain)
-            .font(SKTokens.captionFont(textSize, weight: .medium))
-            .foregroundStyle(palette.secondaryInk)
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
             .disabled(isLoadingDemo || isAddingFolders || isApplyingAppleMusicImport)
 
             Spacer()

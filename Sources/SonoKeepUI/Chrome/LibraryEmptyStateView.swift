@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// Centralized native macOS empty-library state shared across all Library and Browse destinations.
 public struct LibraryEmptyStateView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isLoadingDemo: Bool = false
     @State private var isDropTargeted: Bool = false
@@ -21,6 +22,7 @@ public struct LibraryEmptyStateView: View {
                     appState.activeSheet = .addSource
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.regular)
                 .fixedSize()
 
@@ -44,10 +46,10 @@ public struct LibraryEmptyStateView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(palette.background)
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                .strokeBorder(palette.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 .padding(16)
                 .opacity(isDropTargeted ? 1 : 0)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isDropTargeted)

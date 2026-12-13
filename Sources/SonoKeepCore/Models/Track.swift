@@ -1010,6 +1010,12 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
     public let spectralVerdict: String?
     public let albumType: String?
     public let resumePositionSeconds: Double?
+    public let dateAdded: Date?
+    public let composer: String
+    public let work: String
+    public let movement: String
+    public let conductor: String
+    public let replayGainTrackDb: Double?
 
     public init(
         id: UUID,
@@ -1035,7 +1041,13 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
         dynamicRange: Int? = nil,
         spectralVerdict: String? = nil,
         albumType: String? = nil,
-        resumePositionSeconds: Double? = nil
+        resumePositionSeconds: Double? = nil,
+        dateAdded: Date? = nil,
+        composer: String = "",
+        work: String = "",
+        movement: String = "",
+        conductor: String = "",
+        replayGainTrackDb: Double? = nil
     ) {
         self.id = id
         self.title = title
@@ -1061,6 +1073,12 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
         self.spectralVerdict = spectralVerdict
         self.albumType = albumType
         self.resumePositionSeconds = resumePositionSeconds
+        self.dateAdded = dateAdded
+        self.composer = composer
+        self.work = work
+        self.movement = movement
+        self.conductor = conductor
+        self.replayGainTrackDb = replayGainTrackDb
     }
 
     public init(track: Track) {
@@ -1088,6 +1106,54 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
         self.spectralVerdict = track.spectralVerdict
         self.albumType = track.albumType
         self.resumePositionSeconds = track.resumePositionSeconds
+        self.dateAdded = track.dateAdded
+        self.composer = track.composerDisplay
+        self.work = track.work ?? ""
+        self.movement = track.movement ?? ""
+        self.conductor = track.conductorDisplay
+        self.replayGainTrackDb = track.replayGainTrackDb
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, artist, album, albumArtist, genre, year, duration
+        case trackNumber, discNumber, format, sampleRate, bitDepth, bitrateKbps
+        case isLossless, isHiRes, isOffline, rating, playCount, loved
+        case dynamicRange, spectralVerdict, albumType, resumePositionSeconds
+        case dateAdded, composer, work, movement, conductor, replayGainTrackDb
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.title = try c.decode(String.self, forKey: .title)
+        self.artist = try c.decode(String.self, forKey: .artist)
+        self.album = try c.decode(String.self, forKey: .album)
+        self.albumArtist = try c.decode(String.self, forKey: .albumArtist)
+        self.genre = try c.decode(String.self, forKey: .genre)
+        self.year = try c.decodeIfPresent(Int.self, forKey: .year)
+        self.duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0
+        self.trackNumber = try c.decodeIfPresent(Int.self, forKey: .trackNumber)
+        self.discNumber = try c.decodeIfPresent(Int.self, forKey: .discNumber)
+        self.format = try c.decodeIfPresent(AudioFormat.self, forKey: .format) ?? .unknown
+        self.sampleRate = try c.decodeIfPresent(Int.self, forKey: .sampleRate) ?? 44100
+        self.bitDepth = try c.decodeIfPresent(Int.self, forKey: .bitDepth) ?? 16
+        self.bitrateKbps = try c.decodeIfPresent(Int.self, forKey: .bitrateKbps) ?? 0
+        self.isLossless = try c.decodeIfPresent(Bool.self, forKey: .isLossless) ?? false
+        self.isHiRes = try c.decodeIfPresent(Bool.self, forKey: .isHiRes) ?? false
+        self.isOffline = try c.decodeIfPresent(Bool.self, forKey: .isOffline) ?? false
+        self.rating = try c.decodeIfPresent(Int.self, forKey: .rating) ?? 0
+        self.playCount = try c.decodeIfPresent(Int.self, forKey: .playCount) ?? 0
+        self.loved = try c.decodeIfPresent(Bool.self, forKey: .loved) ?? false
+        self.dynamicRange = try c.decodeIfPresent(Int.self, forKey: .dynamicRange)
+        self.spectralVerdict = try c.decodeIfPresent(String.self, forKey: .spectralVerdict)
+        self.albumType = try c.decodeIfPresent(String.self, forKey: .albumType)
+        self.resumePositionSeconds = try c.decodeIfPresent(Double.self, forKey: .resumePositionSeconds)
+        self.dateAdded = try c.decodeIfPresent(Date.self, forKey: .dateAdded)
+        self.composer = try c.decodeIfPresent(String.self, forKey: .composer) ?? ""
+        self.work = try c.decodeIfPresent(String.self, forKey: .work) ?? ""
+        self.movement = try c.decodeIfPresent(String.self, forKey: .movement) ?? ""
+        self.conductor = try c.decodeIfPresent(String.self, forKey: .conductor) ?? ""
+        self.replayGainTrackDb = try c.decodeIfPresent(Double.self, forKey: .replayGainTrackDb)
     }
 
     public var displayTitle: String { title }

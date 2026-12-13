@@ -3,15 +3,25 @@ import SwiftUI
 
 /// Customizable Home view for SonoKeep on iPhone and iPad.
 /// Renders user-ordered sections from `HomeSectionConfig` and presents a calm native empty state
-/// when no local tracks have been imported or synced yet.
+/// when no local songs have been imported or synced yet.
 public struct MobileHomeView: View {
     @ObservedObject private var store: MobileLibraryStore
     private let onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)?
 
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.iPadSelectSidebarDestination) private var selectSidebarDestination
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var showingSectionEditor = false
     @State private var queuePendingDeletion: SavedQueue?
+    @State private var trackIDsForPlaylistPicker: [UUID] = []
+    @State private var showingAddToPlaylist = false
+    @State private var tracksForTagEditor: [Track] = []
+    @State private var showingTagEditor = false
+    @State private var pendingRemoval: SongRemoval?
 
     public init(
         store: MobileLibraryStore,
@@ -21,9 +31,26 @@ public struct MobileHomeView: View {
         self.onOpenEmptyStateAction = onOpenEmptyStateAction
     }
 
+    private var horizontalMargin: CGFloat {
+        metrics.horizontalMargin
+    }
+
+    private var usesTwoColumnGrid: Bool {
+        horizontalSizeClass == .regular
+            && !dynamicTypeSize.isAccessibilitySize
+            && metrics.containerWidth >= 600
+    }
+
     private var albumCardWidth: CGFloat {
         if dynamicTypeSize.isAccessibilitySize { return 190 }
         return horizontalSizeClass == .regular ? 182 : 156
+    }
+
+    private var twoColumnGridColumns: [GridItem] {
+        [
+            GridItem(.flexible(), spacing: 14, alignment: .top),
+            GridItem(.flexible(), spacing: 14, alignment: .top)
+        ]
     }
 
     public var body: some View {
@@ -38,9 +65,19 @@ public struct MobileHomeView: View {
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showingSectionEditor) {
             HomeSectionEditorSheet(store: store)
+                .mobileSheetTheme()
         }
+        .sheet(isPresented: $showingAddToPlaylist) {
+            AddToPlaylistSheet(trackIDs: trackIDsForPlaylistPicker, store: store)
+                .mobileSheetTheme()
+        }
+        .sheet(isPresented: $showingTagEditor) {
+            MobileTagEditorSheet(tracks: tracksForTagEditor, store: store)
+                .mobileSheetTheme()
+        }
+        .confirmSongRemoval($pendingRemoval, store: store)
         .confirmationDialog(
-            "Delete Saved Queue",
+            "Delete Saved Queue?",
             isPresented: Binding(
                 get: { queuePendingDeletion != nil },
                 set: { if !$0 { queuePendingDeletion = nil } }
@@ -62,7 +99,7 @@ public struct MobileHomeView: View {
             Text("This removes the saved queue from this device. Your songs remain in your library.")
         }
         .task {
-            if store.tracks.isEmpty && !store.isLoading {
+            if !store.hasCompletedInitialLoad && !store.isLoading {
                 await store.reload()
             }
         }
@@ -73,6 +110,15 @@ public struct MobileHomeView: View {
     private var emptyStateView: some View {
         ScrollView {
             VStack(spacing: 24) {
+                if let errorMessage = store.lastErrorMessage {
+                    MobileLibraryErrorBanner(
+                        message: errorMessage,
+                        onRetry: { Task { await store.reload() } },
+                        onDismiss: { store.clearError() }
+                    )
+                    .padding(.top, 8)
+                }
+
                 VStack(spacing: 10) {
                     Image(systemName: "music.note.house")
                         .font(.system(size: 44, weight: .regular))
@@ -95,11 +141,13 @@ public struct MobileHomeView: View {
                     Button {
                         onOpenEmptyStateAction?(.fromMac)
                     } label: {
-                        Label("From your Mac", systemImage: "laptopcomputer.and.iphone")
+                        Label("From Your Mac", systemImage: "laptopcomputer.and.iphone")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .mobileProminentButtonTint()
                     .controlSize(.large)
+                    .mobilePointerHover(.highlight)
 
                     Button {
                         onOpenEmptyStateAction?(.fromFiles)
@@ -109,6 +157,7 @@ public struct MobileHomeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
+                    .mobilePointerHover(.highlight)
 
                     Button {
                         onOpenEmptyStateAction?(.trySampleMusic)
@@ -118,13 +167,15 @@ public struct MobileHomeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
+                    .mobilePointerHover(.highlight)
                 }
                 .frame(maxWidth: 340)
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, horizontalMargin)
             .padding(.bottom, 32)
         }
+        .background(palette.canvasBackground)
     }
 
     // MARK: - Home Content
@@ -132,6 +183,15 @@ public struct MobileHomeView: View {
     private var homeScrollContent: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
+                if let errorMessage = store.lastErrorMessage {
+                    MobileLibraryErrorBanner(
+                        message: errorMessage,
+                        onRetry: { Task { await store.reload() } },
+                        onDismiss: { store.clearError() }
+                    )
+                    .padding(.horizontal, horizontalMargin)
+                }
+
                 let visible = store.homeConfig.visibleSections
                 if visible.isEmpty {
                     ContentUnavailableView {
@@ -143,6 +203,8 @@ public struct MobileHomeView: View {
                             showingSectionEditor = true
                         }
                         .buttonStyle(.borderedProminent)
+                        .mobileProminentButtonTint()
+                        .mobilePointerHover(.highlight)
                     }
                     .padding(.top, 36)
                 } else {
@@ -158,29 +220,40 @@ public struct MobileHomeView: View {
                         defaultSmartPlaylistsShelf
                     }
 
-                    HStack(spacing: 12) {
+                    let footerLayout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                        : AnyLayout(HStackLayout(spacing: 12))
+
+                    footerLayout {
                         if !store.tracks.isEmpty {
                             Button {
                                 store.play(tracks: store.tracks.shuffled(), startingAt: 0)
                             } label: {
                                 Label("Shuffle Library", systemImage: "shuffle")
+                                    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil)
                             }
                             .buttonStyle(.bordered)
+                            .controlSize(.regular)
+                            .mobilePointerHover(.highlight)
                         }
 
                         Button {
                             showingSectionEditor = true
                         } label: {
                             Label("Customize Home", systemImage: "slider.horizontal.3")
+                                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil)
                         }
                         .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .mobilePointerHover(.highlight)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, horizontalMargin)
                     .padding(.top, 4)
                 }
             }
             .padding(.vertical, 16)
         }
+        .background(palette.canvasBackground)
         .refreshable {
             await store.reload()
         }
@@ -214,11 +287,8 @@ public struct MobileHomeView: View {
         let albums = store.recentlyAddedAlbums(limit: 16)
         return VStack(alignment: .leading, spacing: 10) {
             sectionHeader(title: title, subtitle: nil) {
-                NavigationLink {
+                seeAllDestinationButton(sidebarDestination: .library(.albums)) {
                     AlbumsGridView(store: store, initialSort: .recentlyAdded)
-                } label: {
-                    Text("See All")
-                        .font(.subheadline)
                 }
             }
 
@@ -231,7 +301,7 @@ public struct MobileHomeView: View {
                             albumShelfCard(album)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, horizontalMargin)
                 }
             }
         }
@@ -246,11 +316,8 @@ public struct MobileHomeView: View {
         if !albums.isEmpty && !(recentlyAddedIsVisible && albums.map(\.id) == recentIDs) {
             VStack(alignment: .leading, spacing: 10) {
                 sectionHeader(title: title, subtitle: nil) {
-                    NavigationLink {
+                    seeAllDestinationButton(sidebarDestination: .library(.albums)) {
                         AlbumsGridView(store: store)
-                    } label: {
-                        Text("See All")
-                            .font(.subheadline)
                     }
                 }
 
@@ -260,7 +327,7 @@ public struct MobileHomeView: View {
                             albumShelfCard(album)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, horizontalMargin)
                 }
             }
         }
@@ -270,33 +337,25 @@ public struct MobileHomeView: View {
     private func mostPlayedSection(title: String) -> some View {
         let topTracks = store.mostPlayedTracks(limit: 8)
         if !topTracks.isEmpty {
-            let statsSubtitle: String? = store.playHistoryStats.totalPlays > 0
-                ? "\(store.playHistoryStats.totalPlays) plays on this device"
+            let totalPlays = store.playHistoryStats.totalPlays
+            let statsSubtitle: String? = totalPlays > 0
+                ? "\(totalPlays) \(totalPlays == 1 ? "play" : "plays") on this device"
                 : nil
             VStack(alignment: .leading, spacing: 10) {
                 sectionHeader(title: title, subtitle: statsSubtitle) {
-                    Button("Play All") {
+                    sectionTrailingButton("Play All") {
                         store.play(tracks: topTracks, startingAt: 0)
                     }
-                    .font(.subheadline)
                 }
 
-                VStack(spacing: 0) {
-                    ForEach(Array(topTracks.enumerated()), id: \.element.id) { index, track in
-                        compactTrackRow(
-                            track: track,
-                            trailingText: "\(track.playCount) \(track.playCount == 1 ? "play" : "plays")"
-                        ) {
-                            store.play(tracks: topTracks, startingAt: index)
-                        }
-                        if index < topTracks.count - 1 {
-                            Divider().padding(.leading, 72)
-                        }
+                adaptiveCardList(items: topTracks, dividerLeading: 72) { index, track in
+                    compactTrackRow(
+                        track: track,
+                        trailingText: "\(track.playCount) \(track.playCount == 1 ? "play" : "plays")"
+                    ) {
+                        store.play(tracks: topTracks, startingAt: index)
                     }
                 }
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.horizontal, 16)
             }
         }
     }
@@ -305,30 +364,22 @@ public struct MobileHomeView: View {
     private func lovedSection(title: String) -> some View {
         let loved = store.lovedTracks(limit: 12)
         if !loved.isEmpty {
+            let shown = Array(loved.prefix(6))
             VStack(alignment: .leading, spacing: 10) {
                 sectionHeader(title: title, subtitle: nil) {
-                    Button("Play All") {
+                    sectionTrailingButton("Play All") {
                         store.play(tracks: loved, startingAt: 0)
                     }
-                    .font(.subheadline)
                 }
 
-                VStack(spacing: 0) {
-                    ForEach(Array(loved.prefix(6).enumerated()), id: \.element.id) { index, track in
-                        compactTrackRow(
-                            track: track,
-                            trailingText: MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
-                        ) {
-                            store.play(tracks: loved, startingAt: index)
-                        }
-                        if index < min(6, loved.count) - 1 {
-                            Divider().padding(.leading, 72)
-                        }
+                adaptiveCardList(items: shown, dividerLeading: 72) { index, track in
+                    compactTrackRow(
+                        track: track,
+                        trailingText: MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
+                    ) {
+                        store.play(tracks: loved, startingAt: index)
                     }
                 }
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.horizontal, 16)
             }
         }
     }
@@ -337,30 +388,22 @@ public struct MobileHomeView: View {
     private func thisTimeLastYearSection(title: String) -> some View {
         let tracks = store.thisTimeLastYearTracks
         if !tracks.isEmpty {
+            let shown = Array(tracks.prefix(6))
             VStack(alignment: .leading, spacing: 10) {
                 sectionHeader(title: title, subtitle: nil) {
-                    Button("Play All") {
+                    sectionTrailingButton("Play All") {
                         store.play(tracks: tracks, startingAt: 0)
                     }
-                    .font(.subheadline)
                 }
 
-                VStack(spacing: 0) {
-                    ForEach(Array(tracks.prefix(6).enumerated()), id: \.element.id) { index, track in
-                        compactTrackRow(
-                            track: track,
-                            trailingText: MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
-                        ) {
-                            store.play(tracks: tracks, startingAt: index)
-                        }
-                        if index < min(6, tracks.count) - 1 {
-                            Divider().padding(.leading, 72)
-                        }
+                adaptiveCardList(items: shown, dividerLeading: 72) { index, track in
+                    compactTrackRow(
+                        track: track,
+                        trailingText: MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
+                    ) {
+                        store.play(tracks: tracks, startingAt: index)
                     }
                 }
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.horizontal, 16)
             }
         }
     }
@@ -369,6 +412,7 @@ public struct MobileHomeView: View {
     private func smartPlaylistSection(playlistID: UUID, fallbackTitle: String) -> some View {
         if let playlist = store.smartPlaylist(by: playlistID) {
             let matching = store.tracks(for: playlist)
+            let shown = Array(matching.prefix(usesTwoColumnGrid ? 6 : 5))
             VStack(alignment: .leading, spacing: 10) {
                 sectionHeader(
                     title: playlist.name,
@@ -379,33 +423,42 @@ public struct MobileHomeView: View {
                     } label: {
                         Text("Open")
                             .font(.subheadline)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                            .contentShape(Rectangle())
                     }
+                    .mobilePointerHover(.highlight)
                 }
 
                 if matching.isEmpty {
                     quietEmptyHint("No songs currently match this smart playlist.")
                 } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(matching.prefix(5).enumerated()), id: \.element.id) { index, track in
-                            compactTrackRow(
-                                track: track,
-                                trailingText: MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
-                            ) {
-                                store.play(tracks: matching, startingAt: index)
-                            }
-                            if index < min(5, matching.count) - 1 {
-                                Divider().padding(.leading, 72)
-                            }
+                    adaptiveCardList(items: shown, dividerLeading: 72) { index, track in
+                        compactTrackRow(
+                            track: track,
+                            trailingText: MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
+                        ) {
+                            store.play(tracks: matching, startingAt: index)
                         }
                     }
-                    .background(Color(uiColor: .secondarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 16)
                 }
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                sectionHeader(title: fallbackTitle, subtitle: nil) { EmptyView() }
+                sectionHeader(title: fallbackTitle, subtitle: nil) {
+                    Button(role: .destructive) {
+                        var updated = store.homeConfig
+                        updated.remove(kind: .smartPlaylist(playlistID))
+                        store.updateHomeConfig(updated)
+                    } label: {
+                        Text("Remove Section")
+                            .font(.subheadline)
+                            .foregroundStyle(palette.criticalColor)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
+                }
                 quietEmptyHint("This smart playlist is no longer in your library.")
             }
         }
@@ -420,10 +473,9 @@ public struct MobileHomeView: View {
                 subtitle: MobileLibraryFormatting.songCountLabel(genreTracks.count)
             ) {
                 if !genreTracks.isEmpty {
-                    Button("Play All") {
+                    sectionTrailingButton("Play All") {
                         store.play(tracks: genreTracks, startingAt: 0)
                     }
-                    .font(.subheadline)
                 }
             }
 
@@ -436,7 +488,7 @@ public struct MobileHomeView: View {
                             albumShelfCard(album)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, horizontalMargin)
                 }
             }
         }
@@ -449,135 +501,184 @@ public struct MobileHomeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 sectionHeader(title: title, subtitle: nil) { EmptyView() }
 
-                VStack(spacing: 0) {
-                    ForEach(Array(queues.enumerated()), id: \.element.id) { index, queue in
-                        Button {
-                            store.activateSavedQueue(queue)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "list.bullet.rectangle")
-                                    .font(.title3)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 36, height: 36)
-                                    .accessibilityHidden(true)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(queue.name)
-                                        .font(.body)
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    Text(MobileLibraryFormatting.songCountLabel(queue.trackIDs.count))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                Spacer()
-
-                                Image(systemName: "play.fill")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button {
-                                store.activateSavedQueue(queue)
-                            } label: {
-                                Label("Resume Queue", systemImage: "play")
-                            }
-                            Button(role: .destructive) {
-                                queuePendingDeletion = queue
-                            } label: {
-                                Label("Delete Saved Queue", systemImage: "trash")
-                            }
-                        }
-                        .accessibilityLabel("\(queue.name), \(MobileLibraryFormatting.songCountLabel(queue.trackIDs.count))")
-                        .accessibilityHint("Resumes this saved queue")
-
-                        if index < queues.count - 1 {
-                            Divider().padding(.leading, 62)
-                        }
-                    }
-                }
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.horizontal, 16)
-            }
-        }
-    }
-
-    private var defaultSmartPlaylistsShelf: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title: "Smart Playlists", subtitle: nil) {
-                NavigationLink {
-                    PlaylistsView(store: store)
-                } label: {
-                    Text("See All")
-                        .font(.subheadline)
-                }
-            }
-
-            VStack(spacing: 0) {
-                ForEach(Array(store.smartPlaylists.prefix(5).enumerated()), id: \.element.id) { index, playlist in
-                    let count = store.tracks(for: playlist).count
-                    NavigationLink {
-                        SmartPlaylistDetailView(playlistID: playlist.id, store: store)
+                adaptiveCardList(items: queues, dividerLeading: 62) { _, queue in
+                    Button {
+                        store.activateSavedQueue(queue)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "gearshape.2")
-                                .font(.body)
+                            Image(systemName: "list.bullet.rectangle")
+                                .font(.title3)
                                 .foregroundStyle(.secondary)
-                                .frame(width: 32, height: 32)
+                                .frame(width: 36, height: 36)
                                 .accessibilityHidden(true)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(playlist.name)
+                                Text(queue.name)
                                     .font(.body)
                                     .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                Text(MobileLibraryFormatting.songCountLabel(count))
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                                Text(MobileLibraryFormatting.songCountLabel(queue.trackIDs.count))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
 
                             Spacer()
 
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
+                            Image(systemName: "play.fill")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
+                        .frame(minHeight: 48)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-
-                    if index < min(5, store.smartPlaylists.count) - 1 {
-                        Divider().padding(.leading, 58)
+                    .mobilePointerHover(.highlight)
+                    .contextMenu {
+                        Button {
+                            store.activateSavedQueue(queue)
+                        } label: {
+                            Label("Resume Queue", systemImage: "play")
+                        }
+                        Button(role: .destructive) {
+                            queuePendingDeletion = queue
+                        } label: {
+                            Label("Delete Saved Queue", systemImage: "trash")
+                        }
                     }
+                    .accessibilityLabel("\(queue.name), \(MobileLibraryFormatting.songCountLabel(queue.trackIDs.count))")
+                    .accessibilityHint("Resumes this saved queue")
                 }
             }
-            .background(Color(uiColor: .secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .padding(.horizontal, 16)
+        }
+    }
+
+    private var defaultSmartPlaylistsShelf: some View {
+        let shown = Array(store.smartPlaylists.prefix(usesTwoColumnGrid ? 6 : 5))
+        return VStack(alignment: .leading, spacing: 10) {
+            sectionHeader(title: "Smart Playlists", subtitle: nil) {
+                seeAllDestinationButton(sidebarDestination: .library(.playlists)) {
+                    PlaylistsView(store: store)
+                }
+            }
+
+            adaptiveCardList(items: shown, dividerLeading: 58) { _, playlist in
+                let count = store.tracks(for: playlist).count
+                NavigationLink {
+                    SmartPlaylistDetailView(playlistID: playlist.id, store: store)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "gearshape.2")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 32, height: 32)
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(playlist.name)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                            Text(MobileLibraryFormatting.songCountLabel(count))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
+            }
         }
     }
 
     // MARK: - Reusable Section Subviews
+
+    @ViewBuilder
+    private func adaptiveCardList<Item: Identifiable, Row: View>(
+        items: [Item],
+        dividerLeading: CGFloat,
+        @ViewBuilder row: @escaping (Int, Item) -> Row
+    ) -> some View {
+        if usesTwoColumnGrid {
+            LazyVGrid(columns: twoColumnGridColumns, spacing: 12) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    row(index, item)
+                        .background(palette.surfaceBackground)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+            .padding(.horizontal, horizontalMargin)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    row(index, item)
+                    if index < items.count - 1 {
+                        Divider().padding(.leading, dividerLeading)
+                    }
+                }
+            }
+            .background(palette.surfaceBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, horizontalMargin)
+        }
+    }
+
+    @ViewBuilder
+    private func seeAllDestinationButton<Destination: View>(
+        sidebarDestination: IPadSidebarDestination,
+        @ViewBuilder compactDestination: () -> Destination
+    ) -> some View {
+        if horizontalSizeClass == .regular, let selectSidebar = selectSidebarDestination {
+            sectionTrailingButton("See All") {
+                selectSidebar(sidebarDestination)
+            }
+        } else {
+            NavigationLink {
+                compactDestination()
+            } label: {
+                Text("See All")
+                    .font(.subheadline)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .mobilePointerHover(.highlight)
+        }
+    }
+
+    private func sectionTrailingButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline)
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .contentShape(Rectangle())
+        }
+        .mobilePointerHover(.highlight)
+    }
 
     private func sectionHeader<Trailing: View>(
         title: String,
         subtitle: String?,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.title3.weight(.semibold))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .accessibilityAddTraits(.isHeader)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.caption)
@@ -587,7 +688,7 @@ public struct MobileHomeView: View {
             Spacer(minLength: 8)
             trailing()
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, horizontalMargin)
     }
 
     private func albumShelfCard(_ album: GroupedAlbum) -> some View {
@@ -607,16 +708,18 @@ public struct MobileHomeView: View {
                 Text(album.title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                 Text(album.albumArtist)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
             .frame(width: albumCardWidth, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.lift)
         .contextMenu {
             Button {
                 store.playAlbum(album, shuffled: false)
@@ -630,11 +733,13 @@ public struct MobileHomeView: View {
             }
             Button {
                 store.playNext(album.tracks)
+                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
             } label: {
                 Label("Play Next", systemImage: "text.insert")
             }
             Button {
                 store.addToQueue(album.tracks)
+                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
             } label: {
                 Label("Add to Queue", systemImage: "text.append")
             }
@@ -648,26 +753,41 @@ public struct MobileHomeView: View {
         trailingText: String,
         onTap: @escaping () -> Void
     ) -> some View {
-        Button(action: onTap) {
+        let isPlayingThis = store.nowPlayingTrackID == track.id
+        return Button(action: onTap) {
             HStack(spacing: 12) {
-                MobileArtworkImage(
-                    artworkHash: track.artworkHash,
-                    trackFilePath: track.filePath,
-                    size: 46,
-                    cornerRadius: 6,
-                    cache: store.artworkCache
-                )
-                .frame(width: 46, height: 46)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    ZStack {
+                        MobileArtworkImage(
+                            artworkHash: track.artworkHash,
+                            trackFilePath: track.filePath,
+                            size: 46,
+                            cornerRadius: 6,
+                            cache: store.artworkCache
+                        )
+                        .frame(width: 46, height: 46)
+
+                        if isPlayingThis {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.black.opacity(0.45))
+                                .frame(width: 46, height: 46)
+                            Image(systemName: store.isPlaybackPlaying ? "waveform" : "pause.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.displayTitle)
                         .font(.body)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     Text(track.artistDisplay.isEmpty ? track.album : track.artistDisplay)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 }
 
                 Spacer(minLength: 8)
@@ -679,39 +799,48 @@ public struct MobileHomeView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
+        .mobileDraggableTrack(track)
         .contextMenu {
-            Button {
-                onTap()
-            } label: {
-                Label("Play", systemImage: "play")
-            }
-            Button {
-                store.playNext([track])
-            } label: {
-                Label("Play Next", systemImage: "text.insert")
-            }
-            Button {
-                store.addToQueue([track])
-            } label: {
-                Label("Add to Queue", systemImage: "text.append")
-            }
-            Button {
-                Task { await store.toggleLoved(for: track) }
-            } label: {
-                Label(track.isLoved ? "Remove Love" : "Love", systemImage: track.isLoved ? "heart.slash" : "heart")
-            }
+            MobileTrackActionsMenuContent(
+                track: track,
+                store: store,
+                onPlay: onTap,
+                onAddToPlaylist: { ids in
+                    trackIDsForPlaylistPicker = ids
+                    showingAddToPlaylist = true
+                },
+                onEditTags: { tracks in
+                    tracksForTagEditor = tracks
+                    showingTagEditor = true
+                },
+                onRequestRemoval: { removal in
+                    pendingRemoval = removal
+                }
+            )
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(track.displayTitle), \(track.artistDisplay), \(trailingText)")
+        .accessibilityLabel(compactTrackAccessibilityLabel(track: track, trailingText: trailingText, isPlayingThis: isPlayingThis))
+    }
+
+    private func compactTrackAccessibilityLabel(track: Track, trailingText: String, isPlayingThis: Bool) -> String {
+        var parts: [String] = [track.displayTitle]
+        let subtitle = track.artistDisplay.isEmpty ? track.album : track.artistDisplay
+        if !subtitle.isEmpty { parts.append(subtitle) }
+        parts.append(trailingText)
+        if track.isLoved { parts.append("Loved") }
+        if isPlayingThis { parts.append(store.isPlaybackPlaying ? "Playing" : "Paused") }
+        return parts.joined(separator: ", ")
     }
 
     private func quietEmptyHint(_ text: String) -> some View {
         Text(text)
             .font(.footnote)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, horizontalMargin)
     }
 }

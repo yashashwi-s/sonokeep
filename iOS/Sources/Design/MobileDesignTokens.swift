@@ -113,7 +113,8 @@ public struct MobileLayoutMetrics: Sendable, Equatable {
             let maxByWidth = nowPlayingLeadingColumnWidth - (horizontalMargin * 2)
             // Reserve space for header, metadata, telemetry pill, scrubber, transport row, and AirPlay/EQ/Sleep row
             let maxByHeight = max(150, containerHeight - 430)
-            return min(340, max(150, min(maxByWidth, maxByHeight)))
+            let cap: CGFloat = containerHeight >= 980 ? 400 : 340
+            return min(cap, max(150, min(maxByWidth, maxByHeight)))
         }
         let maxByWidth = containerWidth - (horizontalMargin * 2)
         let maxByHeight = max(180, containerHeight * 0.36)
@@ -134,12 +135,22 @@ public struct MobileThemePalette: Sendable, Equatable {
     public let effectiveAppIcon: AlternateAppIcon
     public let increaseContrast: Bool
 
-    /// Optional SwiftUI `.tint(...)` value. `nil` when using the default system accent so iOS controls keep native tint.
+    /// Optional SwiftUI `.tint(...)` value for foreground controls, icons, and links.
+    /// `nil` when using the default system accent on non-monochrome themes so iOS controls keep native tint.
     public let accentTint: Color?
+    /// Optional SwiftUI `.tint(...)` value for `.borderedProminent` buttons verified >= 4.65:1 against white text.
+    /// Non-nil for all custom accents and for `Studio Mono` + `System` so monochrome mode never leaks system blue.
+    public let buttonTint: Color?
     /// Concrete foreground accent color for icons, selection states, and active controls.
     public let accentColor: Color
-    /// Solid button fill color verified for WCAG AA contrast with white foreground text.
+    /// Solid button fill color verified for WCAG AA contrast (>= 4.65:1) with white foreground text.
     public let accentButtonFill: Color
+    /// Soft translucent wash derived from the active accent for pills, chips, and subtle badges.
+    public let accentSoftFill: Color
+    /// Focused selection fill harmonized with the active surface and accent.
+    public let selectionBackground: Color
+    /// Subtle border color for selected cards, pills, and active drop targets.
+    public let selectionBorder: Color
     /// Preferred color scheme enforced by explicit light/dark theme presets, or `nil` to follow iOS appearance.
     public let preferredColorScheme: ColorScheme?
 
@@ -157,6 +168,10 @@ public struct MobileThemePalette: Sendable, Equatable {
         increaseContrast ? 1.0 : 0.5
     }
 
+    public var usesCustomSurface: Bool {
+        supporterTheme != nil || freeTheme != .studio
+    }
+
     public var activeAccentDisplayName: String {
         if let supporterAccent {
             return supporterAccent.displayName
@@ -168,13 +183,14 @@ public struct MobileThemePalette: Sendable, Equatable {
         if let supporterTheme {
             return supporterTheme.displayName
         }
-        return freeTheme.displayName
+        return MobileDesignTokens.themeDisplayName(for: freeTheme)
     }
 }
 
 // MARK: - Central Mobile Design Tokens
 
-/// Native iOS/iPadOS 26/27 design tokens shared across SonoKeep for iPhone and iPad.
+/// Native iOS 17.0+ / iPadOS 17.0+ design tokens shared across SonoKeep for iPhone and iPad
+/// (with progressive iOS 18 and iOS 26 enhancements where available).
 /// Mirrors the 5 free macOS accents (`SKAccentColor`) and adds optional Supporter cosmetic palettes.
 public enum MobileDesignTokens {
     // MARK: - Spacing
@@ -232,53 +248,65 @@ public enum MobileDesignTokens {
         return UIColor(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0 / 255.0, alpha: 1.0)
     })
 
-    // MARK: - Free Mac-Matched Accents (All 5 Free Forever)
+    // MARK: - Free Mac-Matched Accents (All 5 Free)
+
+    private static func accentForegroundRGB(for accent: SKAccentColor) -> (light: (Double, Double, Double), dark: (Double, Double, Double)) {
+        switch accent {
+        case .system:
+            return ((0, 122, 255), (10, 132, 255))
+        case .vermilion:
+            // #B63A0A light (4.88:1 even on Sepia Tape, 5.20:1 on Paper), #F57C44 dark (Mac SKTokens)
+            return ((182, 58, 10), (245, 124, 68))
+        case .slateBlue:
+            // #265792 light, #72AEF4 dark (Mac SKTokens)
+            return ((38, 87, 146), (114, 174, 244))
+        case .forest:
+            // #1B6242 light, #5AC595 dark (Mac SKTokens)
+            return ((27, 98, 66), (90, 197, 149))
+        case .graphite:
+            // #44474C cool architectural slate light, #C0C3CA cool silver dark (Mac SKTokens)
+            return ((68, 71, 76), (192, 195, 202))
+        }
+    }
+
+    private static func accentFillRGB(for accent: SKAccentColor) -> (light: (Double, Double, Double), dark: (Double, Double, Double)) {
+        switch accent {
+        case .system:
+            return ((0, 122, 255), (10, 132, 255))
+        case .vermilion:
+            // #C2410E light (5.18:1 white), #CD4711 dark (4.66:1 white) — exact Mac SKTokens
+            return ((194, 65, 14), (205, 71, 17))
+        case .slateBlue:
+            // #295D9B light (6.70:1 white), #2F6EC0 dark (5.11:1 white) — exact Mac SKTokens
+            return ((41, 93, 155), (47, 110, 192))
+        case .forest:
+            // #1F6B49 light (6.45:1 white), #1E7B52 dark (5.24:1 white) — exact Mac SKTokens
+            return ((31, 107, 73), (30, 123, 82))
+        case .graphite:
+            // #484B50 light (8.76:1 white), #686D76 dark (5.20:1 white) — exact Mac SKTokens
+            return ((72, 75, 80), (104, 109, 118))
+        }
+    }
 
     /// Adaptive foreground color for the 5 free accents matching macOS `SKTokens`.
     public static func accentColor(for accent: SKAccentColor) -> Color {
-        switch accent {
-        case .system:
+        if accent == .system {
             return Color.accentColor
-        case .vermilion:
-            return adaptiveColor(
-                light: (194, 67, 14),
-                dark: (245, 122, 66)
-            )
-        case .slateBlue:
-            return adaptiveColor(
-                light: (51, 92, 142),
-                dark: (121, 168, 220)
-            )
-        case .forest:
-            return adaptiveColor(
-                light: (40, 97, 71),
-                dark: (107, 184, 148)
-            )
-        case .graphite:
-            return adaptiveColor(
-                light: (75, 75, 73),
-                dark: (184, 182, 176)
-            )
         }
+        let rgb = accentForegroundRGB(for: accent)
+        return adaptiveColor(light: rgb.light, dark: rgb.dark)
     }
 
-    /// Solid button fill color for the 5 free accents (>= 5.1:1 with white text).
+    /// Adaptive Light/Dark solid button fill color for the 5 free accents (>= 4.66:1 against white text).
     public static func accentButtonFill(for accent: SKAccentColor) -> Color {
-        switch accent {
-        case .system:
+        if accent == .system {
             return Color.accentColor
-        case .vermilion:
-            return Color(red: 194.0 / 255.0, green: 67.0 / 255.0, blue: 14.0 / 255.0)
-        case .slateBlue:
-            return Color(red: 51.0 / 255.0, green: 92.0 / 255.0, blue: 142.0 / 255.0)
-        case .forest:
-            return Color(red: 40.0 / 255.0, green: 97.0 / 255.0, blue: 71.0 / 255.0)
-        case .graphite:
-            return Color(red: 75.0 / 255.0, green: 75.0 / 255.0, blue: 73.0 / 255.0)
         }
+        let rgb = accentFillRGB(for: accent)
+        return adaptiveColor(light: rgb.light, dark: rgb.dark)
     }
 
-    /// Preview swatch color for pickers.
+    /// Preview swatch color for free accent pickers.
     public static func swatchColor(for accent: SKAccentColor) -> Color {
         switch accent {
         case .system:
@@ -290,41 +318,102 @@ public enum MobileDesignTokens {
 
     // MARK: - Optional Supporter Accents (Cosmetic Only)
 
-    public static func accentColor(for accent: SupporterAccentColor) -> Color {
+    private static func accentForegroundRGB(for accent: SupporterAccentColor) -> (light: (Double, Double, Double), dark: (Double, Double, Double)) {
         switch accent {
         case .amber:
-            return adaptiveColor(light: (154, 91, 0), dark: (240, 178, 74))
+            return ((154, 91, 0), (240, 178, 74))
         case .cobalt:
-            return adaptiveColor(light: (31, 79, 163), dark: (118, 165, 248))
+            return ((31, 79, 163), (118, 165, 248))
         case .rosewood:
-            return adaptiveColor(light: (142, 46, 66), dark: (229, 128, 150))
+            return ((142, 46, 66), (229, 128, 150))
         case .sage:
-            return adaptiveColor(light: (60, 102, 80), dark: (136, 186, 159))
+            return ((60, 102, 80), (136, 186, 159))
         case .copper:
-            return adaptiveColor(light: (153, 73, 34), dark: (228, 145, 102))
+            return ((153, 73, 34), (228, 145, 102))
         case .plum:
-            return adaptiveColor(light: (105, 54, 120), dark: (195, 142, 211))
+            return ((105, 54, 120), (195, 142, 211))
         }
     }
 
-    public static func accentButtonFill(for accent: SupporterAccentColor) -> Color {
+    private static func accentFillRGB(for accent: SupporterAccentColor) -> (light: (Double, Double, Double), dark: (Double, Double, Double)) {
         switch accent {
         case .amber:
-            return Color(red: 154.0 / 255.0, green: 91.0 / 255.0, blue: 0.0 / 255.0)
+            // Light 5.43:1 white, Dark 4.85:1 white
+            return ((154, 91, 0), (164, 98, 0))
         case .cobalt:
-            return Color(red: 31.0 / 255.0, green: 79.0 / 255.0, blue: 163.0 / 255.0)
+            // Light 7.76:1 white, Dark 5.30:1 white
+            return ((31, 79, 163), (45, 104, 204))
         case .rosewood:
-            return Color(red: 142.0 / 255.0, green: 46.0 / 255.0, blue: 66.0 / 255.0)
+            // Light 8.02:1 white, Dark 5.94:1 white
+            return ((142, 46, 66), (174, 58, 84))
         case .sage:
-            return Color(red: 60.0 / 255.0, green: 102.0 / 255.0, blue: 80.0 / 255.0)
+            // Light 7.02:1 white, Dark 5.51:1 white
+            return ((52, 98, 74), (58, 116, 86))
         case .copper:
-            return Color(red: 153.0 / 255.0, green: 73.0 / 255.0, blue: 34.0 / 255.0)
+            // Light 6.31:1 white, Dark 5.07:1 white
+            return ((153, 73, 34), (176, 84, 40))
         case .plum:
-            return Color(red: 105.0 / 255.0, green: 54.0 / 255.0, blue: 120.0 / 255.0)
+            // Light 8.75:1 white, Dark 6.44:1 white
+            return ((105, 54, 120), (132, 68, 152))
         }
     }
+
+    public static func accentColor(for accent: SupporterAccentColor) -> Color {
+        let rgb = accentForegroundRGB(for: accent)
+        return adaptiveColor(light: rgb.light, dark: rgb.dark)
+    }
+
+    /// Adaptive Light/Dark solid button fill color for Supporter accents (>= 4.85:1 against white text).
+    public static func accentButtonFill(for accent: SupporterAccentColor) -> Color {
+        let rgb = accentFillRGB(for: accent)
+        return adaptiveColor(light: rgb.light, dark: rgb.dark)
+    }
+
+    /// Preview swatch color for Supporter accent pickers.
+    public static func swatchColor(for accent: SupporterAccentColor) -> Color {
+        accentButtonFill(for: accent)
+    }
+
+    /// Consistent user-facing theme display name across iPhone and iPad.
+    public static func themeDisplayName(for theme: SKThemePreset) -> String {
+        theme == .braunGraphite ? "Graphite Dark" : theme.displayName
+    }
+
+    // MARK: - Studio Mono Adaptive Monochrome Tokens (Synced with Mac SKTokens)
+
+    private static let studioMonoCanvasLight: (Double, Double, Double) = (244, 244, 243)   // #F4F4F3
+    private static let studioMonoCanvasDark: (Double, Double, Double) = (22, 22, 22)       // #161616
+    private static let studioMonoSurfaceLight: (Double, Double, Double) = (255, 255, 255)  // #FFFFFF
+    private static let studioMonoSurfaceDark: (Double, Double, Double) = (32, 32, 32)      // #202020
+    private static let studioMonoInkLight: (Double, Double, Double) = (20, 20, 20)         // #141414
+    private static let studioMonoInkDark: (Double, Double, Double) = (240, 240, 240)       // #F0F0F0
+    private static let studioMonoButtonFillLight: (Double, Double, Double) = (40, 40, 40)  // 14.74:1 vs white
+    private static let studioMonoButtonFillDark: (Double, Double, Double) = (104, 104, 104) // 5.57:1 vs white
 
     // MARK: - Palette Resolution
+
+    private enum ResolvedSchemeMode {
+        case light
+        case dark
+        case adaptive
+    }
+
+    private static func fixedOrAdaptive(
+        light: (Double, Double, Double),
+        dark: (Double, Double, Double),
+        mode: ResolvedSchemeMode,
+        lightAlpha: Double = 1.0,
+        darkAlpha: Double = 1.0
+    ) -> Color {
+        switch mode {
+        case .light:
+            return Color(red: light.0 / 255.0, green: light.1 / 255.0, blue: light.2 / 255.0, opacity: lightAlpha)
+        case .dark:
+            return Color(red: dark.0 / 255.0, green: dark.1 / 255.0, blue: dark.2 / 255.0, opacity: darkAlpha)
+        case .adaptive:
+            return adaptiveColor(light: light, dark: dark, lightAlpha: lightAlpha, darkAlpha: darkAlpha)
+        }
+    }
 
     public static func palette(
         cosmetics: CosmeticPreferences = CosmeticPreferences(),
@@ -336,26 +425,87 @@ public enum MobileDesignTokens {
         let effectiveStyle = cosmetics.effectiveNowPlayingStyle(entitlement: entitlement)
         let effectiveIcon = cosmetics.effectiveAppIcon(entitlement: entitlement)
 
+        let schemeMode: ResolvedSchemeMode = {
+            if let supporterTheme = activeSupporterTheme {
+                switch supporterTheme {
+                case .midnightOLED, .warmVinyl: return .dark
+                case .nordicFrost, .sepiaTape: return .light
+                }
+            }
+            switch cosmetics.freeTheme {
+            case .braunPaper: return .light
+            case .braunGraphite: return .dark
+            case .studio, .studioMono: return .adaptive
+            }
+        }()
+
+        let isStudioMonoSystem = activeSupporterTheme == nil
+            && cosmetics.freeTheme == .studioMono
+            && activeSupporterAccent == nil
+            && cosmetics.freeAccent == .system
+
         let accentTint: Color?
+        let buttonTint: Color?
         let resolvedAccentColor: Color
         let resolvedButtonFill: Color
+        let accentSoftFill: Color
+        let selectionBackground: Color
+        let selectionBorder: Color
 
-        if let supporterAccent = activeSupporterAccent {
-            let fg = accentColor(for: supporterAccent)
+        if isStudioMonoSystem {
+            let monoInk = adaptiveColor(light: studioMonoInkLight, dark: studioMonoInkDark)
+            let monoButtonFill = adaptiveColor(light: studioMonoButtonFillLight, dark: studioMonoButtonFillDark)
+            accentTint = monoInk
+            buttonTint = monoButtonFill
+            resolvedAccentColor = monoInk
+            resolvedButtonFill = monoButtonFill
+            accentSoftFill = adaptiveColor(
+                light: studioMonoInkLight,
+                dark: studioMonoInkDark,
+                lightAlpha: 0.08,
+                darkAlpha: 0.12
+            )
+            selectionBackground = adaptiveColor(
+                light: studioMonoInkLight,
+                dark: studioMonoInkDark,
+                lightAlpha: 0.10,
+                darkAlpha: 0.16
+            )
+            selectionBorder = monoInk.opacity(0.32)
+        } else if let supporterAccent = activeSupporterAccent {
+            let fgRGB = accentForegroundRGB(for: supporterAccent)
+            let fillRGB = accentFillRGB(for: supporterAccent)
+            let fg = fixedOrAdaptive(light: fgRGB.light, dark: fgRGB.dark, mode: schemeMode)
+            let fill = fixedOrAdaptive(light: fillRGB.light, dark: fillRGB.dark, mode: schemeMode)
             accentTint = fg
+            buttonTint = fill
             resolvedAccentColor = fg
-            resolvedButtonFill = accentButtonFill(for: supporterAccent)
+            resolvedButtonFill = fill
+            accentSoftFill = fixedOrAdaptive(light: fgRGB.light, dark: fgRGB.dark, mode: schemeMode, lightAlpha: 0.11, darkAlpha: 0.17)
+            selectionBackground = fixedOrAdaptive(light: fgRGB.light, dark: fgRGB.dark, mode: schemeMode, lightAlpha: 0.14, darkAlpha: 0.22)
+            selectionBorder = fg.opacity(0.42)
         } else {
             switch cosmetics.freeAccent {
             case .system:
                 accentTint = nil
+                buttonTint = nil
                 resolvedAccentColor = Color.accentColor
                 resolvedButtonFill = Color.accentColor
+                accentSoftFill = Color.accentColor.opacity(schemeMode == .dark ? 0.16 : 0.12)
+                selectionBackground = Color.accentColor.opacity(schemeMode == .dark ? 0.22 : 0.15)
+                selectionBorder = Color.accentColor.opacity(0.42)
             case .vermilion, .slateBlue, .forest, .graphite:
-                let fg = accentColor(for: cosmetics.freeAccent)
+                let fgRGB = accentForegroundRGB(for: cosmetics.freeAccent)
+                let fillRGB = accentFillRGB(for: cosmetics.freeAccent)
+                let fg = fixedOrAdaptive(light: fgRGB.light, dark: fgRGB.dark, mode: schemeMode)
+                let fill = fixedOrAdaptive(light: fillRGB.light, dark: fillRGB.dark, mode: schemeMode)
                 accentTint = fg
+                buttonTint = fill
                 resolvedAccentColor = fg
-                resolvedButtonFill = accentButtonFill(for: cosmetics.freeAccent)
+                resolvedButtonFill = fill
+                accentSoftFill = fixedOrAdaptive(light: fgRGB.light, dark: fgRGB.dark, mode: schemeMode, lightAlpha: 0.11, darkAlpha: 0.17)
+                selectionBackground = fixedOrAdaptive(light: fgRGB.light, dark: fgRGB.dark, mode: schemeMode, lightAlpha: 0.14, darkAlpha: 0.22)
+                selectionBorder = fg.opacity(0.42)
             }
         }
 
@@ -365,8 +515,12 @@ public enum MobileDesignTokens {
                 cosmetics: cosmetics,
                 supporterAccent: activeSupporterAccent,
                 accentTint: accentTint,
+                buttonTint: buttonTint,
                 accentColor: resolvedAccentColor,
                 accentButtonFill: resolvedButtonFill,
+                accentSoftFill: accentSoftFill,
+                selectionBackground: selectionBackground,
+                selectionBorder: selectionBorder,
                 effectiveNowPlayingStyle: effectiveStyle,
                 effectiveAppIcon: effectiveIcon,
                 increaseContrast: increaseContrast
@@ -378,8 +532,12 @@ public enum MobileDesignTokens {
             cosmetics: cosmetics,
             supporterAccent: activeSupporterAccent,
             accentTint: accentTint,
+            buttonTint: buttonTint,
             accentColor: resolvedAccentColor,
             accentButtonFill: resolvedButtonFill,
+            accentSoftFill: accentSoftFill,
+            selectionBackground: selectionBackground,
+            selectionBorder: selectionBorder,
             effectiveNowPlayingStyle: effectiveStyle,
             effectiveAppIcon: effectiveIcon,
             increaseContrast: increaseContrast
@@ -391,8 +549,12 @@ public enum MobileDesignTokens {
         cosmetics: CosmeticPreferences,
         supporterAccent: SupporterAccentColor?,
         accentTint: Color?,
+        buttonTint: Color?,
         accentColor: Color,
         accentButtonFill: Color,
+        accentSoftFill: Color,
+        selectionBackground: Color,
+        selectionBorder: Color,
         effectiveNowPlayingStyle: NowPlayingStyle,
         effectiveAppIcon: AlternateAppIcon,
         increaseContrast: Bool
@@ -408,12 +570,16 @@ public enum MobileDesignTokens {
                 effectiveAppIcon: effectiveAppIcon,
                 increaseContrast: increaseContrast,
                 accentTint: accentTint,
+                buttonTint: buttonTint,
                 accentColor: accentColor,
                 accentButtonFill: accentButtonFill,
+                accentSoftFill: accentSoftFill,
+                selectionBackground: selectionBackground,
+                selectionBorder: selectionBorder,
                 preferredColorScheme: nil,
                 canvasBackground: Color(uiColor: .systemBackground),
                 groupedBackground: Color(uiColor: .systemGroupedBackground),
-                surfaceBackground: Color(uiColor: .secondarySystemGroupedBackground),
+                surfaceBackground: Color(uiColor: .secondarySystemBackground),
                 primaryInk: Color(uiColor: .label),
                 secondaryInk: Color(uiColor: .secondaryLabel),
                 tertiaryInk: Color(uiColor: increaseContrast ? .secondaryLabel : .tertiaryLabel),
@@ -422,9 +588,7 @@ public enum MobileDesignTokens {
                 cautionColor: cautionColor
             )
         case .studioMono:
-            let monoAccent: Color = (supporterAccent == nil && cosmetics.freeAccent == .system)
-                ? Color(uiColor: .label)
-                : accentColor
+            let monoInk = adaptiveColor(light: studioMonoInkLight, dark: studioMonoInkDark)
             return MobileThemePalette(
                 freeTheme: theme,
                 supporterTheme: nil,
@@ -434,21 +598,31 @@ public enum MobileDesignTokens {
                 effectiveAppIcon: effectiveAppIcon,
                 increaseContrast: increaseContrast,
                 accentTint: accentTint,
-                accentColor: monoAccent,
+                buttonTint: buttonTint,
+                accentColor: accentColor,
                 accentButtonFill: accentButtonFill,
+                accentSoftFill: accentSoftFill,
+                selectionBackground: selectionBackground,
+                selectionBorder: selectionBorder,
                 preferredColorScheme: nil,
-                canvasBackground: Color(uiColor: .systemBackground),
-                groupedBackground: Color(uiColor: .systemGroupedBackground),
-                surfaceBackground: Color(uiColor: .secondarySystemGroupedBackground),
-                primaryInk: Color(uiColor: .label),
-                secondaryInk: Color(uiColor: .label).opacity(increaseContrast ? 0.86 : 0.74),
-                tertiaryInk: Color(uiColor: .label).opacity(increaseContrast ? 0.76 : 0.62),
-                separator: Color(uiColor: increaseContrast ? .opaqueSeparator : .separator),
+                canvasBackground: adaptiveColor(light: studioMonoCanvasLight, dark: studioMonoCanvasDark),
+                groupedBackground: adaptiveColor(light: studioMonoCanvasLight, dark: studioMonoCanvasDark),
+                surfaceBackground: adaptiveColor(light: studioMonoSurfaceLight, dark: studioMonoSurfaceDark),
+                primaryInk: monoInk,
+                secondaryInk: monoInk.opacity(increaseContrast ? 0.88 : 0.76),
+                tertiaryInk: monoInk.opacity(increaseContrast ? 0.80 : 0.68),
+                separator: adaptiveColor(
+                    light: studioMonoInkLight,
+                    dark: studioMonoInkDark,
+                    lightAlpha: increaseContrast ? 0.36 : 0.16,
+                    darkAlpha: increaseContrast ? 0.36 : 0.18
+                ),
                 criticalColor: criticalColor,
                 cautionColor: cautionColor
             )
         case .braunPaper:
-            let ink = Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 26.0 / 255.0)
+            // Synced with macOS SKTokens: #F6F4EE canvas, #FDFCF9 surface, #1C1B19 ink
+            let ink = Color(red: 28.0 / 255.0, green: 27.0 / 255.0, blue: 25.0 / 255.0)
             return MobileThemePalette(
                 freeTheme: theme,
                 supporterTheme: nil,
@@ -458,21 +632,26 @@ public enum MobileDesignTokens {
                 effectiveAppIcon: effectiveAppIcon,
                 increaseContrast: increaseContrast,
                 accentTint: accentTint,
+                buttonTint: buttonTint,
                 accentColor: accentColor,
                 accentButtonFill: accentButtonFill,
+                accentSoftFill: accentSoftFill,
+                selectionBackground: selectionBackground,
+                selectionBorder: selectionBorder,
                 preferredColorScheme: .light,
-                canvasBackground: Color(red: 243.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0),
-                groupedBackground: Color(red: 243.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0),
-                surfaceBackground: Color(red: 249.0 / 255.0, green: 248.0 / 255.0, blue: 244.0 / 255.0),
+                canvasBackground: Color(red: 246.0 / 255.0, green: 244.0 / 255.0, blue: 238.0 / 255.0),
+                groupedBackground: Color(red: 246.0 / 255.0, green: 244.0 / 255.0, blue: 238.0 / 255.0),
+                surfaceBackground: Color(red: 253.0 / 255.0, green: 252.0 / 255.0, blue: 249.0 / 255.0),
                 primaryInk: ink,
                 secondaryInk: ink.opacity(increaseContrast ? 0.84 : 0.72),
-                tertiaryInk: ink.opacity(increaseContrast ? 0.74 : 0.60),
-                separator: ink.opacity(increaseContrast ? 0.34 : 0.18),
+                tertiaryInk: ink.opacity(increaseContrast ? 0.76 : 0.66),
+                separator: ink.opacity(increaseContrast ? 0.30 : 0.14),
                 criticalColor: Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0),
                 cautionColor: Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0 / 255.0)
             )
         case .braunGraphite:
-            let ink = Color(red: 237.0 / 255.0, green: 235.0 / 255.0, blue: 230.0 / 255.0)
+            // Synced with macOS SKTokens: cool architectural charcoal #18191B / #222427 / #ECEEF0
+            let ink = Color(red: 236.0 / 255.0, green: 238.0 / 255.0, blue: 240.0 / 255.0)
             return MobileThemePalette(
                 freeTheme: theme,
                 supporterTheme: nil,
@@ -482,16 +661,20 @@ public enum MobileDesignTokens {
                 effectiveAppIcon: effectiveAppIcon,
                 increaseContrast: increaseContrast,
                 accentTint: accentTint,
+                buttonTint: buttonTint,
                 accentColor: accentColor,
                 accentButtonFill: accentButtonFill,
+                accentSoftFill: accentSoftFill,
+                selectionBackground: selectionBackground,
+                selectionBorder: selectionBorder,
                 preferredColorScheme: .dark,
-                canvasBackground: Color(red: 27.0 / 255.0, green: 27.0 / 255.0, blue: 26.0 / 255.0),
-                groupedBackground: Color(red: 27.0 / 255.0, green: 27.0 / 255.0, blue: 26.0 / 255.0),
-                surfaceBackground: Color(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 34.0 / 255.0),
+                canvasBackground: Color(red: 24.0 / 255.0, green: 25.0 / 255.0, blue: 27.0 / 255.0),
+                groupedBackground: Color(red: 24.0 / 255.0, green: 25.0 / 255.0, blue: 27.0 / 255.0),
+                surfaceBackground: Color(red: 34.0 / 255.0, green: 36.0 / 255.0, blue: 39.0 / 255.0),
                 primaryInk: ink,
-                secondaryInk: ink.opacity(increaseContrast ? 0.84 : 0.72),
-                tertiaryInk: ink.opacity(increaseContrast ? 0.74 : 0.60),
-                separator: ink.opacity(increaseContrast ? 0.34 : 0.18),
+                secondaryInk: ink.opacity(increaseContrast ? 0.86 : 0.72),
+                tertiaryInk: ink.opacity(increaseContrast ? 0.76 : 0.64),
+                separator: Color.white.opacity(increaseContrast ? 0.28 : 0.13),
                 criticalColor: Color(red: 255.0 / 255.0, green: 115.0 / 255.0, blue: 107.0 / 255.0),
                 cautionColor: Color(red: 229.0 / 255.0, green: 174.0 / 255.0, blue: 50.0 / 255.0)
             )
@@ -503,8 +686,12 @@ public enum MobileDesignTokens {
         cosmetics: CosmeticPreferences,
         supporterAccent: SupporterAccentColor?,
         accentTint: Color?,
+        buttonTint: Color?,
         accentColor: Color,
         accentButtonFill: Color,
+        accentSoftFill: Color,
+        selectionBackground: Color,
+        selectionBorder: Color,
         effectiveNowPlayingStyle: NowPlayingStyle,
         effectiveAppIcon: AlternateAppIcon,
         increaseContrast: Bool
@@ -521,15 +708,19 @@ public enum MobileDesignTokens {
                 effectiveAppIcon: effectiveAppIcon,
                 increaseContrast: increaseContrast,
                 accentTint: accentTint,
+                buttonTint: buttonTint,
                 accentColor: accentColor,
                 accentButtonFill: accentButtonFill,
+                accentSoftFill: accentSoftFill,
+                selectionBackground: selectionBackground,
+                selectionBorder: selectionBorder,
                 preferredColorScheme: .dark,
                 canvasBackground: Color.black,
                 groupedBackground: Color.black,
                 surfaceBackground: Color(red: 18.0 / 255.0, green: 18.0 / 255.0, blue: 20.0 / 255.0),
                 primaryInk: ink,
                 secondaryInk: ink.opacity(increaseContrast ? 0.86 : 0.72),
-                tertiaryInk: ink.opacity(increaseContrast ? 0.74 : 0.58),
+                tertiaryInk: ink.opacity(increaseContrast ? 0.76 : 0.62),
                 separator: ink.opacity(increaseContrast ? 0.34 : 0.20),
                 criticalColor: Color(red: 255.0 / 255.0, green: 115.0 / 255.0, blue: 107.0 / 255.0),
                 cautionColor: Color(red: 229.0 / 255.0, green: 174.0 / 255.0, blue: 50.0 / 255.0)
@@ -545,15 +736,19 @@ public enum MobileDesignTokens {
                 effectiveAppIcon: effectiveAppIcon,
                 increaseContrast: increaseContrast,
                 accentTint: accentTint,
+                buttonTint: buttonTint,
                 accentColor: accentColor,
                 accentButtonFill: accentButtonFill,
+                accentSoftFill: accentSoftFill,
+                selectionBackground: selectionBackground,
+                selectionBorder: selectionBorder,
                 preferredColorScheme: .dark,
                 canvasBackground: Color(red: 30.0 / 255.0, green: 25.0 / 255.0, blue: 22.0 / 255.0),
                 groupedBackground: Color(red: 30.0 / 255.0, green: 25.0 / 255.0, blue: 22.0 / 255.0),
                 surfaceBackground: Color(red: 43.0 / 255.0, green: 36.0 / 255.0, blue: 32.0 / 255.0),
                 primaryInk: ink,
                 secondaryInk: ink.opacity(increaseContrast ? 0.85 : 0.72),
-                tertiaryInk: ink.opacity(increaseContrast ? 0.74 : 0.58),
+                tertiaryInk: ink.opacity(increaseContrast ? 0.76 : 0.62),
                 separator: ink.opacity(increaseContrast ? 0.34 : 0.18),
                 criticalColor: Color(red: 255.0 / 255.0, green: 115.0 / 255.0, blue: 107.0 / 255.0),
                 cautionColor: Color(red: 229.0 / 255.0, green: 174.0 / 255.0, blue: 50.0 / 255.0)
@@ -569,15 +764,19 @@ public enum MobileDesignTokens {
                 effectiveAppIcon: effectiveAppIcon,
                 increaseContrast: increaseContrast,
                 accentTint: accentTint,
+                buttonTint: buttonTint,
                 accentColor: accentColor,
                 accentButtonFill: accentButtonFill,
+                accentSoftFill: accentSoftFill,
+                selectionBackground: selectionBackground,
+                selectionBorder: selectionBorder,
                 preferredColorScheme: .light,
                 canvasBackground: Color(red: 238.0 / 255.0, green: 243.0 / 255.0, blue: 248.0 / 255.0),
                 groupedBackground: Color(red: 238.0 / 255.0, green: 243.0 / 255.0, blue: 248.0 / 255.0),
                 surfaceBackground: Color(red: 247.0 / 255.0, green: 250.0 / 255.0, blue: 252.0 / 255.0),
                 primaryInk: ink,
                 secondaryInk: ink.opacity(increaseContrast ? 0.84 : 0.72),
-                tertiaryInk: ink.opacity(increaseContrast ? 0.74 : 0.60),
+                tertiaryInk: ink.opacity(increaseContrast ? 0.76 : 0.66),
                 separator: ink.opacity(increaseContrast ? 0.32 : 0.16),
                 criticalColor: Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0),
                 cautionColor: Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0 / 255.0)
@@ -593,15 +792,19 @@ public enum MobileDesignTokens {
                 effectiveAppIcon: effectiveAppIcon,
                 increaseContrast: increaseContrast,
                 accentTint: accentTint,
+                buttonTint: buttonTint,
                 accentColor: accentColor,
                 accentButtonFill: accentButtonFill,
+                accentSoftFill: accentSoftFill,
+                selectionBackground: selectionBackground,
+                selectionBorder: selectionBorder,
                 preferredColorScheme: .light,
                 canvasBackground: Color(red: 241.0 / 255.0, green: 234.0 / 255.0, blue: 222.0 / 255.0),
                 groupedBackground: Color(red: 241.0 / 255.0, green: 234.0 / 255.0, blue: 222.0 / 255.0),
                 surfaceBackground: Color(red: 248.0 / 255.0, green: 243.0 / 255.0, blue: 235.0 / 255.0),
                 primaryInk: ink,
                 secondaryInk: ink.opacity(increaseContrast ? 0.84 : 0.72),
-                tertiaryInk: ink.opacity(increaseContrast ? 0.74 : 0.60),
+                tertiaryInk: ink.opacity(increaseContrast ? 0.78 : 0.68),
                 separator: ink.opacity(increaseContrast ? 0.34 : 0.18),
                 criticalColor: Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0),
                 cautionColor: Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0 / 255.0)
@@ -630,18 +833,21 @@ public enum MobileDesignTokens {
         return "-\(formatDuration(remaining))"
     }
 
-    /// Plain summary string for a `Track` artist list.
+    /// Formats a sample rate in Hz cleanly (`44.1 kHz`, `48 kHz`, `96 kHz`, `192 kHz`).
+    public static func formatSampleRate(hz: Int) -> String {
+        guard hz > 0 else { return "-" }
+        if hz % 1000 == 0 {
+            return "\(hz / 1000) kHz"
+        }
+        return String(format: "%.1f kHz", Double(hz) / 1000.0)
+    }
+
+    /// Plain summary string for a `Track` artist list (`"; "` separator matching macOS).
     public static func artistDisplayName(for track: Track) -> String {
-        let joined = track.artists
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: ", ")
-        if !joined.isEmpty { return joined }
-        let albumArtists = track.albumArtists
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: ", ")
-        return albumArtists.isEmpty ? "Unknown Artist" : albumArtists
+        let artist = track.artistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !artist.isEmpty { return artist }
+        let albumArtist = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+        return albumArtist.isEmpty ? "Unknown Artist" : albumArtist
     }
 
     /// Plain summary string for a `Track` title.
@@ -653,11 +859,15 @@ public enum MobileDesignTokens {
 
     private static func adaptiveColor(
         light: (Double, Double, Double),
-        dark: (Double, Double, Double)
+        dark: (Double, Double, Double),
+        lightAlpha: Double = 1.0,
+        darkAlpha: Double = 1.0
     ) -> Color {
         Color(uiColor: UIColor { traits in
-            let rgb = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: rgb.0 / 255.0, green: rgb.1 / 255.0, blue: rgb.2 / 255.0, alpha: 1.0)
+            let isDark = traits.userInterfaceStyle == .dark
+            let rgb = isDark ? dark : light
+            let alpha = isDark ? darkAlpha : lightAlpha
+            return UIColor(red: rgb.0 / 255.0, green: rgb.1 / 255.0, blue: rgb.2 / 255.0, alpha: alpha)
         })
     }
 }
@@ -682,6 +892,10 @@ private struct MobileSupporterEntitlementKey: EnvironmentKey {
 
 private struct IPadOpenNowPlayingActionKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
+}
+
+private struct IPadSelectSidebarDestinationKey: EnvironmentKey {
+    static let defaultValue: ((IPadSidebarDestination) -> Void)? = nil
 }
 
 public extension EnvironmentValues {
@@ -709,6 +923,11 @@ public extension EnvironmentValues {
         get { self[IPadOpenNowPlayingActionKey.self] }
         set { self[IPadOpenNowPlayingActionKey.self] = newValue }
     }
+
+    var iPadSelectSidebarDestination: ((IPadSidebarDestination) -> Void)? {
+        get { self[IPadSelectSidebarDestinationKey.self] }
+        set { self[IPadSelectSidebarDestinationKey.self] = newValue }
+    }
 }
 
 private struct IPadNowPlayingToolbarItemModifier: ViewModifier {
@@ -724,10 +943,73 @@ private struct IPadNowPlayingToolbarItemModifier: ViewModifier {
                     } label: {
                         Image(systemName: "waveform")
                     }
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel("Open Now Playing")
                 }
             }
         }
+    }
+}
+
+private struct MobileProminentButtonTintModifier: ViewModifier {
+    @Environment(\.mobileThemePalette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .tint(palette.buttonTint)
+            .listItemTint(.fixed(.white))
+            .foregroundStyle(.white)
+    }
+}
+
+private struct MobileGroupedListSurfaceModifier: ViewModifier {
+    @Environment(\.mobileThemePalette) private var palette
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if palette.usesCustomSurface {
+            content
+                .scrollContentBackground(.hidden)
+                .background(palette.groupedBackground)
+        } else {
+            content
+        }
+    }
+}
+
+private struct MobileSheetThemeModifier: ViewModifier {
+    @Environment(\.mobileCosmetics) private var cosmetics
+    @Environment(\.mobileSupporterEntitlement) private var entitlement
+
+    func body(content: Content) -> some View {
+        content.mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+    }
+}
+
+private struct MobileReadableFormMarginsModifier: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var measuredWidth: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let shouldConstrain = horizontalSizeClass == .regular && measuredWidth > 760
+        let inset = shouldConstrain ? max(20, floor((measuredWidth - 720) / 2)) : nil
+        content
+            .background(
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear {
+                            if abs(measuredWidth - proxy.size.width) > 1 {
+                                measuredWidth = proxy.size.width
+                            }
+                        }
+                        .onChange(of: proxy.size.width) { _, newWidth in
+                            if abs(measuredWidth - newWidth) > 1 {
+                                measuredWidth = newWidth
+                            }
+                        }
+                }
+            )
+            .contentMargins(.horizontal, inset, for: .scrollContent)
     }
 }
 
@@ -787,6 +1069,26 @@ public extension View {
         entitlement: SupporterEntitlement = .free
     ) -> some View {
         modifier(MobileThemeModifier(cosmetics: cosmetics, entitlement: entitlement))
+    }
+
+    /// Re-applies the active theme palette and preferred color scheme on presented child sheets.
+    func mobileSheetTheme() -> some View {
+        modifier(MobileSheetThemeModifier())
+    }
+
+    /// Applies the WCAG-AA white-text-safe button fill tint to `.borderedProminent` CTAs.
+    func mobileProminentButtonTint() -> some View {
+        modifier(MobileProminentButtonTintModifier())
+    }
+
+    /// Paints the active custom theme's grouped background behind `Form` and grouped `List` views.
+    func mobileGroupedListSurface() -> some View {
+        modifier(MobileGroupedListSurfaceModifier())
+    }
+
+    /// Constrains wide grouped forms on 11-inch and 13-inch iPad landscape to a ~720 pt readable measure.
+    func mobileReadableFormMargins() -> some View {
+        modifier(MobileReadableFormMarginsModifier())
     }
 
     /// Clips artwork with continuous corners and a contrast-aware hairline border.

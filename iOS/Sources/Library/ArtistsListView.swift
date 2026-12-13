@@ -4,14 +4,17 @@ import SwiftUI
 /// Alphabetical list of library artists grouped by canonical Album Artist.
 public struct ArtistsListView: View {
     @ObservedObject private var store: MobileLibraryStore
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileLayoutMetrics) private var metrics
 
     public init(store: MobileLibraryStore) {
         self.store = store
     }
 
     private var iPadColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: 170, maximum: 220), spacing: 20, alignment: .top)]
+        [GridItem(.adaptive(minimum: 194, maximum: 256), spacing: 20, alignment: .top)]
     }
 
     public var body: some View {
@@ -22,7 +25,7 @@ public struct ArtistsListView: View {
                     systemImage: "music.mic",
                     description: Text("Artists appear once songs are synced or imported.")
                 )
-            } else if horizontalSizeClass == .regular {
+            } else if horizontalSizeClass == .regular && !typeSize.isAccessibilitySize {
                 ScrollView {
                     LazyVGrid(columns: iPadColumns, spacing: 24) {
                         ForEach(store.artists) { artist in
@@ -38,27 +41,30 @@ public struct ArtistsListView: View {
                                         cache: store.artworkCache
                                     )
                                     .frame(width: 136, height: 136)
+                                    .accessibilityHidden(true)
 
                                     VStack(spacing: 2) {
                                         Text(artist.name)
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
+                                            .foregroundStyle(palette.primaryInk)
+                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                         Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                                            .foregroundStyle(palette.secondaryInk)
+                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                     }
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(12)
-                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .buttonStyle(.plain)
+                            .mobilePointerHover(.lift)
                         }
                     }
-                    .padding(24)
+                    .padding(metrics.horizontalMargin)
                 }
+                .background(palette.canvasBackground)
             } else {
                 List(store.artists) { artist in
                     NavigationLink {
@@ -77,15 +83,18 @@ public struct ArtistsListView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(artist.name)
                                     .font(.body)
-                                    .lineLimit(1)
+                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                 Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
                     }
+                    .mobilePointerHover(.highlight)
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(palette.canvasBackground)
             }
         }
         .navigationTitle("Artists")
@@ -97,7 +106,12 @@ public struct ArtistDetailView: View {
     public let artistKey: String
     @ObservedObject private var store: MobileLibraryStore
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileLayoutMetrics) private var metrics
     @State private var tracksToEditTags: [Track]?
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var removal: SongRemoval?
 
     public init(artistKey: String, store: MobileLibraryStore) {
         self.artistKey = artistKey
@@ -111,7 +125,7 @@ public struct ArtistDetailView: View {
     public var body: some View {
         Group {
             if let artist {
-                if horizontalSizeClass == .regular {
+                if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
                     iPadArtistDetailBody(artist)
                 } else {
                     compactArtistDetailBody(artist)
@@ -124,14 +138,26 @@ public struct ArtistDetailView: View {
                 )
             }
         }
+        .iPadNowPlayingToolbarItem()
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
             set: { if !$0 { tracksToEditTags = nil } }
         )) {
             if let chosen = tracksToEditTags {
                 MobileTagEditorSheet(tracks: chosen, store: store)
+                    .mobileSheetTheme()
             }
         }
+        .sheet(isPresented: Binding(
+            get: { trackIDsToAddToPlaylist != nil },
+            set: { if !$0 { trackIDsToAddToPlaylist = nil } }
+        )) {
+            if let ids = trackIDsToAddToPlaylist {
+                AddToPlaylistSheet(trackIDs: ids, store: store)
+                    .mobileSheetTheme()
+            }
+        }
+        .confirmSongRemoval($removal, store: store)
     }
 
     private func iPadArtistDetailBody(_ artist: MobileArtistGroup) -> some View {
@@ -144,6 +170,8 @@ public struct ArtistDetailView: View {
                         Label("Play All", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
+                    .mobileProminentButtonTint()
+                    .mobilePointerHover(.highlight)
 
                     Button {
                         store.play(tracks: artist.tracks.shuffled(), startingAt: 0)
@@ -151,12 +179,13 @@ public struct ArtistDetailView: View {
                         Label("Shuffle", systemImage: "shuffle")
                     }
                     .buttonStyle(.bordered)
+                    .mobilePointerHover(.highlight)
 
                     Spacer()
 
                     Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
 
                 ForEach(AlbumReleaseType.allCases) { releaseType in
@@ -165,6 +194,7 @@ public struct ArtistDetailView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(releaseType.pluralDisplayName)
                                 .font(.title3.weight(.semibold))
+                                .accessibilityAddTraits(.isHeader)
 
                             LazyVGrid(
                                 columns: [GridItem(.adaptive(minimum: 164, maximum: 220), spacing: 18, alignment: .top)],
@@ -178,22 +208,23 @@ public struct ArtistDetailView: View {
                                             MobileArtworkImage(
                                                 artworkHash: album.artworkHash,
                                                 trackFilePath: album.tracks.first?.filePath,
-                                                size: 180,
+                                                size: 220,
                                                 cornerRadius: 8,
                                                 cache: store.artworkCache
                                             )
                                             Text(album.title)
                                                 .font(.subheadline.weight(.medium))
-                                                .foregroundStyle(.primary)
+                                                .foregroundStyle(palette.primaryInk)
                                                 .lineLimit(1)
                                             Text(album.year.map { "\($0) · \(MobileLibraryFormatting.songCountLabel(album.trackCount))" } ?? MobileLibraryFormatting.songCountLabel(album.trackCount))
                                                 .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(palette.secondaryInk)
                                                 .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     }
                                     .buttonStyle(.plain)
+                                    .mobilePointerHover(.lift)
                                 }
                             }
                         }
@@ -203,11 +234,12 @@ public struct ArtistDetailView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Songs")
                         .font(.title3.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
 
                     VStack(spacing: 0) {
                         ForEach(Array(artist.tracks.enumerated()), id: \.element.id) { index, track in
                             artistTrackRow(index: index, track: track, tracks: artist.tracks)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, 6)
                                 .padding(.horizontal, 14)
                             if index < artist.tracks.count - 1 {
                                 Divider()
@@ -215,35 +247,24 @@ public struct ArtistDetailView: View {
                             }
                         }
                     }
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
-            .padding(24)
+            .padding(metrics.horizontalMargin)
         }
+        .background(palette.canvasBackground)
         .navigationTitle(artist.name)
-        .iPadNowPlayingToolbarItem()
     }
 
     private func compactArtistDetailBody(_ artist: MobileArtistGroup) -> some View {
         List {
             Section {
-                HStack(spacing: 12) {
-                    Button {
-                        store.play(tracks: artist.tracks, startingAt: 0)
-                    } label: {
-                        Label("Play All", systemImage: "play.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    Button {
-                        store.play(tracks: artist.tracks.shuffled(), startingAt: 0)
-                    } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                }
+                MobilePlayShuffleBar(
+                    playTitle: "Play All",
+                    regularMaxWidth: 380,
+                    onPlay: { store.play(tracks: artist.tracks, startingAt: 0) },
+                    onShuffle: { store.play(tracks: artist.tracks.shuffled(), startingAt: 0) }
+                )
                 .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
             }
 
@@ -268,20 +289,17 @@ public struct ArtistDetailView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(album.title)
                                             .font(.body)
-                                            .lineLimit(1)
-                                        HStack(spacing: 4) {
-                                            if let year = album.year {
-                                                Text(String(year))
-                                                    .monospacedDigit()
-                                                Text("·")
-                                            }
-                                            Text(MobileLibraryFormatting.songCountLabel(album.trackCount))
-                                        }
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                                        let meta = album.year.map { "\($0) · \(MobileLibraryFormatting.songCountLabel(album.trackCount))" }
+                                            ?? MobileLibraryFormatting.songCountLabel(album.trackCount)
+                                        Text(meta)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .monospacedDigit()
                                     }
                                 }
                             }
+                            .mobilePointerHover(.highlight)
                         }
                     }
                 }
@@ -294,69 +312,20 @@ public struct ArtistDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
         .navigationTitle(artist.name)
     }
 
     private func artistTrackRow(index: Int, track: Track, tracks: [Track]) -> some View {
-        let isPlayingThis = store.nowPlayingTrackID == track.id
-        return HStack(spacing: 10) {
-            Button {
-                store.play(tracks: tracks, startingAt: index)
-            } label: {
-                HStack(spacing: 10) {
-                    if isPlayingThis {
-                        Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
-                            .font(.caption)
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 18)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.displayTitle)
-                            .font(.body.weight(isPlayingThis ? .semibold : .regular))
-                            .foregroundStyle(isPlayingThis ? Color.accentColor : Color.primary)
-                            .lineLimit(1)
-                        Text(track.album)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Menu {
-                Button {
-                    store.playNext([track])
-                } label: {
-                    Label("Play Next", systemImage: "text.insert")
-                }
-                Button {
-                    store.addToQueue([track])
-                } label: {
-                    Label("Add to Queue", systemImage: "text.append")
-                }
-                Button {
-                    Task { await store.toggleLoved(for: track) }
-                } label: {
-                    Label(track.isLoved ? "Remove Love" : "Love", systemImage: track.isLoved ? "heart.slash" : "heart")
-                }
-                Button {
-                    tracksToEditTags = [track]
-                } label: {
-                    Label("Edit Tags", systemImage: "tag")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-            }
-            .accessibilityLabel("More actions for \(track.displayTitle)")
-        }
+        MobileRichTrackRow(
+            track: track,
+            subtitle: track.album,
+            showArtwork: false,
+            store: store,
+            onPlay: { store.play(tracks: tracks, startingAt: index) },
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+            onEditTags: { tracksToEditTags = $0 },
+            onRequestRemoval: { removal = $0 }
+        )
     }
 }

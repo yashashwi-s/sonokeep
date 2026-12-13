@@ -7,18 +7,52 @@ import SonoKeepSync
 // MARK: - Supporting Models for Mac iPhone Sync UI
 
 /// Preset space limit choices for selective iPhone/iPad Wi-Fi Sync.
-public enum MacSyncSpaceLimitPreset: Int64, CaseIterable, Identifiable, Sendable, Hashable {
-    case unlimited = 0
-    case gb8 = 8_000_000_000
-    case gb16 = 16_000_000_000
-    case gb32 = 32_000_000_000
-    case gb64 = 64_000_000_000
-    case gb128 = 128_000_000_000
+public enum MacSyncSpaceLimitPreset: CaseIterable, Identifiable, Sendable, Hashable {
+    case unlimited
+    case gb8
+    case gb16
+    case gb32
+    case gb64
+    case gb128
+    case gb256
+    case gb512
+    case custom(Int64)
+
+    public static var allCases: [MacSyncSpaceLimitPreset] {
+        [.unlimited, .gb8, .gb16, .gb32, .gb64, .gb128, .gb256, .gb512]
+    }
+
+    /// Returns standard presets plus `.custom(bytes)` when `bytes` does not match a standard preset,
+    /// so SwiftUI pickers never lose or truncate iOS-configured custom space limits.
+    public static func cases(including bytes: Int64?) -> [MacSyncSpaceLimitPreset] {
+        let resolved = from(bytes: bytes)
+        if case .custom = resolved {
+            return allCases + [resolved]
+        }
+        return allCases
+    }
 
     public var id: Int64 { rawValue }
 
+    public var rawValue: Int64 {
+        switch self {
+        case .unlimited: return 0
+        case .gb8: return 8_000_000_000
+        case .gb16: return 16_000_000_000
+        case .gb32: return 32_000_000_000
+        case .gb64: return 64_000_000_000
+        case .gb128: return 128_000_000_000
+        case .gb256: return 256_000_000_000
+        case .gb512: return 512_000_000_000
+        case .custom(let value): return value
+        }
+    }
+
     public var bytes: Int64? {
-        self == .unlimited ? nil : rawValue
+        switch self {
+        case .unlimited: return nil
+        default: return rawValue
+        }
     }
 
     public var displayName: String {
@@ -29,6 +63,14 @@ public enum MacSyncSpaceLimitPreset: Int64, CaseIterable, Identifiable, Sendable
         case .gb32: return "32 GB"
         case .gb64: return "64 GB"
         case .gb128: return "128 GB"
+        case .gb256: return "256 GB"
+        case .gb512: return "512 GB"
+        case .custom(let value):
+            let gb = Double(value) / 1_000_000_000.0
+            if abs(gb - gb.rounded()) < 0.05 {
+                return "\(Int(gb.rounded())) GB (Custom)"
+            }
+            return String(format: "%.1f GB (Custom)", gb)
         }
     }
 
@@ -37,9 +79,7 @@ public enum MacSyncSpaceLimitPreset: Int64, CaseIterable, Identifiable, Sendable
         if let exact = Self.allCases.first(where: { $0.rawValue == bytes }) {
             return exact
         }
-        return Self.allCases
-            .filter { $0 != .unlimited }
-            .min(by: { abs($0.rawValue - bytes) < abs($1.rawValue - bytes) }) ?? .unlimited
+        return .custom(bytes)
     }
 }
 

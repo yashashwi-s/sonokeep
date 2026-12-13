@@ -214,6 +214,8 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
     public var lyricsSyncedLRC: String?
     public var isCompilation: Bool?
     public var customFields: [String: [String]]?
+    public var artworkHash: String?
+    public var artworkRemoved: Bool?
 
     public init(
         trackID: UUID,
@@ -236,7 +238,9 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
         lyricsPlain: String? = nil,
         lyricsSyncedLRC: String? = nil,
         isCompilation: Bool? = nil,
-        customFields: [String: [String]]? = nil
+        customFields: [String: [String]]? = nil,
+        artworkHash: String? = nil,
+        artworkRemoved: Bool? = nil
     ) {
         self.trackID = trackID
         self.userEditedFields = userEditedFields
@@ -259,6 +263,8 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
         self.lyricsSyncedLRC = lyricsSyncedLRC
         self.isCompilation = isCompilation
         self.customFields = customFields
+        self.artworkHash = artworkHash
+        self.artworkRemoved = artworkRemoved
     }
 }
 
@@ -802,6 +808,26 @@ public enum SyncMergeEngine {
                 if let val = incoming.isCompilation {
                     if merged.isCompilation != val {
                         merged.isCompilation = val
+                        applied.insert(rawField)
+                    } else {
+                        merged.userEditedFields.insert(rawField)
+                    }
+                }
+            case .artwork:
+                if incoming.artworkRemoved == true {
+                    if merged.artworkHash != nil || merged.hasFrontCover {
+                        merged.artworkHash = nil
+                        merged.artworkWidth = 0
+                        merged.artworkHeight = 0
+                        merged.hasFrontCover = false
+                        applied.insert(rawField)
+                    } else {
+                        merged.userEditedFields.insert(rawField)
+                    }
+                } else if let hash = incoming.artworkHash, !hash.isEmpty {
+                    if merged.artworkHash != hash || !merged.hasFrontCover {
+                        merged.artworkHash = hash
+                        merged.hasFrontCover = true
                         applied.insert(rawField)
                     } else {
                         merged.userEditedFields.insert(rawField)

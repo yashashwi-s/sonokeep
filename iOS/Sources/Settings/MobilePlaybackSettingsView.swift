@@ -27,13 +27,13 @@ public struct MobileLoudnessScanStatus: Sendable, Equatable {
             return "Scanning in background"
         }
         if totalNeedingScan > 0 {
-            return "\(totalNeedingScan) \(totalNeedingScan == 1 ? "track" : "tracks") unscanned"
+            return "\(totalNeedingScan) \(totalNeedingScan == 1 ? "song" : "songs") unscanned"
         }
         return "Up to date"
     }
 }
 
-/// Native grouped Playback settings screen: Loudness Levelling (ReplayGain + background scan),
+/// Native grouped Playback settings screen: Loudness Leveling (ReplayGain + background scan),
 /// Per-Output EQ link, Crossfade toggle & duration slider, and Sleep Timer link.
 public struct MobilePlaybackSettingsView: View {
     @Binding public var loudnessLevellingEnabled: Bool
@@ -45,6 +45,8 @@ public struct MobilePlaybackSettingsView: View {
     public let activeRouteName: String
     public let perRouteEQ: PerRouteEQStore
     public let sleepTimerStatusText: String
+    public let sleepTimerEndOfSong: Bool
+    public let playbackClock: MobilePlaybackClock?
 
     public let onStartLoudnessScan: () -> Void
     public let onStopLoudnessScan: () -> Void
@@ -53,6 +55,7 @@ public struct MobilePlaybackSettingsView: View {
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(
         loudnessLevellingEnabled: Binding<Bool>,
@@ -63,6 +66,8 @@ public struct MobilePlaybackSettingsView: View {
         activeRouteName: String = "Speaker",
         perRouteEQ: PerRouteEQStore = PerRouteEQStore(),
         sleepTimerStatusText: String = "Off",
+        sleepTimerEndOfSong: Bool = false,
+        playbackClock: MobilePlaybackClock? = nil,
         onStartLoudnessScan: @escaping () -> Void = {},
         onStopLoudnessScan: @escaping () -> Void = {},
         onOpenPerRouteEQ: @escaping () -> Void = {},
@@ -76,34 +81,51 @@ public struct MobilePlaybackSettingsView: View {
         self.activeRouteName = activeRouteName
         self.perRouteEQ = perRouteEQ
         self.sleepTimerStatusText = sleepTimerStatusText
+        self.sleepTimerEndOfSong = sleepTimerEndOfSong
+        self.playbackClock = playbackClock
         self.onStartLoudnessScan = onStartLoudnessScan
         self.onStopLoudnessScan = onStopLoudnessScan
         self.onOpenPerRouteEQ = onOpenPerRouteEQ
         self.onOpenSleepTimer = onOpenSleepTimer
     }
 
+    private var customRowBackground: Color? {
+        palette.usesCustomSurface ? palette.surfaceBackground : nil
+    }
+
     public var body: some View {
         Form {
             loudnessSection
+                .listRowBackground(customRowBackground)
             equalizerSection
+                .listRowBackground(customRowBackground)
             crossfadeSection
+                .listRowBackground(customRowBackground)
             sleepTimerSection
+                .listRowBackground(customRowBackground)
             formatsSection
+                .listRowBackground(customRowBackground)
         }
         .formStyle(.grouped)
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
     }
 
-    // MARK: - Loudness Levelling (ReplayGain + Background On-Device Scan)
+    // MARK: - Loudness Leveling (ReplayGain + Background On-Device Scan)
 
     private var loudnessSection: some View {
         Section {
-            Toggle("Loudness Leveling", isOn: $loudnessLevellingEnabled)
-                .accessibilityHint("Balances volume across tracks using ReplayGain tags or on-device loudness data.")
+            Toggle("Loudness Leveling (ReplayGain)", isOn: $loudnessLevellingEnabled)
+                .accessibilityHint("Balances volume across songs using ReplayGain tags or on-device loudness data.")
 
-            HStack(spacing: MobileDesignTokens.space12) {
+            let scanRowLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: MobileDesignTokens.space8))
+                : AnyLayout(HStackLayout(spacing: MobileDesignTokens.space12))
+
+            scanRowLayout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Background Loudness Scan")
                         .foregroundStyle(palette.primaryInk)
@@ -111,35 +133,41 @@ public struct MobilePlaybackSettingsView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
                 }
+                .accessibilityElement(children: .combine)
 
-                Spacer()
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Spacer()
+                }
 
-                if loudnessScanStatus.isScanning {
-                    ProgressView()
-                        .controlSize(.small)
-                        .padding(.trailing, MobileDesignTokens.space4)
+                HStack(spacing: MobileDesignTokens.space8) {
+                    if loudnessScanStatus.isScanning {
+                        ProgressView()
+                            .controlSize(.small)
+                            .accessibilityHidden(true)
 
-                    Button("Stop") {
-                        onStopLoudnessScan()
+                        Button("Stop") {
+                            onStopLoudnessScan()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel("Stop background loudness scan")
+                    } else {
+                        Button("Scan Now") {
+                            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                            onStartLoudnessScan()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel("Scan songs for loudness now")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .mobilePointerHover(.highlight)
-                } else {
-                    Button("Scan Now") {
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                        onStartLoudnessScan()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .mobilePointerHover(.highlight)
                 }
             }
-            .accessibilityElement(children: .combine)
         } header: {
             Text("Loudness")
         } footer: {
-            Text("Applies ReplayGain tags when present and measures remaining tracks on device in the background. Audio files are never modified.")
+            Text("Applies ReplayGain tags when present and measures remaining songs on device in the background. Audio files are never modified.")
         }
     }
 
@@ -147,45 +175,40 @@ public struct MobilePlaybackSettingsView: View {
 
     private var equalizerSection: some View {
         let activeEQ = perRouteEQ.settings(for: activeRouteKind)
-        let activeRoutesCount = AudioOutputRouteKind.allCases.filter { perRouteEQ.settings(for: $0).isEnabled }.count
+        let isActiveDSP = activeEQ.isEnabled || activeEQ.headphoneProfileID != nil || activeEQ.crossfeedPreset != .off
+        let activeRoutesCount = AudioOutputRouteKind.allCases.filter {
+            let s = perRouteEQ.settings(for: $0)
+            return s.isEnabled || s.headphoneProfileID != nil || s.crossfeedPreset != .off
+        }.count
 
         return Section {
             Button {
                 onOpenPerRouteEQ()
             } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    Label("Per-Output EQ", systemImage: "slider.horizontal.3")
-                        .foregroundStyle(palette.primaryInk)
-
-                    Spacer()
-
-                    Text("\(activeRouteName) · \(activeEQ.isEnabled ? "On" : "Off")")
+                LabeledContent {
+                    Text("\(activeRouteName) · \(isActiveDSP ? "On" : "Off")")
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.tertiaryInk)
-                        .accessibilityHidden(true)
+                } label: {
+                    Label("Per-Output EQ", systemImage: "slider.horizontal.3")
+                        .foregroundStyle(palette.primaryInk)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
             .accessibilityLabel("Per-Output Equalizer")
-            .accessibilityValue("\(activeRouteName), \(activeEQ.isEnabled ? "enabled" : "off")")
+            .accessibilityValue("\(activeRouteName), \(isActiveDSP ? "enabled" : "off")")
 
             if activeRoutesCount > 0 {
-                HStack {
-                    Text("Saved EQ Profiles")
-                        .foregroundStyle(palette.secondaryInk)
-                    Spacer()
+                LabeledContent {
                     Text("\(activeRoutesCount) \(activeRoutesCount == 1 ? "output" : "outputs") active")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
+                } label: {
+                    Text("Saved EQ Profiles")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.secondaryInk)
                 }
-                .font(.subheadline)
             }
         } header: {
             Text("Equalizer")
@@ -202,10 +225,7 @@ public struct MobilePlaybackSettingsView: View {
 
             if crossfadeEnabled {
                 VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
-                    HStack {
-                        Text("Duration")
-                            .foregroundStyle(palette.primaryInk)
-                        Spacer()
+                    LabeledContent("Duration") {
                         Text(String(format: "%.1f s", crossfadeDurationSeconds))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
@@ -224,7 +244,7 @@ public struct MobilePlaybackSettingsView: View {
         } header: {
             Text("Transitions")
         } footer: {
-            Text("Off by default. Never crossfades consecutive album tracks.")
+            Text("Off by default. Never crossfades consecutive album songs.")
         }
     }
 
@@ -232,30 +252,30 @@ public struct MobilePlaybackSettingsView: View {
 
     private var sleepTimerSection: some View {
         Section {
-            Button {
-                onOpenSleepTimer()
-            } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    Label("Sleep Timer", systemImage: "moon.zzz")
-                        .foregroundStyle(palette.primaryInk)
-
-                    Spacer()
-
-                    Text(sleepTimerStatusText)
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(palette.secondaryInk)
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.tertiaryInk)
-                        .accessibilityHidden(true)
+            if let playbackClock {
+                PlaybackSettingsSleepTimerRow(
+                    clock: playbackClock,
+                    sleepTimerEndOfSong: sleepTimerEndOfSong,
+                    onTap: onOpenSleepTimer
+                )
+            } else {
+                Button {
+                    onOpenSleepTimer()
+                } label: {
+                    LabeledContent {
+                        Text(sleepTimerStatusText)
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(palette.secondaryInk)
+                    } label: {
+                        Label("Sleep Timer", systemImage: "moon.zzz")
+                            .foregroundStyle(palette.primaryInk)
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Sleep Timer")
+                .accessibilityValue(sleepTimerStatusText)
             }
-            .buttonStyle(.plain)
-            .mobilePointerHover(.highlight)
-            .accessibilityLabel("Sleep Timer")
-            .accessibilityValue(sleepTimerStatusText)
         } header: {
             Text("Timer")
         } footer: {
@@ -273,11 +293,45 @@ public struct MobilePlaybackSettingsView: View {
                     .foregroundStyle(palette.secondaryInk)
                 Text("DSD (.dsf, .dff) and WMA (.wma) are not supported on iPhone and iPad.")
                     .font(.footnote)
-                    .foregroundStyle(palette.tertiaryInk)
+                    .foregroundStyle(palette.secondaryInk)
             }
             .padding(.vertical, MobileDesignTokens.space4)
         } header: {
             Text("Audio Engine")
         }
+    }
+}
+
+private struct PlaybackSettingsSleepTimerRow: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let sleepTimerEndOfSong: Bool
+    let onTap: () -> Void
+    @Environment(\.mobileThemePalette) private var palette
+
+    private var statusText: String {
+        if sleepTimerEndOfSong {
+            return "End of this song"
+        }
+        if let rem = clock.sleepTimerRemainingSeconds, rem > 0 {
+            return MobileDesignTokens.formatDuration(rem)
+        }
+        return "Off"
+    }
+
+    var body: some View {
+        Button(action: onTap) {
+            LabeledContent {
+                Text(statusText)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk)
+            } label: {
+                Label("Sleep Timer", systemImage: "moon.zzz")
+                    .foregroundStyle(palette.primaryInk)
+            }
+            .contentShape(Rectangle())
+        }
+        .mobilePointerHover(.highlight)
+        .accessibilityLabel("Sleep Timer")
+        .accessibilityValue(statusText)
     }
 }

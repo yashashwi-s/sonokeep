@@ -8,6 +8,8 @@ import SonoKeepIntegrations
 
 public struct LibraryHealthView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     private enum HealthSelection: Hashable {
         case category(LibraryHealthIssueKind)
@@ -29,6 +31,7 @@ public struct LibraryHealthView: View {
     @State private var relinkSearchFolders: [URL] = []
     @State private var relinkFingerprintThreshold: Double = 0.85
     @State private var isRelinkingScan: Bool = false
+    @State private var relinkScanTask: Task<Void, Never>?
     @State private var relinkCandidates: [RelinkCandidate] = []
     @State private var selectedRelinkTrackIDs: Set<UUID> = []
     @State private var isCommittingRelink: Bool = false
@@ -64,7 +67,7 @@ public struct LibraryHealthView: View {
             rightDetailPane
                 .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
         .onAppear {
             if appState.latestHealthReport == nil && !appState.allTracks.isEmpty {
                 appState.runHealthScan()
@@ -76,6 +79,10 @@ public struct LibraryHealthView: View {
             if relinkSearchFolders.isEmpty, let firstRoot = appState.sources.first?.rootPath {
                 relinkSearchFolders = [URL(fileURLWithPath: firstRoot)]
             }
+        }
+        .onDisappear {
+            relinkScanTask?.cancel()
+            relinkScanTask = nil
         }
     }
 
@@ -89,7 +96,7 @@ public struct LibraryHealthView: View {
                     let score = report?.healthScore ?? 100
                     Text("Health: \(score) / 100")
                         .font(.system(.subheadline, design: .monospaced).weight(.semibold))
-                        .foregroundStyle(score < 50 ? .red : .primary)
+                        .foregroundStyle(score < 50 ? palette.criticalTextColor : palette.ink)
 
                     Spacer()
 
@@ -160,7 +167,7 @@ public struct LibraryHealthView: View {
                             Text("\(kindIssues.count)")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(
-                                    hasCritical ? Color.red : (kindIssues.isEmpty ? Color.secondary.opacity(0.5) : Color.primary)
+                                    hasCritical ? palette.criticalTextColor : (kindIssues.isEmpty ? palette.tertiaryInk : palette.ink)
                                 )
                         }
                         .tag(HealthSelection.category(kind))
@@ -175,7 +182,7 @@ public struct LibraryHealthView: View {
                         Spacer()
                         Text("\(missingTracksForRelink.count)")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(missingTracksForRelink.isEmpty ? Color.secondary.opacity(0.5) : Color.primary)
+                            .foregroundStyle(missingTracksForRelink.isEmpty ? palette.tertiaryInk : palette.ink)
                     }
                     .tag(HealthSelection.relinker)
                 }
@@ -188,14 +195,14 @@ public struct LibraryHealthView: View {
                         Spacer()
                         Text(appState.preferences.ripVerificationEnabled ? "On" : "Off")
                             .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     .tag(HealthSelection.ripVerification)
                 }
             }
             .listStyle(.sidebar)
         }
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.35))
+        .background(palette.surface)
     }
 
     // MARK: - Right Detail Pane
@@ -261,10 +268,10 @@ public struct LibraryHealthView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                     )
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
@@ -319,7 +326,7 @@ public struct LibraryHealthView: View {
                             Divider()
                         }
                     }
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                 }
             }
         }
@@ -341,15 +348,16 @@ public struct LibraryHealthView: View {
                 } label: {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 14, height: 18)
+                        .foregroundStyle(palette.secondaryInk)
+                        .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isExpanded ? "Collapse affected tracks" : "Expand affected tracks")
 
                 // Severity text
                 Text(issue.severity.label)
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(issue.severity == .critical ? Color.red : Color.secondary)
+                    .foregroundStyle(issue.severity.color(for: palette))
                     .frame(width: 52, alignment: .leading)
 
                 // Issue summary
@@ -415,12 +423,12 @@ public struct LibraryHealthView: View {
                             .padding(.vertical, 4)
                     }
                 }
-                .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+                .background(palette.surface)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                 .padding(.leading, 24)
             }
         }
@@ -436,6 +444,7 @@ public struct LibraryHealthView: View {
                 previewTagAutoFix(for: issue)
             }
             .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
             .controlSize(.small)
 
         case .missingArtwork:
@@ -450,6 +459,7 @@ public struct LibraryHealthView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .disabled(isBusy)
                 .help(isLibraryOnly
@@ -466,6 +476,7 @@ public struct LibraryHealthView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .disabled(isBusy)
                 .help(isLibraryOnly
@@ -494,6 +505,7 @@ public struct LibraryHealthView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
             .controlSize(.small)
             .disabled(isBusy)
             .help(isLibraryOnly
@@ -515,6 +527,7 @@ public struct LibraryHealthView: View {
                 selection = .relinker
             }
             .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
             .controlSize(.small)
 
         case .mixedSampleRates, .corruptOrTruncated:
@@ -545,7 +558,7 @@ public struct LibraryHealthView: View {
                 .controlSize(.small)
 
                 Button {
-                    Task { await runFileRelinkerScan() }
+                    startFileRelinkerScan()
                 } label: {
                     if isRelinkingScan {
                         ProgressView().controlSize(.small)
@@ -554,6 +567,7 @@ public struct LibraryHealthView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .disabled(isRelinkingScan || missingTracksForRelink.isEmpty || relinkSearchFolders.isEmpty)
             }
@@ -567,33 +581,50 @@ public struct LibraryHealthView: View {
                 if relinkSearchFolders.isEmpty {
                     Text("No search folders selected.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 } else {
-                    Text("Roots: \(relinkSearchFolders.map(\.path).joined(separator: ", "))")
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                    Text("Folders: \(relinkSearchFolders.map(\.lastPathComponent).joined(separator: ", "))")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .help(relinkSearchFolders.map(\.path).joined(separator: "\n"))
                 }
 
                 Spacer()
 
                 Text("Threshold:")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                 Slider(value: $relinkFingerprintThreshold, in: 0.70...0.98, step: 0.01)
                     .controlSize(.small)
                     .frame(width: 120)
+                    .accessibilityLabel("Acoustic fingerprint match threshold")
+                    .accessibilityValue("\(Int((relinkFingerprintThreshold * 100).rounded())) percent")
                 Text("\(Int((relinkFingerprintThreshold * 100).rounded()))%")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .frame(width: 32, alignment: .trailing)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+            .background(palette.surface)
 
             Divider()
+
+            if isRelinkingScan {
+                WorkbenchBatchProgressBar(
+                    title: "Scanning folders for \(missingTracksForRelink.count) missing \(missingTracksForRelink.count == 1 ? "track" : "tracks")…",
+                    onCancel: {
+                        relinkScanTask?.cancel()
+                        relinkScanTask = nil
+                        isRelinkingScan = false
+                        statusBanner = "Relinker scan cancelled."
+                    }
+                )
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            }
 
             if let statusBanner {
                 WorkbenchNoticeBar(message: statusBanner, isError: false) { self.statusBanner = nil }
@@ -621,9 +652,9 @@ public struct LibraryHealthView: View {
             } else {
                 // Action strip
                 HStack(spacing: 8) {
-                    Text("\(relinkCandidates.count) match(es) · \(selectedRelinkTrackIDs.count) selected")
+                    Text("\(relinkCandidates.count) \(relinkCandidates.count == 1 ? "match" : "matches") · \(selectedRelinkTrackIDs.count) selected")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                     Spacer()
                     Button("Select All") {
                         selectedRelinkTrackIDs = Set(relinkCandidates.map(\.trackID))
@@ -647,6 +678,7 @@ public struct LibraryHealthView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(selectedRelinkTrackIDs.isEmpty || isCommittingRelink)
                 }
@@ -663,10 +695,10 @@ public struct LibraryHealthView: View {
                     Text("Confidence").frame(width: 100, alignment: .trailing)
                 }
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryInk)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
-                .background(Color(nsColor: .controlBackgroundColor).opacity(0.6))
+                .background(palette.surface)
 
                 Divider()
 
@@ -677,7 +709,7 @@ public struct LibraryHealthView: View {
                             let isChecked = selectedRelinkTrackIDs.contains(cand.trackID)
 
                             HStack(alignment: .top, spacing: 8) {
-                                Toggle("", isOn: Binding(
+                                Toggle("Select \(track?.displayTitle ?? URL(fileURLWithPath: cand.originalPath).lastPathComponent) for relinking", isOn: Binding(
                                     get: { isChecked },
                                     set: { on in
                                         if on { selectedRelinkTrackIDs.insert(cand.trackID) }
@@ -691,15 +723,16 @@ public struct LibraryHealthView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(track?.displayTitle ?? URL(fileURLWithPath: cand.originalPath).lastPathComponent)
                                         .font(.caption.weight(.medium))
+                                        .foregroundStyle(palette.ink)
                                         .lineLimit(1)
                                     Text("Old: \(cand.originalPath)")
                                         .font(.system(.caption2, design: .monospaced))
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(palette.tertiaryInk)
                                         .lineLimit(1)
                                         .truncationMode(.head)
                                     Text("New: \(cand.candidatePath)")
                                         .font(.system(.caption2, design: .monospaced))
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(palette.ink)
                                         .lineLimit(1)
                                         .truncationMode(.head)
                                 }
@@ -707,7 +740,7 @@ public struct LibraryHealthView: View {
 
                                 Text(cand.matchReason)
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(2)
                                     .frame(width: 120, alignment: .leading)
 
@@ -719,7 +752,7 @@ public struct LibraryHealthView: View {
                             Divider()
                         }
                     }
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                 }
             }
         }
@@ -920,17 +953,31 @@ public struct LibraryHealthView: View {
         }
     }
 
+    private func startFileRelinkerScan() {
+        relinkScanTask?.cancel()
+        relinkScanTask = Task {
+            await runFileRelinkerScan()
+        }
+    }
+
     private func runFileRelinkerScan() async {
         isRelinkingScan = true
         errorBanner = nil
         statusBanner = nil
-        defer { isRelinkingScan = false }
+        defer {
+            isRelinkingScan = false
+            relinkScanTask = nil
+        }
 
+        let missing = missingTracksForRelink
+        let folders = relinkSearchFolders
+        let threshold = relinkFingerprintThreshold
         let results = await FileRelinker.relinkMissingTracks(
-            missing: missingTracksForRelink,
-            searchRoots: relinkSearchFolders,
-            fingerprintThreshold: relinkFingerprintThreshold
+            missing: missing,
+            searchRoots: folders,
+            fingerprintThreshold: threshold
         )
+        guard !Task.isCancelled else { return }
         relinkCandidates = results
         selectedRelinkTrackIDs = Set(results.map(\.trackID))
         if results.isEmpty {
@@ -984,7 +1031,7 @@ public struct LibraryHealthView: View {
             statusBanner = "Relinked \(updated.count) \(updated.count == 1 ? "track" : "tracks")."
             appState.showToast("Relink Complete", detail: "Restored \(updated.count) moved \(updated.count == 1 ? "file" : "files")")
         } catch {
-            errorBanner = "Relink save failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not save relinked files.")
         }
     }
 }

@@ -5,9 +5,9 @@ import SonoKeepCore
 // MARK: - Transferable Track Payload
 
 public extension UTType {
-    /// Custom JSON-conforming type for dragging tracks across views and windows in SonoKeep on iPadOS.
+    /// Exported JSON-conforming type for dragging songs across views and windows in SonoKeep on iPadOS.
     static let sonoKeepDraggableTrack: UTType =
-        UTType(filenameExtension: "sktrack", conformingTo: .json) ?? .json
+        UTType(exportedAs: "audio.sonokeep.draggable-track", conformingTo: .json)
 }
 
 /// Lightweight `Transferable` track reference dragged from Songs, Albums, or Search onto playlists.
@@ -174,7 +174,7 @@ public struct MobilePlaylistTrackDropModifier: ViewModifier {
                     RoundedRectangle(cornerRadius: MobileDesignTokens.controlRadius, style: .continuous)
                         .strokeBorder(palette.accentColor, lineWidth: contrast == .increased ? 2.5 : 1.5)
                         .allowsHitTesting(false)
-                        .accessibilityLabel("Add dragged tracks to \(playlistName)")
+                        .accessibilityLabel("Add dragged songs to \(playlistName)")
                 }
             }
     }

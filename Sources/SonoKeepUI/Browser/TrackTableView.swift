@@ -13,6 +13,7 @@ public struct TrackTableView: View {
     @Environment(\.skRowDensity) private var rowDensity
     @Environment(\.skPalette) private var palette
     private let customTracks: [Track]?
+    private let customTracksRevision: Int?
     private let pendingRevealTrackID: UUID?
     private let onRevealCompleted: (() -> Void)?
 
@@ -27,10 +28,12 @@ public struct TrackTableView: View {
 
     public init(
         tracks: [Track]? = nil,
+        customTracksRevision: Int? = nil,
         pendingRevealTrackID: UUID? = nil,
         onRevealCompleted: (() -> Void)? = nil
     ) {
         self.customTracks = tracks
+        self.customTracksRevision = customTracksRevision
         self.pendingRevealTrackID = pendingRevealTrackID
         self.onRevealCompleted = onRevealCompleted
     }
@@ -48,12 +51,24 @@ public struct TrackTableView: View {
                 ),
                 at: insertIdx
             )
-        } else if appState.destination == .hiResAndFormats || appState.destination == .inbox {
-            if let idx = cols.firstIndex(where: { $0.id == "integrity" }) {
-                cols[idx].isVisible = true
-            }
         }
         return cols
+    }
+
+    private func ensureIntegrityColumnPersistedIfMissing() {
+        var cols = appState.activeLayout.columns
+        guard !cols.contains(where: { $0.id == "integrity" }) else { return }
+        let insertIdx = cols.firstIndex(where: { $0.id == "format" }).map { $0 + 1 } ?? cols.count
+        cols.insert(
+            TableColumnConfig(
+                id: "integrity",
+                title: "Integrity",
+                width: 132,
+                isVisible: appState.destination == .hiResAndFormats || appState.destination == .inbox
+            ),
+            at: insertIdx
+        )
+        appState.updateActiveLayoutColumns(cols, actionName: "Configure Columns", recordUndo: false)
     }
 
     public static func isImportableFileOrFolder(
@@ -183,6 +198,7 @@ public struct TrackTableView: View {
             appState: appState,
             tracks: customTracks ?? appState.displayedTracks,
             displayedTracksRevision: appState.displayedTracksRevision,
+            customTracksRevision: customTracksRevision,
             isUsingAppStateDisplayedTracks: customTracks == nil,
             isVirtualizedMode: useVirtualized,
             virtualizedRowCount: appState.virtualizedRowCount,
@@ -204,6 +220,9 @@ public struct TrackTableView: View {
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted
         )
+        .task(id: appState.activeLayout.id) {
+            ensureIntegrityColumnPersistedIfMissing()
+        }
         .accessibilityLabel("Tracks table")
     }
 }
@@ -659,6 +678,80 @@ internal final class SonoKeepNSTableView: NSTableView {
     }
 }
 
+// MARK: - Custom Palette-Aware Row View (Harmonious Soft Accent Selection)
+
+private final class SonoKeepTableRowView: NSTableRowView {
+    var palette: SKTokens.Palette = SKTokens.palette(for: .studio) {
+        didSet {
+            if oldValue.preset != palette.preset || oldValue.accentColor != palette.accentColor {
+                needsDisplay = true
+            }
+        }
+    }
+
+    var isPlayingTrackRow: Bool = false {
+        didSet {
+            if oldValue != isPlayingTrackRow {
+                needsDisplay = true
+            }
+        }
+    }
+
+    private var usesNativeSystemSelection: Bool {
+        palette.preset == .studio && palette.accentColor == .system
+    }
+
+    override var interiorBackgroundStyle: NSView.BackgroundStyle {
+        if !usesNativeSystemSelection {
+            return .normal
+        }
+        return super.interiorBackgroundStyle
+    }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        if isPlayingTrackRow && !isSelected && !isGroupRowStyle {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                let wash = palette.accentSoftFillNSColor.withAlphaComponent(
+                    palette.preset == .braunGraphite ? 0.11 : 0.08
+                )
+                wash.setFill()
+                let insetRect = bounds.insetBy(dx: 4, dy: 0.5)
+                NSBezierPath(roundedRect: insetRect, xRadius: 4, yRadius: 4).fill()
+            }
+            return
+        }
+        super.drawBackground(in: dirtyRect)
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        guard selectionHighlightStyle != .none else { return }
+        if usesNativeSystemSelection {
+            super.drawSelection(in: dirtyRect)
+            return
+        }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let fillColor = isEmphasized
+                ? palette.selectionBackgroundNSColor
+                : palette.selectionUnfocusedBackgroundNSColor
+            let insetRect = bounds.insetBy(dx: 4, dy: 0.5)
+            fillColor.setFill()
+            NSBezierPath(roundedRect: insetRect, xRadius: 4, yRadius: 4).fill()
+
+            if isEmphasized {
+                let indicatorColor = TrackTableView.playingRowAccentColor(for: palette)
+                indicatorColor.setFill()
+                let barRect = NSRect(
+                    x: insetRect.minX + 1.5,
+                    y: insetRect.minY + 3.0,
+                    width: 2.5,
+                    height: max(4, insetRect.height - 6.0)
+                )
+                NSBezierPath(roundedRect: barRect, xRadius: 1.25, yRadius: 1.25).fill()
+            }
+        }
+    }
+}
+
 // MARK: - Reusable Virtualized Cell Views
 
 private final class TrackTextCellView: NSTableCellView {
@@ -672,6 +765,7 @@ private final class TrackTextCellView: NSTableCellView {
     private var normalIconTint: NSColor? = nil
     private var isSecondaryText: Bool = false
     private var isOfflineRow: Bool = false
+    var editTextColor: NSColor = .controlTextColor
 
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet {
@@ -750,7 +844,7 @@ private final class TrackTextCellView: NSTableCellView {
 
     func applyBackgroundStyle() {
         if labelField.isEditable {
-            labelField.textColor = .controlTextColor
+            labelField.textColor = editTextColor
             return
         }
         if backgroundStyle == .emphasized {
@@ -777,6 +871,7 @@ internal final class StarRatingCellView: NSTableCellView {
     private var isOfflineRow: Bool = false
     private var hoveredStar: Int? = nil
     private var hoverAccentColor: NSColor = .controlAccentColor
+    private var currentPalette: SKTokens.Palette = SKTokens.palette(for: .studio)
     private var trackingAreaRef: NSTrackingArea?
 
     private let stackView = NSStackView()
@@ -879,10 +974,16 @@ internal final class StarRatingCellView: NSTableCellView {
         }
     }
 
-    func configure(rating: Int, isOffline: Bool, hoverAccent: NSColor = .controlAccentColor) {
+    func configure(
+        rating: Int,
+        isOffline: Bool,
+        hoverAccent: NSColor = .controlAccentColor,
+        palette: SKTokens.Palette = SKTokens.palette(for: .studio)
+    ) {
         self.currentRating = rating
         self.isOfflineRow = isOffline
         self.hoverAccentColor = hoverAccent
+        self.currentPalette = palette
         self.hoveredStar = nil
         self.alphaValue = isOffline ? 0.45 : 1.0
         applyStarAppearance()
@@ -909,9 +1010,9 @@ internal final class StarRatingCellView: NSTableCellView {
                     ? .alternateSelectedControlTextColor
                     : NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.45)
             } else if isHovering {
-                btn.contentTintColor = isFilled ? hoverAccentColor : .tertiaryLabelColor
+                btn.contentTintColor = isFilled ? hoverAccentColor : currentPalette.inkNSColor.withAlphaComponent(0.36)
             } else {
-                btn.contentTintColor = isFilled ? .secondaryLabelColor : .quaternaryLabelColor
+                btn.contentTintColor = isFilled ? currentPalette.secondaryInkNSColor : currentPalette.inkNSColor.withAlphaComponent(0.36)
             }
         }
     }
@@ -953,6 +1054,7 @@ private final class GroupHeaderCellView: NSTableCellView {
     private let titleField = NSTextField()
     private let subtitleField = NSTextField()
     private let bottomHairline = NSView()
+    private var currentPalette: SKTokens.Palette = SKTokens.palette(for: .studio)
 
     override var wantsUpdateLayer: Bool { true }
 
@@ -1030,12 +1132,15 @@ private final class GroupHeaderCellView: NSTableCellView {
     private func applyAppearanceColors() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.isOpaque = true
-            layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
-            bottomHairline.layer?.backgroundColor = NSColor.separatorColor.cgColor
+            layer?.backgroundColor = currentPalette.backgroundNSColor.cgColor
+            bottomHairline.layer?.backgroundColor = currentPalette.hairlineNSColor.cgColor
+            titleField.textColor = currentPalette.inkNSColor
+            subtitleField.textColor = currentPalette.secondaryInkNSColor
         }
     }
 
-    func configure(title: String, subtitle: String) {
+    func configure(title: String, subtitle: String, palette: SKTokens.Palette) {
+        currentPalette = palette
         titleField.stringValue = title
         subtitleField.stringValue = subtitle.isEmpty ? "" : "· \(subtitle)"
         applyAppearanceColors()
@@ -1097,6 +1202,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
     let appState: AppState
     let tracks: [Track]
     let displayedTracksRevision: Int
+    var customTracksRevision: Int? = nil
     let isUsingAppStateDisplayedTracks: Bool
     let isVirtualizedMode: Bool
     let virtualizedRowCount: Int
@@ -1129,20 +1235,19 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = true
-        let tableBg = (palette.preset == .braunPaper || palette.preset == .braunGraphite)
-            ? NSColor(palette.background)
-            : NSColor.textBackgroundColor
+        let tableBg = palette.surfaceNSColor
         scrollView.backgroundColor = tableBg
 
         let tableView = SonoKeepNSTableView()
         tableView.style = .plain
         tableView.backgroundColor = tableBg
-        tableView.usesAlternatingRowBackgroundColors = (palette.preset != .braunPaper && palette.preset != .braunGraphite)
+        tableView.usesAlternatingRowBackgroundColors = (palette.preset == .studio)
         tableView.allowsMultipleSelection = true
         tableView.allowsEmptySelection = true
         tableView.allowsColumnReordering = true
         tableView.allowsColumnResizing = true
         tableView.allowsColumnSelection = false
+        tableView.allowsTypeSelect = true
         tableView.rowHeight = CGFloat(rowDensity.tableRowHeight(for: textSize))
         tableView.intercellSpacing = NSSize(width: 6, height: 1)
         tableView.columnAutoresizingStyle = .noColumnAutoresizing
@@ -1166,7 +1271,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             coord?.isInlineEditing ?? false
         }
         tableView.onQuickLookPressed = { [weak coord = context.coordinator] in
-            coord?.triggerSpectrogramForSelection()
+            coord?.triggerQuickLookForSelection()
         }
         tableView.onReturnPressed = { [weak coord = context.coordinator] in
             coord?.playSelectedRow()
@@ -1237,19 +1342,19 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             rowDensity: rowDensity,
             palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
-            onRevealCompleted: onRevealCompleted
+            onRevealCompleted: onRevealCompleted,
+            customTracksRevision: customTracksRevision
         )
 
         return scrollView
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
-        let isBraun = (palette.preset == .braunPaper || palette.preset == .braunGraphite)
-        let tableBg = isBraun ? NSColor(palette.background) : NSColor.textBackgroundColor
+        let tableBg = palette.surfaceNSColor
         nsView.backgroundColor = tableBg
         if let tv = nsView.documentView as? NSTableView {
             tv.backgroundColor = tableBg
-            tv.usesAlternatingRowBackgroundColors = !isBraun
+            tv.usesAlternatingRowBackgroundColors = (palette.preset == .studio)
         }
         context.coordinator.appState = appState
         context.coordinator.applyUpdate(
@@ -1274,7 +1379,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             rowDensity: rowDensity,
             palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
-            onRevealCompleted: onRevealCompleted
+            onRevealCompleted: onRevealCompleted,
+            customTracksRevision: customTracksRevision
         )
     }
 
@@ -1303,8 +1409,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var inFlightVirtualizedPages: Set<Int> = []
         private var virtualizedPrefetchTasks: [Int: Task<Void, Never>] = [:]
         private var virtualizedSelectionSyncTask: Task<Void, Never>?
+        private var virtualizedRevealTask: Task<Void, Never>?
         private var lastSyncedVirtualizedSelectionIDs: Set<UUID> = []
         private var lastTracksRevision: Int = -1
+        private var lastCustomTracksRevision: Int? = nil
         private var lastTracksCount: Int = -1
         private var lastColumns: [TableColumnConfig] = []
         private var lastSortSpec: TrackSortSpec = TrackSortSpec()
@@ -1385,6 +1493,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             inFlightVirtualizedPages.removeAll()
             virtualizedSelectionSyncTask?.cancel()
             virtualizedSelectionSyncTask = nil
+            virtualizedRevealTask?.cancel()
+            virtualizedRevealTask = nil
             appState.cancelPendingSelectionResolution()
         }
 
@@ -1461,7 +1571,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             rowDensity newRowDensity: SKRowDensity = .standard,
             palette newPalette: SKTokens.Palette,
             pendingRevealTrackID externalPendingRevealTrackID: UUID?,
-            onRevealCompleted: (() -> Void)?
+            onRevealCompleted: (() -> Void)?,
+            customTracksRevision: Int? = nil
         ) {
             guard let tableView else { return }
 
@@ -1476,8 +1587,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 tableView.rowHeight = CGFloat(newRowDensity.tableRowHeight(for: newTextSize))
                 tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<max(1, tableView.numberOfRows)))
                 tableView.reloadData()
+                refreshVisibleRowViews(on: tableView)
             } else if paletteChanged && !editingNow {
                 tableView.reloadData()
+                refreshVisibleRowViews(on: tableView)
             }
             if let onRevealCompleted {
                 self.onRevealCompleted = onRevealCompleted
@@ -1521,6 +1634,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let statusChanged = (newStatus != self.playbackStatus)
             self.currentTrackID = newCurrentTrackID
             self.playbackStatus = newStatus
+            if (oldCurrentTrackID != newCurrentTrackID || statusChanged) && !editingNow {
+                refreshVisibleRowViews(on: tableView)
+            }
 
             // 3a. Virtualized 500k-scale mode: never build O(N) rows or trackByID dictionaries in RAM.
             if newVirtualizedMode {
@@ -1542,6 +1658,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self.rows.removeAll(keepingCapacity: false)
                     self.trackRowIndexByID.removeAll(keepingCapacity: false)
                     self.lastTracksRevision = -1
+                    self.lastCustomTracksRevision = nil
                     self.lastTracksCount = 0
                 }
 
@@ -1610,6 +1727,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         on: tableView,
                         forceRemap: queryChanged || modeChanged
                     )
+                    if pendingRevealTrackID != nil {
+                        attemptRevealPendingTrack(on: tableView)
+                    }
                 }
                 return
             } else if self.isVirtualizedMode {
@@ -1630,6 +1750,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if isUsingAppStateDisplayedTracks {
                 let sameRevision = (newTracksRevision == lastTracksRevision && newTracks.count == lastTracksCount)
                 tracksChanged = !sameRevision || vtagsChanged
+            } else if let customTracksRevision {
+                let sameCustomRevision = (customTracksRevision == lastCustomTracksRevision && newTracks.count == lastTracksCount)
+                tracksChanged = !sameCustomRevision || sortChanged || vtagsChanged
             } else {
                 tracksChanged = (newTracks.count != lastTracksCount) || (newTracks != self.tracks) || sortChanged || vtagsChanged
             }
@@ -1651,6 +1774,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         : appState.sortTracks(newTracks, by: newSortSpec)
                     self.tracks = effectiveTracks
                     self.lastTracksRevision = newTracksRevision
+                    self.lastCustomTracksRevision = isUsingAppStateDisplayedTracks ? nil : customTracksRevision
                     self.lastTracksCount = newTracks.count
                     self.isSingleAlbumContext = TrackNumberColumnPolicy.isSingleAlbum(tracks: effectiveTracks)
 
@@ -1804,8 +1928,58 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         private func attemptRevealPendingTrack(on tableView: NSTableView) {
-            guard let targetID = pendingRevealTrackID,
-                  let rowIdx = trackRowIndexByID[targetID] else {
+            guard let targetID = pendingRevealTrackID else {
+                return
+            }
+            if isVirtualizedMode {
+                let store = appState.virtualizedTrackStore
+                let capturedSort = virtualizedSortSpec
+                let capturedQuery = virtualizedQuery
+                let capturedSource = virtualizedSourceID
+                let capturedVTags = virtualTags
+                let capturedRevision = lastVirtualizedRevision
+                virtualizedRevealTask?.cancel()
+                virtualizedRevealTask = Task { @MainActor [weak self, weak tableView] in
+                    let matched: IndexSet
+                    do {
+                        matched = try await store.rowIndexes(
+                            forTrackIDs: [targetID],
+                            sort: capturedSort,
+                            query: capturedQuery,
+                            sourceID: capturedSource,
+                            virtualTags: capturedVTags
+                        )
+                    } catch {
+                        return
+                    }
+                    guard !Task.isCancelled,
+                          let self,
+                          let tableView,
+                          self.isVirtualizedMode,
+                          self.lastVirtualizedRevision == capturedRevision,
+                          let rowIdx = matched.first,
+                          rowIdx >= 0,
+                          rowIdx < self.virtualizedRowCount else {
+                        return
+                    }
+                    if self.pendingRevealTrackID == targetID {
+                        self.pendingRevealTrackID = nil
+                    }
+                    self.isSyncingSelection = true
+                    tableView.selectRowIndexes(IndexSet(integer: rowIdx), byExtendingSelection: false)
+                    self.isSyncingSelection = false
+                    self.lastSyncedVirtualizedSelectionIDs = [targetID]
+                    if self.appState.selectedTrackIDs != [targetID] {
+                        self.appState.selectedTrackIDs = [targetID]
+                    }
+                    tableView.scrollRowToVisible(rowIdx)
+                    if let completion = self.onRevealCompleted {
+                        completion()
+                    }
+                }
+                return
+            }
+            guard let rowIdx = trackRowIndexByID[targetID] else {
                 return
             }
             pendingRevealTrackID = nil
@@ -1835,8 +2009,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 for (idx, cfg) in visibleConfigs.enumerated() {
                     let col = tableView.tableColumns[idx]
                     col.title = cfg.title
-                    if abs(Double(col.width) - cfg.width) > 1.5 {
-                        col.width = CGFloat(max(36, cfg.width))
+                    col.minWidth = 34
+                    col.maxWidth = 650
+                    let clampedWidth = max(34.0, min(650.0, cfg.width))
+                    if abs(Double(col.width) - clampedWidth) > 1.5 {
+                        col.width = CGFloat(clampedWidth)
                     }
                 }
                 applySortIndicator(lastSortSpec, on: tableView)
@@ -1850,8 +2027,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             for cfg in visibleConfigs {
                 let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(cfg.id))
                 col.title = cfg.title
-                col.width = CGFloat(max(36, cfg.width))
-                col.minWidth = 36
+                col.width = CGFloat(max(34.0, min(650.0, cfg.width)))
+                col.minWidth = 34
                 col.maxWidth = 650
                 col.resizingMask = .userResizingMask
                 col.headerCell.alignment = .left
@@ -2128,6 +2305,83 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             return filtered
         }
 
+        private func isPlayingTrack(at row: Int) -> Bool {
+            guard let currentTrackID, playbackStatus != .stopped else { return false }
+            if isVirtualizedMode {
+                let summary = appState.virtualizedTrackStore.cachedRow(
+                    at: row,
+                    sort: virtualizedSortSpec,
+                    query: virtualizedQuery,
+                    sourceID: virtualizedSourceID
+                )
+                return summary?.id == currentTrackID
+            }
+            guard rows.indices.contains(row), case .track(let track, _) = rows[row] else {
+                return false
+            }
+            return track.id == currentTrackID
+        }
+
+        private func refreshVisibleRowViews(on tableView: NSTableView) {
+            tableView.enumerateAvailableRowViews { rowView, row in
+                if let skRow = rowView as? SonoKeepTableRowView {
+                    skRow.palette = currentPalette
+                    skRow.isPlayingTrackRow = isPlayingTrack(at: row)
+                    skRow.needsDisplay = true
+                }
+            }
+        }
+
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let rowID = NSUserInterfaceItemIdentifier("SonoKeepTableRow")
+            let rowView = (tableView.makeView(withIdentifier: rowID, owner: self) as? SonoKeepTableRowView) ?? {
+                let rv = SonoKeepTableRowView()
+                rv.identifier = rowID
+                return rv
+            }()
+            rowView.palette = currentPalette
+            rowView.isPlayingTrackRow = isPlayingTrack(at: row)
+            return rowView
+        }
+
+        func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
+            let targetField: String
+            if ["title", "artist", "album", "albumArtist", "composer", "work", "genre"].contains(lastSortSpec.field) {
+                targetField = lastSortSpec.field
+            } else {
+                targetField = "title"
+            }
+            if isVirtualizedMode {
+                guard let summary = appState.virtualizedTrackStore.cachedRow(
+                    at: row,
+                    sort: virtualizedSortSpec,
+                    query: virtualizedQuery,
+                    sourceID: virtualizedSourceID
+                ) else { return nil }
+                switch targetField {
+                case "artist": return summary.artist
+                case "album": return summary.album
+                case "albumArtist": return summary.albumArtist
+                case "composer": return summary.composer
+                case "work": return summary.work
+                case "genre": return summary.genre
+                default: return summary.displayTitle
+                }
+            }
+            guard rows.indices.contains(row), case .track(let track, _) = rows[row] else {
+                return nil
+            }
+            switch targetField {
+            case "artist": return track.artistDisplay
+            case "album": return track.album
+            case "albumArtist": return track.albumArtistDisplay
+            case "composer": return track.composerDisplay
+            case "work": return track.work ?? ""
+            case "genre": return track.genreDisplay
+            default: return track.displayTitle
+            }
+        }
+
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             if isVirtualizedMode {
                 return virtualizedView(tableView: tableView, tableColumn: tableColumn, row: row)
@@ -2143,7 +2397,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     v.identifier = cellID
                     return v
                 }()
-                cell.configure(title: title, subtitle: subtitle)
+                cell.configure(title: title, subtitle: subtitle, palette: currentPalette)
                 return cell
 
             case .track(let track, let displayIndex):
@@ -2158,7 +2412,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         return v
                     }()
                     let hoverAccent = TrackTableView.playingRowAccentColor(for: currentPalette)
-                    cell.configure(rating: track.rating, isOffline: track.isOffline, hoverAccent: hoverAccent)
+                    cell.configure(rating: track.rating, isOffline: track.isOffline, hoverAccent: hoverAccent, palette: currentPalette)
                     let trackID = track.id
                     cell.onRatingSelected = { [weak self] newRating in
                         guard let self else { return }
@@ -2217,13 +2471,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let accentNS = TrackTableView.playingRowAccentColor(for: currentPalette)
                 let normalColor: NSColor
                 if track.isOffline {
-                    normalColor = .secondaryLabelColor
+                    normalColor = currentPalette.secondaryInkNSColor
                 } else if isPlayingRow && playbackStatus != .stopped && (colID == "title" || colID == "trackNumber") {
                     normalColor = accentNS
                 } else if isSecondaryCol {
-                    normalColor = .secondaryLabelColor
+                    normalColor = currentPalette.secondaryInkNSColor
                 } else {
-                    normalColor = .labelColor
+                    normalColor = currentPalette.inkNSColor
                 }
                 cell.configureStyle(
                     normalTextColor: normalColor,
@@ -2242,14 +2496,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 } else if isTitleCol && track.isOffline {
                     cell.setIcon(
                         NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: "Offline Drive"),
-                        tint: .secondaryLabelColor,
+                        tint: currentPalette.secondaryInkNSColor,
                         reserveSlot: true
                     )
                     cell.toolTip = "Offline drive · file preserved in library (\(track.filePath))"
                 } else if isTitleCol && track.isLoved {
                     cell.setIcon(
                         NSImage(systemSymbolName: "heart.fill", accessibilityDescription: "Loved"),
-                        tint: .secondaryLabelColor,
+                        tint: accentNS,
                         reserveSlot: true
                     )
                     cell.toolTip = nil
@@ -2301,7 +2555,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     return v
                 }()
                 let hoverAccent = TrackTableView.playingRowAccentColor(for: currentPalette)
-                cell.configure(rating: summary.rating, isOffline: summary.isOffline, hoverAccent: hoverAccent)
+                cell.configure(rating: summary.rating, isOffline: summary.isOffline, hoverAccent: hoverAccent, palette: currentPalette)
                 let trackID = summary.id
                 cell.onRatingSelected = { [weak self] newRating in
                     guard let self else { return }
@@ -2355,13 +2609,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let accentNS = TrackTableView.playingRowAccentColor(for: currentPalette)
             let normalColor: NSColor
             if summary.isOffline {
-                normalColor = .secondaryLabelColor
+                normalColor = currentPalette.secondaryInkNSColor
             } else if isPlayingRow && playbackStatus != .stopped && (colID == "title" || colID == "trackNumber") {
                 normalColor = accentNS
             } else if isSecondaryCol {
-                normalColor = .secondaryLabelColor
+                normalColor = currentPalette.secondaryInkNSColor
             } else {
-                normalColor = .labelColor
+                normalColor = currentPalette.inkNSColor
             }
             cell.configureStyle(normalTextColor: normalColor, isSecondary: isSecondaryCol, isOffline: summary.isOffline)
 
@@ -2372,9 +2626,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: accentNS, reserveSlot: false)
                 cell.labelField.stringValue = ""
             } else if isTitleCol && summary.isOffline {
-                cell.setIcon(NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: "Offline Drive"), tint: .secondaryLabelColor, reserveSlot: true)
+                cell.setIcon(NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: "Offline Drive"), tint: currentPalette.secondaryInkNSColor, reserveSlot: true)
             } else if isTitleCol && summary.loved {
-                cell.setIcon(NSImage(systemSymbolName: "heart.fill", accessibilityDescription: "Loved"), tint: .secondaryLabelColor, reserveSlot: true)
+                cell.setIcon(NSImage(systemSymbolName: "heart.fill", accessibilityDescription: "Loved"), tint: accentNS, reserveSlot: true)
             } else {
                 cell.setIcon(nil, tint: nil, reserveSlot: isTitleCol)
             }
@@ -2385,6 +2639,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             switch colID {
             case "trackNumber":
                 if let tn = summary.trackNumber, tn > 0, lastSortSpec.field == "album" {
+                    if let dn = summary.discNumber, dn > 1 {
+                        return "\(dn)-\(tn)"
+                    }
                     return "\(tn)"
                 }
                 return "\(displayIndex)"
@@ -2405,9 +2662,15 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case "duration": return SonoKeepFormatters.duration(summary.duration)
             case "format": return summary.formatBadge
             case "playCount": return summary.playCount > 0 ? "\(summary.playCount)" : ""
+            case "composer": return summary.composer
+            case "work": return summary.work
+            case "movement": return summary.movement
+            case "conductor": return summary.conductor
             case "bitrate": return summary.bitrateKbps > 0 ? "\(summary.bitrateKbps) kbps" : ""
             case "sampleRate": return SonoKeepFormatters.sampleRate(summary.sampleRate, isDSD: summary.format.isDSD)
+            case "replayGain": return SonoKeepFormatters.replayGain(summary.replayGainTrackDb)
             case "dynamicRange": return summary.dynamicRange.map { "DR\($0)" } ?? ""
+            case "dateAdded": return summary.dateAdded.map { SonoKeepFormatters.dateShort($0) } ?? ""
             default: return ""
             }
         }
@@ -2416,6 +2679,15 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard !isSyncingSelection, let tableView else { return }
             if isVirtualizedMode {
                 let selectedIndexes = tableView.selectedRowIndexes
+                if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared()?.isVisible == true {
+                    if selectedIndexes.isEmpty {
+                        QuickLookPreviewController.shared.updateSelection(tracks: [])
+                    } else {
+                        withTableSelection { _, tracks in
+                            QuickLookPreviewController.shared.updateSelection(tracks: tracks.filter { !$0.isOffline })
+                        }
+                    }
+                }
                 guard !selectedIndexes.isEmpty else {
                     appState.cancelPendingSelectionResolution()
                     lastSyncedVirtualizedSelectionIDs = []
@@ -2431,14 +2703,18 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let capturedVTags = virtualTags
                 let capturedRevision = lastVirtualizedRevision
 
+                let maxInlineCacheScan = store.pageSize * 8
                 var ids = Set<UUID>()
-                ids.reserveCapacity(selectedIndexes.count)
-                var hasUncachedRows = false
-                for row in selectedIndexes {
-                    if let summary = store.cachedRow(at: row, sort: capturedSort, query: capturedQuery, sourceID: capturedSource) {
-                        ids.insert(summary.id)
-                    } else {
-                        hasUncachedRows = true
+                var hasUncachedRows = selectedIndexes.count > maxInlineCacheScan
+                if !hasUncachedRows {
+                    ids.reserveCapacity(selectedIndexes.count)
+                    for row in selectedIndexes {
+                        if let summary = store.cachedRow(at: row, sort: capturedSort, query: capturedQuery, sourceID: capturedSource) {
+                            ids.insert(summary.id)
+                        } else {
+                            hasUncachedRows = true
+                            break
+                        }
                     }
                 }
                 if !hasUncachedRows {
@@ -2524,7 +2800,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let colID = col.identifier.rawValue
             var updated = pendingResizedColumns ?? appState.activeLayout.columns
             if let idx = updated.firstIndex(where: { $0.id == colID }) {
-                let newWidth = max(40, min(480, Double(col.width).rounded()))
+                let newWidth = max(34, min(650, Double(col.width).rounded()))
                 if abs(updated[idx].width - newWidth) >= 1.0 {
                     updated[idx].width = newWidth
                     pendingResizedColumns = updated
@@ -2627,7 +2903,49 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         var hasSelectedTracks: Bool {
-            !selectedTracksInTable().isEmpty
+            if isVirtualizedMode { return (tableView?.numberOfSelectedRows ?? 0) > 0 }
+            return !selectedTracksInTable().isEmpty
+        }
+
+        /// AppKit commands arrive before an uncached shift-selection has necessarily
+        /// reached AppState. Capture the table ordering and reject stale or partial reads.
+        func withTableSelection(
+            idsOnly: Bool = false,
+            perform: @escaping @MainActor ([UUID], [Track]) -> Void
+        ) {
+            guard isVirtualizedMode else {
+                let selection = selectedTracksInTable()
+                if !selection.isEmpty { perform(selection.map(\.id), selection) }
+                return
+            }
+            guard let indexes = tableView?.selectedRowIndexes, !indexes.isEmpty else { return }
+            let revision = lastVirtualizedRevision
+            let sort = virtualizedSortSpec
+            let query = virtualizedQuery
+            let sourceID = virtualizedSourceID
+            let tags = virtualTags
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    let ids = try await appState.virtualizedTrackStore.trackIDs(
+                        atRowIndexes: indexes, sort: sort, query: query,
+                        sourceID: sourceID, virtualTags: tags
+                    )
+                    let needsTracks = !idsOnly || ids.count == 1
+                    let selected = needsTracks ? await appState.resolveFullTracks(ids: ids) : []
+                    guard isVirtualizedMode, lastVirtualizedRevision == revision,
+                          virtualizedSortSpec == sort, virtualizedQuery == query,
+                          virtualizedSourceID == sourceID, tableView?.selectedRowIndexes == indexes
+                    else { return }
+                    guard ids.count == indexes.count, !needsTracks || ids.count == selected.count else {
+                        appState.showToast("Selection changed", detail: "Select the tracks again.", isError: true)
+                        return
+                    }
+                    perform(ids, selected)
+                } catch {
+                    appState.showToast("Couldn’t load selected tracks", detail: error.localizedDescription, isError: true)
+                }
+            }
         }
 
         var canCutSelection: Bool {
@@ -2644,10 +2962,18 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             ])
         }
 
-        func copySelectedTracksToPasteboard() {
-            let selected = selectedTracksInTable()
-            guard !selected.isEmpty else { return }
-            let pb = NSPasteboard.general
+        func copySelectedTracksToPasteboard(_ pb: NSPasteboard = .general) {
+            let change = pb.changeCount
+            withTableSelection { [weak self] _, selected in
+                guard pb.changeCount == change else { return }
+                if !Self.copy(selected, to: pb) {
+                    self?.appState.showToast("Couldn’t copy tracks", isError: true)
+                }
+            }
+        }
+
+        private static func copy(_ selected: [Track], to pb: NSPasteboard) -> Bool {
+            guard !selected.isEmpty else { return false }
             pb.clearContents()
 
             var items: [NSPasteboardItem] = []
@@ -2662,14 +2988,17 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 item.setString(tsv, forType: .string)
                 items.append(item)
             }
-            pb.writeObjects(items)
+            return pb.writeObjects(items)
         }
 
         func cutSelectedTracksFromPlaylist() {
             guard case .manualPlaylist(let playlistID) = currentDestination else { return }
             let selected = selectedTracksInTable()
             guard !selected.isEmpty else { return }
-            copySelectedTracksToPasteboard()
+            guard Self.copy(selected, to: .general) else {
+                appState.showToast("Couldn’t copy tracks", detail: "Your playlist is unchanged.", isError: true)
+                return
+            }
             let ids = Set(selected.map(\.id))
             Task { await appState.removeTracks(ids, fromManualPlaylist: playlistID) }
         }
@@ -2677,59 +3006,56 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         func pasteTracksFromPasteboard() {
             guard case .manualPlaylist(let playlistID) = currentDestination else { return }
             let pb = NSPasteboard.general
-            var trackIDs: [UUID] = []
-            var externalURLs: [URL] = []
-
-            if let items = pb.pasteboardItems {
-                for item in items {
-                    if let rawID = item.string(forType: .sonoKeepTrackID),
-                       let uuid = UUID(uuidString: rawID.trimmingCharacters(in: .whitespacesAndNewlines)),
-                       appState.tracksByID[uuid] != nil {
-                        trackIDs.append(uuid)
-                        continue
-                    }
-                    if let rawURL = item.string(forType: .fileURL),
-                       let url = URL(string: rawURL), url.isFileURL {
-                        externalURLs.append(url)
-                    }
+            let entries = (pb.pasteboardItems ?? []).map { item in
+                let id = item.string(forType: .sonoKeepTrackID).flatMap { UUID(uuidString: $0) }
+                let url = item.string(forType: .fileURL).flatMap { URL(string: $0) }
+                return (id: id, url: url)
+            }
+            Task {
+                let ids = entries.compactMap(\.id)
+                let existing = Set(await appState.resolveFullTracks(ids: ids).map(\.id))
+                var local: [UUID] = []
+                var external: [URL] = []
+                for entry in entries {
+                    if let id = entry.id, existing.contains(id) { local.append(id) }
+                    else if let url = entry.url, url.isFileURL { external.append(url) }
                 }
-            }
-            if !trackIDs.isEmpty {
-                Task { await appState.addTracks(trackIDs, toManualPlaylist: playlistID) }
-            }
-            if !externalURLs.isEmpty {
-                Task { await appState.importDroppedURLs(externalURLs, targetPlaylistID: playlistID) }
+                if !local.isEmpty { await appState.addTracks(local, toManualPlaylist: playlistID) }
+                if !external.isEmpty { await appState.importDroppedURLs(external, targetPlaylistID: playlistID) }
             }
         }
 
         func handleDeleteKey(commandHeld: Bool) {
-            let selected = selectedTracksInTable()
-            guard !selected.isEmpty else { return }
-            let ids = Set(selected.map(\.id))
-            if case .manualPlaylist(let playlistID) = currentDestination, !commandHeld {
-                Task { await appState.removeTracks(ids, fromManualPlaylist: playlistID) }
-                return
+            let destination = currentDestination
+            withTableSelection(idsOnly: true) { [weak self] orderedIDs, selected in
+                guard let self, currentDestination == destination else { return }
+                let ids = Set(orderedIDs)
+                if case .manualPlaylist(let playlistID) = destination, !commandHeld {
+                    Task { await self.appState.removeTracks(ids, fromManualPlaylist: playlistID) }
+                    return
+                }
+                confirmAndRemoveFromLibrary(ids, singleTitle: selected.first?.displayTitle)
             }
-            confirmAndRemoveFromLibrary(selected)
         }
 
-        private func confirmAndRemoveFromLibrary(_ targets: [Track]) {
-            guard !targets.isEmpty else { return }
-            let ids = Set(targets.map(\.id))
+        private func confirmAndRemoveFromLibrary(_ ids: Set<UUID>, singleTitle: String?) {
+            guard !ids.isEmpty else { return }
             if !appState.preferences.confirmBeforeRemovingFromLibrary {
                 Task { await self.appState.removeTracksFromLibrary(ids) }
                 return
             }
             let alert = NSAlert()
             alert.alertStyle = .warning
-            if targets.count == 1 {
-                alert.messageText = "Remove “\(targets[0].displayTitle)” from Library?"
+            if ids.count == 1, let singleTitle {
+                alert.messageText = "Remove “\(singleTitle)” from Library?"
             } else {
-                alert.messageText = "Remove \(targets.count) tracks from Library?"
+                alert.messageText = "Remove \(ids.count) tracks from Library?"
             }
-            alert.informativeText = "This removes the \(targets.count == 1 ? "track" : "tracks") from SonoKeep’s library and playlists. Your audio files on disk will not be deleted."
-            alert.addButton(withTitle: "Remove from Library")
-            alert.addButton(withTitle: "Cancel")
+            alert.informativeText = "This removes the selection from your library and playlists. Your audio files will stay on disk."
+            let remove = alert.addButton(withTitle: "Remove from Library")
+            remove.hasDestructiveAction = true
+            remove.keyEquivalent = ""
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = "Do not ask again"
             let handleResponse: (NSApplication.ModalResponse) -> Void = { [weak self] response in
@@ -2747,17 +3073,19 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
         }
 
-        func triggerSpectrogramForSelection() {
-            let selected = selectedTracksInTable()
-            guard let first = selected.first else { return }
-            appState.openSpectrogram(for: first)
-        }
-
         func triggerQuickLookForSelection() {
-            let selected = selectedTracksInTable()
-            guard !selected.isEmpty else { return }
-            QuickLookPreviewController.shared.updateSelection(tracks: selected)
-            QuickLookPreviewController.shared.togglePreviewPanel()
+            if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared()?.isVisible == true {
+                QuickLookPreviewController.shared.closePreviewPanel()
+                return
+            }
+            withTableSelection { [weak self] _, tracks in
+                let online = tracks.filter { !$0.isOffline && !$0.filePath.isEmpty }
+                guard !online.isEmpty else {
+                    self?.appState.showToast("No files available to preview", detail: "Reconnect the music folder and try again.")
+                    return
+                }
+                QuickLookPreviewController.shared.showPreviewPanel(for: online)
+            }
         }
 
         // MARK: - Inline Editing
@@ -2775,7 +3103,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     sourceID: virtualizedSourceID
                 ) else { return }
                 Task { [weak self] in
-                    guard let self, let full = await self.appState.resolveFullTrack(id: summary.id) else { return }
+                    guard let self, let full = await self.appState.resolveFullTrack(id: summary.id),
+                          self.tableView?.selectedRow == row, self.isVirtualizedMode,
+                          self.appState.virtualizedTrackStore.cachedRow(
+                              at: row, sort: self.virtualizedSortSpec, query: self.virtualizedQuery, sourceID: self.virtualizedSourceID
+                          )?.id == summary.id else { return }
                     self.startInlineEdit(row: row, track: full, preferredColumnID: preferredColumnID)
                 }
                 return
@@ -2829,8 +3161,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             cell.labelField.isBezeled = true
             cell.labelField.bezelStyle = .squareBezel
             cell.labelField.drawsBackground = true
-            cell.labelField.backgroundColor = .textBackgroundColor
-            cell.labelField.textColor = .controlTextColor
+            cell.labelField.backgroundColor = currentPalette.surfaceNSColor
+            cell.editTextColor = currentPalette.inkNSColor
+            cell.labelField.textColor = currentPalette.inkNSColor
             cell.labelField.delegate = self
 
             tableView.editColumn(colIdx, row: row, with: nil, select: true)
@@ -2962,7 +3295,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         private func splitMultiValue(_ text: String) -> [String] {
-            text.split(separator: ";")
+            text.components(separatedBy: CharacterSet(charactersIn: ";·"))
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
         }
@@ -3554,7 +3887,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         Task {
                             let tracks = await resolver.resolveTargetTracks()
                             if !tracks.isEmpty {
-                                self.confirmAndRemoveFromLibrary(tracks)
+                                self.confirmAndRemoveFromLibrary(Set(tracks.map(\.id)), singleTitle: tracks.first?.displayTitle)
                             }
                         }
                     }
@@ -3631,7 +3964,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case "artist": return track.artistDisplay
             case "album": return track.album
             case "albumArtist": return track.albumArtistDisplay
-            case "genre": return track.genres.isEmpty ? "" : track.genres.joined(separator: " · ")
+            case "genre": return track.genreDisplay
             case "year": return track.year.map(String.init) ?? ""
             case "composer": return track.composerDisplay
             case "work": return track.work ?? ""

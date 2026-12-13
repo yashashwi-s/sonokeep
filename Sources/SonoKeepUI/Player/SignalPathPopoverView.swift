@@ -6,10 +6,19 @@ import SonoKeepAudio
 /// Understated 280pt native macOS technical inspector for the live audio signal path.
 public struct SignalPathPopoverView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
     public let embedded: Bool
 
     public init(embedded: Bool = false) {
         self.embedded = embedded
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(palette.hairline)
+            .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
     }
 
     public var body: some View {
@@ -18,14 +27,14 @@ public struct SignalPathPopoverView: View {
         VStack(alignment: .leading, spacing: 0) {
             headerSection(path: path)
 
-            Divider()
+            hairline
 
             if appState.currentTrack == nil || path.nodes.isEmpty {
                 idleView
             } else {
                 flagsSummaryRow(path: path)
 
-                Divider()
+                hairline
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -37,32 +46,33 @@ public struct SignalPathPopoverView: View {
                             )
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, embedded ? 0 : 12)
                     .padding(.vertical, 10)
                 }
                 .frame(maxHeight: embedded ? 180 : 300)
             }
 
             if !embedded {
-                Divider()
+                hairline
 
                 HStack(spacing: 8) {
                     Text(appState.activeOutputDevice?.name ?? "System Default")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Button("DSP…") {
                         appState.destination = .eqAndDSP
                     }
                     .buttonStyle(.link)
-                    .font(.caption)
+                    .font(SKTokens.captionFont(textSize))
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
         }
         .frame(width: embedded ? nil : 280)
+        .background(embedded ? Color.clear : palette.background)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Audio Signal Path")
     }
@@ -70,7 +80,7 @@ public struct SignalPathPopoverView: View {
     // MARK: - Subviews
 
     private func headerSection(path: SignalPathInfo) -> some View {
-        let style = SignalQualityStyle.forBadge(appState.currentTrack == nil ? nil : path.badge)
+        let style = SignalQualityStyle.forBadge(appState.currentTrack == nil ? nil : path.badge, accent: palette.accent)
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Circle()
@@ -78,23 +88,33 @@ public struct SignalPathPopoverView: View {
                     .frame(width: 6, height: 6)
                     .accessibilityHidden(true)
 
-                Text("Signal Path")
-                    .font(.subheadline.weight(.semibold))
+                Text("SIGNAL PATH")
+                    .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                    .foregroundStyle(palette.secondaryInk)
+                    .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 4)
 
-                Text(style.label)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    if let symbol = style.symbolName {
+                        Image(systemName: symbol)
+                            .font(.system(size: max(9, textSize.captionFontSize - 2), weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                            .accessibilityHidden(true)
+                    }
+                    Text(style.label)
+                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.secondaryInk)
+                }
             }
 
             Text(style.subtitle)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
                 .lineLimit(2)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, embedded ? 0 : 12)
+        .padding(.vertical, embedded ? 6 : 10)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Signal Path: \(style.label). \(style.subtitle)")
     }
@@ -106,11 +126,11 @@ public struct SignalPathPopoverView: View {
 
         return HStack(spacing: 6) {
             Text("\(modeText) · \(streamText) · \(rateText)")
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(SKTokens.monoCaption(textSize))
+                .foregroundStyle(palette.secondaryInk)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, embedded ? 0 : 12)
         .padding(.vertical, 6)
     }
 
@@ -119,15 +139,15 @@ public struct SignalPathPopoverView: View {
             // Minimal monochrome vertical chain rail
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(isFirst ? Color.clear : Color.primary.opacity(0.16))
+                    .fill(isFirst ? Color.clear : palette.ink.opacity(0.18))
                     .frame(width: 1, height: 6)
 
                 Circle()
-                    .fill(node.isLosslessStep ? Color.primary.opacity(0.65) : Color.secondary.opacity(0.45))
+                    .fill(node.isLosslessStep ? palette.ink.opacity(0.70) : palette.secondaryInk.opacity(0.50))
                     .frame(width: 5, height: 5)
 
                 Rectangle()
-                    .fill(isLast ? Color.clear : Color.primary.opacity(0.16))
+                    .fill(isLast ? Color.clear : palette.ink.opacity(0.18))
                     .frame(width: 1)
                     .frame(minHeight: 20)
             }
@@ -137,23 +157,23 @@ public struct SignalPathPopoverView: View {
             VStack(alignment: .leading, spacing: 1.5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(displayStageLabel(node.stage))
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.secondaryInk)
 
                     Spacer(minLength: 4)
 
                     Text(nodeStatusTag(for: node))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
                 }
 
                 Text(node.title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .font(SKTokens.bodyFont(textSize, weight: .medium))
+                    .foregroundStyle(palette.ink)
 
                 Text(node.detail)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.bottom, isLast ? 2 : 9)
@@ -165,16 +185,16 @@ public struct SignalPathPopoverView: View {
     private var idleView: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("No Active Stream")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .font(SKTokens.bodyFont(textSize, weight: .medium))
+                .foregroundStyle(palette.secondaryInk)
             Text("Start playback to inspect Source, Decoder, ReplayGain, DSP, Sample Rate, and Output.")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.tertiaryInk)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 16)
+        .padding(.horizontal, embedded ? 0 : 12)
+        .padding(.vertical, embedded ? 10 : 16)
     }
 
     // MARK: - Stage Labels
@@ -207,6 +227,7 @@ public struct SignalPathPopoverView: View {
 internal struct SignalQualityStyle {
     let label: String
     let subtitle: String
+    let symbolName: String?
     /// Tiny 6pt indicator dot color only (strictly monochrome/semantic, never rainbow).
     let dotColor: Color
 
@@ -215,38 +236,44 @@ internal struct SignalQualityStyle {
             return SignalQualityStyle(
                 label: "Idle",
                 subtitle: "No active audio stream.",
+                symbolName: nil,
                 dotColor: Color.secondary.opacity(0.45)
             )
         }
         switch badge {
         case .bitPerfect:
             return SignalQualityStyle(
-                label: "✓ Bit-Perfect",
+                label: "Bit-Perfect",
                 subtitle: "Unaltered lossless stream matching output sample rate at unity gain.",
+                symbolName: "checkmark",
                 dotColor: Color.primary
             )
         case .lossless:
             return SignalQualityStyle(
                 label: "Lossless",
                 subtitle: "Lossless stream decoded at native sample rate.",
+                symbolName: nil,
                 dotColor: accent
             )
         case .enhanced:
             return SignalQualityStyle(
                 label: "Enhanced",
                 subtitle: "DSP, ReplayGain, or software volume active.",
+                symbolName: nil,
                 dotColor: Color.primary.opacity(0.60)
             )
         case .resampled:
             return SignalQualityStyle(
                 label: "Resampled",
                 subtitle: "Sample rate converted to match output device.",
+                symbolName: nil,
                 dotColor: SKTokens.cautionColor
             )
         case .lossy:
             return SignalQualityStyle(
                 label: "Lossy",
                 subtitle: "Compressed source decoded to 32-bit float PCM.",
+                symbolName: nil,
                 dotColor: Color.secondary.opacity(0.55)
             )
         }

@@ -72,6 +72,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     @Published public private(set) var lastRefusalMessage: String? = nil
     @Published public private(set) var wifiTransferURL: String? = nil
     @Published public private(set) var isWiFiTransferRunning: Bool = false
+    @Published public private(set) var wifiTransferErrorMessage: String? = nil
 
     @Published public private(set) var wifiLoopbackURL: String? = nil
     @Published public private(set) var wifiListeningPort: UInt16? = nil
@@ -473,6 +474,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             return
         }
 
+        wifiTransferErrorMessage = nil
+
         let stagingDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("SonoKeepWiFiTransfer-\(UUID().uuidString)", isDirectory: true)
 
@@ -506,13 +509,19 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             self.wifiListeningPort = info.port
             self.isLocalWiFiAvailable = info.isLocalWiFi
             self.isWiFiTransferRunning = true
+            self.wifiTransferErrorMessage = nil
         } catch {
             self.wifiServer = nil
             self.wifiTransferURL = nil
             self.wifiLoopbackURL = nil
             self.wifiListeningPort = nil
             self.isWiFiTransferRunning = false
-            self.lastImportSummary = "Could not start the local Wi-Fi transfer server."
+            let message = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not start the local Wi-Fi transfer server."
+            )
+            self.wifiTransferErrorMessage = message
+            self.lastImportSummary = message
         }
     }
 
@@ -523,6 +532,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         wifiTransferURL = nil
         wifiLoopbackURL = nil
         wifiListeningPort = nil
+        wifiTransferErrorMessage = nil
     }
 
     private func handleIncomingWiFiFile(stagedURL: URL, originalFilename: String) async -> WiFiUploadImportOutcome {
@@ -761,7 +771,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         case .failure(let err as MobileImportFailureError):
             return .failed(reason: err.reason)
         case .failure(let err):
-            return .failed(reason: err.localizedDescription)
+            return .failed(reason: UserFacingErrorFormatter.format(
+                err,
+                fallback: "Could not read this audio file."
+            ))
         }
 
         // 3. Content-hash deduplication (by audio bytes, never by filename)
@@ -882,7 +895,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             return .imported(prepared.track)
         case .failure(let error):
-            return .failed(reason: error.localizedDescription)
+            return .failed(reason: UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not import this audio file."
+            ))
         }
     }
 

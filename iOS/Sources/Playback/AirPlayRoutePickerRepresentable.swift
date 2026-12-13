@@ -2,6 +2,17 @@ import SwiftUI
 import AVKit
 import UIKit
 
+/// `AVRoutePickerView` subclass whose internal button fills the full bounds so wide pills
+/// remain tappable from edge to edge on iPhone and iPad.
+private final class FullBoundsRoutePickerView: AVRoutePickerView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for subview in subviews where subview is UIButton {
+            subview.frame = bounds
+        }
+    }
+}
+
 /// Native iOS `AVRoutePickerView` wrapper for AirPlay and Bluetooth audio output selection.
 public struct AirPlayRoutePickerRepresentable: UIViewRepresentable {
     public var tintColor: UIColor
@@ -16,7 +27,7 @@ public struct AirPlayRoutePickerRepresentable: UIViewRepresentable {
     }
 
     public func makeUIView(context: Context) -> AVRoutePickerView {
-        let picker = AVRoutePickerView(frame: .zero)
+        let picker = FullBoundsRoutePickerView(frame: .zero)
         picker.prioritizesVideoDevices = false
         picker.tintColor = tintColor
         picker.activeTintColor = activeTintColor
@@ -29,5 +40,6 @@ public struct AirPlayRoutePickerRepresentable: UIViewRepresentable {
         uiView.prioritizesVideoDevices = false
         uiView.tintColor = tintColor
         uiView.activeTintColor = activeTintColor
+        uiView.setNeedsLayout()
     }
 }

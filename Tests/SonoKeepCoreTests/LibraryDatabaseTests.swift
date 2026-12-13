@@ -11,6 +11,101 @@ final class LibraryDatabaseTests: XCTestCase {
         return dir
     }
 
+    func testMobileRemovalPreservesSharedAudioUntilLastCueIsRemoved() async throws {
+        let root = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shared = root.appendingPathComponent("Concert.flac")
+        try Data([1, 2, 3]).write(to: shared)
+        let db = try LibraryDatabase.inMemory()
+        let a = Track(filePath: shared.path, format: .flac, cueTrackNumber: 1)
+        let b = Track(filePath: shared.path, format: .flac, cueTrackNumber: 2)
+        try await db.upsertTracks([a, b])
+
+        let first = try await db.deleteMobileTracks(ids: [a.id, a.id], managedDirectory: root)
+        XCTAssertEqual(first, 0)
+        XCTAssertEqual(try Data(contentsOf: shared), Data([1, 2, 3]))
+        let stillPresent = try await db.fetchTracks(filePath: shared.path)
+        XCTAssertEqual(stillPresent.map(\.id), [b.id])
+
+        let second = try await db.deleteMobileTracks(ids: [b.id], managedDirectory: root)
+        XCTAssertEqual(second, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shared.path))
+    }
+
+    func testMobileRemovalProtectsSiblingFoldersDirectoriesAndLinks() async throws {
+        let fm = FileManager.default
+        let container = try tempDirURL()
+        defer { try? fm.removeItem(at: container) }
+        let root = container.appendingPathComponent("Music", isDirectory: true)
+        let inside = root.appendingPathComponent("Album", isDirectory: true)
+        let sibling = container.appendingPathComponent("MusicBackup", isDirectory: true)
+        for dir in [inside, sibling] { try fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+        let keep = inside.appendingPathComponent("Keep.flac")
+        let original = sibling.appendingPathComponent("Original.flac")
+        for file in [keep, original] { try Data([7]).write(to: file) }
+        let fileLink = root.appendingPathComponent("Link.flac")
+        let dirLink = root.appendingPathComponent("Folder")
+        try fm.createSymbolicLink(at: fileLink, withDestinationURL: original)
+        try fm.createSymbolicLink(at: dirLink, withDestinationURL: sibling)
+        let db = try LibraryDatabase.inMemory()
+        let protected = [root, inside, original, fileLink, dirLink.appendingPathComponent("Original.flac")]
+            .map { Track(filePath: $0.path, format: .flac) }
+        try await db.upsertTracks(protected)
+        let failed = try await db.deleteMobileTracks(ids: protected.map(\.id), managedDirectory: root)
+        XCTAssertEqual(failed, 0)
+        for url in [root, inside, keep, original, fileLink, dirLink] {
+            XCTAssertTrue(fm.fileExists(atPath: url.path), url.lastPathComponent)
+        }
+        let local = Track(filePath: keep.path, format: .flac)
+        try await db.upsertTrack(local)
+        _ = try await db.deleteMobileTracks(ids: [local.id], managedDirectory: nil)
+        XCTAssertTrue(fm.fileExists(atPath: keep.path))
+    }
+
+    func testDelayedSourceEditsPreserveReconnectAndCannotRestoreRemovedFolder() async throws {
+        let db = try LibraryDatabase.inMemory()
+        var draft = LibrarySource(name: "Records", rootPath: "/Volumes/Old", bookmarkData: Data([1]))
+        try await db.upsertSource(draft)
+
+        var current = draft
+        current.rootPath = "/Volumes/Reconnected"
+        current.bookmarkData = Data([2, 3])
+        current.isOnline = false
+        current.lastScanDate = Date(timeIntervalSince1970: 1770000000)
+        try await db.upsertSource(current)
+
+        draft.filter.includePatterns = ["*.flac"]
+        draft.watchEnabled = false
+        let saved = try await db.saveSourceSettings(draft)
+        current.filter = draft.filter
+        current.watchEnabled = false
+        XCTAssertEqual(saved, current)
+        let persisted = try await db.fetchSource(id: draft.id)
+        XCTAssertEqual(persisted, current)
+
+        try await db.deleteSource(id: draft.id)
+        let vanished = try await db.saveSourceSettings(draft)
+        let stillGone = try await db.fetchSource(id: draft.id)
+        XCTAssertNil(vanished)
+        XCTAssertNil(stillGone)
+    }
+
+    func testFolderCountsIncludeOfflineFilesAndExcludeUnassignedTracks() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let a = LibrarySource(name: "Records", rootPath: "/Records")
+        let b = LibrarySource(name: "Archive", rootPath: "/Archive")
+        try await db.upsertSource(a)
+        try await db.upsertSource(b)
+        try await db.upsertTracks([
+            Track(sourceID: a.id, filePath: "/Records/1.flac", format: .flac),
+            Track(sourceID: a.id, filePath: "/Records/2.flac", isOffline: true, format: .flac),
+            Track(sourceID: b.id, filePath: "/Archive/1.flac", isOffline: true, format: .flac),
+            Track(filePath: "/Elsewhere/1.flac", format: .flac)
+        ])
+        let counts = try await db.fetchTrackCountsBySource()
+        XCTAssertEqual(counts, [a.id: 2, b.id: 1])
+    }
+
     func testFullEntityCRUDAndTrackRoundTrip() async throws {
         let db = try LibraryDatabase.inMemory()
 

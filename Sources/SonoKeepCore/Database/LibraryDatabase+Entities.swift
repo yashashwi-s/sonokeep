@@ -166,6 +166,38 @@ extension LibraryDatabase {
         }
     }
 
+    /// Merge only fields edited in Settings. A delayed text-field save must never
+    /// restore a removed source or overwrite a new bookmark, mount or scan date.
+    @discardableResult
+    public func saveSourceSettings(_ draft: LibrarySource) throws -> LibrarySource? {
+        guard var source = try fetchSource(id: draft.id) else { return nil }
+        source.filter = draft.filter
+        source.managementMode = draft.managementMode
+        source.managedPattern = draft.managedPattern
+        source.watchEnabled = draft.watchEnabled
+        source.isInbox = draft.isInbox
+        try upsertSource(source)
+        return source
+    }
+
+    /// Includes offline tracks. Group in SQLite so Sources never has to materialize a large library.
+    public func fetchTrackCountsBySource() throws -> [UUID: Int] {
+        let handle = try requireHandle()
+        let statement = try prepare("SELECT source_id, COUNT(*) FROM tracks WHERE source_id IS NOT NULL GROUP BY source_id;")
+        defer { sqlite3_finalize(statement) }
+        var counts: [UUID: Int] = [:]
+        while true {
+            switch sqlite3_step(statement) {
+            case SQLITE_ROW:
+                if let id = UUID(uuidString: Self.columnString(statement, 0)) {
+                    counts[id] = Self.columnInt(statement, 1)
+                }
+            case SQLITE_DONE: return counts
+            default: throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+        }
+    }
+
     internal func fetchSourceNameMap() throws -> [UUID: String] {
         let stmt = try prepare("SELECT id, name FROM sources;")
         defer { sqlite3_finalize(stmt) }

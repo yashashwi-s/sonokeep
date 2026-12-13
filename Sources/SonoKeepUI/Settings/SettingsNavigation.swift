@@ -1,0 +1,169 @@
+import SwiftUI
+import SonoKeepCore
+
+// MARK: - Settings Pane Navigation Model
+
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general
+    case appearance
+    case workspace
+    case sources
+    case audio
+    case integrations
+    case libraryAndBackups
+    case aboutAndCharter
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "General"
+        case .appearance: return "Appearance"
+        case .workspace: return "Workspace"
+        case .sources: return "Sources"
+        case .audio: return "Audio"
+        case .integrations: return "Integrations"
+        case .libraryAndBackups: return "Library & Backups"
+        case .aboutAndCharter: return "About SonoKeep"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .general:
+            return "Choose how SonoKeep handles your music files and works with macOS."
+        case .appearance:
+            return "Theme and accent changes apply to all library windows."
+        case .workspace:
+            return "Sidebar sections, right panel default, table columns, and named layouts."
+        case .sources:
+            return "Watched music folders, organization rules, and scan filters."
+        case .audio:
+            return "Output hardware, exclusive mode, transitions, and ReplayGain."
+        case .integrations:
+            return "Scrobbling, metadata lookup tokens, global hotkeys, and automation."
+        case .libraryAndBackups:
+            return "Back up your library, check its integrity, or export a copy."
+        case .aboutAndCharter:
+            return "Version, privacy, and open-source information."
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .general: return "gearshape.fill"
+        case .appearance: return "paintbrush.fill"
+        case .workspace: return "sidebar.left"
+        case .sources: return "folder.fill"
+        case .audio: return "speaker.wave.2.fill"
+        case .integrations: return "network"
+        case .libraryAndBackups: return "externaldrive.fill"
+        case .aboutAndCharter: return "info.circle.fill"
+        }
+    }
+
+    func badgeColor(for palette: SKTokens.Palette) -> Color {
+        if palette.preset == .studioMono && (palette.accentColor == .system || palette.accentColor == .graphite) {
+            return palette.ink.opacity(0.75)
+        }
+        switch self {
+        case .general:
+            return Color(red: 98.0 / 255.0, green: 104.0 / 255.0, blue: 112.0 / 255.0)
+        case .appearance:
+            return palette.buttonFillColor
+        case .workspace:
+            return Color(red: 74.0 / 255.0, green: 96.0 / 255.0, blue: 138.0 / 255.0)
+        case .sources:
+            return Color(red: 154.0 / 255.0, green: 105.0 / 255.0, blue: 20.0 / 255.0)
+        case .audio:
+            return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 14.0 / 255.0)
+        case .integrations:
+            return Color(red: 41.0 / 255.0, green: 93.0 / 255.0, blue: 155.0 / 255.0)
+        case .libraryAndBackups:
+            return Color(red: 31.0 / 255.0, green: 107.0 / 255.0, blue: 73.0 / 255.0)
+        case .aboutAndCharter:
+            return Color(red: 72.0 / 255.0, green: 75.0 / 255.0, blue: 80.0 / 255.0)
+        }
+    }
+}
+
+struct SettingsJump: Identifiable {
+    let id = UUID()
+    let section: String?
+}
+
+/// Only index controls offered by the current distribution. A section's accessible
+/// heading is also its scroll target, so keyboard and pointer navigation agree.
+struct SettingsSearchResult: Identifiable {
+    let pane: SettingsPane
+    var section: String?
+    var id: String { pane.rawValue + (section ?? "") }
+
+    static func matches(_ query: String) -> [Self] {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        func matches(_ text: String) -> Bool {
+            words.allSatisfy { text.localizedStandardContains(String($0)) }
+        }
+        return SettingsPane.allCases.flatMap { pane -> [Self] in
+            if words.isEmpty || matches(pane.title) { return [Self(pane: pane)] }
+            return pane.searchSections.compactMap { title, keywords in
+                matches("\(pane.title) \(title) \(keywords)") ? Self(pane: pane, section: title) : nil
+            }
+        }
+    }
+}
+
+extension SettingsPane {
+    var searchSections: [(String, String)] {
+        switch self {
+        case .general:
+            return [("Playback", "resume position remember minutes long mixes classical"),
+                    ("File Safety & Tag Writing", "edit metadata policy safe tag writing ID3 rating counts remove library only confirm read only"),
+                    ("macOS Integration", "spotlight index reindex menu bar mini player"),
+                    ("Artwork & Library Health", "covers resolution threshold low-res low res pixels"),
+                    ("Setup & Demo Library", "onboarding sample music assistant demo")]
+        case .appearance:
+            return [("Theme", "dark light system studio mono paper graphite"),
+                    ("Accent Color", "colour vermilion forest slate blue graphite"),
+                    ("Text & Spacing", "size type font density rows compact standard comfortable large extra large reset")]
+        case .workspace:
+            return [("Sidebar Sections", "customize visibility hide reorder"),
+                    ("Right Side Panel", "inspector queue lyrics artwork default"),
+                    ("Table Columns", "configure reset widths"),
+                    ("Named Layouts", "save manage rename duplicate songs gallery focus built-in")]
+        case .sources:
+            return [("Source", "music folders scan add reconnect network drive location online offline"),
+                    ("Organization & Watching", "monitor automatic inbox staging managed pattern paths keep files in place organize"),
+                    ("Scan Filters", "exclude include globs format bitrate kbps symlinks hidden files restrict")]
+        case .audio:
+            var sections = [("Output Devices & Hardware", "speaker DAC exclusive hog mode sample rate bit perfect DoP DSD AirPlay headphone crossfeed"),
+                            ("Playback Transitions", "crossfade pause fade"),
+                            ("ReplayGain & DSP", "equalizer EQ loudness preamp clipping peak limiter volume")]
+            #if !MAC_APP_STORE
+            sections.append(("Optional External FFmpeg", "WMA conversion decoder binary"))
+            #endif
+            return sections
+        case .integrations:
+            var sections = [("Last.fm", "lastfm scrobbling now playing username API secret session token exchange offline queue flush"),
+                            ("ListenBrainz", "scrobbling user token"),
+                            ("Discogs & MusicBrainz", "metadata personal access token cover"),
+                            ("Global Hotkeys", "keyboard shortcuts record reset defaults"),
+                            ("Rip Verification", "accuraterip log EAC XLD"),
+                            ("URL Scheme, Shortcuts & AppleScript", "automation external links sonokeep:// controls search play playlist album")]
+            #if !MAC_APP_STORE
+            if ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil {
+                sections.append(("Discord Rich Presence", "IPC application id status"))
+            }
+            #endif
+            return sections
+        case .libraryAndBackups:
+            return [("Library Database", "path finder location size SQLite in memory"),
+                    ("Automatic Backups", "interval folder backup now"),
+                    ("Maintenance", "integrity optimize WAL compact vacuum checkpoint"),
+                    ("Library Export", "JSON CSV album notes markdown md")]
+        case .aboutAndCharter:
+            return [("SonoKeep Charter", "charter your music privacy analytics telemetry subscription account local network offline files version"),
+                    ("Open Source", "license GitHub star repository Apache")]
+        }
+    }
+}

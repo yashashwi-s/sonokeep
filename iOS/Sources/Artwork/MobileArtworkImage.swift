@@ -10,9 +10,11 @@ public struct MobileArtworkImage: View {
     public let cornerRadius: CGFloat
     public let cache: MobileArtworkCache
     public let accessibilityLabelText: String?
+    public let showsBorder: Bool
 
     @Environment(\.displayScale) private var displayScale
     @State private var loadedImage: UIImage?
+    @State private var loadedTaskID: String?
 
     public init(
         artworkHash: String?,
@@ -20,7 +22,8 @@ public struct MobileArtworkImage: View {
         size: CGFloat = 160,
         cornerRadius: CGFloat = 8,
         cache: MobileArtworkCache = .shared,
-        accessibilityLabelText: String? = nil
+        accessibilityLabelText: String? = nil,
+        showsBorder: Bool = true
     ) {
         self.artworkHash = artworkHash
         self.trackFilePath = trackFilePath
@@ -28,6 +31,7 @@ public struct MobileArtworkImage: View {
         self.cornerRadius = cornerRadius
         self.cache = cache
         self.accessibilityLabelText = accessibilityLabelText
+        self.showsBorder = showsBorder
     }
 
     private var maxPixelSize: Int {
@@ -39,7 +43,9 @@ public struct MobileArtworkImage: View {
     }
 
     public var body: some View {
-        let displayImage = loadedImage ?? cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize)
+        let currentTaskID = loadTaskID
+        let cached = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize)
+        let displayImage = (loadedTaskID == currentTaskID ? loadedImage : nil) ?? cached
 
         Group {
             if let displayImage {
@@ -57,13 +63,16 @@ public struct MobileArtworkImage: View {
         }
         .aspectRatio(1, contentMode: .fill)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
-        )
-        .task(id: loadTaskID) {
+        .overlay {
+            if showsBorder {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+            }
+        }
+        .task(id: currentTaskID) {
             if let cached = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) {
                 loadedImage = cached
+                loadedTaskID = currentTaskID
                 return
             }
             let image = await cache.loadImage(
@@ -73,6 +82,7 @@ public struct MobileArtworkImage: View {
             )
             if !Task.isCancelled {
                 loadedImage = image
+                loadedTaskID = currentTaskID
             }
         }
         .modifier(ArtworkAccessibilityModifier(label: accessibilityLabelText))

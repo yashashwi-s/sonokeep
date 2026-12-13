@@ -1,244 +1,658 @@
 import SonoKeepCore
 import SwiftUI
 
-/// Rule editor for creating and editing `SmartPlaylist` definitions using the exact same
-/// shared rule model and `SmartPlaylistEvaluator` as SonoKeep for Mac.
+/// Keep the original group hierarchy and identifiers, including rules synced from a Mac.
 public struct SmartPlaylistEditorView: View {
     @ObservedObject private var store: MobileLibraryStore
-    private let existing: SmartPlaylist?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-
-    @State private var name: String
-    @State private var matchMode: RuleMatchMode
-    @State private var predicates: [SmartRulePredicate]
-    @State private var sortBy: SmartSortField
-    @State private var sortAscending: Bool
-    @State private var limitEnabled: Bool
+    @Environment(\.mobileThemePalette) private var palette
+    @FocusState private var limitFieldFocused: Bool
+    private let isNew: Bool
+    @State private var initial: SmartPlaylist
+    @State private var draft: SmartPlaylist
     @State private var limitAmount: Int
+    @State private var limitText: String
     @State private var limitUnit: SmartLimitUnit
-    @State private var wholeAlbumsMode: Bool
-    @State private var excludeOffline: Bool
+    @State private var matchCount: Int?
+    @State private var confirmDiscard = false
+    @StateObject private var change = LibraryChange()
 
     public init(store: MobileLibraryStore, existing: SmartPlaylist?) {
         self.store = store
-        self.existing = existing
-
-        let base = existing ?? SmartPlaylist(
+        self.isNew = existing == nil
+        var base = existing ?? SmartPlaylist(
             name: "",
             rootGroup: SmartRuleGroup(
-                matchMode: .all,
                 children: [.predicate(SmartRulePredicate(field: .isLoved, op: .isTrue, value: "true"))]
-            ),
-            sortBy: .dateAdded,
-            sortAscending: false
+            )
         )
-
-        var flatPredicates: [SmartRulePredicate] = []
-        Self.collectPredicates(from: base.rootGroup, into: &flatPredicates)
-        if flatPredicates.isEmpty {
-            flatPredicates = [SmartRulePredicate(field: .genre, op: .contains, value: "")]
-        }
-
-        _name = State(initialValue: base.name)
-        _matchMode = State(initialValue: base.rootGroup.matchMode)
-        _predicates = State(initialValue: flatPredicates)
-        _sortBy = State(initialValue: base.sortBy)
-        _sortAscending = State(initialValue: base.sortAscending)
-        _limitEnabled = State(initialValue: base.limit != nil)
-        _limitAmount = State(initialValue: base.limit?.amount ?? 50)
+        base.rootGroup = SmartRuleRows.normalizedGroup(base.rootGroup)
+        let amount = base.limit?.amount ?? 50
+        _initial = State(initialValue: base)
+        _draft = State(initialValue: base)
+        _limitAmount = State(initialValue: amount)
+        _limitText = State(initialValue: String(amount))
         _limitUnit = State(initialValue: base.limit?.unit ?? .tracks)
-        _wholeAlbumsMode = State(initialValue: base.wholeAlbumsMode)
-        _excludeOffline = State(initialValue: base.excludeOffline)
     }
 
-    private static func collectPredicates(from group: SmartRuleGroup, into output: inout [SmartRulePredicate]) {
-        for child in group.children {
-            switch child {
-            case .predicate(let p):
-                output.append(p)
-            case .group(let nested):
-                collectPredicates(from: nested, into: &output)
-            }
-        }
+    private var hasEdits: Bool { draft != initial }
+    private var maxLimitAmount: Int { max(5000, initial.limit?.amount ?? 0) }
+    private var rulesReadyForPreview: Bool { SmartRuleRows.canSave(draft.rootGroup) }
+
+    private var limitEnabled: Binding<Bool> {
+        Binding(get: { draft.limit != nil }, set: { enabled in
+            draft.limit = enabled ? SmartPlaylistLimit(amount: limitAmount, unit: limitUnit) : nil
+        })
     }
 
-    private static let supportedFields: [SmartRuleField] = [
-        .title, .artist, .album, .albumArtist, .genre, .composer, .year,
-        .rating, .playCount, .skipCount, .isLoved, .lastPlayed, .dateAdded,
-        .duration, .format, .bitrate, .sampleRate, .bitDepth, .isLossless,
-        .isHiRes, .isCompilation, .hasArtwork, .hasLyrics, .comment, .grouping,
-        .filePath, .anyText
-    ]
+    private struct PreviewRequest: Hashable {
+        let group: SmartRuleGroup
+        let limit: SmartPlaylistLimit?
+        let sortBy: SmartSortField
+        let ascending: Bool
+        let wholeAlbums: Bool
+        let excludeOffline: Bool
+        let version: Int
+        let isValid: Bool
+    }
 
-    private var draftPlaylist: SmartPlaylist {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return SmartPlaylist(
-            id: existing?.id ?? UUID(),
-            name: trimmed.isEmpty ? "Untitled Smart Playlist" : trimmed,
-            folderID: existing?.folderID,
-            rootGroup: SmartRuleGroup(
-                matchMode: matchMode,
-                children: predicates.map { .predicate($0) }
-            ),
-            sortBy: sortBy,
-            sortAscending: sortAscending,
-            limit: limitEnabled ? SmartPlaylistLimit(amount: max(1, limitAmount), unit: limitUnit) : nil,
-            wholeAlbumsMode: wholeAlbumsMode,
-            excludeOffline: excludeOffline,
-            dateCreated: existing?.dateCreated ?? Date(),
-            dateModified: Date()
+    private var previewRequest: PreviewRequest {
+        PreviewRequest(
+            group: draft.rootGroup,
+            limit: draft.limit,
+            sortBy: draft.sortBy,
+            ascending: draft.sortAscending,
+            wholeAlbums: draft.wholeAlbumsMode,
+            excludeOffline: draft.excludeOffline,
+            version: store.searchIndexVersion,
+            isValid: rulesReadyForPreview
         )
-    }
-
-    private var liveMatchCount: Int {
-        store.tracks(for: draftPlaylist).count
     }
 
     public var body: some View {
         NavigationStack {
             Form {
                 Section("Details") {
-                    TextField("Smart Playlist Name", text: $name)
-                    Picker("Match", selection: $matchMode) {
-                        Text("All rules").tag(RuleMatchMode.all)
-                        Text("Any rule").tag(RuleMatchMode.any)
-                    }
+                    TextField("Smart Playlist Name", text: $draft.name)
                 }
-
+                SmartRuleRows(group: $draft.rootGroup, depth: 0, onRemoveGroup: nil)
                 Section {
-                    ForEach($predicates) { $predicate in
-                        predicateEditorRow($predicate)
+                    if !rulesReadyForPreview {
+                        Text("Finish incomplete rules to preview matches.")
+                            .foregroundStyle(.secondary)
+                    } else if let matchCount {
+                        Text("Matches \(MobileLibraryFormatting.songCountLabel(matchCount)) in your library.")
+                    } else {
+                        ProgressView("Checking matches...")
                     }
-                    .onDelete { offsets in
-                        for idx in offsets.sorted(by: >) where predicates.indices.contains(idx) {
-                            predicates.remove(at: idx)
-                        }
-                    }
-
-                    Button {
-                        predicates.append(SmartRulePredicate(field: .artist, op: .contains, value: ""))
-                    } label: {
-                        Label("Add Rule", systemImage: "plus.circle")
-                    }
-                } header: {
-                    Text("Rules")
-                } footer: {
-                    Text("Matches \(MobileLibraryFormatting.songCountLabel(liveMatchCount)) in your library.")
                 }
-
-                Section("Ordering & Limits") {
-                    Picker("Sort By", selection: $sortBy) {
-                        ForEach(SmartSortField.allCases, id: \.self) { field in
-                            Text(Self.sortFieldDisplayName(field)).tag(field)
-                        }
-                    }
-
-                    Toggle("Ascending Order", isOn: $sortAscending)
-
-                    Toggle("Limit Results", isOn: $limitEnabled)
-
-                    if limitEnabled {
-                        Stepper(value: $limitAmount, in: 1...5000, step: 5) {
-                            Text("Limit: \(limitAmount)")
-                                .monospacedDigit()
-                        }
-
-                        Picker("Unit", selection: $limitUnit) {
-                            ForEach(SmartLimitUnit.allCases, id: \.self) { unit in
-                                Text(Self.limitUnitDisplayName(unit)).tag(unit)
-                            }
-                        }
-                    }
-
-                    Toggle("Include whole albums", isOn: $wholeAlbumsMode)
-                    Toggle("Only songs stored on this device", isOn: $excludeOffline)
-                }
+                orderAndLimits
             }
-            .navigationTitle(existing == nil ? "New Smart Playlist" : "Edit Smart Playlist")
+            .mobileGroupedListSurface()
+            .navigationTitle(isNew ? "New Smart Playlist" : "Edit Smart Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if hasEdits { confirmDiscard = true } else { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let playlistToSave = draftPlaylist
-                        Task {
-                            try? await store.upsertSmartPlaylist(playlistToSave)
+                        limitFieldFocused = false
+                        let playlist = draft
+                        change.perform("Couldn't save this smart playlist") {
+                            try await store.upsertSmartPlaylist(playlist)
                             dismiss()
                         }
                     }
                     .fontWeight(.semibold)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || !rulesReadyForPreview)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        limitFieldFocused = false
+                    }
+                }
+            }
+            .task(id: previewRequest) {
+                guard previewRequest.isValid else {
+                    matchCount = nil
+                    return
+                }
+                matchCount = nil
+                try? await Task.sleep(for: .milliseconds(180))
+                guard !Task.isCancelled else { return }
+                let count = await store.smartPlaylistPreviewCount(draft)
+                if !Task.isCancelled { matchCount = count }
+            }
+            .confirmationDialog("Discard your playlist changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard Changes", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
+        }
+        .mobilePresentationSizingPage()
+        .libraryChangeFeedback(change)
+        .interactiveDismissDisabled(hasEdits || change.isWorking)
+    }
+
+    private var orderAndLimits: some View {
+        Section("Ordering & Limits") {
+            Picker("Sort By", selection: $draft.sortBy) {
+                ForEach(SmartSortField.allCases, id: \.self) { field in
+                    Text(SmartRuleRows.sortFieldDisplayName(field)).tag(field)
+                }
+            }
+            if draft.sortBy != .random { Toggle("Ascending Order", isOn: $draft.sortAscending) }
+            Toggle("Limit Results", isOn: limitEnabled)
+            if draft.limit != nil {
+                HStack(spacing: 12) {
+                    Text("Limit")
+                    TextField("50", text: Binding(
+                        get: { limitText },
+                        set: { raw in
+                            let digits = raw.filter(\.isNumber)
+                            limitText = digits
+                            if let parsed = Int(digits), parsed >= 1 {
+                                let clamped = min(maxLimitAmount, parsed)
+                                limitAmount = clamped
+                                draft.limit?.amount = clamped
+                            }
+                        }
+                    ))
+                    .keyboardType(.numberPad)
+                    .focused($limitFieldFocused)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 84)
+                    .monospacedDigit()
+                    .accessibilityLabel("Limit amount")
+                    .onChange(of: limitFieldFocused) { _, focused in
+                        if !focused {
+                            limitText = String(limitAmount)
+                        }
+                    }
+
+                    Spacer()
+
+                    Stepper(value: $limitAmount, in: 1...maxLimitAmount) {
+                        EmptyView()
+                    }
+                    .labelsHidden()
+                    .onChange(of: limitAmount) { _, value in
+                        draft.limit?.amount = value
+                        if limitText != String(value) {
+                            limitText = String(value)
+                        }
+                    }
+                }
+                Picker("Unit", selection: $limitUnit) {
+                    ForEach(SmartLimitUnit.allCases, id: \.self) { unit in
+                        Text(SmartRuleRows.limitUnitDisplayName(unit)).tag(unit)
+                    }
+                }
+                .onChange(of: limitUnit) { _, value in draft.limit?.unit = value }
+            }
+            Toggle("Include Whole Albums", isOn: $draft.wholeAlbumsMode)
+            Toggle("Only Songs Stored on This Device", isOn: $draft.excludeOffline)
+        }
+    }
+}
+
+struct SmartRuleRows: View {
+    static let maxDepth = 4
+
+    @Binding var group: SmartRuleGroup
+    var depth: Int = 0
+    var onRemoveGroup: (() -> Void)? = nil
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.mobileThemePalette) private var palette
+    @State private var pendingGroupDeletionID: UUID?
+    @State private var confirmingSelfRemove = false
+
+    private static let utcDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private static let iso8601Formatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter
+    }()
+
+    private static let integrityOptions: [(token: String, label: String)] = [
+        ("suspect", "Suspect (Upsampled or Fake)"),
+        ("upsampled", "Upsampled (44.1 to 48 / Fake Hi-Res)"),
+        ("fakehires", "Fake Hi-Res"),
+        ("fakelossless", "Fake Lossless (Lossy Origin)"),
+        ("lossy", "Lossy"),
+        ("hires", "Verified Hi-Res"),
+        ("lossless", "Verified Lossless"),
+        ("verified", "Verified Lossless or Hi-Res"),
+        ("inconclusive", "Inconclusive"),
+        ("unscanned", "Unscanned")
+    ]
+
+    private static let groupedFields: [(section: String, fields: [SmartRuleField])] = [
+        ("Library & Tags", [
+            .title, .artist, .album, .albumArtist, .genre, .year, .originalYear,
+            .trackNumber, .discNumber, .bpm, .comment, .grouping, .recordLabel,
+            .mood, .style, .isCompilation, .anyText
+        ]),
+        ("Classical & Credits", [
+            .composer, .work, .movement, .conductor, .performer
+        ]),
+        ("Playback & Ratings", [
+            .rating, .isLoved, .playCount, .skipCount, .lastPlayed, .dateAdded, .dateModified, .duration
+        ]),
+        ("Audio & Integrity", [
+            .format, .bitrate, .sampleRate, .bitDepth, .isLossless, .isHiRes,
+            .hasReplayGain, .dynamicRange, .integrity, .hasArtwork, .artworkWidth, .hasLyrics
+        ]),
+        ("Files & Custom", [
+            .filePath, .sourceName, .sourceID, .isOffline, .isCorrupt, .virtualTag, .customField
+        ])
+    ]
+
+    /// Normalizes Mac-synced boolean `.equals`/`.notEquals` operators to `.isTrue`/`.isFalse`
+    /// so every loaded rule maps cleanly onto the mobile editor controls.
+    static func normalizedGroup(_ group: SmartRuleGroup) -> SmartRuleGroup {
+        var copy = group
+        copy.children = group.children.map { child in
+            switch child {
+            case .predicate(var pred):
+                if isBooleanField(pred.field) {
+                    let truthy = ["true", "yes", "1", "on"].contains(
+                        pred.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    )
+                    switch pred.op {
+                    case .equals:
+                        pred.op = truthy ? .isTrue : .isFalse
+                        pred.value = truthy ? "true" : "false"
+                    case .notEquals:
+                        pred.op = truthy ? .isFalse : .isTrue
+                        pred.value = truthy ? "false" : "true"
+                    default:
+                        break
+                    }
+                }
+                return .predicate(pred)
+            case .group(let nested):
+                return .group(normalizedGroup(nested))
+            }
+        }
+        return copy
+    }
+
+    static func canSave(_ group: SmartRuleGroup) -> Bool {
+        group.children.allSatisfy { child in
+            switch child {
+            case .predicate(let rule): return issue(for: rule) == nil
+            case .group(let nested): return !nested.children.isEmpty && canSave(nested)
+            }
+        }
+    }
+
+    private static func parseCalendarDate(_ raw: String) -> Date? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        // Reject bare numbers (such as day counts "30", years "2024", or "nan"/"inf")
+        if let exact = utcDateFormatter.date(from: trimmed) {
+            return exact
+        }
+        if let iso = iso8601Formatter.date(from: trimmed) {
+            return iso
+        }
+        return nil
+    }
+
+    private static func formatCalendarDate(_ date: Date) -> String {
+        utcDateFormatter.string(from: date)
+    }
+
+    private static func issue(for rule: SmartRulePredicate) -> String? {
+        if rule.field == .customField || rule.field == .virtualTag {
+            if (rule.fieldKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return "Enter a field key."
+            }
+        }
+        guard requiresValueInput(for: rule.op, field: rule.field) else { return nil }
+        let raw = rule.op == .between ? [rule.value, rule.secondaryValue ?? ""] : [rule.value]
+        for value in raw.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+            if value.isEmpty { return rule.op == .between ? "Enter both ends of the range." : "Enter a value." }
+            if isNumericOrDayField(rule.field, op: rule.op) {
+                guard let number = Double(value), number.isFinite else { return "Enter a number." }
+                if (rule.op == .inLastDays || rule.op == .notInLastDays) && number < 0 {
+                    return "Enter a positive number of days."
+                }
+            } else if isDateField(rule.field) {
+                if parseCalendarDate(value) == nil {
+                    return "Use a date like 2024-03-25."
+                }
+            } else if rule.op == .regexMatches || rule.op == .regexNotMatches {
+                if (try? NSRegularExpression(pattern: rule.value)) == nil { return "Check the regular expression." }
+            }
+        }
+        return nil
+    }
+
+    private func requiresConfirmationToDelete(_ nested: SmartRuleGroup) -> Bool {
+        nested.children.count > 1 || nested.children.contains { node in
+            if case .group = node { return true }
+            return false
+        }
+    }
+
+    var body: some View {
+        Section {
+            Picker("Match", selection: $group.matchMode) {
+                Text("All rules").tag(RuleMatchMode.all)
+                Text("Any rule").tag(RuleMatchMode.any)
+            }
+            ForEach(group.children) { node in
+                switch node {
+                case .predicate(let rule):
+                    predicateEditorRow(predicateBinding(rule))
+                case .group(let nested):
+                    NavigationLink {
+                        NestedSmartRuleGroupView(
+                            group: groupBinding(nested),
+                            depth: depth + 1
+                        ) {
+                            group.children.removeAll { $0.id == nested.id }
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(nested.matchMode == .all ? "Match All" : "Match Any", systemImage: "list.bullet.indent")
+                            Text(groupSummary(nested))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if nested.children.isEmpty || !Self.canSave(nested) {
+                                Text("Finish this group before saving.")
+                                    .font(.caption)
+                                    .foregroundStyle(palette.criticalColor)
+                            }
+                        }
+                    }
+                    .mobilePointerHover(.highlight)
+                }
+            }
+            .onDelete { offsets in
+                for index in offsets.sorted(by: >) where group.children.indices.contains(index) {
+                    let child = group.children[index]
+                    if case .group(let nested) = child, requiresConfirmationToDelete(nested) {
+                        pendingGroupDeletionID = nested.id
+                    } else {
+                        group.children.remove(at: index)
+                    }
+                }
+            }
+            Button {
+                group.children.append(.predicate(SmartRulePredicate(field: .artist, op: .contains)))
+            } label: {
+                Label("Add Rule", systemImage: "plus.circle")
+            }
+            .mobilePointerHover(.highlight)
+
+            if depth < Self.maxDepth {
+                Button {
+                    let mode: RuleMatchMode = group.matchMode == .all ? .any : .all
+                    group.children.append(.group(SmartRuleGroup(matchMode: mode, children: [
+                        .predicate(SmartRulePredicate(field: .artist, op: .contains))
+                    ])))
+                } label: {
+                    Label("Add Group", systemImage: "folder.badge.plus")
+                }
+                .mobilePointerHover(.highlight)
+            }
+        } header: {
+            Text(depth == 0 ? "Rules" : "Group Rules (Level \(depth + 1))")
+        } footer: {
+            if group.children.isEmpty {
+                if depth == 0 {
+                    Text("With no rules, every eligible song matches.")
+                } else {
+                    Text("Add at least one rule, or remove this group before saving.")
+                        .foregroundStyle(palette.criticalColor)
+                }
+            } else if depth >= Self.maxDepth {
+                Text("Maximum group nesting depth reached. Swipe left to remove a rule.")
+            } else {
+                Text("Group rules to combine all and any conditions. Swipe left to remove a rule or group.")
+            }
+        }
+        .confirmationDialog(
+            "Remove this rule group?",
+            isPresented: Binding(
+                get: { pendingGroupDeletionID != nil },
+                set: { if !$0 { pendingGroupDeletionID = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let id = pendingGroupDeletionID {
+                Button("Remove Group", role: .destructive) {
+                    group.children.removeAll { $0.id == id }
+                    pendingGroupDeletionID = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingGroupDeletionID = nil
+            }
+        } message: {
+            Text("This removes all rules inside this group.")
+        }
+
+        if depth > 0, let onRemoveGroup {
+            Section {
+                Button(role: .destructive) {
+                    if requiresConfirmationToDelete(group) {
+                        confirmingSelfRemove = true
+                    } else {
+                        onRemoveGroup()
+                    }
+                } label: {
+                    Label("Remove Group", systemImage: "trash")
+                        .foregroundStyle(palette.criticalColor)
+                }
+                .mobilePointerHover(.highlight)
+                .confirmationDialog(
+                    "Remove this rule group?",
+                    isPresented: $confirmingSelfRemove,
+                    titleVisibility: .visible
+                ) {
+                    Button("Remove Group", role: .destructive) {
+                        onRemoveGroup()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This removes all rules inside this group.")
                 }
             }
         }
     }
 
+    private func groupSummary(_ nested: SmartRuleGroup) -> String {
+        if nested.children.isEmpty {
+            return "Empty group"
+        }
+        return nested.children.map { child in
+            switch child {
+            case .group: return "Rule group"
+            case .predicate(let p): return Self.fieldDisplayName(p.field)
+            }
+        }.joined(separator: " · ")
+    }
+
+    private func predicateBinding(_ rule: SmartRulePredicate) -> Binding<SmartRulePredicate> {
+        Binding(get: {
+            guard case .predicate(let current)? = group.children.first(where: { $0.id == rule.id }) else { return rule }
+            return current
+        }, set: { updated in
+            guard let index = group.children.firstIndex(where: { $0.id == rule.id }) else { return }
+            group.children[index] = .predicate(updated)
+        })
+    }
+
+    private func groupBinding(_ nested: SmartRuleGroup) -> Binding<SmartRuleGroup> {
+        Binding(get: {
+            guard case .group(let current)? = group.children.first(where: { $0.id == nested.id }) else { return nested }
+            return current
+        }, set: { updated in
+            guard let index = group.children.firstIndex(where: { $0.id == nested.id }) else { return }
+            group.children[index] = .group(updated)
+        })
+    }
+
     // MARK: - Rule Row Editor
+
+    private func fieldPicker(for predicate: Binding<SmartRulePredicate>) -> some View {
+        Picker("Field", selection: Binding(
+            get: { predicate.wrappedValue.field },
+            set: { nextField in
+                guard nextField != predicate.wrappedValue.field else { return }
+                predicate.wrappedValue.field = nextField
+                predicate.wrappedValue.fieldKey = nil
+                predicate.wrappedValue.secondaryValue = nil
+                let ops = Self.operators(for: nextField)
+                if !ops.contains(predicate.wrappedValue.op), let first = ops.first {
+                    predicate.wrappedValue.op = first
+                }
+                if Self.isBooleanField(nextField) {
+                    predicate.wrappedValue.value = "true"
+                } else if nextField == .rating {
+                    predicate.wrappedValue.value = "0"
+                } else if nextField == .integrity {
+                    predicate.wrappedValue.value = "suspect"
+                } else if Self.isDateField(nextField) {
+                    let op = predicate.wrappedValue.op
+                    predicate.wrappedValue.value = (op == .inLastDays || op == .notInLastDays)
+                        ? "30"
+                        : Self.formatCalendarDate(Date())
+                } else {
+                    predicate.wrappedValue.value = ""
+                }
+            }
+        )) {
+            ForEach(Self.groupedFields, id: \.section) { group in
+                Section(group.section) {
+                    ForEach(group.fields, id: \.self) { f in
+                        Text(Self.fieldDisplayName(f)).tag(f)
+                    }
+                }
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .frame(minHeight: 44)
+        .accessibilityLabel("Rule field")
+    }
+
+    private func conditionPicker(
+        for predicate: Binding<SmartRulePredicate>,
+        field: SmartRuleField,
+        allowedOps: [SmartRuleOperator]
+    ) -> some View {
+        Picker("Condition", selection: Binding(
+            get: { predicate.wrappedValue.op },
+            set: { nextOp in
+                let oldOp = predicate.wrappedValue.op
+                guard nextOp != oldOp else { return }
+                predicate.wrappedValue.op = nextOp
+
+                if oldOp == .between && nextOp != .between {
+                    predicate.wrappedValue.secondaryValue = nil
+                }
+
+                if Self.isDateField(field) {
+                    let wasRelative = (oldOp == .inLastDays || oldOp == .notInLastDays)
+                    let isRelative = (nextOp == .inLastDays || nextOp == .notInLastDays)
+                    if wasRelative != isRelative {
+                        predicate.wrappedValue.value = isRelative ? "30" : Self.formatCalendarDate(Date())
+                        predicate.wrappedValue.secondaryValue = nil
+                    } else if !isRelative && Self.requiresValueInput(for: nextOp, field: field) {
+                        if Self.parseCalendarDate(predicate.wrappedValue.value) == nil {
+                            predicate.wrappedValue.value = Self.formatCalendarDate(Date())
+                        }
+                        if nextOp == .between && Self.parseCalendarDate(predicate.wrappedValue.secondaryValue ?? "") == nil {
+                            predicate.wrappedValue.secondaryValue = Self.formatCalendarDate(Date())
+                        }
+                    }
+                } else if field == .integrity && Self.requiresValueInput(for: nextOp, field: field) {
+                    if predicate.wrappedValue.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        predicate.wrappedValue.value = "suspect"
+                    }
+                }
+            }
+        )) {
+            ForEach(allowedOps, id: \.self) { op in
+                Text(Self.operatorDisplayName(op)).tag(op)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .frame(minHeight: 44)
+        .accessibilityLabel("Rule condition")
+    }
 
     @ViewBuilder
     private func predicateEditorRow(_ predicate: Binding<SmartRulePredicate>) -> some View {
         let field = predicate.wrappedValue.field
-        let allowedOps = Self.operators(for: field)
+        let ops = Self.operators(for: field)
+        let allowedOps = ops.contains(predicate.wrappedValue.op) ? ops : ops + [predicate.wrappedValue.op]
         let ruleID = predicate.wrappedValue.id
 
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Picker("Field", selection: Binding(
-                    get: { predicate.wrappedValue.field },
-                    set: { nextField in
-                        predicate.wrappedValue.field = nextField
-                        let ops = Self.operators(for: nextField)
-                        if !ops.contains(predicate.wrappedValue.op), let first = ops.first {
-                            predicate.wrappedValue.op = first
-                        }
-                        if Self.isBooleanField(nextField) {
-                            predicate.wrappedValue.value = "true"
+            HStack(alignment: .top, spacing: 4) {
+                ViewThatFits(in: .horizontal) {
+                    if !typeSize.isAccessibilitySize {
+                        HStack(spacing: 4) {
+                            fieldPicker(for: predicate)
+                            conditionPicker(for: predicate, field: field, allowedOps: allowedOps)
                         }
                     }
-                )) {
-                    ForEach(Self.supportedFields, id: \.self) { f in
-                        Text(Self.fieldDisplayName(f)).tag(f)
+                    VStack(alignment: .leading, spacing: 4) {
+                        fieldPicker(for: predicate)
+                        conditionPicker(for: predicate, field: field, allowedOps: allowedOps)
                     }
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(minHeight: 44)
-                .accessibilityLabel("Rule field")
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Picker("Condition", selection: predicate.op) {
-                    ForEach(allowedOps, id: \.self) { op in
-                        Text(Self.operatorDisplayName(op)).tag(op)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(minHeight: 44)
-                .accessibilityLabel("Rule condition")
-
-                if horizontalSizeClass == .regular && Self.requiresValueInput(for: predicate.wrappedValue.op, field: field) {
-                    ruleValueInputView(predicate: predicate, field: field)
-                }
-
-                Spacer(minLength: 4)
-
-                if predicates.count > 1 {
+                if !group.children.isEmpty {
                     Button(role: .destructive) {
-                        predicates.removeAll { $0.id == ruleID }
+                        group.children.removeAll { $0.id == ruleID }
                     } label: {
                         Image(systemName: "minus.circle.fill")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(palette.criticalColor)
                             .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel("Remove rule")
                 }
             }
 
-            if horizontalSizeClass != .regular && Self.requiresValueInput(for: predicate.wrappedValue.op, field: field) {
+            if field == .virtualTag || field == .customField {
+                TextField("Field key", text: Binding(
+                    get: { predicate.wrappedValue.fieldKey ?? "" },
+                    set: { predicate.wrappedValue.fieldKey = $0 }
+                ))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            }
+            if Self.requiresValueInput(for: predicate.wrappedValue.op, field: field) {
                 ruleValueInputView(predicate: predicate, field: field)
+            }
+            if let issue = Self.issue(for: predicate.wrappedValue) {
+                Text(issue)
+                    .font(.caption)
+                    .foregroundStyle(palette.criticalColor)
             }
         }
         .padding(.vertical, 2)
@@ -247,17 +661,28 @@ public struct SmartPlaylistEditorView: View {
     @ViewBuilder
     private func ruleValueInputView(predicate: Binding<SmartRulePredicate>, field: SmartRuleField) -> some View {
         if field == .rating {
-            Picker("Stars", selection: Binding(
-                get: {
-                    MobileLibraryFormatting.stars(fromRating: Int(predicate.wrappedValue.value) ?? 0)
-                },
-                set: { stars in
-                    predicate.wrappedValue.value = String(MobileLibraryFormatting.rawRating(fromStars: stars))
-                }
-            )) {
-                ForEach(0...5, id: \.self) { stars in
-                    Text(stars == 0 ? "Unrated" : "\(stars) \(stars == 1 ? "Star" : "Stars")").tag(stars)
-                }
+            ratingInput("Stars", selection: predicate.value)
+            if predicate.wrappedValue.op == .between {
+                ratingInput("Through", selection: Binding(
+                    get: { predicate.wrappedValue.secondaryValue ?? "" },
+                    set: { predicate.wrappedValue.secondaryValue = $0 }
+                ))
+            }
+        } else if field == .integrity {
+            integrityPicker(selection: predicate.value)
+        } else if Self.isDateField(field) && predicate.wrappedValue.op != .inLastDays && predicate.wrappedValue.op != .notInLastDays {
+            calendarDatePicker(
+                label: predicate.wrappedValue.op == .between ? "From" : "Date",
+                value: predicate.value
+            )
+            if predicate.wrappedValue.op == .between {
+                calendarDatePicker(
+                    label: "To",
+                    value: Binding(
+                        get: { predicate.wrappedValue.secondaryValue ?? "" },
+                        set: { predicate.wrappedValue.secondaryValue = $0 }
+                    )
+                )
             }
         } else {
             TextField(Self.valuePlaceholder(for: field, op: predicate.wrappedValue.op), text: predicate.value)
@@ -271,6 +696,56 @@ public struct SmartPlaylistEditorView: View {
                 ))
                 .textFieldStyle(.roundedBorder)
                 .keyboardType(Self.isNumericOrDayField(field, op: predicate.wrappedValue.op) ? .numbersAndPunctuation : .default)
+            }
+        }
+    }
+
+    private func calendarDatePicker(label: String, value: Binding<String>) -> some View {
+        let parsed = Self.parseCalendarDate(value.wrappedValue) ?? Date()
+        return DatePicker(
+            label,
+            selection: Binding(
+                get: { parsed },
+                set: { newDate in
+                    value.wrappedValue = Self.formatCalendarDate(newDate)
+                }
+            ),
+            displayedComponents: .date
+        )
+        .onAppear {
+            if Self.parseCalendarDate(value.wrappedValue) == nil {
+                value.wrappedValue = Self.formatCalendarDate(parsed)
+            }
+        }
+    }
+
+    private func integrityPicker(selection: Binding<String>) -> some View {
+        let currentRaw = selection.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let knownTokens = Self.integrityOptions.map(\.token)
+        return Picker("Verdict", selection: selection) {
+            if !currentRaw.isEmpty && !knownTokens.contains(currentRaw.lowercased()) {
+                Text(currentRaw).tag(currentRaw)
+            }
+            ForEach(Self.integrityOptions, id: \.token) { option in
+                Text(option.label).tag(option.token)
+            }
+        }
+        .pickerStyle(.menu)
+        .onAppear {
+            if currentRaw.isEmpty {
+                selection.wrappedValue = "suspect"
+            }
+        }
+    }
+
+    private func ratingInput(_ label: String, selection: Binding<String>) -> some View {
+        Picker(label, selection: Binding(
+            get: { Int(selection.wrappedValue).map { MobileLibraryFormatting.stars(fromRating: $0) } ?? -1 },
+            set: { selection.wrappedValue = String(MobileLibraryFormatting.rawRating(fromStars: $0)) }
+        )) {
+            if selection.wrappedValue.isEmpty { Text("Choose rating").tag(-1) }
+            ForEach(0...5, id: \.self) { stars in
+                Text(stars == 0 ? "Unrated" : "\(stars) \(stars == 1 ? "Star" : "Stars")").tag(stars)
             }
         }
     }
@@ -317,13 +792,16 @@ public struct SmartPlaylistEditorView: View {
         if isBooleanField(field) {
             return [.isTrue, .isFalse]
         }
+        if field == .integrity {
+            return [.equals, .notEquals, .isEmpty, .isNotEmpty]
+        }
         if isDateField(field) {
-            return [.inLastDays, .notInLastDays, .greaterThan, .lessThan, .isEmpty, .isNotEmpty]
+            return [.inLastDays, .notInLastDays, .greaterThan, .lessThan, .between, .isEmpty, .isNotEmpty]
         }
         if isNumericField(field) {
-            return [.equals, .notEquals, .greaterThan, .greaterThanOrEqual, .lessThan, .lessThanOrEqual, .between]
+            return [.equals, .notEquals, .greaterThan, .greaterThanOrEqual, .lessThan, .lessThanOrEqual, .between, .isEmpty, .isNotEmpty]
         }
-        return [.contains, .notContains, .equals, .notEquals, .startsWith, .endsWith, .isEmpty, .isNotEmpty]
+        return [.contains, .notContains, .equals, .notEquals, .startsWith, .endsWith, .isEmpty, .isNotEmpty, .regexMatches, .regexNotMatches]
     }
 
     private static func valuePlaceholder(for field: SmartRuleField, op: SmartRuleOperator) -> String {
@@ -421,7 +899,7 @@ public struct SmartPlaylistEditorView: View {
         }
     }
 
-    private static func sortFieldDisplayName(_ field: SmartSortField) -> String {
+    static func sortFieldDisplayName(_ field: SmartSortField) -> String {
         switch field {
         case .title: return "Title"
         case .artist: return "Artist"
@@ -440,7 +918,7 @@ public struct SmartPlaylistEditorView: View {
         }
     }
 
-    private static func limitUnitDisplayName(_ unit: SmartLimitUnit) -> String {
+    static func limitUnitDisplayName(_ unit: SmartLimitUnit) -> String {
         switch unit {
         case .tracks: return "Songs"
         case .albums: return "Albums"
@@ -448,5 +926,24 @@ public struct SmartPlaylistEditorView: View {
         case .megabytes: return "MB"
         case .gigabytes: return "GB"
         }
+    }
+}
+
+private struct NestedSmartRuleGroupView: View {
+    @Binding var group: SmartRuleGroup
+    let depth: Int
+    let onRemove: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            SmartRuleRows(group: $group, depth: depth) {
+                onRemove()
+                dismiss()
+            }
+        }
+        .mobileGroupedListSurface()
+        .navigationTitle("Rule Group (Level \(depth + 1))")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

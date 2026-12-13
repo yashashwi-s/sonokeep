@@ -207,6 +207,8 @@ public struct AlbumGridView: View {
     @State private var focusedAlbumID: String?
     @State private var selectedAlbumTypes: Set<AlbumType> = []
     @State private var currentColumnCount: Int = 4
+    @State private var typeSelectBuffer: String = ""
+    @State private var typeSelectResetTask: Task<Void, Never>?
     @FocusState private var isGridFocused: Bool
 
     private static var todayDateKey: String {
@@ -313,9 +315,9 @@ public struct AlbumGridView: View {
                         count: columnCount
                     )
 
-                    let rendered = viewModel.renderedAlbums
+                    let albums = viewModel.albums
                     let expandedIndex = viewModel.expandedAlbumID.flatMap { id in
-                        rendered.firstIndex(where: { $0.id == id })
+                        albums.firstIndex(where: { $0.id == id })
                     }
 
                     ScrollViewReader { proxy in
@@ -328,13 +330,13 @@ public struct AlbumGridView: View {
                                 if let expandedIndex {
                                     let splitPoint = AlbumGridNavigator.inlineDetailSplitIndex(
                                         expandedIndex: expandedIndex,
-                                        itemCount: rendered.count,
+                                        itemCount: albums.count,
                                         columnsCount: columnCount
                                     )
-                                    let expandedAlbum = rendered[expandedIndex]
+                                    let expandedAlbum = albums[expandedIndex]
 
                                     LazyVGrid(columns: gridColumns, spacing: 16) {
-                                        ForEach(rendered.prefix(splitPoint)) { album in
+                                        ForEach(albums[..<splitPoint]) { album in
                                             albumCard(album, tileWidth: tileWidth)
                                                 .id(album.id)
                                         }
@@ -368,9 +370,9 @@ public struct AlbumGridView: View {
                                     )
                                     .transition(.opacity)
 
-                                    if splitPoint < rendered.count {
+                                    if splitPoint < albums.count {
                                         LazyVGrid(columns: gridColumns, spacing: 16) {
-                                            ForEach(rendered.dropFirst(splitPoint)) { album in
+                                            ForEach(albums[splitPoint...]) { album in
                                                 albumCard(album, tileWidth: tileWidth)
                                                     .id(album.id)
                                             }
@@ -378,19 +380,11 @@ public struct AlbumGridView: View {
                                     }
                                 } else {
                                     LazyVGrid(columns: gridColumns, spacing: 16) {
-                                        ForEach(rendered) { album in
+                                        ForEach(albums) { album in
                                             albumCard(album, tileWidth: tileWidth)
                                                 .id(album.id)
                                         }
                                     }
-                                }
-
-                                if rendered.count < viewModel.albums.count {
-                                    Color.clear
-                                        .frame(height: 1)
-                                        .onAppear {
-                                            viewModel.loadMoreRenderedIfNeeded(nearIndex: rendered.count - 1)
-                                        }
                                 }
                             }
                             .padding(horizontalPadding)
@@ -419,7 +413,7 @@ public struct AlbumGridView: View {
                 }
             }
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(palette.background)
         .focusable()
         .focused($isGridFocused)
         .focusEffectDisabledIfAvailable()
@@ -449,6 +443,13 @@ public struct AlbumGridView: View {
         }
         .onKeyPress(.escape, phases: .down) { _ in
             handleEscapeKey()
+        }
+        .onKeyPress(characters: .alphanumerics, phases: .down) { press in
+            handleTypeSelect(press)
+        }
+        .onDisappear {
+            typeSelectResetTask?.cancel()
+            typeSelectResetTask = nil
         }
         .onAppear {
             viewModel.refresh(appState: appState, query: currentQueryState, debounce: false)
@@ -492,9 +493,47 @@ public struct AlbumGridView: View {
         ) else {
             return .ignored
         }
-        viewModel.ensureRendered(through: nextIndex)
         focusedAlbumID = viewModel.albums[nextIndex].id
         return .handled
+    }
+
+    private func handleTypeSelect(_ press: KeyPress) -> KeyPress.Result {
+        guard !viewModel.albums.isEmpty,
+              !press.modifiers.contains(.command),
+              !press.modifiers.contains(.control),
+              !press.modifiers.contains(.option),
+              !SKGlobalKeyMonitorPolicy.isEditableTextResponder(NSApp?.keyWindow?.firstResponder) else {
+            return .ignored
+        }
+        let chars = press.characters.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !chars.isEmpty else { return .ignored }
+        typeSelectBuffer += chars.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        typeSelectResetTask?.cancel()
+        typeSelectResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled else { return }
+            typeSelectBuffer = ""
+        }
+        let prefix = typeSelectBuffer
+        let match = viewModel.albums.first { album in
+            let primary: String
+            switch sortOption {
+            case .artist:
+                primary = album.displayArtist
+            default:
+                primary = album.album
+            }
+            let foldedPrimary = primary.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            if foldedPrimary.hasPrefix(prefix) { return true }
+            let foldedAlbum = album.album.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            return foldedAlbum.hasPrefix(prefix)
+        }
+        if let match {
+            isGridFocused = true
+            focusedAlbumID = match.id
+            return .handled
+        }
+        return .ignored
     }
 
     private func handleReturnKey() -> KeyPress.Result {
@@ -511,7 +550,6 @@ public struct AlbumGridView: View {
         ) {
         case .openDetail(let index):
             let album = viewModel.albums[index]
-            viewModel.ensureRendered(through: index)
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
                 viewModel.scheduleExpandAlbum(album, appState: appState)
             }
@@ -638,7 +676,6 @@ public struct AlbumGridView: View {
             (pending.albumArtist.isEmpty || $0.albumArtist.caseInsensitiveCompare(pending.albumArtist) == .orderedSame)
         }) ?? viewModel.albums.firstIndex(where: { $0.album.caseInsensitiveCompare(pending.album) == .orderedSame }) {
             let match = viewModel.albums[idx]
-            viewModel.ensureRendered(through: idx)
             focusedAlbumID = match.id
             viewModel.scheduleExpandAlbum(match, appState: appState)
             appState.pendingAlbumSelection = nil
@@ -713,83 +750,161 @@ public struct AlbumGridView: View {
         .accessibilityLabel("Filter albums by release type")
     }
 
+    @ViewBuilder
     private var onThisDayShelf: some View {
-        VStack(alignment: .leading, spacing: SKTokens.space8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("On This Day")
-                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                    .foregroundStyle(palette.ink)
-                Spacer()
-                Button("Dismiss") {
-                    appState.preferences.dismissedOnThisDayDateKey = Self.todayDateKey
-                    appState.savePreferences()
-                }
-                .buttonStyle(.borderless)
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.secondaryInk)
-                .help("Hide On This Day for today")
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: SKTokens.space12) {
-                    ForEach(Array(viewModel.anniversaries.prefix(8))) { item in
-                        let fallbackPath = item.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
-                        Button {
-                            if let idx = viewModel.albums.firstIndex(where: {
-                                $0.album.caseInsensitiveCompare(item.album) == .orderedSame
-                                    && $0.albumArtist.caseInsensitiveCompare(item.albumArtist) == .orderedSame
-                            }) {
-                                let match = viewModel.albums[idx]
-                                viewModel.ensureRendered(through: idx)
-                                focusedAlbumID = match.id
-                                viewModel.scheduleExpandAlbum(match, appState: appState)
-                            } else {
-                                let tracks = item.trackIDs.compactMap { appState.tracksByID[$0] }
-                                Task { await appState.playTracks(tracks) }
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: SKTokens.space4) {
-                                CachedArtworkView(
-                                    hash: item.artworkHash,
-                                    fallbackPath: fallbackPath,
-                                    size: 108,
-                                    cornerRadius: SKTokens.artworkRadius
-                                )
-                                Text(item.album)
-                                    .font(SKTokens.captionFont(textSize, weight: .medium))
-                                    .foregroundStyle(palette.ink)
-                                    .lineLimit(1)
+        let items = Array(viewModel.anniversaries.prefix(8))
+        if items.count == 1, let item = items.first {
+            let fallbackPath = item.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
+            HStack(alignment: .center, spacing: SKTokens.space12) {
+                Button {
+                    openOnThisDayItem(item)
+                } label: {
+                    HStack(alignment: .center, spacing: SKTokens.space12) {
+                        CachedArtworkView(
+                            hash: item.artworkHash,
+                            fallbackPath: fallbackPath,
+                            size: 56,
+                            cornerRadius: SKTokens.artworkRadius
+                        )
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("ON THIS DAY")
+                                .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                                .foregroundStyle(palette.tertiaryInk)
+                            Text(item.album)
+                                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                                .foregroundStyle(palette.ink)
+                                .lineLimit(1)
+                            HStack(spacing: 5) {
                                 Text(item.albumArtist)
-                                    .font(SKTokens.captionFont(textSize))
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
-                                let captionParts = item.caption.components(separatedBy: " · ")
-                                if captionParts.count == 2 {
-                                    Text("\(captionParts[0]) ago")
-                                        .font(SKTokens.captionFont(textSize).monospacedDigit())
-                                        .foregroundStyle(palette.tertiaryInk)
-                                        .lineLimit(1)
-                                    Text(captionParts[1].replacingOccurrences(of: " ", with: "\u{00A0}"))
-                                        .font(SKTokens.captionFont(textSize).monospacedDigit())
-                                        .foregroundStyle(palette.tertiaryInk)
-                                        .lineLimit(1)
-                                } else {
-                                    Text(item.caption)
-                                        .font(SKTokens.captionFont(textSize).monospacedDigit())
-                                        .foregroundStyle(palette.tertiaryInk)
-                                        .lineLimit(2)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
+                                Text("·")
+                                    .foregroundStyle(palette.tertiaryInk)
+                                Text(item.caption)
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.tertiaryInk)
+                                    .lineLimit(1)
                             }
-                            .frame(width: 112, alignment: .leading)
+                            .font(SKTokens.captionFont(textSize))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(item.album) by \(item.albumArtist), \(item.caption)")
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("On This Day: \(item.album) by \(item.albumArtist), \(item.caption)")
+
+                Spacer(minLength: SKTokens.space12)
+
+                HStack(spacing: SKTokens.space8) {
+                    Button {
+                        playOnThisDayItem(item)
+                    } label: {
+                        Label("Play", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Play \(item.album)")
+
+                    Button("Dismiss") {
+                        appState.preferences.dismissedOnThisDayDateKey = Self.todayDateKey
+                        appState.savePreferences()
+                    }
+                    .buttonStyle(.borderless)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .help("Hide On This Day for today")
+                }
+            }
+            .skCard(padding: SKTokens.space12)
+        } else {
+            VStack(alignment: .leading, spacing: SKTokens.space8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("On This Day")
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Spacer()
+                    Button("Dismiss") {
+                        appState.preferences.dismissedOnThisDayDateKey = Self.todayDateKey
+                        appState.savePreferences()
+                    }
+                    .buttonStyle(.borderless)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .help("Hide On This Day for today")
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: SKTokens.space12) {
+                        ForEach(items) { item in
+                            let fallbackPath = item.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
+                            Button {
+                                openOnThisDayItem(item)
+                            } label: {
+                                VStack(alignment: .leading, spacing: SKTokens.space4) {
+                                    CachedArtworkView(
+                                        hash: item.artworkHash,
+                                        fallbackPath: fallbackPath,
+                                        size: 108,
+                                        cornerRadius: SKTokens.artworkRadius
+                                    )
+                                    Text(item.album)
+                                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                                        .foregroundStyle(palette.ink)
+                                        .lineLimit(1)
+                                    Text(item.albumArtist)
+                                        .font(SKTokens.captionFont(textSize))
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                    let captionParts = item.caption.components(separatedBy: " · ")
+                                    if captionParts.count == 2 {
+                                        Text("\(captionParts[0]) ago")
+                                            .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                            .foregroundStyle(palette.tertiaryInk)
+                                            .lineLimit(1)
+                                        Text(captionParts[1].replacingOccurrences(of: " ", with: "\u{00A0}"))
+                                            .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                            .foregroundStyle(palette.tertiaryInk)
+                                            .lineLimit(1)
+                                    } else {
+                                        Text(item.caption)
+                                            .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                            .foregroundStyle(palette.tertiaryInk)
+                                            .lineLimit(2)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                                .frame(width: 112, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(item.album) by \(item.albumArtist), \(item.caption)")
+                        }
                     }
                 }
             }
+            .skCard(padding: SKTokens.space12)
         }
-        .skCard(padding: SKTokens.space12)
+    }
+
+    private func openOnThisDayItem(_ item: OnThisDayAnniversary) {
+        if let idx = viewModel.albums.firstIndex(where: {
+            $0.album.caseInsensitiveCompare(item.album) == .orderedSame
+                && $0.albumArtist.caseInsensitiveCompare(item.albumArtist) == .orderedSame
+        }) {
+            let match = viewModel.albums[idx]
+            focusedAlbumID = match.id
+            viewModel.scheduleExpandAlbum(match, appState: appState)
+        } else {
+            playOnThisDayItem(item)
+        }
+    }
+
+    private func playOnThisDayItem(_ item: OnThisDayAnniversary) {
+        Task {
+            let resolved = await appState.resolveFullTracks(ids: item.trackIDs)
+            if !resolved.isEmpty {
+                await appState.playTracks(resolved)
+            }
+        }
     }
 
     private var albumSortMenu: some View {
@@ -804,7 +919,7 @@ public struct AlbumGridView: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryInk)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -817,7 +932,7 @@ public struct AlbumGridView: View {
         HStack(spacing: 4) {
             Image(systemName: "square.grid.3x3")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryInk)
                 .accessibilityHidden(true)
             Slider(value: $cardSize, in: 128...224, step: 16)
                 .controlSize(.small)
@@ -825,7 +940,7 @@ public struct AlbumGridView: View {
                 .accessibilityLabel("Album cover size")
             Image(systemName: "square.grid.2x2")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryInk)
                 .accessibilityHidden(true)
         }
     }
@@ -967,13 +1082,14 @@ private struct AlbumGridCard: View {
                 )
 
                 if isHovering {
+                    let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
                     HStack(spacing: 5) {
                         Button(action: onPlay) {
                             Image(systemName: "play.fill")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(useMonoInverted ? palette.surface : Color.white)
                                 .frame(width: 26, height: 26)
-                                .background(palette.accent, in: Circle())
+                                .background(useMonoInverted ? palette.ink : palette.buttonFillColor, in: Circle())
                         }
                         .buttonStyle(.plain)
                         .help("Play Album")
@@ -1081,6 +1197,9 @@ private struct AlbumGridCard: View {
                 ? "Press Return to play album, or Escape to close tracklist"
                 : "Press Return or click to expand tracklist"
         )
+        .accessibilityAction(named: "Play Album", onPlay)
+        .accessibilityAction(named: "Play Next", onPlayNext)
+        .accessibilityAction(named: "Add to Queue", onQueue)
     }
 }
 
@@ -1088,6 +1207,8 @@ private struct AlbumGridCard: View {
 
 private struct AlbumInlineDetailPanel: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
     let album: AlbumSummaryCardModel
     let tracks: [Track]
     let isLoadingTracks: Bool
@@ -1140,7 +1261,7 @@ private struct AlbumInlineDetailPanel: View {
                         hash: album.artworkHash,
                         fallbackPath: tracks.first?.filePath,
                         size: 104,
-                        cornerRadius: 4
+                        cornerRadius: SKTokens.artworkRadius
                     )
 
                     if isMissingCover {
@@ -1163,19 +1284,20 @@ private struct AlbumInlineDetailPanel: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(album.album)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: max(14, textSize.bodyFontSize + 2), weight: .semibold))
+                        .foregroundStyle(palette.ink)
                         .lineLimit(1)
 
                     Text(album.displayArtist)
-                        .font(Font.callout)
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
 
                     HStack(spacing: 6) {
                         if let year = album.year, year > 0 {
                             Text(verbatim: String(year)).monospacedDigit()
                             Text("·")
                         }
-                        Text("\(album.trackCount) tracks").monospacedDigit()
+                        Text(album.trackCount == 1 ? "1 track" : "\(album.trackCount) tracks").monospacedDigit()
                         Text("·")
                         Text(SonoKeepFormatters.longDuration(album.totalDurationSeconds)).monospacedDigit()
                         if effectiveDiscCount > 1 {
@@ -1198,8 +1320,8 @@ private struct AlbumInlineDetailPanel: View {
                             Text(effectiveGenres.prefix(3).joined(separator: ", "))
                         }
                     }
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
                     .lineLimit(1)
 
                     HStack(spacing: 6) {
@@ -1207,6 +1329,7 @@ private struct AlbumInlineDetailPanel: View {
                             Label("Play Album", systemImage: "play.fill")
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
 
                         Button(action: onPlayNext) {
@@ -1264,7 +1387,7 @@ private struct AlbumInlineDetailPanel: View {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
@@ -1279,8 +1402,8 @@ private struct AlbumInlineDetailPanel: View {
                     ProgressView()
                         .controlSize(.small)
                     Text("Loading tracklist…")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 .padding(.vertical, 6)
             } else {
@@ -1288,8 +1411,8 @@ private struct AlbumInlineDetailPanel: View {
                     ForEach(groupedByDisc, id: \.disc) { section in
                         if groupedByDisc.count > 1 {
                             Text("Disc \(section.disc)")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .font(SKTokens.captionFont(textSize, weight: .semibold))
+                                .foregroundStyle(palette.secondaryInk)
                                 .padding(.top, 2)
                         }
 
@@ -1303,10 +1426,10 @@ private struct AlbumInlineDetailPanel: View {
             }
         }
         .padding(14)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
         )
         .task(id: "\(album.id)-\(tracks.count)") {
             guard let dir = albumDirectoryURL else {
@@ -1336,30 +1459,30 @@ private struct AlbumInlineDetailPanel: View {
                     if isPlaying {
                         Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
                             .font(Font.caption)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(palette.accent)
                     } else {
                         Text(track.trackNumber.map(String.init) ?? "")
-                            .font(.system(size: 11).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize).monospacedDigit())
+                            .foregroundStyle(palette.secondaryInk)
                     }
                 }
                 .frame(width: 24, alignment: .trailing)
 
                 if track.isOffline {
                     Image(systemName: "externaldrive.badge.xmark")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 }
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(track.displayTitle)
-                        .font(.system(size: 12, weight: isPlaying ? .semibold : .regular))
-                        .foregroundStyle(isPlaying ? Color.accentColor : .primary)
+                        .font(SKTokens.bodyFont(textSize, weight: isPlaying ? .semibold : .regular))
+                        .foregroundStyle(isPlaying ? palette.accentText : palette.ink)
                         .lineLimit(1)
                     if album.isCompilation || track.artistDisplay != album.albumArtist {
                         Text(track.artistDisplay)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                     }
                 }
@@ -1368,25 +1491,25 @@ private struct AlbumInlineDetailPanel: View {
 
                 if track.rating > 0 {
                     Text(SonoKeepFormatters.starsString(rating: track.rating))
-                        .font(Font.caption)
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 }
 
                 Text(track.formatBadge)
-                    .font(Font.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize).monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk)
 
                 Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds))
-                    .font(Font.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.bodyFont(textSize).monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk)
                     .frame(width: 46, alignment: .trailing)
             }
             .opacity(track.isOffline ? 0.45 : 1.0)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(
-                isSelected ? Color.accentColor.opacity(0.12) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                isSelected ? palette.selectionBackground : Color.clear,
+                in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
             )
             .contentShape(Rectangle())
         }
@@ -1406,8 +1529,40 @@ private struct AlbumInlineDetailPanel: View {
             Button("Start Radio") { appState.startRadio(from: track) }
             Button("Show Spectrogram") { appState.openSpectrogram(for: track) }
             Divider()
+            Button(track.isLoved ? "Remove Love" : "Love") {
+                Task { await appState.setTrackLoved(trackID: track.id, isLoved: !track.isLoved) }
+            }
+            Menu("Rating") {
+                Button("No Rating") { Task { await appState.setTrackRating(trackID: track.id, rating: 0) } }
+                ForEach(1...5, id: \.self) { stars in
+                    Button("\(stars) Star\(stars == 1 ? "" : "s")") {
+                        Task { await appState.setTrackRating(trackID: track.id, rating: stars * 20) }
+                    }
+                }
+            }
+            if !appState.manualPlaylists.isEmpty {
+                Menu("Add to Playlist") {
+                    ForEach(appState.manualPlaylists) { playlist in
+                        Button(playlist.name) {
+                            Task { await appState.addTracks([track.id], toManualPlaylist: playlist.id) }
+                        }
+                    }
+                }
+            }
+            Button("Get Info") {
+                appState.selectedTrackIDs = [track.id]
+                appState.inspectorTab = .tags
+                appState.showInspector = true
+            }
+            Divider()
             Button("Reveal in Finder") { FinderIntegration.revealInFinder(tracks: [track]) }
+                .disabled(track.isOffline)
             Button("Quick Look") { QuickLookPreviewController.shared.showPreviewPanel(for: [track]) }
+                .disabled(track.isOffline)
+            Divider()
+            Button("Remove from Library", role: .destructive) {
+                Task { await appState.removeTracksFromLibrary([track.id]) }
+            }
         }
     }
 }

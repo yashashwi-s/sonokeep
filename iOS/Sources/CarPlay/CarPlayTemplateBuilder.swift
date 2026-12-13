@@ -248,7 +248,7 @@ public final class CarPlayTemplateBuilder {
         let template = CPListTemplate(title: "Queue", sections: [])
         template.tabTitle = "Queue"
         template.tabImage = UIImage(systemName: "list.bullet")
-        template.emptyViewTitleVariants = ["Queue is Empty"]
+        template.emptyViewTitleVariants = ["Queue Is Empty"]
         template.emptyViewSubtitleVariants = ["Pick a song, album, or playlist to start playing."]
         return template
     }
@@ -314,6 +314,13 @@ public final class CarPlayTemplateBuilder {
         onPresentNowPlaying: @escaping () -> Void
     ) -> CPListTemplate {
         let tracks = album.tracks.filter { !$0.isOffline }
+        guard !tracks.isEmpty else {
+            let empty = CPListTemplate(title: album.title, sections: [])
+            empty.emptyViewTitleVariants = ["No Songs"]
+            empty.emptyViewSubtitleVariants = ["No local songs available for this album."]
+            return empty
+        }
+
         let limit = Self.effectiveItemLimit
         let activeTrackID = router.currentQueueSnapshot().currentTrack?.id
         let isPlaying = router.currentQueueSnapshot().isPlaying
@@ -376,14 +383,14 @@ public final class CarPlayTemplateBuilder {
                     }
                 }
             }
-            sectionInputs.append(SectionInput(header: "Tracks", items: trackItems))
+            sectionInputs.append(SectionInput(header: "Songs", items: trackItems))
         }
 
         let template = CPListTemplate(
             title: album.title,
             sections: cappedSections(sectionInputs, maxItems: limit)
         )
-        template.emptyViewTitleVariants = ["No Tracks"]
+        template.emptyViewTitleVariants = ["No Songs"]
         return template
     }
 
@@ -449,23 +456,29 @@ public final class CarPlayTemplateBuilder {
         let allArtistTracks = albums.flatMap(\.tracks).filter { !$0.isOffline }
         let db = try? router.resolveDatabase()
 
-        let playAll = CPListItem(
-            text: "Play All",
-            detailText: "\(allArtistTracks.count) \(allArtistTracks.count == 1 ? "song" : "songs")",
-            image: UIImage(systemName: "play.fill")
-        )
-        playAll.handler = { [weak self] _, completion in
-            Task { @MainActor in
-                defer { completion() }
-                guard let self else { return }
-                if await self.router.play(tracks: allArtistTracks, startingAt: 0) {
-                    onPresentNowPlaying()
+        var sectionInputs: [SectionInput] = []
+        if !allArtistTracks.isEmpty {
+            let playAll = CPListItem(
+                text: "Play All",
+                detailText: "\(allArtistTracks.count) \(allArtistTracks.count == 1 ? "song" : "songs")",
+                image: UIImage(systemName: "play.fill")
+            )
+            playAll.handler = { [weak self] _, completion in
+                Task { @MainActor in
+                    defer { completion() }
+                    guard let self else { return }
+                    if await self.router.play(tracks: allArtistTracks, startingAt: 0) {
+                        onPresentNowPlaying()
+                    }
                 }
             }
+            sectionInputs.append(SectionInput(items: [playAll]))
         }
 
-        let albumItems: [CPListItem] = albums.map { album in
-            let detail = album.year.map { "\($0) · \(album.trackCount) songs" } ?? "\(album.trackCount) songs"
+        let maxAlbumItems = max(1, Self.effectiveItemLimit - (allArtistTracks.isEmpty ? 0 : 1))
+        let albumItems: [CPListItem] = albums.prefix(maxAlbumItems).map { album in
+            let songNoun = album.trackCount == 1 ? "song" : "songs"
+            let detail = album.year.map { "\($0) · \(album.trackCount) \(songNoun)" } ?? "\(album.trackCount) \(songNoun)"
             let item = CPListItem(
                 text: album.title,
                 detailText: detail,
@@ -490,10 +503,11 @@ public final class CarPlayTemplateBuilder {
             return item
         }
 
-        let sections = cappedSections([
-            SectionInput(items: [playAll]),
-            SectionInput(header: "Albums", items: albumItems)
-        ])
+        if !albumItems.isEmpty {
+            sectionInputs.append(SectionInput(header: "Albums", items: albumItems))
+        }
+
+        let sections = cappedSections(sectionInputs)
         let template = CPListTemplate(title: artistName, sections: sections)
         template.emptyViewTitleVariants = ["No Albums"]
         return template
@@ -625,7 +639,7 @@ public final class CarPlayTemplateBuilder {
         guard !tracks.isEmpty else {
             let empty = CPListTemplate(title: title, sections: [])
             empty.emptyViewTitleVariants = ["Empty Playlist"]
-            empty.emptyViewSubtitleVariants = ["No matching local tracks."]
+            empty.emptyViewSubtitleVariants = ["No matching local songs."]
             return empty
         }
 
@@ -688,15 +702,21 @@ public final class CarPlayTemplateBuilder {
 
     public func buildUpNextTemplate(onPresentNowPlaying: @escaping () -> Void) async -> CPListTemplate {
         let template = CPListTemplate(title: "Up Next", sections: [])
-        template.emptyViewTitleVariants = ["Queue is Empty"]
+        template.emptyViewTitleVariants = ["Queue Is Empty"]
         template.emptyViewSubtitleVariants = ["Start playing music to view your queue."]
+        await refreshUpNextTemplate(template, onPresentNowPlaying: onPresentNowPlaying)
+        return template
+    }
+
+    private func refreshUpNextTemplate(
+        _ template: CPListTemplate,
+        onPresentNowPlaying: @escaping () -> Void
+    ) async {
         let sections = await buildQueueSections(onPresentNowPlaying: onPresentNowPlaying) { [weak self, weak template] in
             guard let self, let template else { return }
-            let refreshed = await self.buildQueueSections(onPresentNowPlaying: onPresentNowPlaying, onQueueChanged: {})
-            template.updateSections(refreshed)
+            await self.refreshUpNextTemplate(template, onPresentNowPlaying: onPresentNowPlaying)
         }
         template.updateSections(sections)
-        return template
     }
 
     public func buildCurrentAlbumTemplate(onPresentNowPlaying: @escaping () -> Void) async -> CPListTemplate? {
@@ -721,34 +741,61 @@ public final class CarPlayTemplateBuilder {
         let db = try? router.resolveDatabase()
 
         let savedBudget = savedQueues.isEmpty ? 0 : min(savedQueues.count, max(2, totalLimit / 3))
-        let upNextBudget = max(1, totalLimit - savedBudget)
+        let hasCurrentItem = snapshot.queue.indices.contains(snapshot.currentIndex)
+        let nowPlayingReserve = hasCurrentItem ? 1 : 0
+        let upNextBudget = max(0, totalLimit - savedBudget - nowPlayingReserve)
 
+        var nowPlayingItems: [CPListItem] = []
         var upNextItems: [CPListItem] = []
-        if !snapshot.queue.isEmpty {
-            let startIdx = max(0, min(snapshot.currentIndex, snapshot.queue.count - 1))
-            let endIdx = min(snapshot.queue.count, startIdx + upNextBudget)
-            for idx in startIdx..<endIdx {
-                let track = snapshot.queue[idx]
-                let isCurrent = idx == snapshot.currentIndex
-                let item = makeTrackListItem(
-                    track: track,
-                    isCurrent: isCurrent,
-                    isPlaying: snapshot.isPlaying,
-                    showTrackNumber: false
-                ) { [weak self] completion in
-                    Task { @MainActor in
-                        defer { completion() }
-                        guard let self else { return }
-                        if await self.router.play(tracks: snapshot.queue, startingAt: idx) {
-                            await onQueueChanged()
-                            onPresentNowPlaying()
-                        }
+
+        if hasCurrentItem {
+            let currentIdx = snapshot.currentIndex
+            let currentTrack = snapshot.queue[currentIdx]
+            let currentItem = makeTrackListItem(
+                track: currentTrack,
+                isCurrent: true,
+                isPlaying: snapshot.isPlaying,
+                showTrackNumber: false
+            ) { [weak self] completion in
+                Task { @MainActor in
+                    defer { completion() }
+                    guard let self else { return }
+                    if await self.router.playQueueTrack(id: currentTrack.id, fallbackOccurrenceIndex: currentIdx) {
+                        await onQueueChanged()
+                        onPresentNowPlaying()
                     }
                 }
-                if let hash = track.artworkHash, let db {
-                    attachArtwork(hash: hash, to: item, database: db)
+            }
+            if let hash = currentTrack.artworkHash, let db {
+                attachArtwork(hash: hash, to: currentItem, database: db)
+            }
+            nowPlayingItems.append(currentItem)
+
+            let upcomingStart = currentIdx + 1
+            if upcomingStart < snapshot.queue.count && upNextBudget > 0 {
+                let endIdx = min(snapshot.queue.count, upcomingStart + upNextBudget)
+                for idx in upcomingStart..<endIdx {
+                    let track = snapshot.queue[idx]
+                    let item = makeTrackListItem(
+                        track: track,
+                        isCurrent: false,
+                        isPlaying: snapshot.isPlaying,
+                        showTrackNumber: false
+                    ) { [weak self] completion in
+                        Task { @MainActor in
+                            defer { completion() }
+                            guard let self else { return }
+                            if await self.router.playQueueTrack(id: track.id, fallbackOccurrenceIndex: idx) {
+                                await onQueueChanged()
+                                onPresentNowPlaying()
+                            }
+                        }
+                    }
+                    if let hash = track.artworkHash, let db {
+                        attachArtwork(hash: hash, to: item, database: db)
+                    }
+                    upNextItems.append(item)
                 }
-                upNextItems.append(item)
             }
         }
 
@@ -775,6 +822,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         return cappedSections([
+            SectionInput(header: "Now Playing", items: nowPlayingItems),
             SectionInput(header: "Up Next", items: upNextItems),
             SectionInput(header: "Saved Queues", items: savedItems)
         ])
@@ -784,10 +832,42 @@ public final class CarPlayTemplateBuilder {
 
     public func buildFlatSearchItems(from results: FuzzyLibrarySearchResults) -> [CPListItem] {
         let limit = Self.effectiveItemLimit
+        guard limit > 0 else { return [] }
+
+        let songCount = min(results.songs.count, limit)
+        let albumCount = min(results.albums.count, limit)
+        let artistCount = min(results.artists.count, limit)
+        let playlistCount = min(results.playlists.count, limit)
+        let availableCounts = [songCount, albumCount, artistCount, playlistCount]
+        let activeBucketCount = availableCounts.filter { $0 > 0 }.count
+        guard activeBucketCount > 0 else { return [] }
+
+        // Allocate balanced per-category caps first so abundant songs never starve albums, artists, or playlists,
+        // then backfill any leftover slots across categories that still have remaining matches.
+        var allocations = [0, 0, 0, 0]
+        var remaining = limit
+        let baseCap = max(1, limit / activeBucketCount)
+        for idx in 0..<4 where availableCounts[idx] > 0 && remaining > 0 {
+            let take = min(availableCounts[idx], baseCap, remaining)
+            allocations[idx] = take
+            remaining -= take
+        }
+        while remaining > 0 {
+            var allocatedInPass = false
+            for idx in 0..<4 where remaining > 0 && allocations[idx] < availableCounts[idx] {
+                allocations[idx] += 1
+                remaining -= 1
+                allocatedInPass = true
+            }
+            if !allocatedInPass {
+                break
+            }
+        }
+
         var items: [CPListItem] = []
         items.reserveCapacity(limit)
 
-        for song in results.songs where items.count < limit {
+        for song in results.songs.prefix(allocations[0]) {
             let detail = song.album.isEmpty ? song.artist : "\(song.artist) · \(song.album)"
             let item = CPListItem(
                 text: song.title,
@@ -798,7 +878,7 @@ public final class CarPlayTemplateBuilder {
             items.append(item)
         }
 
-        for album in results.albums where items.count < limit {
+        for album in results.albums.prefix(allocations[1]) {
             let item = CPListItem(
                 text: album.album,
                 detailText: "Album · \(album.albumArtist)",
@@ -808,7 +888,7 @@ public final class CarPlayTemplateBuilder {
             items.append(item)
         }
 
-        for artist in results.artists where items.count < limit {
+        for artist in results.artists.prefix(allocations[2]) {
             let noun = artist.trackCount == 1 ? "song" : "songs"
             let item = CPListItem(
                 text: artist.name,
@@ -819,7 +899,7 @@ public final class CarPlayTemplateBuilder {
             items.append(item)
         }
 
-        for playlist in results.playlists where items.count < limit {
+        for playlist in results.playlists.prefix(allocations[3]) {
             let kindLabel = playlist.isSmart ? "Smart Playlist" : "Playlist"
             let item = CPListItem(
                 text: playlist.name,
@@ -1039,8 +1119,14 @@ public final class CarPlayTemplateBuilder {
 
     private func loadLovedTracks(limit: Int) async -> [Track] {
         guard let db = try? router.resolveDatabase() else { return [] }
-        let all = (try? await db.fetchAllTracks(sort: TrackSortSpec(field: "title", ascending: true))) ?? []
-        return Array(all.filter { $0.isLoved && !$0.isOffline }.prefix(limit))
+        let ids = (try? await db.fetchOrderedTrackIDs(
+            query: "loved:true",
+            sort: TrackSortSpec(field: "title", ascending: true),
+            onlineOnly: true,
+            limit: limit
+        )) ?? []
+        guard !ids.isEmpty else { return [] }
+        return (try? await db.fetchTracks(ids: ids)) ?? []
     }
 
     private func loadPlaylists() async -> ([ManualPlaylist], [SmartPlaylist]) {

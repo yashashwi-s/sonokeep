@@ -3,11 +3,12 @@ import SonoKeepCore
 
 // MARK: - Local Storage Measurement
 
-/// On-device storage breakdown for SonoKeep audio files, artwork cache, and SQLite database.
+/// On-device storage breakdown for SonoKeep audio files, artwork cache, album notes, and SQLite database.
 public struct MobileStorageUsage: Sendable, Equatable {
     public var audioBytes: Int64
     public var artworkCacheBytes: Int64
     public var databaseBytes: Int64
+    public var albumNotesBytes: Int64
     public var availableDeviceBytes: Int64?
 
     public static let zero = MobileStorageUsage()
@@ -16,16 +17,18 @@ public struct MobileStorageUsage: Sendable, Equatable {
         audioBytes: Int64 = 0,
         artworkCacheBytes: Int64 = 0,
         databaseBytes: Int64 = 0,
+        albumNotesBytes: Int64 = 0,
         availableDeviceBytes: Int64? = nil
     ) {
         self.audioBytes = max(0, audioBytes)
         self.artworkCacheBytes = max(0, artworkCacheBytes)
         self.databaseBytes = max(0, databaseBytes)
+        self.albumNotesBytes = max(0, albumNotesBytes)
         self.availableDeviceBytes = availableDeviceBytes
     }
 
     public var totalUsedBytes: Int64 {
-        audioBytes + artworkCacheBytes + databaseBytes
+        audioBytes + artworkCacheBytes + databaseBytes + albumNotesBytes
     }
 
     public static func formatBytes(_ bytes: Int64) -> String {
@@ -36,16 +39,21 @@ public struct MobileStorageUsage: Sendable, Equatable {
     public static func measure(
         musicDirectory: URL = MobileAppGroup.musicDirectoryURL,
         artworkDirectory: URL = MobileAppGroup.artworkCacheDirectoryURL,
-        databaseURL: URL = MobileAppGroup.databaseURL
+        databaseURL: URL = MobileAppGroup.databaseURL,
+        albumNotesURL: URL = MobileAppGroup.containerURL.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
     ) -> MobileStorageUsage {
         let audio = directorySize(at: musicDirectory)
         let artwork = directorySize(at: artworkDirectory)
         let db = sqliteDatabaseSize(at: databaseURL)
+        let notes = fileSize(at: albumNotesURL) > 0
+            ? fileSize(at: albumNotesURL)
+            : fileSize(at: LocalAlbumNotesStore.defaultStorageURL)
         let available = availableVolumeBytes(at: musicDirectory)
         return MobileStorageUsage(
             audioBytes: audio,
             artworkCacheBytes: artwork,
             databaseBytes: db,
+            albumNotesBytes: notes,
             availableDeviceBytes: available
         )
     }
@@ -60,6 +68,16 @@ public struct MobileStorageUsage: Sendable, Equatable {
         for item in items {
             try fm.removeItem(at: item)
         }
+    }
+
+    private static func fileSize(at url: URL) -> Int64 {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path),
+              let attrs = try? fm.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? NSNumber else {
+            return 0
+        }
+        return size.int64Value
     }
 
     private static func directorySize(at url: URL) -> Int64 {
@@ -120,25 +138,30 @@ public struct MobileStorageUsage: Sendable, Equatable {
 
 // MARK: - Storage & Privacy Settings Screen
 
-/// Native grouped Storage and Privacy screen showing local breakdown (Audio / Artwork Cache / Database),
-/// confirmed artwork cache clearing, and SonoKeep's plain privacy statement.
+/// Native grouped Storage and Privacy screen showing local breakdown (Audio / Artwork Cache / Database / Album Notes),
+/// confirmed artwork cache clearing, Markdown album notes export, and SonoKeep's plain privacy statement.
 public struct MobileStorageAndPrivacyView: View {
     public let initialUsage: MobileStorageUsage?
+    public let albumNotesStore: LocalAlbumNotesStore?
     public let measureUsage: @Sendable () async -> MobileStorageUsage
     public let onClearArtworkCache: () async throws -> Void
 
     @State private var usage: MobileStorageUsage
+    @State private var hasLoadedUsage: Bool
     @State private var isLoading = false
     @State private var isClearingCache = false
     @State private var showClearConfirmation = false
     @State private var statusMessage: String?
     @State private var isErrorStatus = false
+    @State private var albumNotesCount = 0
+    @State private var exportedNotesURL: URL?
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         initialUsage: MobileStorageUsage? = nil,
+        albumNotesStore: LocalAlbumNotesStore? = nil,
         measureUsage: @escaping @Sendable () async -> MobileStorageUsage = {
             await Task.detached(priority: .utility) {
                 MobileStorageUsage.measure()
@@ -151,26 +174,40 @@ public struct MobileStorageAndPrivacyView: View {
         }
     ) {
         self.initialUsage = initialUsage
+        self.albumNotesStore = albumNotesStore
         self.measureUsage = measureUsage
         self.onClearArtworkCache = onClearArtworkCache
         self._usage = State(initialValue: initialUsage ?? .zero)
+        self._hasLoadedUsage = State(initialValue: initialUsage != nil)
+    }
+
+    private var customRowBackground: Color? {
+        palette.usesCustomSurface ? palette.surfaceBackground : nil
     }
 
     public var body: some View {
         Form {
             storageBreakdownSection
+                .listRowBackground(customRowBackground)
             cacheMaintenanceSection
+                .listRowBackground(customRowBackground)
+            albumNotesExportSection
+                .listRowBackground(customRowBackground)
             privacySection
+                .listRowBackground(customRowBackground)
         }
         .formStyle(.grouped)
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Storage & Privacy")
         .navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
         .task {
             await refreshStorageUsage()
+            await prepareAlbumNotesExport()
         }
         .confirmationDialog(
-            "Clear Artwork Cache",
+            "Clear Artwork Cache?",
             isPresented: $showClearConfirmation,
             titleVisibility: .visible
         ) {
@@ -190,13 +227,10 @@ public struct MobileStorageAndPrivacyView: View {
             storageRow(title: "Audio", systemImage: "music.note", bytes: usage.audioBytes)
             storageRow(title: "Artwork Cache", systemImage: "photo", bytes: usage.artworkCacheBytes)
             storageRow(title: "Database", systemImage: "cylinder", bytes: usage.databaseBytes)
+            storageRow(title: "Album Notes", systemImage: "note.text", bytes: usage.albumNotesBytes)
 
-            HStack {
-                Text("Total Used")
-                    .fontWeight(.medium)
-                    .foregroundStyle(palette.primaryInk)
-                Spacer()
-                if isLoading {
+            LabeledContent {
+                if !hasLoadedUsage && isLoading {
                     ProgressView()
                         .controlSize(.small)
                 } else {
@@ -204,16 +238,20 @@ public struct MobileStorageAndPrivacyView: View {
                         .font(.body.monospacedDigit().weight(.medium))
                         .foregroundStyle(palette.primaryInk)
                 }
+            } label: {
+                Text("Total Used")
+                    .fontWeight(.medium)
+                    .foregroundStyle(palette.primaryInk)
             }
             .accessibilityElement(children: .combine)
 
             if let available = usage.availableDeviceBytes {
-                HStack {
-                    Text("Available on Device")
-                        .foregroundStyle(palette.secondaryInk)
-                    Spacer()
+                LabeledContent {
                     Text(MobileStorageUsage.formatBytes(available))
                         .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(palette.secondaryInk)
+                } label: {
+                    Text("Available on Device")
                         .foregroundStyle(palette.secondaryInk)
                 }
                 .accessibilityElement(children: .combine)
@@ -224,29 +262,31 @@ public struct MobileStorageAndPrivacyView: View {
     }
 
     private func storageRow(title: String, systemImage: String, bytes: Int64) -> some View {
-        HStack(spacing: MobileDesignTokens.space12) {
-            Label(title, systemImage: systemImage)
-                .foregroundStyle(palette.primaryInk)
-            Spacer()
-            Text(MobileStorageUsage.formatBytes(bytes))
+        let valueText = hasLoadedUsage ? MobileStorageUsage.formatBytes(bytes) : "..."
+        return LabeledContent {
+            Text(valueText)
                 .font(.body.monospacedDigit())
                 .foregroundStyle(palette.secondaryInk)
+        } label: {
+            Label(title, systemImage: systemImage)
+                .foregroundStyle(palette.primaryInk)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
-        .accessibilityValue(MobileStorageUsage.formatBytes(bytes))
+        .accessibilityValue(hasLoadedUsage ? valueText : "Calculating")
     }
 
     // MARK: - Clear Artwork Cache
 
     private var cacheMaintenanceSection: some View {
-        Section {
+        let isCacheEmpty = !hasLoadedUsage || usage.artworkCacheBytes == 0
+        return Section {
             Button(role: .destructive) {
                 showClearConfirmation = true
             } label: {
                 HStack {
                     Label("Clear Artwork Cache", systemImage: "trash")
-                        .foregroundStyle(palette.criticalColor)
+                        .foregroundStyle(isCacheEmpty ? palette.secondaryInk : palette.criticalColor)
                     Spacer()
                     if isClearingCache {
                         ProgressView()
@@ -254,7 +294,7 @@ public struct MobileStorageAndPrivacyView: View {
                     }
                 }
             }
-            .disabled(isClearingCache)
+            .disabled(isClearingCache || isCacheEmpty)
             .mobilePointerHover(.highlight)
             .accessibilityHint("Removes cached album thumbnails only. Keeps all audio files intact.")
 
@@ -265,6 +305,42 @@ public struct MobileStorageAndPrivacyView: View {
             }
         } footer: {
             Text("Clearing cached artwork frees thumbnail storage without touching your audio files, tags, or playlists.")
+        }
+    }
+
+    // MARK: - Album Notes Markdown Export
+
+    private var albumNotesExportSection: some View {
+        Section {
+            if let exportedNotesURL, albumNotesCount > 0 {
+                ShareLink(
+                    item: exportedNotesURL,
+                    preview: SharePreview("SonoKeep Album Notes.md", image: Image(systemName: "doc.text"))
+                ) {
+                    LabeledContent {
+                        Text("\(albumNotesCount) \(albumNotesCount == 1 ? "note" : "notes")")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(palette.secondaryInk)
+                    } label: {
+                        Label("Export Album Notes (Markdown)", systemImage: "square.and.arrow.up")
+                            .foregroundStyle(palette.primaryInk)
+                    }
+                }
+                .mobilePointerHover(.highlight)
+            } else {
+                LabeledContent {
+                    Text("No notes yet")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.secondaryInk)
+                } label: {
+                    Label("Export Album Notes (Markdown)", systemImage: "square.and.arrow.up")
+                        .foregroundStyle(palette.secondaryInk)
+                }
+            }
+        } header: {
+            Text("Album Notes")
+        } footer: {
+            Text("Album notes are stored in plain JSON on this device and can be exported as Markdown at any time.")
         }
     }
 
@@ -327,7 +403,23 @@ public struct MobileStorageAndPrivacyView: View {
         isLoading = true
         let measured = await measureUsage()
         usage = measured
+        hasLoadedUsage = true
         isLoading = false
+    }
+
+    private func prepareAlbumNotesExport() async {
+        let store = albumNotesStore ?? LocalAlbumNotesStore(
+            storageURL: MobileAppGroup.containerURL.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
+        )
+        let notes = await store.allNotes()
+        albumNotesCount = notes.count
+        guard !notes.isEmpty else {
+            exportedNotesURL = nil
+            return
+        }
+        let targetURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeep-Album-Notes.md")
+        exportedNotesURL = try? await store.writeMarkdownArchive(to: targetURL)
     }
 
     private func performClearArtworkCache() async {
@@ -338,10 +430,14 @@ public struct MobileStorageAndPrivacyView: View {
             try await onClearArtworkCache()
             let updated = await measureUsage()
             usage = updated
+            hasLoadedUsage = true
             statusMessage = "Artwork cache cleared."
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         } catch {
-            statusMessage = "Could not clear artwork cache: \(error.localizedDescription)"
+            statusMessage = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not clear the artwork cache."
+            )
             isErrorStatus = true
             MobileHaptics.error(reduceMotion: reduceMotion)
         }

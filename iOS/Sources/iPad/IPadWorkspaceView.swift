@@ -9,6 +9,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     case search
     case library(MobileLibraryCategory)
     case playlist(UUID)
+    case smartPlaylist(UUID)
     case macSync
     case importMusic
     case settings
@@ -19,6 +20,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         case .search: return "search"
         case .library(let category): return "library:\(category.rawValue)"
         case .playlist(let id): return "playlist:\(id.uuidString)"
+        case .smartPlaylist(let id): return "smartPlaylist:\(id.uuidString)"
         case .macSync: return "macSync"
         case .importMusic: return "importMusic"
         case .settings: return "settings"
@@ -31,6 +33,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         case .search: return "Search"
         case .library(let category): return category.title
         case .playlist: return "Playlist"
+        case .smartPlaylist: return "Smart Playlist"
         case .macSync: return "Mac Sync"
         case .importMusic: return "Add Music"
         case .settings: return "Settings"
@@ -43,6 +46,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         case .search: return "magnifyingglass"
         case .library(let category): return category.systemImage
         case .playlist: return "music.note.list"
+        case .smartPlaylist: return "gearshape.2"
         case .macSync: return "laptopcomputer.and.iphone"
         case .importMusic: return "square.and.arrow.down"
         case .settings: return "gearshape"
@@ -55,7 +59,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
             return .home
         case .search:
             return .search
-        case .library, .playlist:
+        case .library, .playlist, .smartPlaylist:
             return .library
         }
     }
@@ -70,8 +74,9 @@ public struct IPadWorkspaceView<
     HomeContent: View,
     LibraryContent: View,
     PlaylistContent: View,
+    SmartPlaylistContent: View,
+    DeepLinkContent: View,
     SearchContent: View,
-    NowPlayingContent: View,
     MiniArtworkContent: View,
     EmptyStateContent: View,
     ImportContent: View,
@@ -79,11 +84,14 @@ public struct IPadWorkspaceView<
     SettingsContent: View
 >: View {
     @Binding public var selection: IPadSidebarDestination
+    @Binding public var detailPath: NavigationPath
     @Binding public var isPresentingNowPlaying: Bool
     @Binding public var nowPlayingPanel: IPadNowPlayingPanel
 
+    public let isLoadingInitialLibrary: Bool
     public let isLibraryEmpty: Bool
     public let sidebarPlaylists: [ManualPlaylist]
+    public let sidebarSmartPlaylists: [SmartPlaylist]
     public let syncPhase: MobileSyncPhase
     public let nowPlayingState: IPadNowPlayingState
     public let nowPlayingActions: IPadNowPlayingActions
@@ -96,8 +104,9 @@ public struct IPadWorkspaceView<
     private let homeContent: () -> HomeContent
     private let libraryCategoryContent: (MobileLibraryCategory) -> LibraryContent
     private let playlistDetailContent: (UUID) -> PlaylistContent
+    private let smartPlaylistDetailContent: (UUID) -> SmartPlaylistContent
+    private let deepLinkDestinationContent: (MobileDeepLinkDestination) -> DeepLinkContent
     private let searchContent: () -> SearchContent
-    private let nowPlayingContent: (Binding<IPadNowPlayingPanel>) -> NowPlayingContent
     private let miniArtworkContent: (Track?) -> MiniArtworkContent
     private let emptyStateContent: () -> EmptyStateContent
     private let importHubContent: () -> ImportContent
@@ -111,10 +120,13 @@ public struct IPadWorkspaceView<
 
     public init(
         selection: Binding<IPadSidebarDestination>,
+        detailPath: Binding<NavigationPath>,
         isPresentingNowPlaying: Binding<Bool>,
         nowPlayingPanel: Binding<IPadNowPlayingPanel>,
+        isLoadingInitialLibrary: Bool = false,
         isLibraryEmpty: Bool = false,
         sidebarPlaylists: [ManualPlaylist] = [],
+        sidebarSmartPlaylists: [SmartPlaylist] = [],
         syncPhase: MobileSyncPhase = .idle,
         nowPlayingState: IPadNowPlayingState = .empty,
         nowPlayingActions: IPadNowPlayingActions = IPadNowPlayingActions(),
@@ -126,8 +138,9 @@ public struct IPadWorkspaceView<
         @ViewBuilder home: @escaping () -> HomeContent,
         @ViewBuilder libraryCategory: @escaping (MobileLibraryCategory) -> LibraryContent,
         @ViewBuilder playlistDetail: @escaping (UUID) -> PlaylistContent,
+        @ViewBuilder smartPlaylistDetail: @escaping (UUID) -> SmartPlaylistContent,
+        @ViewBuilder deepLinkDestination: @escaping (MobileDeepLinkDestination) -> DeepLinkContent,
         @ViewBuilder search: @escaping () -> SearchContent,
-        @ViewBuilder nowPlaying: @escaping (Binding<IPadNowPlayingPanel>) -> NowPlayingContent,
         @ViewBuilder miniArtwork: @escaping (Track?) -> MiniArtworkContent,
         @ViewBuilder emptyState: @escaping () -> EmptyStateContent,
         @ViewBuilder importHub: @escaping () -> ImportContent,
@@ -135,10 +148,13 @@ public struct IPadWorkspaceView<
         @ViewBuilder settings: @escaping () -> SettingsContent
     ) {
         self._selection = selection
+        self._detailPath = detailPath
         self._isPresentingNowPlaying = isPresentingNowPlaying
         self._nowPlayingPanel = nowPlayingPanel
+        self.isLoadingInitialLibrary = isLoadingInitialLibrary
         self.isLibraryEmpty = isLibraryEmpty
         self.sidebarPlaylists = sidebarPlaylists
+        self.sidebarSmartPlaylists = sidebarSmartPlaylists
         self.syncPhase = syncPhase
         self.nowPlayingState = nowPlayingState
         self.nowPlayingActions = nowPlayingActions
@@ -150,8 +166,9 @@ public struct IPadWorkspaceView<
         self.homeContent = home
         self.libraryCategoryContent = libraryCategory
         self.playlistDetailContent = playlistDetail
+        self.smartPlaylistDetailContent = smartPlaylistDetail
+        self.deepLinkDestinationContent = deepLinkDestination
         self.searchContent = search
-        self.nowPlayingContent = nowPlaying
         self.miniArtworkContent = miniArtwork
         self.emptyStateContent = emptyState
         self.importHubContent = importHub
@@ -168,14 +185,22 @@ public struct IPadWorkspaceView<
                         .navigationTitle("SonoKeep")
                         .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
                 } detail: {
-                    NavigationStack {
-                        detailBody
-                            .navigationBarTitleDisplayMode(.large)
-                            .toolbar {
-                                workspaceToolbar
-                            }
+                    GeometryReader { detailProxy in
+                        let detailMetrics = MobileLayoutMetrics(size: detailProxy.size)
+                        NavigationStack(path: $detailPath) {
+                            detailBody
+                                .navigationBarTitleDisplayMode(.large)
+                                .toolbar {
+                                    workspaceToolbar
+                                }
+                                .navigationDestination(for: MobileDeepLinkDestination.self) { destination in
+                                    deepLinkDestinationContent(destination)
+                                }
+                        }
+                        .id(selection)
+                        .environment(\.mobileLayoutMetrics, detailMetrics)
+                        .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
                     }
-                    .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
                 }
                 .navigationSplitViewStyle(.balanced)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -205,10 +230,23 @@ public struct IPadWorkspaceView<
             .environment(\.iPadOpenNowPlayingAction, nowPlayingState.currentTrack != nil ? {
                 isPresentingNowPlaying = true
             } : nil)
+            .environment(\.iPadSelectSidebarDestination, { destination in
+                detailPath = NavigationPath()
+                selection = destination
+            })
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .fullScreenCover(isPresented: $isPresentingNowPlaying) {
-            nowPlayingContent($nowPlayingPanel)
+        .onChange(of: sidebarPlaylists.map(\.id)) { _, ids in
+            if case .playlist(let id) = selection, !ids.contains(id) {
+                detailPath = NavigationPath()
+                selection = .library(.playlists)
+            }
+        }
+        .onChange(of: sidebarSmartPlaylists.map(\.id)) { _, ids in
+            if case .smartPlaylist(let id) = selection, !ids.contains(id) {
+                detailPath = NavigationPath()
+                selection = .library(.playlists)
+            }
         }
     }
 
@@ -219,6 +257,7 @@ public struct IPadWorkspaceView<
             get: { selection },
             set: { newValue in
                 if let newValue {
+                    detailPath = NavigationPath()
                     selection = newValue
                 }
             }
@@ -242,7 +281,7 @@ public struct IPadWorkspaceView<
                 }
             }
 
-            if !sidebarPlaylists.isEmpty {
+            if !sidebarPlaylists.isEmpty || !sidebarSmartPlaylists.isEmpty {
                 Section("Playlists") {
                     ForEach(sidebarPlaylists) { playlist in
                         NavigationLink(value: IPadSidebarDestination.playlist(playlist.id)) {
@@ -262,8 +301,17 @@ public struct IPadWorkspaceView<
                             onDropTracksToPlaylist: onDropTracksToPlaylist
                         )
                         .accessibilityLabel("\(playlist.name) playlist")
-                        .accessibilityValue("\(playlist.trackIDs.count) tracks")
+                        .accessibilityValue("\(playlist.trackIDs.count) \(playlist.trackIDs.count == 1 ? "song" : "songs")")
                         .accessibilityHint("Drop songs here to add them to this playlist.")
+                    }
+
+                    ForEach(sidebarSmartPlaylists) { smart in
+                        NavigationLink(value: IPadSidebarDestination.smartPlaylist(smart.id)) {
+                            Label(smart.name, systemImage: "gearshape.2")
+                                .lineLimit(1)
+                        }
+                        .mobilePointerHover(.highlight)
+                        .accessibilityLabel("\(smart.name) smart playlist")
                     }
                 }
             }
@@ -285,6 +333,7 @@ public struct IPadWorkspaceView<
             }
         }
         .listStyle(.sidebar)
+        .mobileGroupedListSurface()
         .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
     }
 
@@ -328,25 +377,39 @@ public struct IPadWorkspaceView<
     private var detailBody: some View {
         switch selection {
         case .home:
-            if isLibraryEmpty {
+            if isLoadingInitialLibrary {
+                ProgressView("Loading library")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvasBackground)
+            } else if isLibraryEmpty {
                 emptyStateContent()
             } else {
                 homeContent()
             }
         case .search:
-            if isLibraryEmpty {
+            if isLoadingInitialLibrary {
+                ProgressView("Loading library")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvasBackground)
+            } else if isLibraryEmpty {
                 emptyStateContent()
             } else {
                 searchContent()
             }
         case .library(let category):
-            if isLibraryEmpty {
+            if isLoadingInitialLibrary {
+                ProgressView("Loading library")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvasBackground)
+            } else if isLibraryEmpty {
                 emptyStateContent()
             } else {
                 libraryCategoryContent(category)
             }
         case .playlist(let playlistID):
             playlistDetailContent(playlistID)
+        case .smartPlaylist(let playlistID):
+            smartPlaylistDetailContent(playlistID)
         case .macSync:
             syncStatusContent()
         case .importMusic:
@@ -358,10 +421,17 @@ public struct IPadWorkspaceView<
 
     // MARK: - Multi-Window & Workspace Toolbar
 
+    private var detailSuppliesOwnNowPlayingToolbarItem: Bool {
+        if case .smartPlaylist = selection {
+            return true
+        }
+        return false
+    }
+
     @ToolbarContentBuilder
     private var workspaceToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            if nowPlayingState.currentTrack != nil {
+            if nowPlayingState.currentTrack != nil, !detailSuppliesOwnNowPlayingToolbarItem {
                 Button {
                     isPresentingNowPlaying = true
                 } label: {
@@ -458,7 +528,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                             Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(palette.primaryInk)
-                                .lineLimit(1)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
 
                             if let track = state.currentTrack {
                                 Text(subtitle(for: track))
@@ -473,7 +543,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                 }
                 .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
-                .accessibilityLabel("Now Playing: \(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")")
+                .accessibilityLabel(dockAccessibilityLabel)
                 .accessibilityHint("Open full Now Playing view")
 
                 HStack(spacing: MobileDesignTokens.space4) {
@@ -520,6 +590,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                             .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
                     }
                     .buttonStyle(.plain)
+                    .disabled(!state.canSkipForward)
                     .mobilePointerHover(.highlight)
                     .accessibilityLabel("Next track")
 
@@ -569,6 +640,15 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
         .background(.bar)
     }
 
+    private var dockAccessibilityLabel: String {
+        guard let track = state.currentTrack else {
+            return "Now Playing: Not Playing"
+        }
+        let title = MobileDesignTokens.trackDisplayTitle(for: track)
+        let artist = MobileDesignTokens.artistDisplayName(for: track)
+        return "Now Playing: \(title) by \(artist), \(state.isPlaying ? "Playing" : "Paused")"
+    }
+
     private func subtitle(for track: Track) -> String {
         let artist = MobileDesignTokens.artistDisplayName(for: track)
         guard metrics.widthClass == .expanded else { return artist }
@@ -577,10 +657,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
             parts.append(state.telemetry.codecName)
         }
         if state.telemetry.bitDepth > 0 && state.telemetry.sampleRateHz > 0 {
-            let khz = Double(state.telemetry.sampleRateHz) / 1000.0
-            let khzText = khz.truncatingRemainder(dividingBy: 1) == 0
-                ? String(format: "%.0f kHz", khz)
-                : String(format: "%.1f kHz", khz)
+            let khzText = MobileDesignTokens.formatSampleRate(hz: state.telemetry.sampleRateHz)
             parts.append("\(state.telemetry.bitDepth)-bit / \(khzText)")
         }
         return parts.joined(separator: " · ")

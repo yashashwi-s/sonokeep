@@ -1,11 +1,12 @@
 import SwiftUI
 import SonoKeepCore
 
-/// Compact native iOS 26 Mini Player bar shown above the tab bar or bottom accessory.
+/// Compact native iOS 17.0+ / iPadOS 17.0+ Mini Player bar shown above the tab bar or bottom accessory.
 /// Uses native system materials only with zero decorative glows or custom glass.
 public struct MiniPlayerBar: View {
     @ObservedObject public var controller: MobilePlaybackController
     public var onOpenNowPlaying: () -> Void
+    @Environment(\.mobileThemePalette) private var palette
 
     public init(
         controller: MobilePlaybackController,
@@ -57,8 +58,8 @@ public struct MiniPlayerBar: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(controller.queue.count <= 1 && controller.repeatMode == .off)
-                        .accessibilityLabel("Next track")
+                        .disabled(controller.currentQueueIndex + 1 >= controller.queue.count && controller.repeatMode != .all)
+                        .accessibilityLabel("Next song")
                     }
                 }
                 .padding(.horizontal, 12)
@@ -68,16 +69,18 @@ public struct MiniPlayerBar: View {
                     onOpenNowPlaying()
                 }
 
-                MiniPlayerClockProgressBar(clock: controller.clock)
+                MiniPlayerClockProgressBar(clock: controller.clock, accentColor: palette.accentColor)
             }
             .background(.regularMaterial)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5)
+                    .strokeBorder(palette.separator.opacity(0.35), lineWidth: 0.5)
             )
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Now Playing: \(track.displayTitle) by \(track.artistDisplay)")
+            .accessibilityLabel(
+                "Now Playing: \(track.displayTitle) by \(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay), \(controller.isPlaying ? "Playing" : "Paused")"
+            )
         }
     }
 
@@ -113,6 +116,7 @@ public struct MiniPlayerBar: View {
 
 private struct MiniPlayerClockProgressBar: View {
     @ObservedObject var clock: MobilePlaybackClock
+    let accentColor: Color
 
     private var progressFraction: Double {
         guard clock.duration > 0 else { return 0 }
@@ -122,7 +126,7 @@ private struct MiniPlayerClockProgressBar: View {
     var body: some View {
         ProgressView(value: progressFraction)
             .progressViewStyle(.linear)
-            .tint(.accentColor)
+            .tint(accentColor)
             .scaleEffect(x: 1, y: 0.5, anchor: .bottom)
             .accessibilityHidden(true)
     }

@@ -9,6 +9,8 @@ import SonoKeepAudio
 public struct TransportBarView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
 
     @State private var cueMarkers: [Double] = []
     @State private var showEQPopover: Bool = false
@@ -20,22 +22,42 @@ public struct TransportBarView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            Divider()
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
 
-            HStack(spacing: 16) {
-                leftTrackSection
-                    .frame(minWidth: 190, maxWidth: .infinity, alignment: .leading)
+            GeometryReader { geo in
+                let barWidth = geo.size.width
+                let isCompactWidth = barWidth < 1040
+                let centerWidth = min(
+                    500,
+                    max(isCompactWidth ? 250 : 320, barWidth * (isCompactWidth ? 0.31 : 0.36))
+                )
 
-                centerTransportSection
-                    .frame(minWidth: 320, maxWidth: 520)
+                HStack(spacing: isCompactWidth ? 10 : 16) {
+                    leftTrackSection(
+                        showInlineRating: !isCompactWidth,
+                        compactFormatBadge: isCompactWidth
+                    )
+                    .frame(minWidth: isCompactWidth ? 220 : 210, maxWidth: .infinity, alignment: .leading)
                     .layoutPriority(1)
 
-                rightUtilitySection
-                    .frame(minWidth: 190, maxWidth: .infinity, alignment: .trailing)
+                    centerTransportSection
+                        .frame(width: centerWidth)
+
+                    rightUtilitySection(compact: isCompactWidth)
+                        .frame(
+                            minWidth: isCompactWidth ? nil : 200,
+                            maxWidth: isCompactWidth ? nil : .infinity,
+                            alignment: .trailing
+                        )
+                        .fixedSize(horizontal: isCompactWidth, vertical: false)
+                }
+                .padding(.horizontal, 12)
+                .frame(width: barWidth, height: MainWindowView.transportHeight)
             }
-            .padding(.horizontal, 12)
             .frame(height: MainWindowView.transportHeight)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(palette.surface)
         }
         .onAppear {
             recomputeCueMarkers()
@@ -49,8 +71,11 @@ public struct TransportBarView: View {
 
     // MARK: - Left Section (Artwork, Title, Audiophile Format Signature)
 
-    private var leftTrackSection: some View {
-        HStack(spacing: 12) {
+    private func leftTrackSection(
+        showInlineRating: Bool,
+        compactFormatBadge: Bool
+    ) -> some View {
+        HStack(spacing: compactFormatBadge ? 10 : 12) {
             Button {
                 toggleNowPlaying()
             } label: {
@@ -58,7 +83,7 @@ public struct TransportBarView: View {
                     hash: appState.currentTrack?.artworkHash,
                     fallbackPath: appState.currentTrack?.filePath,
                     size: 44,
-                    cornerRadius: 4
+                    cornerRadius: SKTokens.artworkRadius
                 )
             }
             .buttonStyle(.plain)
@@ -84,11 +109,12 @@ public struct TransportBarView: View {
                         } label: {
                             Text(track.displayTitle)
                                 .font(.callout.weight(.medium))
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(palette.ink)
                                 .lineLimit(1)
+                                .truncationMode(.tail)
                         }
                         .buttonStyle(.plain)
-                        .layoutPriority(1)
+                        .layoutPriority(2)
                         .help("Go to Current Track (⌘L)")
                         .accessibilityLabel("Go to \(track.displayTitle) in library")
 
@@ -100,41 +126,75 @@ public struct TransportBarView: View {
                         } label: {
                             Image(systemName: track.isLoved ? "heart.fill" : "heart")
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(track.isLoved ? palette.accent : .secondary)
+                                .foregroundStyle(track.isLoved ? palette.accent : palette.secondaryInk)
                         }
                         .buttonStyle(.plain)
+                        .fixedSize()
                         .help(track.isLoved ? "Unlove Track" : "Love Track")
                         .accessibilityLabel(track.isLoved ? "Loved track" : "Love track")
                         .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
 
-                        PlayerStarRatingControl(
-                            rating: track.rating,
-                            starSize: 9
-                        ) { newRating in
-                            Task { await appState.setTrackRating(trackID: track.id, rating: newRating) }
+                        if showInlineRating {
+                            PlayerStarRatingControl(
+                                rating: track.rating,
+                                starSize: 9
+                            ) { newRating in
+                                Task { await appState.setTrackRating(trackID: track.id, rating: newRating) }
+                            }
+                            .fixedSize()
                         }
                     }
 
-                    HStack(spacing: 6) {
+                    let primaryFormat = compactFormatBadge ? track.formatBadge : formatSignature(for: track)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            Text(artistAlbumLine(for: track))
+                                .font(.subheadline)
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .frame(minWidth: 96, alignment: .leading)
+
+                            Spacer(minLength: 4)
+
+                            Text(primaryFormat)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+
+                        if primaryFormat != track.formatBadge {
+                            HStack(spacing: 6) {
+                                Text(artistAlbumLine(for: track))
+                                    .font(.subheadline)
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .frame(minWidth: 96, alignment: .leading)
+
+                                Spacer(minLength: 4)
+
+                                Text(track.formatBadge)
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                        }
+
                         Text(artistAlbumLine(for: track))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-
-                        Spacer(minLength: 4)
-
-                        Text(formatSignature(for: track))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                            .layoutPriority(-1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             } else {
                 Text("Not Playing")
                     .font(.callout.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .lineLimit(1)
             }
         }
@@ -189,7 +249,7 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: appState.shuffleMode == .albums ? "shuffle.circle" : "shuffle")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(appState.shuffleMode == .off ? .secondary : palette.accent)
+                    .foregroundStyle(appState.shuffleMode == .off ? palette.secondaryInk : palette.accent)
                     .frame(width: 24, height: 22)
             }
             .buttonStyle(TransportIconButtonStyle())
@@ -202,7 +262,7 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: "backward.fill")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(appState.currentTrack == nil ? .tertiary : .primary)
+                    .foregroundStyle(appState.currentTrack == nil ? palette.tertiaryInk : palette.ink)
                     .frame(width: 26, height: 24)
             }
             .buttonStyle(TransportIconButtonStyle())
@@ -220,15 +280,16 @@ public struct TransportBarView: View {
                     } else {
                         Image(systemName: appState.playbackStatus == .playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(palette.ink)
                     }
                 }
                 .frame(width: 32, height: 26)
                 .contentShape(Rectangle())
             }
             .buttonStyle(TransportIconButtonStyle())
-            .help(appState.playbackStatus == .playing ? "Pause" : "Play")
-            .accessibilityLabel(appState.playbackStatus == .playing ? "Pause" : "Play")
+            .help(playPauseHelpText)
+            .accessibilityLabel(playPauseAccessibilityLabel)
+            .accessibilityValue(playPauseAccessibilityValue)
             .contextMenu {
                 Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
                 Divider()
@@ -262,7 +323,7 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: "forward.fill")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(appState.currentTrack == nil ? .tertiary : .primary)
+                    .foregroundStyle(appState.currentTrack == nil ? palette.tertiaryInk : palette.ink)
                     .frame(width: 26, height: 24)
             }
             .buttonStyle(TransportIconButtonStyle())
@@ -275,7 +336,7 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: appState.repeatMode == .one ? "repeat.1" : "repeat")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(appState.repeatMode == .off ? .secondary : palette.accent)
+                    .foregroundStyle(appState.repeatMode == .off ? palette.secondaryInk : palette.accent)
                     .frame(width: 24, height: 22)
             }
             .buttonStyle(TransportIconButtonStyle())
@@ -293,12 +354,12 @@ public struct TransportBarView: View {
                 } label: {
                     Text("Stop after")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.accentText)
                         .lineLimit(1)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(
-                            Color.primary.opacity(0.06),
+                            palette.accentSoftFill,
                             in: RoundedRectangle(cornerRadius: 4, style: .continuous)
                         )
                 }
@@ -322,6 +383,7 @@ public struct TransportBarView: View {
                 .accessibilityValue(sleepTimerAccessibilitySummary)
                 .popover(isPresented: $showSleepTimerPopover, arrowEdge: .top) {
                     sleepTimerPopover
+                        .skThemedPresentation(appState: appState)
                 }
             }
 
@@ -335,11 +397,11 @@ public struct TransportBarView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 8, weight: .semibold))
                     }
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(palette.accentText)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
                     .background(
-                        Color.primary.opacity(0.08),
+                        palette.accentSoftFill,
                         in: RoundedRectangle(cornerRadius: 4, style: .continuous)
                     )
                 }
@@ -352,8 +414,8 @@ public struct TransportBarView: View {
 
     // MARK: - Right Utility Section (Strictly 4 Controls: Output, EQ, Queue, Volume)
 
-    private var rightUtilitySection: some View {
-        HStack(spacing: 12) {
+    private func rightUtilitySection(compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 12) {
             // 1. Output (Merged Signal Path + Audio Device Picker — P1-2: show active dot ONLY when playing!)
             let isPlaying = (appState.currentTrack != nil && appState.playbackStatus == .playing)
             let spStyle = SignalQualityStyle.forBadge(isPlaying ? appState.signalPath.badge : nil, accent: palette.accent)
@@ -370,7 +432,7 @@ public struct TransportBarView: View {
                     }
                     Image(systemName: deviceIcon)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(isPlaying && appState.signalPath.isExclusiveMode ? palette.accent : .secondary)
+                        .foregroundStyle(isPlaying && appState.signalPath.isExclusiveMode ? palette.accent : palette.secondaryInk)
                 }
                 .frame(height: 22)
                 .contentShape(Rectangle())
@@ -381,7 +443,7 @@ public struct TransportBarView: View {
             .accessibilityValue(appState.activeOutputDevice?.name ?? "System Default")
             .popover(isPresented: $appState.showAudioOutputPopover, arrowEdge: .top) {
                 AudioOutputPopoverView()
-                    .environmentObject(appState)
+                    .skThemedPresentation(appState: appState)
             }
 
             // 2. EQ & Audio DSP
@@ -393,7 +455,7 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: "slider.vertical.3")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(dspActive ? palette.accent : .secondary)
+                    .foregroundStyle(dspActive ? palette.accent : palette.secondaryInk)
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
@@ -405,7 +467,7 @@ public struct TransportBarView: View {
                     showEQPopover = false
                     appState.destination = .eqAndDSP
                 }
-                .environmentObject(appState)
+                .skThemedPresentation(appState: appState)
             }
 
             // 3. Up Next Queue
@@ -415,7 +477,7 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(appState.queueTrackIDs.isEmpty ? .secondary : .primary)
+                    .foregroundStyle(appState.queueTrackIDs.isEmpty ? palette.secondaryInk : palette.ink)
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
@@ -433,31 +495,12 @@ public struct TransportBarView: View {
                         appState.destination = .playQueue
                     }
                 )
-                .environmentObject(appState)
+                .skThemedPresentation(appState: appState)
             }
 
             // 4. Dedicated In-App Volume (Opus Spec §9.6; lock glyph in exclusive bit-perfect mode)
-            TransportAppVolumeControlView(showReadout: false, sliderWidth: 84)
+            TransportAppVolumeControlView(showReadout: false, sliderWidth: compact ? 68 : 84)
         }
-    }
-
-    // MARK: - Merged Output Popover (Signal Path + Audio Device Picker)
-
-    private var mergedOutputPopover: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                SignalPathPopoverView(embedded: true)
-                    .environmentObject(appState)
-
-                Divider()
-
-                AudioDevicePickerView(embedded: true)
-                    .environmentObject(appState)
-                    .padding(12)
-            }
-        }
-        .frame(width: 340)
-        .frame(maxHeight: 560)
     }
 
     // MARK: - Sleep Timer Popover
@@ -502,7 +545,7 @@ public struct TransportBarView: View {
                         Spacer()
                         if appState.sleepTimer.mode == .endOfTrack {
                             Image(systemName: "checkmark")
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(palette.accent)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -517,7 +560,7 @@ public struct TransportBarView: View {
                         Spacer()
                         if appState.sleepTimer.mode == .endOfAlbum {
                             Image(systemName: "checkmark")
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(palette.accent)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -711,22 +754,29 @@ public struct TransportBarView: View {
         }
     }
 
-    private var volumeIconName: String {
-        if appState.isMuted || appState.volume <= 0.001 {
-            return "speaker.slash.fill"
-        } else if appState.volume < 0.34 {
-            return "speaker.wave.1.fill"
-        } else if appState.volume < 0.67 {
-            return "speaker.wave.2.fill"
-        } else {
-            return "speaker.wave.3.fill"
+    private var playPauseHelpText: String {
+        switch appState.playbackStatus {
+        case .loading: return "Loading Track"
+        case .playing: return "Pause"
+        case .paused, .stopped: return "Play"
         }
     }
 
-    private var volumeTooltipText: String {
-        if appState.isMuted { return "Muted" }
-        let pct = Int((appState.volume * 100).rounded())
-        return pct >= 100 ? "Volume: 100% (Unity Gain)" : "Volume: \(pct)%"
+    private var playPauseAccessibilityLabel: String {
+        switch appState.playbackStatus {
+        case .loading: return "Loading track"
+        case .playing: return "Pause"
+        case .paused, .stopped: return "Play"
+        }
+    }
+
+    private var playPauseAccessibilityValue: String {
+        switch appState.playbackStatus {
+        case .loading: return "Loading"
+        case .playing: return "Playing"
+        case .paused: return "Paused"
+        case .stopped: return "Stopped"
+        }
     }
 }
 
@@ -738,6 +788,7 @@ private struct TransportIconButtonStyle: ButtonStyle {
     }
 
     private struct TransportIconButtonBody: View {
+        @Environment(\.skPalette) private var palette
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var isHovered: Bool = false
@@ -746,12 +797,12 @@ private struct TransportIconButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                         .fill(backgroundColor)
                 )
                 .opacity(isEnabled && configuration.isPressed ? 0.78 : 1.0)
                 .scaleEffect(!reduceMotion && isEnabled && configuration.isPressed ? 0.93 : 1.0)
-                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)
                 .onHover { hovering in
@@ -762,10 +813,10 @@ private struct TransportIconButtonStyle: ButtonStyle {
         private var backgroundColor: Color {
             guard isEnabled else { return .clear }
             if configuration.isPressed {
-                return Color.primary.opacity(0.14)
+                return palette.ink.opacity(0.14)
             }
             if isHovered {
-                return Color.primary.opacity(0.08)
+                return palette.ink.opacity(0.08)
             }
             return .clear
         }
@@ -776,6 +827,7 @@ private struct TransportIconButtonStyle: ButtonStyle {
 
 private struct TransportTimelineView: View {
     @ObservedObject var progress: PlaybackProgressState
+    @Environment(\.skPalette) private var palette
     let isIdle: Bool
     let fallbackDurationSeconds: Double
     let cueMarkers: [Double]
@@ -802,21 +854,24 @@ private struct TransportTimelineView: View {
             if !isIdle {
                 Text(WaveformSeekbarView.formatTimestamp(progress.currentTimeSeconds))
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .frame(width: 46, alignment: .trailing)
             }
 
             WaveformSeekbarView(
                 peaks: progress.currentWaveform,
                 currentTime: progress.currentTimeSeconds,
-                duration: progress.durationSeconds,
+                duration: effectiveDuration,
                 cueMarkerProgresses: cueMarkers,
                 abLoop: abLoop,
                 onSeek: onSeek
             )
+            .tint(palette.accent)
             .frame(height: 22)
             .opacity(isIdle ? 0.35 : 1.0)
+            .disabled(isIdle)
             .allowsHitTesting(!isIdle)
+            .accessibilityHidden(isIdle)
 
             if !isIdle {
                 Button {
@@ -824,7 +879,7 @@ private struct TransportTimelineView: View {
                 } label: {
                     Text(trailingTimestampText)
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .frame(width: 50, alignment: .leading)
                 }
                 .buttonStyle(.plain)
@@ -840,10 +895,12 @@ private struct TransportTimelineView: View {
 
 private struct QueuePopoverContent: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
     let onOpenAutoDJ: () -> Void
     let onOpenFullQueue: () -> Void
 
     @State private var selectedIndex: Int?
+    @State private var confirmClearQueue = false
     @FocusState private var isQueueListFocused: Bool
 
     private var upcomingCount: Int {
@@ -877,7 +934,11 @@ private struct QueuePopoverContent: View {
                     .font(.caption)
 
                 Button("Clear", role: .destructive) {
-                    appState.clearQueue()
+                    if totalCount > 1 {
+                        confirmClearQueue = true
+                    } else {
+                        appState.clearQueue()
+                    }
                 }
                 .controlSize(.small)
                 .disabled(totalCount == 0)
@@ -896,78 +957,7 @@ private struct QueuePopoverContent: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(visibleIndices, id: \.self) { idx in
-                                let tid = appState.queueTrackIDs[idx]
-                                let track = appState.queuedTrack(for: tid)
-                                let isCurrent = appState.queueCurrentIndex == idx
-                                let isSelected = selectedIndex == idx
-
-                                HStack(spacing: 8) {
-                                    if isCurrent {
-                                        Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
-                                            .font(.caption2)
-                                            .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor) : Color.accentColor)
-                                            .frame(width: 18)
-                                    } else {
-                                        Text("\(idx + 1)")
-                                            .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : .secondary)
-                                            .frame(width: 18, alignment: .trailing)
-                                    }
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(track?.displayTitle ?? "Unknown Track")
-                                            .font(.caption.weight(isCurrent ? .semibold : .regular))
-                                            .foregroundStyle(
-                                                isSelected
-                                                    ? Color(nsColor: .alternateSelectedControlTextColor)
-                                                    : (isCurrent ? Color.accentColor : .primary)
-                                            )
-                                            .lineLimit(1)
-                                        if let artist = track?.artistDisplay, !artist.isEmpty {
-                                            Text(artist)
-                                                .font(.caption2)
-                                                .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : .secondary)
-                                                .lineLimit(1)
-                                        }
-                                    }
-
-                                    Spacer()
-
-                                    if let track {
-                                        Text(WaveformSeekbarView.formatTimestamp(track.effectiveDurationSeconds))
-                                            .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8) : .secondary)
-                                    }
-
-                                    Button {
-                                        appState.removeQueueItem(at: idx)
-                                        if selectedIndex == idx { selectedIndex = nil }
-                                    } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.caption2)
-                                            .foregroundStyle(isSelected ? Color(nsColor: .alternateSelectedControlTextColor) : .secondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help("Remove from Queue")
-                                    .accessibilityLabel("Remove \(track?.displayTitle ?? "track") from queue")
-                                }
-                                .id(idx)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 5)
-                                .background(
-                                    isSelected
-                                        ? Color(nsColor: .selectedContentBackgroundColor)
-                                        : (isCurrent ? Color.accentColor.opacity(0.08) : Color.clear),
-                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                )
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    isQueueListFocused = true
-                                    selectedIndex = idx
-                                    if NSApp.currentEvent?.clickCount == 2 {
-                                        Task { await appState.jumpToQueueIndex(idx) }
-                                    }
-                                }
+                                queuePopoverRow(idx: idx, totalCount: totalCount)
                                 Divider()
                             }
                         }
@@ -1032,12 +1022,146 @@ private struct QueuePopoverContent: View {
         }
         .padding(12)
         .frame(width: 320)
+        .background(palette.background)
+        .confirmationDialog(
+            "Clear Queue?",
+            isPresented: $confirmClearQueue,
+            titleVisibility: .visible
+        ) {
+            Button("Clear Queue", role: .destructive) {
+                appState.clearQueue()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes all \(totalCount) queued tracks from Up Next.")
+        }
+    }
+
+    @ViewBuilder
+    private func queuePopoverRow(idx: Int, totalCount: Int) -> some View {
+        let tid = appState.queueTrackIDs[idx]
+        let track = appState.queuedTrack(for: tid)
+        let isCurrent = appState.queueCurrentIndex == idx
+        let isSelected = selectedIndex == idx
+        let rowBackground: Color = isSelected
+            ? palette.selectionBackground
+            : (isCurrent ? palette.accentSoftFill : Color.clear)
+
+        HStack(spacing: 8) {
+            if isCurrent {
+                Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
+                    .font(.caption2)
+                    .foregroundStyle(palette.accent)
+                    .frame(width: 18)
+            } else {
+                Text("\(idx + 1)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 18, alignment: .trailing)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(track?.displayTitle ?? "Unknown Track")
+                    .font(.caption.weight(isCurrent ? .semibold : .regular))
+                    .foregroundStyle(isCurrent ? palette.accentText : palette.ink)
+                    .lineLimit(1)
+                if let artist = track?.artistDisplay, !artist.isEmpty {
+                    Text(artist)
+                        .font(.caption2)
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer()
+
+            if let track {
+                Text(WaveformSeekbarView.formatTimestamp(track.effectiveDurationSeconds))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk)
+            }
+
+            Button {
+                appState.removeQueueItem(at: idx)
+                if selectedIndex == idx { selectedIndex = nil }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2)
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Remove from Queue")
+            .accessibilityLabel("Remove \(track?.displayTitle ?? "track") from queue")
+        }
+        .id(idx)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .background(
+            rowBackground,
+            in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            isQueueListFocused = true
+            selectedIndex = idx
+            if NSApp.currentEvent?.clickCount == 2 {
+                Task { await appState.jumpToQueueIndex(idx) }
+            }
+        }
+        .contextMenu {
+            Button("Play Track") {
+                Task { await appState.jumpToQueueIndex(idx) }
+            }
+            if idx > 0 {
+                Button("Move Up") {
+                    appState.moveQueueItems(from: IndexSet(integer: idx), to: idx - 1)
+                    selectedIndex = idx - 1
+                }
+            }
+            if idx + 1 < totalCount {
+                Button("Move Down") {
+                    appState.moveQueueItems(from: IndexSet(integer: idx), to: idx + 2)
+                    selectedIndex = idx + 1
+                }
+            }
+            Divider()
+            Button("Remove from Queue", role: .destructive) {
+                appState.removeQueueItem(at: idx)
+                if selectedIndex == idx { selectedIndex = nil }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(track?.displayTitle ?? "Unknown Track"), \(track?.artistDisplay ?? "")")
+        .accessibilityValue(isCurrent ? "Now playing" : "Position \(idx + 1)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction(named: "Play Track") {
+            Task { await appState.jumpToQueueIndex(idx) }
+        }
+        .accessibilityAction(named: "Move Up") {
+            if idx > 0 {
+                appState.moveQueueItems(from: IndexSet(integer: idx), to: idx - 1)
+                selectedIndex = idx - 1
+            }
+        }
+        .accessibilityAction(named: "Move Down") {
+            if idx + 1 < totalCount {
+                appState.moveQueueItems(from: IndexSet(integer: idx), to: idx + 2)
+                selectedIndex = idx + 1
+            }
+        }
+        .accessibilityAction(named: "Remove from Queue") {
+            appState.removeQueueItem(at: idx)
+            if selectedIndex == idx { selectedIndex = nil }
+        }
     }
 }
 
 // MARK: - Sleep Timer Labels (Zero Idle Timers When Off)
 
 private struct SleepTimerButtonLabel: View {
+    @Environment(\.skPalette) private var palette
     let sleepTimer: SleepTimerState
     let remainingSecondsProvider: () -> Double?
 
@@ -1055,14 +1179,17 @@ private struct SleepTimerButtonLabel: View {
         HStack(spacing: 3) {
             Image(systemName: "moon.zzz.fill")
                 .font(.caption)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(palette.accent)
 
             if let text = countdownText {
                 Text(text)
                     .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(palette.accentText)
             }
         }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(palette.accentSoftFill, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
         .frame(height: 20)
         .contentShape(Rectangle())
     }
@@ -1085,6 +1212,7 @@ private struct SleepTimerButtonLabel: View {
 }
 
 private struct SleepTimerPopoverStatusText: View {
+    @Environment(\.skPalette) private var palette
     let sleepTimer: SleepTimerState
     let remainingSecondsProvider: () -> Double?
 
@@ -1093,12 +1221,12 @@ private struct SleepTimerPopoverStatusText: View {
             TimelineView(.periodic(from: .now, by: 1.0)) { _ in
                 Text(remainingSecondsProvider().map { WaveformSeekbarView.formatTimestamp($0) } ?? "Active")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(palette.accentText)
             }
         } else {
             Text(sleepTimer.mode == .endOfTrack ? "End of Track" : "End of Album")
                 .font(.caption)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(palette.accentText)
         }
     }
 }
@@ -1106,6 +1234,7 @@ private struct SleepTimerPopoverStatusText: View {
 // MARK: - Compact Monochrome 5-Star Rating Control
 
 internal struct PlayerStarRatingControl: View {
+    @Environment(\.skPalette) private var palette
     let rating: Int // 0...100 where 20 = 1 star
     var starSize: CGFloat = 10
     let onRate: (Int) -> Void
@@ -1123,7 +1252,7 @@ internal struct PlayerStarRatingControl: View {
                 } label: {
                     Image(systemName: star <= filledStars ? "star.fill" : "star")
                         .font(.system(size: starSize, weight: .regular))
-                        .foregroundStyle(star <= filledStars ? Color.primary.opacity(0.85) : Color.secondary.opacity(0.4))
+                        .foregroundStyle(star <= filledStars ? palette.ink.opacity(0.85) : palette.tertiaryInk)
                 }
                 .buttonStyle(.plain)
             }

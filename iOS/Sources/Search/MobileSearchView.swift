@@ -6,66 +6,160 @@ import SwiftUI
 /// with automatic cancellation on each keystroke.
 public struct MobileSearchView: View {
     @ObservedObject private var store: MobileLibraryStore
+
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var query: String = ""
     @State private var results: FuzzyLibrarySearchResults = FuzzyLibrarySearchResults(query: "")
-    @State private var searchTask: Task<Void, Never>?
+    @State private var isSearching = false
+    @State private var showDelayedSpinner = false
+    @State private var measuredWidth: CGFloat = 0
+    @State private var localSearchPresentation = false
 
-    public init(store: MobileLibraryStore) {
+    @State private var trackIDsForPlaylistPicker: [UUID] = []
+    @State private var showingAddToPlaylist = false
+    @State private var tracksForTagEditor: [Track] = []
+    @State private var showingTagEditor = false
+    @State private var pendingRemoval: SongRemoval?
+    @State private var albumKeyForNavigation: String?
+
+    private var searchPresentation: Binding<Bool>?
+
+    private struct SearchRequest: Hashable {
+        var query: String
+        var indexVersion: Int
+    }
+
+    private enum ResultSectionKind: Hashable, Identifiable {
+        case songs
+        case albums
+        case artists
+        case composers
+        case playlists
+        case lyrics
+
+        var id: Self { self }
+    }
+
+    public init(store: MobileLibraryStore, isPresented: Binding<Bool>? = nil) {
         self.store = store
+        self.searchPresentation = isPresented
     }
 
     private var trimmedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var effectiveWidth: CGFloat {
+        measuredWidth > 0 ? measuredWidth : metrics.containerWidth
+    }
+
+    private var populatedSections: [ResultSectionKind] {
+        var sections: [ResultSectionKind] = []
+        if !results.songs.isEmpty { sections.append(.songs) }
+        if !results.albums.isEmpty { sections.append(.albums) }
+        if !results.artists.isEmpty { sections.append(.artists) }
+        if !results.composers.isEmpty { sections.append(.composers) }
+        if !results.playlists.isEmpty { sections.append(.playlists) }
+        if !results.lyricsMatches.isEmpty { sections.append(.lyrics) }
+        return sections
+    }
+
+    private var usesWideLayout: Bool {
+        horizontalSizeClass == .regular
+            && effectiveWidth >= 740
+            && !dynamicTypeSize.isAccessibilitySize
+            && populatedSections.count >= 2
+    }
+
     public var body: some View {
         Group {
             if trimmedQuery.isEmpty {
                 emptyQueryView
-            } else if results.isEmpty && results.query == trimmedQuery {
+            } else if results.isEmpty && showDelayedSpinner {
+                ProgressView("Searching...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvasBackground)
+            } else if results.query == trimmedQuery && results.isEmpty {
                 ContentUnavailableView.search(text: trimmedQuery)
-            } else {
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvasBackground)
+            } else if !results.isEmpty {
                 resultsListView
+            } else {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvasBackground)
             }
         }
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        if abs(measuredWidth - proxy.size.width) > 1 {
+                            measuredWidth = proxy.size.width
+                        }
+                    }
+                    .onChange(of: proxy.size.width) { _, newWidth in
+                        if abs(measuredWidth - newWidth) > 1 {
+                            measuredWidth = newWidth
+                        }
+                    }
+            }
+        )
         .navigationTitle("Search")
         .searchable(
             text: $query,
+            isPresented: searchPresentation ?? $localSearchPresentation,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Songs, albums, artists, composers, lyrics"
+            prompt: "Search your music"
         )
         .onSubmit(of: .search) {
             store.recordRecentSearch(trimmedQuery)
         }
-        .onChange(of: query) { _, nextQuery in
-            runInstantSearch(for: nextQuery)
-        }
-        .onChange(of: store.searchIndexVersion) { _, _ in
-            if !trimmedQuery.isEmpty {
-                runInstantSearch(for: query)
-            }
-        }
         .onDisappear {
-            searchTask?.cancel()
+            searchPresentation?.wrappedValue = false
         }
-    }
-
-    // MARK: - Instant Off-Main-Thread Search Execution (Zero Debounce)
-
-    private func runInstantSearch(for rawQuery: String) {
-        searchTask?.cancel()
-        let cleaned = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else {
-            results = FuzzyLibrarySearchResults(query: "")
-            return
+        .navigationDestination(item: $albumKeyForNavigation) { albumKey in
+            AlbumDetailView(albumID: albumKey, store: store)
         }
+        .sheet(isPresented: $showingAddToPlaylist) {
+            AddToPlaylistSheet(trackIDs: trackIDsForPlaylistPicker, store: store)
+                .mobileSheetTheme()
+        }
+        .sheet(isPresented: $showingTagEditor) {
+            MobileTagEditorSheet(tracks: tracksForTagEditor, store: store)
+                .mobileSheetTheme()
+        }
+        .confirmSongRemoval($pendingRemoval, store: store)
+        .task(id: SearchRequest(query: trimmedQuery, indexVersion: store.searchIndexVersion)) {
+            let text = trimmedQuery
+            guard !text.isEmpty else {
+                results = FuzzyLibrarySearchResults(query: "")
+                isSearching = false
+                showDelayedSpinner = false
+                return
+            }
 
-        searchTask = Task {
-            let found = await store.search(query: cleaned, limitPerCategory: 25)
+            isSearching = true
+            let shouldDelaySpinner = results.query.isEmpty || results.isEmpty
+            let spinnerTask: Task<Void, Never>? = shouldDelaySpinner ? Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                if !Task.isCancelled && isSearching {
+                    showDelayedSpinner = true
+                }
+            } : nil
+
+            let found = await store.search(query: text, limitPerCategory: 25)
+            spinnerTask?.cancel()
             guard !Task.isCancelled else { return }
             results = found
+            isSearching = false
+            showDelayedSpinner = false
         }
     }
 
@@ -85,9 +179,24 @@ public struct MobileSearchView: View {
                                     .accessibilityHidden(true)
                                 Text(recent)
                                     .foregroundStyle(.primary)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                                 Spacer()
                             }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                store.removeRecentSearch(recent)
+                            } label: {
+                                Label("Remove", systemImage: "trash")
+                            }
+                        }
+                    }
+                    .onDelete { offsets in
+                        store.removeRecentSearch(at: offsets)
                     }
                 } header: {
                     HStack {
@@ -97,14 +206,18 @@ public struct MobileSearchView: View {
                             store.clearRecentSearches()
                         }
                         .font(.caption)
+                        .textCase(nil)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
+                        .mobilePointerHover(.highlight)
                     }
                 }
             } else {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Instant fuzzy search")
+                        Text("Find music in your library")
                             .font(.headline)
-                        Text("Matches songs, albums, artists, composers, playlists, and lyrics even with missing punctuation, accents, or minor typos.")
+                        Text("Search songs, albums, artists, composers, playlists, and lyrics. Small typos and missing accents are OK.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -113,6 +226,7 @@ public struct MobileSearchView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
     }
 
     // MARK: - Top Result & Categorized Results
@@ -120,31 +234,59 @@ public struct MobileSearchView: View {
     private enum TopResultItem {
         case album(FuzzyAlbumMatch)
         case artist(FuzzyNameMatch)
+        case composer(FuzzyNameMatch)
+        case playlist(FuzzyPlaylistMatch)
         case song(FuzzyTrackMatch)
+        case lyric(FuzzyTrackMatch)
     }
 
     private var topResult: TopResultItem? {
-        var bestScore: Double = -1
+        var bestScore: Double = -.infinity
         var best: TopResultItem?
 
         if let album = results.albums.first {
-            let boosted = album.score + 25.0
-            if boosted > bestScore {
-                bestScore = boosted
+            let candidateScore = album.score + 25.0
+            if candidateScore > bestScore {
+                bestScore = candidateScore
                 best = .album(album)
             }
         }
         if let artist = results.artists.first {
-            let boosted = artist.score + 20.0
-            if boosted > bestScore {
-                bestScore = boosted
+            let candidateScore = artist.score + 20.0
+            if candidateScore > bestScore {
+                bestScore = candidateScore
                 best = .artist(artist)
             }
         }
+        if let composer = results.composers.first,
+           store.composer(byNormalizedKey: composer.normalizedKey) != nil {
+            let candidateScore = composer.score + 15.0
+            if candidateScore > bestScore {
+                bestScore = candidateScore
+                best = .composer(composer)
+            }
+        }
+        if let playlist = results.playlists.first {
+            let candidateScore = playlist.score + 15.0
+            if candidateScore > bestScore {
+                bestScore = candidateScore
+                best = .playlist(playlist)
+            }
+        }
         if let song = results.songs.first {
-            if song.score > bestScore {
-                bestScore = song.score
+            // Normalize against FuzzyLibrarySearch's +50.0 song-title bonus so exact albums, artists,
+            // composers, and playlists compete fairly with exact song titles.
+            let candidateScore = song.score - 50.0
+            if candidateScore > bestScore {
+                bestScore = candidateScore
                 best = .song(song)
+            }
+        }
+        if let lyric = results.lyricsMatches.first {
+            let candidateScore = lyric.score - 10.0
+            if candidateScore > bestScore {
+                bestScore = candidateScore
+                best = .lyric(lyric)
             }
         }
         return best
@@ -152,88 +294,83 @@ public struct MobileSearchView: View {
 
     @ViewBuilder
     private var resultsListView: some View {
-        if horizontalSizeClass == .regular {
-            ScrollView {
-                HStack(alignment: .top, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 20) {
-                        if let top = topResult {
-                            iPadCardSection(title: "Top Result") {
-                                topResultRow(top)
-                            }
-                        }
-
-                        if !results.songs.isEmpty {
-                            iPadCardSection(title: "Songs") {
-                                let resolvedTracks = results.songs.compactMap { store.track(by: $0.trackID) }
-                                VStack(spacing: 0) {
-                                    ForEach(Array(results.songs.prefix(12).enumerated()), id: \.element.id) { idx, match in
-                                        songResultRow(match: match, resolvedTracks: resolvedTracks)
-                                            .padding(.vertical, 6)
-                                        if idx < min(12, results.songs.count) - 1 {
-                                            Divider()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-
-                    VStack(alignment: .leading, spacing: 20) {
-                        if !results.albums.isEmpty {
-                            iPadCardSection(title: "Albums") {
-                                VStack(spacing: 0) {
-                                    ForEach(Array(results.albums.prefix(8).enumerated()), id: \.element.id) { idx, match in
-                                        albumResultLink(match)
-                                            .padding(.vertical, 6)
-                                        if idx < min(8, results.albums.count) - 1 {
-                                            Divider()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if !results.artists.isEmpty {
-                            iPadCardSection(title: "Artists") {
-                                VStack(spacing: 0) {
-                                    ForEach(Array(results.artists.prefix(8).enumerated()), id: \.element.id) { idx, match in
-                                        artistResultLink(match)
-                                            .padding(.vertical, 6)
-                                        if idx < min(8, results.artists.count) - 1 {
-                                            Divider()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if !results.lyricsMatches.isEmpty {
-                            iPadCardSection(title: "Lyrics") {
-                                VStack(spacing: 0) {
-                                    ForEach(Array(results.lyricsMatches.prefix(8).enumerated()), id: \.element.id) { idx, match in
-                                        lyricResultRow(match)
-                                            .padding(.vertical, 6)
-                                        if idx < min(8, results.lyricsMatches.count) - 1 {
-                                            Divider()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-                .padding(24)
-            }
+        if usesWideLayout {
+            wideResults
         } else {
             compactResultsList
+        }
+    }
+
+    private var wideResults: some View {
+        let tracks = results.songs.compactMap { store.track(by: $0.trackID) }
+        let sections = populatedSections
+        let primarySection = sections.first
+        let secondarySections = Array(sections.dropFirst())
+
+        return ScrollView {
+            HStack(alignment: .top, spacing: 24) {
+                VStack(alignment: .leading, spacing: 20) {
+                    if let top = topResult {
+                        iPadCardSection(title: "Top Result") { topResultRow(top) }
+                    }
+                    if let primarySection {
+                        wideSectionView(for: primarySection, resolvedTracks: tracks)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(secondarySections) { section in
+                        wideSectionView(for: section, resolvedTracks: tracks)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .padding(metrics.horizontalMargin)
+        }
+        .background(palette.canvasBackground)
+    }
+
+    @ViewBuilder
+    private func wideSectionView(for section: ResultSectionKind, resolvedTracks: [Track]) -> some View {
+        switch section {
+        case .songs:
+            resultSection("Songs", matches: results.songs) { songResultRow(match: $0, resolvedTracks: resolvedTracks) }
+        case .albums:
+            resultSection("Albums", matches: results.albums, row: albumResultLink)
+        case .artists:
+            resultSection("Artists", matches: results.artists, row: artistResultLink)
+        case .composers:
+            resultSection("Composers", matches: results.composers, row: composerResultLink)
+        case .playlists:
+            resultSection("Playlists", matches: results.playlists, row: playlistResultLink)
+        case .lyrics:
+            resultSection("Lyrics", matches: results.lyricsMatches, row: lyricResultRow)
+        }
+    }
+
+    @ViewBuilder
+    private func resultSection<Item: Identifiable, Row: View>(
+        _ title: String, matches: [Item], @ViewBuilder row: @escaping (Item) -> Row
+    ) -> some View {
+        if !matches.isEmpty {
+            iPadCardSection(title: title) {
+                LazyVStack(spacing: 0) {
+                    ForEach(matches) { match in
+                        row(match)
+                            .frame(minHeight: 44)
+                            .padding(.vertical, 5)
+                        if match.id != matches.last?.id { Divider() }
+                    }
+                }
+            }
         }
     }
 
     private func iPadCardSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
+                .accessibilityAddTraits(.isHeader)
                 .font(.headline)
                 .foregroundStyle(.primary)
             VStack(alignment: .leading, spacing: 0) {
@@ -241,7 +378,7 @@ public struct MobileSearchView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 
@@ -266,17 +403,24 @@ public struct MobileSearchView: View {
                         Text(match.album)
                             .font(.headline)
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         Text("Album · \(match.albumArtist)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     }
                     Spacer()
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .mobilePointerHover(.highlight)
+            .simultaneousGesture(TapGesture().onEnded {
+                store.recordRecentSearch(trimmedQuery)
+            })
+            .contextMenu {
+                albumContextMenuContent(for: match.albumKey)
+            }
 
         case .artist(let match):
             NavigationLink {
@@ -288,12 +432,81 @@ public struct MobileSearchView: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 56, height: 56)
                         .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(match.name)
                             .font(.headline)
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         Text("Artist · \(MobileLibraryFormatting.songCountLabel(match.trackCount))")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .mobilePointerHover(.highlight)
+            .simultaneousGesture(TapGesture().onEnded {
+                store.recordRecentSearch(trimmedQuery)
+            })
+
+        case .composer(let match):
+            if let composer = store.composer(byNormalizedKey: match.normalizedKey) {
+                NavigationLink {
+                    MobileCategoryDetailView(group: composer, store: store)
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "music.quarternote.3")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 56, height: 56)
+                            .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(match.name)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                            Text("Composer · \(MobileLibraryFormatting.songCountLabel(match.trackCount))")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        }
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
+                .simultaneousGesture(TapGesture().onEnded {
+                    store.recordRecentSearch(trimmedQuery)
+                })
+            }
+
+        case .playlist(let match):
+            NavigationLink {
+                if match.isSmart {
+                    SmartPlaylistDetailView(playlistID: match.playlistID, store: store)
+                } else {
+                    ManualPlaylistDetailView(playlistID: match.playlistID, store: store)
+                }
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: match.isSmart ? "gearshape.2" : "list.bullet")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 56, height: 56)
+                        .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(match.name)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        Text(match.isSmart ? "Smart Playlist" : "Playlist")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -302,18 +515,24 @@ public struct MobileSearchView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .mobilePointerHover(.highlight)
+            .simultaneousGesture(TapGesture().onEnded {
+                store.recordRecentSearch(trimmedQuery)
+            })
 
         case .song(let match):
-            Button {
+            let resolvedTrack = store.track(by: match.trackID)
+            let isPlayingThis = store.nowPlayingTrackID == match.trackID
+            let button = Button {
                 store.recordRecentSearch(trimmedQuery)
-                if let track = store.track(by: match.trackID) {
+                if let track = resolvedTrack {
                     store.play(tracks: [track], startingAt: 0)
                 }
             } label: {
                 HStack(spacing: 14) {
                     MobileArtworkImage(
                         artworkHash: match.artworkHash,
-                        trackFilePath: store.track(by: match.trackID)?.filePath,
+                        trackFilePath: resolvedTrack?.filePath,
                         size: 56,
                         cornerRadius: 8,
                         cache: store.artworkCache
@@ -323,73 +542,159 @@ public struct MobileSearchView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(match.title)
                             .font(.headline)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         Text("Song · \(match.artist)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     }
                     Spacer()
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .mobilePointerHover(.highlight)
+            .contextMenu {
+                if let track = resolvedTrack {
+                    searchSongContextMenuContent(for: track) {
+                        store.recordRecentSearch(trimmedQuery)
+                        store.play(tracks: [track], startingAt: 0)
+                    }
+                }
+            }
+
+            if let track = resolvedTrack {
+                button.mobileDraggableTrack(track)
+            } else {
+                button
+            }
+
+        case .lyric(let match):
+            let resolvedTrack = store.track(by: match.trackID)
+            let isPlayingThis = store.nowPlayingTrackID == match.trackID
+            let button = Button {
+                store.recordRecentSearch(trimmedQuery)
+                if let track = resolvedTrack {
+                    store.play(tracks: [track], startingAt: 0)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 14) {
+                        MobileArtworkImage(
+                            artworkHash: match.artworkHash,
+                            trackFilePath: resolvedTrack?.filePath,
+                            size: 56,
+                            cornerRadius: 8,
+                            cache: store.artworkCache
+                        )
+                        .frame(width: 56, height: 56)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(match.title)
+                                .font(.headline)
+                                .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                            Text("Lyrics · \(match.artist)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        }
+                        Spacer()
+                    }
+                    if let snippet = match.matchedLyricSnippet, !snippet.isEmpty {
+                        Text("\"\(snippet)\"")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .italic()
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .mobilePointerHover(.highlight)
+            .contextMenu {
+                if let track = resolvedTrack {
+                    searchSongContextMenuContent(for: track) {
+                        store.recordRecentSearch(trimmedQuery)
+                        store.play(tracks: [track], startingAt: 0)
+                    }
+                }
+            }
+
+            if let track = resolvedTrack {
+                button.mobileDraggableTrack(track)
+            } else {
+                button
+            }
         }
     }
 
+    @ViewBuilder
     private func songResultRow(match: FuzzyTrackMatch, resolvedTracks: [Track]) -> some View {
-        Button {
+        let resolvedTrack = store.track(by: match.trackID)
+        let isPlayingThis = store.nowPlayingTrackID == match.trackID
+        let playAction: () -> Void = {
             store.recordRecentSearch(trimmedQuery)
-            if let track = store.track(by: match.trackID) {
+            if let track = resolvedTrack {
                 let startIdx = resolvedTracks.firstIndex(where: { $0.id == track.id }) ?? 0
                 let queueTracks = resolvedTracks.isEmpty ? [track] : resolvedTracks
                 store.play(tracks: queueTracks, startingAt: startIdx)
             }
-        } label: {
+        }
+
+        let row = Button(action: playAction) {
             HStack(spacing: 12) {
-                MobileArtworkImage(
-                    artworkHash: match.artworkHash,
-                    trackFilePath: store.track(by: match.trackID)?.filePath,
-                    size: 44,
-                    cornerRadius: 6,
-                    cache: store.artworkCache
-                )
-                .frame(width: 44, height: 44)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    ZStack {
+                        MobileArtworkImage(
+                            artworkHash: match.artworkHash,
+                            trackFilePath: resolvedTrack?.filePath,
+                            size: 44,
+                            cornerRadius: 6,
+                            cache: store.artworkCache
+                        )
+                        .frame(width: 44, height: 44)
+
+                        if isPlayingThis {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.black.opacity(0.45))
+                                .frame(width: 44, height: 44)
+                            Image(systemName: store.isPlaybackPlaying ? "waveform" : "pause.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(match.title)
                         .font(.body)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     Text([match.artist, match.album].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
                 Spacer()
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
         .contextMenu {
-            if let track = store.track(by: match.trackID) {
-                Button {
-                    store.play(tracks: [track], startingAt: 0)
-                } label: {
-                    Label("Play", systemImage: "play")
-                }
-                Button {
-                    store.playNext([track])
-                } label: {
-                    Label("Play Next", systemImage: "text.insert")
-                }
-                Button {
-                    store.addToQueue([track])
-                } label: {
-                    Label("Add to Queue", systemImage: "text.append")
-                }
+            if let track = resolvedTrack {
+                searchSongContextMenuContent(for: track, onPlay: playAction)
             }
+        }
+
+        if let track = resolvedTrack {
+            row.mobileDraggableTrack(track)
+        } else {
+            row
         }
     }
 
@@ -411,68 +716,73 @@ public struct MobileSearchView: View {
                     Text(match.album)
                         .font(.body)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     Text(match.albumArtist)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
                 Spacer()
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
+        .simultaneousGesture(TapGesture().onEnded {
+            store.recordRecentSearch(trimmedQuery)
+        })
+        .contextMenu {
+            albumContextMenuContent(for: match.albumKey)
+        }
     }
 
     private func artistResultLink(_ match: FuzzyNameMatch) -> some View {
         NavigationLink {
             ArtistDetailView(artistKey: match.normalizedKey, store: store)
         } label: {
-            HStack {
-                Image(systemName: "music.mic")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-                Text(match.name)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Spacer()
-                Text(MobileLibraryFormatting.songCountLabel(match.trackCount))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
+            nameRow(match.name, icon: "music.mic", detail: MobileLibraryFormatting.songCountLabel(match.trackCount))
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
+        .simultaneousGesture(TapGesture().onEnded {
+            store.recordRecentSearch(trimmedQuery)
+        })
     }
 
+    @ViewBuilder
     private func lyricResultRow(_ match: FuzzyTrackMatch) -> some View {
-        Button {
+        let resolvedTrack = store.track(by: match.trackID)
+        let isPlayingThis = store.nowPlayingTrackID == match.trackID
+        let playAction: () -> Void = {
             store.recordRecentSearch(trimmedQuery)
-            if let track = store.track(by: match.trackID) {
+            if let track = resolvedTrack {
                 store.play(tracks: [track], startingAt: 0)
             }
-        } label: {
+        }
+
+        let row = Button(action: playAction) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
-                    MobileArtworkImage(
-                        artworkHash: match.artworkHash,
-                        trackFilePath: store.track(by: match.trackID)?.filePath,
-                        size: 38,
-                        cornerRadius: 6,
-                        cache: store.artworkCache
-                    )
-                    .frame(width: 38, height: 38)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        MobileArtworkImage(
+                            artworkHash: match.artworkHash,
+                            trackFilePath: resolvedTrack?.filePath,
+                            size: 38,
+                            cornerRadius: 6,
+                            cache: store.artworkCache
+                        )
+                        .frame(width: 38, height: 38)
+                    }
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(match.title)
                             .font(.body)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         Text(match.artist)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     }
                     Spacer()
                 }
@@ -482,13 +792,26 @@ public struct MobileSearchView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .italic()
-                        .lineLimit(2)
-                        .padding(.leading, 48)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 0 : 48)
                 }
             }
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
+        .contextMenu {
+            if let track = resolvedTrack {
+                searchSongContextMenuContent(for: track, onPlay: playAction)
+            }
+        }
+
+        if let track = resolvedTrack {
+            row.mobileDraggableTrack(track)
+        } else {
+            row
+        }
     }
 
     private var compactResultsList: some View {
@@ -526,117 +849,139 @@ public struct MobileSearchView: View {
 
             if !results.composers.isEmpty {
                 Section("Composers") {
-                    ForEach(results.composers) { match in
-                        if let composerGroup = store.composer(byNormalizedKey: match.normalizedKey) {
-                            NavigationLink {
-                                MobileCategoryDetailView(group: composerGroup, store: store)
-                            } label: {
-                                HStack {
-                                    Image(systemName: "music.quarternote.3")
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 24)
-                                        .accessibilityHidden(true)
-                                    Text(match.name)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Text(MobileLibraryFormatting.songCountLabel(match.trackCount))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        } else {
-                            HStack {
-                                Image(systemName: "music.quarternote.3")
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 24)
-                                    .accessibilityHidden(true)
-                                Text(match.name)
-                                Spacer()
-                                Text(MobileLibraryFormatting.songCountLabel(match.trackCount))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
+                    ForEach(results.composers) { composerResultLink($0) }
                 }
             }
 
             if !results.playlists.isEmpty {
                 Section("Playlists") {
-                    ForEach(results.playlists) { match in
-                        NavigationLink {
-                            if match.isSmart {
-                                SmartPlaylistDetailView(playlistID: match.playlistID, store: store)
-                            } else {
-                                ManualPlaylistDetailView(playlistID: match.playlistID, store: store)
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: match.isSmart ? "gearshape.2" : "list.bullet")
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 24)
-                                    .accessibilityHidden(true)
-                                Text(match.name)
-                                    .lineLimit(1)
-                                Spacer()
-                                Text(match.isSmart ? "Smart" : "Playlist")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
+                    ForEach(results.playlists) { playlistResultLink($0) }
                 }
             }
 
             if !results.lyricsMatches.isEmpty {
                 Section("Lyrics") {
-                    ForEach(results.lyricsMatches) { match in
-                        Button {
-                            store.recordRecentSearch(trimmedQuery)
-                            if let track = store.track(by: match.trackID) {
-                                store.play(tracks: [track], startingAt: 0)
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 10) {
-                                    MobileArtworkImage(
-                                        artworkHash: match.artworkHash,
-                                        trackFilePath: store.track(by: match.trackID)?.filePath,
-                                        size: 38,
-                                        cornerRadius: 6,
-                                        cache: store.artworkCache
-                                    )
-                                    .frame(width: 38, height: 38)
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(match.title)
-                                            .font(.body)
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Text(match.artist)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                    Spacer()
-                                }
-
-                                if let snippet = match.matchedLyricSnippet, !snippet.isEmpty {
-                                    Text("\"\(snippet)\"")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .italic()
-                                        .lineLimit(2)
-                                        .padding(.leading, 48)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    ForEach(results.lyricsMatches) { lyricResultRow($0) }
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
+    }
+
+    @ViewBuilder
+    private func composerResultLink(_ match: FuzzyNameMatch) -> some View {
+        if let composer = store.composer(byNormalizedKey: match.normalizedKey) {
+            NavigationLink {
+                MobileCategoryDetailView(group: composer, store: store)
+            } label: {
+                nameRow(match.name, icon: "music.quarternote.3",
+                        detail: MobileLibraryFormatting.songCountLabel(match.trackCount))
+            }
+            .buttonStyle(.plain)
+            .mobilePointerHover(.highlight)
+            .simultaneousGesture(TapGesture().onEnded {
+                store.recordRecentSearch(trimmedQuery)
+            })
+        }
+    }
+
+    private func playlistResultLink(_ match: FuzzyPlaylistMatch) -> some View {
+        NavigationLink {
+            if match.isSmart {
+                SmartPlaylistDetailView(playlistID: match.playlistID, store: store)
+            } else {
+                ManualPlaylistDetailView(playlistID: match.playlistID, store: store)
+            }
+        } label: {
+            nameRow(match.name, icon: match.isSmart ? "gearshape.2" : "list.bullet",
+                    detail: match.isSmart ? "Smart Playlist" : "Playlist")
+        }
+        .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
+        .simultaneousGesture(TapGesture().onEnded {
+            store.recordRecentSearch(trimmedQuery)
+        })
+    }
+
+    @ViewBuilder
+    private func albumContextMenuContent(for albumKey: String) -> some View {
+        if let album = store.album(by: albumKey) {
+            Button {
+                store.recordRecentSearch(trimmedQuery)
+                store.playAlbum(album, shuffled: false)
+            } label: {
+                Label("Play", systemImage: "play")
+            }
+            Button {
+                store.recordRecentSearch(trimmedQuery)
+                store.playAlbum(album, shuffled: true)
+            } label: {
+                Label("Shuffle", systemImage: "shuffle")
+            }
+            Button {
+                store.playNext(album.tracks)
+                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+            } label: {
+                Label("Play Next", systemImage: "text.insert")
+            }
+            Button {
+                store.addToQueue(album.tracks)
+                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+            } label: {
+                Label("Add to Queue", systemImage: "text.append")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func searchSongContextMenuContent(for track: Track, onPlay: @escaping () -> Void) -> some View {
+        MobileTrackActionsMenuContent(
+            track: track,
+            store: store,
+            onPlay: onPlay,
+            onAddToPlaylist: { ids in
+                trackIDsForPlaylistPicker = ids
+                showingAddToPlaylist = true
+            },
+            onEditTags: { tracks in
+                tracksForTagEditor = tracks
+                showingTagEditor = true
+            },
+            onRequestRemoval: { removal in
+                pendingRemoval = removal
+            }
+        )
+        if let album = store.album(containing: track.id) {
+            Button {
+                store.recordRecentSearch(trimmedQuery)
+                albumKeyForNavigation = album.id
+            } label: {
+                Label("Go to Album", systemImage: "square.stack")
+            }
+        }
+    }
+
+    private func nameRow(_ name: String, icon: String, detail: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Text(name)
+                    .foregroundStyle(.primary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 }

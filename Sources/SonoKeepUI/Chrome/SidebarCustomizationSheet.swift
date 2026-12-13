@@ -6,6 +6,7 @@ import SonoKeepCore
 public struct SidebarCustomizationSheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.skPalette) private var palette
 
     @State private var selectedSection: SidebarSectionID = .library
 
@@ -52,7 +53,7 @@ public struct SidebarCustomizationSheet: View {
                                     .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
 
-                                Toggle("", isOn: sectionVisibleBinding(section))
+                                Toggle("Show \(section.displayName) section", isOn: sectionVisibleBinding(section))
                                     .labelsHidden()
                                     .toggleStyle(.checkbox)
                                     .disabled(!config.canHideSection(section))
@@ -61,6 +62,7 @@ public struct SidebarCustomizationSheet: View {
                                             ? "Show or hide \(section.displayName) section"
                                             : "Library must remain visible"
                                     )
+                                    .accessibilityLabel("Show \(section.displayName) section")
 
                                 Text(section.displayName)
                                     .lineLimit(1)
@@ -75,6 +77,8 @@ public struct SidebarCustomizationSheet: View {
                                 }
                                 .buttonStyle(.borderless)
                                 .disabled(idx == 0)
+                                .help("Move Up")
+                                .accessibilityLabel("Move \(section.displayName) section up")
 
                                 Button {
                                     moveSection(from: idx, delta: 1)
@@ -84,6 +88,8 @@ public struct SidebarCustomizationSheet: View {
                                 }
                                 .buttonStyle(.borderless)
                                 .disabled(idx >= sections.count - 1)
+                                .help("Move Down")
+                                .accessibilityLabel("Move \(section.displayName) section down")
                             }
                             .tag(section)
                         }
@@ -147,6 +153,8 @@ public struct SidebarCustomizationSheet: View {
                                     }
                                     .buttonStyle(.borderless)
                                     .disabled(idx == 0)
+                                    .help("Move Up")
+                                    .accessibilityLabel("Move \(item.displayName) up")
 
                                     Button {
                                         moveItem(in: selectedSection, from: idx, delta: 1)
@@ -156,6 +164,8 @@ public struct SidebarCustomizationSheet: View {
                                     }
                                     .buttonStyle(.borderless)
                                     .disabled(idx >= items.count - 1)
+                                    .help("Move Down")
+                                    .accessibilityLabel("Move \(item.displayName) down")
                                 }
                                 .padding(.vertical, 2)
                             }
@@ -187,6 +197,7 @@ public struct SidebarCustomizationSheet: View {
             .padding(.vertical, 12)
         }
         .frame(width: 560, height: 430)
+        .background(palette.background)
     }
 
     private func sectionVisibleBinding(_ section: SidebarSectionID) -> Binding<Bool> {

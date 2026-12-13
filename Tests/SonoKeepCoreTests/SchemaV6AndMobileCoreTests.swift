@@ -335,6 +335,58 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
         XCTAssertEqual(dbTypo.songs.first?.trackID, t1.id)
     }
 
+    func testSavedQueuePlaybackDoesNotUndoRenameOrDeletion() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let trackID = UUID()
+        var queue = SavedQueue(name: "First", trackIDs: [trackID, UUID(), trackID])
+        try await db.upsertSavedQueue(queue)
+        let didRename = try await db.renameSavedQueue(id: queue.id, to: "Evening")
+        XCTAssertTrue(didRename)
+        queue.currentIndex = 2
+        queue.currentPositionSeconds = 27
+        let didSave = try await db.updateSavedQueuePlayback(queue)
+        XCTAssertTrue(didSave)
+        let stored = try await db.fetchSavedQueue(id: queue.id)
+        XCTAssertEqual(stored?.name, "Evening")
+        XCTAssertEqual(stored?.trackIDs, queue.trackIDs)
+        XCTAssertEqual(stored?.currentIndex, 2)
+        XCTAssertEqual(stored?.currentPositionSeconds, 27)
+        try await db.deleteSavedQueue(id: queue.id)
+        let lateSave = try await db.updateSavedQueuePlayback(queue)
+        let lateRename = try await db.renameSavedQueue(id: queue.id, to: "Too late")
+        XCTAssertFalse(lateSave)
+        XCTAssertFalse(lateRename)
+        let missing = try await db.fetchSavedQueue(id: queue.id)
+        XCTAssertNil(missing)
+    }
+
+    func testSearchUsesNavigableAlbumsAndSeparatesArtistsFromSongTitles() async throws {
+        let db = try LibraryDatabase.inMemory()
+        var first = Track(filePath: "/1.flac", format: .flac, title: "Morning Light",
+                          artists: ["The Players"], album: "Quiet Harbor (Disc 1)")
+        var second = Track(filePath: "/2.flac", format: .flac, title: "Harbor Night",
+                           artists: ["The Players"], album: "Quiet Harbor (Disc 2)")
+        first.albumArtists = ["Björk"]
+        second.albumArtists = ["Björk"]
+        let tracks = [first, second]
+        try await db.upsertTracks(tracks)
+        let grouped = AlbumGrouper.group(tracks: tracks)
+        XCTAssertEqual(grouped.count, 1)
+        let dbIndex = try await db.buildFuzzySearchIndex(groupedAlbums: grouped)
+        for index in [dbIndex, FuzzyLibrarySearchIndex(tracks: tracks)] {
+            let albums = index.search(query: "quiet harbor")
+            XCTAssertEqual(albums.albums.map(\.albumKey), grouped.map(\.id))
+            XCTAssertTrue(albums.songs.isEmpty)
+            let artist = index.search(query: "bjork")
+            XCTAssertEqual(artist.artists.first?.normalizedKey, "björk")
+            XCTAssertEqual(artist.artists.first?.trackCount, 2)
+            XCTAssertEqual(index.search(query: "players morning").songs.first?.trackID, first.id)
+            for query in ["harbr nite", "harbor nite", "harbr night"] {
+                XCTAssertEqual(index.search(query: query).songs.map(\.trackID), [second.id])
+            }
+        }
+    }
+
     func testFuzzyLibrarySearchRunsUnder16msOn50000Tracks() {
         let count = 50_000
         var records: [FuzzyTrackRecord] = []

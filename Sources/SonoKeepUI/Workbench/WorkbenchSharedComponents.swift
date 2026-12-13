@@ -96,9 +96,17 @@ extension CaseStyle {
 extension IssueSeverity {
     var color: Color {
         switch self {
-        case .critical: return .red
+        case .critical: return SKTokens.criticalColor
         case .warning: return .primary
         case .info: return .secondary
+        }
+    }
+
+    func color(for palette: SKTokens.Palette) -> Color {
+        switch self {
+        case .critical: return palette.criticalTextColor
+        case .warning: return palette.cautionTextColor
+        case .info: return palette.secondaryInk
         }
     }
 
@@ -287,7 +295,9 @@ enum NativeFilePanels {
 
 struct TagWritePolicyBadge: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
     @State private var showPolicyPopover = false
+    @State private var confirmEnableSafeTagWriting = false
 
     private var isWritable: Bool {
         appState.preferences.tagWritePolicy == .canWriteTags
@@ -303,7 +313,7 @@ struct TagWritePolicyBadge: View {
                 Text(isWritable ? "Safe Tag Writing" : "Library Only")
                     .font(.caption)
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(palette.secondaryInk)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .contentShape(Rectangle())
@@ -314,16 +324,21 @@ struct TagWritePolicyBadge: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Tag Write Policy")
                     .font(.subheadline.weight(.semibold))
-                Text("Store tag edits only in SonoKeep's library, or write tags back to audio files with rollback snapshots.")
+                    .foregroundStyle(palette.ink)
+                Text("Store tag edits only in SonoKeep's library, or write tags back to audio files with automatic rollback backups.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Picker("Policy", selection: Binding(
                     get: { appState.preferences.tagWritePolicy },
                     set: { newVal in
-                        appState.preferences.tagWritePolicy = newVal
-                        appState.savePreferences()
+                        if appState.preferences.tagWritePolicy == .neverModifyFiles && newVal == .canWriteTags {
+                            confirmEnableSafeTagWriting = true
+                        } else {
+                            appState.preferences.tagWritePolicy = newVal
+                            appState.savePreferences()
+                        }
                     }
                 )) {
                     Text("Library Only").tag(TagWritePolicy.neverModifyFiles)
@@ -334,13 +349,101 @@ struct TagWritePolicyBadge: View {
             }
             .padding(12)
             .frame(width: 280)
+            .background(palette.background)
+            .skThemedPresentation(appState: appState)
         }
+        .confirmationDialog(
+            "Turn on Safe Tag Writing?",
+            isPresented: $confirmEnableSafeTagWriting,
+            titleVisibility: .visible
+        ) {
+            Button("Turn On Safe Tag Writing") {
+                appState.preferences.tagWritePolicy = .canWriteTags
+                appState.preferences.hasAnsweredFirstTagEditPrompt = true
+                appState.savePreferences()
+            }
+            Button("Keep Library Only", role: .cancel) {}
+        } message: {
+            Text("SonoKeep will write future tag edits into your audio files using atomic writes and automatic rollback backups.")
+        }
+    }
+}
+
+// MARK: - Shared Batch Progress Bar with Real Cancel
+
+struct WorkbenchBatchProgressBar: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    let title: String
+    let completed: Int
+    let total: Int
+    let fraction: Double?
+    let onCancel: () -> Void
+
+    init(
+        title: String,
+        completed: Int = 0,
+        total: Int = 0,
+        fraction: Double? = nil,
+        onCancel: @escaping () -> Void
+    ) {
+        self.title = title
+        self.completed = completed
+        self.total = total
+        self.fraction = fraction
+        self.onCancel = onCancel
+    }
+
+    private var resolvedFraction: Double? {
+        if let fraction { return max(0, min(1, fraction)) }
+        if total > 0 { return max(0, min(1, Double(completed) / Double(total))) }
+        return nil
+    }
+
+    var body: some View {
+        HStack(spacing: SKTokens.space12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: SKTokens.space8) {
+                    Text(title)
+                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(1)
+                    Spacer()
+                    if total > 0 {
+                        Text("\(completed) / \(total)")
+                            .font(SKTokens.monoCaption(textSize).monospacedDigit())
+                            .foregroundStyle(palette.secondaryInk)
+                    } else if let resolvedFraction {
+                        Text("\(Int((resolvedFraction * 100).rounded()))%")
+                            .font(SKTokens.monoCaption(textSize).monospacedDigit())
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                }
+                if let resolvedFraction {
+                    ProgressView(value: resolvedFraction)
+                        .progressViewStyle(.linear)
+                        .tint(palette.accent)
+                } else {
+                    ProgressView()
+                        .progressViewStyle(.linear)
+                        .tint(palette.accent)
+                }
+            }
+
+            Button("Cancel", action: onCancel)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+        .skCard(padding: SKTokens.space12)
     }
 }
 
 // MARK: - Flat Hairline-Bordered Section Container
 
 struct WorkbenchCard<Content: View>: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
     let title: String?
     let subtitle: String?
     let content: Content
@@ -361,12 +464,12 @@ struct WorkbenchCard<Content: View>: View {
             if let title {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title.uppercased())
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .font(SKTokens.captionFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.secondaryInk)
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.tertiaryInk)
                     }
                 }
             }
@@ -375,12 +478,12 @@ struct WorkbenchCard<Content: View>: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .fill(palette.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
         )
     }
 }
@@ -388,36 +491,41 @@ struct WorkbenchCard<Content: View>: View {
 // MARK: - Inline Notice Banner (Monochrome / Muted Red Error)
 
 struct WorkbenchNoticeBar: View {
+    @Environment(\.skPalette) private var palette
     let message: String
     let isError: Bool
     let onDismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             Image(systemName: isError ? "exclamationmark.triangle" : "info.circle")
                 .font(.caption)
-                .foregroundStyle(isError ? Color.red : Color.secondary)
+                .foregroundStyle(isError ? palette.criticalTextColor : palette.secondaryInk)
+                .padding(.top, 1)
             Text(message)
                 .font(.caption)
-                .foregroundStyle(isError ? Color.red : Color.primary)
-                .lineLimit(2)
+                .foregroundStyle(isError ? palette.criticalTextColor : palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(message)
             Spacer()
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss notice")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(isError ? Color.red.opacity(0.06) : Color(nsColor: .controlBackgroundColor))
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .fill(isError ? palette.criticalTextColor.opacity(0.08) : palette.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(isError ? Color.red.opacity(0.28) : Color(nsColor: .separatorColor), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .strokeBorder(isError ? palette.criticalTextColor.opacity(0.32) : palette.hairline, lineWidth: SKTokens.hairlineWidth())
         )
     }
 }
@@ -425,6 +533,7 @@ struct WorkbenchNoticeBar: View {
 // MARK: - Dense Tabular TagDiffPreview Panel
 
 struct TagDiffPreviewPanel: View {
+    @Environment(\.skPalette) private var palette
     let preview: TagDiffPreview
     let isApplying: Bool
     let onApply: () -> Void
@@ -450,10 +559,11 @@ struct TagDiffPreviewPanel: View {
             HStack(spacing: 8) {
                 Text(preview.operationName)
                     .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.ink)
                     .lineLimit(1)
                 Text("\(preview.entries.count) \(preview.entries.count == 1 ? "change" : "changes") · \(preview.affectedTrackCount) \(preview.affectedTrackCount == 1 ? "track" : "tracks")")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .monospacedDigit()
                 Spacer()
 
@@ -479,6 +589,7 @@ struct TagDiffPreviewPanel: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
                 .disabled(preview.entries.isEmpty || isApplying)
             }
@@ -491,12 +602,12 @@ struct TagDiffPreviewPanel: View {
                     ForEach(Array(preview.warnings.prefix(4).enumerated()), id: \.offset) { _, warning in
                         Text("Warning: \(warning)")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.cautionTextColor)
                     }
                     if preview.warnings.count > 4 {
                         Text("+ \(preview.warnings.count - 4) more \(preview.warnings.count - 4 == 1 ? "warning" : "warnings")")
                             .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(palette.tertiaryInk)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -508,7 +619,7 @@ struct TagDiffPreviewPanel: View {
             if preview.entries.isEmpty {
                 Text("No changes detected.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 16)
             } else {
@@ -524,10 +635,10 @@ struct TagDiffPreviewPanel: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryInk)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Color(nsColor: .windowBackgroundColor).opacity(0.6))
+                .background(palette.background)
 
                 Divider()
 
@@ -537,25 +648,26 @@ struct TagDiffPreviewPanel: View {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(entry.trackDisplayTitle)
                                     .font(.caption)
+                                    .foregroundStyle(palette.ink)
                                     .lineLimit(1)
                                     .frame(width: 170, alignment: .leading)
 
                                 Text(entry.field == .custom ? (entry.customKey ?? "Custom") : entry.field.displayLabel)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
                                     .frame(width: 96, alignment: .leading)
 
                                 Text(entry.oldValue.isEmpty ? "(empty)" : entry.oldValue)
                                     .font(.system(.caption, design: .monospaced))
-                                    .foregroundStyle(entry.oldValue.isEmpty ? .tertiary : .secondary)
+                                    .foregroundStyle(entry.oldValue.isEmpty ? palette.tertiaryInk : palette.secondaryInk)
                                     .strikethrough(!entry.oldValue.isEmpty)
                                     .lineLimit(2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
                                 Text(entry.newValue.isEmpty ? "(empty)" : entry.newValue)
                                     .font(.system(.caption, design: .monospaced))
-                                    .foregroundStyle(entry.newValue.isEmpty ? .tertiary : .primary)
+                                    .foregroundStyle(entry.newValue.isEmpty ? palette.tertiaryInk : palette.ink)
                                     .lineLimit(2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -565,25 +677,26 @@ struct TagDiffPreviewPanel: View {
                         }
                     }
                 }
-                .background(Color(nsColor: .textBackgroundColor))
+                .background(palette.surface)
                 .frame(minHeight: 120, maxHeight: 260)
             }
         }
         .background(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .fill(palette.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
         )
-        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
     }
 }
 
 // MARK: - Compact Field Multi-Selector
 
 struct FieldMultiSelector: View {
+    @Environment(\.skPalette) private var palette
     @Binding var selectedFields: Set<TagField>
     @Binding var customKey: String
     let fields: [TagField]
@@ -595,31 +708,35 @@ struct FieldMultiSelector: View {
             HStack(spacing: 10) {
                 Text("Fields (\(selectedFields.count))")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .monospacedDigit()
                 Spacer()
                 Button("Core") {
                     selectedFields = [.title, .artist, .album, .albumArtist, .genre]
                 }
                 .buttonStyle(.link)
+                .foregroundStyle(palette.accentText)
                 .font(.caption2)
 
                 Button("Classical") {
                     selectedFields = [.composer, .work, .movement, .conductor, .performer, .orchestra]
                 }
                 .buttonStyle(.link)
+                .foregroundStyle(palette.accentText)
                 .font(.caption2)
 
                 Button("All") {
                     selectedFields = Set(fields.filter { $0 != .custom })
                 }
                 .buttonStyle(.link)
+                .foregroundStyle(palette.accentText)
                 .font(.caption2)
 
                 Button("None") {
                     selectedFields.removeAll()
                 }
                 .buttonStyle(.link)
+                .foregroundStyle(palette.accentText)
                 .font(.caption2)
             }
 
@@ -636,21 +753,22 @@ struct FieldMultiSelector: View {
                         HStack(spacing: 4) {
                             Image(systemName: isOn ? "checkmark.square.fill" : "square")
                                 .font(.caption2)
-                                .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                                .foregroundStyle(isOn ? palette.accent : palette.secondaryInk)
                             Text(field.displayLabel)
                                 .font(.caption)
-                                .foregroundStyle(isOn ? Color.primary : Color.secondary)
+                                .foregroundStyle(isOn ? palette.ink : palette.secondaryInk)
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(isOn ? Color.accentColor.opacity(0.08) : Color.clear)
+                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                .fill(isOn ? palette.accentSoftFill : Color.clear)
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
 
@@ -658,7 +776,7 @@ struct FieldMultiSelector: View {
                 HStack(spacing: 6) {
                     Text("Custom Key:")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                     TextField("e.g. EDITION", text: $customKey)
                         .textFieldStyle(.roundedBorder)
                         .controlSize(.small)
@@ -672,6 +790,7 @@ struct FieldMultiSelector: View {
 // MARK: - Monochrome Confidence Score Bar
 
 struct ConfidenceScoreBar: View {
+    @Environment(\.skPalette) private var palette
     let score: Double // 0...1
 
     private var clamped: Double {
@@ -683,9 +802,9 @@ struct ConfidenceScoreBar: View {
     }
 
     private var barColor: Color {
-        if clamped < 0.50 { return .red }
-        if clamped >= 0.80 { return .accentColor }
-        return .secondary
+        if clamped < 0.50 { return palette.criticalTextColor }
+        if clamped >= 0.80 { return palette.accent }
+        return palette.secondaryInk
     }
 
     var body: some View {
@@ -693,7 +812,7 @@ struct ConfidenceScoreBar: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(Color.primary.opacity(0.08))
+                        .fill(palette.ink.opacity(0.10))
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(barColor)
                         .frame(width: max(2, geo.size.width * CGFloat(clamped)))
@@ -703,7 +822,7 @@ struct ConfidenceScoreBar: View {
 
             Text("\(percent)%")
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(clamped < 0.50 ? .red : .secondary)
+                .foregroundStyle(clamped < 0.50 ? palette.criticalTextColor : palette.secondaryInk)
                 .frame(width: 32, alignment: .trailing)
         }
     }
@@ -712,12 +831,13 @@ struct ConfidenceScoreBar: View {
 // MARK: - Plain Format Text Label (No Colored Pill Confetti)
 
 struct AudioFormatPill: View {
+    @Environment(\.skPalette) private var palette
     let track: Track
 
     var body: some View {
         Text(track.formatBadge)
             .font(.system(.caption2, design: .monospaced))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(palette.secondaryInk)
             .lineLimit(1)
     }
 }

@@ -60,7 +60,7 @@ public enum HelpTopic: String, CaseIterable, Identifiable, Codable, Hashable, Se
         case .cueSheets:
             return "Single-file and multi-file CUE sheet playback, safe library-only editing, and lossless splitting."
         case .audioAndDAC:
-            return "CoreAudio HAL integer playback, Exclusive Hog Mode, hardware sample-rate switching, and DSD DoP v1.1."
+            return "CoreAudio HAL integer playback, Exclusive Mode, hardware sample-rate switching, and DSD DoP v1.1."
         case .troubleshooting:
             return "Reconnect offline folders, recover snapshots, verify database integrity, and contact support."
         }
@@ -102,19 +102,26 @@ public enum ShortcutCatalog {
 
         // View & Navigation
         ShortcutEntry(category: "View", action: "Command Palette", keys: "⌘K"),
-        ShortcutEntry(category: "View", action: "Show or Hide Sidebar", keys: "⌥⌘S"),
+        ShortcutEntry(category: "View", action: "Show or Hide Sidebar", keys: "⌃⌘S"),
         ShortcutEntry(category: "View", action: "Show or Hide Filter Bar", keys: "⇧⌘F"),
         ShortcutEntry(category: "View", action: "Show or Hide Column Browser", keys: "⇧⌘B"),
         ShortcutEntry(category: "View", action: "Get Info (Tags Inspector)", keys: "⌘I"),
-        ShortcutEntry(category: "View", action: "Show or Hide Inspector", keys: "⌥⌘I"),
+        ShortcutEntry(category: "View", action: "Show or Hide Right Panel", keys: "⌥⌘I"),
+        ShortcutEntry(category: "View", action: "Bigger Text / Smaller Text", keys: "⌘= / ⌘-"),
+        ShortcutEntry(category: "View", action: "Workspace Layouts", keys: "⌃⌘1 .. ⌃⌘4", note: "Songs, Gallery, Focus, and saved layouts"),
+        ShortcutEntry(category: "View", action: "Next / Previous Workspace Tab", keys: "⇧⌘] / ⇧⌘["),
         ShortcutEntry(category: "View", action: "Go to Current Track", keys: "⌘L"),
         ShortcutEntry(category: "View", action: "Go To Library Views", keys: "⌥⌘1 .. ⌥⌘6", note: "All Tracks, Recent, Albums, Artists, Genres, Classical"),
+        ShortcutEntry(category: "View", action: "Go To Inbox, Radio, Insights, Devices", keys: "⌥⌘7 .. ⌥⌘0", note: "Inbox, Radio, Insights, and Devices"),
         ShortcutEntry(category: "View", action: "Queue & History", keys: "⌥⌘U"),
 
         // Playback
         ShortcutEntry(category: "Playback", action: "Play or Pause", keys: "Space / ⌥⌘P"),
         ShortcutEntry(category: "Playback", action: "Next / Previous Track", keys: "⌘→ / ⌘←"),
+        ShortcutEntry(category: "Playback", action: "Seek Forward / Backward 10s", keys: "⌥⌘→ / ⌥⌘←"),
         ShortcutEntry(category: "Playback", action: "Volume Up / Down", keys: "⌘↑ / ⌘↓"),
+        ShortcutEntry(category: "Playback", action: "Output Devices & AirPlay", keys: "⌥⌘O"),
+        ShortcutEntry(category: "Playback", action: "Start Radio from Selection", keys: "⌥⌘R"),
         ShortcutEntry(category: "Playback", action: "Rate 0 to 5 Stars", keys: "⌘0 .. ⌘5"),
         ShortcutEntry(category: "Playback", action: "Love or Unlove Track", keys: "⇧⌘L"),
         ShortcutEntry(category: "Playback", action: "A-B Loop Set A / Set B / Clear", keys: "[  ]  \\"),
@@ -126,6 +133,8 @@ public enum ShortcutCatalog {
         ShortcutEntry(category: "Table & Tools", action: "Inline Edit Selected Track", keys: "⌥Return"),
         ShortcutEntry(category: "Table & Tools", action: "Quick Look Preview", keys: "⌘Y"),
         ShortcutEntry(category: "Table & Tools", action: "Show Spectrogram", keys: "⇧⌘Y"),
+        ShortcutEntry(category: "Table & Tools", action: "Open Digital Booklet", keys: "⌥⌘B"),
+        ShortcutEntry(category: "Table & Tools", action: "Export Year in Review Card", keys: "⌘E"),
         ShortcutEntry(category: "Table & Tools", action: "Tag Workbench", keys: "⇧⌘T"),
         ShortcutEntry(category: "Table & Tools", action: "Library Health Report", keys: "⇧⌘H"),
 
@@ -152,6 +161,9 @@ public final class HelpWindowNavigationState: ObservableObject {
 
 public struct SonoKeepHelpView: View {
     @ObservedObject private var navState: HelpWindowNavigationState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
     private let onExportDiagnostics: (() -> Void)?
     @State private var searchQuery: String = ""
     @State private var isReportBugSheetPresented: Bool = false
@@ -181,54 +193,84 @@ public struct SonoKeepHelpView: View {
 
     public var body: some View {
         NavigationSplitView {
-            List(filteredTopics, selection: Binding(
-                get: { Optional(navState.selectedTopic) },
-                set: { if let val = $0 { navState.selectedTopic = val } }
-            )) { topic in
-                HStack(spacing: 8) {
-                    Image(systemName: topic.icon)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16)
-                    Text(topic.title)
-                        .lineLimit(1)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(filteredTopics) { topic in
+                        let selected = (navState.selectedTopic == topic)
+                        Button {
+                            navState.selectedTopic = topic
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: topic.icon)
+                                    .foregroundStyle(selected ? palette.accent : palette.secondaryInk)
+                                    .frame(width: 16)
+                                Text(topic.title)
+                                    .font(SKTokens.bodyFont(textSize, weight: selected ? .semibold : .regular))
+                                    .foregroundStyle(palette.ink)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(selected ? palette.selectionBackground : Color.clear)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
                 }
-                .tag(topic)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
             }
-            .listStyle(.sidebar)
+            .background(palette.background.ignoresSafeArea())
             .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
-                    Divider()
+                    Rectangle()
+                        .fill(palette.hairline)
+                        .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
                     HStack(spacing: 12) {
                         Link("FAQ", destination: URL(string: "https://sonokeep.com/faq")!)
                         Link("Support", destination: URL(string: "https://sonokeep.com/support")!)
                         Link("Privacy", destination: URL(string: "https://sonokeep.com/privacy")!)
                         Spacer()
                     }
-                    .font(.caption)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.accentText)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                 }
+                .background(palette.background)
             }
         } detail: {
             VStack(spacing: 0) {
-                Divider()
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         HStack(spacing: 10) {
                             Image(systemName: navState.selectedTopic.icon)
                                 .font(.title2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.accent)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(navState.selectedTopic.title)
-                                    .font(.title2.weight(.semibold))
+                                    .font(.system(size: textSize.bodyFontSize + 7, weight: .semibold))
+                                    .foregroundStyle(palette.ink)
+                                    .accessibilityAddTraits(.isHeader)
                                 Text(navState.selectedTopic.summary)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .font(SKTokens.bodyFont(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
                             }
                         }
 
-                        Divider()
+                        Rectangle()
+                            .fill(palette.hairline)
+                            .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
 
                         topicBody(navState.selectedTopic)
                     }
@@ -236,6 +278,7 @@ public struct SonoKeepHelpView: View {
                     .frame(maxWidth: 740, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(palette.background)
             }
             .navigationTitle("SonoKeep Help")
             .hiddenWindowToolbarBackground()
@@ -244,6 +287,10 @@ public struct SonoKeepHelpView: View {
         .frame(minWidth: 760, minHeight: 520)
         .sheet(isPresented: $isReportBugSheetPresented) {
             ReportBugSheetView(onExportDiagnostics: onExportDiagnostics)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, textSize)
+                .tint(palette.buttonTint)
+                .preferredColorScheme(palette.preferredColorScheme)
         }
     }
 
@@ -268,17 +315,18 @@ public struct SonoKeepHelpView: View {
         case .searchSyntax:
             VStack(alignment: .leading, spacing: 10) {
                 Text("Combine scoped fields, quotes, numeric ranges, regexes, and negation in the toolbar search box (⌘F).")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
 
                 ForEach(SearchScopeToken.builtIns) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(item.token)
-                            .font(.system(.callout, design: .monospaced).weight(.medium))
+                            .font(SKTokens.monoCaption(textSize, weight: .medium))
+                            .foregroundStyle(palette.ink)
                             .frame(width: 140, alignment: .leading)
                         Text(item.description)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .font(SKTokens.bodyFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
                         Spacer()
                     }
                     .padding(.vertical, 2)
@@ -297,25 +345,32 @@ public struct SonoKeepHelpView: View {
                 if !rows.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(category)
-                            .font(.headline)
+                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.ink)
                             .padding(.top, 6)
                         ForEach(rows) { entry in
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(entry.action)
-                                        .font(.callout)
+                                        .font(SKTokens.bodyFont(textSize))
+                                        .foregroundStyle(palette.ink)
                                     if !entry.note.isEmpty {
                                         Text(entry.note)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .font(SKTokens.captionFont(textSize))
+                                            .foregroundStyle(palette.secondaryInk)
                                     }
                                 }
                                 Spacer()
                                 Text(entry.keys)
-                                    .font(.system(.callout, design: .monospaced))
+                                    .font(SKTokens.monoCaption(textSize, weight: .medium))
+                                    .foregroundStyle(palette.ink)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 2)
-                                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+                                    .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: SKTokens.controlRadius)
+                                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                                    )
                             }
                             .padding(.vertical, 2)
                         }
@@ -331,16 +386,16 @@ public struct SonoKeepHelpView: View {
         case .cueSheets:
             helpSection("Single-File & Multi-File CUE Playback", body: "SonoKeep indexes both single-file album images and multi-file CUE sheets as individual virtual tracks with accurate index bounds.")
             helpSection("Library-Only Edits for CUE Sub-Tracks", body: "Because CUE sub-tracks share one backing audio file on disk, editing a CUE sub-track's tags always stays library-only so the shared audio file is never overwritten.")
-            helpSection("Lossless Splitting", body: "Use Tools ▸ CUE & Convert to split a single-file album image into individual FLAC, ALAC, WAV, or AIFF tracks while preserving metadata.")
+            helpSection("Lossless Splitting", body: "Use Workbench ▸ CUE & Convert to split a single-file album image into individual FLAC, ALAC, WAV, or AIFF tracks while preserving metadata.")
 
         case .audioAndDAC:
-            helpSection("Direct CoreAudio HAL & Exclusive Hog Mode", body: "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Hog Mode, and turn on automatic hardware sample-rate switching so macOS never resamples your stream.")
-            helpSection("Bit-Perfect Signal Path", body: "Click the format badge or Output button to inspect every active processing stage. Bit-Perfect Direct lights up only when Exclusive Hog Mode and matching physical format are verified with EQ and ReplayGain bypassed.")
+            helpSection("Direct CoreAudio HAL & Exclusive Mode", body: "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Mode, and turn on automatic hardware sample-rate switching so macOS never resamples your stream.")
+            helpSection("Bit-Perfect Signal Path", body: "Click the Output button to inspect every active processing stage. Bit-Perfect lights up only when Exclusive Mode and matching physical format are verified with EQ and ReplayGain bypassed.")
             helpSection("DSD over PCM (DoP v1.1)", body: "DSF and DFF files play natively via DoP v1.1 on stereo 24-bit+ exclusive DAC outputs matching the DSD/16 carrier rate, or fall back cleanly to high-precision PCM conversion.")
 
         case .troubleshooting:
-            helpSection("Database Integrity & Backups", body: "Open Settings ▸ Library & Backups to run a SQLite integrity check, checkpoint WAL, compact the database, or create an immediate online backup.")
-            helpSection("Missing or Offline Files", body: "Use Tools ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint.")
+            helpSection("Database Integrity & Backups", body: "Open Settings ▸ Library & Backups to run a library integrity check, optimize the database, or create an immediate online backup.")
+            helpSection("Missing or Offline Files", body: "Use Workbench ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint.")
             helpSection("Web Resources & Support", body: "Visit sonokeep.com/faq for detailed answers or sonokeep.com/support to report an issue or view troubleshooting guides.")
             HStack(spacing: 10) {
                 Button("Report a Bug…") {
@@ -359,10 +414,11 @@ public struct SonoKeepHelpView: View {
     private func helpSection(_ heading: String, body: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(heading)
-                .font(.headline)
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
             Text(body)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

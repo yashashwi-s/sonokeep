@@ -5,6 +5,8 @@ import SonoKeepMetadata
 
 public struct GenreCleanupView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     // Cached analysis state
     @State private var genreStats: [GenreStat] = []
@@ -80,7 +82,7 @@ public struct GenreCleanupView: View {
                 .padding(12)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
         .onAppear { recomputeAnalysis() }
         .onChange(of: appState.allTracks.count) { _ in recomputeAnalysis() }
     }
@@ -123,6 +125,7 @@ public struct GenreCleanupView: View {
                             previewSuggestions(enabledSuggestions, name: "Apply Genre Cleanup Suggestions")
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(enabledSuggestions.isEmpty)
 
@@ -141,7 +144,7 @@ public struct GenreCleanupView: View {
                         ForEach(suggestions) { sug in
                             let isEnabled = !ignoredSuggestionIDs.contains(sug.id)
                             HStack(alignment: .top, spacing: 8) {
-                                Toggle("", isOn: Binding(
+                                Toggle("Include cleanup suggestion for \(sug.sourceGenre)", isOn: Binding(
                                     get: { isEnabled },
                                     set: { on in
                                         if on { ignoredSuggestionIDs.remove(sug.id) }
@@ -155,18 +158,18 @@ public struct GenreCleanupView: View {
                                     HStack(spacing: 5) {
                                         Text(sug.sourceGenre)
                                             .font(.system(.caption, design: .monospaced))
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(palette.secondaryInk)
                                             .strikethrough(isEnabled)
                                         Text("→")
                                             .font(.caption2)
-                                            .foregroundStyle(.tertiary)
+                                            .foregroundStyle(palette.tertiaryInk)
                                         Text(sug.suggestedTargets.joined(separator: "; "))
                                             .font(.system(.caption, design: .monospaced).weight(.medium))
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(palette.ink)
                                     }
                                     Text("\(sug.reason) · \(sug.affectedCount) \(sug.affectedCount == 1 ? "track" : "tracks")")
                                         .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(palette.tertiaryInk)
                                 }
 
                                 Spacer()
@@ -183,10 +186,10 @@ public struct GenreCleanupView: View {
                             Divider()
                         }
                     }
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                     )
                 }
             }
@@ -270,7 +273,7 @@ public struct GenreCleanupView: View {
                         ForEach(filteredGenreStats) { stat in
                             let isSelected = selectedGenreNames.contains(stat.name)
                             HStack(spacing: 8) {
-                                Toggle("", isOn: Binding(
+                                Toggle("Select genre \(stat.name)", isOn: Binding(
                                     get: { isSelected },
                                     set: { on in
                                         if on {
@@ -286,6 +289,7 @@ public struct GenreCleanupView: View {
 
                                 Text(stat.name)
                                     .font(.caption.weight(isSelected ? .semibold : .regular))
+                                    .foregroundStyle(palette.ink)
                                     .lineLimit(1)
 
                                 Spacer()
@@ -293,16 +297,17 @@ public struct GenreCleanupView: View {
                                 GeometryReader { geo in
                                     let ratio = Double(stat.count) / Double(maxGenreCount)
                                     ZStack(alignment: .leading) {
-                                        Rectangle().fill(Color.primary.opacity(0.06))
-                                        Rectangle().fill(Color.secondary.opacity(0.45))
+                                        Rectangle().fill(palette.ink.opacity(0.06))
+                                        Rectangle().fill(palette.secondaryInk.opacity(0.45))
                                             .frame(width: max(2, geo.size.width * CGFloat(ratio)))
                                     }
                                 }
                                 .frame(width: 64, height: 4)
+                                .accessibilityHidden(true)
 
                                 Text("\(stat.count)")
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryInk)
                                     .frame(width: 42, alignment: .trailing)
 
                                 Button {
@@ -310,14 +315,16 @@ public struct GenreCleanupView: View {
                                 } label: {
                                     Image(systemName: "arrow.right")
                                         .font(.caption2)
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .frame(width: 22, height: 22)
                                 }
                                 .buttonStyle(.plain)
                                 .help("Use '\(stat.name)' as merge target")
+                                .accessibilityLabel("Use \(stat.name) as merge target")
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(isSelected ? Color.accentColor.opacity(0.08) : Color.clear)
+                            .background(isSelected ? palette.accentSoftFill : Color.clear)
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 if isSelected {
@@ -330,7 +337,7 @@ public struct GenreCleanupView: View {
                             Divider()
                         }
                     }
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                 }
             }
 
@@ -341,7 +348,7 @@ public struct GenreCleanupView: View {
                 HStack(spacing: 8) {
                     Text("Merge (\(selectedGenreNames.count)) into:")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
 
                     TextField("Canonical genre", text: $mergeTargetGenre)
                         .textFieldStyle(.roundedBorder)
@@ -356,14 +363,17 @@ public struct GenreCleanupView: View {
                     } label: {
                         Image(systemName: "chevron.down")
                             .font(.caption2)
+                            .frame(width: 22, height: 22)
                     }
                     .menuStyle(.borderlessButton)
-                    .frame(width: 18)
+                    .frame(width: 22)
+                    .accessibilityLabel("Choose canonical genre")
 
                     Button("Preview Merge") {
                         runMergePreview()
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(selectedGenreNames.isEmpty || mergeTargetGenre.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -373,7 +383,7 @@ public struct GenreCleanupView: View {
                     .font(.caption)
             }
             .padding(10)
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+            .background(palette.surface)
         }
     }
 

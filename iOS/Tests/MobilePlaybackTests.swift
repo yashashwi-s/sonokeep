@@ -520,6 +520,86 @@ final class MobilePlaybackTests: XCTestCase {
     // MARK: - 7. Obedient Queue & Musicolet-Style Saved Queues
 
     @MainActor
+    func testRepeatedQueueEntriesKeepThePlayingOccurrenceDuringMovesShuffleAndRestore() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let url = tempDir.appendingPathComponent("reprise.wav")
+        _ = try writePhaseContinuousWAV(to: url, frameCount: 96_000)
+        let song = makeTrack(url: url, title: "Reprise", trackNumber: 1, durationSeconds: 2)
+        let otherURL = tempDir.appendingPathComponent("encore.wav")
+        _ = try writePhaseContinuousWAV(to: otherURL, frameCount: 96_000)
+        let other = makeTrack(url: otherURL, title: "Encore", trackNumber: 2, durationSeconds: 2)
+        try await db.upsertTracks([song, other])
+        let player = MobilePlaybackController(
+            database: db, engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedUserDefaults(), enableSystemIntegration: false
+        )
+        defer { player.stopPlayback() }
+        await player.play(tracks: [song, other, song, other, song], startingAt: 2)
+        player.pausePlayback()
+        player.toggleShuffle()
+        XCTAssertEqual(player.currentQueueIndex, 2)
+        player.enqueueNext([other])
+        player.enqueueLast([song])
+        player.removeQueueItem(at: [1])
+        player.toggleShuffle()
+        XCTAssertEqual(player.queue.map(\.id), [song, song, other, other, song, song].map(\.id))
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        player.moveQueueItem(from: [1, 3], to: 6)
+        XCTAssertEqual(player.currentQueueIndex, 4)
+        player.moveQueueItem(from: [0], to: 6)
+        XCTAssertEqual(player.currentQueueIndex, 3)
+        await player.setRatingForCurrentTrack(80)
+        XCTAssertTrue(player.queue.filter { $0.id == song.id }.allSatisfy { $0.rating == 80 })
+        let savedOrder = player.queue.map(\.id)
+        await player.saveCurrentQueue(named: "Reprises")
+        let saved = try XCTUnwrap(player.savedQueues.first)
+        await player.play(tracks: [song, other], startingAt: 0)
+        player.toggleShuffle()
+        await player.switchToSavedQueue(saved.id)
+        XCTAssertEqual(player.queue.map(\.id), savedOrder)
+        XCTAssertEqual(player.currentQueueIndex, 3)
+        XCTAssertFalse(player.isShuffleEnabled)
+        player.toggleShuffle()
+        player.clearQueue()
+        XCTAssertFalse(player.isShuffleEnabled)
+        XCTAssertTrue(player.queue.isEmpty)
+    }
+
+    @MainActor
+    func testQueueRestoreSkipsMissingSongsAndPreservesTheLastWorkingQueueOnFailure() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let file = tempDir.appendingPathComponent("still-here.wav")
+        _ = try writePhaseContinuousWAV(to: file, frameCount: 96_000)
+        let song = makeTrack(url: file, title: "Still Here", trackNumber: 1, durationSeconds: 2)
+        try await db.upsertTracks([song])
+        let saved = SavedQueue(name: "Incomplete", trackIDs: [UUID(), song.id, UUID(), song.id],
+                               currentIndex: 3, currentPositionSeconds: 0.35)
+        let unavailable = SavedQueue(name: "Unavailable", trackIDs: [UUID()])
+        try await db.upsertSavedQueue(saved)
+        try await db.upsertSavedQueue(unavailable)
+        let player = MobilePlaybackController(
+            database: db, engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedUserDefaults(), enableSystemIntegration: false
+        )
+        defer { player.stopPlayback() }
+        await player.switchToSavedQueue(saved.id)
+        player.pausePlayback()
+        XCTAssertEqual(player.queue.map(\.id), [song.id, song.id])
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        XCTAssertGreaterThanOrEqual(player.currentTime, 0.30)
+        await player.switchToSavedQueue(unavailable.id)
+        XCTAssertEqual(player.activeSavedQueueID, saved.id)
+        XCTAssertNotNil(player.queueError)
+        XCTAssertEqual(player.queue.map(\.id), [song.id, song.id])
+        player.clearQueueError()
+        player.removeQueueItem(at: [0, 1])
+        XCTAssertNil(player.activeSavedQueueID)
+        XCTAssertNil(player.currentTrack)
+        XCTAssertNil(player.currentArtworkImage)
+        XCTAssertNil(player.queueError)
+    }
+
+    @MainActor
     func testObedientQueueAndPersistedSavedQueuesRestoreIndexAndPosition() async throws {
         let db = try LibraryDatabase(inMemory: true)
         let u1 = tempDir.appendingPathComponent("q1.wav")

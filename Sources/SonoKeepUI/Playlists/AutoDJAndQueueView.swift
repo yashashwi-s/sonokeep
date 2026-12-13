@@ -7,6 +7,8 @@ import SonoKeepCore
 
 public struct AutoDJView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     private enum SeedCategory: String, CaseIterable, Identifiable, Hashable {
         case neverPlayed = "Never Played"
@@ -138,7 +140,7 @@ public struct AutoDJView: View {
             rightPreviewPane
                 .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
         .onAppear {
             refreshCachedAggregates()
             if selectedSeedTrackID == nil {
@@ -206,21 +208,22 @@ public struct AutoDJView: View {
                                     } label: {
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(track.displayTitle)
-                                                .font(.caption)
+                                                .font(.caption.weight(isSel ? .semibold : .regular))
+                                                .foregroundStyle(isSel ? palette.accent : palette.ink)
                                                 .lineLimit(1)
                                             Text(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
                                                 .font(.caption2)
-                                                .foregroundStyle(isSel ? Color.white.opacity(0.85) : .secondary)
+                                                .foregroundStyle(palette.secondaryInk)
                                                 .lineLimit(1)
                                         }
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(isSel ? Color.accentColor : Color.clear)
-                                        .foregroundStyle(isSel ? Color.white : Color.primary)
+                                        .background(isSel ? palette.selectionBackground : Color.clear)
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityAddTraits(isSel ? .isSelected : [])
                                     Divider()
                                 }
 
@@ -231,16 +234,17 @@ public struct AutoDJView: View {
                                         selectedArtist = artist
                                     } label: {
                                         Text(artist)
-                                            .font(.caption)
+                                            .font(.caption.weight(isSel ? .semibold : .regular))
+                                            .foregroundStyle(isSel ? palette.accent : palette.ink)
                                             .lineLimit(1)
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 5)
                                             .frame(maxWidth: .infinity, alignment: .leading)
-                                            .background(isSel ? Color.accentColor : Color.clear)
-                                            .foregroundStyle(isSel ? Color.white : Color.primary)
+                                            .background(isSel ? palette.selectionBackground : Color.clear)
                                             .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityAddTraits(isSel ? .isSelected : [])
                                     Divider()
                                 }
 
@@ -252,21 +256,22 @@ public struct AutoDJView: View {
                                     } label: {
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(alb.album)
-                                                .font(.caption)
+                                                .font(.caption.weight(isSel ? .semibold : .regular))
+                                                .foregroundStyle(isSel ? palette.accent : palette.ink)
                                                 .lineLimit(1)
                                             Text(alb.albumArtist)
                                                 .font(.caption2)
-                                                .foregroundStyle(isSel ? Color.white.opacity(0.85) : .secondary)
+                                                .foregroundStyle(palette.secondaryInk)
                                                 .lineLimit(1)
                                         }
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(isSel ? Color.accentColor : Color.clear)
-                                        .foregroundStyle(isSel ? Color.white : Color.primary)
+                                        .background(isSel ? palette.selectionBackground : Color.clear)
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityAddTraits(isSel ? .isSelected : [])
                                     Divider()
                                 }
 
@@ -275,12 +280,12 @@ public struct AutoDJView: View {
                             }
                         }
                     }
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                 }
                 .padding(10)
                 .frame(maxHeight: .infinity)
@@ -295,13 +300,11 @@ public struct AutoDJView: View {
                 HStack {
                     Text("Length")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                     Spacer()
-                    Stepper(value: $mixLength, in: 10...100, step: 5) {
-                        Text("\(mixLength) tracks")
-                            .font(.caption.monospacedDigit())
-                    }
-                    .controlSize(.small)
+                    Text("\(mixLength) tracks")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(palette.ink)
                 }
 
                 Slider(
@@ -313,6 +316,8 @@ public struct AutoDJView: View {
                     step: 5
                 )
                 .controlSize(.small)
+                .accessibilityLabel("Mix length")
+                .accessibilityValue("\(mixLength) tracks")
 
                 HStack(spacing: 6) {
                     Button("Preview") {
@@ -328,6 +333,7 @@ public struct AutoDJView: View {
                         Task { await appState.startAutoDJ(seed: seed, count: mixLength) }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .frame(maxWidth: .infinity)
                     .disabled(activeSeed == nil)
@@ -335,7 +341,7 @@ public struct AutoDJView: View {
             }
             .padding(10)
         }
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.35))
+        .background(palette.surface)
     }
 
     private var seedFilterPlaceholder: String {
@@ -373,9 +379,9 @@ public struct AutoDJView: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 if !previewTracks.isEmpty {
-                    Text("\(previewTracks.count) tracks · \(WorkbenchFormatters.duration(totalDuration))")
+                    Text("\(previewTracks.count) \(previewTracks.count == 1 ? "track" : "tracks") · \(WorkbenchFormatters.duration(totalDuration))")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 Spacer()
 
@@ -390,6 +396,7 @@ public struct AutoDJView: View {
                         Task { await appState.playTracks(previewTracks, startAt: 0) }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                 }
             }
@@ -541,6 +548,8 @@ public struct AutoDJView: View {
 
 public struct PlayQueueView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     private enum QueueTab: String, CaseIterable, Identifiable {
         case upNext = "Up Next"
@@ -558,6 +567,7 @@ public struct PlayQueueView: View {
     @State private var queueEntries: [QueueEntry] = []
     @State private var selectedEntryID: UUID?
     @State private var showSavePlaylistPopover: Bool = false
+    @State private var showClearQueueConfirmation: Bool = false
     @State private var newPlaylistName: String = ""
 
     public init() {}
@@ -587,12 +597,20 @@ public struct PlayQueueView: View {
                 historyTab
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
         .onAppear {
             syncQueueEntries(from: appState.queueTrackIDs)
         }
         .onChange(of: appState.queueTrackIDs) { newIDs in
             syncQueueEntries(from: newIDs)
+        }
+        .alert("Clear Play Queue?", isPresented: $showClearQueueConfirmation) {
+            Button("Cancel", role: .cancel) {}
+            Button("Clear Queue", role: .destructive) {
+                appState.clearQueue()
+            }
+        } message: {
+            Text("Remove all \(appState.queueTrackIDs.count) tracks from Up Next?")
         }
     }
 
@@ -684,15 +702,21 @@ public struct PlayQueueView: View {
                                 Task { await appState.saveQueueAsPlaylist(name: trimmed) }
                             }
                             .buttonStyle(.borderedProminent)
+                            .tint(palette.buttonTint)
                             .controlSize(.small)
                             .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
                     .padding(12)
+                    .skThemedPresentation(appState: appState)
                 }
 
                 Button("Clear", role: .destructive) {
-                    appState.clearQueue()
+                    if appState.queueTrackIDs.count > 1 {
+                        showClearQueueConfirmation = true
+                    } else {
+                        appState.clearQueue()
+                    }
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -700,18 +724,18 @@ public struct PlayQueueView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+            .background(palette.surface)
 
             Divider()
 
             if queueEntries.isEmpty {
                 VStack(spacing: 6) {
-                    Text("Queue is Empty")
+                    Text("Queue Is Empty")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                     Text("Play any track, album, playlist, or Auto-DJ mix to populate the queue.")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.tertiaryInk)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -720,17 +744,26 @@ public struct PlayQueueView: View {
                         let idx = queueEntries.firstIndex(where: { $0.id == entry.id }) ?? 0
                         let track = appState.queuedTrack(for: entry.trackID)
                         let isCurrent = appState.queueCurrentIndex == idx
+                        let subtitle = [track?.artistDisplay, track?.album]
+                            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty }
+                            .joined(separator: " · ")
 
                         HStack(spacing: 8) {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.caption2)
+                                .foregroundStyle(palette.tertiaryInk)
+                                .accessibilityHidden(true)
+
                             Group {
                                 if isCurrent {
                                     Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
                                         .font(.caption2)
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(palette.accent)
                                 } else {
                                     Text("\(idx + 1)")
                                         .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(palette.tertiaryInk)
                                 }
                             }
                             .frame(width: 24, alignment: .trailing)
@@ -739,18 +772,20 @@ public struct PlayQueueView: View {
                                 hash: track?.artworkHash,
                                 fallbackPath: track?.filePath,
                                 size: 28,
-                                cornerRadius: 3
+                                cornerRadius: SKTokens.artworkRadius
                             )
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(track?.displayTitle ?? "Unknown Track")
                                     .font(.caption.weight(isCurrent ? .semibold : .regular))
-                                    .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
+                                    .foregroundStyle(isCurrent ? palette.accent : palette.ink)
                                     .lineLimit(1)
-                                Text("\(track?.artistDisplay ?? "")\(track?.album.isEmpty == false ? " · \(track!.album)" : "")")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                if !subtitle.isEmpty {
+                                    Text(subtitle)
+                                        .font(.caption2)
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                }
                             }
 
                             Spacer()
@@ -759,7 +794,7 @@ public struct PlayQueueView: View {
                                 AudioFormatPill(track: track)
                                 Text(WorkbenchFormatters.duration(track.effectiveDurationSeconds))
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryInk)
                                     .frame(width: 44, alignment: .trailing)
                             }
 
@@ -768,10 +803,12 @@ public struct PlayQueueView: View {
                             } label: {
                                 Image(systemName: "xmark")
                                     .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .frame(width: 22, height: 22)
                             }
                             .buttonStyle(.plain)
                             .help("Remove from Queue")
+                            .accessibilityLabel("Remove \(track?.displayTitle ?? "track") from queue")
                         }
                         .padding(.vertical, 2)
                         .tag(entry.id)
@@ -780,6 +817,30 @@ public struct PlayQueueView: View {
                             selectedEntryID = entry.id
                             if NSApp.currentEvent?.clickCount == 2 {
                                 Task { await appState.jumpToQueueIndex(idx) }
+                            }
+                        }
+                        .contextMenu {
+                            Button("Play Now") {
+                                Task { await appState.jumpToQueueIndex(idx) }
+                            }
+                            Divider()
+                            Button("Move Up") {
+                                guard idx > 0 else { return }
+                                let src = IndexSet(integer: idx)
+                                queueEntries.move(fromOffsets: src, toOffset: idx - 1)
+                                appState.moveQueueItems(from: src, to: idx - 1)
+                            }
+                            .disabled(idx <= 0)
+                            Button("Move Down") {
+                                guard idx + 1 < queueEntries.count else { return }
+                                let src = IndexSet(integer: idx)
+                                queueEntries.move(fromOffsets: src, toOffset: idx + 2)
+                                appState.moveQueueItems(from: src, to: idx + 2)
+                            }
+                            .disabled(idx + 1 >= queueEntries.count)
+                            Divider()
+                            Button("Remove from Queue", role: .destructive) {
+                                appState.removeQueueItem(at: idx)
                             }
                         }
                     }

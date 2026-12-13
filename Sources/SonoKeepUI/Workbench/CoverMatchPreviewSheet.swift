@@ -53,7 +53,8 @@ public struct CoverMatchPreviewSheet: View {
             footerBar
         }
         .frame(minWidth: 660, idealWidth: 740, minHeight: 500, idealHeight: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
+        .tint(palette.buttonTint)
         .task(id: model.id) {
             if model.autoSearchOnAppear && model.candidates.isEmpty && !model.isSearching {
                 await model.searchOnlineCandidates()
@@ -92,8 +93,8 @@ public struct CoverMatchPreviewSheet: View {
                         }
                     )) {
                         ForEach(Array(model.requests.enumerated()), id: \.element.id) { idx, req in
-                            let appliedMark = model.appliedRequestIDs.contains(req.id) ? "✓ " : ""
-                            Text("\(appliedMark)\(req.displayTitle) — \(req.displayArtist) (\(req.targetTrackCount))")
+                            let appliedMark = model.appliedRequestIDs.contains(req.id) ? "Applied · " : ""
+                            Text("\(appliedMark)\(req.displayTitle) · \(req.displayArtist) (\(req.targetTrackCount))")
                                 .tag(idx)
                         }
                     }
@@ -154,7 +155,7 @@ public struct CoverMatchPreviewSheet: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+        .background(palette.surface)
     }
 
     // MARK: - Candidate Grid & Selected Detail Preview
@@ -208,7 +209,7 @@ public struct CoverMatchPreviewSheet: View {
                     selectedPreviewPane
                         .frame(width: 236)
                         .frame(maxHeight: .infinity)
-                        .background(Color(nsColor: .controlBackgroundColor).opacity(0.35))
+                        .background(palette.surface)
                 }
             }
         }
@@ -242,10 +243,10 @@ public struct CoverMatchPreviewSheet: View {
                             .frame(height: 132)
                             .frame(maxWidth: .infinity)
                             .clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
                     } else {
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.25))
+                        RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                            .fill(palette.ink.opacity(0.08))
                             .frame(height: 132)
                     }
 
@@ -254,22 +255,22 @@ public struct CoverMatchPreviewSheet: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
-                        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                         .padding(5)
                 }
                 .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(isSelected ? palette.accent : Color.primary.opacity(0.1), lineWidth: isSelected ? 2 : 0.5)
+                    RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                        .strokeBorder(isSelected ? palette.accent : palette.hairline, lineWidth: isSelected ? 2 : SKTokens.hairlineWidth())
                 )
 
                 VStack(alignment: .leading, spacing: 1.5) {
                     Text(candidate.albumTitle.isEmpty ? "Untitled" : candidate.albumTitle)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.ink)
                         .lineLimit(1)
                     Text(candidate.artistName.isEmpty ? "Unknown Artist" : candidate.artistName)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                     HStack(spacing: 4) {
                         Text(candidate.source.rawValue)
@@ -280,17 +281,17 @@ public struct CoverMatchPreviewSheet: View {
                         }
                     }
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(palette.tertiaryInk)
                 }
             }
             .padding(6)
             .background(
-                isSelected ? palette.accent.opacity(0.1) : Color(nsColor: .controlBackgroundColor).opacity(0.4),
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                isSelected ? palette.accentSoftFill : palette.surface,
+                in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(isSelected ? palette.accent : Color(nsColor: .separatorColor).opacity(0.5), lineWidth: isSelected ? 1.5 : 0.5)
+                RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                    .strokeBorder(isSelected ? palette.accent : palette.hairline, lineWidth: isSelected ? 1.5 : SKTokens.hairlineWidth())
             )
         }
         .buttonStyle(.plain)
@@ -308,22 +309,23 @@ public struct CoverMatchPreviewSheet: View {
                             .aspectRatio(contentMode: .fit)
                             .frame(maxWidth: .infinity)
                             .frame(height: 196)
-                            .background(Color(nsColor: .textBackgroundColor))
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .background(palette.background)
+                            .clipShape(RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                             )
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(selected.albumTitle.isEmpty ? "Untitled" : selected.albumTitle)
                             .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.ink)
                             .lineLimit(2)
                         if !selected.artistName.isEmpty {
                             Text(selected.artistName)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                                 .lineLimit(2)
                         }
                     }
@@ -423,6 +425,7 @@ public struct CoverMatchPreviewSheet: View {
             }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
             .controlSize(.regular)
             .disabled(model.selectedCandidate == nil || model.isApplying)
         }

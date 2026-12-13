@@ -29,6 +29,7 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: Sources
+      - path: Widgets/SonoKeepWidgetPlaybackIntents.swift
     entitlements:
       path: Sources/App/SonoKeepMobile.entitlements
     settings:
@@ -84,6 +85,19 @@ targets:
               - org.xiph.opus
               - com.wavpack.audio
               - com.monkeysaudio.ape
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Viewer
+            CFBundleURLName: audio.sonokeep.url
+            CFBundleURLSchemes:
+              - sonokeep
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: audio.sonokeep.draggable-track
+            UTTypeDescription: SonoKeep Track Reference
+            UTTypeConformsTo:
+              - public.json
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - sktrack
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -123,6 +137,7 @@ targets:
         PRODUCT_NAME: SonoKeepWidgets
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SONOKEEP_WIDGET_EXTENSION"
     info:
       path: Widgets/Info.plist
       properties:

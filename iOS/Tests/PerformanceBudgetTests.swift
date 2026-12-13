@@ -449,11 +449,11 @@ final class PerformanceBudgetTests: XCTestCase {
             ("diacritic", "Cafe del Mar", { $0.artists.contains { $0.name == "Café del Mar" } }),
             ("diacritic", "Sigur Ros", { $0.artists.contains { $0.name == "Sigur Rós" } }),
             ("diacritic", "Agaetis byrjun", { $0.albums.contains { $0.album == "Ágætis byrjun" } }),
-            ("diacritic", "Bjork Post", { $0.songs.contains { $0.trackID == corpus.bjorkTrackID } }),
+            ("diacritic", "Bjork Post", { $0.albums.contains { $0.album == "Post" } }),
             // Leading "The "
             ("leading_the", "Beatles", { $0.artists.contains { $0.name == "The Beatles" } }),
             ("leading_the", "The Beatles", { $0.artists.contains { $0.name == "The Beatles" } }),
-            ("leading_the", "Beatles Abbey", { $0.songs.contains { $0.trackID == corpus.beatlesTrackID } }),
+            ("leading_the", "Beatles Abbey", { $0.albums.contains { $0.album == "Abbey Road" } }),
             ("leading_the", "Come Together", { $0.songs.contains { $0.trackID == corpus.beatlesTrackID } }),
             ("leading_the", "Beatls", { $0.artists.contains { $0.name == "The Beatles" } }),
             // Lyrics

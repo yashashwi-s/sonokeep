@@ -1,36 +1,32 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+import WidgetKit
 import SonoKeepCore
 import SonoKeepMetadata
 import SonoKeepAudio
 import SonoKeepSync
 
-/// Shared `@MainActor` composition root holding the single SQLite database and all feature
-/// controllers across every iPhone, iPad, multi-window, CarPlay, and App Intent scene.
+/// Per-window modal presentation state so multiple iPadOS windows never collide on shared
+/// sheet or file-importer bindings (`IPD-B2`).
 @MainActor
-final class MobileAppContainer: ObservableObject {
-    static let shared = MobileAppContainer()
-
-    let database: LibraryDatabase
-    let libraryStore: MobileLibraryStore
-    let playbackController: MobilePlaybackController
-    let importManager: MobileImportManager
-    let syncManager: MobileSyncManager
-    let supporterManager: SupporterStoreManager
-
-    @Published var activeSheet: ActiveUtilitySheet?
-    @Published var compactNestedSheet: ActiveUtilitySheet?
+final class MobileScenePresentationState: ObservableObject {
+    @Published var activeSheet: MobileAppContainer.ActiveUtilitySheet?
+    @Published var compactNestedSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var isCompactSheetPresented = false
     @Published var isPickingFilesForImport = false
     @Published var isPickingFilesInsideCompactSheet = false
 
-    func presentUtilitySheet(_ sheet: ActiveUtilitySheet) {
+    func presentUtilitySheet(_ sheet: MobileAppContainer.ActiveUtilitySheet) {
         if isCompactSheetPresented {
             compactNestedSheet = sheet
         } else {
             activeSheet = sheet
         }
+    }
+
+    func presentMacSync(isPaired: Bool) {
+        presentUtilitySheet(isPaired ? .macSync : .macPairing)
     }
 
     func presentFilePickerForImport() {
@@ -45,13 +41,30 @@ final class MobileAppContainer: ObservableObject {
         isCompactSheetPresented = presented
         if !presented {
             compactNestedSheet = nil
-            activeSheet = nil
             isPickingFilesInsideCompactSheet = false
         }
     }
+}
+
+/// Shared `@MainActor` composition root holding the single SQLite database and all feature
+/// controllers across every iPhone, iPad, multi-window, CarPlay, and App Intent scene.
+@MainActor
+final class MobileAppContainer: ObservableObject {
+    static let shared = MobileAppContainer()
+
+    private static let widgetAccentDefaultsKey = "audio.sonokeep.mobile.activeAccentRawValue.v1"
+
+    let database: LibraryDatabase
+    let libraryStore: MobileLibraryStore
+    let playbackController: MobilePlaybackController
+    let importManager: MobileImportManager
+    let syncManager: MobileSyncManager
+    let supporterManager: SupporterStoreManager
+    let sharedDefaults: UserDefaults
 
     enum ActiveUtilitySheet: String, Identifiable {
         case macPairing
+        case macSync
         case wifiTransfer
         case eq
         case sleepTimer
@@ -80,6 +93,7 @@ final class MobileAppContainer: ObservableObject {
         let defaults = isRunningUnitTests
             ? UserDefaults(suiteName: "audio.sonokeep.tests.host") ?? .standard
             : (UserDefaults(suiteName: MobileAppGroup.identifier) ?? .standard)
+        self.sharedDefaults = defaults
         self.database = db
         self.libraryStore = MobileLibraryStore(
             database: db,
@@ -99,6 +113,11 @@ final class MobileAppContainer: ObservableObject {
         self.supporterManager = SupporterStoreManager(userDefaults: defaults)
 
         libraryStore.attachPlaybackController(playbackController)
+        libraryStore.onTracksDeleted = { [weak playbackController] deletedIDs in
+            playbackController?.removeTracks(withIDs: deletedIDs)
+        }
+        syncWidgetAccentDefaults(reloadTimelines: false)
+
         if !isRunningUnitTests {
             MobileIntentRouter.shared.attach(
                 playbackController: playbackController,
@@ -111,6 +130,7 @@ final class MobileAppContainer: ObservableObject {
                 await self.libraryStore.reload()
                 await self.playbackController.refreshSavedQueues()
                 await self.supporterManager.loadProduct()
+                self.syncWidgetAccentDefaults(reloadTimelines: true)
                 if !self.syncManager.pairedPeers.isEmpty {
                     self.syncManager.startDiscovery()
                 }
@@ -121,12 +141,34 @@ final class MobileAppContainer: ObservableObject {
         }
     }
 
-    func handleEmptyStateAction(_ action: MobileEmptyStateAction) {
+    func syncWidgetAccentDefaults(reloadTimelines: Bool = true) {
+        let activeRaw: String
+        if let supporterAccent = libraryStore.cosmetics.activeSupporterAccent(entitlement: supporterManager.entitlement) {
+            activeRaw = "supporter:\(supporterAccent.rawValue)"
+        } else {
+            activeRaw = libraryStore.cosmetics.freeAccent.rawValue
+        }
+        if sharedDefaults.string(forKey: Self.widgetAccentDefaultsKey) != activeRaw {
+            sharedDefaults.set(activeRaw, forKey: Self.widgetAccentDefaultsKey)
+            var snapshot = WidgetNowPlayingSnapshot.load()
+            snapshot.accentRawValue = activeRaw
+            snapshot.updatedAt = Date()
+            snapshot.save()
+        }
+        if reloadTimelines && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    func handleEmptyStateAction(
+        _ action: MobileEmptyStateAction,
+        presentation: MobileScenePresentationState
+    ) {
         switch action {
         case .fromMac:
-            presentUtilitySheet(.macPairing)
+            presentation.presentMacSync(isPaired: !syncManager.pairedPeers.isEmpty)
         case .fromFiles:
-            presentFilePickerForImport()
+            presentation.presentFilePickerForImport()
         case .trySampleMusic:
             Task {
                 await importManager.importSampleMusic()
@@ -148,6 +190,7 @@ final class MobileAppContainer: ObservableObject {
     }
 
     func makeNowPlayingActions(
+        presentation: MobileScenePresentationState? = nil,
         openNowPlayingWindow: (() -> Void)? = nil,
         showLibraryWindow: (() -> Void)? = nil,
         onOpenEQ: (() -> Void)? = nil,
@@ -180,13 +223,18 @@ final class MobileAppContainer: ObservableObject {
                 self.playbackController.seek(to: target)
             },
             onToggleLove: { [weak self] track in
-                Task { await self?.libraryStore.toggleLoved(for: track) }
+                guard let self else { return }
+                if track.id == self.playbackController.currentTrack?.id {
+                    Task { await self.playbackController.toggleLoveCurrentTrack() }
+                } else {
+                    Task { await self.libraryStore.toggleLoved(for: track) }
+                }
             },
-            onOpenEQ: onOpenEQ ?? { [weak self] in
-                self?.presentUtilitySheet(.eq)
+            onOpenEQ: onOpenEQ ?? { [weak presentation] in
+                presentation?.presentUtilitySheet(.eq)
             },
-            onOpenSleepTimer: onOpenSleepTimer ?? { [weak self] in
-                self?.presentUtilitySheet(.sleepTimer)
+            onOpenSleepTimer: onOpenSleepTimer ?? { [weak presentation] in
+                presentation?.presentUtilitySheet(.sleepTimer)
             },
             onSelectQueueIndex: { [weak self] idx in
                 Task { await self?.playbackController.playQueueIndex(idx) }
@@ -197,6 +245,9 @@ final class MobileAppContainer: ObservableObject {
             onRemoveQueueItems: { [weak self] offsets in
                 self?.playbackController.removeQueueItem(at: offsets)
             },
+            onClearQueue: { [weak self] in
+                self?.playbackController.clearQueue()
+            },
             onSaveCurrentQueue: { [weak self] name in
                 Task { await self?.playbackController.saveCurrentQueue(named: name) }
             },
@@ -205,6 +256,14 @@ final class MobileAppContainer: ObservableObject {
             },
             onDeleteSavedQueue: { [weak self] id in
                 Task { await self?.playbackController.deleteSavedQueue(id) }
+            },
+            onRenameSavedQueue: { [weak self] id, name in
+                Task { await self?.playbackController.renameSavedQueue(id, to: name) }
+            },
+            onDismissError: { [weak self] in
+                guard let playback = self?.playbackController else { return }
+                if playback.queueError != nil { playback.clearQueueError() }
+                else { playback.clearPlaybackError() }
             },
             onOpenInNewWindow: openNowPlayingWindow,
             onShowLibraryWindow: showLibraryWindow,
@@ -228,10 +287,6 @@ struct SonoKeepMobileApp: App {
         .commands {
             MobileKeyboardCommands()
         }
-
-        WindowGroup("Now Playing", id: MobileWindowID.nowPlaying) {
-            SonoKeepNowPlayingSceneRoot(container: container)
-        }
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {
             case .active:
@@ -251,6 +306,10 @@ struct SonoKeepMobileApp: App {
                 break
             }
         }
+
+        WindowGroup("Now Playing", id: MobileWindowID.nowPlaying) {
+            SonoKeepNowPlayingSceneRoot(container: container)
+        }
     }
 }
 
@@ -262,7 +321,12 @@ private struct SonoKeepMainSceneRoot: View {
     @ObservedObject private var syncManager: MobileSyncManager
     @ObservedObject private var supporter: SupporterStoreManager
 
+    @StateObject private var presentation = MobileScenePresentationState()
+    @StateObject private var dropChange = LibraryChange()
+
     @Environment(\.openWindow) private var openWindow
+    @State private var isSearching = false
+    @State private var storageUsage: MobileStorageUsage?
 
     init(container: MobileAppContainer) {
         self.container = container
@@ -278,9 +342,12 @@ private struct SonoKeepMainSceneRoot: View {
     }
 
     private var nowPlayingActions: IPadNowPlayingActions {
-        container.makeNowPlayingActions(openNowPlayingWindow: {
-            openWindow(id: MobileWindowID.nowPlaying)
-        })
+        container.makeNowPlayingActions(
+            presentation: presentation,
+            openNowPlayingWindow: {
+                openWindow(id: MobileWindowID.nowPlaying)
+            }
+        )
     }
 
     private var cosmeticsBinding: Binding<CosmeticPreferences> {
@@ -290,22 +357,21 @@ private struct SonoKeepMainSceneRoot: View {
         )
     }
 
-    private var sleepTimerStatusText: String {
+    private var sleepTimerStaticStatusText: String {
         if playback.sleepTimerEndOfSong {
             return "End of this song"
-        }
-        if let rem = playback.sleepTimerRemainingSeconds, rem > 0 {
-            return MobileDesignTokens.formatDuration(rem)
         }
         return "Off"
     }
 
     var body: some View {
         MobileAdaptiveShellView(
-            isLibraryEmpty: libraryStore.hasCompletedInitialLoad && libraryStore.isEmpty && !libraryStore.isLoading,
+            isLoadingInitialLibrary: !libraryStore.hasCompletedInitialLoad,
+            isLibraryEmpty: libraryStore.hasCompletedInitialLoad && libraryStore.isEmpty,
             cosmetics: libraryStore.cosmetics,
             entitlement: supporter.entitlement,
             sidebarPlaylists: libraryStore.manualPlaylists,
+            sidebarSmartPlaylists: libraryStore.smartPlaylists,
             syncPhase: syncManager.phase,
             nowPlayingState: nowPlayingState,
             nowPlayingActions: nowPlayingActions,
@@ -317,24 +383,25 @@ private struct SonoKeepMainSceneRoot: View {
                 }
             },
             onDropTracksToPlaylist: { trackIDs, playlistID in
-                Task {
-                    try? await libraryStore.addTracks(trackIDs, toManualPlaylist: playlistID)
+                dropChange.perform("Could not add the dropped songs") {
+                    try await libraryStore.addTracks(trackIDs, toManualPlaylist: playlistID)
                 }
             },
             onImportFromFiles: {
-                container.presentFilePickerForImport()
+                presentation.presentFilePickerForImport()
             },
             onSyncWithMacNow: {
                 Task { await syncManager.syncNow() }
             },
+            onFocusSearch: { isSearching = true },
             onCompactSheetVisibilityChanged: { isPresented in
-                container.handleCompactSheetVisibilityChanged(isPresented)
+                presentation.handleCompactSheetVisibilityChanged(isPresented)
             },
             home: {
                 MobileHomeView(
                     store: libraryStore,
                     onOpenEmptyStateAction: { action in
-                        container.handleEmptyStateAction(action)
+                        container.handleEmptyStateAction(action, presentation: presentation)
                     }
                 )
             },
@@ -342,7 +409,7 @@ private struct SonoKeepMainSceneRoot: View {
                 MobileLibraryView(
                     store: libraryStore,
                     onOpenEmptyStateAction: { action in
-                        container.handleEmptyStateAction(action)
+                        container.handleEmptyStateAction(action, presentation: presentation)
                     }
                 )
             },
@@ -350,16 +417,27 @@ private struct SonoKeepMainSceneRoot: View {
                 MobileLibraryCategoryDestinationView(category: category, store: libraryStore)
             },
             playlistDetail: { playlistID in
-                ManualPlaylistDetailView(playlistID: playlistID, store: libraryStore)
+                ManualPlaylistDetailView(
+                    playlistID: playlistID,
+                    store: libraryStore,
+                    showsNowPlayingToolbarItem: false
+                )
+            },
+            smartPlaylistDetail: { playlistID in
+                SmartPlaylistDetailView(playlistID: playlistID, store: libraryStore)
+            },
+            deepLinkDestination: { destination in
+                MobileDeepLinkDestinationView(destination: destination, store: libraryStore)
             },
             search: {
-                MobileSearchView(store: libraryStore)
+                MobileSearchView(store: libraryStore, isPresented: $isSearching)
             },
-            compactNowPlaying: { _ in
+            compactNowPlaying: { panel in
                 CompactNowPlayingSheetHost(
                     libraryStore: libraryStore,
                     playback: playback,
-                    supporter: supporter
+                    supporter: supporter,
+                    panel: panel
                 )
             },
             iPadNowPlaying: { panelBinding in
@@ -373,8 +451,9 @@ private struct SonoKeepMainSceneRoot: View {
                 MobileArtworkImage(
                     artworkHash: track?.artworkHash,
                     trackFilePath: track?.filePath,
-                    size: 40,
-                    cornerRadius: MobileDesignTokens.artworkCompactRadius
+                    size: 44,
+                    cornerRadius: MobileDesignTokens.artworkCompactRadius,
+                    showsBorder: false
                 )
             },
             emptyState: {
@@ -383,27 +462,29 @@ private struct SonoKeepMainSceneRoot: View {
                     progressText: importManager.importProgressText,
                     statusMessage: importManager.lastImportSummary,
                     refusalMessage: importManager.lastRefusalMessage,
-                    onFromMac: { container.handleEmptyStateAction(.fromMac) },
-                    onFromFiles: { container.handleEmptyStateAction(.fromFiles) },
-                    onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic) }
+                    onFromMac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) },
+                    onFromFiles: { container.handleEmptyStateAction(.fromFiles, presentation: presentation) },
+                    onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic, presentation: presentation) }
                 )
             },
             importHub: {
-                CompactNestedSheetHost(container: container) {
+                CompactNestedSheetHost(container: container, presentation: presentation) {
                     ImportHubView(
                         importManager: importManager,
                         showSampleMusicOption: !libraryStore.hasSampleMusicImported,
-                        onOpenMacSync: { container.presentUtilitySheet(.macPairing) }
+                        onOpenMacSync: {
+                            presentation.presentMacSync(isPaired: !syncManager.pairedPeers.isEmpty)
+                        }
                     )
                 }
             },
             syncStatus: {
-                CompactNestedSheetHost(container: container) {
+                CompactNestedSheetHost(container: container, presentation: presentation) {
                     MacSyncDetailView(syncManager: syncManager)
                 }
             },
             settings: {
-                CompactNestedSheetHost(container: container) {
+                CompactNestedSheetHost(container: container, presentation: presentation) {
                     MobileSettingsView(
                         cosmetics: cosmeticsBinding,
                         loudnessLevellingEnabled: $playback.loudnessLevellingEnabled,
@@ -413,12 +494,15 @@ private struct SonoKeepMainSceneRoot: View {
                         state: MobileSettingsState(
                             entitlement: supporter.entitlement,
                             loudnessScanStatus: MobileLoudnessScanStatus(
-                                isScanning: playback.isScanningLoudness
+                                isScanning: playback.isScanningLoudness,
+                                scannedCount: playback.loudnessScannedCount,
+                                totalNeedingScan: playback.loudnessTotalNeedingScan
                             ),
                             activeRouteKind: playback.telemetry.outputRouteKind,
                             activeRouteName: playback.telemetry.outputRouteName,
                             perRouteEQ: playback.perRouteEQ,
-                            sleepTimerStatusText: sleepTimerStatusText,
+                            sleepTimerStatusText: sleepTimerStaticStatusText,
+                            sleepTimerEndOfSong: playback.sleepTimerEndOfSong,
                             isImporting: importManager.isImporting,
                             importProgressText: importManager.importProgressText,
                             lastImportSummary: importManager.lastImportSummary,
@@ -428,31 +512,35 @@ private struct SonoKeepMainSceneRoot: View {
                             syncPhase: syncManager.phase,
                             pairedPeers: syncManager.pairedPeers,
                             lastSyncDate: syncManager.lastSyncDate,
-                            hasSampleMusicImported: libraryStore.hasSampleMusicImported
+                            hasSampleMusicImported: libraryStore.hasSampleMusicImported,
+                            storageUsage: storageUsage
                         ),
                         actions: MobileSettingsActions(
-                            onOpenSupporter: { container.presentUtilitySheet(.supporter) },
+                            onOpenSupporter: { presentation.presentUtilitySheet(.supporter) },
                             onSelectAppIcon: { icon in
-                                Task {
-                                    var updated = libraryStore.cosmetics
-                                    if await supporter.applyAppIcon(icon, updating: &updated) {
-                                        libraryStore.updateCosmetics(updated)
-                                    }
+                                var updated = libraryStore.cosmetics
+                                let succeeded = await supporter.applyAppIcon(icon, updating: &updated)
+                                if succeeded {
+                                    libraryStore.updateCosmetics(updated)
+                                    return nil
                                 }
+                                return supporter.errorMessage ?? "Could not change the app icon on this device."
                             },
                             onStartLoudnessScan: { playback.startBackgroundLoudnessScan() },
-                            onStopLoudnessScan: {},
-                            onOpenPerRouteEQ: { container.presentUtilitySheet(.eq) },
-                            onOpenSleepTimer: { container.presentUtilitySheet(.sleepTimer) },
-                            onOpenAddMusic: { container.presentUtilitySheet(.importHub) },
-                            onImportFromFiles: { container.presentFilePickerForImport() },
+                            onStopLoudnessScan: {
+                                Task { await playback.stopBackgroundLoudnessScan() }
+                            },
+                            onOpenPerRouteEQ: { presentation.presentUtilitySheet(.eq) },
+                            onOpenSleepTimer: { presentation.presentUtilitySheet(.sleepTimer) },
+                            onOpenAddMusic: { presentation.presentUtilitySheet(.importHub) },
+                            onImportFromFiles: { presentation.presentFilePickerForImport() },
                             onRescanLinkedFolders: {
                                 Task {
                                     await importManager.rescanLinkedFolders()
                                     await libraryStore.reload()
                                 }
                             },
-                            onOpenWiFiTransfer: { container.presentUtilitySheet(.wifiTransfer) },
+                            onOpenWiFiTransfer: { presentation.presentUtilitySheet(.wifiTransfer) },
                             onImportFromAppleMusic: {
                                 Task {
                                     _ = await importManager.importFromAppleMusicLibrary()
@@ -465,23 +553,46 @@ private struct SonoKeepMainSceneRoot: View {
                                     await libraryStore.reload()
                                 }
                             },
-                            onOpenMacSync: { container.presentUtilitySheet(.macPairing) },
+                            onOpenMacSync: {
+                                presentation.presentMacSync(isPaired: !syncManager.pairedPeers.isEmpty)
+                            },
                             onSyncNow: { Task { await syncManager.syncNow() } },
-                            onOpenSyncScope: { container.presentUtilitySheet(.syncScope) },
+                            onOpenSyncScope: { presentation.presentUtilitySheet(.syncScope) },
                             onSyncScopeDidChange: { newScope in
                                 Task { await syncManager.updateScope(newScope) }
                             },
                             onClearArtworkCache: {
                                 MobileArtworkCache.shared.clearMemoryCache()
-                                MobileArtworkCache.shared.clearDiskCache()
+                                try await Task.detached(priority: .utility) {
+                                    try MobileStorageUsage.clearArtworkCacheDirectory()
+                                }.value
+                                let refreshed = await Task.detached(priority: .utility) {
+                                    MobileStorageUsage.measure()
+                                }.value
+                                storageUsage = refreshed
                             }
-                        )
+                        ),
+                        syncManager: syncManager,
+                        playbackClock: playback.clock,
+                        albumNotesStore: libraryStore.albumNotesStore
                     )
                 }
             }
         )
+        .libraryChangeFeedback(dropChange)
+        .task(id: libraryStore.searchIndexVersion) {
+            storageUsage = await Task.detached(priority: .utility) {
+                MobileStorageUsage.measure()
+            }.value
+        }
+        .onChange(of: libraryStore.cosmetics) { _, _ in
+            container.syncWidgetAccentDefaults(reloadTimelines: true)
+        }
+        .onChange(of: supporter.entitlement) { _, _ in
+            container.syncWidgetAccentDefaults(reloadTimelines: true)
+        }
         .fileImporter(
-            isPresented: $container.isPickingFilesForImport,
+            isPresented: $presentation.isPickingFilesForImport,
             allowedContentTypes: ImportHubView.importableAudioContentTypes + [.folder],
             allowsMultipleSelection: true
         ) { result in
@@ -492,32 +603,186 @@ private struct SonoKeepMainSceneRoot: View {
                 }
             }
         }
-        .sheet(item: $container.activeSheet) { sheet in
+        .sheet(item: $presentation.activeSheet) { sheet in
             UtilitySheetDestinationView(container: container, sheet: sheet)
                 .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
         }
     }
 }
 
+private struct MobileDeepLinkDestinationView: View {
+    let destination: MobileDeepLinkDestination
+    @ObservedObject var store: MobileLibraryStore
+    @Environment(\.mobileThemePalette) private var palette
+
+    var body: some View {
+        switch destination {
+        case .loved:
+            lovedList
+        case .recentlyAdded:
+            recentlyAddedList
+        default:
+            AlbumsGridView(store: store)
+        }
+    }
+
+    private var lovedList: some View {
+        let lovedTracks = store.tracks.filter(\.isLoved)
+        return List {
+            if lovedTracks.isEmpty {
+                ContentUnavailableView(
+                    "No Loved Songs",
+                    systemImage: "heart",
+                    description: Text("Love songs while listening to find them quickly here.")
+                )
+                .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    HStack(spacing: 12) {
+                        Button {
+                            store.play(tracks: lovedTracks, startingAt: 0)
+                        } label: {
+                            Label("Play", systemImage: "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .mobileProminentButtonTint()
+
+                        Button {
+                            store.play(tracks: lovedTracks.shuffled(), startingAt: 0)
+                        } label: {
+                            Label("Shuffle", systemImage: "shuffle")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .listRowSeparator(.hidden)
+                }
+
+                Section {
+                    ForEach(Array(lovedTracks.enumerated()), id: \.element.id) { index, track in
+                        Button {
+                            store.play(tracks: lovedTracks, startingAt: index)
+                        } label: {
+                            HStack(spacing: 12) {
+                                MobileArtworkImage(
+                                    artworkHash: track.artworkHash,
+                                    trackFilePath: track.filePath,
+                                    size: 44,
+                                    cornerRadius: 6,
+                                    cache: store.artworkCache
+                                )
+                                .frame(width: 44, height: 44)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(track.displayTitle)
+                                        .font(.body)
+                                        .foregroundStyle(palette.primaryInk)
+                                        .lineLimit(1)
+                                    Text(track.artistDisplay)
+                                        .font(.caption)
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer()
+
+                                Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("Loved")
+        .iPadNowPlayingToolbarItem()
+    }
+
+    private var recentlyAddedList: some View {
+        let recent = store.recentlyAddedAlbums(limit: 40)
+        return List {
+            if recent.isEmpty {
+                ContentUnavailableView(
+                    "No Recently Added Albums",
+                    systemImage: "clock",
+                    description: Text("Newly synced or imported albums will appear here.")
+                )
+                .listRowBackground(Color.clear)
+            } else {
+                ForEach(recent) { album in
+                    NavigationLink {
+                        AlbumDetailView(albumID: album.id, store: store)
+                    } label: {
+                        HStack(spacing: 12) {
+                            MobileArtworkImage(
+                                artworkHash: album.artworkHash,
+                                trackFilePath: album.tracks.first?.filePath,
+                                size: 48,
+                                cornerRadius: 6,
+                                cache: store.artworkCache
+                            )
+                            .frame(width: 48, height: 48)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(album.title)
+                                    .font(.body)
+                                    .foregroundStyle(palette.primaryInk)
+                                    .lineLimit(1)
+                                Text(album.albumArtist)
+                                    .font(.caption)
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .mobilePointerHover(.highlight)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
+        .navigationTitle("Recently Added")
+        .iPadNowPlayingToolbarItem()
+    }
+}
+
 private struct UtilitySheetDestinationView: View {
     @ObservedObject var container: MobileAppContainer
+    @Environment(\.dismiss) private var dismiss
     let sheet: MobileAppContainer.ActiveUtilitySheet
 
     var body: some View {
         switch sheet {
         case .macPairing:
             MacSyncPairingSheet(syncManager: container.syncManager)
-                .presentationDetents([.medium, .large])
                 .mobilePresentationSizingForm()
+        case .macSync:
+            NavigationStack {
+                MacSyncDetailView(syncManager: container.syncManager)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { dismiss() }
+                        }
+                    }
+            }
+            .mobilePresentationSizingPage()
         case .wifiTransfer:
             NavigationStack {
                 WiFiBrowserTransferView(importManager: container.importManager, showsDoneButton: true)
             }
+            .mobilePresentationSizingForm()
         case .eq:
             PerRouteEQSheet(controller: container.playbackController)
                 .mobilePresentationSizingPage()
         case .sleepTimer:
             SleepTimerSheet(controller: container.playbackController)
+                .mobilePresentationSizingForm()
                 .presentationDetents([.medium, .large])
         case .supporter:
             NavigationStack {
@@ -527,55 +792,91 @@ private struct UtilitySheetDestinationView: View {
                     showsDoneButton: true
                 )
             }
+            .mobilePresentationSizingPage()
         case .syncScope:
             NavigationStack {
-                MobileSyncScopeEditorView(syncManager: container.syncManager)
-            }
-        case .importHub:
-            NavigationStack {
-                ImportHubView(
-                    importManager: container.importManager,
-                    showSampleMusicOption: !container.libraryStore.hasSampleMusicImported,
-                    showsDoneButton: true,
-                    onOpenMacSync: { container.presentUtilitySheet(.macPairing) }
+                MobileSyncScopeEditorView(
+                    syncManager: container.syncManager,
+                    isPresentedAsSheet: true
                 )
             }
+            .mobilePresentationSizingPage()
+        case .importHub:
+            ImportHubModalHost(container: container)
+                .mobilePresentationSizingPage()
         }
     }
 }
 
-/// Hosts nested utility sheets and file pickers INSIDE compact sheets (Settings / Add Music / Mac Sync)
-/// so iOS presents them cleanly on top of the active sheet instead of silently dropping root sheets.
+/// Hosts `ImportHubView` inside its own sheet with a dedicated local Mac Sync sheet binding so
+/// tapping "Sync from Your Mac" never mutates a parent sheet binding in place (`IPH-M2`).
+private struct ImportHubModalHost: View {
+    @ObservedObject var container: MobileAppContainer
+    @State private var macSyncSheet: MobileAppContainer.ActiveUtilitySheet?
+
+    var body: some View {
+        NavigationStack {
+            ImportHubView(
+                importManager: container.importManager,
+                showSampleMusicOption: !container.libraryStore.hasSampleMusicImported,
+                showsDoneButton: true,
+                onOpenMacSync: {
+                    macSyncSheet = container.syncManager.pairedPeers.isEmpty ? .macPairing : .macSync
+                }
+            )
+        }
+        .sheet(item: $macSyncSheet) { nested in
+            UtilitySheetDestinationView(container: container, sheet: nested)
+                .mobileSheetTheme()
+        }
+    }
+}
+
+/// Hosts nested utility sheets and file pickers ONLY when mounted inside a compact sheet
+/// (Settings / Add Music / Mac Sync on iPhone or narrow Split View), preventing duplicate
+/// presentation hosts on iPad regular-width columns (`IPD-B2`).
 private struct CompactNestedSheetHost<Content: View>: View {
     @ObservedObject var container: MobileAppContainer
+    @ObservedObject var presentation: MobileScenePresentationState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let content: () -> Content
 
-    init(container: MobileAppContainer, @ViewBuilder content: @escaping () -> Content) {
+    init(
+        container: MobileAppContainer,
+        presentation: MobileScenePresentationState,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
         self.container = container
+        self.presentation = presentation
         self.content = content
     }
 
+    @ViewBuilder
     var body: some View {
-        content()
-            .sheet(item: $container.compactNestedSheet) { sheet in
-                UtilitySheetDestinationView(container: container, sheet: sheet)
-                    .mobileTheme(
-                        cosmetics: container.libraryStore.cosmetics,
-                        entitlement: container.supporterManager.entitlement
-                    )
-            }
-            .fileImporter(
-                isPresented: $container.isPickingFilesInsideCompactSheet,
-                allowedContentTypes: ImportHubView.importableAudioContentTypes + [.folder],
-                allowsMultipleSelection: true
-            ) { result in
-                if case .success(let urls) = result, !urls.isEmpty {
-                    Task {
-                        await container.importManager.importFileURLs(urls, linkFolderIfPossible: true)
-                        await container.libraryStore.reload()
+        if horizontalSizeClass == .regular {
+            content()
+        } else {
+            content()
+                .sheet(item: $presentation.compactNestedSheet) { sheet in
+                    UtilitySheetDestinationView(container: container, sheet: sheet)
+                        .mobileTheme(
+                            cosmetics: container.libraryStore.cosmetics,
+                            entitlement: container.supporterManager.entitlement
+                        )
+                }
+                .fileImporter(
+                    isPresented: $presentation.isPickingFilesInsideCompactSheet,
+                    allowedContentTypes: ImportHubView.importableAudioContentTypes + [.folder],
+                    allowsMultipleSelection: true
+                ) { result in
+                    if case .success(let urls) = result, !urls.isEmpty {
+                        Task {
+                            await container.importManager.importFileURLs(urls, linkFolderIfPossible: true)
+                            await container.libraryStore.reload()
+                        }
                     }
                 }
-            }
+        }
     }
 }
 
@@ -583,22 +884,15 @@ private struct CompactNowPlayingSheetHost: View {
     @ObservedObject var libraryStore: MobileLibraryStore
     @ObservedObject var playback: MobilePlaybackController
     @ObservedObject var supporter: SupporterStoreManager
-    @State private var editingTrack: Track?
+    @Binding var panel: IPadNowPlayingPanel?
 
     var body: some View {
         NowPlayingView(
             controller: playback,
-            style: supporter.entitlement.isSupporter
-                ? libraryStore.cosmetics.nowPlayingStyle
-                : .standard,
-            onEditTags: { track in
-                editingTrack = track
-            }
+            style: supporter.entitlement.isSupporter ? libraryStore.cosmetics.nowPlayingStyle : .standard,
+            panel: $panel
         )
-        .sheet(item: $editingTrack) { track in
-            MobileTagEditorSheet(tracks: [track], store: libraryStore)
-                .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
-        }
+        .environment(\.nowPlayingLibrary, libraryStore)
     }
 }
 
@@ -635,7 +929,10 @@ private struct IPadNowPlayingSheetHost: View {
     var body: some View {
         let state = IPadNowPlayingState(from: playback)
         let actions = container.makeNowPlayingActions(
-            openNowPlayingWindow: openNowPlayingWindow,
+            openNowPlayingWindow: {
+                openNowPlayingWindow()
+                dismiss()
+            },
             onOpenEQ: { localSheet = .eq },
             onOpenSleepTimer: { localSheet = .sleepTimer },
             onDismiss: { dismiss() }
@@ -651,44 +948,25 @@ private struct IPadNowPlayingSheetHost: View {
                 MobileArtworkImage(
                     artworkHash: track?.artworkHash,
                     trackFilePath: track?.filePath,
-                    size: 360,
-                    cornerRadius: MobileDesignTokens.artworkHeroRadius
+                    size: 440,
+                    cornerRadius: MobileDesignTokens.artworkHeroRadius,
+                    showsBorder: false
                 )
-            },
-            upNext: {
-                IPadDefaultUpNextPanel(state: state, actions: actions)
-            },
-            savedQueues: {
-                IPadDefaultSavedQueuesPanel(state: state, actions: actions)
-            },
-            lyrics: { _, currentTime, onSeek in
-                LyricsView(
-                    lyrics: playback.currentLyrics,
-                    syncedLines: playback.parsedSyncedLyrics,
-                    currentTime: currentTime,
-                    onSeek: onSeek
-                )
-            },
-            airPlayControl: {
-                ZStack {
-                    IPadDefaultAirPlayButton(routeName: playback.telemetry.outputRouteName)
-                    AirPlayRoutePickerRepresentable(tintColor: .clear, activeTintColor: .clear)
-                        .opacity(0.02)
-                }
-                .fixedSize()
             }
         )
+        .environment(\.nowPlayingLibrary, libraryStore)
         .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
         .sheet(item: $localSheet) { sheet in
             switch sheet {
             case .eq:
                 PerRouteEQSheet(controller: playback)
                     .mobilePresentationSizingPage()
-                    .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
+                    .mobileSheetTheme()
             case .sleepTimer:
                 SleepTimerSheet(controller: playback)
+                    .mobilePresentationSizingForm()
                     .presentationDetents([.medium, .large])
-                    .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
+                    .mobileSheetTheme()
             }
         }
     }
@@ -731,21 +1009,24 @@ private struct SonoKeepNowPlayingSceneRoot: View {
                 MobileArtworkImage(
                     artworkHash: track?.artworkHash,
                     trackFilePath: track?.filePath,
-                    size: 360,
-                    cornerRadius: MobileDesignTokens.artworkHeroRadius
+                    size: 440,
+                    cornerRadius: MobileDesignTokens.artworkHeroRadius,
+                    showsBorder: false
                 )
             }
         )
+        .environment(\.nowPlayingLibrary, libraryStore)
         .sheet(item: $localSheet) { sheet in
             switch sheet {
             case .eq:
                 PerRouteEQSheet(controller: playback)
                     .mobilePresentationSizingPage()
-                    .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
+                    .mobileSheetTheme()
             case .sleepTimer:
                 SleepTimerSheet(controller: playback)
+                    .mobilePresentationSizingForm()
                     .presentationDetents([.medium, .large])
-                    .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
+                    .mobileSheetTheme()
             }
         }
     }

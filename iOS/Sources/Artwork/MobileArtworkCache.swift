@@ -4,6 +4,7 @@ import ImageIO
 import SonoKeepCore
 import SonoKeepMetadata
 import UIKit
+import UniformTypeIdentifiers
 
 /// Off-main-thread artwork loader, exact-pixel `CGImageSource` thumbnail downscaler,
 /// bounded memory + disk cache, and subtle dominant-tint extractor.
@@ -567,8 +568,9 @@ public final class MobileArtworkCache: @unchecked Sendable {
               w > 0, h > 0 else {
             return nil
         }
-        let typeID = (CGImageSourceGetType(source) as String?)?.lowercased() ?? ""
-        let mime = typeID.contains("png") ? "image/png" : "image/jpeg"
+        let typeID = CGImageSourceGetType(source) as String?
+        let mime = typeID.flatMap { UTType($0)?.preferredMIMEType }
+            ?? ((typeID?.lowercased().contains("png") == true) ? "image/png" : "image/jpeg")
         return (w, h, mime)
     }
 

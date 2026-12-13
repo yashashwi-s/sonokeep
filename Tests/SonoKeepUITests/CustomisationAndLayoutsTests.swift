@@ -660,10 +660,15 @@ final class CustomisationAndLayoutsTests: XCTestCase {
             }
         }
 
-        // System accent leaves buttonTint nil so macOS native accent drives prominent buttons
+        // System accent leaves buttonTint nil on color themes (macOS native accent drives prominent buttons),
+        // while Studio Mono + System provides an explicit monochrome fill meeting WCAG AA white-text contrast.
         for surface in SKThemePreset.allCases {
             let sysPalette = SKTokens.palette(for: surface, accent: .system, increaseContrast: false)
-            XCTAssertNil(sysPalette.buttonTint)
+            if surface == .studioMono {
+                XCTAssertNotNil(sysPalette.buttonTint)
+            } else {
+                XCTAssertNil(sysPalette.buttonTint)
+            }
         }
 
         // Accent selection is 100% free, undoable, and persists across relaunch

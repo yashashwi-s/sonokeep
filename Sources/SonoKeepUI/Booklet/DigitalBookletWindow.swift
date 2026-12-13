@@ -443,7 +443,7 @@ private struct BookletThumbnailCell: View {
             }
             .padding(SKTokens.space8)
             .frame(maxWidth: .infinity)
-            .background(isSelected ? palette.accent.opacity(0.08) : Color.clear)
+            .background(isSelected ? palette.accentSoftFill : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -491,6 +491,7 @@ public struct DigitalBookletWindowView: View {
 
     @State private var loadedImage: NSImage?
     @State private var loadedImageURL: URL?
+    @State private var imageLoadFailed: Bool = false
 
     public init(
         session: DigitalBookletSession,
@@ -507,14 +508,7 @@ public struct DigitalBookletWindowView: View {
     }
 
     private var canvasNSColor: NSColor {
-        switch palette.preset {
-        case .braunPaper:
-            return NSColor(red: 243.0 / 255.0, green: 241.0 / 255.0, blue: 236.0 / 255.0, alpha: 1.0)
-        case .braunGraphite:
-            return NSColor(red: 27.0 / 255.0, green: 27.0 / 255.0, blue: 26.0 / 255.0, alpha: 1.0)
-        case .studio, .studioMono:
-            return .windowBackgroundColor
-        }
+        palette.backgroundNSColor
     }
 
     public var body: some View {
@@ -579,7 +573,7 @@ public struct DigitalBookletWindowView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(session.selectedIndex <= 0)
-                    .help("Previous page (Left Arrow)")
+                    .help("Previous page (←)")
                     .accessibilityLabel("Previous page")
 
                     Text("\(session.selectedIndex + 1) / \(session.items.count)")
@@ -597,7 +591,7 @@ public struct DigitalBookletWindowView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(session.selectedIndex >= session.items.count - 1)
-                    .help("Next page (Right Arrow)")
+                    .help("Next page (→)")
                     .accessibilityLabel("Next page")
                 }
             }
@@ -622,7 +616,7 @@ public struct DigitalBookletWindowView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .help("Zoom out (Cmd+-)")
+                .help("Zoom out (⌘-)")
                 .accessibilityLabel("Zoom out")
 
                 Button {
@@ -635,7 +629,9 @@ public struct DigitalBookletWindowView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .help("Fit to window")
+                .help("Reset zoom to fit window (⌘0)")
+                .accessibilityLabel("Reset zoom to fit window")
+                .accessibilityValue(session.autoFit ? "Fit" : "\(Int((session.zoomScale * 100).rounded())) percent")
 
                 Button {
                     session.zoomIn()
@@ -645,7 +641,7 @@ public struct DigitalBookletWindowView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .help("Zoom in (Cmd+=)")
+                .help("Zoom in (⌘=)")
                 .accessibilityLabel("Zoom in")
             }
         }
@@ -727,6 +723,28 @@ public struct DigitalBookletWindowView: View {
                                             .stroke(palette.hairline, lineWidth: hairline)
                                     )
                                     .accessibilityLabel("\(kind.displayName): \(displayName)")
+                            } else if imageLoadFailed, loadedImageURL == url {
+                                VStack(spacing: SKTokens.space8) {
+                                    Image(systemName: "exclamationmark.triangle")
+                                        .font(.system(size: 24, weight: .light))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .accessibilityHidden(true)
+                                    Text("Couldn't load image")
+                                        .font(SKTokens.bodyFont(textSize, weight: .medium))
+                                        .foregroundStyle(palette.ink)
+                                    Text(url.lastPathComponent)
+                                        .font(SKTokens.captionFont(textSize))
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Button("Show in Finder") {
+                                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .padding(.top, 4)
+                                }
+                                .padding(SKTokens.space16)
                             } else {
                                 ProgressView()
                                     .controlSize(.regular)
@@ -759,17 +777,58 @@ public struct DigitalBookletWindowView: View {
               case .image(let url, _, _) = item.content else {
             return
         }
-        if loadedImageURL == url && loadedImage != nil { return }
+        if loadedImageURL == url && (loadedImage != nil || imageLoadFailed) { return }
         loadedImageURL = url
         loadedImage = nil
+        imageLoadFailed = false
         Task.detached(priority: .userInitiated) {
             let img = NSImage(contentsOf: url)
             await MainActor.run {
                 if self.loadedImageURL == url {
                     self.loadedImage = img
+                    self.imageLoadFailed = (img == nil)
                 }
             }
         }
+    }
+}
+
+private final class WeakBookletWindowBox {
+    weak var window: NSWindow?
+    init(_ window: NSWindow?) {
+        self.window = window
+    }
+}
+
+private struct DigitalBookletThemedHostView: View {
+    @ObservedObject var appState: AppState
+    let session: DigitalBookletSession
+    let windowBox: WeakBookletWindowBox
+    let onClose: () -> Void
+    let onTogglePlayPause: (() -> Void)?
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private func syncWindow() {
+        let palette = SKTokens.palette(
+            for: appState.preferences.themePreset,
+            accent: appState.preferences.accentColor,
+            increaseContrast: contrast == .increased
+        )
+        SKTokens.syncWindowAppearance(windowBox.window, for: palette)
+        windowBox.window?.backgroundColor = palette.backgroundNSColor
+    }
+
+    var body: some View {
+        DigitalBookletWindowView(
+            session: session,
+            onClose: onClose,
+            onTogglePlayPause: onTogglePlayPause
+        )
+        .skThemedPresentation(appState: appState)
+        .onAppear { syncWindow() }
+        .onChange(of: appState.preferences.themePreset) { _, _ in syncWindow() }
+        .onChange(of: appState.preferences.accentColor) { _, _ in syncWindow() }
+        .onChange(of: contrast) { _, _ in syncWindow() }
     }
 }
 
@@ -789,6 +848,7 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
         artistName: String,
         palette: SKTokens.Palette = SKTokens.palette(for: .studio),
         textSize: SKTextSize = .standard,
+        appState: AppState? = nil,
         onTogglePlayPause: (() -> Void)? = nil
     ) {
         let bookletSession = DigitalBookletSession(
@@ -810,19 +870,33 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
         window.setContentSize(NSSize(width: 900, height: 700))
         window.center()
         window.isReleasedWhenClosed = false
+        window.backgroundColor = palette.backgroundNSColor
+        SKTokens.syncWindowAppearance(window, for: palette)
 
         super.init(window: window)
         window.delegate = self
 
-        let rootView = DigitalBookletWindowView(
-            session: bookletSession,
-            onClose: { [weak self] in self?.close() },
-            onTogglePlayPause: onTogglePlayPause
-        )
-        .environment(\.skPalette, palette)
-        .environment(\.skTextSize, textSize)
-
-        window.contentViewController = NSHostingController(rootView: rootView)
+        if let appState {
+            let themedRoot = DigitalBookletThemedHostView(
+                appState: appState,
+                session: bookletSession,
+                windowBox: WeakBookletWindowBox(window),
+                onClose: { [weak self] in self?.close() },
+                onTogglePlayPause: onTogglePlayPause
+            )
+            window.contentViewController = NSHostingController(rootView: themedRoot)
+        } else {
+            let rootView = DigitalBookletWindowView(
+                session: bookletSession,
+                onClose: { [weak self] in self?.close() },
+                onTogglePlayPause: onTogglePlayPause
+            )
+            .environment(\.skPalette, palette)
+            .environment(\.skTextSize, textSize)
+            .tint(palette.buttonTint)
+            .preferredColorScheme(palette.preferredColorScheme)
+            window.contentViewController = NSHostingController(rootView: rootView)
+        }
         installKeyMonitor()
     }
 
@@ -845,10 +919,13 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
         artistName: String = "",
         palette: SKTokens.Palette = SKTokens.palette(for: .studio),
         textSize: SKTextSize = .standard,
+        appState: AppState? = nil,
         onTogglePlayPause: (() -> Void)? = nil
     ) -> DigitalBookletWindowController {
         let key = albumDirectoryURL.standardizedFileURL.path
         if let existing = openControllersByDirectory[key] {
+            SKTokens.syncWindowAppearance(existing.window, for: palette)
+            existing.window?.backgroundColor = palette.backgroundNSColor
             existing.showWindow(nil)
             existing.window?.makeKeyAndOrderFront(nil)
             return existing
@@ -859,6 +936,7 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
             artistName: artistName,
             palette: palette,
             textSize: textSize,
+            appState: appState,
             onTogglePlayPause: onTogglePlayPause
         )
         openControllersByDirectory[key] = controller
@@ -871,7 +949,11 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
     @discardableResult
     public static func open(for track: Track, appState: AppState) -> DigitalBookletWindowController {
         let dirURL = URL(fileURLWithPath: track.filePath).deletingLastPathComponent()
-        let palette = SKTokens.palette(for: appState.preferences.themePreset)
+        let palette = SKTokens.palette(
+            for: appState.preferences.themePreset,
+            accent: appState.preferences.accentColor,
+            increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        )
         let textSize = appState.preferences.textSize
         return open(
             albumDirectoryURL: dirURL,
@@ -879,6 +961,7 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
             artistName: track.albumArtistDisplay,
             palette: palette,
             textSize: textSize,
+            appState: appState,
             onTogglePlayPause: { [weak appState] in
                 appState?.togglePlayPause()
             }
@@ -927,7 +1010,7 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
                 return nil
             }
 
-            // Cmd+= / Cmd++ zooms in; Cmd+- zooms out
+            // Cmd+= / Cmd++ zooms in; Cmd+- zooms out; Cmd+0 resets to fit
             if flags.contains(.command) {
                 let chars = event.charactersIgnoringModifiers ?? ""
                 if chars == "=" || chars == "+" {
@@ -936,6 +1019,10 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
                 }
                 if chars == "-" {
                     self.session.zoomOut()
+                    return nil
+                }
+                if chars == "0" {
+                    self.session.resetFit()
                     return nil
                 }
             }

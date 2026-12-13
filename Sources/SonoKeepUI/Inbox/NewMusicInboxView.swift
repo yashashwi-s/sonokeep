@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ImageIO
 import SwiftUI
 import SonoKeepCore
 import SonoKeepMetadata
@@ -360,24 +361,32 @@ public struct RuleBasedOrganizationEditorView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: SKTokens.space16) {
-            headerSection
-            tokenChipSection
-            livePreviewSection
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SKTokens.space16) {
+                    headerSection
+                    tokenChipSection
+                    livePreviewSection
 
-            if evaluation.hasWarnings {
-                warningsSection
-            }
+                    if evaluation.hasWarnings {
+                        warningsSection
+                    }
 
-            if showBeforeAfterList && !tracks.isEmpty {
-                beforeAfterSection
+                    if showBeforeAfterList && !tracks.isEmpty {
+                        beforeAfterSection
+                    }
+                }
+                .padding(SKTokens.space16)
             }
 
             if showApplyControls {
+                Divider()
                 footerControls
+                    .padding(.horizontal, SKTokens.space16)
+                    .padding(.vertical, SKTokens.space12)
+                    .background(palette.surface)
             }
         }
-        .padding(SKTokens.space16)
         .background(palette.background)
     }
 
@@ -465,12 +474,12 @@ public struct RuleBasedOrganizationEditorView: View {
             VStack(alignment: .leading, spacing: SKTokens.space8) {
                 ForEach(sampleThreeItems) { item in
                     HStack(alignment: .firstTextBaseline, spacing: SKTokens.space8) {
-                        Text("->")
+                        Text("→")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.tertiaryInk)
                         Text(item.relativeDestinationPath)
                             .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(item.hasCollision ? SKTokens.criticalColor : palette.ink)
+                            .foregroundStyle(item.hasCollision ? palette.criticalTextColor : palette.ink)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .help(item.destinationPath)
@@ -478,7 +487,7 @@ public struct RuleBasedOrganizationEditorView: View {
                         if item.hasCollision {
                             Text("COLLISION")
                                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
-                                .foregroundStyle(SKTokens.criticalColor)
+                                .foregroundStyle(palette.criticalTextColor)
                         } else if !item.sanitizedCharacters.isEmpty {
                             Text("SANITIZED")
                                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
@@ -500,10 +509,10 @@ public struct RuleBasedOrganizationEditorView: View {
             if evaluation.collisionCount > 0 {
                 HStack(spacing: SKTokens.space8) {
                     Image(systemName: "exclamationmark.octagon")
-                        .foregroundStyle(SKTokens.criticalColor)
+                        .foregroundStyle(palette.criticalTextColor)
                     Text("\(evaluation.collisionCount) path \(evaluation.collisionCount == 1 ? "collision" : "collisions") detected. Duplicate filenames will receive numeric suffixes.")
                         .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(SKTokens.criticalColor)
+                        .foregroundStyle(palette.criticalTextColor)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -566,7 +575,7 @@ public struct RuleBasedOrganizationEditorView: View {
                                 .help(item.sourcePath)
                             Text("→ \(item.destinationPath)")
                                 .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(item.hasCollision ? SKTokens.criticalColor : palette.ink)
+                                .foregroundStyle(item.hasCollision ? palette.criticalTextColor : palette.ink)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .help(item.destinationPath)
@@ -607,13 +616,16 @@ public struct RuleBasedOrganizationEditorView: View {
                         onDone()
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
+                    .keyboardShortcut(.defaultAction)
                 } else {
-                    Button("Done") {
+                    Button("Cancel") {
                         onDone()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
                 }
             }
 
@@ -622,7 +634,9 @@ public struct RuleBasedOrganizationEditorView: View {
                     onApply(evaluation.organizePlan)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
+                .keyboardShortcut(.defaultAction)
                 .disabled(tracks.isEmpty || evaluation.organizePlan.filter(\.willChange).isEmpty)
             }
         }
@@ -712,6 +726,8 @@ public final class InboxSessionStore: ObservableObject {
     public let inboxService: NewMusicInboxService
     @Published public var extractedStagingDirs: [URL] = []
     @Published public var lastFiledGroupsBackup: [InboxAlbumGroup] = []
+    @Published public var restoredGroupsFromUndo: [InboxAlbumGroup] = []
+    @Published public var lastUndoRevision: Int = 0
     @Published public var customDestinationURL: URL?
 
     private let bookmarksDefaultsKey = "audio.sonokeep.inboxWatchFolderBookmarks.v1"
@@ -771,6 +787,49 @@ public final class InboxSessionStore: ObservableObject {
         }
         return FileManager.default.homeDirectoryForCurrentUser.path
     }
+
+    @discardableResult
+    public func undoLastFiling(appState: AppState) async -> (undoneCount: Int, error: String?) {
+        let resolvedWatch = resolveScopedURLs(for: appState.preferences.inboxWatchFolders)
+        let destRoot: URL? = {
+            if let custom = customDestinationURL { return custom }
+            if let first = appState.sources.first?.rootPath, !first.isEmpty {
+                return URL(fileURLWithPath: first, isDirectory: true)
+            }
+            return nil
+        }()
+        let destScoped = destRoot?.startAccessingSecurityScopedResource() ?? false
+        defer {
+            if destScoped, let destRoot { destRoot.stopAccessingSecurityScopedResource() }
+            for handle in resolvedWatch.scopedHandles { handle.stopAccessingSecurityScopedResource() }
+        }
+
+        let service = inboxService
+        let policy = appState.preferences.tagWritePolicy
+        do {
+            let undone = try await Task.detached(priority: .userInitiated) {
+                try service.undoLastFiling(policy: policy)
+            }.value
+            let undoneTrackIDs = Set(undone.flatMap { $0.filedTracks.map(\.id) })
+            if !undoneTrackIDs.isEmpty {
+                await appState.removeTracksFromLibrary(undoneTrackIDs)
+            }
+            if !lastFiledGroupsBackup.isEmpty {
+                restoredGroupsFromUndo = lastFiledGroupsBackup
+                lastFiledGroupsBackup = []
+            } else {
+                restoredGroupsFromUndo = []
+            }
+            lastUndoRevision &+= 1
+            let message = "Restored \(undone.count) \(undone.count == 1 ? "album" : "albums") back to Inbox."
+            appState.showToast("Undo Filing", detail: message)
+            return (undone.count, nil)
+        } catch {
+            let message = UserFacingErrorFormatter.format(error, fallback: "Could not undo the last filing.")
+            appState.showToast("Undo Failed", detail: message, isError: true)
+            return (0, message)
+        }
+    }
 }
 
 public struct NewMusicInboxView: View {
@@ -797,6 +856,8 @@ public struct NewMusicInboxView: View {
     @State private var expandedGroupIDs: Set<UUID> = []
     @State private var verdictsByTrackID: [UUID: SpectralVerdict] = [:]
     @State private var cutoffsByTrackID: [UUID: Double] = [:]
+    @State private var sidecarThumbnailCache: [URL: NSImage] = [:]
+    @State private var sidecarDimensionCache: [URL: Int] = [:]
 
     @State private var isScanning: Bool = false
     @State private var isFiling: Bool = false
@@ -944,8 +1005,26 @@ public struct NewMusicInboxView: View {
         .onChange(of: appState.preferences.organizationRuleTemplate) { _, _ in
             Task { await scanWatchFolders() }
         }
+        .onChange(of: sessionStore.lastUndoRevision) { _, _ in
+            if !sessionStore.restoredGroupsFromUndo.isEmpty {
+                let restored = sessionStore.restoredGroupsFromUndo
+                sessionStore.restoredGroupsFromUndo = []
+                let existingIDs = Set(albumGroups.map(\.id))
+                let toInsert = restored.filter { !existingIDs.contains($0.id) }
+                if !toInsert.isEmpty {
+                    albumGroups.insert(contentsOf: toInsert, at: 0)
+                }
+                appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
+            } else {
+                Task { await scanWatchFolders() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteFileInbox"))) { _ in
+            Task { await fileGroupsIntoLibrary(selectedGroups) }
+        }
         .sheet(isPresented: $showWatchFoldersSheet) {
             watchFoldersSheet
+                .skThemedPresentation(appState: appState)
         }
         .sheet(isPresented: $showRuleEditorSheet) {
             RuleBasedOrganizationEditorView(
@@ -969,9 +1048,11 @@ public struct NewMusicInboxView: View {
                 }
             )
             .frame(minWidth: 620, minHeight: 420)
+            .skThemedPresentation(appState: appState)
         }
         .sheet(item: $spectrogramTrack) { track in
             SpectrogramSheetView(track: track)
+                .skThemedPresentation(appState: appState)
         }
     }
 
@@ -1069,6 +1150,7 @@ public struct NewMusicInboxView: View {
                     chooseAndAddWatchFolders()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.regular)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1249,7 +1331,7 @@ public struct NewMusicInboxView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .disabled(!canModifyFiles || isFiling || !group.isReadyToFile)
-                            .help(canModifyFiles ? "File \(group.album) into Library" : "Enable Read & Write Tags in Settings to file into Library")
+                            .help(canModifyFiles ? "File \(group.album) into Library" : "Turn on Safe Tag Writing in Settings ▸ General to file into Library")
                         }
 
                         Button("Spectrogram") {
@@ -1311,7 +1393,7 @@ public struct NewMusicInboxView: View {
             Button("File into Library") {
                 Task { await fileGroupsIntoLibrary([group]) }
             }
-            .disabled(!group.isReadyToFile)
+            .disabled(!canModifyFiles || isFiling || !group.isReadyToFile)
             Button("Show Spectrogram") {
                 if let first = group.tracks.first?.track {
                     openSpectrogram(for: first)
@@ -1339,23 +1421,48 @@ public struct NewMusicInboxView: View {
         let maxArtDim = maxArtworkDimension(for: group)
 
         return HStack(spacing: SKTokens.space8) {
-            Text(missingTags ? "Tags !" : "Tags ✓")
+            if missingTags {
+                Text("Tags missing")
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.cautionTextColor)
+                    .accessibilityLabel("Tags incomplete")
+            } else {
+                HStack(spacing: 3) {
+                    Text("Tags")
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .semibold))
+                }
                 .font(SKTokens.monoCaption(textSize))
-                .foregroundStyle(missingTags ? palette.cautionTextColor : palette.ink)
-                .accessibilityLabel(missingTags ? "Tags incomplete" : "Tags complete")
+                .foregroundStyle(palette.ink)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Tags complete")
+            }
 
             if missingArt {
                 Text("Art missing")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.cautionTextColor)
             } else if maxArtDim > 0 {
-                Text("Art ✓ \(maxArtDim)px")
-                    .font(SKTokens.monoCaption(textSize).monospacedDigit())
-                    .foregroundStyle(lowResArt ? palette.cautionTextColor : palette.ink)
+                HStack(spacing: 3) {
+                    Text("Art")
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .semibold))
+                    Text("\(maxArtDim)px")
+                }
+                .font(SKTokens.monoCaption(textSize).monospacedDigit())
+                .foregroundStyle(lowResArt ? palette.cautionTextColor : palette.ink)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Artwork \(maxArtDim) pixels")
             } else {
-                Text("Art ✓")
-                    .font(SKTokens.monoCaption(textSize))
-                    .foregroundStyle(palette.ink)
+                HStack(spacing: 3) {
+                    Text("Art")
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .semibold))
+                }
+                .font(SKTokens.monoCaption(textSize))
+                .foregroundStyle(palette.ink)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Artwork present")
             }
 
             if verdict != .unscanned {
@@ -1473,7 +1580,7 @@ public struct NewMusicInboxView: View {
                                 .foregroundStyle(palette.tertiaryInk)
                                 .strikethrough()
                                 .lineLimit(1)
-                            Text("->")
+                            Text("→")
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.tertiaryInk)
                             Text(fix.suggestedValue)
@@ -1551,9 +1658,10 @@ public struct NewMusicInboxView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
-            .tint(palette.accent)
+            .tint(palette.buttonTint)
             .controlSize(.regular)
             .disabled(!canModifyFiles || selectedGroups.isEmpty || isFiling || !selectedGroups.contains(where: \.isReadyToFile))
+            .help(canModifyFiles ? "File selected albums into your library" : "Turn on Safe Tag Writing in Settings ▸ General to file into Library")
         }
         .padding(.horizontal, SKTokens.space16)
         .padding(.vertical, SKTokens.space12)
@@ -1622,27 +1730,30 @@ public struct NewMusicInboxView: View {
                     .foregroundStyle(palette.tertiaryInk)
                     .padding(.vertical, SKTokens.space16)
             } else {
-                VStack(spacing: SKTokens.space4) {
-                    ForEach(watchFolderURLs, id: \.path) { folder in
-                        HStack(spacing: SKTokens.space8) {
-                            Text(folder.path)
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.ink)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer()
-                            Button("Remove") {
-                                appState.preferences.inboxWatchFolders.removeAll { $0 == folder.path }
-                                appState.savePreferences()
+                ScrollView {
+                    VStack(spacing: SKTokens.space4) {
+                        ForEach(watchFolderURLs, id: \.path) { folder in
+                            HStack(spacing: SKTokens.space8) {
+                                Text(folder.path)
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.ink)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer()
+                                Button("Remove") {
+                                    appState.preferences.inboxWatchFolders.removeAll { $0 == folder.path }
+                                    appState.savePreferences()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .padding(.vertical, SKTokens.space4)
+                            Divider()
                         }
-                        .padding(.vertical, SKTokens.space4)
-                        Divider()
                     }
+                    .skCard(padding: SKTokens.space12)
                 }
-                .skCard(padding: SKTokens.space12)
+                .frame(maxHeight: 240)
             }
 
             HStack {
@@ -1658,7 +1769,9 @@ public struct NewMusicInboxView: View {
                     showWatchFoldersSheet = false
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
+                .keyboardShortcut(.cancelAction)
             }
         }
         .padding(SKTokens.space16)
@@ -1671,7 +1784,7 @@ public struct NewMusicInboxView: View {
     @ViewBuilder
     private func inboxArtworkThumbnail(for group: InboxAlbumGroup) -> some View {
         if let sidecar = group.sidecarArtworkURLs.first,
-           let nsImage = NSImage(contentsOf: sidecar) {
+           let nsImage = sidecarThumbnailCache[sidecar] {
             Image(nsImage: nsImage)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -1782,8 +1895,44 @@ public struct NewMusicInboxView: View {
                     }
                 }
             }
+
+            // Pre-decode sidecar artwork thumbnails and dimensions off the main thread
+            let sidecarURLs = Array(Set(result.albumGroups.compactMap { $0.sidecarArtworkURLs.first }))
+            if !sidecarURLs.isEmpty {
+                let decoded = await Task.detached(priority: .utility) {
+                    var thumbs: [URL: CGImage] = [:]
+                    var dims: [URL: Int] = [:]
+                    let thumbOpts: [CFString: Any] = [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 176,
+                        kCGImageSourceCreateThumbnailWithTransform: true
+                    ]
+                    for url in sidecarURLs {
+                        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { continue }
+                        if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
+                            let w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+                            let h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+                            let maxDim = max(w, h)
+                            if maxDim > 0 { dims[url] = maxDim }
+                        }
+                        if let cgImg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts as CFDictionary) {
+                            thumbs[url] = cgImg
+                        }
+                    }
+                    return (thumbs, dims)
+                }.value
+                var nsThumbs: [URL: NSImage] = [:]
+                for (url, cgImg) in decoded.0 {
+                    nsThumbs[url] = NSImage(cgImage: cgImg, size: NSSize(width: 88, height: 88))
+                }
+                sidecarThumbnailCache = nsThumbs
+                sidecarDimensionCache = decoded.1
+            } else {
+                sidecarThumbnailCache = [:]
+                sidecarDimensionCache = [:]
+            }
         } catch {
-            errorMessage = "Inbox scan failed: \(error.localizedDescription)"
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not scan Inbox watch folders.")
         }
     }
 
@@ -1834,7 +1983,7 @@ public struct NewMusicInboxView: View {
             pendingArchives.removeAll { $0.id == archive.id }
             await scanWatchFolders()
         } catch {
-            errorMessage = "Could not extract \(archive.archiveURL.lastPathComponent): \(error.localizedDescription)"
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not extract \(archive.archiveURL.lastPathComponent).")
         }
     }
 
@@ -1901,9 +2050,10 @@ public struct NewMusicInboxView: View {
             focusedGroupID = visibleAlbumGroups.first?.id
             appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
 
-            undoManager?.registerUndo(withTarget: sessionStore) { _ in
+            let capturedAppState = appState
+            undoManager?.registerUndo(withTarget: sessionStore) { target in
                 Task { @MainActor in
-                    await self.undoLastFiling()
+                    _ = await target.undoLastFiling(appState: capturedAppState)
                 }
             }
             undoManager?.setActionName("File Albums into Library")
@@ -1916,42 +2066,17 @@ public struct NewMusicInboxView: View {
             }
             showFilingToast(toastText, canUndo: true)
         } catch {
-            errorMessage = "Filing failed: \(error.localizedDescription)"
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not file albums into your library.")
         }
     }
 
     private func undoLastFiling() async {
         errorMessage = nil
-        // P1-A: Re-acquire security-scoped bookmarks for watch folders and library destination root
-        // so sandboxed Undo works even after an app relaunch.
-        let resolvedWatch = sessionStore.resolveScopedURLs(for: appState.preferences.inboxWatchFolders)
-        let destRoot = resolvedLibraryRootURL
-        let destScoped = destRoot?.startAccessingSecurityScopedResource() ?? false
-        defer {
-            if destScoped, let destRoot { destRoot.stopAccessingSecurityScopedResource() }
-            for handle in resolvedWatch.scopedHandles { handle.stopAccessingSecurityScopedResource() }
-        }
-
-        let service = inboxService
-        let policy = appState.preferences.tagWritePolicy
-        do {
-            let undone = try await Task.detached(priority: .userInitiated) {
-                try service.undoLastFiling(policy: policy)
-            }.value
-            let undoneTrackIDs = Set(undone.flatMap { $0.filedTracks.map(\.id) })
-            if !undoneTrackIDs.isEmpty {
-                await appState.removeTracksFromLibrary(undoneTrackIDs)
-            }
-            if !sessionStore.lastFiledGroupsBackup.isEmpty {
-                albumGroups.insert(contentsOf: sessionStore.lastFiledGroupsBackup, at: 0)
-                sessionStore.lastFiledGroupsBackup = []
-            } else {
-                await scanWatchFolders()
-            }
-            appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
-            showFilingToast("Restored \(undone.count) \(undone.count == 1 ? "album" : "albums") back to Inbox.", canUndo: false)
-        } catch {
-            errorMessage = "Undo failed: \(error.localizedDescription)"
+        let result = await sessionStore.undoLastFiling(appState: appState)
+        if let err = result.error {
+            errorMessage = err
+        } else if result.undoneCount > 0 {
+            showFilingToast("Restored \(result.undoneCount) \(result.undoneCount == 1 ? "album" : "albums") back to Inbox.", canUndo: false)
         }
     }
 
@@ -2104,7 +2229,7 @@ public struct NewMusicInboxView: View {
 
     private func displayDestinationPath(for group: InboxAlbumGroup) -> String {
         let raw = group.proposedDestinationDirectory?.path ?? libraryRootURL.path
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let home = InboxSessionStore.realUserHomePath()
         if raw.hasPrefix(home) {
             return "~" + raw.dropFirst(home.count) + "/"
         }
@@ -2145,8 +2270,8 @@ public struct NewMusicInboxView: View {
         let embeddedMax = group.tracks.map { max($0.track.artworkWidth, $0.track.artworkHeight) }.max() ?? 0
         if embeddedMax > 0 { return embeddedMax }
         if let sidecar = group.sidecarArtworkURLs.first,
-           let img = NSImage(contentsOf: sidecar) {
-            return Int(max(img.size.width, img.size.height))
+           let cached = sidecarDimensionCache[sidecar] {
+            return cached
         }
         return 0
     }

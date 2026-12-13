@@ -143,16 +143,17 @@ public struct AppVolumeControlView: View {
             Image(systemName: "lock.fill")
                 .font(SKTokens.monoCaption(textSize, weight: .medium))
                 .foregroundStyle(palette.secondaryInk)
-                .frame(minWidth: 24, minHeight: 24)
+                .frame(minWidth: showReadout ? 24 : 16, minHeight: showReadout ? 24 : 20)
                 .accessibilityHidden(true)
 
-            Text(AppVolumeFormatter.bitPerfectBypassLabel)
+            Text(showReadout ? AppVolumeFormatter.bitPerfectBypassLabel : "Device volume")
                 .font(SKTokens.monoCaption(textSize))
                 .foregroundStyle(palette.secondaryInk)
                 .lineLimit(1)
+                .fixedSize(horizontal: !showReadout, vertical: false)
                 .truncationMode(.tail)
         }
-        .padding(.horizontal, SKTokens.space8)
+        .padding(.horizontal, showReadout ? SKTokens.space8 : 6)
         .padding(.vertical, 2)
         .background(palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
@@ -197,7 +198,7 @@ public struct AppVolumeControlView: View {
             .controlSize(.small)
             .tint(palette.accent)
             .frame(width: sliderWidth)
-            .help("In-app volume (Cmd+Up / Cmd+Down): \(AppVolumeFormatter.formattedReadout(for: volume, isMuted: isMuted, isExclusiveBitPerfect: false))")
+            .help("In-app volume (⌘↑ / ⌘↓): \(AppVolumeFormatter.formattedReadout(for: volume, isMuted: isMuted, isExclusiveBitPerfect: false))")
             .accessibilityLabel("In-app volume slider")
             .accessibilityValue(
                 AppVolumeFormatter.accessibilityValue(
@@ -273,23 +274,25 @@ public struct TransportAppVolumeControlView: View {
 
 // MARK: - Native AVKit AirPlay Route Picker Wrapper
 
-/// Native macOS `AVKit.AVRoutePickerView` wrapper for system AirPlay 2 & multi-room routing.
+/// Native macOS `AVKit.AVRoutePickerView` wrapper for system AirPlay 2 output routing.
 public struct SKAirPlayRoutePickerView: NSViewRepresentable {
+    @Environment(\.skPalette) private var palette
+
     public init() {}
 
     public func makeNSView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.isRoutePickerButtonBordered = true
-        picker.setRoutePickerButtonColor(.labelColor, for: .normal)
-        picker.setRoutePickerButtonColor(.controlAccentColor, for: .active)
+        picker.setRoutePickerButtonColor(palette.inkNSColor, for: .normal)
+        picker.setRoutePickerButtonColor(palette.buttonFillNSColor, for: .active)
         picker.setAccessibilityLabel("System AirPlay Picker")
-        picker.setAccessibilityHelp("Choose AirPlay 2 speakers and multi-room groups via macOS")
+        picker.setAccessibilityHelp("Choose AirPlay 2 speakers via macOS")
         return picker
     }
 
     public func updateNSView(_ nsView: AVRoutePickerView, context: Context) {
-        nsView.setRoutePickerButtonColor(.labelColor, for: .normal)
-        nsView.setRoutePickerButtonColor(.controlAccentColor, for: .active)
+        nsView.setRoutePickerButtonColor(palette.inkNSColor, for: .normal)
+        nsView.setRoutePickerButtonColor(palette.buttonFillNSColor, for: .active)
     }
 }
 
@@ -322,9 +325,6 @@ public struct AudioOutputPopoverView: View {
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    @State private var multiRoomTargets: [String: MultiRoomTargetState] = [:]
-    @State private var lastActiveDeviceUID: String?
 
     public init() {}
 
@@ -363,6 +363,13 @@ public struct AudioOutputPopoverView: View {
         appState.outputDevices.filter { $0.transportType == .airPlay }
     }
 
+    private var disconnectedSavedDeviceUIDs: [String] {
+        let connectedUIDs = Set(appState.outputDevices.map(\.uid))
+        return appState.preferences.perDeviceAudioSettings.keys
+            .filter { !connectedUIDs.contains($0) }
+            .sorted()
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             popoverHeader
@@ -370,33 +377,27 @@ public struct AudioOutputPopoverView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: SKTokens.space16) {
+                    SignalPathPopoverView(embedded: true)
+                    hairlineDivider
                     thisMacSection
                     hairlineDivider
                     airPlaySection
                 }
                 .padding(SKTokens.space16)
             }
-            .frame(maxHeight: 520)
+            .frame(maxHeight: 560)
         }
         .frame(width: 360)
         .background(palette.background)
         .onAppear {
             appState.beginOutputDiscovery()
             appState.refreshAudioDevices()
-            lastActiveDeviceUID = appState.activeOutputDevice?.uid
-            syncMultiRoomStateFromDiscovery(appState.networkRenderers)
         }
         .onDisappear {
             appState.endOutputDiscovery()
         }
-        .onChange(of: appState.activeOutputDevice?.uid) { _, newUID in
-            lastActiveDeviceUID = newUID
-        }
-        .onChange(of: appState.networkRenderers) { _, newRenderers in
-            syncMultiRoomStateFromDiscovery(newRenderers)
-        }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Audio Output and AirPlay")
+        .accessibilityLabel("Audio Output, Signal Path, and AirPlay")
     }
 
     // MARK: - Header
@@ -455,7 +456,69 @@ public struct AudioOutputPopoverView: View {
             if let active = appState.activeOutputDevice, active.transportType != .airPlay {
                 activeDeviceBitPerfectStrip(for: active)
             }
+
+            if !disconnectedSavedDeviceUIDs.isEmpty {
+                VStack(alignment: .leading, spacing: SKTokens.space4) {
+                    Text("DISCONNECTED")
+                        .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .padding(.top, SKTokens.space4)
+                        .accessibilityAddTraits(.isHeader)
+
+                    ForEach(disconnectedSavedDeviceUIDs, id: \.self) { uid in
+                        let saved = appState.preferences.perDeviceAudioSettings[uid]
+                        HStack(spacing: SKTokens.space8) {
+                            Image(systemName: "cable.connector.slash")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
+                                .frame(width: 20, alignment: .center)
+                                .accessibilityHidden(true)
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(Self.friendlyDeviceName(forUID: uid))
+                                    .font(SKTokens.bodyFont(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(1)
+                                Text(Self.savedSettingsSummary(saved))
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.tertiaryInk)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 4)
+
+                            Text("Disconnected")
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
+                        }
+                        .padding(.horizontal, SKTokens.space8)
+                        .padding(.vertical, SKTokens.space4)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("\(Self.friendlyDeviceName(forUID: uid)), Disconnected, \(Self.savedSettingsSummary(saved))")
+                    }
+                }
+            }
         }
+    }
+
+    internal static func friendlyDeviceName(forUID uid: String) -> String {
+        let components = uid.components(separatedBy: ":")
+        if let last = components.last, !last.isEmpty, last.count >= 3 {
+            return last.replacingOccurrences(of: "_", with: " ")
+        }
+        return uid
+    }
+
+    internal static func savedSettingsSummary(_ settings: PerDeviceAudioSettings?) -> String {
+        guard let settings else { return "Saved DAC profile" }
+        var tags: [String] = []
+        if settings.bitPerfectEnabled { tags.append("Bit-Perfect") }
+        if settings.exclusiveModeEnabled { tags.append("Exclusive") }
+        if settings.dsdOverPCM { tags.append("DoP") }
+        if let maxRate = settings.maxSampleRateHz, maxRate > 0 {
+            tags.append("Max \(PlayerIcons.formatSampleRate(maxRate))")
+        }
+        return tags.isEmpty ? "Saved profile · waiting for reconnect" : tags.joined(separator: " · ")
     }
 
     private func coreAudioDeviceRow(_ device: AudioDeviceInfo) -> some View {
@@ -558,6 +621,7 @@ public struct AudioOutputPopoverView: View {
     private func activeDeviceBitPerfectStrip(for device: AudioDeviceInfo) -> some View {
         let current = appState.preferences.perDeviceAudioSettings[device.uid]
             ?? PerDeviceAudioSettings(deviceUID: device.uid)
+        let isExclusiveLive = appState.signalPath.isExclusiveMode || appState.playbackEngine.isExclusiveModeActive
 
         return VStack(alignment: .leading, spacing: SKTokens.space8) {
             HStack(spacing: SKTokens.space12) {
@@ -578,7 +642,7 @@ public struct AudioOutputPopoverView: View {
                 .foregroundStyle(palette.ink)
 
                 if device.supportsHogMode {
-                    Toggle("Exclusive / Hog Mode", isOn: Binding(
+                    Toggle("Exclusive Mode", isOn: Binding(
                         get: { current.exclusiveModeEnabled },
                         set: { enabled in
                             var updated = current
@@ -593,6 +657,37 @@ public struct AudioOutputPopoverView: View {
                 }
 
                 Spacer()
+            }
+
+            if device.supportsHogMode && (current.exclusiveModeEnabled || isExclusiveLive) {
+                HStack(spacing: SKTokens.space4) {
+                    if isExclusiveLive {
+                        Image(systemName: "lock.fill")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.accent)
+                            .accessibilityHidden(true)
+                        Text("Exclusive Mode active · digital volume bypassed")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.ink)
+                    } else if appState.playbackStatus == .playing {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.cautionTextColor)
+                            .accessibilityHidden(true)
+                        Text("Exclusive Mode busy · using shared output")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.cautionTextColor)
+                    } else {
+                        Image(systemName: "lock.open")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .accessibilityHidden(true)
+                        Text("Exclusive Mode armed · engages during playback")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                }
+                .accessibilityElement(children: .combine)
             }
         }
         .padding(SKTokens.space8)
@@ -663,7 +758,7 @@ public struct AudioOutputPopoverView: View {
 
             if appState.networkRenderers.isEmpty {
                 HStack(spacing: SKTokens.space8) {
-                    Text("Scanning local network for AirPlay, OpenHome, and Cast speakers...")
+                    Text("Scanning local network for AirPlay, OpenHome, and Cast speakers…")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
@@ -678,9 +773,9 @@ public struct AudioOutputPopoverView: View {
                     .controlSize(.small)
                 }
             } else {
-                VStack(spacing: SKTokens.space8) {
+                VStack(spacing: SKTokens.space4) {
                     ForEach(appState.networkRenderers) { renderer in
-                        networkRendererMultiRoomRow(renderer)
+                        networkRendererRow(renderer)
                     }
                 }
             }
@@ -734,98 +829,90 @@ public struct AudioOutputPopoverView: View {
         .buttonStyle(.plain)
     }
 
-    private func networkRendererMultiRoomRow(_ renderer: NetworkAudioRenderer) -> some View {
+    @ViewBuilder
+    private func networkRendererRow(_ renderer: NetworkAudioRenderer) -> some View {
         let matchedCoreAudio = appState.networkRendererDiscovery.matchingCoreAudioDevice(
             for: renderer,
             in: appState.outputDevices
         )
-        let targetState = multiRoomTargets[renderer.id] ?? MultiRoomTargetState(
-            id: renderer.id,
-            isSelected: matchedCoreAudio != nil && matchedCoreAudio?.uid == appState.activeOutputDevice?.uid,
-            volume: appState.volume
-        )
+        let isActive = matchedCoreAudio != nil && matchedCoreAudio?.uid == appState.activeOutputDevice?.uid
 
-        return VStack(alignment: .leading, spacing: SKTokens.space8) {
-            HStack(spacing: SKTokens.space8) {
-                Toggle(isOn: Binding(
-                    get: { targetState.isSelected },
-                    set: { checked in
-                        var updated = targetState
-                        updated.isSelected = checked
-                        multiRoomTargets[renderer.id] = updated
-                        if checked, let coreAudioDev = matchedCoreAudio {
-                            appState.selectOutputDevice(coreAudioDev)
-                        }
-                    }
-                )) {
-                    HStack(spacing: SKTokens.space8) {
-                        Image(systemName: PlayerIcons.symbol(for: renderer.rendererProtocol))
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(targetState.isSelected ? palette.ink : palette.secondaryInk)
-                            .frame(width: 16)
+        if let coreAudioDev = matchedCoreAudio {
+            Button {
+                appState.selectOutputDevice(coreAudioDev)
+            } label: {
+                networkRendererRowContent(
+                    renderer: renderer,
+                    matchedCoreAudio: coreAudioDev,
+                    trailingText: isActive ? nil : "Select",
+                    isActive: isActive
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(renderer.name), \(renderer.rendererProtocol.displayName)")
+            .accessibilityValue(isActive ? "Active output device" : "Ready to select")
+            .accessibilityAddTraits(isActive ? .isSelected : [])
+        } else {
+            let statusLabel: String = (renderer.rendererProtocol == .airPlay || renderer.rendererProtocol == .raop)
+                ? "Use System Picker"
+                : "Detected (read-only)"
+            networkRendererRowContent(
+                renderer: renderer,
+                matchedCoreAudio: nil,
+                trailingText: statusLabel,
+                isActive: false
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(renderer.name), \(renderer.rendererProtocol.displayName), \(statusLabel)")
+        }
+    }
 
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(renderer.name)
-                                .font(SKTokens.bodyFont(textSize, weight: targetState.isSelected ? .medium : .regular))
-                                .foregroundStyle(palette.ink)
-                                .lineLimit(1)
+    private func networkRendererRowContent(
+        renderer: NetworkAudioRenderer,
+        matchedCoreAudio: AudioDeviceInfo?,
+        trailingText: String?,
+        isActive: Bool
+    ) -> some View {
+        HStack(spacing: SKTokens.space8) {
+            Image(systemName: PlayerIcons.symbol(for: renderer.rendererProtocol))
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(isActive ? palette.ink : palette.secondaryInk)
+                .frame(width: 18, alignment: .center)
+                .accessibilityHidden(true)
 
-                            Text(networkRendererSubtitle(renderer, matchedCoreAudio: matchedCoreAudio))
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-                .toggleStyle(.checkbox)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(renderer.name)
+                    .font(SKTokens.bodyFont(textSize, weight: isActive ? .semibold : .regular))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
 
-                Spacer(minLength: SKTokens.space4)
-
-                Text(AppVolumeFormatter.formattedPercentage(for: targetState.volume, isMuted: false))
+                Text(networkRendererSubtitle(renderer, matchedCoreAudio: matchedCoreAudio))
                     .font(SKTokens.monoCaption(textSize))
-                    .monospacedDigit()
-                    .foregroundStyle(targetState.isSelected ? palette.ink : palette.tertiaryInk)
-                    .frame(width: 36, alignment: .trailing)
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(1)
             }
 
-            if targetState.isSelected {
-                HStack(spacing: SKTokens.space8) {
-                    Image(systemName: "speaker.wave.2")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .frame(width: 16)
-                        .accessibilityHidden(true)
+            Spacer(minLength: SKTokens.space4)
 
-                    Slider(
-                        value: Binding<Double>(
-                            get: { Double(targetState.volume) },
-                            set: { newValue in
-                                var updated = targetState
-                                updated.volume = AppVolumeFormatter.clamped(Float(newValue))
-                                multiRoomTargets[renderer.id] = updated
-                                if let coreAudioDev = matchedCoreAudio,
-                                   appState.activeOutputDevice?.uid == coreAudioDev.uid {
-                                    appState.volume = updated.volume
-                                }
-                            }
-                        ),
-                        in: 0.0...1.0
-                    )
-                    .controlSize(.small)
-                    .tint(palette.accent)
-                    .accessibilityLabel("\(renderer.name) volume")
-                    .accessibilityValue("\(AppVolumeFormatter.percentage(for: targetState.volume, isMuted: false)) percent")
-                }
-                .padding(.leading, 22)
+            if isActive {
+                Image(systemName: "checkmark")
+                    .font(SKTokens.captionFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.accent)
+            } else if let trailingText {
+                Text(trailingText)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.tertiaryInk)
             }
         }
-        .padding(SKTokens.space8)
-        .background(targetState.isSelected ? palette.surface : Color.clear)
+        .padding(.horizontal, SKTokens.space8)
+        .padding(.vertical, SKTokens.space8)
+        .contentShape(Rectangle())
+        .background(isActive ? palette.surface : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                 .stroke(
-                    targetState.isSelected ? palette.hairline : Color.clear,
+                    isActive ? palette.hairline : Color.clear,
                     lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
                 )
         )
@@ -844,21 +931,6 @@ public struct AudioOutputPopoverView: View {
             parts.append(model)
         }
         return parts.joined(separator: " · ")
-    }
-
-    private func syncMultiRoomStateFromDiscovery(_ renderers: [NetworkAudioRenderer]) {
-        for renderer in renderers where multiRoomTargets[renderer.id] == nil {
-            let matched = appState.networkRendererDiscovery.matchingCoreAudioDevice(
-                for: renderer,
-                in: appState.outputDevices
-            )
-            let active = matched != nil && matched?.uid == appState.activeOutputDevice?.uid
-            multiRoomTargets[renderer.id] = MultiRoomTargetState(
-                id: renderer.id,
-                isSelected: active,
-                volume: appState.volume
-            )
-        }
     }
 
     private var hairlineDivider: some View {

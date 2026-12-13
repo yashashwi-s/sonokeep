@@ -1,19 +1,50 @@
 import SwiftUI
 import UniformTypeIdentifiers
+#if canImport(UIKit)
+import UIKit
+#endif
 import SonoKeepCore
 
 /// Standalone import hub uniting Files & folder import, Linked Folders, Browser Wi-Fi Transfer,
 /// Music.app local non-DRM import, optional Mac Wi-Fi sync entry, and Sample Music.
 public struct ImportHubView: View {
+    private enum FilePickerMode {
+        case audioFiles
+        case linkedFolder
+        case copiedFolder
+
+        var allowedContentTypes: [UTType] {
+            switch self {
+            case .audioFiles:
+                return ImportHubView.importableAudioContentTypes
+            case .linkedFolder, .copiedFolder:
+                return [.folder]
+            }
+        }
+
+        var allowsMultipleSelection: Bool {
+            self == .audioFiles
+        }
+
+        var linkFolderIfPossible: Bool {
+            self == .linkedFolder
+        }
+    }
+
     @ObservedObject public var importManager: MobileImportManager
     public let showSampleMusicOption: Bool
     public let showsDoneButton: Bool
     public let onOpenMacSync: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
-    @State private var isPickingAudioFiles = false
-    @State private var isPickingLinkedFolder = false
-    @State private var isPickingCopiedFolder = false
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.iPadSelectSidebarDestination) private var iPadSelectSidebarDestination
+
+    @State private var isPresentingFileImporter = false
+    @State private var activeFilePickerMode: FilePickerMode = .audioFiles
+    @State private var pickerErrorMessage: String?
     @State private var appleMusicStatusMessage: String?
     @State private var folderPendingUnlink: LinkedFolderRecord?
 
@@ -43,36 +74,76 @@ public struct ImportHubView: View {
 
     public var body: some View {
         List {
-            if let onOpenMacSync {
+            if importManager.isImporting {
+                Section("Progress") {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text(importManager.importProgressText ?? "Importing audio")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+
+            if let pickerErrorMessage, !pickerErrorMessage.isEmpty {
+                Section("Import Error") {
+                    Label(pickerErrorMessage, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(palette.criticalColor)
+                }
+            }
+
+            if let refusal = importManager.lastRefusalMessage, !refusal.isEmpty {
+                Section("Unsupported Format") {
+                    Label(refusal, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(palette.cautionColor)
+                }
+            }
+
+            if let summary = importManager.lastImportSummary, !summary.isEmpty, !importManager.isImporting {
+                Section("Latest Import") {
+                    Text(summary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if let macSyncAction = resolvedMacSyncAction {
                 Section("Mac") {
-                    Button(action: onOpenMacSync) {
-                        Label("Sync from your Mac", systemImage: "laptopcomputer.and.iphone")
+                    Button(action: macSyncAction) {
+                        Label("Sync from Your Mac", systemImage: "laptopcomputer.and.iphone")
                     }
                     .disabled(importManager.isImporting)
+                    .mobilePointerHover(.highlight)
                 }
             }
 
             Section {
                 Button {
-                    isPickingAudioFiles = true
+                    presentFilePicker(.audioFiles)
                 } label: {
                     Label("Import Audio Files", systemImage: "doc.badge.plus")
                 }
                 .disabled(importManager.isImporting)
+                .mobilePointerHover(.highlight)
 
                 Button {
-                    isPickingLinkedFolder = true
+                    presentFilePicker(.linkedFolder)
                 } label: {
                     Label("Link a Folder in Place", systemImage: "folder.badge.plus")
                 }
                 .disabled(importManager.isImporting)
+                .mobilePointerHover(.highlight)
 
                 Button {
-                    isPickingCopiedFolder = true
+                    presentFilePicker(.copiedFolder)
                 } label: {
                     Label("Copy a Folder into SonoKeep", systemImage: "folder")
                 }
                 .disabled(importManager.isImporting)
+                .mobilePointerHover(.highlight)
             } header: {
                 Text("Files and External Drives")
             } footer: {
@@ -93,6 +164,7 @@ public struct ImportHubView: View {
                         }
                     }
                 }
+                .mobilePointerHover(.highlight)
             } header: {
                 Text("Any Computer on Wi-Fi")
             } footer: {
@@ -109,6 +181,7 @@ public struct ImportHubView: View {
                     Label("Import Local Songs from Music App", systemImage: "music.note.list")
                 }
                 .disabled(importManager.isImporting)
+                .mobilePointerHover(.highlight)
 
                 if let appleMusicStatusMessage, !appleMusicStatusMessage.isEmpty {
                     Text(appleMusicStatusMessage)
@@ -147,6 +220,23 @@ public struct ImportHubView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .accessibilityElement(children: .combine)
+                        .contextMenu {
+                            Button {
+                                Task {
+                                    await importManager.rescanLinkedFolders()
+                                }
+                            } label: {
+                                Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
+                            }
+                            .disabled(importManager.isImporting)
+
+                            Button(role: .destructive) {
+                                folderPendingUnlink = folder
+                            } label: {
+                                Label("Unlink Folder", systemImage: "trash")
+                            }
+                        }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 folderPendingUnlink = folder
@@ -164,6 +254,7 @@ public struct ImportHubView: View {
                         Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
                     }
                     .disabled(importManager.isImporting)
+                    .mobilePointerHover(.highlight)
                 } header: {
                     Text("Linked Folders")
                 }
@@ -179,35 +270,9 @@ public struct ImportHubView: View {
                         Label("Add Sample Album", systemImage: "waveform")
                     }
                     .disabled(importManager.isImporting)
+                    .mobilePointerHover(.highlight)
                 } header: {
                     Text("Sample Album")
-                }
-            }
-
-            if importManager.isImporting {
-                Section("Progress") {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text(importManager.importProgressText ?? "Importing audio")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            if let refusal = importManager.lastRefusalMessage, !refusal.isEmpty {
-                Section("Unsupported Format") {
-                    Label(refusal, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if let summary = importManager.lastImportSummary, !summary.isEmpty {
-                Section("Latest Import") {
-                    Text(summary)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -218,6 +283,9 @@ public struct ImportHubView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
+        .mobilePresentationSizingPage()
         .navigationTitle("Add Music")
         .toolbar {
             if showsDoneButton {
@@ -229,28 +297,22 @@ public struct ImportHubView: View {
             }
         }
         .fileImporter(
-            isPresented: $isPickingAudioFiles,
-            allowedContentTypes: Self.importableAudioContentTypes,
-            allowsMultipleSelection: true
+            isPresented: $isPresentingFileImporter,
+            allowedContentTypes: activeFilePickerMode.allowedContentTypes,
+            allowsMultipleSelection: activeFilePickerMode.allowsMultipleSelection
         ) { result in
-            handleFileImporterResult(result, linkFolderIfPossible: false)
+            handleFileImporterResult(result, linkFolderIfPossible: activeFilePickerMode.linkFolderIfPossible)
         }
-        .fileImporter(
-            isPresented: $isPickingLinkedFolder,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            handleFileImporterResult(result, linkFolderIfPossible: true)
+        .onChange(of: importManager.lastRefusalMessage) { _, message in
+            guard let message, !message.isEmpty else { return }
+            announceToVoiceOver(message)
         }
-        .fileImporter(
-            isPresented: $isPickingCopiedFolder,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            handleFileImporterResult(result, linkFolderIfPossible: false)
+        .onChange(of: importManager.lastImportSummary) { _, summary in
+            guard let summary, !summary.isEmpty else { return }
+            announceToVoiceOver(summary)
         }
         .confirmationDialog(
-            "Unlink folder",
+            "Unlink Folder?",
             isPresented: Binding(
                 get: { folderPendingUnlink != nil },
                 set: { if !$0 { folderPendingUnlink = nil } }
@@ -273,16 +335,48 @@ public struct ImportHubView: View {
         }
     }
 
+    private var resolvedMacSyncAction: (() -> Void)? {
+        if horizontalSizeClass == .regular, !showsDoneButton, let selectSidebar = iPadSelectSidebarDestination {
+            return { selectSidebar(.macSync) }
+        }
+        return onOpenMacSync
+    }
+
+    private func presentFilePicker(_ mode: FilePickerMode) {
+        pickerErrorMessage = nil
+        activeFilePickerMode = mode
+        isPresentingFileImporter = true
+    }
+
     private func handleFileImporterResult(_ result: Result<[URL], Error>, linkFolderIfPossible: Bool) {
         switch result {
         case .success(let urls):
+            pickerErrorMessage = nil
             guard !urls.isEmpty else { return }
             Task {
                 await importManager.importFileURLs(urls, linkFolderIfPossible: linkFolderIfPossible)
             }
-        case .failure:
-            break
+        case .failure(let error):
+            if error is CancellationError {
+                return
+            }
+            if let cocoaError = error as? CocoaError, cocoaError.code == .userCancelled {
+                return
+            }
+            let message = UserFacingErrorFormatter.format(
+                error,
+                fallback: "Could not open the selected file or folder."
+            )
+            pickerErrorMessage = message
+            MobileHaptics.error(reduceMotion: reduceMotion)
+            announceToVoiceOver(message)
         }
+    }
+
+    private func announceToVoiceOver(_ message: String) {
+        #if canImport(UIKit)
+        UIAccessibility.post(notification: .announcement, argument: message)
+        #endif
     }
 
     private func folderSubtitle(for folder: LinkedFolderRecord) -> String {

@@ -6,6 +6,8 @@ import SonoKeepCore
 
 public struct ArtistsView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     private struct ArtistEntry: Identifiable, Hashable, Sendable {
         let name: String
@@ -35,7 +37,10 @@ public struct ArtistsView: View {
     @State private var activeArtistTracks: [Track] = []
     @State private var activeArtistAlbums: [AlbumSummary] = []
     @State private var activeTableTracks: [Track] = []
+    @State private var activeTableTracksRevision: Int = 0
     @State private var indexTask: Task<Void, Never>?
+    @State private var albumsTask: Task<Void, Never>?
+    @State private var pendingFallbackArtistLookup: String?
 
     public init() {}
 
@@ -61,59 +66,102 @@ public struct ArtistsView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
+                            .accessibilityHidden(true)
                         TextField("Filter artists…", text: $artistSearch)
                             .textFieldStyle(.plain)
-                            .font(.system(size: 12))
+                            .font(SKTokens.bodyFont(textSize))
+                            .foregroundStyle(palette.ink)
                         if !artistSearch.isEmpty {
                             Button { artistSearch = "" } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryInk)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Clear artist filter")
                         }
                     }
                     .padding(.horizontal, 7)
                     .frame(height: 24)
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous).strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth()))
                 }
                 .padding(8)
-                .background(Color(nsColor: .windowBackgroundColor))
+                .background(palette.background)
 
                 Divider()
 
-                List(filteredEntries, selection: Binding(
-                    get: { activeEntry?.name },
-                    set: { newVal in
-                        selectedArtist = newVal
-                        selectedAlbumFilterID = nil
-                        refreshSelection()
-                    }
-                )) { entry in
-                    HStack(spacing: 8) {
-                        CachedArtworkView(
-                            hash: entry.artworkHash,
-                            fallbackPath: entry.sampleFilePath,
-                            size: 26,
-                            cornerRadius: 13
-                        )
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(entry.name)
-                                .font(.system(size: 12, weight: .medium))
-                                .lineLimit(1)
-                            Text("\(entry.albumCount) album\(entry.albumCount == 1 ? "" : "s") · \(entry.trackCount) track\(entry.trackCount == 1 ? "" : "s")")
-                                .font(Font.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                if filteredEntries.isEmpty && !artistSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 22, weight: .light))
+                            .foregroundStyle(palette.tertiaryInk)
+                        Text("No Matching Artists")
+                            .font(SKTokens.bodyFont(textSize, weight: .medium))
+                            .foregroundStyle(palette.ink)
+                        Button("Clear Filter") {
+                            artistSearch = ""
                         }
-                        Spacer(minLength: 2)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    .padding(.vertical, 2)
-                    .tag(entry.name)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.surface)
+                } else {
+                    List(filteredEntries, selection: Binding(
+                        get: { activeEntry?.name },
+                        set: { newVal in
+                            selectedArtist = newVal
+                            selectedAlbumFilterID = nil
+                            refreshSelection()
+                        }
+                    )) { entry in
+                        let isSelected = activeEntry?.name == entry.name
+                        let useCustomSelection = !(palette.preset == .studio && palette.accentColor == .system)
+                        HStack(spacing: 8) {
+                            CachedArtworkView(
+                                hash: entry.artworkHash,
+                                fallbackPath: entry.sampleFilePath,
+                                size: 26,
+                                cornerRadius: 13
+                            )
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.name)
+                                    .font(SKTokens.bodyFont(textSize, weight: .medium))
+                                    .foregroundStyle(palette.ink)
+                                    .lineLimit(1)
+                                Text("\(entry.albumCount) album\(entry.albumCount == 1 ? "" : "s") · \(entry.trackCount) track\(entry.trackCount == 1 ? "" : "s")")
+                                    .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                            Spacer(minLength: 2)
+                        }
+                        .padding(.vertical, 2)
+                        .listRowBackground(
+                            isSelected && useCustomSelection
+                                ? RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous).fill(palette.selectionBackground)
+                                : nil
+                        )
+                        .contextMenu {
+                            Button("Play Artist") {
+                                let tracks = tracksByArtist[entry.name] ?? []
+                                Task { await appState.playTracks(tracks) }
+                            }
+                            Button("Play Next") {
+                                appState.playNext(tracksByArtist[entry.name] ?? [])
+                            }
+                            Button("Add to Queue") {
+                                appState.appendToQueue(tracksByArtist[entry.name] ?? [])
+                            }
+                        }
+                        .tag(entry.name)
+                    }
+                    .listStyle(.inset)
+                    .scrollContentBackground(.hidden)
+                    .background(palette.surface)
                 }
-                .listStyle(.inset)
             }
             .frame(minWidth: 210, idealWidth: 248, maxWidth: 330)
 
@@ -128,54 +176,104 @@ public struct ArtistsView: View {
                             albums: activeArtistAlbums,
                             selectedAlbumID: $selectedAlbumFilterID,
                             onPlayAlbum: { album in
-                                let tracks = album.trackIDs.compactMap { appState.tracksByID[$0] }
-                                Task { await appState.playTracks(tracks) }
+                                playMiniStripAlbum(album)
+                            },
+                            onPlayNextAlbum: { album in
+                                queueMiniStripAlbum(album, playNext: true)
+                            },
+                            onQueueAlbum: { album in
+                                queueMiniStripAlbum(album, playNext: false)
                             }
                         )
                     }
 
                     Divider()
-                    TrackTableView(tracks: activeTableTracks)
+                    TrackTableView(tracks: activeTableTracks, customTracksRevision: activeTableTracksRevision)
                 }
+            } else if !artistSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 28, weight: .light))
+                        .foregroundStyle(palette.tertiaryInk)
+                    Text("No Matching Artists")
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Button("Clear Filter") {
+                        artistSearch = ""
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.background)
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "music.mic")
                         .font(.system(size: 28, weight: .light))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.tertiaryInk)
                     Text("No Artists")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.background)
             }
         }
         .onAppear {
             if let pending = appState.pendingArtistName {
                 selectedArtist = pending
+                pendingFallbackArtistLookup = pending
                 selectedAlbumFilterID = nil
                 appState.pendingArtistName = nil
             }
             rebuildArtistIndex()
         }
-        .onChange(of: appState.pendingArtistName) { newArtist in
+        .onChange(of: appState.pendingArtistName) { _, newArtist in
             if let newArtist {
                 selectedArtist = newArtist
+                pendingFallbackArtistLookup = newArtist
                 selectedAlbumFilterID = nil
                 appState.pendingArtistName = nil
                 refreshSelection()
             }
         }
-        .onChange(of: indexKey) { _ in
+        .onChange(of: indexKey) { _, _ in
             rebuildArtistIndex()
         }
-        .onChange(of: artistSearch) { _ in
+        .onChange(of: artistSearch) { _, _ in
             applyArtistSearch()
         }
-        .onChange(of: selectedAlbumFilterID) { _ in
+        .onChange(of: selectedAlbumFilterID) { _, _ in
             refreshActiveTableTracks()
         }
         .onDisappear {
             indexTask?.cancel()
             indexTask = nil
+            albumsTask?.cancel()
+            albumsTask = nil
+        }
+    }
+
+    private func playMiniStripAlbum(_ album: AlbumSummary) {
+        Task {
+            let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
+            let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
+            if !tracks.isEmpty {
+                await appState.playTracks(tracks)
+            }
+        }
+    }
+
+    private func queueMiniStripAlbum(_ album: AlbumSummary, playNext: Bool) {
+        Task {
+            let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
+            let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
+            guard !tracks.isEmpty else { return }
+            if playNext {
+                appState.playNext(tracks)
+            } else {
+                appState.appendToQueue(tracks)
+            }
         }
     }
 
@@ -190,7 +288,8 @@ public struct ArtistsView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: max(14, textSize.bodyFontSize + 2), weight: .semibold))
+                    .foregroundStyle(palette.ink)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     Text("\(entry.albumCount) \(entry.albumCount == 1 ? "Album" : "Albums")").monospacedDigit()
@@ -203,8 +302,8 @@ public struct ArtistsView: View {
                         Text("\(entry.hiResCount) Hi-Res").monospacedDigit()
                     }
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
             }
 
             Spacer()
@@ -216,6 +315,7 @@ public struct ArtistsView: View {
                     Label("Play All", systemImage: "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
 
                 Button {
@@ -237,7 +337,7 @@ public struct ArtistsView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
     }
 
     // MARK: - Cached Single-Pass Grouping
@@ -351,8 +451,24 @@ public struct ArtistsView: View {
     }
 
     private func refreshSelection() {
+        albumsTask?.cancel()
+        albumsTask = nil
+
+        if let pending = pendingFallbackArtistLookup {
+            if let match = allEntries.first(where: { $0.name.caseInsensitiveCompare(pending) == .orderedSame }) {
+                selectedArtist = match.name
+                pendingFallbackArtistLookup = nil
+            } else if useAlbumArtistsOnly && !allEntries.isEmpty {
+                useAlbumArtistsOnly = false
+                return
+            } else if !allEntries.isEmpty {
+                pendingFallbackArtistLookup = nil
+            }
+        }
+
         let resolved: ArtistEntry?
-        if let sel = selectedArtist, let match = filteredEntries.first(where: { $0.name == sel }) {
+        if let sel = selectedArtist,
+           let match = filteredEntries.first(where: { $0.name.caseInsensitiveCompare(sel) == .orderedSame }) {
             resolved = match
         } else {
             resolved = filteredEntries.first
@@ -361,12 +477,28 @@ public struct ArtistsView: View {
         if let resolved {
             let tracks = tracksByArtist[resolved.name] ?? []
             activeArtistTracks = tracks
-            activeArtistAlbums = LibraryDatabase.buildAlbums(from: tracks)
+            if tracks.count <= 4_000 {
+                activeArtistAlbums = LibraryDatabase.buildAlbums(from: tracks)
+                refreshActiveTableTracks()
+            } else {
+                activeArtistAlbums = []
+                refreshActiveTableTracks()
+                let resolvedName = resolved.name
+                albumsTask = Task.detached(priority: .userInitiated) {
+                    let albums = LibraryDatabase.buildAlbums(from: tracks)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        guard self.activeEntry?.name == resolvedName else { return }
+                        self.activeArtistAlbums = albums
+                        self.refreshActiveTableTracks()
+                    }
+                }
+            }
         } else {
             activeArtistTracks = []
             activeArtistAlbums = []
+            refreshActiveTableTracks()
         }
-        refreshActiveTableTracks()
     }
 
     private func refreshActiveTableTracks() {
@@ -377,6 +509,7 @@ public struct ArtistsView: View {
         } else {
             activeTableTracks = activeArtistTracks
         }
+        activeTableTracksRevision &+= 1
     }
 }
 
@@ -384,6 +517,8 @@ public struct ArtistsView: View {
 
 public struct GenresView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     private struct GenreEntry: Identifiable, Hashable, Sendable {
         let name: String
@@ -405,7 +540,9 @@ public struct GenresView: View {
     @State private var activeGenreTracks: [Track] = []
     @State private var activeGenreAlbums: [AlbumSummary] = []
     @State private var activeTableTracks: [Track] = []
+    @State private var activeTableTracksRevision: Int = 0
     @State private var indexTask: Task<Void, Never>?
+    @State private var albumsTask: Task<Void, Never>?
 
     public init() {}
 
@@ -420,54 +557,97 @@ public struct GenresView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
+                        .accessibilityHidden(true)
                     TextField("Filter genres…", text: $genreSearch)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12))
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.ink)
                     if !genreSearch.isEmpty {
                         Button { genreSearch = "" } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear genre filter")
                     }
                 }
                 .padding(.horizontal, 7)
                 .frame(height: 24)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous).strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth()))
                 .padding(8)
-                .background(Color(nsColor: .windowBackgroundColor))
+                .background(palette.background)
 
                 Divider()
 
-                List(filteredEntries, selection: Binding(
-                    get: { activeEntry?.name },
-                    set: { newVal in
-                        selectedGenre = newVal
-                        selectedAlbumFilterID = nil
-                        refreshSelection()
-                    }
-                )) { entry in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(entry.name)
-                                .font(.system(size: 12, weight: .medium))
-                                .lineLimit(1)
-                            Text("\(entry.albumCount) albums · \(entry.artistCount) artists")
-                                .font(Font.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                if filteredEntries.isEmpty && !genreSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 22, weight: .light))
+                            .foregroundStyle(palette.tertiaryInk)
+                        Text("No Matching Genres")
+                            .font(SKTokens.bodyFont(textSize, weight: .medium))
+                            .foregroundStyle(palette.ink)
+                        Button("Clear Filter") {
+                            genreSearch = ""
                         }
-                        Spacer(minLength: 4)
-                        Text("\(entry.trackCount)")
-                            .font(.system(size: 11).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    .padding(.vertical, 2)
-                    .tag(entry.name)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.surface)
+                } else {
+                    List(filteredEntries, selection: Binding(
+                        get: { activeEntry?.name },
+                        set: { newVal in
+                            selectedGenre = newVal
+                            selectedAlbumFilterID = nil
+                            refreshSelection()
+                        }
+                    )) { entry in
+                        let isSelected = activeEntry?.name == entry.name
+                        let useCustomSelection = !(palette.preset == .studio && palette.accentColor == .system)
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.name)
+                                    .font(SKTokens.bodyFont(textSize, weight: .medium))
+                                    .foregroundStyle(palette.ink)
+                                    .lineLimit(1)
+                                Text("\(entry.albumCount) \(entry.albumCount == 1 ? "album" : "albums") · \(entry.artistCount) \(entry.artistCount == 1 ? "artist" : "artists")")
+                                    .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                            Spacer(minLength: 4)
+                            Text("\(entry.trackCount)")
+                                .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                .foregroundStyle(palette.secondaryInk)
+                        }
+                        .padding(.vertical, 2)
+                        .listRowBackground(
+                            isSelected && useCustomSelection
+                                ? RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous).fill(palette.selectionBackground)
+                                : nil
+                        )
+                        .contextMenu {
+                            Button("Play Genre") {
+                                let tracks = tracksByGenre[entry.name] ?? []
+                                Task { await appState.playTracks(tracks) }
+                            }
+                            Button("Play Next") {
+                                appState.playNext(tracksByGenre[entry.name] ?? [])
+                            }
+                            Button("Add to Queue") {
+                                appState.appendToQueue(tracksByGenre[entry.name] ?? [])
+                            }
+                        }
+                        .tag(entry.name)
+                    }
+                    .listStyle(.inset)
+                    .scrollContentBackground(.hidden)
+                    .background(palette.surface)
                 }
-                .listStyle(.inset)
             }
             .frame(minWidth: 210, idealWidth: 244, maxWidth: 320)
 
@@ -482,41 +662,89 @@ public struct GenresView: View {
                             albums: activeGenreAlbums,
                             selectedAlbumID: $selectedAlbumFilterID,
                             onPlayAlbum: { album in
-                                let tracks = album.trackIDs.compactMap { appState.tracksByID[$0] }
-                                Task { await appState.playTracks(tracks) }
+                                playMiniStripAlbum(album)
+                            },
+                            onPlayNextAlbum: { album in
+                                queueMiniStripAlbum(album, playNext: true)
+                            },
+                            onQueueAlbum: { album in
+                                queueMiniStripAlbum(album, playNext: false)
                             }
                         )
                     }
 
                     Divider()
-                    TrackTableView(tracks: activeTableTracks)
+                    TrackTableView(tracks: activeTableTracks, customTracksRevision: activeTableTracksRevision)
                 }
+            } else if !genreSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 28, weight: .light))
+                        .foregroundStyle(palette.tertiaryInk)
+                    Text("No Matching Genres")
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Button("Clear Filter") {
+                        genreSearch = ""
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.background)
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "guitars")
                         .font(.system(size: 28, weight: .light))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.tertiaryInk)
                     Text("No Genres")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.background)
             }
         }
         .onAppear {
             rebuildGenreIndex()
         }
-        .onChange(of: tracksToken) { _ in
+        .onChange(of: tracksToken) { _, _ in
             rebuildGenreIndex()
         }
-        .onChange(of: genreSearch) { _ in
+        .onChange(of: genreSearch) { _, _ in
             applyGenreSearch()
         }
-        .onChange(of: selectedAlbumFilterID) { _ in
+        .onChange(of: selectedAlbumFilterID) { _, _ in
             refreshActiveTableTracks()
         }
         .onDisappear {
             indexTask?.cancel()
             indexTask = nil
+            albumsTask?.cancel()
+            albumsTask = nil
+        }
+    }
+
+    private func playMiniStripAlbum(_ album: AlbumSummary) {
+        Task {
+            let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
+            let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
+            if !tracks.isEmpty {
+                await appState.playTracks(tracks)
+            }
+        }
+    }
+
+    private func queueMiniStripAlbum(_ album: AlbumSummary, playNext: Bool) {
+        Task {
+            let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
+            let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
+            guard !tracks.isEmpty else { return }
+            if playNext {
+                appState.playNext(tracks)
+            } else {
+                appState.appendToQueue(tracks)
+            }
         }
     }
 
@@ -524,19 +752,20 @@ public struct GenresView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: max(14, textSize.bodyFontSize + 2), weight: .semibold))
+                    .foregroundStyle(palette.ink)
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Text("\(entry.trackCount) Tracks").monospacedDigit()
+                    Text("\(entry.trackCount) \(entry.trackCount == 1 ? "Track" : "Tracks")").monospacedDigit()
                     Text("·")
-                    Text("\(entry.albumCount) Albums").monospacedDigit()
+                    Text("\(entry.albumCount) \(entry.albumCount == 1 ? "Album" : "Albums")").monospacedDigit()
                     Text("·")
-                    Text("\(entry.artistCount) Artists").monospacedDigit()
+                    Text("\(entry.artistCount) \(entry.artistCount == 1 ? "Artist" : "Artists")").monospacedDigit()
                     Text("·")
                     Text(SonoKeepFormatters.longDuration(entry.totalDuration)).monospacedDigit()
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
             }
 
             Spacer()
@@ -548,10 +777,11 @@ public struct GenresView: View {
                     Label("Play All", systemImage: "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
                 .controlSize(.small)
 
                 Button {
-                    if let seed = tracks.filter({ !$0.isOffline }).sorted(by: { $0.rating > $1.rating }).first {
+                    if let seed = tracks.lazy.filter({ !$0.isOffline }).max(by: { $0.rating < $1.rating }) {
                         Task { await appState.startAutoDJ(seed: .track(seed.id)) }
                     }
                 } label: {
@@ -572,7 +802,7 @@ public struct GenresView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
     }
 
     // MARK: - Cached Single-Pass Grouping
@@ -658,6 +888,9 @@ public struct GenresView: View {
     }
 
     private func refreshSelection() {
+        albumsTask?.cancel()
+        albumsTask = nil
+
         let resolved: GenreEntry?
         if let sel = selectedGenre, let match = filteredEntries.first(where: { $0.name == sel }) {
             resolved = match
@@ -668,12 +901,28 @@ public struct GenresView: View {
         if let resolved {
             let tracks = tracksByGenre[resolved.name] ?? []
             activeGenreTracks = tracks
-            activeGenreAlbums = LibraryDatabase.buildAlbums(from: tracks)
+            if tracks.count <= 4_000 {
+                activeGenreAlbums = LibraryDatabase.buildAlbums(from: tracks)
+                refreshActiveTableTracks()
+            } else {
+                activeGenreAlbums = []
+                refreshActiveTableTracks()
+                let resolvedName = resolved.name
+                albumsTask = Task.detached(priority: .userInitiated) {
+                    let albums = LibraryDatabase.buildAlbums(from: tracks)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        guard self.activeEntry?.name == resolvedName else { return }
+                        self.activeGenreAlbums = albums
+                        self.refreshActiveTableTracks()
+                    }
+                }
+            }
         } else {
             activeGenreTracks = []
             activeGenreAlbums = []
+            refreshActiveTableTracks()
         }
-        refreshActiveTableTracks()
     }
 
     private func refreshActiveTableTracks() {
@@ -684,6 +933,7 @@ public struct GenresView: View {
         } else {
             activeTableTracks = activeGenreTracks
         }
+        activeTableTracksRevision &+= 1
     }
 }
 
@@ -691,10 +941,13 @@ public struct GenresView: View {
 
 private struct MiniAlbumStripView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     let albums: [AlbumSummary]
     @Binding var selectedAlbumID: String?
     let onPlayAlbum: (AlbumSummary) -> Void
+    let onPlayNextAlbum: (AlbumSummary) -> Void
+    let onQueueAlbum: (AlbumSummary) -> Void
 
     private var tileWidth: CGFloat {
         switch textSize {
@@ -716,19 +969,19 @@ private struct MiniAlbumStripView: View {
                     VStack(spacing: 5) {
                         Image(systemName: "square.grid.2x2")
                             .font(.system(size: 18, weight: .regular))
-                            .foregroundStyle(allSelected ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(allSelected ? palette.accent : palette.secondaryInk)
                             .frame(width: artSize, height: artSize)
-                            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(allSelected ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: allSelected ? 2 : 0.75)
+                                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                                    .strokeBorder(allSelected ? palette.accent : palette.hairline, lineWidth: allSelected ? 2 : 0.75)
                             )
                         Text("All Albums")
                             .font(SKTokens.captionFont(textSize, weight: allSelected ? .semibold : .medium))
-                            .foregroundStyle(allSelected ? Color.accentColor : Color.primary)
+                            .foregroundStyle(allSelected ? palette.accentText : palette.ink)
                         Text("\(albums.count) total")
                             .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     .frame(width: tileWidth)
                 }
@@ -749,23 +1002,29 @@ private struct MiniAlbumStripView: View {
                                 hash: album.artworkHash,
                                 fallbackPath: fallbackPath,
                                 size: artSize,
-                                cornerRadius: 4
+                                cornerRadius: SKTokens.artworkRadius
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
+                                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                                    .strokeBorder(isSelected ? palette.accent : Color.clear, lineWidth: 2)
                             )
                             Text(album.album)
                                 .font(SKTokens.captionFont(textSize, weight: .medium))
+                                .foregroundStyle(palette.ink)
                                 .lineLimit(1)
                             Text(album.year.map(String.init) ?? "\(album.trackCount) \(album.trackCount == 1 ? "track" : "tracks")")
                                 .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                         }
                         .frame(width: tileWidth)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Play Album") { onPlayAlbum(album) }
+                        Button("Play Next") { onPlayNextAlbum(album) }
+                        Button("Add to Queue") { onQueueAlbum(album) }
+                    }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Album \(album.album)")
                     .accessibilityHint("Press to filter tracks, or use Play Album action")
@@ -778,6 +1037,6 @@ private struct MiniAlbumStripView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+        .background(palette.background)
     }
 }

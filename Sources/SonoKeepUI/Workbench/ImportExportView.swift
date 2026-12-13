@@ -8,6 +8,8 @@ import SonoKeepIntegrations
 
 public struct ImportExportView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     private enum ToolSection: String, CaseIterable, Identifiable, Hashable {
         case itunes = "Apple Music / iTunes"
@@ -26,6 +28,7 @@ public struct ImportExportView: View {
     // 1. iTunes / Music.app XML Import
     @State private var itunesFilePath: String?
     @State private var itunesPreview: ITunesImportResult?
+    @State private var isParsingITunes: Bool = false
     @State private var isImportingITunes: Bool = false
     @State private var itunesRemapFrom: String = ""
     @State private var itunesRemapTo: String = ""
@@ -33,6 +36,7 @@ public struct ImportExportView: View {
     // 1b. Swinsian 3 SQLite Import
     @State private var swinsianFilePath: String?
     @State private var swinsianPreview: SwinsianImportResult?
+    @State private var isParsingSwinsian: Bool = false
     @State private var isImportingSwinsian: Bool = false
     @State private var swinsianRemapFrom: String = ""
     @State private var swinsianRemapTo: String = ""
@@ -46,6 +50,7 @@ public struct ImportExportView: View {
     @State private var lfmMatches: [LastFMPlayCountMatch] = []
     @State private var lfmFetchedCount: Int = 0
     @State private var isMergingLastFM: Bool = false
+    @State private var showLastFMReplaceConfirm: Bool = false
 
     // 3. Playlist File Import / Export
     @State private var exportPlaylistSelection: String = "currentView"
@@ -67,6 +72,8 @@ public struct ImportExportView: View {
     @State private var mixtapeIncludeM3U8: Bool = true
     @State private var mixtapeIncludeLinerNotes: Bool = true
     @State private var isExportingMixtape: Bool = false
+    @State private var mixtapeExportTrackCount: Int = 0
+    @State private var mixtapeExportTask: Task<Void, Never>?
     @State private var lastMixtapeResult: DigitalMixtapeResult?
 
     // 4. Database Backup, Integrity & Export
@@ -102,6 +109,7 @@ public struct ImportExportView: View {
                         appState.activeSheet = .importWizard(step: .source, source: .appleMusic, fileURL: nil)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                 }
                 .padding(.horizontal, 12)
@@ -190,10 +198,22 @@ public struct ImportExportView: View {
             }
             .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
         .onAppear {
             if lfmUsername.isEmpty { lfmUsername = appState.preferences.lastFMUsername }
             if lfmAPIKey.isEmpty { lfmAPIKey = appState.preferences.lastFMAPIKey }
+        }
+        .onDisappear {
+            mixtapeExportTask?.cancel()
+            mixtapeExportTask = nil
+        }
+        .alert("Replace Local Play Counts?", isPresented: $showLastFMReplaceConfirm) {
+            Button("Cancel", role: .cancel) {}
+            Button("Replace Play Counts", role: .destructive) {
+                Task { await applyLastFMMatches() }
+            }
+        } message: {
+            Text("Replace local play counts on \(lfmMatches.count) \(lfmMatches.count == 1 ? "track" : "tracks") with Last.fm values? Higher local play counts will be overwritten.")
         }
     }
 
@@ -203,22 +223,34 @@ public struct ImportExportView: View {
         WorkbenchCard(title: "Library.xml Import") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Button("Choose Library.xml…") {
+                    Button {
                         pickAndParseITunesXML()
+                    } label: {
+                        if isParsingITunes {
+                            HStack(spacing: 5) {
+                                ProgressView().controlSize(.small)
+                                Text("Reading…")
+                            }
+                        } else {
+                            Text("Choose Library.xml…")
+                        }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
+                    .disabled(isParsingITunes || isImportingITunes)
 
                     if let path = itunesFilePath {
-                        Text(path)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                        Text(URL(fileURLWithPath: path).lastPathComponent)
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .help(path)
                     } else {
                         Text("Apple Music: File → Library → Export Library…")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     Spacer()
                 }
@@ -272,6 +304,7 @@ public struct ImportExportView: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(isImportingITunes)
                     }
@@ -281,12 +314,13 @@ public struct ImportExportView: View {
                             ForEach(Array(parsed.warnings.prefix(5).enumerated()), id: \.offset) { _, w in
                                 Text("Warning: \(w)")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryInk)
                             }
                             if parsed.warnings.count > 5 {
-                                Text("+ \(parsed.warnings.count - 5) more warning(s)")
+                                let remaining = parsed.warnings.count - 5
+                                Text("+ \(remaining) more \(remaining == 1 ? "warning" : "warnings")")
                                     .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(palette.tertiaryInk)
                             }
                         }
                     }
@@ -311,11 +345,22 @@ public struct ImportExportView: View {
         WorkbenchCard(title: "Import from Swinsian 3") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Button("Import from Swinsian 3…") {
+                    Button {
                         pickAndParseSwinsianLibrary()
+                    } label: {
+                        if isParsingSwinsian {
+                            HStack(spacing: 5) {
+                                ProgressView().controlSize(.small)
+                                Text("Reading…")
+                            }
+                        } else {
+                            Text("Import from Swinsian 3…")
+                        }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
+                    .disabled(isParsingSwinsian || isImportingSwinsian)
 
                     if FileManager.default.fileExists(atPath: SwinsianImporter.defaultLibraryURL.path) {
                         Button("Use Default Library") {
@@ -323,18 +368,20 @@ public struct ImportExportView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .disabled(isParsingSwinsian || isImportingSwinsian)
                     }
 
                     if let path = swinsianFilePath {
-                        Text(path)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                        Text(URL(fileURLWithPath: path).lastPathComponent)
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .help(path)
                     } else {
                         Text("Reads Library.sqlite read-only (ratings, play counts, loved, playlists).")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     Spacer()
                 }
@@ -386,6 +433,7 @@ public struct ImportExportView: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(isImportingSwinsian)
                     }
@@ -395,12 +443,13 @@ public struct ImportExportView: View {
                             ForEach(Array(parsed.warnings.prefix(5).enumerated()), id: \.offset) { _, w in
                                 Text("Warning: \(w)")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryInk)
                             }
                             if parsed.warnings.count > 5 {
-                                Text("+ \(parsed.warnings.count - 5) more warning(s)")
+                                let remaining = parsed.warnings.count - 5
+                                Text("+ \(remaining) more \(remaining == 1 ? "warning" : "warnings")")
                                     .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(palette.tertiaryInk)
                             }
                         }
                     }
@@ -444,6 +493,7 @@ public struct ImportExportView: View {
                                 Text("Add to Local").tag(PlayCountMergeStrategy.addToLocal)
                             }
                             .labelsHidden()
+                            .accessibilityLabel("Play count merge strategy")
                             .controlSize(.small)
                             .frame(width: 170)
 
@@ -465,6 +515,7 @@ public struct ImportExportView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
                     .disabled(isFetchingLastFM || lfmUsername.isEmpty || lfmAPIKey.isEmpty)
 
@@ -474,16 +525,20 @@ public struct ImportExportView: View {
                 if !lfmMatches.isEmpty {
                     Divider()
                     HStack {
-                        Text("Fetched \(lfmFetchedCount) · Matched \(lfmMatches.count) local track(s)")
+                        Text("Fetched \(lfmFetchedCount) · Matched \(lfmMatches.count) local \(lfmMatches.count == 1 ? "track" : "tracks")")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                         Spacer()
                         Button("Clear") { lfmMatches = [] }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
 
                         Button {
-                            Task { await applyLastFMMatches() }
+                            if lfmMergeStrategy == .replaceWithRemote {
+                                showLastFMReplaceConfirm = true
+                            } else {
+                                Task { await applyLastFMMatches() }
+                            }
                         } label: {
                             if isMergingLastFM {
                                 ProgressView().controlSize(.small)
@@ -492,6 +547,7 @@ public struct ImportExportView: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(isMergingLastFM)
                     }
@@ -544,12 +600,18 @@ public struct ImportExportView: View {
                                 .padding(.vertical, 4)
                                 Divider()
                             }
+                            if lfmMatches.count > 100 {
+                                Text("Showing first 100 of \(lfmMatches.count) matched tracks.")
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.tertiaryInk)
+                                    .padding(.vertical, 6)
+                            }
                         }
                     }
-                    .background(Color(nsColor: .textBackgroundColor))
+                    .background(palette.background)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                     )
                     .frame(minHeight: 110, maxHeight: 220)
                 }
@@ -567,6 +629,7 @@ public struct ImportExportView: View {
                         Task { await importPlaylistFile() }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
                     .controlSize(.small)
 
                     Text(".m3u, .m3u8, .pls, .xspf, .cue (supports Windows paths)")
@@ -584,7 +647,7 @@ public struct ImportExportView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Picker("Playlist", selection: $exportPlaylistSelection) {
-                                Text("Current View (\(appState.displayedTracks.count) tracks)").tag("currentView")
+                                Text("Current View (\(appState.displayedTracks.count) \(appState.displayedTracks.count == 1 ? "track" : "tracks"))").tag("currentView")
                                 if !appState.manualPlaylists.isEmpty {
                                     Divider()
                                     ForEach(appState.manualPlaylists) { mp in
@@ -599,6 +662,7 @@ public struct ImportExportView: View {
                                 }
                             }
                             .labelsHidden()
+                            .accessibilityLabel("Source playlist to export")
                             .controlSize(.small)
                             .frame(width: 260)
                         }
@@ -606,7 +670,7 @@ public struct ImportExportView: View {
                         GridRow {
                             Text("Format:")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                             HStack(spacing: 12) {
                                 Picker("Format", selection: $exportFormat) {
                                     Text("M3U8 (UTF-8)").tag(PlaylistFileFormat.m3u8)
@@ -615,6 +679,7 @@ public struct ImportExportView: View {
                                     Text("CUE").tag(PlaylistFileFormat.cue)
                                 }
                                 .labelsHidden()
+                                .accessibilityLabel("Export playlist format")
                                 .controlSize(.small)
                                 .frame(width: 130)
 
@@ -658,19 +723,21 @@ public struct ImportExportView: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(isMatchingStreaming)
 
                         if let path = streamingFilePath {
-                            Text(path)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                            Text(URL(fileURLWithPath: path).lastPathComponent)
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
+                                .help(path)
                         } else {
                             Text("Supports Spotify Exportify CSV, TuneMyMusic CSV, M3U/M3U8, and plain text lists.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.secondaryInk)
                         }
                         Spacer()
                     }
@@ -713,6 +780,7 @@ public struct ImportExportView: View {
                                     }
                                 }
                                 .buttonStyle(.borderedProminent)
+                                .tint(palette.buttonTint)
                                 .controlSize(.small)
                                 .disabled(report.matchedTracks.isEmpty || isCreatingMatchedPlaylist)
 
@@ -790,12 +858,18 @@ public struct ImportExportView: View {
                                         .padding(.vertical, 4)
                                         Divider()
                                     }
+                                    if report.items.count > 200 {
+                                        Text("Showing first 200 of \(report.items.count) items.")
+                                            .font(.caption2)
+                                            .foregroundStyle(palette.tertiaryInk)
+                                            .padding(.vertical, 6)
+                                    }
                                 }
                             }
-                            .background(Color(nsColor: .textBackgroundColor))
+                            .background(palette.background)
                             .overlay(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                             )
                             .frame(minHeight: 120, maxHeight: 240)
                         }
@@ -820,7 +894,7 @@ public struct ImportExportView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Picker("Mixtape Playlist", selection: $mixtapePlaylistSelection) {
-                                Text("Current View (\(appState.displayedTracks.count) tracks)").tag("currentView")
+                                Text("Current View (\(appState.displayedTracks.count) \(appState.displayedTracks.count == 1 ? "track" : "tracks"))").tag("currentView")
                                 if !appState.manualPlaylists.isEmpty {
                                     Divider()
                                     ForEach(appState.manualPlaylists) { mp in
@@ -835,6 +909,7 @@ public struct ImportExportView: View {
                                 }
                             }
                             .labelsHidden()
+                            .accessibilityLabel("Playlist for digital mixtape")
                             .controlSize(.small)
                             .frame(width: 280)
                         }
@@ -863,15 +938,17 @@ public struct ImportExportView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Dedication note (optional):")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                         TextEditor(text: $mixtapeDedicationNote)
                             .font(.caption)
+                            .scrollContentBackground(.hidden)
+                            .accessibilityLabel("Mixtape dedication note")
                             .frame(height: 68)
                             .padding(4)
-                            .background(Color(nsColor: .textBackgroundColor))
+                            .background(palette.background)
                             .overlay(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                             )
                     }
 
@@ -882,9 +959,21 @@ public struct ImportExportView: View {
                     .toggleStyle(.checkbox)
                     .font(.caption)
 
+                    if isExportingMixtape {
+                        WorkbenchBatchProgressBar(
+                            title: "Exporting \(mixtapeExportTrackCount) \(mixtapeExportTrackCount == 1 ? "track" : "tracks") to mixtape…",
+                            onCancel: {
+                                mixtapeExportTask?.cancel()
+                                mixtapeExportTask = nil
+                                isExportingMixtape = false
+                                statusBanner = "Mixtape export cancelled."
+                            }
+                        )
+                    }
+
                     HStack(spacing: 8) {
                         Button {
-                            Task { await exportDigitalMixtape() }
+                            startExportDigitalMixtape()
                         } label: {
                             if isExportingMixtape {
                                 ProgressView().controlSize(.small)
@@ -893,6 +982,7 @@ public struct ImportExportView: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(isExportingMixtape)
 
@@ -932,16 +1022,17 @@ public struct ImportExportView: View {
 
     private var databaseBackupSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            WorkbenchCard(title: "SQLite Backup & Integrity") {
+            WorkbenchCard(title: "Library Backup & Integrity") {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Button("Quick Backup") {
                             Task {
                                 await appState.createDatabaseBackup()
-                                statusBanner = "Created SQLite backup in \(appState.appDataDirectory.appendingPathComponent("Backups").path)."
+                                statusBanner = "Saved library backup in SonoKeep Backups."
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
 
                         Button("Save Backup As…") {
@@ -966,7 +1057,7 @@ public struct ImportExportView: View {
                         if let res = integrityResult {
                             Text(res.ok ? "OK (\(WorkbenchFormatters.shortDateTime(res.checkedAt)))" : "Integrity Error")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(res.ok ? Color.secondary : Color.red)
+                                .foregroundStyle(res.ok ? palette.secondaryInk : palette.criticalTextColor)
                         }
 
                         Spacer()
@@ -982,6 +1073,7 @@ public struct ImportExportView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                    .accessibilityLabel("Metadata export scope")
                     .controlSize(.small)
                     .frame(width: 280)
 
@@ -1107,17 +1199,23 @@ public struct ImportExportView: View {
             allowedExtensions: ["xml"]
         ) else { return }
 
-        do {
-            let remappings = makePathRemappings(from: itunesRemapFrom, to: itunesRemapTo)
-            let result = try ITunesLibraryImporter.importLibrary(
-                from: url,
-                sourceID: nil,
-                pathRemappings: remappings
-            )
-            itunesFilePath = url.path
-            itunesPreview = result
-        } catch {
-            errorBanner = "Failed to parse Library.xml: \(error.localizedDescription)"
+        let remappings = makePathRemappings(from: itunesRemapFrom, to: itunesRemapTo)
+        isParsingITunes = true
+        Task {
+            defer { isParsingITunes = false }
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try ITunesLibraryImporter.importLibrary(
+                        from: url,
+                        sourceID: nil,
+                        pathRemappings: remappings
+                    )
+                }.value
+                itunesFilePath = url.path
+                itunesPreview = result
+            } catch {
+                errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not read Library.xml.")
+            }
         }
     }
 
@@ -1152,12 +1250,12 @@ public struct ImportExportView: View {
             appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
             await appState.reloadTracksFromDatabase()
 
-            let summary = "Imported \(mergedTracks.count) tracks, \(parsed.manualPlaylists.count) playlists, \(parsed.folders.count) folders, \(parsed.smartPlaylists.count) smart playlists."
+            let summary = "Imported \(mergedTracks.count) \(mergedTracks.count == 1 ? "track" : "tracks"), \(parsed.manualPlaylists.count) \(parsed.manualPlaylists.count == 1 ? "playlist" : "playlists"), \(parsed.folders.count) \(parsed.folders.count == 1 ? "folder" : "folders"), \(parsed.smartPlaylists.count) smart \(parsed.smartPlaylists.count == 1 ? "playlist" : "playlists")."
             statusBanner = summary
-            appState.showToast("iTunes Import Complete", detail: summary)
+            appState.showToast("Apple Music Import Complete", detail: summary)
             itunesPreview = nil
         } catch {
-            errorBanner = "Import failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not import Apple Music library.")
         }
     }
 
@@ -1174,17 +1272,23 @@ public struct ImportExportView: View {
     private func parseSwinsianLibrary(at url: URL) {
         errorBanner = nil
         statusBanner = nil
-        do {
-            let remappings = makePathRemappings(from: swinsianRemapFrom, to: swinsianRemapTo)
-            let result = try SwinsianImporter.importLibrary(
-                from: url,
-                sourceID: nil,
-                pathRemappings: remappings
-            )
-            swinsianFilePath = url.path
-            swinsianPreview = result
-        } catch {
-            errorBanner = "Failed to read Swinsian Library.sqlite: \(error.localizedDescription)"
+        let remappings = makePathRemappings(from: swinsianRemapFrom, to: swinsianRemapTo)
+        isParsingSwinsian = true
+        Task {
+            defer { isParsingSwinsian = false }
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try SwinsianImporter.importLibrary(
+                        from: url,
+                        sourceID: nil,
+                        pathRemappings: remappings
+                    )
+                }.value
+                swinsianFilePath = url.path
+                swinsianPreview = result
+            } catch {
+                errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not read Swinsian library.")
+            }
         }
     }
 
@@ -1211,12 +1315,12 @@ public struct ImportExportView: View {
             appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
             await appState.reloadTracksFromDatabase()
 
-            let summary = "Imported \(mergedTracks.count) tracks and \(parsed.manualPlaylists.count) playlists from Swinsian 3."
+            let summary = "Imported \(mergedTracks.count) \(mergedTracks.count == 1 ? "track" : "tracks") and \(parsed.manualPlaylists.count) \(parsed.manualPlaylists.count == 1 ? "playlist" : "playlists") from Swinsian 3."
             statusBanner = summary
             appState.showToast("Swinsian Import Complete", detail: summary)
             swinsianPreview = nil
         } catch {
-            errorBanner = "Swinsian import failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not import Swinsian library.")
         }
     }
 
@@ -1240,10 +1344,10 @@ public struct ImportExportView: View {
             )
             lfmMatches = matches
             if matches.isEmpty {
-                statusBanner = "Fetched \(stats.count) Last.fm track(s); none matched local library."
+                statusBanner = "Fetched \(stats.count) Last.fm \(stats.count == 1 ? "track" : "tracks"); none matched local library."
             }
         } catch {
-            errorBanner = "Last.fm fetch failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not fetch Last.fm play counts.")
         }
     }
 
@@ -1260,11 +1364,11 @@ public struct ImportExportView: View {
         do {
             try await appState.database.upsertTracks(changed)
             await appState.reloadTracksFromDatabase()
-            statusBanner = "Merged Last.fm stats into \(changed.count) track(s)."
-            appState.showToast("Last.fm Stats Merged", detail: "\(changed.count) tracks updated")
+            statusBanner = "Merged Last.fm stats into \(changed.count) \(changed.count == 1 ? "track" : "tracks")."
+            appState.showToast("Last.fm Stats Merged", detail: "\(changed.count) \(changed.count == 1 ? "track" : "tracks") updated")
             lfmMatches = []
         } catch {
-            errorBanner = "Failed to save merged play counts: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not save merged play counts.")
         }
     }
 
@@ -1302,7 +1406,7 @@ public struct ImportExportView: View {
             await appState.createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
             statusBanner = "Imported \"\(imported.name)\" (\(matchedIDs.count)/\(imported.entries.count) matched)."
         } catch {
-            errorBanner = "Playlist import failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not import playlist file.")
         }
     }
 
@@ -1330,10 +1434,10 @@ public struct ImportExportView: View {
                 format: exportFormat,
                 useRelativePaths: exportRelativePaths
             )
-            statusBanner = "Exported \"\(name)\" (\(tracks.count) tracks) to \(dest.lastPathComponent)."
+            statusBanner = "Exported \"\(name)\" (\(tracks.count) \(tracks.count == 1 ? "track" : "tracks")) to \(dest.lastPathComponent)."
             appState.showToast("Playlist Exported", detail: dest.lastPathComponent)
         } catch {
-            errorBanner = "Playlist export failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not export playlist.")
         }
     }
 
@@ -1392,7 +1496,7 @@ public struct ImportExportView: View {
             streamingPlaylistName = report.sourceName
             statusBanner = "Matched \(report.matchedCount) of \(report.totalEntries) songs in your library."
         } catch {
-            errorBanner = "Failed to match playlist file: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not match playlist file.")
         }
     }
 
@@ -1425,14 +1529,14 @@ public struct ImportExportView: View {
         let markdown = report.missingAlbumsChecklistMarkdown()
         do {
             try markdown.write(to: dest, atomically: true, encoding: .utf8)
-            statusBanner = "Saved missing albums checklist (\(report.missingAlbums.count) albums) to \(dest.lastPathComponent)."
+            statusBanner = "Saved missing albums checklist (\(report.missingAlbums.count) \(report.missingAlbums.count == 1 ? "album" : "albums")) to \(dest.lastPathComponent)."
             appState.showToast("Checklist Saved", detail: dest.lastPathComponent)
         } catch {
-            errorBanner = "Failed to save checklist: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not save missing albums checklist.")
         }
     }
 
-    private func exportDigitalMixtape() async {
+    private func startExportDigitalMixtape() {
         errorBanner = nil
         statusBanner = nil
 
@@ -1446,12 +1550,28 @@ public struct ImportExportView: View {
             title: "Choose Destination Folder for Digital Mixtape"
         ) else { return }
 
+        mixtapeExportTask?.cancel()
+        mixtapeExportTrackCount = tracks.count
+        mixtapeExportTask = Task {
+            await exportDigitalMixtape(resolvedName: resolvedName, tracks: tracks, destinationParent: destinationParent)
+        }
+    }
+
+    private func exportDigitalMixtape(
+        resolvedName: String,
+        tracks: [Track],
+        destinationParent: URL
+    ) async {
         isExportingMixtape = true
-        defer { isExportingMixtape = false }
+        defer {
+            isExportingMixtape = false
+            mixtapeExportTask = nil
+        }
 
         let trimmedTitle = mixtapeTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalTitle = trimmedTitle.isEmpty ? resolvedName : trimmedTitle
         let artworkData = await resolveMixtapeArtwork(for: tracks)
+        guard !Task.isCancelled else { return }
 
         let request = DigitalMixtapeRequest(
             title: finalTitle,
@@ -1468,15 +1588,22 @@ public struct ImportExportView: View {
                 try DigitalMixtapeExporter.export(request, into: destinationParent)
             }.value
 
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: result.exportedFolderURL)
+                return
+            }
+
             lastMixtapeResult = result
-            let skippedSuffix = result.skippedMissingFiles.isEmpty
+            let skippedCount = result.skippedMissingFiles.count
+            let skippedSuffix = skippedCount == 0
                 ? ""
-                : " (\(result.skippedMissingFiles.count) missing file(s) skipped)"
-            let summary = "Exported \(result.copiedTrackCount) tracks (\(WorkbenchFormatters.byteCount(result.totalBytes))) to \(result.exportedFolderURL.lastPathComponent)\(skippedSuffix)."
+                : " (\(skippedCount) missing \(skippedCount == 1 ? "file" : "files") skipped)"
+            let summary = "Exported \(result.copiedTrackCount) \(result.copiedTrackCount == 1 ? "track" : "tracks") (\(WorkbenchFormatters.byteCount(result.totalBytes))) to \(result.exportedFolderURL.lastPathComponent)\(skippedSuffix)."
             statusBanner = summary
             appState.showToast("Digital Mixtape Exported", detail: result.exportedFolderURL.lastPathComponent)
         } catch {
-            errorBanner = "Digital Mixtape export failed: \(error.localizedDescription)"
+            guard !Task.isCancelled else { return }
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not export digital mixtape.")
         }
     }
 
@@ -1495,17 +1622,17 @@ public struct ImportExportView: View {
 
     private func createBackupToCustomPath() async {
         guard let dest = NativeFilePanels.chooseSaveFile(
-            title: "Save SQLite Library Backup",
+            title: "Save Library Backup",
             defaultFilename: "SonoKeep-Library-Backup.sqlite",
             allowedExtensions: ["sqlite"]
         ) else { return }
 
         do {
             try await appState.database.createBackup(to: dest)
-            statusBanner = "Saved backup to \(dest.path)."
+            statusBanner = "Saved backup to \(dest.lastPathComponent)."
             appState.showToast("Backup Saved", detail: dest.lastPathComponent)
         } catch {
-            errorBanner = "Backup failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not create library backup.")
         }
     }
 
@@ -1517,12 +1644,12 @@ public struct ImportExportView: View {
             let ok = try await appState.database.checkIntegrity(full: true)
             integrityResult = (ok, Date())
             if ok {
-                statusBanner = "SQLite PRAGMA integrity_check passed."
+                statusBanner = "Library integrity check passed."
             } else {
-                errorBanner = "SQLite integrity check detected inconsistencies."
+                errorBanner = "Library integrity check found issues."
             }
         } catch {
-            errorBanner = "Integrity check failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not complete library integrity check.")
         }
     }
 
@@ -1537,10 +1664,10 @@ public struct ImportExportView: View {
         let tracksToExport = exportEntireLibrary ? appState.allTracks : appState.displayedTracks
         do {
             try await appState.database.exportTracksToCSV(url: dest, tracks: tracksToExport, includeUTF8BOM: true)
-            statusBanner = "Exported \(tracksToExport.count) tracks to \(dest.lastPathComponent)."
+            statusBanner = "Exported \(tracksToExport.count) \(tracksToExport.count == 1 ? "track" : "tracks") to \(dest.lastPathComponent)."
             appState.showToast("CSV Export Complete", detail: dest.lastPathComponent)
         } catch {
-            errorBanner = "CSV export failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not export CSV.")
         }
     }
 
@@ -1555,10 +1682,10 @@ public struct ImportExportView: View {
         let tracksToExport = exportEntireLibrary ? appState.allTracks : appState.displayedTracks
         do {
             try await appState.database.exportTracksToJSON(url: dest, tracks: tracksToExport)
-            statusBanner = "Exported \(tracksToExport.count) tracks to \(dest.lastPathComponent)."
+            statusBanner = "Exported \(tracksToExport.count) \(tracksToExport.count == 1 ? "track" : "tracks") to \(dest.lastPathComponent)."
             appState.showToast("JSON Export Complete", detail: dest.lastPathComponent)
         } catch {
-            errorBanner = "JSON export failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not export JSON.")
         }
     }
 }

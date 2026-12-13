@@ -7,6 +7,8 @@ import SonoKeepMetadata
 
 public struct CueAndConverterView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     private enum Mode: String, CaseIterable, Identifiable {
         case cueSheet = "CUE Sheet"
@@ -15,7 +17,7 @@ public struct CueAndConverterView: View {
         var id: String { rawValue }
     }
 
-    private struct EditableCueTrackRow: Identifiable {
+    private struct EditableCueTrackRow: Identifiable, Equatable {
         let id = UUID()
         var number: Int
         var title: String
@@ -40,12 +42,16 @@ public struct CueAndConverterView: View {
     @State private var cueComment: String = ""
     @State private var cueRows: [EditableCueTrackRow] = []
     @State private var showRawCuePreview: Bool = false
+    @State private var lastSavedCueSnapshot: String = ""
+    @State private var showOverwriteCueConfirmation: Bool = false
+    @State private var showDiscardCueConfirmation: Bool = false
 
     // CUE Splitter options
     @State private var splitPresetID: String = ConversionPreset.defaults[0].id
     @State private var splitOutputDir: String = ""
     @State private var splitPreserveArtwork: Bool = true
     @State private var isSplittingCue: Bool = false
+    @State private var splitTask: Task<Void, Never>?
     @State private var splitOutputURLs: [URL] = []
 
     // Format Converter State
@@ -60,6 +66,10 @@ public struct CueAndConverterView: View {
     @State private var filenameTemplate: String = "%track:02d% %title%"
     @State private var isConverting: Bool = false
     @State private var conversionProgress: Double = 0
+    @State private var conversionCompletedCount: Int = 0
+    @State private var conversionTotalCount: Int = 0
+    @State private var conversionStatusText: String = ""
+    @State private var conversionTask: Task<Void, Never>?
     @State private var conversionResults: [ConversionResult] = []
 
     @State private var statusBanner: String?
@@ -95,6 +105,11 @@ public struct CueAndConverterView: View {
         appState.preferences.tagWritePolicy == .canWriteTags
     }
 
+    private var hasUnsavedCueChanges: Bool {
+        guard !cueRows.isEmpty else { return false }
+        return CueSheetEngine.serialize(buildCueSheet()) != lastSavedCueSnapshot
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             headerBar
@@ -119,7 +134,7 @@ public struct CueAndConverterView: View {
                 .padding(14)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(palette.background)
         .onAppear {
             if converterTracks.isEmpty {
                 converterTracks = appState.selectedTracks.filter { !$0.isOffline }
@@ -134,11 +149,34 @@ public struct CueAndConverterView: View {
                 loadCueFile(at: URL(fileURLWithPath: firstCue))
             }
         }
+        .onDisappear {
+            splitTask?.cancel()
+            splitTask = nil
+            conversionTask?.cancel()
+            conversionTask = nil
+        }
         .onChange(of: selectedPresetID) { newID in
             if let preset = ConversionPreset.defaults.first(where: { $0.id == newID }) {
                 if let br = preset.bitrateKbps { customBitrateKbps = br }
                 if let lvl = preset.flacCompressionLevel { customFlacLevel = lvl }
             }
+        }
+        .alert("Overwrite CUE Sheet?", isPresented: $showOverwriteCueConfirmation) {
+            Button("Cancel", role: .cancel) {}
+            Button("Overwrite", role: .destructive) {
+                saveCueSheet(saveAs: false)
+            }
+        } message: {
+            let name = cueSheetPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "CUE file"
+            Text("Replace \"\(name)\" on disk with your current CUE sheet changes?")
+        }
+        .alert("Discard Unsaved CUE Changes?", isPresented: $showDiscardCueConfirmation) {
+            Button("Cancel", role: .cancel) {}
+            Button("Discard & Create Blank", role: .destructive) {
+                createBlankCueSheet()
+            }
+        } message: {
+            Text("Creating a blank CUE sheet will discard your unsaved edits.")
         }
     }
 
@@ -158,6 +196,7 @@ public struct CueAndConverterView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .accessibilityLabel("CUE sheet or format converter mode")
             .controlSize(.small)
             .frame(width: 240)
         }
@@ -169,7 +208,7 @@ public struct CueAndConverterView: View {
 
     private var cueSheetSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            WorkbenchCard(title: "Source", subtitle: cueSheetPath) {
+            WorkbenchCard(title: "Source", subtitle: cueSheetPath.map { URL(fileURLWithPath: $0).lastPathComponent }) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Button("Open .cue…") {
@@ -178,6 +217,7 @@ public struct CueAndConverterView: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
 
                         if !libraryCueSheetPaths.isEmpty {
@@ -192,21 +232,33 @@ public struct CueAndConverterView: View {
                             .controlSize(.small)
                         }
 
-                        Button("New Blank") { createBlankCueSheet() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                        Button("New Blank") {
+                            if hasUnsavedCueChanges && !cueRows.isEmpty {
+                                showDiscardCueConfirmation = true
+                            } else {
+                                createBlankCueSheet()
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
 
                         Spacer()
 
-                        Button("Save") { saveCueSheet(saveAs: false) }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(cueRows.isEmpty || (cueSheetPath != nil && !canOverwriteExistingCue))
-                            .help(
-                                cueSheetPath != nil && !canOverwriteExistingCue
-                                    ? "Turn on Safe Tag Writing in Settings ▸ General to overwrite existing .cue files, or use Save As…."
-                                    : "Save CUE sheet"
-                            )
+                        Button("Save") {
+                            if cueSheetPath != nil && canOverwriteExistingCue {
+                                showOverwriteCueConfirmation = true
+                            } else {
+                                saveCueSheet(saveAs: false)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(cueRows.isEmpty || (cueSheetPath != nil && !canOverwriteExistingCue))
+                        .help(
+                            cueSheetPath != nil && !canOverwriteExistingCue
+                                ? "Turn on Safe Tag Writing in Settings ▸ General to overwrite existing .cue files, or use Save As…."
+                                : "Save CUE sheet"
+                        )
 
                         Button("Save As…") { saveCueSheet(saveAs: true) }
                             .buttonStyle(.bordered)
@@ -265,8 +317,8 @@ public struct CueAndConverterView: View {
                     GridRow {
                         Text("Catalog:").font(.caption).foregroundStyle(.secondary)
                         TextField("UPC / EAN", text: $cueCatalog)
-                        Text("Comment:").font(.caption).foregroundStyle(.secondary)
-                        TextField("REM COMMENT", text: $cueComment)
+                        Text("Comment:").font(.caption).foregroundStyle(palette.secondaryInk)
+                        TextField("Optional comment", text: $cueComment)
                     }
                 }
                 .textFieldStyle(.roundedBorder)
@@ -328,10 +380,12 @@ public struct CueAndConverterView: View {
                                 } label: {
                                     Image(systemName: "minus.circle")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .frame(width: 22, height: 22)
                                 }
                                 .buttonStyle(.plain)
-                                .frame(width: 20)
+                                .frame(width: 22)
+                                .accessibilityLabel("Remove track \(row.number)")
                             }
                             .textFieldStyle(.roundedBorder)
                             .controlSize(.small)
@@ -366,10 +420,10 @@ public struct CueAndConverterView: View {
                                     .padding(6)
                             }
                             .frame(maxHeight: 140)
-                            .background(Color(nsColor: .textBackgroundColor))
+                            .background(palette.background)
                             .overlay(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                             )
                         }
                         .font(.caption)
@@ -415,7 +469,7 @@ public struct CueAndConverterView: View {
                         .controlSize(.small)
 
                         Button {
-                            Task { await runSplitCueSheet() }
+                            startSplitCueSheet()
                         } label: {
                             if isSplittingCue {
                                 ProgressView().controlSize(.small)
@@ -424,8 +478,21 @@ public struct CueAndConverterView: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(isSplittingCue || cueRows.isEmpty || cueSheetPath == nil || splitOutputDir.isEmpty)
+                    }
+
+                    if isSplittingCue {
+                        WorkbenchBatchProgressBar(
+                            title: "Splitting \(cueRows.count) CUE \(cueRows.count == 1 ? "track" : "tracks")…",
+                            onCancel: {
+                                splitTask?.cancel()
+                                splitTask = nil
+                                isSplittingCue = false
+                                statusBanner = "CUE split cancelled."
+                            }
+                        )
                     }
 
                     if !splitOutputURLs.isEmpty {
@@ -449,7 +516,7 @@ public struct CueAndConverterView: View {
 
     private var formatConverterSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            WorkbenchCard(title: "Queue (\(converterTracks.count) tracks)") {
+            WorkbenchCard(title: "Queue (\(converterTracks.count) \(converterTracks.count == 1 ? "track" : "tracks"))") {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
                         Button("Load Selected (\(appState.selectedTracks.count))") {
@@ -513,9 +580,11 @@ public struct CueAndConverterView: View {
                                         } label: {
                                             Image(systemName: "xmark")
                                                 .font(.caption2)
-                                                .foregroundStyle(.tertiary)
+                                                .foregroundStyle(palette.secondaryInk)
+                                                .frame(width: 22, height: 22)
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityLabel("Remove \(track.displayTitle) from conversion queue")
                                     }
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
@@ -523,10 +592,10 @@ public struct CueAndConverterView: View {
                                 }
                             }
                         }
-                        .background(Color(nsColor: .textBackgroundColor))
+                        .background(palette.background)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                         )
                         .frame(minHeight: 72, maxHeight: 180)
                     }
@@ -562,6 +631,8 @@ public struct CueAndConverterView: View {
                                     ), in: 0...12, step: 1)
                                     .controlSize(.small)
                                     .frame(width: 150)
+                                    .accessibilityLabel("FLAC compression level")
+                                    .accessibilityValue("Level \(customFlacLevel)")
                                     Text("Level \(customFlacLevel)")
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
@@ -651,13 +722,22 @@ public struct CueAndConverterView: View {
                     }
 
                     if isConverting {
-                        ProgressView(value: conversionProgress, total: 1.0)
+                        WorkbenchBatchProgressBar(
+                            title: conversionStatusText.isEmpty ? "Converting…" : conversionStatusText,
+                            completed: conversionCompletedCount,
+                            total: conversionTotalCount,
+                            fraction: conversionProgress,
+                            onCancel: {
+                                conversionTask?.cancel()
+                                conversionTask = nil
+                            }
+                        )
                     }
 
                     HStack {
                         Spacer()
                         Button {
-                            Task { await runBatchConversion() }
+                            startBatchConversion()
                         } label: {
                             if isConverting {
                                 HStack(spacing: 5) {
@@ -669,6 +749,7 @@ public struct CueAndConverterView: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
                         .controlSize(.small)
                         .disabled(isConverting || converterTracks.isEmpty || outputDirectoryPath.isEmpty)
                     }
@@ -726,9 +807,10 @@ public struct CueAndConverterView: View {
                 )
             }
             splitOutputURLs = []
-            statusBanner = "Loaded \"\(url.lastPathComponent)\" (\(cueRows.count) tracks)."
+            lastSavedCueSnapshot = CueSheetEngine.serialize(buildCueSheet())
+            statusBanner = "Loaded \"\(url.lastPathComponent)\" (\(cueRows.count) \(cueRows.count == 1 ? "track" : "tracks"))."
         } catch {
-            errorBanner = "Failed to parse CUE sheet: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not parse CUE sheet.")
         }
     }
 
@@ -746,6 +828,7 @@ public struct CueAndConverterView: View {
             EditableCueTrackRow(number: 1, title: "Track 1", performer: "Artist", index01Text: "00:00:00", pregapText: "", isrc: "", songwriter: ""),
             EditableCueTrackRow(number: 2, title: "Track 2", performer: "Artist", index01Text: "03:30:00", pregapText: "", isrc: "", songwriter: "")
         ]
+        lastSavedCueSnapshot = CueSheetEngine.serialize(buildCueSheet())
     }
 
     private func buildCueSheet() -> CueSheet {
@@ -802,10 +885,11 @@ public struct CueAndConverterView: View {
         do {
             try serialized.write(to: url, atomically: true, encoding: .utf8)
             cueSheetPath = url.path
+            lastSavedCueSnapshot = serialized
             statusBanner = "Saved \(url.lastPathComponent)."
             appState.showToast("CUE Sheet Saved", detail: url.lastPathComponent)
         } catch {
-            errorBanner = "Failed to save CUE sheet: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not save CUE sheet.")
         }
     }
 
@@ -845,9 +929,16 @@ public struct CueAndConverterView: View {
             try await appState.database.upsertTracks(virtualTracks)
             await appState.reloadTracksFromDatabase()
             statusBanner = "Imported \(virtualTracks.count) CUE \(virtualTracks.count == 1 ? "track" : "tracks")."
-            appState.showToast("CUE Imported", detail: "\(virtualTracks.count) virtual tracks added")
+            appState.showToast("CUE Imported", detail: "\(virtualTracks.count) virtual \(virtualTracks.count == 1 ? "track" : "tracks") added")
         } catch {
-            errorBanner = "CUE virtual track import failed: \(error.localizedDescription)"
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not import CUE virtual tracks.")
+        }
+    }
+
+    private func startSplitCueSheet() {
+        splitTask?.cancel()
+        splitTask = Task {
+            await runSplitCueSheet()
         }
     }
 
@@ -857,7 +948,10 @@ public struct CueAndConverterView: View {
         errorBanner = nil
         statusBanner = nil
         splitOutputURLs = []
-        defer { isSplittingCue = false }
+        defer {
+            isSplittingCue = false
+            splitTask = nil
+        }
 
         let sheetURL = URL(fileURLWithPath: path)
         let sheet = buildCueSheet()
@@ -877,24 +971,41 @@ public struct CueAndConverterView: View {
                 preset: activeSplitPreset,
                 preserveArtwork: artworkData
             )
+            guard !Task.isCancelled else { return }
             splitOutputURLs = urls
             statusBanner = "Split CUE into \(urls.count) \(activeSplitPreset.targetFormat.displayName) \(urls.count == 1 ? "file" : "files")."
-            appState.showToast("CUE Split Complete", detail: "\(urls.count) files written")
+            appState.showToast("CUE Split Complete", detail: "\(urls.count) \(urls.count == 1 ? "file" : "files") written")
         } catch {
-            errorBanner = "CUE split failed: \(error.localizedDescription)"
+            guard !Task.isCancelled else { return }
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not split CUE sheet.")
         }
     }
 
     // MARK: - Converter Action
 
+    private func startBatchConversion() {
+        conversionTask?.cancel()
+        conversionTask = Task {
+            await runBatchConversion()
+        }
+    }
+
     private func runBatchConversion() async {
-        guard !converterTracks.isEmpty else { return }
+        let queue = converterTracks
+        guard !queue.isEmpty else { return }
         isConverting = true
-        conversionProgress = 0.15
+        conversionProgress = 0
+        conversionCompletedCount = 0
+        conversionTotalCount = queue.count
+        conversionStatusText = "Preparing conversion…"
         conversionResults = []
         errorBanner = nil
         statusBanner = nil
-        defer { isConverting = false }
+        defer {
+            isConverting = false
+            conversionStatusText = ""
+            conversionTask = nil
+        }
 
         let outDir = URL(fileURLWithPath: outputDirectoryPath)
         let preset = activeConverterPreset
@@ -902,20 +1013,47 @@ public struct CueAndConverterView: View {
             ? "%track:02d% %title%"
             : filenameTemplate
 
-        do {
-            let results = try await FormatConverter.convertBatch(
-                tracks: converterTracks,
-                outputDirectory: outDir,
-                preset: preset,
-                filenamePattern: pattern
-            )
+        var completedResults: [ConversionResult] = []
+        var failedCount = 0
+        var lastError: String?
+
+        for (index, track) in queue.enumerated() {
+            if Task.isCancelled { break }
+            conversionStatusText = "Converting \(track.displayTitle)…"
+            conversionCompletedCount = index
+            conversionProgress = Double(index) / Double(max(1, queue.count))
+            do {
+                let batch = try await FormatConverter.convertBatch(
+                    tracks: [track],
+                    outputDirectory: outDir,
+                    preset: preset,
+                    filenamePattern: pattern
+                )
+                completedResults.append(contentsOf: batch)
+                conversionResults = completedResults
+            } catch {
+                if Task.isCancelled { break }
+                failedCount += 1
+                lastError = UserFacingErrorFormatter.format(error, fallback: "Could not convert \(track.displayTitle).")
+            }
+            conversionCompletedCount = index + 1
+            conversionProgress = Double(index + 1) / Double(max(1, queue.count))
+        }
+
+        if Task.isCancelled {
+            statusBanner = "Conversion cancelled after \(completedResults.count) of \(queue.count) \(queue.count == 1 ? "track" : "tracks")."
+            appState.showToast("Conversion Cancelled", detail: "\(completedResults.count) \(completedResults.count == 1 ? "file" : "files") completed before stopping.")
+        } else if failedCount > 0 {
+            let detail = lastError ?? "Some tracks could not be converted."
+            errorBanner = "\(failedCount) of \(queue.count) failed. \(detail)"
+            if !completedResults.isEmpty {
+                statusBanner = "Converted \(completedResults.count) of \(queue.count) \(queue.count == 1 ? "track" : "tracks") to \(preset.targetFormat.displayName)."
+            }
+            appState.showToast("Conversion Finished with Errors", detail: detail, isError: true)
+        } else {
             conversionProgress = 1.0
-            conversionResults = results
-            statusBanner = "Converted \(results.count) \(results.count == 1 ? "track" : "tracks") to \(preset.targetFormat.displayName)."
-            appState.showToast("Conversion Complete", detail: "\(results.count) \(results.count == 1 ? "file" : "files") transcoded")
-        } catch {
-            errorBanner = "Batch conversion failed: \(error.localizedDescription)"
-            appState.showToast("Conversion Failed", detail: error.localizedDescription, isError: true)
+            statusBanner = "Converted \(completedResults.count) \(completedResults.count == 1 ? "track" : "tracks") to \(preset.targetFormat.displayName)."
+            appState.showToast("Conversion Complete", detail: "\(completedResults.count) \(completedResults.count == 1 ? "file" : "files") converted")
         }
     }
 }

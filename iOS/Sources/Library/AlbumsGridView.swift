@@ -54,14 +54,67 @@ public enum MobileAlbumSortOption: String, CaseIterable, Identifiable, Sendable 
 
 /// High-frame-rate `LazyVGrid` of grouped albums using off-main-thread downscaled `MobileArtworkImage`.
 public struct AlbumsGridView: View {
+    private struct AlbumGridQuery: Hashable, Sendable {
+        let filter: MobileAlbumReleaseFilter
+        let sort: MobileAlbumSortOption
+        let version: Int
+
+        func compute(from albums: [GroupedAlbum]) -> [GroupedAlbum] {
+            let base = albums.filter { filter.matches($0) }
+            switch sort {
+            case .artist:
+                return base.sorted { lhs, rhs in
+                    let c = lhs.albumArtist.localizedStandardCompare(rhs.albumArtist)
+                    if c != .orderedSame { return c == .orderedAscending }
+                    let y1 = lhs.year ?? Int.max
+                    let y2 = rhs.year ?? Int.max
+                    if y1 != y2 { return y1 < y2 }
+                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+                }
+            case .title:
+                return base.sorted { lhs, rhs in
+                    let c = lhs.title.localizedStandardCompare(rhs.title)
+                    if c != .orderedSame { return c == .orderedAscending }
+                    return lhs.albumArtist.localizedStandardCompare(rhs.albumArtist) == .orderedAscending
+                }
+            case .yearNewest:
+                return base.sorted { lhs, rhs in
+                    let y1 = lhs.year ?? Int.min
+                    let y2 = rhs.year ?? Int.min
+                    if y1 != y2 { return y1 > y2 }
+                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+                }
+            case .yearOldest:
+                return base.sorted { lhs, rhs in
+                    let y1 = lhs.year ?? Int.max
+                    let y2 = rhs.year ?? Int.max
+                    if y1 != y2 { return y1 < y2 }
+                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+                }
+            case .recentlyAdded:
+                return base.sorted { lhs, rhs in
+                    let d1 = lhs.tracks.map(\.dateAdded).max() ?? .distantPast
+                    let d2 = rhs.tracks.map(\.dateAdded).max() ?? .distantPast
+                    if d1 != d2 { return d1 > d2 }
+                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+                }
+            }
+        }
+    }
+
     @ObservedObject private var store: MobileLibraryStore
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var filter: MobileAlbumReleaseFilter
     @State private var sortOption: MobileAlbumSortOption
+    @State private var cachedAlbums: [GroupedAlbum] = []
+    @State private var hasLoadedQuery = false
     @State private var albumToEditTags: GroupedAlbum?
     @State private var albumToAddToPlaylist: GroupedAlbum?
-    @State private var albumPendingDeletion: GroupedAlbum?
+    @State private var removal: SongRemoval?
 
     public init(
         store: MobileLibraryStore,
@@ -73,46 +126,8 @@ public struct AlbumsGridView: View {
         _sortOption = State(initialValue: initialSort)
     }
 
-    private var filteredAlbums: [GroupedAlbum] {
-        let base = store.groupedAlbums.filter { filter.matches($0) }
-        switch sortOption {
-        case .artist:
-            return base.sorted { lhs, rhs in
-                let c = lhs.albumArtist.localizedStandardCompare(rhs.albumArtist)
-                if c != .orderedSame { return c == .orderedAscending }
-                let y1 = lhs.year ?? Int.max
-                let y2 = rhs.year ?? Int.max
-                if y1 != y2 { return y1 < y2 }
-                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-            }
-        case .title:
-            return base.sorted { lhs, rhs in
-                let c = lhs.title.localizedStandardCompare(rhs.title)
-                if c != .orderedSame { return c == .orderedAscending }
-                return lhs.albumArtist.localizedStandardCompare(rhs.albumArtist) == .orderedAscending
-            }
-        case .yearNewest:
-            return base.sorted { lhs, rhs in
-                let y1 = lhs.year ?? Int.min
-                let y2 = rhs.year ?? Int.min
-                if y1 != y2 { return y1 > y2 }
-                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-            }
-        case .yearOldest:
-            return base.sorted { lhs, rhs in
-                let y1 = lhs.year ?? Int.max
-                let y2 = rhs.year ?? Int.max
-                if y1 != y2 { return y1 < y2 }
-                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-            }
-        case .recentlyAdded:
-            return base.sorted { lhs, rhs in
-                let d1 = lhs.tracks.map(\.dateAdded).max() ?? .distantPast
-                let d2 = rhs.tracks.map(\.dateAdded).max() ?? .distantPast
-                if d1 != d2 { return d1 > d2 }
-                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-            }
-        }
+    private var gridQuery: AlbumGridQuery {
+        AlbumGridQuery(filter: filter, sort: sortOption, version: store.searchIndexVersion)
     }
 
     private var gridColumns: [GridItem] {
@@ -125,10 +140,10 @@ public struct AlbumsGridView: View {
             VStack(alignment: .leading, spacing: 14) {
                 releaseTypeFilterBar
 
-                let items = filteredAlbums
+                let items = hasLoadedQuery ? cachedAlbums : gridQuery.compute(from: store.groupedAlbums)
                 if items.isEmpty {
                     ContentUnavailableView(
-                        "No \(filter.title)",
+                        filter == .all ? "No Albums" : "No \(filter.title)",
                         systemImage: "square.stack",
                         description: Text(filter == .all
                             ? "Albums you sync or import will appear here."
@@ -141,13 +156,24 @@ public struct AlbumsGridView: View {
                             albumGridCell(album)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, metrics.horizontalMargin)
                     .padding(.bottom, 24)
                 }
             }
             .padding(.top, 8)
         }
+        .background(palette.canvasBackground)
         .navigationTitle("Albums")
+        .task(id: gridQuery) {
+            let request = gridQuery
+            let allAlbums = store.groupedAlbums
+            let sorted = await Task.detached(priority: .userInitiated) {
+                request.compute(from: allAlbums)
+            }.value
+            guard !Task.isCancelled else { return }
+            cachedAlbums = sorted
+            hasLoadedQuery = true
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -159,39 +185,19 @@ public struct AlbumsGridView: View {
                 } label: {
                     Label("Sort", systemImage: "arrow.up.arrow.down")
                 }
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel("Sort albums")
             }
         }
         .sheet(item: $albumToEditTags) { album in
             MobileTagEditorSheet(tracks: album.tracks, store: store)
+                .mobileSheetTheme()
         }
         .sheet(item: $albumToAddToPlaylist) { album in
             AddToPlaylistSheet(trackIDs: album.trackIDs, store: store)
+                .mobileSheetTheme()
         }
-        .confirmationDialog(
-            "Delete Album from Library",
-            isPresented: Binding(
-                get: { albumPendingDeletion != nil },
-                set: { if !$0 { albumPendingDeletion = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            if let target = albumPendingDeletion {
-                Button("Delete \(MobileLibraryFormatting.songCountLabel(target.trackCount))", role: .destructive) {
-                    Task {
-                        try? await store.deleteTracks(ids: target.trackIDs, removeManagedLocalFiles: true)
-                    }
-                    albumPendingDeletion = nil
-                }
-            }
-            Button("Cancel", role: .cancel) {
-                albumPendingDeletion = nil
-            }
-        } message: {
-            if let target = albumPendingDeletion {
-                Text("Remove \"\(target.title)\" and its \(MobileLibraryFormatting.songCountLabel(target.trackCount)) from this device.")
-            }
-        }
+        .confirmSongRemoval($removal, store: store)
     }
 
     @ViewBuilder
@@ -203,7 +209,7 @@ public struct AlbumsGridView: View {
                 }
             }
             .pickerStyle(.menu)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, metrics.horizontalMargin)
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -214,22 +220,29 @@ public struct AlbumsGridView: View {
                         } label: {
                             Text(option.title)
                                 .font(.subheadline.weight(selected ? .semibold : .regular))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
                                 .background(
                                     selected
-                                        ? Color.accentColor.opacity(0.16)
-                                        : Color(uiColor: .secondarySystemFill)
+                                        ? palette.accentSoftFill
+                                        : Color(uiColor: .secondarySystemFill),
+                                    in: Capsule()
                                 )
-                                .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                                .clipShape(Capsule())
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(selected ? palette.selectionBorder : Color.clear, lineWidth: palette.hairlineWidth)
+                                )
+                                .foregroundStyle(selected ? palette.accentColor : palette.primaryInk)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .mobilePointerHover(.highlight)
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
-            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .contentMargins(.horizontal, metrics.horizontalMargin, for: .scrollContent)
         }
     }
 
@@ -241,7 +254,7 @@ public struct AlbumsGridView: View {
                 MobileArtworkImage(
                     artworkHash: album.artworkHash,
                     trackFilePath: album.tracks.first?.filePath,
-                    size: 180,
+                    size: 240,
                     cornerRadius: 8,
                     cache: store.artworkCache
                 )
@@ -249,12 +262,12 @@ public struct AlbumsGridView: View {
                 Text(album.title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                 Text(album.albumArtist)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                 if let year = album.year {
                     Text(String(year))
@@ -267,12 +280,13 @@ public struct AlbumsGridView: View {
                     Text(albumBadgeLine(for: album))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.lift)
         .contextMenu {
             Button {
                 store.playAlbum(album, shuffled: false)
@@ -286,11 +300,13 @@ public struct AlbumsGridView: View {
             }
             Button {
                 store.playNext(album.tracks)
+                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
             } label: {
                 Label("Play Next", systemImage: "text.insert")
             }
             Button {
                 store.addToQueue(album.tracks)
+                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
             } label: {
                 Label("Add to Queue", systemImage: "text.append")
             }
@@ -307,9 +323,9 @@ public struct AlbumsGridView: View {
             }
             Divider()
             Button(role: .destructive) {
-                albumPendingDeletion = album
+                removal = SongRemoval(album.tracks, album: album.title)
             } label: {
-                Label("Delete from Library", systemImage: "trash")
+                Label("Remove from Device", systemImage: "trash")
             }
         }
         .accessibilityElement(children: .combine)

@@ -12,9 +12,14 @@ public struct WaveformSeekbarView: View {
     public let abLoop: ABLoopState
     public let onSeek: (Double) -> Void
 
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
+
     @State private var isDragging: Bool = false
     @State private var dragProgress: Double = 0
     @State private var hoverProgress: Double? = nil
+    @FocusState private var isFocused: Bool
 
     public init(
         peaks: [Float],
@@ -93,28 +98,49 @@ public struct WaveformSeekbarView: View {
                 if let tipProg = tooltipProgress, duration > 0 {
                     let tipTime = tipProg * duration
                     let rawX = CGFloat(tipProg) * width
-                    let clampedX = min(max(rawX, 22), max(22, width - 22))
+                    let prefersRight = rawX < width * 0.72
+                    let offsetX = prefersRight ? rawX + 28 : rawX - 28
+                    let clampedX = min(max(offsetX, 24), max(24, width - 24))
+                    let midY = max(9, geometry.size.height * 0.5)
 
                     Text(Self.formatTimestamp(tipTime))
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.primary)
+                        .font(SKTokens.monoCaption(textSize, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.ink)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
-                        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5)
+                            RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
                         )
-                        .position(x: clampedX, y: -9)
+                        .position(x: clampedX, y: midY)
                         .allowsHitTesting(false)
                 }
             }
         }
         .frame(minHeight: 16, idealHeight: 20, maxHeight: 26)
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .strokeBorder(isFocused && duration > 0 ? palette.accent : Color.clear, lineWidth: 1.25)
+        )
+        .focusable(duration > 0)
+        .focused($isFocused)
+        .focusEffectDisabledIfAvailable()
+        .onKeyPressIfAvailable(.leftArrow) {
+            guard duration > 0 else { return .ignored }
+            onSeek(max(0.0, currentTime - 5.0))
+            return .handled
+        }
+        .onKeyPressIfAvailable(.rightArrow) {
+            guard duration > 0 else { return .ignored }
+            onSeek(min(duration, currentTime + 5.0))
+            return .handled
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Playback position")
         .accessibilityValue(accessibilitySummary)
-        .accessibilityHint("Swipe up or down to seek forward or backward by 5 seconds")
+        .accessibilityHint("Press Left or Right Arrow, or use VoiceOver increment and decrement actions, to seek by 5 seconds")
         .accessibilityAdjustableAction { direction in
             guard duration > 0 else { return }
             switch direction {
@@ -155,7 +181,7 @@ public struct WaveformSeekbarView: View {
             line.addLine(to: CGPoint(x: x, y: height - 1))
             context.stroke(
                 line,
-                with: .color(isDragging ? Color.accentColor : Color.primary.opacity(0.45)),
+                with: .color(isDragging ? palette.accent : palette.ink.opacity(0.45)),
                 lineWidth: 1.0
             )
         }
@@ -174,12 +200,12 @@ public struct WaveformSeekbarView: View {
         let upperMax = max(3, baselineY - 1.5)
         let lowerMax = max(1.5, height - baselineY - 1.5)
 
-        let playedUpper = GraphicsContext.Shading.color(Color.accentColor)
-        let playedLower = GraphicsContext.Shading.color(Color.accentColor.opacity(0.38))
-        let hoverUpper = GraphicsContext.Shading.color(Color.accentColor.opacity(0.35))
-        let hoverLower = GraphicsContext.Shading.color(Color.accentColor.opacity(0.16))
-        let unplayedUpper = GraphicsContext.Shading.color(Color.primary.opacity(0.20))
-        let unplayedLower = GraphicsContext.Shading.color(Color.primary.opacity(0.09))
+        let playedUpper = GraphicsContext.Shading.color(palette.accent)
+        let playedLower = GraphicsContext.Shading.color(palette.accent.opacity(0.38))
+        let hoverUpper = GraphicsContext.Shading.color(palette.accent.opacity(0.35))
+        let hoverLower = GraphicsContext.Shading.color(palette.accent.opacity(0.16))
+        let unplayedUpper = GraphicsContext.Shading.color(palette.ink.opacity(0.20))
+        let unplayedLower = GraphicsContext.Shading.color(palette.ink.opacity(0.09))
 
         let hoverX: CGFloat? = hoverProgress.map { CGFloat($0) * width }
 
@@ -213,7 +239,7 @@ public struct WaveformSeekbarView: View {
             playhead.addLine(to: CGPoint(x: playheadX, y: height - 1.5))
             context.stroke(
                 playhead,
-                with: .color(Color.accentColor),
+                with: .color(palette.accent),
                 lineWidth: 1.0
             )
         }
@@ -228,7 +254,7 @@ public struct WaveformSeekbarView: View {
 
         context.fill(
             Path(roundedRect: trackRect, cornerSize: corner),
-            with: .color(Color.primary.opacity(0.14))
+            with: .color(palette.ink.opacity(0.14))
         )
 
         if let hp = hoverProgress, !isDragging, duration > 0 {
@@ -242,7 +268,7 @@ public struct WaveformSeekbarView: View {
                 )
                 context.fill(
                     Path(roundedRect: hoverRect, cornerSize: corner),
-                    with: .color(Color.accentColor.opacity(0.28))
+                    with: .color(palette.accent.opacity(0.28))
                 )
             }
         }
@@ -256,7 +282,7 @@ public struct WaveformSeekbarView: View {
             )
             context.fill(
                 Path(roundedRect: playedRect, cornerSize: corner),
-                with: .color(Color.accentColor)
+                with: .color(palette.accent)
             )
         }
 
@@ -269,7 +295,7 @@ public struct WaveformSeekbarView: View {
                 width: knobSize,
                 height: knobSize
             )
-            context.fill(Path(ellipseIn: knobRect), with: .color(Color.accentColor))
+            context.fill(Path(ellipseIn: knobRect), with: .color(palette.accent))
         }
     }
 
@@ -282,7 +308,7 @@ public struct WaveformSeekbarView: View {
             tick.addLine(to: CGPoint(x: x, y: size.height - 1.5))
             context.stroke(
                 tick,
-                with: .color(Color.primary.opacity(0.35)),
+                with: .color(palette.ink.opacity(0.35)),
                 style: StrokeStyle(lineWidth: 0.75, dash: [2, 2])
             )
         }
@@ -300,7 +326,7 @@ public struct WaveformSeekbarView: View {
         let loopRect = CGRect(x: startX, y: 1, width: endX - startX, height: max(1, size.height - 2))
         context.fill(
             Path(roundedRect: loopRect, cornerRadius: 1.5),
-            with: .color(Color.primary.opacity(0.09))
+            with: .color(palette.accent.opacity(0.14))
         )
     }
 
@@ -322,7 +348,7 @@ public struct WaveformSeekbarView: View {
             leftBracket.addLine(to: CGPoint(x: x + arm, y: bottomY))
             context.stroke(
                 leftBracket,
-                with: .color(Color.primary.opacity(0.75)),
+                with: .color(palette.ink.opacity(0.75)),
                 lineWidth: 1.0
             )
         }
@@ -337,7 +363,7 @@ public struct WaveformSeekbarView: View {
             rightBracket.addLine(to: CGPoint(x: x - arm, y: bottomY))
             context.stroke(
                 rightBracket,
-                with: .color(Color.primary.opacity(0.75)),
+                with: .color(palette.ink.opacity(0.75)),
                 lineWidth: 1.0
             )
         }

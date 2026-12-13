@@ -1,8 +1,11 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 import SonoKeepCore
 
-/// Native iOS 26 empty-library onboarding view presenting exactly three clear ways to add music:
-/// From your Mac, From Files, or Try sample music.
+/// Native iOS 17.0+ / iPadOS 17.0+ empty-library onboarding view presenting exactly three clear ways
+/// to add music: From Your Mac, From Files, or Try Sample Music.
 public struct EmptyLibraryView: View {
     public let isImporting: Bool
     public let progressText: String?
@@ -11,6 +14,8 @@ public struct EmptyLibraryView: View {
     public let onFromMac: () -> Void
     public let onFromFiles: () -> Void
     public let onTrySampleMusic: () -> Void
+
+    @Environment(\.mobileThemePalette) private var palette
 
     public init(
         isImporting: Bool = false,
@@ -53,9 +58,35 @@ public struct EmptyLibraryView: View {
                 .listRowInsets(EdgeInsets(top: 12, leading: 4, bottom: 8, trailing: 4))
             }
 
+            if isImporting {
+                Section("Progress") {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text(progressText ?? "Adding music")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+
+            if let refusalMessage, !refusalMessage.isEmpty {
+                Section("Unsupported Format") {
+                    Label(refusalMessage, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(palette.cautionColor)
+                }
+            } else if let statusMessage, !statusMessage.isEmpty, !isImporting {
+                Section("Status") {
+                    Text(statusMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section {
                 choiceButton(
-                    title: "From your Mac",
+                    title: "From Your Mac",
                     subtitle: "Sync albums, playlists, ratings, and tags directly over local Wi-Fi.",
                     systemImage: "laptopcomputer.and.iphone",
                     action: onFromMac
@@ -69,44 +100,32 @@ public struct EmptyLibraryView: View {
                 )
 
                 choiceButton(
-                    title: "Try sample music",
+                    title: "Try Sample Music",
                     subtitle: "Add a short lossless sample album with cover art and synced lyrics.",
                     systemImage: "waveform",
                     action: onTrySampleMusic
                 )
             } header: {
-                Text("Choose a source")
-            }
-
-            if isImporting {
-                Section {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text(progressText ?? "Adding music")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-
-            if let refusalMessage, !refusalMessage.isEmpty {
-                Section {
-                    Label(refusalMessage, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            } else if let statusMessage, !statusMessage.isEmpty, !isImporting {
-                Section {
-                    Text(statusMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                Text("Choose a Source")
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("SonoKeep")
         .navigationBarTitleDisplayMode(.large)
+        .onChange(of: refusalMessage) { _, message in
+            guard let message, !message.isEmpty else { return }
+            #if canImport(UIKit)
+            UIAccessibility.post(notification: .announcement, argument: message)
+            #endif
+        }
+        .onChange(of: statusMessage) { _, message in
+            guard let message, !message.isEmpty else { return }
+            #if canImport(UIKit)
+            UIAccessibility.post(notification: .announcement, argument: message)
+            #endif
+        }
     }
 
     private func choiceButton(
@@ -143,8 +162,8 @@ public struct EmptyLibraryView: View {
             .padding(.vertical, 6)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .disabled(isImporting)
+        .mobilePointerHover(.highlight)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
