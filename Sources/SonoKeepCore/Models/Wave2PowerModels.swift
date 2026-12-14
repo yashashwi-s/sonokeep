@@ -539,6 +539,7 @@ public enum AutoDJRunState: Equatable, Sendable {
 public enum RadioWorkspaceMode: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
     case seed
     case mixer
+    case discover
 
     public var id: String { rawValue }
 
@@ -546,6 +547,7 @@ public enum RadioWorkspaceMode: String, Codable, CaseIterable, Sendable, Hashabl
         switch self {
         case .seed: return "Seed Radio"
         case .mixer: return "Weighted Mixer"
+        case .discover: return "Journeys & Credits"
         }
     }
 }

@@ -162,10 +162,14 @@ public struct SonicRadioView: View {
             radioWorkspaceSwitcherBar
             Divider().overlay(palette.hairline)
 
-            if appState.radioWorkspaceMode == .mixer {
+            switch appState.radioWorkspaceMode {
+            case .mixer:
                 WeightedPlaylistMixerView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            case .discover:
+                Wave6DiscoveryLabView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .seed:
                 headerBar
                 Divider().overlay(palette.hairline)
 
@@ -215,7 +219,7 @@ public struct SonicRadioView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .controlSize(.small)
-            .frame(width: 240)
+            .frame(width: 360)
             .accessibilityLabel("Radio workspace mode")
 
             Spacer(minLength: SKTokens.space8)
