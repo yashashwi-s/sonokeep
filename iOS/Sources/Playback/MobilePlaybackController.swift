@@ -1654,6 +1654,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         snapshot.save()
 
+        if enableSystemIntegration {
+            MobileLiveActivityCoordinator.shared.sync(
+                track: currentTrack,
+                isPlaying: isPlaying,
+                elapsedSeconds: currentTime,
+                durationSeconds: duration,
+                formatBadge: telemetry.formattedBadge,
+                accentRawValue: accentRaw
+            )
+        }
+
         if enableSystemIntegration && reloadWidget {
             let now = Date()
             if now.timeIntervalSince(lastWidgetReloadDate) >= 0.4 {

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SonoKeepCore
+import SonoKeepMetadata
 import QuickLookUI
 import UniformTypeIdentifiers
 
@@ -85,10 +86,18 @@ public final class QuickLookPreviewController: NSObject, QLPreviewPanelDataSourc
     }
 
     /// Updates the preview items from raw file URLs and refreshes the panel if visible.
+    /// Formats that macOS Quick Look cannot inspect natively (FLAC, Opus, Ogg, WavPack, APE, DSF, DFF, CUE)
+    /// automatically render rich metadata/artwork HTML preview cards via `AudioQuickLookPreviewRenderer`.
     public func updateSelection(urls: [URL]) {
         self.items = urls
             .filter(\.isFileURL)
-            .map { QuickLookPreviewItem(url: $0) }
+            .map { url in
+                if AudioQuickLookPreviewRenderer.needsCustomQuickLookPreview(for: url),
+                   let htmlURL = AudioQuickLookPreviewRenderer.writeTemporaryPreviewHTML(for: url) {
+                    return QuickLookPreviewItem(url: htmlURL, title: url.lastPathComponent)
+                }
+                return QuickLookPreviewItem(url: url)
+            }
         refreshIfVisible()
     }
 
@@ -101,6 +110,10 @@ public final class QuickLookPreviewController: NSObject, QLPreviewPanelDataSourc
                 let label = track.artistDisplay.isEmpty
                     ? track.displayTitle
                     : "\(track.artistDisplay) - \(track.displayTitle)"
+                if AudioQuickLookPreviewRenderer.needsCustomQuickLookPreview(for: url),
+                   let htmlURL = AudioQuickLookPreviewRenderer.writeTemporaryPreviewHTML(for: url) {
+                    return QuickLookPreviewItem(url: htmlURL, title: label)
+                }
                 return QuickLookPreviewItem(url: url, title: label)
             }
         refreshIfVisible()

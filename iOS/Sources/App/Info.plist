@@ -76,6 +76,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>SonoKeep uses your local Wi-Fi network to find your Mac and sync your music library directly.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

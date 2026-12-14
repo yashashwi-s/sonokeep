@@ -110,7 +110,7 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         })
     }
 
-    private static func resolveAccentColor(rawValue: String) -> Color {
+    static func resolveAccentColor(rawValue: String) -> Color {
         let supporterKey: String?
         if rawValue.hasPrefix("supporter:") {
             supporterKey = String(rawValue.dropFirst("supporter:".count))
