@@ -248,10 +248,11 @@ public struct PerRouteEQStore: Codable, Sendable, Hashable {
 
 // MARK: - Supporter Cosmetics (Zero Functional Feature Gating)
 
-/// Optional one-time Family Sharing Supporter pack metadata (`$14.99` non-consumable).
+/// Optional one-time Family Sharing Studio Pass cosmetics metadata (`$19.99` non-consumable, Universal across Mac, iPhone, and iPad).
 public enum SupporterProduct {
     public static let productID = "audio.sonokeep.supporter"
-    public static let referencePriceUSD: Decimal = Decimal(string: "14.99")!
+    public static let displayName = "SonoKeep Studio Pass"
+    public static let referencePriceUSD: Decimal = Decimal(string: "19.99")!
     public static let isFamilyShareable = true
 }
 

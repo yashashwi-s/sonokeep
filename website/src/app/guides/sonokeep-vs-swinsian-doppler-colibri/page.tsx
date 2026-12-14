@@ -114,8 +114,9 @@ export default function FourWayComparisonGuidePage() {
                   <th scope="row">macOS &amp; iOS Pricing</th>
                   <td className="col-sonokeep">
                     Free on Mac, iPhone, and iPad (Apache-2.0), including all 5
-                    core accents. Optional $14.99 iOS Supporter cosmetics
-                    (Family Sharing)
+                    core accents and all playback, library, and sync features.
+                    Optional $19.99 Universal Purchase Studio Pass (cosmetics
+                    only, Family Sharing)
                   </td>
                   <td>$34.95 one-time license</td>
                   <td>$30 one-time (Mac) + separate iOS app</td>
@@ -125,7 +126,7 @@ export default function FourWayComparisonGuidePage() {
                   <th scope="row">Supported OS</th>
                   <td className="col-sonokeep">
                     macOS 14 Sonoma+ Universal (Apple Silicon &amp; Intel),
-                    iOS 17.0+, iPadOS 17.0+ (Android coming soon)
+                    iOS 17.0+, iPadOS 17.0+
                   </td>
                   <td>macOS (Intel &amp; Apple Silicon, incl. older macOS)</td>
                   <td>macOS &amp; iOS</td>

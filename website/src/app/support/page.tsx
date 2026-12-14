@@ -61,7 +61,7 @@ export default function SupportPage() {
           </div>
           <div className="split-col">
             <h2>iPhone, iPad, and SKS2 Wi-Fi Sync</h2>
-            <p>The <Link href="/#iphone">iPhone</Link> and <Link href="/#ipad">iPad</Link> apps run on iOS 17.0 / iPadOS 17.0 or later and pair directly with Mac over local Wi-Fi using the open <code>SKS2</code> protocol (with up to 512 GB custom limits). Portable Sync on Mac also handles SD cards, USB drives, and DAPs. Android companion is coming soon.</p>
+            <p>The <Link href="/#iphone">iPhone</Link> and <Link href="/#ipad">iPad</Link> apps run on iOS 17.0 / iPadOS 17.0 or later and pair directly with Mac over local Wi-Fi using the open <code>SKS2</code> protocol (with up to 512 GB custom limits). Portable Sync on Mac also handles SD cards, USB drives, and DAPs.</p>
           </div>
         </div>
       </section>

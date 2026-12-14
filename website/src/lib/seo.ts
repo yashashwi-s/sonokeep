@@ -169,7 +169,7 @@ export function buildJsonLdGraph({
       uploadDate: "2026-12-12",
     };
     softwareNode.description =
-      "SonoKeep 1.2 for Mac, iPhone, and iPad. Free, open-source music player for macOS 14 Sonoma+ Universal (Apple Silicon and Intel) and iOS/iPadOS 17.0+ with direct Wi-Fi sync over the open SKS2 protocol, 12 built-in formats on Mac, 500,000-track scale, CoreAudio HAL Exclusive Mode, DoP v1.1 DSD64/128, searchable Mac Settings, Digital Mixtape, Streaming Playlist Matcher, Local Album Notes, and read-only default with Safe Tag Writing.";
+      "SonoKeep 1.1 for Mac, iPhone, and iPad. Free, open-source music player for macOS 14 Sonoma+ Universal (Apple Silicon and Intel) and iOS/iPadOS 17.0+ with direct Wi-Fi sync over the open SKS2 protocol, 12 built-in formats on Mac, 500,000-track scale, CoreAudio HAL Exclusive Mode, DoP v1.1 DSD64/128, Customisation Studio, searchable Mac Settings, Digital Mixtape, Streaming Playlist Matcher, Local Album Notes, and read-only default with Safe Tag Writing.";
   }
 
   const graph: Record<string, unknown>[] = [

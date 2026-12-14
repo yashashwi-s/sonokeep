@@ -238,6 +238,31 @@ public final class MacIPhoneSyncController: ObservableObject {
                     }
                     weakController.value?.handlePeerPaired(peer)
                 }
+            },
+            studioCustomisationProvider: {
+                await MainActor.run {
+                    guard let state = weakState.value,
+                          state.activeLibraryGeneration == boundLibraryGeneration,
+                          !state.isSwitchingLibrary,
+                          let updatedAt = state.preferences.studioAppearanceUpdatedAt else {
+                        return nil
+                    }
+                    return SyncedStudioCustomisation(
+                        appearance: state.preferences.effectiveStudioAppearance,
+                        updatedAt: updatedAt,
+                        originDeviceID: "mac"
+                    )
+                }
+            },
+            onStudioCustomisationReceived: { incoming in
+                await MainActor.run {
+                    guard let state = weakState.value,
+                          state.activeLibraryGeneration == boundLibraryGeneration,
+                          !state.isSwitchingLibrary else {
+                        return false
+                    }
+                    return state.applyRemoteStudioCustomisation(incoming)
+                }
             }
         )
 

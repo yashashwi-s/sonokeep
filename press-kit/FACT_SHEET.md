@@ -1,4 +1,4 @@
-# SonoKeep 1.2 Fact Sheet
+# SonoKeep 1.1 Fact Sheet
 
 ## Overview
 
@@ -8,17 +8,16 @@
 - **Intro:** Play the music you own across Mac, iPhone, and iPad, as a wall of albums or a fast song list. Bring your playlists, ratings, and play counts from the app you use now, and sync directly over local Wi-Fi without a cloud account. No subscription, and your files stay untouched unless you say so.
 - **Category:** Music / Audio (macOS, iOS, iPadOS)
 - **Developer:** Yashashwi Singhania (`https://yashashwi.me`)
-- **Version:** `1.2.0`
-- **Price:** Free on Mac. Every playback, library, and Wi-Fi sync feature is free across Mac, iPhone, and iPad, including all 5 core accents (System, Vermilion, Slate Blue, Forest, Graphite) and 4 core themes (Paper, Graphite Dark, Studio, Studio Mono). Optional `$14.99` one-time Supporter purchase on iPhone and iPad (with Apple Family Sharing) unlocks extra cosmetic themes, accents, app icons, and Now Playing styles.
+- **Version:** `1.1.0`
+- **Price:** Free on Mac, iPhone, and iPad. Every playback, library, navigation, and Wi-Fi/DAP sync feature is free, including all 5 core accents (System, Vermilion, Slate Blue, Forest, Graphite) and 4 core themes (Paper, Graphite Dark, Studio, Studio Mono). Optional `$19.99` one-time Universal Purchase **Studio Pass** (cosmetics only, Apple Family Shareable) unlocks extra Studio skins, custom accents, typography, Theater Mode, Now Playing stages, Home shelf styles, and alternate app icons across Mac, iPhone, and iPad, synced over local Wi-Fi.
 - **Platforms & Minimum OS:**
   - macOS 14.0 Sonoma or later (Universal: Apple Silicon `arm64` & Intel `x86_64`, `minos 14.0` on both slices)
   - iPhone & iPad: iOS 17.0 / iPadOS 17.0 or later
-  - Android companion: Coming soon
 - **License:** Apache-2.0 (open source; trademark rights to the SonoKeep name and icon are reserved)
-- **Bundle Identifiers:** `audio.sonokeep.mac` (macOS), `audio.sonokeep.ios` (iOS & iPadOS)
+- **Universal Bundle Identifier:** `audio.sonokeep.mac` (macOS, iOS & iPadOS Universal Purchase)
 - **Closing Line:** It's your music. Keep it.
 
-## What's New in 1.2.0
+## What's New in 1.1.0
 
 - **iPhone & iPad Apps (iOS/iPadOS 17.0+):** Native SwiftUI companion apps sharing the SQLite catalog and audio engine, with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, tag editor, Local Album Notes, CarPlay, Home Screen widgets, and an adaptive iPad split layout with persistent playback controls.
 - **Direct Wi-Fi Sync (`SKS2` Open Protocol):** Local-network TLS pairing and incremental delta sync between Mac, iPhone, and iPad with zero cloud accounts, per-device transcoding (original lossless, AAC 256/320, or 16/44.1 ALAC), configurable space limits up to 512 GB, and bidirectional metadata, play count, and playlist updates (`docs/SKS2_PROTOCOL.md`).

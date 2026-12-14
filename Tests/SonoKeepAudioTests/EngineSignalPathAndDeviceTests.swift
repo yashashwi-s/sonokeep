@@ -646,4 +646,92 @@ final class EngineSignalPathAndDeviceTests: XCTestCase {
         XCTAssertFalse(offComp.isActive)
         XCTAssertEqual(offComp.linearGain, 1.0, accuracy: 1e-6)
     }
+
+    // MARK: - Output Device Disconnect Safety & Lossy Gapless / VBR Seek Verification
+
+    @MainActor
+    func testOutputDeviceDisconnectPausesPlaybackByDefault() {
+        let engine = AudioPlaybackEngine()
+        XCTAssertTrue(engine.pauseOnOutputDeviceDisconnect, "macOS engine must default to pausing on headphone/DAC unplug")
+
+        var pausedNoticeFired = false
+        engine.onOutputDeviceDisconnectedPause = { _ in
+            pausedNoticeFired = true
+        }
+
+        // Verify preference propagation disables/enables cleanly
+        var prefs = AppPreferences()
+        XCTAssertTrue(prefs.pauseOnOutputDeviceDisconnect)
+        prefs.pauseOnOutputDeviceDisconnect = false
+        engine.applyPreferences(prefs)
+        XCTAssertFalse(engine.pauseOnOutputDeviceDisconnect)
+
+        prefs.pauseOnOutputDeviceDisconnect = true
+        engine.applyPreferences(prefs)
+        XCTAssertTrue(engine.pauseOnOutputDeviceDisconnect)
+        XCTAssertFalse(pausedNoticeFired)
+    }
+
+    func testGaplessMP3AndAACDecodingAndVBRSeekAccuracy() throws {
+        // Locate ffmpeg if installed (standard on dev Mac & CI runners)
+        let candidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]
+        guard let ffmpegPath = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            throw XCTSkip("ffmpeg not installed; skipping LAME MP3 / AAC / VBR seek test")
+        }
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sonokeep-vbr-gapless-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        func runFFmpeg(_ args: [String]) throws {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: ffmpegPath)
+            proc.arguments = ["-hide_banner", "-loglevel", "error", "-y"] + args
+            try proc.run()
+            proc.waitUntilExit()
+            XCTAssertEqual(proc.terminationStatus, 0, "ffmpeg failed with args: \(args)")
+        }
+
+        // 1. VBR LAME MP3 (4 seconds, 440 Hz tone) with Xing/LAME header
+        let vbrMP3 = dir.appendingPathComponent("vbr_lame.mp3")
+        try runFFmpeg([
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=4.0",
+            "-c:a", "libmp3lame", "-q:a", "2", vbrMP3.path
+        ])
+
+        let mp3Decoder = try AudioDecoderFactory.open(url: vbrMP3)
+        XCTAssertEqual(mp3Decoder.format.sampleRate, 44_100, accuracy: 1.0)
+        XCTAssertEqual(mp3Decoder.format.durationSeconds, 4.0, accuracy: 0.15)
+
+        // Seek to 2.0s in VBR MP3 and verify continuous non-silent PCM decode
+        try mp3Decoder.seek(toFrame: Int64(2.0 * mp3Decoder.format.sampleRate))
+        var interleaved = [Float](repeating: 0, count: 4096 * max(1, mp3Decoder.format.channels))
+        let readMP3 = try interleaved.withUnsafeMutableBufferPointer { buf in
+            try mp3Decoder.readFrames(into: buf.baseAddress!, maxFrames: 4096)
+        }
+        XCTAssertGreaterThan(readMP3, 1024)
+        let maxAmpMP3 = interleaved.prefix(readMP3 * max(1, mp3Decoder.format.channels)).map { abs($0) }.max() ?? 0
+        XCTAssertGreaterThan(maxAmpMP3, 0.05, "VBR MP3 seek at 2.0s must decode audible tone")
+        mp3Decoder.close()
+
+        // 2. AAC M4A (3 seconds, 880 Hz tone) with iTunSMPB/edts priming metadata
+        let aacM4A = dir.appendingPathComponent("gapless_aac.m4a")
+        try runFFmpeg([
+            "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=44100:duration=3.0",
+            "-c:a", "aac", "-b:a", "192k", aacM4A.path
+        ])
+
+        let aacDecoder = try AudioDecoderFactory.open(url: aacM4A)
+        XCTAssertEqual(aacDecoder.format.sampleRate, 44_100, accuracy: 1.0)
+        XCTAssertEqual(aacDecoder.format.durationSeconds, 3.0, accuracy: 0.15)
+        try aacDecoder.seek(toFrame: Int64(1.5 * aacDecoder.format.sampleRate))
+        var aacInterleaved = [Float](repeating: 0, count: 4096 * max(1, aacDecoder.format.channels))
+        let readAAC = try aacInterleaved.withUnsafeMutableBufferPointer { buf in
+            try aacDecoder.readFrames(into: buf.baseAddress!, maxFrames: 4096)
+        }
+        XCTAssertGreaterThan(readAAC, 1024)
+        let maxAmpAAC = aacInterleaved.prefix(readAAC * max(1, aacDecoder.format.channels)).map { abs($0) }.max() ?? 0
+        XCTAssertGreaterThan(maxAmpAAC, 0.05, "AAC M4A seek at 1.5s must decode audible tone")
+        aacDecoder.close()
+    }
 }

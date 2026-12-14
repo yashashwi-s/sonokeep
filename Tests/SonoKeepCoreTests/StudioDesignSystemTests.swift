@@ -329,6 +329,14 @@ final class StudioDesignSystemTests: XCTestCase {
 
     func testWave1StudioPassEntitlementAndFallback() {
         var workspace = StudioWorkspaceExtensions(
+            browserPlacement: .left,
+            browserFacetKeys: [
+                BrowserPaneField.genre.rawValue,
+                BrowserPaneField.albumArtist.rawValue,
+                BrowserPaneField.album.rawValue,
+                BrowserPaneField.year.rawValue,
+                "virtual:mood"
+            ],
             rightPanelSlots: [
                 StudioRightPanelSlot(tabs: [
                     StudioRightPanelTab(content: .trackInfo, source: .selection),
@@ -345,24 +353,31 @@ final class StudioDesignSystemTests: XCTestCase {
             pinnedToolbarCommands: [.toggleEqualizer, .toggleAutoDJ]
         )
         let features = Set(workspace.usedStudioPassFeatures)
+        // Cosmetics & presentation options remain in Studio Pass
         XCTAssertTrue(features.contains(.topTransport))
         XCTAssertTrue(features.contains(.tabbedRightPanel))
         XCTAssertTrue(features.contains(.stackedRightPanel))
         XCTAssertTrue(features.contains(.transportMetadataTemplate))
-        XCTAssertTrue(features.contains(.statusBar))
         XCTAssertTrue(features.contains(.thumbnailBrowser))
-        XCTAssertTrue(features.contains(.alphabetIndex))
-        XCTAssertTrue(features.contains(.customToolbarCommands))
+        // Navigation, filtering, status bar, and toolbar workflow tools are 100% free
+        XCTAssertFalse(features.contains(.statusBar))
+        XCTAssertFalse(features.contains(.alphabetIndex))
+        XCTAssertFalse(features.contains(.leftColumnBrowser))
+        XCTAssertFalse(features.contains(.extendedBrowserFacets))
+        XCTAssertFalse(features.contains(.customToolbarCommands))
 
         let freeResolved = workspace.resolvedForEntitlement(hasStudioPass: false)
         XCTAssertEqual(freeResolved.transportPlacement, .bottom)
         XCTAssertEqual(freeResolved.transportMetadata, .default)
-        XCTAssertFalse(freeResolved.showStatusBar)
         XCTAssertEqual(freeResolved.browserPresentation, .text)
-        XCTAssertFalse(freeResolved.showAlphabetIndex)
-        XCTAssertTrue(freeResolved.pinnedToolbarCommands.isEmpty)
         XCTAssertEqual(freeResolved.rightPanelSlots.count, 1)
         XCTAssertFalse(freeResolved.rightPanelSlots[0].isTabbed)
+        // Free navigation basics survive without Studio Pass
+        XCTAssertEqual(freeResolved.browserPlacement, .left)
+        XCTAssertEqual(freeResolved.browserFacetKeys.count, 5)
+        XCTAssertTrue(freeResolved.showStatusBar)
+        XCTAssertTrue(freeResolved.showAlphabetIndex)
+        XCTAssertEqual(freeResolved.pinnedToolbarCommands, [.toggleEqualizer, .toggleAutoDJ])
 
         // Original saved premium settings remain untouched
         XCTAssertEqual(workspace.transportPlacement, .top)

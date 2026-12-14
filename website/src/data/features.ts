@@ -164,5 +164,5 @@ export const GUIDES = [
   ["/guides/dsd-dop-mac", "DSD64 and DSD128 over DoP"],
   ["/guides/musicbee-alternatives-mac", "Switching from MusicBee to Mac"],
   ["/guides/sonokeep-vs-swinsian-doppler-colibri", "Swinsian, Doppler and Colibri compared"],
-  ["/changelog", "What changed in SonoKeep 1.2"],
+  ["/changelog", "What changed in SonoKeep 1.1"],
 ] as const;

@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Darwin
+import Security
 import SonoKeepCore
 
 /// Outcome returned by the host import pipeline for a single file streamed over Browser Wi-Fi Transfer.
@@ -133,6 +134,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         public let host: String
         public let port: UInt16
         public let isLocalWiFi: Bool
+        public let sessionPIN: String
     }
 
     public typealias FileHandler = @Sendable (_ stagedFileURL: URL, _ originalFilename: String) async -> WiFiUploadImportOutcome
@@ -147,6 +149,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     private var activeConnections: [ObjectIdentifier: NWConnection] = [:]
     private var recentRecords: [WiFiTransferRecord] = []
     private var _port: UInt16?
+    private var _sessionPIN: String?
     private var _isRunning = false
 
     public var isRunning: Bool {
@@ -155,6 +158,10 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
     public var listeningPort: UInt16? {
         lock.withLock { _port }
+    }
+
+    public var sessionPIN: String? {
+        lock.withLock { _sessionPIN }
     }
 
     public init(
@@ -195,9 +202,11 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             boundPort = port
         }
 
+        let generatedPIN = Self.generateSessionPIN()
         lock.withLock {
             self.listener = startedListener
             self._port = boundPort
+            self._sessionPIN = generatedPIN
             self._isRunning = true
         }
 
@@ -209,8 +218,32 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             loopbackURL: loopbackURL,
             host: resolved.ipAddress,
             port: boundPort,
-            isLocalWiFi: resolved.isLocalWiFi
+            isLocalWiFi: resolved.isLocalWiFi,
+            sessionPIN: generatedPIN
         )
+    }
+
+    private static func generateSessionPIN() -> String {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let raw = (UInt32(bytes[0]) << 24) | (UInt32(bytes[1]) << 16) | (UInt32(bytes[2]) << 8) | UInt32(bytes[3])
+        return String(format: "%04u", raw % 10_000)
+    }
+
+    private func isAuthorizedPIN(head: ParsedHTTPRequestHead) -> Bool {
+        guard let expected = lock.withLock({ _sessionPIN }), !expected.isEmpty else {
+            return false
+        }
+        let provided = (head.headers["x-sonokeep-pin"] ?? head.queryItems["pin"] ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let expBytes = Array(expected.utf8)
+        let gotBytes = Array(provided.utf8)
+        guard expBytes.count == gotBytes.count else { return false }
+        var diff: UInt8 = 0
+        for i in 0..<expBytes.count {
+            diff |= (expBytes[i] ^ gotBytes[i])
+        }
+        return diff == 0
     }
 
     /// Stops the listener and cancels all active client sockets immediately.
@@ -221,6 +254,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             let c = Array(activeConnections.values)
             activeConnections.removeAll()
             _port = nil
+            _sessionPIN = nil
             _isRunning = false
             return (l, c)
         }
@@ -358,17 +392,24 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 )
 
             case ("GET", "/status"):
-                let snapshot = lock.withLock { recentRecords.prefix(50).map { $0 } }
-                let items: [[String: Any]] = snapshot.map { rec in
-                    [
-                        "filename": rec.filename,
-                        "title": rec.displayTitle,
-                        "bytes": rec.byteCount,
-                        "status": rec.status.label
-                    ]
+                let authorized = isAuthorizedPIN(head: head)
+                let items: [[String: Any]]
+                if authorized {
+                    let snapshot = lock.withLock { recentRecords.prefix(50).map { $0 } }
+                    items = snapshot.map { rec in
+                        [
+                            "filename": rec.filename,
+                            "title": rec.displayTitle,
+                            "bytes": rec.byteCount,
+                            "status": rec.status.label
+                        ]
+                    }
+                } else {
+                    items = []
                 }
                 let jsonObj: [String: Any] = [
                     "ready": true,
+                    "requiresPIN": true,
                     "recentUploads": items
                 ]
                 let data = (try? JSONSerialization.data(withJSONObject: jsonObj)) ?? Data("{\"ready\":true}".utf8)
@@ -408,6 +449,23 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     }
 
     private func handleUpload(head: ParsedHTTPRequestHead, connection: NWConnection) async {
+        guard isAuthorizedPIN(head: head) else {
+            if let len = head.headers["content-length"].flatMap({ Int64($0) }), len <= 262_144 {
+                let remaining = max(Int64(0), len - Int64(head.leftoverBody.count))
+                await drainBytes(remaining, on: connection)
+            }
+            await sendJSONOutcome(
+                statusCode: 401,
+                reasonPhrase: "Unauthorized",
+                payload: [
+                    "status": "unauthorized",
+                    "reason": "Enter the 4-digit PIN shown on your iPhone or iPad."
+                ],
+                on: connection
+            )
+            return
+        }
+
         let contentType = head.headers["content-type"] ?? ""
         if contentType.lowercased().contains("multipart/form-data"),
            let boundary = Self.extractMultipartBoundary(from: contentType) {
@@ -1273,6 +1331,11 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
       <main>
         <h1>SonoKeep Wi-Fi Transfer</h1>
         <p class="sub">Send audio files or folders directly to your iPhone or iPad over local Wi-Fi.</p>
+        <div style="margin:0 0 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <label for="pinInput" style="font-size:14px;font-weight:600;">4-Digit PIN</label>
+          <input id="pinInput" type="text" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="one-time-code" style="width:92px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--fg);font:600 16px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.18em;text-align:center;">
+          <span style="font-size:13px;color:var(--muted);">Shown on your iPhone or iPad</span>
+        </div>
         <section id="dropzone" class="dropzone">
           <p>Drop audio files or folders here</p>
           <div class="actions">
@@ -1292,6 +1355,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
       <script>
         (function () {
           const dropzone = document.getElementById('dropzone');
+          const pinInput = document.getElementById('pinInput');
           const fileInput = document.getElementById('fileInput');
           const folderInput = document.getElementById('folderInput');
           const pickFiles = document.getElementById('pickFiles');
@@ -1414,14 +1478,18 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
               job.statusEl.textContent = 'Uploading';
               updateSummary();
               try {
+                const pin = (pinInput && pinInput.value ? pinInput.value.trim() : '');
                 const response = await fetch('/upload?filename=' + encodeURIComponent(job.file.name), {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/octet-stream' },
+                  headers: { 'Content-Type': 'application/octet-stream', 'X-SonoKeep-PIN': pin },
                   body: job.file
                 });
                 let data = {};
                 try { data = await response.json(); } catch (_) {}
-                if (response.status === 415 || data.status === 'refused') {
+                if (response.status === 401 || data.status === 'unauthorized') {
+                  job.statusEl.className = 'status err';
+                  job.statusEl.textContent = data.reason || 'Invalid PIN. Enter the 4-digit PIN shown on your device.';
+                } else if (response.status === 415 || data.status === 'refused') {
                   job.statusEl.className = 'status err';
                   job.statusEl.textContent = data.reason || 'Format not supported on iPhone and iPad.';
                 } else if (data.status === 'duplicate') {

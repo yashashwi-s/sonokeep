@@ -1,5 +1,6 @@
 import SwiftUI
 import SonoKeepCore
+import SonoKeepSync
 
 enum StudioTab: String, CaseIterable { case look = "Look", layout = "Layout", modes = "Modes", starters = "Starters" }
 enum StudioZone: String, CaseIterable { case sidebar = "Sidebar", filters = "Filters", center = "Center View", right = "Right Side", player = "Transport", statusBar = "Status Bar" }
@@ -913,7 +914,19 @@ extension AppState {
                     items.append("Hide right panel")
                 }
             }
+            if w.browserPlacement != baseWork.browserPlacement {
+                items.append("Column Browser: \(w.browserPlacement.displayName)")
+            }
             if w.browserFacetKeys != baseWork.browserFacetKeys { items.append("Column Browser panes") }
+            if w.showAlphabetIndex != baseWork.showAlphabetIndex {
+                items.append(w.showAlphabetIndex ? "Show Alphabet Index" : "Hide Alphabet Index")
+            }
+            if w.showStatusBar != baseWork.showStatusBar {
+                items.append(w.showStatusBar ? "Show Status Bar" : "Hide Status Bar")
+            }
+            if w.pinnedToolbarCommands != baseWork.pinnedToolbarCommands {
+                items.append("Toolbar quick commands")
+            }
             if abs(w.albumCoverZoomPoints - baseWork.albumCoverZoomPoints) >= 1 {
                 items.append("Cover size: \(Int(w.albumCoverZoomPoints)) pt")
             }
@@ -970,6 +983,7 @@ extension AppState {
                 persistedToSave = existing.mergingFreeChanges(from: a.resolvedForEntitlement(hasStudioPass: false), baselineFree: baseFree)
             }
             preferences.studioAppearance = persistedToSave
+            preferences.studioAppearanceUpdatedAt = Date()
             let effective = persistedToSave.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
             preferences.themePreset = effective.skin.legacyFreeTheme
             if case .preset(let preset) = effective.accentSource { preferences.accentColor = preset.legacyFreeAccent }
@@ -1064,6 +1078,7 @@ extension AppState {
                 self.persistActiveLayoutEdits()
             }
             self.preferences.studioAppearance = snapshot.appearance
+            self.preferences.studioAppearanceUpdatedAt = Date()
             self.preferences.studioListening = snapshot.listening
             self.preferences.textSize = snapshot.text
             self.preferences.rowDensity = snapshot.density
@@ -1080,6 +1095,30 @@ extension AppState {
         registerCustomisationUndo(actionName: "Customize") { state in
             state.restoreStudioSnapshot(snapshot, changedLayout: changedLayout, recordUndoManager: true, entryID: entryID)
         }
+    }
+
+    /// Applies an incoming SKS2 Studio Customisation update from a paired iPhone or iPad using LWW timestamp rules.
+    /// Paid cosmetic fields remain dormant unless this Mac holds a Studio Pass entitlement.
+    @discardableResult
+    public func applyRemoteStudioCustomisation(_ incoming: SyncedStudioCustomisation) -> Bool {
+        guard SyncedStudioCustomisation.shouldApply(
+            incoming: incoming,
+            localUpdatedAt: preferences.studioAppearanceUpdatedAt,
+            localOriginDeviceID: "mac"
+        ) else {
+            return false
+        }
+        preferences.studioAppearance = incoming.appearance
+        preferences.studioAppearanceUpdatedAt = incoming.updatedAt
+        let effective = incoming.appearance.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
+        preferences.themePreset = effective.skin.legacyFreeTheme
+        if case .preset(let preset) = effective.accentSource {
+            preferences.accentColor = preset.legacyFreeAccent
+        } else {
+            preferences.accentColor = .system
+        }
+        saveStudioPreferences()
+        return true
     }
 }
 

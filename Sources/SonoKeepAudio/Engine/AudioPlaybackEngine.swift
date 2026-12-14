@@ -2218,6 +2218,12 @@ public final class AudioPlaybackEngine: ObservableObject {
         }
     }
 
+    /// Pause playback when the active headphones or USB DAC disconnect instead of resuming on built-in speakers.
+    @Published public var pauseOnOutputDeviceDisconnect: Bool = true
+
+    /// Invoked on the main actor when playback pauses automatically because the active output device disconnected.
+    public var onOutputDeviceDisconnectedPause: ((_ disconnectedDeviceName: String?) -> Void)?
+
     /// Single authoritative protected-output DSP bypass status shared across the engine, menus, popover, and badges (B5).
     public struct ProtectedOutputDSPStatus: Equatable, Sendable {
         public let isBypassed: Bool
@@ -2678,6 +2684,7 @@ public final class AudioPlaybackEngine: ObservableObject {
     public func applyPreferences(_ preferences: AppPreferences) {
         crossfadeSeconds = preferences.crossfadeSeconds
         pauseFadeMilliseconds = preferences.pauseFadeMilliseconds
+        pauseOnOutputDeviceDisconnect = preferences.pauseOnOutputDeviceDisconnect
         replayGainSettings = preferences.replayGain
         perDeviceSettings = preferences.perDeviceAudioSettings
         globalHeadphoneProfileID = preferences.activeHeadphoneProfileID
@@ -4208,12 +4215,13 @@ public final class AudioPlaybackEngine: ObservableObject {
         return candidate
     }
 
-    private func handleActiveDeviceLost() {
+    internal func handleActiveDeviceLost() {
         let wasPlaying = (status == .playing)
         let wasPaused = (status == .paused)
         let savedTrack = currentTrack
         let savedPos = currentTimeSeconds
         let lostDeviceID = activeOutputDevice?.deviceID
+        let lostDeviceName = activeOutputDevice?.name
 
         deviceManager.stopMonitoringNominalSampleRate()
         deviceManager.stopMonitoringDeviceAlive()
@@ -4241,12 +4249,25 @@ public final class AudioPlaybackEngine: ObservableObject {
         deviceManager.monitorDeviceAlive(deviceID: fb.deviceID)
 
         if wasPlaying, let track = savedTrack {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do {
-                    try await self.play(track: track, startAt: savedPos)
-                } catch {
-                    self.stop()
+            if pauseOnOutputDeviceDisconnect {
+                // Respect office/library safety: never blast music through MacBook speakers when headphones/DAC unplug.
+                currentTrack = track
+                currentTimeSeconds = savedPos
+                isDoPActive = false
+                isCurrentlyCrossfading = false
+                needsOutputRebuildOnResume = true
+                stopPositionTimer()
+                setStatus(.paused)
+                refreshBitPerfectAndSignalPath()
+                onOutputDeviceDisconnectedPause?(lostDeviceName)
+            } else {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    do {
+                        try await self.play(track: track, startAt: savedPos)
+                    } catch {
+                        self.stop()
+                    }
                 }
             }
         } else if wasPaused {

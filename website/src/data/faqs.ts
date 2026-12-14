@@ -2,7 +2,7 @@ import type { FaqEntry } from "@/lib/seo";
 
 const devices: FaqEntry = {
   question: "Can I get SonoKeep on iPhone or iPad?",
-  answer: "Yes. SonoKeep 1.2 includes native iPhone and iPad apps for iOS 17.0 and iPadOS 17.0 or later, with Direct Wi-Fi Sync from your Mac over the open SKS2 protocol and zero cloud accounts. Source code is on GitHub now, App Store releases are coming soon, and an Android companion is coming soon.",
+  answer: "Yes. SonoKeep 1.1 includes native iPhone and iPad apps for iOS 17.0 and iPadOS 17.0 or later, with Direct Wi-Fi Sync from your Mac over the open SKS2 protocol and zero cloud accounts. Source code is on GitHub now, and Mac, iPhone, and iPad App Store releases are coming soon together.",
 };
 
 const browserPlayer: FaqEntry = {
@@ -12,7 +12,7 @@ const browserPlayer: FaqEntry = {
 
 const price: FaqEntry = {
   question: "Is SonoKeep free?",
-  answer: "Yes. SonoKeep for Mac is completely free. Every playback, library, and Wi-Fi sync feature on Mac, iPhone, and iPad is free with no account or subscription, including all 5 core accents and 4 core themes. An optional $14.99 one-time Supporter purchase on iPhone and iPad (with Apple Family Sharing) unlocks extra cosmetic themes, accents, app icons, and Now Playing styles.",
+  answer: "Yes. Every playback, library, navigation, Audio Units/DSP, and Wi-Fi or DAP sync feature on Mac, iPhone, and iPad is free with no account or subscription, including all 5 core accents and 4 core themes. An optional $19.99 one-time Studio Pass (Universal Purchase across Mac, iPhone, and iPad with Apple Family Sharing, cosmetics only) unlocks extra Studio skins, custom accents, typography, Theater Mode, Now Playing stages, Home shelf styles, and alternate app icons, synced over local Wi-Fi.",
 };
 
 export const HOME_FAQS: FaqEntry[] = [
@@ -98,7 +98,7 @@ export const FAQ_SECTIONS: {
         question:
           "Can I customize the sidebar, columns, row density, and layouts?",
         answer:
-          "Yes. In SonoKeep 1.2 you can search Settings with ⌘F, show, hide, and reorder sidebar items (with Folders visible by default), pick Compact, Standard, or Comfortable row density, choose per-layout columns, set the right side panel to Queue, Lyrics, Artwork/Inspector, or None, and save, rename, duplicate, delete, or reset named layouts (or jump between the 4 built-ins with ^⌘1 to ^⌘4). You also get Classical Works, single or multi-file CUE sheets, Digital Mixtape export, Streaming Playlist Matcher, Local Album Notes with Markdown export, library import from Apple Music, MusicBee, foobar2000 (.fpl and foo_playcount), and Swinsian 3, plus an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).",
+          "Yes. In SonoKeep 1.1 you can search Settings with ⌘F, show, hide, and reorder sidebar items (with Folders visible by default), pick Compact, Standard, or Comfortable row density, choose per-layout columns, set the right side panel to Queue, Lyrics, Artwork/Inspector, or None, and save, rename, duplicate, delete, or reset named layouts (or jump between the 4 built-ins with ^⌘1 to ^⌘4). You also get Classical Works, single or multi-file CUE sheets, Digital Mixtape export, Streaming Playlist Matcher, Local Album Notes with Markdown export, library import from Apple Music, MusicBee, foobar2000 (.fpl and foo_playcount), and Swinsian 3, plus an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).",
       },
     ],
   },

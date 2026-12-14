@@ -1295,6 +1295,10 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var audioUnitChain: AudioUnitChainPreferences
     /// Wave 3 (C2, free): Per-device and per-genre Auto-EQ routing with separate manual fallback.
     public var autoEQRouting: AutoEQRoutingPreferences
+    /// Timestamp of the last Studio Appearance edit, used for LWW two-way SKS2 customisation sync.
+    public var studioAppearanceUpdatedAt: Date?
+    /// Pause macOS playback when the active headphones or USB DAC disconnect instead of resuming on built-in speakers.
+    public var pauseOnOutputDeviceDisconnect: Bool
 
     /// Resolves unified Studio appearance preferences, migrating legacy `themePreset` / `accentColor` on demand.
     public var effectiveStudioAppearance: StudioAppearancePreferences {
@@ -1375,7 +1379,9 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         playbackSpeedRate: Double = 1.0,
         preservePitchOnSpeedChange: Bool = true,
         audioUnitChain: AudioUnitChainPreferences = .empty,
-        autoEQRouting: AutoEQRoutingPreferences = .empty
+        autoEQRouting: AutoEQRoutingPreferences = .empty,
+        studioAppearanceUpdatedAt: Date? = nil,
+        pauseOnOutputDeviceDisconnect: Bool = true
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.hasChosenStartingView = hasChosenStartingView
@@ -1438,6 +1444,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.preservePitchOnSpeedChange = preservePitchOnSpeedChange
         self.audioUnitChain = audioUnitChain
         self.autoEQRouting = autoEQRouting
+        self.studioAppearanceUpdatedAt = studioAppearanceUpdatedAt
+        self.pauseOnOutputDeviceDisconnect = pauseOnOutputDeviceDisconnect
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1500,6 +1508,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case preservePitchOnSpeedChange
         case audioUnitChain
         case autoEQRouting
+        case studioAppearanceUpdatedAt
+        case pauseOnOutputDeviceDisconnect
     }
 
     public init(from decoder: Decoder) throws {
@@ -1587,5 +1597,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
                 manualFallbackEQEnabled: self.eqEnabled
             )
         }
+        self.studioAppearanceUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .studioAppearanceUpdatedAt)
+        self.pauseOnOutputDeviceDisconnect = try c.decodeIfPresent(Bool.self, forKey: .pauseOnOutputDeviceDisconnect) ?? true
     }
 }

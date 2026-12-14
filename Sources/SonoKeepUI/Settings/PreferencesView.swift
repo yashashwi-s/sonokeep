@@ -1794,6 +1794,24 @@ private struct AudioSettingsPane: View {
                             .frame(width: 46, alignment: .trailing)
                     }
                 }
+
+                SettingsCardDivider()
+
+                SettingsRow(
+                    label: "Pause on disconnect",
+                    subtitle: "Pause playback when headphones or a USB DAC are unplugged instead of switching to built-in speakers."
+                ) {
+                    Toggle("Pause when audio output disconnects", isOn: Binding(
+                        get: { appState.preferences.pauseOnOutputDeviceDisconnect },
+                        set: { enabled in
+                            appState.preferences.pauseOnOutputDeviceDisconnect = enabled
+                            appState.playbackEngine.pauseOnOutputDeviceDisconnect = enabled
+                            appState.savePreferences()
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
             }
 
             SettingsSectionCard(title: "ReplayGain & DSP") {
@@ -2849,7 +2867,7 @@ private struct AboutAndCharterSettingsPane: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var appVersionLabel: String {
-        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0"
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
         let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         if let buildNumber, !buildNumber.isEmpty, buildNumber != shortVersion {
             return "Version \(shortVersion) (Build \(buildNumber))"

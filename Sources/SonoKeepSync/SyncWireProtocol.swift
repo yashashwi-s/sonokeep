@@ -381,7 +381,7 @@ public struct SyncHelloMessage: Codable, Sendable, Hashable {
         displayName: String,
         deviceModel: String,
         protocolVersion: UInt8 = SyncWireConstants.protocolVersion,
-        capabilities: [String] = ["tcp-pool", "quic", "aac256"],
+        capabilities: [String] = ["tcp-pool", "quic", "aac256", "studio-sync"],
         latestChangeSeq: Int64 = 0,
         availableStorageBytes: Int64? = nil
     ) {
@@ -442,6 +442,42 @@ public struct SyncChangeLogRequestMessage: Codable, Sendable, Hashable {
     }
 }
 
+/// Timestamped cross-device Studio Appearance payload synced over SKS2 Wi-Fi (Mac <-> iPhone/iPad).
+/// Free cosmetics apply everywhere; Studio Pass cosmetics stay dormant on unentitled peers and activate
+/// automatically on any Mac, iPhone, or iPad sharing the Universal Purchase entitlement.
+public struct SyncedStudioCustomisation: Codable, Sendable, Hashable {
+    public let appearance: StudioAppearancePreferences
+    public let updatedAt: Date
+    public let originDeviceID: String
+
+    public init(
+        appearance: StudioAppearancePreferences,
+        updatedAt: Date,
+        originDeviceID: String
+    ) {
+        self.appearance = appearance
+        self.updatedAt = updatedAt
+        self.originDeviceID = originDeviceID
+    }
+
+    /// Deterministic LWW conflict check (millisecond precision, lexical `originDeviceID` tie-break).
+    public static func shouldApply(
+        incoming: SyncedStudioCustomisation,
+        localUpdatedAt: Date?,
+        localOriginDeviceID: String
+    ) -> Bool {
+        let incomingMs = Int64((incoming.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+        guard let localUpdatedAt else {
+            return incomingMs > 0
+        }
+        let localMs = Int64((localUpdatedAt.timeIntervalSince1970 * 1000.0).rounded())
+        if incomingMs != localMs {
+            return incomingMs > localMs
+        }
+        return incoming.originDeviceID > localOriginDeviceID
+    }
+}
+
 public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
     public let entries: [ChangeLogEntry]
     public let latestSeq: Int64
@@ -449,6 +485,7 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
     public let tracks: [Track]
     public let manualPlaylists: [ManualPlaylist]
     public let smartPlaylists: [SmartPlaylist]
+    public let studioCustomisation: SyncedStudioCustomisation?
 
     public init(
         entries: [ChangeLogEntry],
@@ -456,7 +493,8 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
         hasMore: Bool = false,
         tracks: [Track] = [],
         manualPlaylists: [ManualPlaylist] = [],
-        smartPlaylists: [SmartPlaylist] = []
+        smartPlaylists: [SmartPlaylist] = [],
+        studioCustomisation: SyncedStudioCustomisation? = nil
     ) {
         self.entries = entries
         self.latestSeq = latestSeq
@@ -464,6 +502,22 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
         self.tracks = tracks
         self.manualPlaylists = manualPlaylists
         self.smartPlaylists = smartPlaylists
+        self.studioCustomisation = studioCustomisation
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case entries, latestSeq, hasMore, tracks, manualPlaylists, smartPlaylists, studioCustomisation
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.entries = try c.decode([ChangeLogEntry].self, forKey: .entries)
+        self.latestSeq = try c.decode(Int64.self, forKey: .latestSeq)
+        self.hasMore = try c.decode(Bool.self, forKey: .hasMore)
+        self.tracks = try c.decode([Track].self, forKey: .tracks)
+        self.manualPlaylists = try c.decode([ManualPlaylist].self, forKey: .manualPlaylists)
+        self.smartPlaylists = try c.decode([SmartPlaylist].self, forKey: .smartPlaylists)
+        self.studioCustomisation = try c.decodeIfPresent(SyncedStudioCustomisation.self, forKey: .studioCustomisation)
     }
 }
 
@@ -475,6 +529,7 @@ public struct SyncMutationPushMessage: Codable, Sendable, Hashable {
     public let lovedUpdates: [SyncLovedUpdate]
     public let playlistSnapshots: [SyncPlaylistSnapshot]
     public let tagEdits: [SyncTrackTagEdit]
+    public let studioCustomisation: SyncedStudioCustomisation?
 
     public init(
         batchID: UUID = UUID(),
@@ -483,7 +538,8 @@ public struct SyncMutationPushMessage: Codable, Sendable, Hashable {
         ratingUpdates: [SyncRatingUpdate] = [],
         lovedUpdates: [SyncLovedUpdate] = [],
         playlistSnapshots: [SyncPlaylistSnapshot] = [],
-        tagEdits: [SyncTrackTagEdit] = []
+        tagEdits: [SyncTrackTagEdit] = [],
+        studioCustomisation: SyncedStudioCustomisation? = nil
     ) {
         self.batchID = batchID
         self.originDeviceID = originDeviceID
@@ -492,6 +548,23 @@ public struct SyncMutationPushMessage: Codable, Sendable, Hashable {
         self.lovedUpdates = lovedUpdates
         self.playlistSnapshots = playlistSnapshots
         self.tagEdits = tagEdits
+        self.studioCustomisation = studioCustomisation
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case batchID, originDeviceID, playDeltas, ratingUpdates, lovedUpdates, playlistSnapshots, tagEdits, studioCustomisation
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.batchID = try c.decode(UUID.self, forKey: .batchID)
+        self.originDeviceID = try c.decode(String.self, forKey: .originDeviceID)
+        self.playDeltas = try c.decode([SyncPlayCountDelta].self, forKey: .playDeltas)
+        self.ratingUpdates = try c.decode([SyncRatingUpdate].self, forKey: .ratingUpdates)
+        self.lovedUpdates = try c.decode([SyncLovedUpdate].self, forKey: .lovedUpdates)
+        self.playlistSnapshots = try c.decode([SyncPlaylistSnapshot].self, forKey: .playlistSnapshots)
+        self.tagEdits = try c.decode([SyncTrackTagEdit].self, forKey: .tagEdits)
+        self.studioCustomisation = try c.decodeIfPresent(SyncedStudioCustomisation.self, forKey: .studioCustomisation)
     }
 }
 

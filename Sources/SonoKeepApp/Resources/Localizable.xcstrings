@@ -1,0 +1,198 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Albums" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Alben" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "アルバム" } }
+      }
+    },
+    "All Tracks" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Alle Titel" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "すべてのトラック" } }
+      }
+    },
+    "Artists" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Künstler" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "アーティスト" } }
+      }
+    },
+    "Audio Output" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Audioausgabe" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "オーディオ出力" } }
+      }
+    },
+    "Buy Once" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Einmalig kaufen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "買い切りで購入" } }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Abbrechen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "キャンセル" } }
+      }
+    },
+    "Column Browser" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Spaltenbrowser" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "カラムブラウザ" } }
+      }
+    },
+    "Customisation Studio" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Anpassungsstudio" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "カスタマイズスタジオ" } }
+      }
+    },
+    "Folders" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Ordner" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "フォルダ" } }
+      }
+    },
+    "Genres" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Genres" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ジャンル" } }
+      }
+    },
+    "Keep Free Changes" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kostenlose Änderungen behalten" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "無料の変更を保存" } }
+      }
+    },
+    "Library Only" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Nur Mediathek" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ライブラリのみ" } }
+      }
+    },
+    "Pause" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Pause" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "一時停止" } }
+      }
+    },
+    "Pause on disconnect" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Bei Trennung pausieren" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "出力切断時に一時停止" } }
+      }
+    },
+    "Play" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Wiedergeben" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "再生" } }
+      }
+    },
+    "Playback Paused" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Wiedergabe pausiert" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "再生を一時停止しました" } }
+      }
+    },
+    "Playlists" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Playlists" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "プレイリスト" } }
+      }
+    },
+    "Queue Replaced" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Wiedergabeliste ersetzt" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "キューを置き換えました" } }
+      }
+    },
+    "Queue Restored" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Wiedergabeliste wiederhergestellt" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "キューを復元しました" } }
+      }
+    },
+    "Restore Purchases" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Käufe wiederherstellen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "購入を復元" } }
+      }
+    },
+    "Revert" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Zurücksetzen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "元に戻す" } }
+      }
+    },
+    "Safe Tag Writing" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Sicheres Tag-Schreiben" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "安全なタグ書き込み" } }
+      }
+    },
+    "Search" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Suchen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "検索" } }
+      }
+    },
+    "Session PIN" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Sitzungs-PIN" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "セッションPIN" } }
+      }
+    },
+    "Settings" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Einstellungen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "設定" } }
+      }
+    },
+    "Show Alphabet Index" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Alphabet-Index einblenden" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "アルファベット索引を表示" } }
+      }
+    },
+    "Show Status Bar" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Statusleiste einblenden" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ステータスバーを表示" } }
+      }
+    },
+    "Smart Playlists" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Intelligente Playlists" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "スマートプレイリスト" } }
+      }
+    },
+    "Studio Pass" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Studio Pass" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Studio Pass" } }
+      }
+    },
+    "Undo" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Widerrufen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "取り消す" } }
+      }
+    },
+    "Unlock" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Freischalten" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ロック解除" } }
+      }
+    },
+    "Up Next" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Nächste Titel" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "次に再生" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

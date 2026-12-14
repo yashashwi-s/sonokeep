@@ -575,7 +575,7 @@ struct StudioToolbarCommandsEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Toolbar Commands · Studio Pass")
+                Text("Toolbar Commands")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(p.secondaryInk)
                 Spacer()

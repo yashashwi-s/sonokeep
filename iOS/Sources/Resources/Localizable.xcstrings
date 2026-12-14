@@ -1,0 +1,108 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Albums" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Alben" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "アルバム" } }
+      }
+    },
+    "Artists" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Künstler" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "アーティスト" } }
+      }
+    },
+    "Copy Address" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Adresse kopieren" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "アドレスをコピー" } }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Fertig" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "完了" } }
+      }
+    },
+    "Home" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Start" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ホーム" } }
+      }
+    },
+    "Library" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Mediathek" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ライブラリ" } }
+      }
+    },
+    "Local Address" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Lokale Adresse" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ローカルアドレス" } }
+      }
+    },
+    "Now Playing" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Aktueller Titel" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "再生中" } }
+      }
+    },
+    "Playlists" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Playlists" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "プレイリスト" } }
+      }
+    },
+    "Restore Purchases" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Käufe wiederherstellen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "購入を復元" } }
+      }
+    },
+    "Search" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Suchen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "検索" } }
+      }
+    },
+    "Session PIN" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Sitzungs-PIN" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "セッションPIN" } }
+      }
+    },
+    "Settings" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Einstellungen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "設定" } }
+      }
+    },
+    "Songs" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Titel" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "曲" } }
+      }
+    },
+    "Studio Pass" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Studio Pass" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Studio Pass" } }
+      }
+    },
+    "Transfers" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Übertragungen" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "転送" } }
+      }
+    },
+    "Up Next" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Nächste Titel" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "次に再生" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

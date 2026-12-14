@@ -57,7 +57,7 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
         )
         sqlite3_close_v2(h)
 
-        let backupURL = LibraryDatabase.preMigrationBackupURL(for: dbURL, targetVersion: 6)
+        let backupURL = LibraryDatabase.preMigrationBackupURL(for: dbURL, targetVersion: LibraryDatabase.currentSchemaVersion)
         XCTAssertFalse(FileManager.default.fileExists(atPath: backupURL.path))
 
         // Open via LibraryDatabase -> creates pre-v6 online backup and upgrades to v6
@@ -90,7 +90,7 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
         let freshURL = tempDir.appendingPathComponent("BrandNewV6.sqlite")
         let fresh = try LibraryDatabase(url: freshURL)
         defer { fresh.closeSynchronously() }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: LibraryDatabase.preMigrationBackupURL(for: freshURL, targetVersion: 6).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: LibraryDatabase.preMigrationBackupURL(for: freshURL, targetVersion: LibraryDatabase.currentSchemaVersion).path))
     }
 
     func testChangeLogSyncPeersSavedQueuesAndPlayHistoryStats() async throws {
@@ -686,7 +686,7 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
         XCTAssertEqual(CosmeticPreferences.freeAccents, SKAccentColor.allCases)
         XCTAssertEqual(CosmeticPreferences.freeAccents.count, 5)
         XCTAssertEqual(SupporterProduct.productID, "audio.sonokeep.supporter")
-        XCTAssertEqual(SupporterProduct.referencePriceUSD, Decimal(string: "14.99")!)
+        XCTAssertEqual(SupporterProduct.referencePriceUSD, Decimal(string: "19.99")!)
         XCTAssertTrue(SupporterProduct.isFamilyShareable)
         for feature in MobileFunctionalFeature.allCases {
             XCTAssertTrue(CosmeticPreferences.isFeatureFree(feature), "Functional feature \(feature) must always be free")

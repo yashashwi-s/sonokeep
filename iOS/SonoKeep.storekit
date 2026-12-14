@@ -15,18 +15,18 @@
   ],
   "products" : [
     {
-      "displayPrice" : "14.99",
+      "displayPrice" : "19.99",
       "familyShareable" : true,
       "internalID" : "6740102001",
       "localizations" : [
         {
-          "description" : "Optional one-time purchase unlocking extra themes, accent colors, alternate app icons, and Now Playing styles. Every playback, library, and sync feature is included at no cost.",
-          "displayName" : "SonoKeep Supporter",
+          "description" : "Optional one-time cosmetic upgrade unlocking Studio skins, custom accents, typography, Theater Mode, Now Playing stages, and alternate app icons across Mac, iPhone, and iPad. Syncs your look over Wi-Fi. Every playback, library, and sync feature stays free.",
+          "displayName" : "SonoKeep Studio Pass",
           "locale" : "en_US"
         }
       ],
       "productID" : "audio.sonokeep.supporter",
-      "referenceName" : "SonoKeep Supporter",
+      "referenceName" : "SonoKeep Studio Pass",
       "type" : "NonConsumable"
     }
   ],

@@ -32,8 +32,9 @@ public struct SupporterView: View {
     public var body: some View {
         Form {
             Section("Studio Pass") {
-                Text("Additional skins, custom accents, player stages and Home layouts.")
-                Text("Playback, library tools and sync stay free.")
+                Text("Cosmetics only: additional skins, custom accents, typography, player stages, Home shelf styles, and alternate app icons.")
+                Text("One-time purchase across Mac, iPhone, and iPad (Family Shareable) with Wi-Fi customisation sync. No subscription.")
+                Text("Playback, library tools, and Wi-Fi sync stay free on all platforms.")
                 Text("Already purchased Supporter? Your purchase includes Studio Pass.")
                     .foregroundStyle(.secondary)
                 if supporterManager.isSupporter {

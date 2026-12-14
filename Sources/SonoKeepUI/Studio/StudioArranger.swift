@@ -118,7 +118,7 @@ struct StudioArranger: View {
             case .filters: filters
             case .center:
                 studioPicker("View", bind(\.viewMode), \.displayName, isStudioPass: \.isStudioPass)
-                Toggle("Show Alphabet Index · Studio Pass", isOn: bind(\.showAlphabetIndex))
+                Toggle("Show Alphabet Index", isOn: bind(\.showAlphabetIndex))
                 if w.viewMode == .albums || state.destination == .albums { StudioCaptionControls() }
             case .right: panels
             case .player:
@@ -168,7 +168,7 @@ struct StudioArranger: View {
                     StudioToolbarCommandsEditor().padding(.top, 6)
                 }
             case .statusBar:
-                Toggle("Show Status Bar · Studio Pass", isOn: bind(\.showStatusBar))
+                Toggle("Show Status Bar", isOn: bind(\.showStatusBar))
                 Text("Displays selection, filter, or library totals alongside quick Sidebar, Auto-DJ, ReplayGain, EQ, and Right Panel switches.")
                     .font(.caption)
                     .foregroundStyle(p.secondaryInk)
@@ -184,7 +184,7 @@ struct StudioArranger: View {
     private var filters: some View {
         Group {
             Toggle("Show Filters", isOn: Binding(get: { state.studioFilters }, set: { v in state.editDetails { $0.filters = v } }))
-            studioPicker("Placement", bind(\.browserPlacement), \.displayName, isStudioPass: \.isStudioPass)
+            studioPicker("Placement", bind(\.browserPlacement), \.displayName)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Presentation · Thumbnails is Studio Pass").font(.caption).foregroundStyle(p.secondaryInk)
                 StudioSegmentedControl(

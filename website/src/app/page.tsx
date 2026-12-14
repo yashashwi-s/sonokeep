@@ -13,8 +13,8 @@ export const metadata = buildPageMetadata({
   path: "/",
 });
 const jsonLd = buildJsonLdGraph({
-  path: "/", pageName: title, dateModified: "2026-12-13",
-  softwareVersion: "1.2.0", faqs: HOME_FAQS, includeSoftwareMedia: true,
+  path: "/", pageName: title, dateModified: "2026-12-14",
+  softwareVersion: "1.1.0", faqs: HOME_FAQS, includeSoftwareMedia: true,
 });
 
 export default function HomePage() {
@@ -63,13 +63,13 @@ export default function HomePage() {
         <div className="wrap closing-inner">
           <img className="closing-logo" src="/assets/icon-512.png" alt="" loading="lazy" width="140" height="140" />
           <h2 id="closing-title">Get SonoKeep. <em>Free.</em></h2>
-          <p>Mac, iPhone, iPad, and direct Wi-Fi sync over the open SKS2 protocol are open source on GitHub.<br />App Store releases are coming soon. Android companion is coming soon.</p>
+          <p>Mac, iPhone, iPad, and direct Wi-Fi sync over the open SKS2 protocol are open source on GitHub.<br />App Store releases for Mac, iPhone, and iPad are coming soon together.</p>
           <div className="closing-actions">
             <a className="btn discover" href="#listen">Try the web player</a>
             <a className="text-link" href={GITHUB_URL + "#building--testing"}>Build from source</a>
             <Link className="text-link" href="/changelog">Release notes</Link>
           </div>
-          <p className="release-info">macOS 14 Sonoma+ (Apple Silicon &amp; Intel) · iOS &amp; iPadOS 17.0+ · Open source · Optional $14.99 iOS Supporter cosmetics</p>
+          <p className="release-info">macOS 14 Sonoma+ (Apple Silicon &amp; Intel) · iOS &amp; iPadOS 17.0+ · Open source · Optional $19.99 Studio Pass (cosmetics only, synced across devices)</p>
         </div>
       </section>
     </>

@@ -368,11 +368,13 @@ final class StudioWorkspaceTests: XCTestCase {
         state.listeningBinding(\.theaterPresentation).wrappedValue = .workspaceTab
         state.listeningBinding(\.miniPlayerDock).wrappedValue = .topEdge
 
-        // Lose entitlement -> effective UI falls back to free
+        // Lose entitlement -> cosmetics fall back to free, while free navigation tools stay enabled!
         state.hasStudioPassEntitlement = false
         XCTAssertEqual(state.studioAppearance.skin, .studio)
         XCTAssertEqual(state.studioWorkspace.transportPlacement, .bottom)
-        XCTAssertFalse(state.studioWorkspace.showStatusBar)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 1)
+        XCTAssertTrue(state.studioWorkspace.showStatusBar)
+        XCTAssertTrue(state.studioWorkspace.showAlphabetIndex)
 
         // Make free edits while unentitled
         state.editLook { $0.accentSource = .preset(.vermilion) }
@@ -948,5 +950,60 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertNotEqual(techNS.familyName, "Georgia", "Proportional font must be rejected for technical readouts")
         let rowHeight = palette.effectiveTableRowHeight(density: .compact, textSize: .large)
         XCTAssertGreaterThanOrEqual(rowHeight, CGFloat(SKRowDensity.compact.tableRowHeight(for: .large)))
+    }
+
+    func testQueueReplacementUndoRestoresPreviousQueue() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // Write a tiny valid 44.1 kHz stereo PCM WAV so playback startup succeeds without overwriting the Undo toast.
+        func writeTinyWAV(_ url: URL) throws {
+            let sampleRate: UInt32 = 44100
+            let channels: UInt16 = 2
+            let bitsPerSample: UInt16 = 16
+            let numFrames: UInt32 = 4410
+            let dataSize = numFrames * UInt32(channels) * UInt32(bitsPerSample / 8)
+            var d = Data()
+            func appendU32(_ v: UInt32) { var le = v.littleEndian; withUnsafeBytes(of: &le) { d.append(contentsOf: $0) } }
+            func appendU16(_ v: UInt16) { var le = v.littleEndian; withUnsafeBytes(of: &le) { d.append(contentsOf: $0) } }
+            d.append(contentsOf: "RIFF".utf8); appendU32(36 + dataSize)
+            d.append(contentsOf: "WAVE".utf8); d.append(contentsOf: "fmt ".utf8); appendU32(16)
+            appendU16(1); appendU16(channels); appendU32(sampleRate)
+            appendU32(sampleRate * UInt32(channels) * UInt32(bitsPerSample / 8))
+            appendU16(channels * (bitsPerSample / 8)); appendU16(bitsPerSample)
+            d.append(contentsOf: "data".utf8); appendU32(dataSize)
+            d.append(Data(count: Int(dataSize)))
+            try d.write(to: url)
+        }
+
+        let f1 = dir.appendingPathComponent("01.wav")
+        let f2 = dir.appendingPathComponent("02.wav")
+        let f3 = dir.appendingPathComponent("03.wav")
+        try writeTinyWAV(f1); try writeTinyWAV(f2); try writeTinyWAV(f3)
+
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let t1 = Track(filePath: f1.path, format: .wav, title: "Track One", artists: ["Artist A"], album: "Album A")
+        let t2 = Track(filePath: f2.path, format: .wav, title: "Track Two", artists: ["Artist A"], album: "Album A")
+        let t3 = Track(filePath: f3.path, format: .wav, title: "Track Three", artists: ["Artist B"], album: "Album B")
+        try await state.database.upsertTracks([t1, t2, t3])
+        await state.reloadTracksFromDatabase()
+
+        // Load initial 2-track queue
+        await state.playTracks([t1, t2], startAt: 0)
+        XCTAssertEqual(state.queueManager.queue, [t1.id, t2.id])
+
+        // Accidentally replace queue with a single track -> must capture undo snapshot and offer Undo toast
+        await state.playTracks([t3], startAt: 0)
+        XCTAssertEqual(state.queueManager.queue, [t3.id])
+        XCTAssertNotNil(state.lastReplacedQueueSnapshot)
+        XCTAssertEqual(state.toast?.actionTitle, "Undo")
+
+        // Undo restores original 2-track queue cleanly
+        let restored = await state.undoLastQueueReplacement()
+        XCTAssertTrue(restored)
+        XCTAssertEqual(state.queueManager.queue, [t1.id, t2.id])
+        XCTAssertNil(state.lastReplacedQueueSnapshot)
+        state.playbackEngine.stop()
     }
 }

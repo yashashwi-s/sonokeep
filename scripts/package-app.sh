@@ -32,7 +32,7 @@ case "$ARCHS" in
 esac
 
 APP_NAME="SonoKeep"
-APP_VERSION="${APP_VERSION:-1.2.0}"
+APP_VERSION="${APP_VERSION:-1.1.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-7}"
 SONOKEEP_MAC_APP_STORE="${SONOKEEP_MAC_APP_STORE:-0}"
 export SONOKEEP_MAC_APP_STORE
@@ -113,6 +113,10 @@ fi
 
 # Copy AppleScript scripting definition and App Store Privacy Manifest into Contents/Resources
 cp "$ROOT_DIR/Sources/SonoKeepApp/Resources/${APP_NAME}.sdef" "$RESOURCES_DIR/${APP_NAME}.sdef"
+if [ -f "$ROOT_DIR/Sources/SonoKeepApp/Resources/Localizable.xcstrings" ] && command -v xcrun >/dev/null 2>&1; then
+    echo "==> Compiling Localizable.xcstrings String Catalog into Contents/Resources..."
+    xcrun xcstringstool compile "$ROOT_DIR/Sources/SonoKeepApp/Resources/Localizable.xcstrings" --output-directory "$RESOURCES_DIR"
+fi
 if [ -f "$ROOT_DIR/Sources/SonoKeepApp/Resources/PrivacyInfo.xcprivacy" ]; then
     cp "$ROOT_DIR/Sources/SonoKeepApp/Resources/PrivacyInfo.xcprivacy" "$RESOURCES_DIR/PrivacyInfo.xcprivacy"
 fi

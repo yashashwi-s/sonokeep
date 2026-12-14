@@ -8,7 +8,7 @@ import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
 
 export const metadata = buildPageMetadata({
   title: "SonoKeep Features | Mac, iPhone and iPad",
-  description: "Explore SonoKeep 1.2 for Mac, iPhone, and iPad. Bring over playlists, match streaming exports, write local album notes, edit tags safely, play 12 formats on Mac, and sync over local Wi-Fi with SKS2.",
+  description: "Explore SonoKeep 1.1 for Mac, iPhone, and iPad. Bring over playlists, match streaming exports, write local album notes, edit tags safely, play 12 formats on Mac, and sync over local Wi-Fi with SKS2.",
   path: "/features",
 });
 
@@ -46,7 +46,7 @@ export default function FeaturesPage() {
           </div>
           <div>
             <h2 id="mobile-title">Away from <em>your Mac.</em></h2>
-            <p>Native iPhone and iPad apps for iOS 17.0 and iPadOS 17.0 or later, with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts. Android companion is coming soon.</p>
+            <p>Native iPhone and iPad apps for iOS 17.0 and iPadOS 17.0 or later, with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts.</p>
             <Link href="/#iphone">Explore iPhone</Link>
             <p>Reorder Home shelves, bring back a saved queue, read Local Album Notes, or keep different 10-band EQ settings for headphones and the car.</p>
             <Link href="/#ipad">Explore iPad</Link>

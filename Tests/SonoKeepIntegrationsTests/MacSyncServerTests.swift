@@ -596,6 +596,105 @@ final class MacSyncServerTests: XCTestCase {
         await server.stop()
     }
 
+    func testTwoWayStudioCustomisationSyncOverSKS2() async throws {
+        let initialTime = Date(timeIntervalSince1970: 1_760_000_100)
+        let newerPhoneTime = Date(timeIntervalSince1970: 1_760_000_200)
+        let stalePhoneTime = Date(timeIntervalSince1970: 1_760_000_050)
+
+        let macLook = StudioAppearancePreferences(
+            skin: .obsidian,
+            scheme: .dark,
+            accentSource: .preset(.amber),
+            artworkMatching: .fullAtmosphere
+        )
+        let phoneLook = StudioAppearancePreferences(
+            skin: .paper,
+            scheme: .light,
+            accentSource: .preset(.slateBlue),
+            artworkMatching: .subtleChromeWash,
+            ratingGlyph: .dots
+        )
+
+        actor StudioStateBox {
+            var current: SyncedStudioCustomisation
+            init(_ initial: SyncedStudioCustomisation) { self.current = initial }
+            func get() -> SyncedStudioCustomisation { current }
+            func apply(_ incoming: SyncedStudioCustomisation) -> Bool {
+                guard SyncedStudioCustomisation.shouldApply(
+                    incoming: incoming,
+                    localUpdatedAt: current.updatedAt,
+                    localOriginDeviceID: "mac-studio-01"
+                ) else {
+                    return false
+                }
+                current = incoming
+                return true
+            }
+        }
+
+        let studioBox = StudioStateBox(SyncedStudioCustomisation(
+            appearance: macLook,
+            updatedAt: initialTime,
+            originDeviceID: "mac-studio-01"
+        ))
+
+        let server = MacCompanionSyncServer(
+            database: database,
+            pskStore: serverPSKStore,
+            stateDirectory: tempDir.appendingPathComponent("sync-studio-state", isDirectory: true),
+            serverPeerID: "mac-studio-01",
+            serverDisplayName: "Studio Mac",
+            studioCustomisationProvider: { await studioBox.get() },
+            onStudioCustomisationReceived: { incoming in await studioBox.apply(incoming) }
+        )
+
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-studio-01")
+
+        // 1. Mac -> iPhone: fetchChangeLog carries Mac's active Studio Appearance
+        let initialLog = try await session.fetchChangeLog(afterSeq: 0)
+        let syncedFromMac = try XCTUnwrap(initialLog.studioCustomisation)
+        XCTAssertEqual(syncedFromMac.appearance, macLook)
+        XCTAssertEqual(syncedFromMac.originDeviceID, "mac-studio-01")
+
+        // 2. Stale iPhone customisation is rejected by LWW timestamp check
+        let staleAck = try await session.pushMutations(SyncMutationPushMessage(
+            batchID: UUID(),
+            originDeviceID: "iphone-studio-01",
+            studioCustomisation: SyncedStudioCustomisation(
+                appearance: phoneLook,
+                updatedAt: stalePhoneTime,
+                originDeviceID: "iphone-studio-01"
+            )
+        ))
+        XCTAssertEqual(staleAck.appliedCount, 0)
+        let afterStale = await studioBox.get()
+        XCTAssertEqual(afterStale.appearance, macLook)
+
+        // 3. Newer iPhone customisation wins LWW and updates Mac
+        let newerAck = try await session.pushMutations(SyncMutationPushMessage(
+            batchID: UUID(),
+            originDeviceID: "iphone-studio-01",
+            studioCustomisation: SyncedStudioCustomisation(
+                appearance: phoneLook,
+                updatedAt: newerPhoneTime,
+                originDeviceID: "iphone-studio-01"
+            )
+        ))
+        XCTAssertEqual(newerAck.appliedCount, 1)
+        let afterNewer = await studioBox.get()
+        XCTAssertEqual(afterNewer.appearance, phoneLook)
+
+        // 4. Backward compatibility: decoding legacy payload without `studioCustomisation` yields nil
+        let legacyJSON = Data("""
+        {"batchID":"\(UUID().uuidString)","originDeviceID":"legacy-peer","playDeltas":[],"ratingUpdates":[],"lovedUpdates":[],"playlistSnapshots":[],"tagEdits":[]}
+        """.utf8)
+        let decodedLegacy = try SyncFrame.makeJSONDecoder().decode(SyncMutationPushMessage.self, from: legacyJSON)
+        XCTAssertNil(decodedLegacy.studioCustomisation)
+
+        await session.disconnect()
+        await server.stop()
+    }
+
     // MARK: - Helpers
 
     private func pairAndConnect(

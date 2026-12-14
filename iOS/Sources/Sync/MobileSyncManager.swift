@@ -121,6 +121,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var lastSyncedScope: SyncScopeConfiguration?
     var pendingOutboundBatchID: UUID?
     var syncedTrackIDs: Set<UUID> = []
+    var lastSyncedStudioAppearanceAt: Date?
 }
 
 // MARK: - MobileSyncManager (`MobileSyncControlling`)
@@ -201,6 +202,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var autoSyncDebounceTask: Task<Void, Never>?
     private var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     private var lifecycleTokens: [NSObjectProtocol] = []
+    private let studioDefaults: UserDefaults
+    private let studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)?
+    private let onStudioCustomisationReceived: (@Sendable (SyncedStudioCustomisation) async -> Void)?
     #if canImport(UIKit)
     private var legacyBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     #endif
@@ -220,10 +224,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         notificationCenter: NotificationCenter = .default,
         observeAppLifecycle: Bool = true,
         autoSyncDebounceSeconds: TimeInterval = 2.0,
-        autoSyncCooldownSeconds: TimeInterval = 15.0
+        autoSyncCooldownSeconds: TimeInterval = 15.0,
+        studioDefaults: UserDefaults = .standard,
+        studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)? = nil,
+        onStudioCustomisationReceived: (@Sendable (SyncedStudioCustomisation) async -> Void)? = nil
     ) {
         self.database = database
         self.pskStore = pskStore
+        self.studioDefaults = studioDefaults
+        self.studioCustomisationProvider = studioCustomisationProvider
+        self.onStudioCustomisationReceived = onStudioCustomisationReceived
         self.scheduler = scheduler ?? MobileSyncScheduler(
             database: database,
             notificationCenter: notificationCenter
@@ -1134,14 +1144,29 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
 
-        let totalMutations = playDeltas.count + ratingUpdates.count + lovedUpdates.count + playlistSnapshots.count + tagEdits.count
+        var meta = persistedState.peerMetadata[peer.peerID] ?? MobilePeerSyncMetadata()
+        let outboundStudio: SyncedStudioCustomisation? = await {
+            let candidate: SyncedStudioCustomisation?
+            if let provider = studioCustomisationProvider {
+                candidate = await provider()
+            } else {
+                candidate = loadLocalStudioCustomisation()
+            }
+            guard let candidate else { return nil }
+            let lastSynced = meta.lastSyncedStudioAppearanceAt
+            if let lastSynced, candidate.updatedAt <= lastSynced {
+                return nil
+            }
+            return candidate
+        }()
+
+        let totalMutations = playDeltas.count + ratingUpdates.count + lovedUpdates.count + playlistSnapshots.count + tagEdits.count + (outboundStudio == nil ? 0 : 1)
         guard totalMutations > 0 else {
             peer.lastOutSeq = max(peer.lastOutSeq, upToLocalSeq)
             return 0
         }
 
         // Persist a stable batchID before sending so retries after drop never double-count plays.
-        var meta = persistedState.peerMetadata[peer.peerID] ?? MobilePeerSyncMetadata()
         let batchID = meta.pendingOutboundBatchID ?? UUID()
         meta.pendingOutboundBatchID = batchID
         persistedState.peerMetadata[peer.peerID] = meta
@@ -1154,7 +1179,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             ratingUpdates: ratingUpdates,
             lovedUpdates: lovedUpdates,
             playlistSnapshots: playlistSnapshots,
-            tagEdits: tagEdits
+            tagEdits: tagEdits,
+            studioCustomisation: outboundStudio
         )
 
         let ack = try await session.pushMutations(push)
@@ -1167,6 +1193,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try await database.clearPlayStatChanges(ids: statChangeIDs)
         }
         meta.pendingOutboundBatchID = nil
+        if let outboundStudio {
+            meta.lastSyncedStudioAppearanceAt = outboundStudio.updatedAt
+        }
         persistedState.peerMetadata[peer.peerID] = meta
         savePersistedState()
 
@@ -1192,11 +1221,21 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var remoteTracksByID: [UUID: Track] = [:]
         var remoteManualPlaylistsByID: [UUID: ManualPlaylist] = [:]
         var remoteSmartPlaylistsByID: [UUID: SmartPlaylist] = [:]
+        var latestRemoteStudio: SyncedStudioCustomisation?
 
         while true {
             try Task.checkCancellation()
             let resp = try await session.fetchChangeLog(afterSeq: cursor, limit: 2000)
             allEntries.append(contentsOf: resp.entries)
+            if let studio = resp.studioCustomisation {
+                if let existing = latestRemoteStudio {
+                    if studio.updatedAt >= existing.updatedAt {
+                        latestRemoteStudio = studio
+                    }
+                } else {
+                    latestRemoteStudio = studio
+                }
+            }
             for track in resp.tracks {
                 remoteTracksByID[track.id] = track
             }
@@ -1383,6 +1422,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
 
+        // 6. Apply incoming Mac Studio Customisation if newer than local iOS/iPadOS edits.
+        if let remoteStudio = latestRemoteStudio {
+            await applyIncomingStudioCustomisation(remoteStudio, peerID: peer.peerID)
+        }
+
         return RemotePullOutcome(
             entriesCount: allEntries.count,
             latestServerSeq: highestSeq,
@@ -1390,6 +1434,62 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             tracksNeedingAudioOrCommit: tracksNeedingTransfer,
             newlyQueuedDeletionCount: newlyQueuedCount
         )
+    }
+
+    // MARK: - Cross-Device Studio Customisation Sync (`mobile.studio.preferences.v1`)
+
+    private static let studioPreferencesDefaultsKey = "mobile.studio.preferences.v1"
+
+    private func loadLocalStudioCustomisation() -> SyncedStudioCustomisation? {
+        guard let data = studioDefaults.data(forKey: Self.studioPreferencesDefaultsKey),
+              let decoded = try? JSONDecoder().decode(MobileStudioSettings.self, from: data),
+              let updatedAt = decoded.updatedAt else {
+            return nil
+        }
+        return SyncedStudioCustomisation(
+            appearance: decoded.look,
+            updatedAt: updatedAt,
+            originDeviceID: localPeerID
+        )
+    }
+
+    private func applyIncomingStudioCustomisation(_ incoming: SyncedStudioCustomisation, peerID: String) async {
+        if let customHandler = onStudioCustomisationReceived {
+            await customHandler(incoming)
+            var meta = persistedState.peerMetadata[peerID] ?? MobilePeerSyncMetadata()
+            meta.lastSyncedStudioAppearanceAt = incoming.updatedAt
+            persistedState.peerMetadata[peerID] = meta
+            savePersistedState()
+            return
+        }
+
+        var current: MobileStudioSettings
+        if let data = studioDefaults.data(forKey: Self.studioPreferencesDefaultsKey),
+           let decoded = try? JSONDecoder().decode(MobileStudioSettings.self, from: data) {
+            current = decoded
+        } else {
+            current = MobileStudioSettings()
+        }
+
+        guard SyncedStudioCustomisation.shouldApply(
+            incoming: incoming,
+            localUpdatedAt: current.updatedAt,
+            localOriginDeviceID: localPeerID
+        ) else {
+            return
+        }
+
+        current.look = incoming.appearance
+        current.updatedAt = incoming.updatedAt
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        if let encoded = try? encoder.encode(current) {
+            studioDefaults.set(encoded, forKey: Self.studioPreferencesDefaultsKey)
+        }
+        var meta = persistedState.peerMetadata[peerID] ?? MobilePeerSyncMetadata()
+        meta.lastSyncedStudioAppearanceAt = incoming.updatedAt
+        persistedState.peerMetadata[peerID] = meta
+        savePersistedState()
     }
 
     private func mergeRemoteTrackIntoLocal(local: Track, remote: Track, remoteOrigin: String) -> Track {

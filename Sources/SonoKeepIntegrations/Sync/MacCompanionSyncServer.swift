@@ -98,6 +98,7 @@ public struct MacSyncMutationSummary: Sendable, Hashable {
     public let playlistsMerged: Int
     public let tagEditsApplied: Int
     public let wroteAudioFilesToDisk: Bool
+    public let studioCustomisationUpdated: Bool
 
     public init(
         peerID: String,
@@ -108,7 +109,8 @@ public struct MacSyncMutationSummary: Sendable, Hashable {
         lovedUpdated: Int = 0,
         playlistsMerged: Int = 0,
         tagEditsApplied: Int = 0,
-        wroteAudioFilesToDisk: Bool = false
+        wroteAudioFilesToDisk: Bool = false,
+        studioCustomisationUpdated: Bool = false
     ) {
         self.peerID = peerID
         self.batchID = batchID
@@ -119,6 +121,7 @@ public struct MacSyncMutationSummary: Sendable, Hashable {
         self.playlistsMerged = playlistsMerged
         self.tagEditsApplied = tagEditsApplied
         self.wroteAudioFilesToDisk = wroteAudioFilesToDisk
+        self.studioCustomisationUpdated = studioCustomisationUpdated
     }
 }
 
@@ -235,6 +238,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private let onLibraryDidMutate: (@Sendable (MacSyncMutationSummary) async -> Void)?
     private let onTelemetryChanged: (@Sendable (MacSyncTelemetry) async -> Void)?
     private let onPeerPaired: (@Sendable (SyncPeerRecord) async -> Void)?
+    private let studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)?
+    private let onStudioCustomisationReceived: (@Sendable (SyncedStudioCustomisation) async -> Bool)?
 
     private var listener: SyncServerListener?
     private var advertiseBonjourEnabled: Bool = true
@@ -277,7 +282,9 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         onTagEditsMerged: (@Sendable ([MacSyncedTagEditItem]) async throws -> Void)? = nil,
         onLibraryDidMutate: (@Sendable (MacSyncMutationSummary) async -> Void)? = nil,
         onTelemetryChanged: (@Sendable (MacSyncTelemetry) async -> Void)? = nil,
-        onPeerPaired: (@Sendable (SyncPeerRecord) async -> Void)? = nil
+        onPeerPaired: (@Sendable (SyncPeerRecord) async -> Void)? = nil,
+        studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)? = nil,
+        onStudioCustomisationReceived: (@Sendable (SyncedStudioCustomisation) async -> Bool)? = nil
     ) {
         let resolvedStateDir: URL
         if let stateDirectory {
@@ -301,6 +308,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         self.onLibraryDidMutate = onLibraryDidMutate
         self.onTelemetryChanged = onTelemetryChanged
         self.onPeerPaired = onPeerPaired
+        self.studioCustomisationProvider = studioCustomisationProvider
+        self.onStudioCustomisationReceived = onStudioCustomisationReceived
 
         if let serverPeerID, !serverPeerID.isEmpty {
             self.serverPeerID = serverPeerID
@@ -567,13 +576,16 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         telemetry.lastActivityAt = Date()
         await emitTelemetry()
 
+        let studioPayload = await studioCustomisationProvider?()
+
         return SyncChangeLogResponseMessage(
             entries: entries,
             latestSeq: latestSeq,
             hasMore: hasMore,
             tracks: preparedTracks,
             manualPlaylists: resolved.manualPlaylists,
-            smartPlaylists: resolved.smartPlaylists
+            smartPlaylists: resolved.smartPlaylists,
+            studioCustomisation: studioPayload
         )
     }
 
@@ -686,13 +698,16 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         telemetry.lastActivityAt = Date()
         await emitTelemetry()
 
+        let studioPayload = await studioCustomisationProvider?()
+
         return SyncChangeLogResponseMessage(
             entries: entries,
             latestSeq: latestSeq,
             hasMore: hasMore,
             tracks: preparedTracks,
             manualPlaylists: manualPlaylists,
-            smartPlaylists: smartPlaylists
+            smartPlaylists: smartPlaylists,
+            studioCustomisation: studioPayload
         )
     }
 
@@ -897,6 +912,16 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             }
         }
 
+        // 6. Optional cross-device Studio Customisation sync (LWW by timestamp)
+        var studioCustomisationUpdated = false
+        if let incomingStudio = req.studioCustomisation,
+           let handler = onStudioCustomisationReceived {
+            studioCustomisationUpdated = await handler(incomingStudio)
+            if studioCustomisationUpdated {
+                appliedCount += 1
+            }
+        }
+
         // Record batchID atomically so retries can never replay this batch.
         fallbackAppliedBatchIDs[peerID, default: []].insert(req.batchID)
         _ = try? await database.recordAppliedSyncBatch(peerID: peerID, batchID: req.batchID)
@@ -918,7 +943,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 lovedUpdated: lovedUpdated,
                 playlistsMerged: playlistsMerged,
                 tagEditsApplied: tagEditItems.count,
-                wroteAudioFilesToDisk: wroteAudioFilesToDisk
+                wroteAudioFilesToDisk: wroteAudioFilesToDisk,
+                studioCustomisationUpdated: studioCustomisationUpdated
             )
             await onLibraryDidMutate?(summary)
         }

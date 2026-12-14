@@ -12,7 +12,7 @@ settings:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "1.2.0"
+    MARKETING_VERSION: "1.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SUPPORTS_MACCATALYST: NO
     DEVELOPMENT_TEAM: ""
@@ -32,8 +32,12 @@ targets:
       - path: Widgets/SonoKeepWidgetPlaybackIntents.swift
     entitlements:
       path: Sources/App/SonoKeepMobile.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.audio.sonokeep.shared
     settings:
       base:
+        # Intentionally matches macOS bundle ID so Apple Universal Purchase unlocks Studio Pass across Mac, iPhone, and iPad.
         PRODUCT_BUNDLE_IDENTIFIER: audio.sonokeep.mac
         PRODUCT_NAME: SonoKeep
         INFOPLIST_KEY_CFBundleDisplayName: SonoKeep
@@ -141,8 +145,12 @@ targets:
       - path: Widgets
     entitlements:
       path: Widgets/SonoKeepWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.audio.sonokeep.shared
     settings:
       base:
+        # Intentionally matches macOS bundle ID so Apple Universal Purchase unlocks Studio Pass across Mac, iPhone, and iPad.
         PRODUCT_BUNDLE_IDENTIFIER: audio.sonokeep.mac.widgets
         PRODUCT_NAME: SonoKeepWidgets
         SKIP_INSTALL: YES
@@ -168,8 +176,12 @@ targets:
       - path: ShareExtension
     entitlements:
       path: ShareExtension/SonoKeepShareExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.audio.sonokeep.shared
     settings:
       base:
+        # Intentionally matches macOS bundle ID so Apple Universal Purchase unlocks Studio Pass across Mac, iPhone, and iPad.
         PRODUCT_BUNDLE_IDENTIFIER: audio.sonokeep.mac.share
         PRODUCT_NAME: SonoKeepShareExtension
         SKIP_INSTALL: YES
@@ -198,6 +210,7 @@ targets:
       - path: Tests
     settings:
       base:
+        # Intentionally matches macOS bundle ID so Apple Universal Purchase unlocks Studio Pass across Mac, iPhone, and iPad.
         PRODUCT_BUNDLE_IDENTIFIER: audio.sonokeep.mac.mobiletests
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SonoKeep.app/SonoKeep"

@@ -23,10 +23,11 @@ struct MobileStudioSettings: Codable, Equatable {
     var showAlphabetIndex = true
     var iPadThumbnailFacets = false
     var iPadThumbnailSize = StudioThumbnailSize.medium
+    var updatedAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case look, listening, timeline, badges, shelf, smart, meters
-        case metadataTemplate, showAlphabetIndex, iPadThumbnailFacets, iPadThumbnailSize
+        case metadataTemplate, showAlphabetIndex, iPadThumbnailFacets, iPadThumbnailSize, updatedAt
     }
 
     init(
@@ -40,7 +41,8 @@ struct MobileStudioSettings: Codable, Equatable {
         metadataTemplate: StudioTransportMetadataTemplate = .default,
         showAlphabetIndex: Bool = true,
         iPadThumbnailFacets: Bool = false,
-        iPadThumbnailSize: StudioThumbnailSize = .medium
+        iPadThumbnailSize: StudioThumbnailSize = .medium,
+        updatedAt: Date? = nil
     ) {
         self.look = look
         self.listening = listening
@@ -53,6 +55,7 @@ struct MobileStudioSettings: Codable, Equatable {
         self.showAlphabetIndex = showAlphabetIndex
         self.iPadThumbnailFacets = iPadThumbnailFacets
         self.iPadThumbnailSize = iPadThumbnailSize
+        self.updatedAt = updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -68,6 +71,7 @@ struct MobileStudioSettings: Codable, Equatable {
         self.showAlphabetIndex = try c.decodeIfPresent(Bool.self, forKey: .showAlphabetIndex) ?? true
         self.iPadThumbnailFacets = try c.decodeIfPresent(Bool.self, forKey: .iPadThumbnailFacets) ?? false
         self.iPadThumbnailSize = try c.decodeIfPresent(StudioThumbnailSize.self, forKey: .iPadThumbnailSize) ?? .medium
+        self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
     }
 
     static func migrated(_ prefs: CosmeticPreferences) -> Self {
@@ -288,10 +292,13 @@ struct StudioSceneModifier: ViewModifier {
                 }
                 studio.configure(saved, owned: store.isSupporter, playback: playback)
             }
-            .onChange(of: studio.saved) { _, settings in
+            .onChange(of: studio.saved) { oldSettings, settings in
                 window = try? JSONEncoder().encode(settings.listening)
                 var shared = settings
                 shared.listening = .init(mobileStage: settings.listening.mobileStage)
+                if settings.look != oldSettings.look && settings.updatedAt == oldSettings.updatedAt {
+                    shared.updatedAt = Date()
+                }
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = .sortedKeys
                 committed = try? encoder.encode(shared)

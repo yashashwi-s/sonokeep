@@ -1,16 +1,16 @@
 # SonoKeep
 
-> SonoKeep 1.2 is a free, open-source music player for Mac (macOS 14.0+), iPhone, and iPad (iOS/iPadOS 17.0+) with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts. Watch Needle Drop or play a local file in the browser at https://sonokeep.com/. No file is uploaded.
+> SonoKeep 1.1 is a free, open-source music player for Mac (macOS 14.0+), iPhone, and iPad (iOS/iPadOS 17.0+) with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts. Watch Needle Drop or play a local file in the browser at https://sonokeep.com/. No file is uploaded.
 
 ## Overview & Architecture
 
-- Platforms: macOS 14.0 Sonoma or later (Universal binary: arm64 Apple Silicon and x86_64 Intel), iOS 17.0+, and iPadOS 17.0+. Android companion is coming soon.
+- Platforms: macOS 14.0 Sonoma or later (Universal binary: arm64 Apple Silicon and x86_64 Intel), iOS 17.0+, and iPadOS 17.0+.
 - Implementation: Native Swift with zero third-party SwiftPM packages, zero Electron wrappers, and zero external binaries
 - Footprint: 41 MB installed Universal Mac .app bundle (17 MB download)
-- Pricing: Free on Mac. Every playback, library, and Wi-Fi sync feature is free across Mac, iPhone, and iPad, including all 5 core accents (System, Vermilion, Slate Blue, Forest, Graphite) and 4 core themes (Paper, Graphite Dark, Studio, Studio Mono). Optional $14.99 one-time Supporter purchase on iPhone and iPad (with Apple Family Sharing) unlocks extra cosmetic themes, accents, app icons, and Now Playing styles. Portable and Folder Sync included for DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
-- iPhone, iPad & SKS2 Direct Wi-Fi Sync: Native iOS/iPadOS 17.0+ apps with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, Local Album Notes, CarPlay, Home Screen widgets, and an adaptive iPad split layout. Direct Wi-Fi Sync uses the open SKS2 TLS protocol (`docs/SKS2_PROTOCOL.md`) with up to 512 GB custom storage limits, lossless or AAC/ALAC transcoding, and bidirectional play counts and edits. Open source on GitHub; App Store releases are coming soon.
+- Pricing: Free on Mac, iPhone, and iPad. Every playback, library, navigation, Audio Units/DSP, and Wi-Fi/DAP sync feature is free, including all 5 core accents (System, Vermilion, Slate Blue, Forest, Graphite) and 4 core themes (Paper, Graphite Dark, Studio, Studio Mono). Optional $19.99 one-time Universal Purchase Studio Pass (cosmetics only, Apple Family Sharing) unlocks extra Studio skins, custom accents, typography, Theater Mode, Now Playing stages, Home shelf styles, and alternate app icons across Mac, iPhone, and iPad, synced over local Wi-Fi. Portable and Folder Sync included for DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
+- iPhone, iPad & SKS2 Direct Wi-Fi Sync: Native iOS/iPadOS 17.0+ apps with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, Local Album Notes, PIN-protected browser Wi-Fi transfer, CarPlay, Home Screen widgets, and an adaptive iPad split layout. Direct Wi-Fi Sync uses the open SKS2 TLS protocol (`docs/SKS2_PROTOCOL.md`) with up to 512 GB custom storage limits, lossless or AAC/ALAC transcoding, and bidirectional play counts, ratings, edits, and Studio customisations. Open source on GitHub; Mac, iPhone, and iPad App Store releases are coming soon together.
 - License: Open source under Apache-2.0 (https://github.com/yashashwi-s/sonokeep)
-- Version: 1.2.0 (December 2026)
+- Version: 1.1.0 (December 2026)
 
 ## Audio Engine & Supported Formats
 
@@ -20,7 +20,7 @@
 - Does not bundle or run FFmpeg, `fpcalc`, or Discord IPC
 - Gapless playback, background-decoded waveform scrubbing, A-B Loop, sleep timer, resume playback for long sets and classical works, and single/multi-file CUE sheet playback and editing
 
-## Settings, Curation, Layouts & Library Safety (1.2.0)
+## Settings, Curation, Layouts & Library Safety (1.1.0)
 
 - Searchable Mac Settings & unified appearance: Press `⌘F` inside Settings to filter every option across panes with keyboard navigation; unified WCAG AA theme and accent tokens shared across Mac, iPhone, and iPad.
 - Digital Mixtape: Export any playlist as a self-contained portable mixtape folder with cover art, liner notes, and relative playlists.
@@ -66,8 +66,8 @@
 - [FAQ](https://sonokeep.com/faq): Direct answers on browsing styles, layout customisation, library migration, USB DAC playback, 12 built-in formats, 500k performance, read-only edit preservation, tag safety, Portable Sync, pricing, iPhone sync status, Intel/Apple Silicon support, and privacy
 - [Support](https://sonokeep.com/support): macOS keyboard shortcuts, USB DAC and Portable Sync troubleshooting, 12-format reference, local diagnostics export, and developer contact
 - [Privacy](https://sonokeep.com/privacy): Offline-by-default guarantees and transparent opt-in network feature disclosures including AccurateRip
-- [Changelog](https://sonokeep.com/changelog): Release notes and version history (v1.2.0, v1.1.0, and v1.0.0)
-- [Press Kit](https://sonokeep.com/press-kit): Official 1024px app icon, 1200x630 social card, launch film, Mac, iPhone, and iPad screenshots, verified 1.2.0 fact sheet, and press contact
+- [Changelog](https://sonokeep.com/changelog): Release notes and version history (v1.1.0 and v1.0.0)
+- [Press Kit](https://sonokeep.com/press-kit): Official 1024px app icon, 1200x630 social card, launch film, Mac, iPhone, and iPad screenshots, verified 1.1.0 fact sheet, and press contact
 
 ## Technical Guides
 

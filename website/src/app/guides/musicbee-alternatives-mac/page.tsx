@@ -87,7 +87,7 @@ export default function MusicBeeAlternativesGuidePage() {
               </p>
             </div>
 
-            <h2>1. SonoKeep 1.2 (Free, Apache-2.0 open source)</h2>
+            <h2>1. SonoKeep 1.1 (Free, Apache-2.0 open source)</h2>
             <p>
               <strong>Best match for:</strong> MusicBee users who want fast
               local library curation on huge collections plus bit-perfect USB

@@ -1369,7 +1369,7 @@ public enum StudioBrowserPlacement: String, Codable, CaseIterable, Sendable, Has
     case left
 
     public var id: String { rawValue }
-    public var isStudioPass: Bool { self == .left }
+    public var isStudioPass: Bool { false }
     public var displayName: String { self == .top ? "Top" : "Left Rail" }
 }
 
@@ -2135,22 +2135,15 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         var used: [StudioPassFeature] = []
         if viewMode.isStudioPass { used.append(.albumAndTracksHybrid) }
         if sidebarArtworkMode.isStudioPass { used.append(.sidebarArtworkCard) }
-        if browserPlacement.isStudioPass { used.append(.leftColumnBrowser) }
         if browserPresentation.isStudioPass { used.append(.thumbnailBrowser) }
-        if browserFacetKeys.count > 4 || browserFacetKeys.contains(where: { $0.hasPrefix("custom:") || $0.hasPrefix("virtual:") }) {
-            used.append(.extendedBrowserFacets)
-        }
         if rightPanelSlots.count >= 2 { used.append(.stackedRightPanel) }
         if rightPanelSlots.contains(where: \.isTabbed) { used.append(.tabbedRightPanel) }
         if albumCoverZoomPoints < 128.0 || albumCoverZoomPoints > 224.0 { used.append(.extendedCoverZoom) }
         if albumCaptionTemplate.detailTokens != StudioCaptionTemplate.standard.detailTokens { used.append(.customCaptionTemplate) }
-        if showAlphabetIndex { used.append(.alphabetIndex) }
         if transportHeight.isStudioPass { used.append(.studioTransportHeight) }
         if transportPlacement.isStudioPass { used.append(.topTransport) }
         if transportMetadata.isStudioPass { used.append(.transportMetadataTemplate) }
         if seekbarStyle.isStudioPass { used.append(.premiumSeekbarStyle) }
-        if showStatusBar { used.append(.statusBar) }
-        if !pinnedToolbarCommands.isEmpty { used.append(.customToolbarCommands) }
         return used
     }
 
@@ -2159,10 +2152,7 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         var copy = self
         if copy.viewMode.isStudioPass { copy.viewMode = .tracks }
         copy.sidebarArtworkMode = .off
-        copy.browserPlacement = .top
         copy.browserPresentation = .text
-        let standardFacets = copy.browserFacetKeys.filter { !$0.hasPrefix("custom:") && !$0.hasPrefix("virtual:") }
-        copy.browserFacetKeys = Self.normalizedFacets(Array(standardFacets.prefix(4)))
         if copy.rightPanelSlots.count > 1 {
             copy.rightPanelSlots = Array(copy.rightPanelSlots.prefix(1))
         }
@@ -2171,18 +2161,15 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         }
         copy.albumCoverZoomPoints = min(max(copy.albumCoverZoomPoints, 128.0), 224.0)
         copy.albumCaptionTemplate.detailTokens = StudioCaptionTemplate.standard.detailTokens
-        copy.showAlphabetIndex = false
         copy.transportHeight = .compact
         copy.transportPlacement = .bottom
         copy.transportMetadata = .default
         if copy.seekbarStyle.isStudioPass { copy.seekbarStyle = .waveformBar }
-        copy.showStatusBar = false
-        copy.pinnedToolbarCommands = []
         return copy
     }
 
     /// Merges only explicitly changed free fields from an unentitled edit into this persisted workspace,
-    /// preserving dormant Studio Pass geometry (top transport, stacked/tabbed slots, status bar, thumbnails, etc.).
+    /// preserving dormant Studio Pass cosmetics (top transport, stacked/tabbed slots, thumbnails, etc.).
     public func mergingFreeChanges(
         from editedFree: StudioWorkspaceExtensions,
         baselineFree: StudioWorkspaceExtensions
@@ -2191,10 +2178,11 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         if editedFree.viewMode != baselineFree.viewMode, !editedFree.viewMode.isStudioPass, !merged.viewMode.isStudioPass {
             merged.viewMode = editedFree.viewMode
         }
-        let hasDormantCustomFacets = merged.browserFacetKeys.count > 4
-            || merged.browserFacetKeys.contains(where: { $0.hasPrefix("custom:") || $0.hasPrefix("virtual:") })
-        if editedFree.browserFacetKeys != baselineFree.browserFacetKeys, !hasDormantCustomFacets {
-            merged.browserFacetKeys = editedFree.browserFacetKeys
+        if editedFree.browserPlacement != baselineFree.browserPlacement {
+            merged.browserPlacement = editedFree.browserPlacement
+        }
+        if editedFree.browserFacetKeys != baselineFree.browserFacetKeys {
+            merged.browserFacetKeys = Self.normalizedFacets(editedFree.browserFacetKeys)
         }
         let hasDormantPanelArrangement = merged.rightPanelSlots.count >= 2 || merged.rightPanelSlots.contains(where: \.isTabbed)
         if editedFree.rightPanelSlots != baselineFree.rightPanelSlots, !hasDormantPanelArrangement {
@@ -2212,6 +2200,15 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         }
         if editedFree.hideEmptySidebarSections != baselineFree.hideEmptySidebarSections {
             merged.hideEmptySidebarSections = editedFree.hideEmptySidebarSections
+        }
+        if editedFree.showStatusBar != baselineFree.showStatusBar {
+            merged.showStatusBar = editedFree.showStatusBar
+        }
+        if editedFree.showAlphabetIndex != baselineFree.showAlphabetIndex {
+            merged.showAlphabetIndex = editedFree.showAlphabetIndex
+        }
+        if editedFree.pinnedToolbarCommands != baselineFree.pinnedToolbarCommands {
+            merged.pinnedToolbarCommands = Self.normalizedToolbarCommands(editedFree.pinnedToolbarCommands)
         }
         return merged
     }

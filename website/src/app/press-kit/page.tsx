@@ -13,19 +13,19 @@ import {
 export const metadata = buildPageMetadata({
   title: "SonoKeep Press Kit: App Icon, Screenshots & Fact Sheet",
   description:
-    "Official SonoKeep 1.2 press kit for journalists and reviewers: 1024px app icon, 1200x630 social card, launch film, Mac, iPhone, and iPad screenshots, verified 1.2.0 fact sheet, boilerplate copy, Apache-2.0 source link, and press contact.",
+    "Official SonoKeep 1.1 press kit for journalists and reviewers: 1024px app icon, 1200x630 social card, launch film, Mac, iPhone, and iPad screenshots, verified 1.1.0 fact sheet, boilerplate copy, Apache-2.0 source link, and press contact.",
   ogDescription:
-    "Download official SonoKeep 1.2 brand assets, review verified Mac, iPhone, and iPad technical facts and benchmarks, and reach press contact yashashwisinghania@gmail.com.",
+    "Download official SonoKeep 1.1 brand assets, review verified Mac, iPhone, and iPad technical facts and benchmarks, and reach press contact yashashwisinghania@gmail.com.",
   twitterDescription:
-    "Official SonoKeep 1.2 icon, Mac/iPhone/iPad screenshots, social card, verified fact sheet, and boilerplate descriptions for press and reviewers.",
+    "Official SonoKeep 1.1 icon, Mac/iPhone/iPad screenshots, social card, verified fact sheet, and boilerplate descriptions for press and reviewers.",
   path: "/press-kit",
 });
 
 const jsonLd = buildJsonLdGraph({
   path: "/press-kit",
   pageName: "SonoKeep Press Kit: App Icon, Screenshots & Fact Sheet",
-  dateModified: "2026-12-13",
-  softwareVersion: "1.2.0",
+  dateModified: "2026-12-14",
+  softwareVersion: "1.1.0",
   includeSoftwareMedia: true,
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
@@ -154,7 +154,7 @@ export default function PressKitPage() {
           <div className="section-header">
             <h2 id="facts-h2">Verified fact sheet</h2>
             <p>
-              Verified specifications for SonoKeep 1.2.0 as of December 13, 2026.
+              Verified specifications for SonoKeep 1.1.0 as of December 14, 2026.
             </p>
           </div>
 
@@ -167,7 +167,7 @@ export default function PressKitPage() {
             <table className="data-table">
               <caption>
                 Verified product specifications and benchmarks for SonoKeep
-                1.2.0
+                1.1.0
               </caption>
               <thead>
                 <tr>
@@ -178,7 +178,7 @@ export default function PressKitPage() {
               <tbody>
                 <tr>
                   <th scope="row">Product Name &amp; Version</th>
-                  <td>SonoKeep 1.2.0</td>
+                  <td>SonoKeep 1.1.0</td>
                 </tr>
                 <tr>
                   <th scope="row">Headline</th>
@@ -204,7 +204,7 @@ export default function PressKitPage() {
                   <td>
                     macOS 14.0 Sonoma or later (Universal: Apple Silicon &amp;
                     Intel); iPhone &amp; iPad on iOS 17.0 / iPadOS 17.0 or
-                    later; Android companion coming soon
+                    later
                   </td>
                 </tr>
                 <tr>
@@ -213,12 +213,14 @@ export default function PressKitPage() {
                     Free on Mac, iPhone, and iPad with no account or
                     subscription, including all 5 core accents (System,
                     Vermilion, Slate Blue, Forest, Graphite) and 4 core themes
-                    (Paper, Graphite Dark, Studio, Studio Mono). Optional $14.99
-                    one-time Supporter purchase on iOS/iPadOS (with Family
-                    Sharing) unlocks extra cosmetic themes, accents, app icons,
-                    and Now Playing styles. Portable &amp; Folder Sync included
-                    for DAPs, SD cards, USB drives, car drives, and Rockbox
-                    iPods.
+                    (Paper, Graphite Dark, Studio, Studio Mono). Optional $19.99
+                    one-time Universal Purchase Studio Pass (cosmetics only,
+                    Apple Family Sharing) unlocks extra Studio skins, custom
+                    accents, typography, Theater Mode, Now Playing stages, Home
+                    shelf styles, and alternate app icons across Mac, iPhone,
+                    and iPad, synced over Wi-Fi. Portable &amp; Folder Sync
+                    included for DAPs, SD cards, USB drives, car drives, and
+                    Rockbox iPods.
                   </td>
                 </tr>
                 <tr>
@@ -233,7 +235,7 @@ export default function PressKitPage() {
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">1.2 Curation &amp; Settings</th>
+                  <th scope="row">1.1 Curation &amp; Settings</th>
                   <td>
                     Searchable Mac Settings window (<code>⌘F</code>), Digital
                     Mixtape export, Streaming Playlist Matcher (CSV, TXT, M3U,
@@ -338,7 +340,7 @@ export default function PressKitPage() {
             <div className="split-col">
               <h3>Long description</h3>
               <div className="quote-box">
-                SonoKeep 1.2 is a free, open-source (Apache-2.0) music player
+                SonoKeep 1.1 is a free, open-source (Apache-2.0) music player
                 and library manager for Mac (macOS 14.0 Sonoma+ Universal),
                 iPhone, and iPad (iOS/iPadOS 17.0+) built for the music you
                 already own. Tell SonoKeep where your music is and start playing
@@ -356,10 +358,10 @@ export default function PressKitPage() {
                 USB DACs, automatic sample-rate switching, DSD64/128, parametric
                 EQ, and headphone profiles are ready when you want them, with 12
                 built-in formats and a 500,000-track SQLite catalog on Mac.
-                Every playback, library, and sync feature is free across Mac,
-                iPhone, and iPad, with an optional $14.99 Family Sharing
-                cosmetics-only Supporter purchase on iOS. It&apos;s your music.
-                Keep it.
+                Every playback, library, navigation, and sync feature is free
+                across Mac, iPhone, and iPad, with an optional $19.99 Universal
+                Purchase cosmetics-only Studio Pass (Apple Family Sharing) that
+                syncs your look over Wi-Fi. It&apos;s your music. Keep it.
               </div>
             </div>
           </div>
@@ -395,7 +397,7 @@ export default function PressKitPage() {
               <p>
                 Inspect the full Apache-2.0 source code on{" "}
                 <a href={GITHUB_URL}>GitHub</a>, read the{" "}
-                <Link href="/changelog">1.2.0 Changelog</Link>, or review our{" "}
+                <Link href="/changelog">1.1.0 Changelog</Link>, or review our{" "}
                 <Link href="/privacy">Privacy Policy</Link>.
               </p>
             </div>

@@ -144,7 +144,8 @@ struct StudioPassSheet: View {
                     ForEach(state.studioDraft?.additions ?? [], id: \.self) { Label($0, systemImage: "checkmark") }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(maxHeight: 190)
-            Text("Playback, library tools and sync stay free.").font(.callout)
+            Text("Cosmetics only · One-time purchase across Mac, iPhone, and iPad (Family Shareable). Syncs your customisations over Wi-Fi. Playback, library tools, navigation, and sync stay free.")
+                .font(.callout)
             #if MAC_APP_STORE
             if let message = store.message { Text(message) }
             if store.pending { Text("Purchase pending approval.") }
@@ -159,7 +160,8 @@ struct StudioPassSheet: View {
                 }
             }.disabled(store.busy).task { await store.load() }
             #else
-            Text("Purchases are unavailable in this build. You can keep exploring the preview.")
+            Text("Studio Pass is unlocked via the Mac App Store edition. You can keep previewing every cosmetic style here.")
+                .foregroundStyle(.secondary)
             #endif
             Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
         }.padding(24).frame(width: 420)

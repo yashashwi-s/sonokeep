@@ -30,6 +30,21 @@ public struct WiFiBrowserTransferView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel("Wi-Fi transfer address \(address)")
 
+                        if let pin = importManager.wifiTransferPIN, !pin.isEmpty {
+                            HStack(spacing: 8) {
+                                Text("Session PIN")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Text(pin)
+                                    .font(.system(.title3, design: .monospaced).weight(.bold))
+                                    .tracking(3)
+                                    .foregroundStyle(.primary)
+                                    .textSelection(.enabled)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("Session PIN \(pin.map(String.init).joined(separator: " "))")
+                        }
+
                         let actionLayout = typeSize.isAccessibilitySize
                             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                             : AnyLayout(HStackLayout(spacing: 12))

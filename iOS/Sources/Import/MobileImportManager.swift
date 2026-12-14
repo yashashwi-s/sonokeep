@@ -76,6 +76,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     @Published public private(set) var wifiLoopbackURL: String? = nil
     @Published public private(set) var wifiListeningPort: UInt16? = nil
+    @Published public private(set) var wifiTransferPIN: String? = nil
     @Published public private(set) var isLocalWiFiAvailable: Bool = true
     @Published public private(set) var wifiTransfers: [WiFiTransferRecord] = []
     @Published public private(set) var linkedFolders: [LinkedFolderRecord] = []
@@ -507,6 +508,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             self.wifiTransferURL = info.displayURL
             self.wifiLoopbackURL = info.loopbackURL
             self.wifiListeningPort = info.port
+            self.wifiTransferPIN = info.sessionPIN
             self.isLocalWiFiAvailable = info.isLocalWiFi
             self.isWiFiTransferRunning = true
             self.wifiTransferErrorMessage = nil
@@ -515,6 +517,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             self.wifiTransferURL = nil
             self.wifiLoopbackURL = nil
             self.wifiListeningPort = nil
+            self.wifiTransferPIN = nil
             self.isWiFiTransferRunning = false
             let message = UserFacingErrorFormatter.format(
                 error,
@@ -532,6 +535,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         wifiTransferURL = nil
         wifiLoopbackURL = nil
         wifiListeningPort = nil
+        wifiTransferPIN = nil
         wifiTransferErrorMessage = nil
     }
 

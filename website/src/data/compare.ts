@@ -62,7 +62,7 @@ export const COMPARE_ROWS = [
     explanation: "Check your Mac’s version under Apple menu > About This Mac. A phone companion may have fewer features than the desktop app.",
     capability: "Supported OS",
     values: {
-      sonokeep: "macOS 14+ (Intel & Apple silicon), iOS 17+, iPadOS 17+. Android coming soon.",
+      sonokeep: "macOS 14+ (Intel & Apple silicon), iOS 17+, iPadOS 17+.",
       "apple-music": "Mac, iPhone, iPad, Windows and Android",
       swinsian: "macOS 10.13 or later",
       fidelia: "macOS 14+ with a separate iPhone remote",
@@ -88,7 +88,7 @@ export const COMPARE_ROWS = [
     explanation: "The desktop app and a streaming membership can be separate purchases. Prices vary by store and region.",
     capability: "Pricing",
     values: {
-      sonokeep: "Free on Mac, iPhone, and iPad. Optional $14.99 iOS Supporter cosmetics (Family Sharing).",
+      sonokeep: "Free on Mac, iPhone, and iPad. Optional $19.99 Studio Pass (cosmetics only, Universal Purchase + Family Sharing).",
       "apple-music": "Free for local music. Streaming costs extra.",
       swinsian: "$34.95 one-time license",
       fidelia: "Trial, then $99.99 once. Network add-on sold separately.",

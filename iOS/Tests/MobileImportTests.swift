@@ -313,6 +313,8 @@ final class MobileImportTests: XCTestCase {
 
         XCTAssertTrue(manager.isWiFiTransferRunning)
         let port = try XCTUnwrap(manager.wifiListeningPort)
+        let sessionPIN = try XCTUnwrap(manager.wifiTransferPIN)
+        XCTAssertEqual(sessionPIN.count, 4)
         XCTAssertGreaterThan(port, 0)
 
         let sessionConfig = URLSessionConfiguration.ephemeral
@@ -346,9 +348,22 @@ final class MobileImportTests: XCTestCase {
         let wav1Bytes = try Data(contentsOf: wav1URL)
         let wav1Hash = SyncSHA256.hashData(wav1Bytes)
 
+        // 1b. Unauthenticated POST /upload without PIN must fail with HTTP 401 and import 0 tracks
+        var unauthReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=Loopback%20Song.wav")!)
+        unauthReq.httpMethod = "POST"
+        unauthReq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let (unauthData, unauthResp) = try await session.upload(for: unauthReq, from: wav1Bytes)
+        let httpUnauth = try XCTUnwrap(unauthResp as? HTTPURLResponse)
+        XCTAssertEqual(httpUnauth.statusCode, 401)
+        let unauthJSON = try XCTUnwrap(try JSONSerialization.jsonObject(with: unauthData) as? [String: Any])
+        XCTAssertEqual(unauthJSON["status"] as? String, "unauthorized")
+        let countAfterUnauth = try await database.fetchTrackCount()
+        XCTAssertEqual(countAfterUnauth, 0)
+
         var uploadReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=Loopback%20Song.wav")!)
         uploadReq.httpMethod = "POST"
         uploadReq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        uploadReq.setValue(sessionPIN, forHTTPHeaderField: "X-SonoKeep-PIN")
         let (resp1Data, resp1) = try await session.upload(for: uploadReq, from: wav1Bytes)
         let httpResp1 = try XCTUnwrap(resp1 as? HTTPURLResponse)
         XCTAssertEqual(httpResp1.statusCode, 200)
@@ -362,6 +377,7 @@ final class MobileImportTests: XCTestCase {
         // 3. Re-uploading exact same bytes under a different filename deduplicates cleanly
         var dupReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=Renamed%20Duplicate.wav")!)
         dupReq.httpMethod = "POST"
+        dupReq.setValue(sessionPIN, forHTTPHeaderField: "X-SonoKeep-PIN")
         let (dupData, dupResp) = try await session.upload(for: dupReq, from: wav1Bytes)
         let httpDup = try XCTUnwrap(dupResp as? HTTPURLResponse)
         XCTAssertEqual(httpDup.statusCode, 200)
@@ -393,6 +409,7 @@ final class MobileImportTests: XCTestCase {
 
         var mpReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload")!)
         mpReq.httpMethod = "POST"
+        mpReq.setValue(sessionPIN, forHTTPHeaderField: "X-SonoKeep-PIN")
         mpReq.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         let (mpData, mpResp) = try await session.upload(for: mpReq, from: multipartBody)
         let httpMP = try XCTUnwrap(mpResp as? HTTPURLResponse)
@@ -405,6 +422,7 @@ final class MobileImportTests: XCTestCase {
         // 5. DSD upload refused with HTTP 415 + one-line reason
         var dsfReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=HiRes.dsf")!)
         dsfReq.httpMethod = "POST"
+        dsfReq.setValue(sessionPIN, forHTTPHeaderField: "X-SonoKeep-PIN")
         var dsfPayload = Data("DSD ".utf8)
         dsfPayload.append(Data(repeating: 0x00, count: 40))
         let (dsfRespData, dsfResp) = try await session.upload(for: dsfReq, from: dsfPayload)
@@ -417,6 +435,7 @@ final class MobileImportTests: XCTestCase {
         // 6. WMA upload refused with HTTP 415 + one-line reason
         var wmaReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=OldTrack.wma")!)
         wmaReq.httpMethod = "POST"
+        wmaReq.setValue(sessionPIN, forHTTPHeaderField: "X-SonoKeep-PIN")
         let wmaPayload = Data([
             0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11,
             0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C,

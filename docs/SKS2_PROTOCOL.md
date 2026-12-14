@@ -268,7 +268,7 @@ Note: `scopeGet` (`0x11`) and `scopeUpdate` (`0x12`) both return `SyncScopeRespo
   "displayName": "iPhone 16 Pro",
   "deviceModel": "iPhone17,1",
   "protocolVersion": 2,
-  "capabilities": ["tcp-pool", "quic", "aac256"],
+  "capabilities": ["tcp-pool", "quic", "aac256", "studio-sync"],
   "latestChangeSeq": 412,
   "availableStorageBytes": 42949672960
 }
@@ -349,9 +349,16 @@ Response (`0x21`):
   "hasMore": false,
   "tracks": [ "...Track objects..." ],
   "manualPlaylists": [ "...ManualPlaylist objects..." ],
-  "smartPlaylists": [ "...SmartPlaylist objects..." ]
+  "smartPlaylists": [ "...SmartPlaylist objects..." ],
+  "studioCustomisation": {
+    "appearance": { "...StudioAppearancePreferences..." },
+    "updatedAt": 1765341923000,
+    "originDeviceID": "9A5F12B0-..."
+  }
 }
 ```
+
+- `studioCustomisation` is optional (`null` or omitted on peers that do not advertise `"studio-sync"`). When present, peers merge it via deterministic Last-Write-Wins on `updatedAt` (millisecond precision, lexical `originDeviceID` tie-break). Free cosmetics apply immediately on all peers; Studio Pass cosmetics stay stored and dormant on unentitled peers.
 
 Valid `entityType` strings: `"track"`, `"manualPlaylist"`, `"smartPlaylist"`, `"artwork"`.
 Valid `op` strings: `"upsert"`, `"delete"`, `"rating"`, `"loved"`, `"playDelta"`, `"tagEdit"`, `"playlistMutation"`.
@@ -416,7 +423,12 @@ Request (`0x22`):
       "title": "So What (Mono)",
       "year": 1959
     }
-  ]
+  ],
+  "studioCustomisation": {
+    "appearance": { "...StudioAppearancePreferences..." },
+    "updatedAt": 1765341835000,
+    "originDeviceID": "E621E1F8-..."
+  }
 }
 ```
 

@@ -43,7 +43,7 @@ export default function ComparePage() {
       </section>
       <section className="wrap credits" aria-labelledby="sources-title">
         <h2 id="sources-title">Sources &amp; dates</h2>
-        <p>Based on product information reviewed December 8 to 13, 2026. Prices and plans can change. The comparison covers SonoKeep 1.2 for Mac (macOS 14.0+), iPhone, and iPad (iOS/iPadOS 17.0+) with Direct Wi-Fi Sync over the open SKS2 protocol; Android is coming soon.</p>
+        <p>Based on product information reviewed December 8 to 14, 2026. Prices and plans can change. The comparison covers SonoKeep 1.1 for Mac (macOS 14.0+), iPhone, and iPad (iOS/iPadOS 17.0+) with Direct Wi-Fi Sync over the open SKS2 protocol.</p>
         <div className="source-links">
           {VENDOR_SOURCES.map(source => (
             <span key={source.href}>

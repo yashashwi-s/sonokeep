@@ -55,7 +55,7 @@ public struct MobileSettingsState: Sendable, Equatable {
         lastSyncDate: Date? = nil,
         hasSampleMusicImported: Bool = false,
         storageUsage: MobileStorageUsage? = nil,
-        appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0"
+        appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
     ) {
         self.entitlement = entitlement
         self.loudnessScanStatus = loudnessScanStatus

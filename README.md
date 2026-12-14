@@ -34,7 +34,7 @@ Flip through covers, narrow things down by genre and artist, or type a few lette
 
 Choose what's in the sidebar, how dense the list is, which columns you see, and what sits beside your music. Save it as a layout and switch any time.
 
-- **Searchable Mac Settings & Appearance (1.2.0):** Redesigned Settings window with instant search (`⌘F`), keyboard navigation, unified Themes & Accents synchronized across Mac, iPhone, and iPad, adaptive WCAG AA contrast in Light and Dark mode, and quick access to the SonoKeep Charter and GitHub repository.
+- **Searchable Mac Settings, Customisation Studio & Waves 1–3 (1.1.0):** Redesigned Settings window with instant search (`⌘F`), Customisation Studio with free navigation basics (Column Browser Top/Left Rail, A–Z Index, Footer Status Bar, Toolbar Commands), Audio Units hosting, per-device Auto-EQ, Raw Tag Inspector, Multi-Library Switcher, Queue-Replacement Undo (`⌘Z`), pause on headphone/DAC unplug, and Wi-Fi customisation sync across Mac, iPhone, and iPad.
 - **Sidebar customization:** Show, hide, and reorder sidebar items (Folders is visible by default).
 - **Row density & columns:** Pick Compact, Standard, or Comfortable rows and configure columns per layout.
 - **Right side panel:** Keep Queue, Lyrics, Artwork/Inspector, or None beside your music.
@@ -65,8 +65,8 @@ Exclusive Mode for USB DACs, automatic sample-rate switching, DSD64/128, paramet
 Take your albums, playlists, ratings, and play counts with you without a streaming subscription or cloud locker.
 
 - **iPhone & iPad native apps (`iOS/iPadOS 17.0+`):** Built on the same SQLite catalog and audio engine, with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, fuzzy typo-tolerant search, tag editing, Local Album Notes, CarPlay, Home Screen widgets, and a dedicated iPad split layout with persistent playback controls.
-- **Direct Wi-Fi Sync over open `SKS2` protocol:** Local-network TLS pairing and fast incremental delta sync between Mac, iPhone, and iPad. Supports original lossless transfer or on-the-fly AAC 256/320 / 16-bit 44.1 kHz ALAC transcoding, configurable space limits up to 512 GB, and bidirectional play counts, ratings, playlists, and tag edits. Read the full open protocol spec in [docs/SKS2_PROTOCOL.md](docs/SKS2_PROTOCOL.md).
-- **Android companion:** Coming soon.
+- **Direct Wi-Fi Sync over open `SKS2` protocol:** Local-network TLS pairing and fast incremental delta sync between Mac, iPhone, and iPad. Supports original lossless transfer or on-the-fly AAC 256/320 / 16-bit 44.1 kHz ALAC transcoding, configurable space limits up to 512 GB, and bidirectional play counts, ratings, playlists, tag edits, and Studio customisations. Read the full open protocol spec in [docs/SKS2_PROTOCOL.md](docs/SKS2_PROTOCOL.md).
+- **Portable & Folder Sync:** Sync directly to DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
 
 ## Scale, Curation & Portable Sync
 
@@ -76,8 +76,8 @@ Take your albums, playlists, ratings, and play counts with you without a streami
 
 ## Price
 
-- **macOS:** Free. No subscription, no account.
-- **iPhone & iPad:** Every playback, library, and Wi-Fi sync feature is free, including all 5 core accents and 4 core themes. An optional `$14.99` one-time Supporter purchase (with Apple Family Sharing) unlocks extra cosmetic themes, accents, app icons, and Now Playing styles; it never gates any listening, curation, or sync feature.
+- **Free on Mac, iPhone, and iPad:** Every playback, library, navigation, Audio Units/DSP, tagging, and Wi-Fi/DAP sync feature is free, including all 5 core accents and 4 core themes, with no account and no subscription.
+- **Optional Studio Pass ($19.99 once · cosmetics only):** One-time Universal Purchase (Mac + iPhone + iPad, Apple Family Shareable) unlocking extra Studio skins, custom accents, typography, Theater Mode, Now Playing stages, Home shelf styles, and alternate app icons, synced across devices over local Wi-Fi. Never gates any listening, curation, navigation, or sync feature.
 
 **It's your music. Keep it.**
 
@@ -103,7 +103,7 @@ The workspace is organized into nine SwiftPM targets, a native iOS/iPadOS Xcode 
 - `Sources/SonoKeepIntegrations`: Keychain credential store, Spotlight, Now Playing, global hotkeys, AppleScript, Shortcuts intents, URL router, MusicBrainz/Discogs/Cover Art Archive/LRCLIB clients, and optional Last.fm/ListenBrainz scrobbling (plus source-build-only AcoustID/Discord helpers excluded from `SONOKEEP_MAC_APP_STORE=1` builds).
 - `Sources/SonoKeepUI`: AppKit `NSTableView` browser, SwiftUI window chrome, customizable sidebar, unified layouts, searchable Settings window, inspector, transport bar, EQ/DSP console, workbench tools, local-only diagnostics exporter, and searchable in-app Help window.
 - `Sources/SonoKeepApp`: `@main` macOS app entry point, menu bar commands, window lifecycle, `SonoKeep.sdef`, and `PrivacyInfo.xcprivacy`.
-- `iOS/`: Native iPhone and iPad app (`iOS/iPadOS 17.0+`), CarPlay integration, Home Screen & Control Center widgets, and StoreKit 2 cosmetics-only Supporter module (`iOS/project.yml`).
+- `iOS/`: Native iPhone and iPad app (`iOS/iPadOS 17.0+`), CarPlay integration, Home Screen & Control Center widgets, PIN-protected browser Wi-Fi transfer, and StoreKit 2 cosmetics-only Studio Pass module (`iOS/project.yml`).
 - `docs/APP_INTERACTION_GRAPH.md`: Complete control-to-state architecture and interaction graph across every menu, button, shortcut, and view.
 - `website/`: Next.js 15 App Router static marketing, comparison, guides, changelog, press kit, FAQ, support, and privacy site (zero external scripts or external CDNs).
 

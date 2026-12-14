@@ -3,6 +3,6 @@ import XCTest
 
 final class IntegrationsSmokeTests: XCTestCase {
     func testModuleLoaded() {
-        XCTAssertEqual(SonoKeepIntegrationsModule.version, "1.2.0")
+        XCTAssertEqual(SonoKeepIntegrationsModule.version, "1.1.0")
     }
 }

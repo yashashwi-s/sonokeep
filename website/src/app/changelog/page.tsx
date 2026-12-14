@@ -10,19 +10,19 @@ import {
 export const metadata = buildPageMetadata({
   title: "SonoKeep Changelog: Release Notes & Version History",
   description:
-    "Official SonoKeep release notes. Version 1.2.0 brings native iPhone and iPad apps (iOS/iPadOS 17.0+), Direct Wi-Fi Sync over the open SKS2 protocol, redesigned searchable Mac Settings, Digital Mixtape, Streaming Playlist Matcher, and Local Album Notes.",
+    "Official SonoKeep release notes. Version 1.1.0 brings native iPhone and iPad apps (iOS/iPadOS 17.0+), Direct Wi-Fi Sync over the open SKS2 protocol with customisation sync, searchable Mac Settings, Customisation Studio, Audio Units hosting, Digital Mixtape, Streaming Playlist Matcher, and Local Album Notes.",
   ogDescription:
-    "Version 1.2.0, 1.1.0, and 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma+ (Universal) and iOS/iPadOS 17.0+.",
+    "Version 1.1.0 and 1.0.0 release notes for SonoKeep on macOS 14.0 Sonoma+ (Universal) and iOS/iPadOS 17.0+.",
   twitterDescription:
-    "SonoKeep 1.2.0 release notes: iPhone and iPad apps (iOS 17.0+), SKS2 Direct Wi-Fi Sync, searchable Mac Settings, Digital Mixtape, Streaming Playlist Matcher, and Local Album Notes.",
+    "SonoKeep 1.1.0 release notes: iPhone and iPad apps (iOS 17.0+), SKS2 Direct Wi-Fi Sync, Customisation Studio, searchable Mac Settings, Digital Mixtape, Streaming Playlist Matcher, and Local Album Notes.",
   path: "/changelog",
 });
 
 const jsonLd = buildJsonLdGraph({
   path: "/changelog",
   pageName: "SonoKeep Changelog: Release Notes & Version History",
-  dateModified: "2026-12-13",
-  softwareVersion: "1.2.0",
+  dateModified: "2026-12-14",
+  softwareVersion: "1.1.0",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Changelog", item: `${SITE_URL}/changelog` },
@@ -48,26 +48,28 @@ export default function ChangelogPage() {
             Full source history is available on <a href={GITHUB_URL}>GitHub</a>.
           </p>
           <nav className="jump-rail" aria-label="Release versions">
-            <a href="#v1-2-0">Version 1.2.0</a>
             <a href="#v1-1-0">Version 1.1.0</a>
             <a href="#v1-0-0">Version 1.0.0</a>
           </nav>
         </div>
       </section>
 
-      <section className="section" id="v1-2-0" aria-labelledby="v12-h2">
+      <section className="section" id="v1-1-0" aria-labelledby="v11-h2">
         <div className="wrap">
           <article className="prose">
-            <h2 id="v12-h2">Version 1.2.0 (December 2026)</h2>
+            <h2 id="v11-h2">Version 1.1.0 (December 2026, includes 1.0.1 fixes)</h2>
             <p>
-              SonoKeep 1.2.0 extends your owned music library across Mac,
+              SonoKeep 1.1.0 extends your owned music library across Mac,
               iPhone, and iPad with direct local Wi-Fi sync over the open{" "}
-              <code>SKS2</code> protocol, adds a redesigned searchable Settings
-              window and unified theme tokens on macOS, and introduces Digital
-              Mixtape, Streaming Playlist Matcher, and Local Album Notes. Every
-              playback, library, and sync feature is free across all three
-              platforms, with an optional $14.99 one-time Family Sharing
-              cosmetics-only Supporter purchase on iPhone and iPad.
+              <code>SKS2</code> protocol (including cross-device customisation
+              sync), adds a redesigned searchable Settings window, Customisation
+              Studio, Audio Units hosting, per-device Auto-EQ, Raw Tag
+              Inspector, Multi-Library Switcher, Queue-Replacement Undo, and
+              pause on headphone/DAC disconnect, plus Digital Mixtape, Streaming
+              Playlist Matcher, and Local Album Notes. Every playback, library,
+              navigation, and sync feature is free across all three platforms,
+              with an optional $19.99 one-time Universal Purchase cosmetics-only
+              Studio Pass (Apple Family Sharing).
             </p>
 
             <h3>iPhone &amp; iPad Apps (iOS 17.0 / iPadOS 17.0+) &amp; SKS2 Direct Wi-Fi Sync</h3>
@@ -77,9 +79,9 @@ export default function ChangelogPage() {
                 Built on the shared SQLite catalog and audio engine with
                 customizable Home shelves, saved queues, synced LRC lyrics,
                 per-output 10-band EQ, typo-tolerant fuzzy search, tag editor
-                with separate plain and synced lyrics handling, CarPlay, Home
-                Screen widgets, and an adaptive iPad split layout with
-                persistent playback controls.
+                with separate plain and synced lyrics handling, PIN-protected
+                browser Wi-Fi transfer, CarPlay, Home Screen widgets, and an
+                adaptive iPad split layout with persistent playback controls.
               </li>
               <li>
                 <strong>Direct Wi-Fi Sync (open <code>SKS2</code> protocol):</strong>{" "}
@@ -87,26 +89,27 @@ export default function ChangelogPage() {
                 Mac, iPhone, and iPad with zero cloud accounts, per-device
                 transcoding (original lossless, AAC 256/320, or 16/44.1 ALAC),
                 custom storage limits up to 512 GB, and bidirectional metadata,
-                play count, and playlist updates. Android companion is coming
-                soon.
+                play count, playlist, and Studio customisation sync.
               </li>
             </ul>
 
-            <h3>Redesigned Mac Settings, Themes &amp; Craft</h3>
+            <h3>Redesigned Mac Settings, Customisation Studio &amp; Craft</h3>
             <ul>
               <li>
                 <strong>Searchable Settings window:</strong> Press{" "}
                 <kbd>⌘F</kbd> in Settings to filter every option across panes
                 with keyboard navigation, clearer audio hardware controls,
-                database optimization, and quick links to the SonoKeep Charter
-                and Star on GitHub.
+                pause-on-disconnect protection, database optimization, and quick
+                links to the SonoKeep Charter and Star on GitHub.
               </li>
               <li>
-                <strong>Unified Themes &amp; WCAG AA contrast:</strong> Paper,
-                Graphite Dark, Studio, and Studio Mono themes plus all 5 free
-                accents share identical calibrated color tokens across Mac,
+                <strong>Unified Themes, Studio Pass &amp; WCAG AA contrast:</strong>{" "}
+                Paper, Graphite Dark, Studio, and Studio Mono themes plus all 5
+                free accents share identical calibrated color tokens across Mac,
                 iPhone, and iPad, with adaptive button contrast in Light and
-                Dark appearances and refined sidebar selection styling.
+                Dark appearances and free navigation basics (Top/Left Rail
+                Column Browser, A-Z Index, Footer Status Bar, and Toolbar
+                Commands).
               </li>
             </ul>
 
@@ -128,22 +131,6 @@ export default function ChangelogPage() {
                 export in Settings.
               </li>
             </ul>
-          </article>
-        </div>
-      </section>
-
-      <section className="section section-surface" id="v1-1-0" aria-labelledby="v11-h2">
-        <div className="wrap">
-          <article className="prose">
-            <h2 id="v11-h2">Version 1.1.0 (December 2026, includes 1.0.1 fixes)</h2>
-            <p>
-              Free. No subscription, no account. Every feature in 1.1 is free,
-              including all 5 accents. Version 1.1.0 folds in all 1.0.1 fixes
-              and focuses on getting you into your music faster, keeping your
-              read-only edits intact across rescans, letting you shape the whole
-              window into saved layouts, and scaling Album views cleanly across
-              huge SQLite libraries.
-            </p>
 
             <h3>First-Minute Experience &amp; Browsing</h3>
             <ul>
@@ -210,7 +197,7 @@ export default function ChangelogPage() {
                 <strong>Portable Sync foundation:</strong> Prepared the{" "}
                 <Link href="/#iphone">iPhone</Link> and{" "}
                 <Link href="/#ipad">iPad</Link> companion workflow ahead of
-                Direct Wi-Fi Sync in 1.2.0.
+                Direct Wi-Fi Sync.
               </li>
             </ul>
           </article>

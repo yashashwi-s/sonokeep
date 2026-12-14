@@ -393,7 +393,7 @@ for (const id of ["iphone", "ipad", "mac", "availability", "listen"]) {
   assert.ok(indexHtml.includes(`href="/#${id}"`) || indexHtml.includes(`href="#${id}"`), `Missing #${id} link`);
 }
 for (const text of [
-  "open SKS2 protocol", "App Store releases are coming soon", "iOS & iPadOS 17.0+", "$14.99 iOS Supporter",
+  "open SKS2 protocol", "App Store releases for Mac, iPhone, and iPad are coming soon", "iOS & iPadOS 17.0+", "$19.99 Studio Pass",
   "Watch with sound", "Play your own file", "12 built-in formats", "macOS 14 Sonoma",
   "20.1 ms", "0.55 ms", "18.8 MiB",
 ]) assert.ok(indexText.includes(text), `Missing homepage detail: ${text}`);
@@ -474,15 +474,15 @@ for (const key of requiredShortcuts) {
 
 const changelogHtml = fs.readFileSync(path.join(OUT_DIR, "changelog.html"), "utf8");
 for (const term of [
-  "1.2.0",
+  "1.1.0",
   "iOS 17.0",
   "SKS2",
   "searchable Settings",
   "Digital Mixtape",
   "Streaming Playlist Matcher",
   "Local Album Notes",
-  "$14.99",
-  "1.1.0",
+  "$19.99",
+  "Studio Pass",
   "read-only edit preservation",
   "one-screen setup",
   "play while scanning",
@@ -506,13 +506,14 @@ for (const term of [
   "/assets/og-image.png",
   "/assets/screenshot-dark.png",
   "/assets/screenshot-light.png",
-  "1.2.0",
+  "1.1.0",
   "iOS 17.0",
   "SKS2",
   "Digital Mixtape",
   "Streaming Playlist Matcher",
   "Local Album Notes",
-  "$14.99",
+  "$19.99",
+  "Studio Pass",
   "/film/needle-drop.mp4", "/screens/phoneNow.webp", "/screens/padAlbum.webp",
   "Apache-2.0",
   "macOS 14.0 Sonoma",
@@ -530,10 +531,10 @@ const llmsTxt = fs.readFileSync(path.join(OUT_DIR, "llms.txt"), "utf8");
 for (const page of HTML_PAGES) {
   assert.equal(llmsTxt.includes(page.canonical), true, `llms.txt missing canonical URL ${page.canonical}`);
 }
-for (const term of ["1.2.0", "iOS/iPadOS 17.0+", "SKS2", "Digital Mixtape", "Streaming Playlist Matcher", "Local Album Notes", "$14.99", "iPad", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
+for (const term of ["1.1.0", "iOS/iPadOS 17.0+", "SKS2", "Digital Mixtape", "Streaming Playlist Matcher", "Local Album Notes", "$19.99", "Studio Pass", "iPad", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
   assert.equal(llmsTxt.includes(term), true, `llms.txt missing required detail: ${term}`);
 }
-pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), changelog.html (1.2.0 + 1.1.0 + 1.0.0), press-kit.html, and llms.txt verified");
+pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), changelog.html (1.1.0 + 1.0.0), press-kit.html, and llms.txt verified");
 
 // 9. Compare (all 17 players!) & Features honesty
 const compareHtml = fs.readFileSync(path.join(OUT_DIR, "compare.html"), "utf8");

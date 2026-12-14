@@ -1348,8 +1348,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // Keep failed journal edits available when the inspector is closed or selection changes.
     var unsavedAlbumNotes: [String: AlbumNoteRecord] = [:]
 
+    public struct QueueReplacementUndoSnapshot: Sendable, Equatable {
+        public let queueSnapshot: PlayQueueSnapshot
+        public let playbackTimeSeconds: Double
+        public let wasPlaying: Bool
+    }
+
     @Published public var toast: ToastNotification?
     public var toastActionHandler: (@MainActor () -> Void)? = nil
+    @Published public private(set) var lastReplacedQueueSnapshot: QueueReplacementUndoSnapshot?
 
     // MARK: - SonoKeep v2 State (Devices, Radio, Output Popover, Inbox Albums, Playback Purity)
     @Published public var pairedDevices: [PairedDeviceDescriptor] = []
@@ -2505,6 +2512,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
+        playbackEngine.onOutputDeviceDisconnectedPause = { [weak self] disconnectedName in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let detail = disconnectedName.map { "\($0) disconnected" } ?? "Audio output disconnected"
+                self.showToast("Playback Paused", detail: detail)
+            }
+        }
+
         AppleScriptBridge.liveSnapshotProvider = { [weak self] in
             self?.makeCurrentNowPlayingSnapshot()
         }
@@ -3483,6 +3498,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         autoDJPreviewTask?.cancel()
         bookmarkConfirmationDismissTask?.cancel()
         cacheResolvedTrack(track)
+        let previousQueue = queueManager.snapshot()
+        let previousTime = currentTimeSeconds
+        let wasPlaying = (playbackStatus == .playing)
+
         let context = contextTracks ?? displayedTracks
         if context.isEmpty && isVirtualizedLibraryMode {
             let orderedIDs = (try? await virtualizedTrackStore.orderedTrackIDs(
@@ -3507,6 +3526,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 queueManager.replaceQueue([track.id], startAt: 0, tracksByID: metaMap)
             }
         }
+        recordQueueReplacementUndoIfNeeded(previous: previousQueue, previousTime: previousTime, wasPlaying: wasPlaying)
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack()
     }
@@ -3532,6 +3552,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let online = tracks.filter { !$0.isOffline }
         guard !online.isEmpty else { return }
+        let previousQueue = queueManager.snapshot()
+        let previousTime = currentTimeSeconds
+        let wasPlaying = (playbackStatus == .playing)
+
         if !preserveAutoDJSeed {
             invalidateContinuousAutoDJ(clearSelectedSource: true)
             autoDJPreviewTask?.cancel()
@@ -3542,8 +3566,68 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         var metaMap = tracksByID
         for t in online { metaMap[t.id] = t }
         queueManager.replaceQueue(online.map(\.id), startAt: clamped, tracksByID: metaMap, preserveOrder: preserveOrder)
+        recordQueueReplacementUndoIfNeeded(previous: previousQueue, previousTime: previousTime, wasPlaying: wasPlaying)
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack()
+    }
+
+    private func recordQueueReplacementUndoIfNeeded(
+        previous: PlayQueueSnapshot,
+        previousTime: Double,
+        wasPlaying: Bool
+    ) {
+        let current = queueManager.snapshot()
+        guard previous.queue.count > 1, previous.queue != current.queue else { return }
+        let snapshot = QueueReplacementUndoSnapshot(
+            queueSnapshot: previous,
+            playbackTimeSeconds: previousTime,
+            wasPlaying: wasPlaying
+        )
+        lastReplacedQueueSnapshot = snapshot
+        undoManager?.registerUndo(withTarget: self) { target in
+            Task { @MainActor in
+                _ = await target.undoLastQueueReplacement()
+            }
+        }
+        undoManager?.setActionName("Replace Queue")
+        showToast(
+            "Queue Replaced",
+            detail: "Previous queue (\(previous.queue.count) tracks)",
+            actionTitle: "Undo"
+        ) { [weak self] in
+            Task { @MainActor in
+                _ = await self?.undoLastQueueReplacement()
+            }
+        }
+    }
+
+    /// Restores the queue replaced by the most recent `playTrack` or `playTracks` call.
+    @discardableResult
+    public func undoLastQueueReplacement() async -> Bool {
+        if let primary = primaryState {
+            return await primary.undoLastQueueReplacement()
+        }
+        guard let saved = lastReplacedQueueSnapshot else { return false }
+        lastReplacedQueueSnapshot = nil
+        queueManager.restore(from: saved.queueSnapshot)
+        syncQueueSnapshot()
+        if let currentID = queueManager.currentTrackID,
+           let track = await resolveFullTrack(id: currentID) {
+            if saved.wasPlaying {
+                do {
+                    currentTrack = track
+                    try await playbackEngine.play(track: track, startAt: saved.playbackTimeSeconds)
+                } catch {
+                    playbackEngine.stop()
+                }
+            } else {
+                playbackEngine.stop()
+                currentTrack = track
+            }
+            preloadNextInEngine()
+        }
+        showToast("Queue Restored", detail: "\(saved.queueSnapshot.queue.count) tracks")
+        return true
     }
 
     public func playNext(_ tracks: [Track]) {

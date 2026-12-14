@@ -743,7 +743,14 @@ public final class AudioUnitChainHost: @unchecked Sendable {
             }
         } catch {
             inst.slot.isBypassed = true
-            inst.slot.status = .failed(reason: "Could not load \(slot.descriptor.name): \(error.localizedDescription)")
+            #if MAC_APP_STORE
+            let sandboxNote = slot.descriptor.isV3
+                ? ""
+                : " Audio Unit v2 plug-ins that do not support App Sandbox cannot load in the Mac App Store edition; use an AUv3 version if available."
+            #else
+            let sandboxNote = ""
+            #endif
+            inst.slot.status = .failed(reason: "Could not load \(slot.descriptor.name): \(error.localizedDescription)\(sandboxNote)")
             inst.slot.failureCount += 1
         }
         #endif
