@@ -166,6 +166,31 @@ public enum WorkspacePresentationMode: String, Codable, Sendable, Hashable {
     case nowPlaying
 }
 
+/// Top-level workspace density preset letting newcomers start in a calm, Swinsian/Doppler-simple view
+/// while keeping full MusicBee/archivist Workbench & Studio power one click away.
+public enum WorkspaceComplexityPreset: String, Codable, Sendable, CaseIterable, Hashable, Identifiable {
+    case standard
+    case studio
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .standard: return "Calm (Standard)"
+        case .studio: return "Studio & Power"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .standard:
+            return "Focused library, playlists, and listening without workbench clutter. All tools stay in Command Palette (⌘K)."
+        case .studio:
+            return "Full sidebar with Workbench, Smart Playlists, Browse facets, and Studio layout controls."
+        }
+    }
+}
+
 public enum RightPanelMode: String, Codable, Sendable, CaseIterable, Hashable, Identifiable {
     case none
     case queue
@@ -1299,6 +1324,12 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var studioAppearanceUpdatedAt: Date?
     /// Pause macOS playback when the active headphones or USB DAC disconnect instead of resuming on built-in speakers.
     public var pauseOnOutputDeviceDisconnect: Bool
+    /// Renders a subtle translucent circular progress ring and play/pause glyph over the macOS Dock icon during playback.
+    public var dockProgressBadgeEnabled: Bool
+    /// Top-level workspace complexity preset (Calm Standard vs full Studio & Power).
+    public var workspaceComplexityMode: WorkspaceComplexityPreset
+    /// Enables the floating non-activating Quick Peek Now-Playing HUD near the cursor.
+    public var quickPeekHUDEnabled: Bool
 
     /// Resolves unified Studio appearance preferences, migrating legacy `themePreset` / `accentColor` on demand.
     public var effectiveStudioAppearance: StudioAppearancePreferences {
@@ -1381,7 +1412,10 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         audioUnitChain: AudioUnitChainPreferences = .empty,
         autoEQRouting: AutoEQRoutingPreferences = .empty,
         studioAppearanceUpdatedAt: Date? = nil,
-        pauseOnOutputDeviceDisconnect: Bool = true
+        pauseOnOutputDeviceDisconnect: Bool = true,
+        dockProgressBadgeEnabled: Bool = true,
+        workspaceComplexityMode: WorkspaceComplexityPreset = .studio,
+        quickPeekHUDEnabled: Bool = true
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.hasChosenStartingView = hasChosenStartingView
@@ -1446,6 +1480,9 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.autoEQRouting = autoEQRouting
         self.studioAppearanceUpdatedAt = studioAppearanceUpdatedAt
         self.pauseOnOutputDeviceDisconnect = pauseOnOutputDeviceDisconnect
+        self.dockProgressBadgeEnabled = dockProgressBadgeEnabled
+        self.workspaceComplexityMode = workspaceComplexityMode
+        self.quickPeekHUDEnabled = quickPeekHUDEnabled
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1510,6 +1547,9 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case autoEQRouting
         case studioAppearanceUpdatedAt
         case pauseOnOutputDeviceDisconnect
+        case dockProgressBadgeEnabled
+        case workspaceComplexityMode
+        case quickPeekHUDEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -1599,5 +1639,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         }
         self.studioAppearanceUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .studioAppearanceUpdatedAt)
         self.pauseOnOutputDeviceDisconnect = try c.decodeIfPresent(Bool.self, forKey: .pauseOnOutputDeviceDisconnect) ?? true
+        self.dockProgressBadgeEnabled = try c.decodeIfPresent(Bool.self, forKey: .dockProgressBadgeEnabled) ?? true
+        self.workspaceComplexityMode = try c.decodeIfPresent(WorkspaceComplexityPreset.self, forKey: .workspaceComplexityMode) ?? .studio
+        self.quickPeekHUDEnabled = try c.decodeIfPresent(Bool.self, forKey: .quickPeekHUDEnabled) ?? true
     }
 }

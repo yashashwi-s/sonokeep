@@ -1,0 +1,162 @@
+import Foundation
+import XCTest
+@testable import SonoKeepCore
+@testable import SonoKeepIntegrations
+
+final class OpenSubsonicAndDAPTests: XCTestCase {
+
+    func testOpenSubsonicServerAndClientEndToEndOverLoopback() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-subsonic-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // Write a deterministic real audio file payload
+        let audioURL = tmpDir.appendingPathComponent("01 So What.flac")
+        let audioPayload = Data("fLaC".utf8) + Data((0..<4096).map { UInt8($0 & 0xFF) })
+        try audioPayload.write(to: audioURL)
+
+        let db = try LibraryDatabase(inMemory: true)
+        let trackID = UUID()
+        let track = Track(
+            id: trackID,
+            filePath: audioURL.path,
+            fileSize: Int64(audioPayload.count),
+            format: .flac,
+            sampleRate: 96_000,
+            bitDepth: 24,
+            bitrateKbps: 2800,
+            durationSeconds: 562,
+            isLossless: true,
+            title: "So What",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue",
+            albumArtists: ["Miles Davis"],
+            genres: ["Jazz"],
+            trackNumber: 1,
+            discNumber: 1,
+            year: 1959,
+            rating: 100,
+            playCount: 3,
+            isLoved: false
+        )
+        try await db.upsertTrack(track)
+
+        let playlist = ManualPlaylist(name: "Late Night Jazz", trackIDs: [trackID], description: "Modal classics")
+        try await db.upsertManualPlaylist(playlist)
+
+        let server = MacOpenSubsonicServer(database: db)
+        let port = try await server.start(port: 0, username: "aud", password: "correct-horse-battery")
+        defer { server.stop() }
+        XCTAssertTrue(server.isRunning)
+        XCTAssertGreaterThan(port, 0)
+
+        let baseURL = URL(string: "http://127.0.0.1:\(port)")!
+
+        // 1. Wrong password must fail with Subsonic error code 40
+        let badClient = OpenSubsonicClient(baseURL: baseURL, username: "aud", password: "wrong-password")
+        do {
+            _ = try await badClient.ping()
+            XCTFail("Expected authentication failure for wrong password")
+        } catch let error as OpenSubsonicError {
+            if case .serverError(let code, _) = error {
+                XCTAssertEqual(code, 40)
+            } else {
+                XCTFail("Expected OpenSubsonic error 40, got \(error)")
+            }
+        }
+
+        // 2. Valid client: ping, artists, albums, playlist, search3
+        let client = OpenSubsonicClient(baseURL: baseURL, username: "aud", password: "correct-horse-battery")
+        let ping = try await client.ping()
+        XCTAssertEqual(ping.status, "ok")
+        XCTAssertTrue(ping.isOpenSubsonic)
+        XCTAssertEqual(ping.serverType, "SonoKeep")
+
+        let artists = try await client.getArtists()
+        XCTAssertEqual(artists.count, 1)
+        XCTAssertEqual(artists[0].name, "Miles Davis")
+
+        let albums = try await client.getAlbumList(type: "alphabeticalByName")
+        XCTAssertEqual(albums.count, 1)
+        XCTAssertEqual(albums[0].name, "Kind of Blue")
+
+        let (albumDetail, albumSongs) = try await client.getAlbum(id: albums[0].id)
+        XCTAssertEqual(albumDetail.name, "Kind of Blue")
+        XCTAssertEqual(albumSongs.count, 1)
+        XCTAssertEqual(albumSongs[0].title, "So What")
+        XCTAssertEqual(albumSongs[0].bitDepth, 24)
+        XCTAssertEqual(albumSongs[0].samplingRate, 96_000)
+
+        let playlists = try await client.getPlaylists()
+        XCTAssertEqual(playlists.count, 1)
+        XCTAssertEqual(playlists[0].name, "Late Night Jazz")
+        let (_, plSongs) = try await client.getPlaylist(id: playlists[0].id)
+        XCTAssertEqual(plSongs.first?.id, trackID.uuidString)
+
+        let search = try await client.search(query: "Miles")
+        XCTAssertEqual(search.songs.count, 1)
+        XCTAssertEqual(search.albums.count, 1)
+
+        // 3. Star & scrobble write back to LibraryDatabase
+        try await client.star(songID: trackID.uuidString)
+        try await client.scrobble(songID: trackID.uuidString, submission: true)
+        let updated = try await db.fetchTrack(id: trackID)
+        XCTAssertEqual(updated?.isLoved, true)
+        XCTAssertEqual(updated?.playCount, 4)
+
+        // 4. Lossless streaming & offline download match original bytes identically
+        let offlineDir = tmpDir.appendingPathComponent("offline-cache")
+        let downloadedURL = try await client.downloadForOfflinePlayback(song: albumSongs[0], toDirectory: offlineDir)
+        let downloadedBytes = try Data(contentsOf: downloadedURL)
+        XCTAssertEqual(downloadedBytes, audioPayload)
+
+        // 5. HTTP Range request returns 206 Partial Content with exact byte slice
+        let streamURL = try XCTUnwrap(client.streamURL(forSongID: trackID.uuidString))
+        var rangeReq = URLRequest(url: streamURL)
+        rangeReq.setValue("bytes=0-15", forHTTPHeaderField: "Range")
+        let (sliceData, sliceResp) = try await URLSession.shared.data(for: rangeReq)
+        let httpResp = try XCTUnwrap(sliceResp as? HTTPURLResponse)
+        XCTAssertEqual(httpResp.statusCode, 206)
+        XCTAssertEqual(sliceData, audioPayload.subdata(in: 0..<16))
+    }
+
+    func testFirstClassHardwareDAPProfilesAndVolumeDetection() {
+        let walkmanURL = URL(fileURLWithPath: "/Volumes/WALKMAN")
+        XCTAssertEqual(PortableFolderSyncEngine.detectSuggestedDeviceKind(at: walkmanURL), .sonyWalkman)
+        let walkmanProfile = PortableSyncProfile.defaultProfile(for: .sonyWalkman, destinationURL: walkmanURL)
+        XCTAssertEqual(walkmanProfile.playlistDirectory, "MUSIC")
+        XCTAssertTrue(walkmanProfile.folderTemplate.hasPrefix("MUSIC/"))
+        XCTAssertTrue(walkmanProfile.artworkPolicy.embedBaselineJPEG)
+        XCTAssertEqual(walkmanProfile.artworkPolicy.maxDimensionPx, 600)
+
+        let fiioURL = URL(fileURLWithPath: "/Volumes/FiiO M11 Plus")
+        XCTAssertEqual(PortableFolderSyncEngine.detectSuggestedDeviceKind(at: fiioURL), .fiioHibyDAP)
+        let fiioProfile = PortableSyncProfile.defaultProfile(for: .fiioHibyDAP, destinationURL: fiioURL)
+        XCTAssertEqual(fiioProfile.transcodeRule, .keepOriginal)
+        XCTAssertEqual(fiioProfile.artworkPolicy.maxDimensionPx, 1000)
+
+        let akURL = URL(fileURLWithPath: "/Volumes/Astell&Kern SR35")
+        XCTAssertEqual(PortableFolderSyncEngine.detectSuggestedDeviceKind(at: akURL), .astellKern)
+        let akProfile = PortableSyncProfile.defaultProfile(for: .astellKern, destinationURL: akURL)
+        XCTAssertEqual(akProfile.artworkPolicy.maxDimensionPx, 800)
+    }
+
+    func testUpdateCheckerSemverComparisonAndJSONParsing() throws {
+        XCTAssertTrue(UpdateCheckerService.isNewerVersion("1.2.0", than: "1.1.0"))
+        XCTAssertTrue(UpdateCheckerService.isNewerVersion("v1.1.1", than: "1.1.0"))
+        XCTAssertFalse(UpdateCheckerService.isNewerVersion("1.1.0", than: "1.1.0"))
+        XCTAssertFalse(UpdateCheckerService.isNewerVersion("1.0.9", than: "1.1.0"))
+
+        let json = """
+        {
+          "tag_name": "v1.2.0",
+          "html_url": "https://github.com/yashashwi-s/sonokeep/releases/tag/v1.2.0",
+          "body": "AutoEQ 8,850 profiles and OpenSubsonic Bridge."
+        }
+        """.data(using: .utf8)!
+        let parsed = try UpdateCheckerService.parseReleaseJSON(json, currentVersion: "1.1.0")
+        XCTAssertTrue(parsed.isUpdateAvailable)
+        XCTAssertEqual(parsed.latestVersion, "1.2.0")
+        XCTAssertEqual(parsed.releaseURL.absoluteString, "https://github.com/yashashwi-s/sonokeep/releases/tag/v1.2.0")
+    }
+}

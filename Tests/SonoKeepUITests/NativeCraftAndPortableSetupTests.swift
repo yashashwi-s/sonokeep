@@ -1,0 +1,124 @@
+import AppKit
+import XCTest
+@testable import SonoKeepCore
+@testable import SonoKeepUI
+
+@MainActor
+final class NativeCraftAndPortableSetupTests: XCTestCase {
+
+    func testDockIconRendererDrawsCrispPlayingAndPausedBadges() {
+        let base = NSImage(size: NSSize(width: 128, height: 128))
+        base.lockFocus()
+        NSColor.darkGray.setFill()
+        NSRect(origin: .zero, size: base.size).fill()
+        base.unlockFocus()
+
+        let playing = DockTileProgressController.renderBadgedIcon(
+            baseIcon: base,
+            progress: 0.62,
+            isPlaying: true,
+            accentNSColor: .systemBlue
+        )
+        XCTAssertEqual(playing.size.width, 256)
+        XCTAssertEqual(playing.size.height, 256)
+        XCTAssertNotNil(playing.tiffRepresentation)
+
+        let paused = DockTileProgressController.renderBadgedIcon(
+            baseIcon: base,
+            progress: 0.25,
+            isPlaying: false,
+            accentNSColor: .systemOrange
+        )
+        XCTAssertEqual(paused.size.width, 256)
+        XCTAssertNotNil(paused.tiffRepresentation)
+    }
+
+    func testQuickPeekHUDClampsToScreenEdges() {
+        let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let size = QuickPeekHUDController.panelSize
+
+        // Top-right corner must stay inside screen bounds
+        let topRight = QuickPeekHUDController.clampedOrigin(near: NSPoint(x: 1438, y: 895), panelSize: size, in: screen)
+        XCTAssertLessThanOrEqual(topRight.x + size.width, screen.maxX - 14 + 1)
+        XCTAssertLessThanOrEqual(topRight.y + size.height, screen.maxY - 14 + 1)
+        XCTAssertGreaterThanOrEqual(topRight.x, screen.minX + 14)
+
+        // Bottom-left corner must stay inside screen bounds
+        let bottomLeft = QuickPeekHUDController.clampedOrigin(near: NSPoint(x: 2, y: 2), panelSize: size, in: screen)
+        XCTAssertGreaterThanOrEqual(bottomLeft.x, screen.minX + 14)
+        XCTAssertGreaterThanOrEqual(bottomLeft.y, screen.minY + 14)
+    }
+
+    func testCalmStandardVsStudioPowerWorkspaceToggle() {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        XCTAssertEqual(state.preferences.workspaceComplexityMode, .studio)
+
+        state.applyWorkspaceComplexityMode(.standard)
+        XCTAssertEqual(state.preferences.workspaceComplexityMode, .standard)
+        XCTAssertTrue(state.preferences.sidebarConfig.hiddenSections.contains(.tools))
+        XCTAssertTrue(state.preferences.sidebarConfig.hiddenSections.contains(.browse))
+        XCTAssertTrue(state.preferences.sidebarConfig.hiddenSections.contains(.smartPlaylists))
+        XCTAssertFalse(state.showColumnBrowser)
+        XCTAssertFalse(state.showInspector)
+
+        state.toggleWorkspaceComplexityMode()
+        XCTAssertEqual(state.preferences.workspaceComplexityMode, .studio)
+        XCTAssertFalse(state.preferences.sidebarConfig.hiddenSections.contains(.tools))
+        XCTAssertFalse(state.preferences.sidebarConfig.hiddenSections.contains(.browse))
+        XCTAssertFalse(state.preferences.sidebarConfig.hiddenSections.contains(.smartPlaylists))
+    }
+
+    func testPortableSetupRoundTripExcludesSecretsAndRestoresWorkstation() async throws {
+        let dirA = FileManager.default.temporaryDirectory.appendingPathComponent("sk-setup-a-\(UUID().uuidString)")
+        let dirB = FileManager.default.temporaryDirectory.appendingPathComponent("sk-setup-b-\(UUID().uuidString)")
+        defer {
+            try? FileManager.default.removeItem(at: dirA)
+            try? FileManager.default.removeItem(at: dirB)
+        }
+        let source = AppState(appDataDirectory: dirA, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        try await Task.sleep(for: .milliseconds(150))
+        source.preferences.lastFMAPIKey = "SECRET-API-KEY-DO-NOT-EXPORT"
+        source.preferences.listenBrainzToken = "SECRET-LB-TOKEN-DO-NOT-EXPORT"
+        source.preferences.discogsPersonalToken = "SECRET-DISCOGS-TOKEN"
+        source.preferences.workspaceComplexityMode = .standard
+        source.preferences.dockProgressBadgeEnabled = false
+        source.preferences.quickPeekHUDEnabled = false
+        source.preferences.pauseOnOutputDeviceDisconnect = false
+
+        let customSP = SmartPlaylist(name: "Late Night Hi-Res")
+        try await source.database.upsertSmartPlaylist(customSP)
+        source.smartPlaylists = try await source.database.fetchSmartPlaylists()
+
+        let exportedData = try source.exportPortableSetupData(themeName: "Midnight Desk")
+        let exportedText = String(decoding: exportedData, as: UTF8.self)
+        XCTAssertFalse(exportedText.contains("SECRET-API-KEY"))
+        XCTAssertFalse(exportedText.contains("SECRET-LB-TOKEN"))
+        XCTAssertFalse(exportedText.contains("SECRET-DISCOGS-TOKEN"))
+
+        let target = AppState(appDataDirectory: dirB, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        try await Task.sleep(for: .milliseconds(150))
+        let summary = try await target.importPortableSetupData(exportedData)
+        XCTAssertGreaterThanOrEqual(summary.layoutsImported, 1)
+        XCTAssertTrue(target.smartPlaylists.contains(where: { $0.name == "Late Night Hi-Res" }))
+        XCTAssertEqual(target.preferences.workspaceComplexityMode, .standard)
+        XCTAssertFalse(target.preferences.dockProgressBadgeEnabled)
+        XCTAssertFalse(target.preferences.quickPeekHUDEnabled)
+        XCTAssertFalse(target.preferences.pauseOnOutputDeviceDisconnect)
+    }
+
+    func testShareableSkinBundleRoundTripAndSizeLimitRejection() throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        let data = try state.exportShareableSkinData(
+            name: "Warm Vinyl Desk",
+            author: "SonoKeep Community",
+            description: "High-contrast warm paper theme for late-night listening."
+        )
+        let imported = try state.importShareableSkinData(data)
+        XCTAssertEqual(imported.theme.name, "Warm Vinyl Desk")
+        XCTAssertEqual(imported.author, "SonoKeep Community")
+
+        // Oversized untrusted payload must be rejected before JSON decoding
+        let oversized = Data(repeating: 0x20, count: ShareableSkinBundle.maxBytes + 64)
+        XCTAssertThrowsError(try ShareableSkinBundle.decodeJSON(oversized))
+    }
+}

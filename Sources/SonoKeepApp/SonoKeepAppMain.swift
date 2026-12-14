@@ -913,6 +913,17 @@ struct SonoKeepCommands: Commands {
             }
             .commandShortcut(.openCustomisationStudio, appState: appState)
 
+            Button(targetState.preferences.workspaceComplexityMode == .standard ? "Switch to Studio & Power Mode" : "Switch to Calm Mode") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.toggleWorkspaceComplexityMode()
+            }
+
+            Button("Quick Peek Now Playing") {
+                targetState.triggerQuickPeekHUD(autoHideAfter: 3.5)
+            }
+            .keyboardShortcut("p", modifiers: [.option, .command])
+            .disabled(!targetState.preferences.quickPeekHUDEnabled)
+
             Divider()
 
             Button("Command Palette…") {

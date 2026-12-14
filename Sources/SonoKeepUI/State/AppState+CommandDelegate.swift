@@ -1,0 +1,578 @@
+import AppKit
+import Combine
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepAudio
+import SonoKeepIntegrations
+import SonoKeepSync
+
+@MainActor
+extension AppState {
+    // MARK: - SonoKeep v2 Helpers (Layouts, Text Size, Resume, Spectrogram, Radio, Booklet, Devices)
+
+    public func enterNowPlaying() {
+        guard !isInNowPlaying else { return }
+        runGuardingUnsavedInspectorChanges { [weak self] in
+            self?.commitEnterNowPlaying()
+        }
+    }
+
+    func commitEnterNowPlaying() {
+        guard !isInNowPlaying else { return }
+        nowPlayingReturnSnapshot = NowPlayingReturnSnapshot(
+            activeLayoutID: activeLayout.id,
+            activeLayoutPreset: preferences.activeLayoutPreset,
+            destination: destination,
+            showColumnBrowser: showColumnBrowser,
+            showInspector: showInspector,
+            rightPanel: rightPanel,
+            selectedTrackIDs: selectedTrackIDs
+        )
+        isInNowPlayingMode = true
+        preferences.activeLayoutPreset = .focus
+        showColumnBrowser = false
+        let npLayout = savedLayouts.first(where: { $0.id == WorkspaceLayout.nowPlayingID })
+            ?? WorkspaceLayout.canonicalBuiltIn(for: .nowPlaying)
+        rightPanel = (npLayout.rightPanel == .artworkInspector) ? .queue : npLayout.rightPanel
+    }
+
+    public func exitNowPlaying() {
+        if let snapshot = nowPlayingReturnSnapshot {
+            nowPlayingReturnSnapshot = nil
+            isInNowPlayingMode = false
+            do {
+                isRestoringSessionState = true
+                defer { isRestoringSessionState = false }
+                if let prior = savedLayouts.first(where: { $0.id == snapshot.activeLayoutID }) {
+                    activeLayout = prior
+                }
+                preferences.activeLayoutID = (snapshot.activeLayoutID == WorkspaceLayout.nowPlayingID)
+                    ? WorkspaceLayout.songsID
+                    : snapshot.activeLayoutID
+                preferences.activeLayoutPreset = (snapshot.activeLayoutPreset == .focus) ? .browser : snapshot.activeLayoutPreset
+                destination = snapshot.destination
+                showColumnBrowser = snapshot.showColumnBrowser
+                rightPanel = snapshot.rightPanel
+                selectedTrackIDs = snapshot.selectedTrackIDs
+            }
+            if !isSecondaryWindow {
+                savePreferences()
+                scheduleSessionViewStatePersistence()
+            }
+            return
+        }
+        if isInNowPlaying {
+            isInNowPlayingMode = false
+            applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
+        }
+    }
+
+    public func applyLayoutPreset(_ preset: SKLayoutPreset) {
+        if preset == .focus {
+            enterNowPlaying()
+            return
+        }
+        applyBuiltInLayout(BuiltInLayoutKind(legacyPreset: preset), persist: true, recordUndo: true)
+    }
+
+    public func increaseTextSize() {
+        let next = preferences.textSize.nextLarger
+        guard next != preferences.textSize else { return }
+        setTextSize(next)
+    }
+
+    public func decreaseTextSize() {
+        let next = preferences.textSize.nextSmaller
+        guard next != preferences.textSize else { return }
+        setTextSize(next)
+    }
+
+    public func openSpectrogram(for track: Track? = nil) {
+        guard let target = track ?? selectedTracks.first ?? currentTrack else { return }
+        activeSheet = .spectrogram(target)
+    }
+
+    public func startRadio(from track: Track? = nil) {
+        if let seed = track ?? selectedTracks.first ?? currentTrack {
+            activeRadioSeedTrack = seed
+        }
+        destination = .radio
+    }
+
+    public var hasBookletForCurrentSelection: Bool {
+        guard let target = selectedTracks.first ?? currentTrack,
+              !target.filePath.isEmpty else { return false }
+        let dirURL = URL(fileURLWithPath: target.filePath).deletingLastPathComponent()
+        return DigitalBookletItemLoader.hasBookletContent(in: dirURL)
+    }
+
+    @discardableResult
+    public func openBooklet(for track: Track? = nil) -> Bool {
+        guard let target = track ?? selectedTracks.first ?? currentTrack,
+              !target.filePath.isEmpty else {
+            return false
+        }
+        let dirURL = URL(fileURLWithPath: target.filePath).deletingLastPathComponent()
+        guard DigitalBookletItemLoader.hasBookletContent(in: dirURL) else {
+            return false
+        }
+        _ = DigitalBookletWindowController.open(for: target, appState: self)
+        return true
+    }
+
+    /// P0-6 & P1-12: Persists a computed spectral integrity verdict & cutoff to SQLite and updates in-memory state.
+    /// Pass `deferRecompute: true` inside batch loops to avoid O(n^2) rebuilds at 500k scale.
+    public func recordSpectralAnalysisResult(
+        trackID: UUID,
+        verdict: SpectralVerdict,
+        effectiveCutoffHz: Double,
+        deferRecompute: Bool = false
+    ) async {
+        try? await database.updateSpectralAnalysis(
+            trackID: trackID,
+            verdict: verdict.rawValue,
+            effectiveCutoffHz: effectiveCutoffHz
+        )
+        if var local = tracksByID[trackID] {
+            local.spectralVerdict = verdict.rawValue
+            local.effectiveCutoffHz = effectiveCutoffHz
+            tracksByID[trackID] = local
+            if currentTrack?.id == trackID {
+                currentTrack = local
+            }
+            if !deferRecompute {
+                if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
+                    allTracks[idx] = local
+                }
+                libraryDataRevision &+= 1
+                recomputeDisplayedTracks()
+            }
+        }
+    }
+
+    public func cancelLibraryIntegrityScan() {
+        integrityScanTask?.cancel()
+        integrityScanTask = nil
+    }
+
+    /// P0-6, P1-12 & §12.8: Scans unscanned tracks for spectral integrity in a cancellable background task,
+    /// persisting verdicts to SQLite and batching in-memory updates so 500k libraries stay O(n).
+    public func scanLibraryIntegrity(tracks targetTracks: [Track]? = nil) async {
+        if let primary = primaryState {
+            await primary.scanLibraryIntegrity(tracks: targetTracks)
+            return
+        }
+        integrityScanTask?.cancel()
+        let candidates = (targetTracks ?? allTracks).filter {
+            !$0.isOffline && !$0.isCorrupt && ($0.spectralVerdict == nil || $0.spectralVerdict == SpectralVerdict.unscanned.rawValue)
+        }
+        guard !candidates.isEmpty else {
+            showToast("Integrity Scan", detail: "All tracks already scanned")
+            return
+        }
+        isScanning = true
+        let total = candidates.count
+        scanStatusText = "Checking spectral integrity (0/\(total))…"
+
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.isScanning = false
+                self.scanStatusText = ""
+                self.integrityScanTask = nil
+            }
+            let analyzer = SpectralIntegrityAnalyzer()
+            var scannedCount = 0
+            var suspectCount = 0
+            var dirtyIDs = Set<UUID>()
+
+            @MainActor
+            func flushBatch() {
+                guard !dirtyIDs.isEmpty else { return }
+                for i in self.allTracks.indices {
+                    let id = self.allTracks[i].id
+                    if dirtyIDs.contains(id), let updated = self.tracksByID[id] {
+                        self.allTracks[i] = updated
+                    }
+                }
+                dirtyIDs.removeAll(keepingCapacity: true)
+                self.libraryDataRevision &+= 1
+                self.recomputeDisplayedTracks()
+            }
+
+            for track in candidates {
+                if Task.isCancelled { break }
+                if let res = try? await analyzer.analyze(track: track, renderSpectrogram: false) {
+                    await self.recordSpectralAnalysisResult(
+                        trackID: track.id,
+                        verdict: res.verdict,
+                        effectiveCutoffHz: res.effectiveCutoffHz,
+                        deferRecompute: true
+                    )
+                    dirtyIDs.insert(track.id)
+                    if res.verdict.isSuspect { suspectCount += 1 }
+                }
+                scannedCount += 1
+                if scannedCount % 25 == 0 || scannedCount == total {
+                    flushBatch()
+                    self.scanStatusText = "Checking spectral integrity (\(scannedCount)/\(total))…"
+                }
+            }
+            flushBatch()
+            if Task.isCancelled {
+                self.showToast("Integrity Scan Cancelled", detail: "\(scannedCount) of \(total) checked")
+            } else {
+                let noun = suspectCount == 1 ? "suspect file" : "suspect files"
+                self.showToast("Integrity Scan Complete", detail: "\(scannedCount) checked · \(suspectCount) \(noun)")
+            }
+        }
+        integrityScanTask = task
+        await task.value
+    }
+
+    /// P1-16: AppState-owned background Sonic vector library analysis so leaving SonicRadioView never orphans or duplicates work.
+    public func startSonicLibraryAnalysis() {
+        if let primary = primaryState {
+            primary.startSonicLibraryAnalysis()
+            return
+        }
+        guard !isAnalyzingSonicLibrary else { return }
+        let tracksToScan = allTracks.filter { !$0.isOffline && !$0.isCorrupt }
+        guard !tracksToScan.isEmpty else { return }
+
+        isAnalyzingSonicLibrary = true
+        sonicAnalysisCompleted = 0
+        sonicAnalysisTotal = tracksToScan.count
+        isScanning = true
+        scanStatusText = "Analyzing sonic vectors (0/\(tracksToScan.count))…"
+
+        let db = database
+        let engine = SonicAnalysisEngine()
+        sonicAnalysisTask?.cancel()
+        sonicAnalysisTask = Task.detached(priority: .utility) { [weak self] in
+            var done = 0
+            var totalWithVectors = 0
+            for track in tracksToScan {
+                if Task.isCancelled { break }
+                if let existing = try? await db.fetchSonicFeatures(trackID: track.id),
+                   let vec = SonicFeatureVector(bytes: existing.vector),
+                   vec.isNonZero {
+                    totalWithVectors += 1
+                } else if let res = try? await engine.analyze(track: track), res.vector.isNonZero {
+                    let record = SonicFeaturesRecord(
+                        trackID: track.id,
+                        vector: res.vector.toBytes(),
+                        bpm: res.estimatedBPM,
+                        energy: Double(res.vector.values[22]),
+                        brightness: Double(res.vector.values[12]),
+                        analyzedAt: Date()
+                    )
+                    try? await db.upsertSonicFeatures(record)
+                    totalWithVectors += 1
+                }
+                done += 1
+                if done % 5 == 0 || done == tracksToScan.count {
+                    let snapDone = done
+                    let snapTotal = tracksToScan.count
+                    let snapVecs = totalWithVectors
+                    await MainActor.run { [weak self] in
+                        self?.sonicAnalysisCompleted = snapDone
+                        self?.sonicAnalyzedTrackCount = snapVecs
+                        self?.scanStatusText = "Analyzing sonic vectors (\(snapDone)/\(snapTotal))…"
+                    }
+                }
+            }
+            let finalVecs = totalWithVectors
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.sonicAnalyzedTrackCount = finalVecs
+                self.isAnalyzingSonicLibrary = false
+                self.isScanning = false
+                self.scanStatusText = ""
+                self.sonicAnalysisTask = nil
+            }
+        }
+    }
+
+    public func cancelSonicLibraryAnalysis() {
+        sonicAnalysisTask?.cancel()
+        sonicAnalysisTask = nil
+        isAnalyzingSonicLibrary = false
+        isScanning = false
+        scanStatusText = ""
+    }
+
+    public func persistResumePositionIfNeeded(
+        for track: Track,
+        elapsedSeconds: Double,
+        durationSeconds: Double
+    ) async {
+        let effectiveDuration = max(durationSeconds, track.effectiveDurationSeconds)
+        guard ResumePlaybackHelper.shouldRememberPosition(
+            durationSeconds: effectiveDuration,
+            thresholdMinutes: preferences.resumeThresholdMinutes
+        ) else {
+            return
+        }
+        let valueToStore: Double?
+        if elapsedSeconds < 5.0 || ResumePlaybackHelper.shouldClearPosition(elapsedSeconds: elapsedSeconds, durationSeconds: effectiveDuration) {
+            valueToStore = nil
+        } else {
+            valueToStore = elapsedSeconds
+        }
+        try? await database.updateResumePosition(trackID: track.id, seconds: valueToStore)
+        updateInMemoryResumePosition(trackID: track.id, seconds: valueToStore)
+    }
+
+    public func clearResumePosition(for trackID: UUID) async {
+        try? await database.updateResumePosition(trackID: trackID, seconds: nil)
+        updateInMemoryResumePosition(trackID: trackID, seconds: nil)
+    }
+
+    func updateInMemoryResumePosition(trackID: UUID, seconds: Double?) {
+        if var local = tracksByID[trackID] {
+            guard local.resumePositionSeconds != seconds else { return }
+            local.resumePositionSeconds = seconds
+            tracksByID[trackID] = local
+            if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
+                allTracks[idx] = local
+            }
+            if let idx = displayedTracks.firstIndex(where: { $0.id == trackID }) {
+                displayedTracks[idx] = local
+            }
+            if currentTrack?.id == trackID {
+                currentTrack = local
+            }
+            displayedTracksRevision &+= 1
+        }
+    }
+
+    public func restartCurrentTrack() async {
+        guard let track = currentTrack else { return }
+        await restartTrack(track)
+    }
+
+    public func restartTrack(_ track: Track) async {
+        if let primary = primaryState {
+            await primary.restartTrack(track)
+            return
+        }
+        await clearResumePosition(for: track.id)
+        if currentTrack?.id == track.id && playbackStatus != .stopped {
+            try? await playbackEngine.seek(to: 0)
+            lastObservedPlaybackTime = 0
+            updateExternalNowPlaying()
+            showToast("Restarted Track", detail: track.displayTitle)
+        } else {
+            invalidateContinuousAutoDJ(clearSelectedSource: true)
+            autoDJPreviewTask?.cancel()
+            queueManager.replaceQueue([track.id], startAt: 0, tracksByID: tracksByID)
+            syncQueueSnapshot()
+            await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
+        }
+    }
+
+    var pairedDevicesFileURL: URL {
+        appDataDirectory.appendingPathComponent("paired-devices.json")
+    }
+
+    func loadPersistedPairedDevices() {
+        if let data = try? Data(contentsOf: pairedDevicesFileURL),
+           let decoded = try? JSONDecoder().decode([PairedDeviceDescriptor].self, from: data) {
+            self.pairedDevices = decoded
+        }
+    }
+
+    public func updatePairedDevices(_ devices: [PairedDeviceDescriptor]) {
+        self.pairedDevices = devices
+        if let primary = primaryState {
+            primary.updatePairedDevices(devices)
+            return
+        }
+        if let data = try? JSONEncoder().encode(devices) {
+            try? data.write(to: pairedDevicesFileURL, options: .atomic)
+        }
+    }
+
+    // MARK: - SonoKeepAppCommandDelegate (Shortcuts, AppleScript, URL Scheme, Hotkeys)
+    public func handlePlayPause() async { togglePlayPause() }
+    public func handlePlay() async {
+        if playbackStatus == .paused {
+            playbackEngine.resume()
+        } else if playbackStatus == .stopped {
+            if let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) ?? allTracks.first(where: { !$0.isOffline }) {
+                await playTrack(first)
+            }
+        }
+    }
+    public func handlePause() async { playbackEngine.pause() }
+    public func handleStop() async {
+        if let track = currentTrack {
+            let elapsed = currentTimeSeconds
+            let duration = max(durationSeconds, track.effectiveDurationSeconds)
+            await persistResumePositionIfNeeded(for: track, elapsedSeconds: elapsed, durationSeconds: duration)
+            await flushCurrentPlayDurationIfRecorded(for: track)
+        }
+        playbackEngine.stop()
+        #if !MAC_APP_STORE
+        if preferences.discordPresenceEnabled {
+            await discordPresence.clearPresence()
+        }
+        #endif
+    }
+    public func handleNextTrack() async { await nextTrack() }
+    public func handlePreviousTrack() async { await previousTrack() }
+
+    public func handlePlayTrack(id: UUID) async -> Bool {
+        guard let track = tracksByID[id] else { return false }
+        await playTrack(track)
+        return true
+    }
+
+    public func handleOpenPlaylist(id: UUID) async -> Bool {
+        if manualPlaylists.contains(where: { $0.id == id }) {
+            destination = .manualPlaylist(id)
+            return true
+        }
+        if smartPlaylists.contains(where: { $0.id == id }) {
+            destination = .smartPlaylist(id)
+            return true
+        }
+        return false
+    }
+
+    public func handlePlayPlaylist(named name: String) async -> Bool {
+        let lower = name.lowercased()
+        if let mp = manualPlaylists.first(where: { $0.name.lowercased() == lower }) {
+            let tracks = mp.trackIDs.compactMap { tracksByID[$0] }
+            await playTracks(tracks)
+            return true
+        }
+        if let sp = smartPlaylists.first(where: { $0.name.lowercased() == lower }) {
+            let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+            let tracks = smartPlaylistEvaluator.evaluate(sp, tracks: allTracks, virtualTagDefinitions: virtualTags, sourceNames: sourceNames)
+            await playTracks(tracks)
+            return true
+        }
+        return false
+    }
+
+    public func handleOpenAlbum(artist: String?, album: String) async {
+        destination = .allTracks
+        if let artist, !artist.isEmpty {
+            searchQuery = "artist:\"\(artist)\" album:\"\(album)\""
+        } else {
+            searchQuery = "album:\"\(album)\""
+        }
+    }
+
+    public func handleSearch(query: String) async -> [SearchResultSummary] {
+        destination = .allTracks
+        searchQuery = query
+        searchDebounceTask?.cancel()
+        recomputeDisplayedTracks()
+        if let pending = filterTask {
+            await pending.value
+        }
+        return displayedTracks.prefix(50).map {
+            SearchResultSummary(id: $0.id, title: $0.displayTitle, artist: $0.artistDisplay, album: $0.album)
+        }
+    }
+
+    public func handleRateTrack(id: UUID?, rating: Int) async -> Bool {
+        guard let targetID = id ?? currentTrack?.id else { return false }
+        await setTrackRating(trackID: targetID, rating: rating)
+        return true
+    }
+
+    public func handleToggleLoveCurrentTrack() async -> Bool {
+        guard let track = currentTrack else { return false }
+        await setTrackLoved(trackID: track.id, isLoved: !track.isLoved)
+        return true
+    }
+
+    public func handleToggleMiniPlayer() async {
+        if let primary = primaryState {
+            await primary.handleToggleMiniPlayer()
+            return
+        }
+        onToggleMiniPlayerRequested?()
+    }
+
+    public func handleOpenCommandPalette() async {
+        isCommandPalettePresented = true
+    }
+
+    public func handleStartRadio() async {
+        startRadio()
+    }
+
+    public func handleOpenInbox() async {
+        destination = .inbox
+    }
+
+    public func handleShowYearInReview() async {
+        destination = .insights(.yearInReview)
+    }
+
+    public func currentNowPlayingSnapshot() async -> NowPlayingSnapshot {
+        makeCurrentNowPlayingSnapshot()
+    }
+}
+
+// MARK: - Resume Playback Pure Helpers (Opus Spec §9.7)
+
+public enum ResumePlaybackHelper {
+    public static let completionClearRatio: Double = 0.95
+    public static let minimumSaveElapsedSeconds: Double = 5.0
+
+    public static func shouldRememberPosition(durationSeconds: Double, thresholdMinutes: Int) -> Bool {
+        guard thresholdMinutes > 0 else { return false }
+        return durationSeconds >= Double(thresholdMinutes) * 60.0
+    }
+
+    public static func shouldClearPosition(elapsedSeconds: Double, durationSeconds: Double) -> Bool {
+        guard durationSeconds > 0 else { return true }
+        return (elapsedSeconds / durationSeconds) >= completionClearRatio
+    }
+
+    public static func shouldResume(
+        durationSeconds: Double,
+        resumePositionSeconds: Double?,
+        thresholdMinutes: Int
+    ) -> Bool {
+        guard let pos = resumePositionSeconds, pos >= minimumSaveElapsedSeconds else { return false }
+        guard shouldRememberPosition(durationSeconds: durationSeconds, thresholdMinutes: thresholdMinutes) else { return false }
+        return !shouldClearPosition(elapsedSeconds: pos, durationSeconds: durationSeconds)
+    }
+
+    public static func formattedRemainingBadge(
+        durationSeconds: Double,
+        resumePositionSeconds: Double?,
+        thresholdMinutes: Int = 15
+    ) -> String? {
+        guard shouldResume(
+            durationSeconds: durationSeconds,
+            resumePositionSeconds: resumePositionSeconds,
+            thresholdMinutes: thresholdMinutes
+        ), let pos = resumePositionSeconds else {
+            return nil
+        }
+        let remaining = max(1, Int((durationSeconds - pos).rounded()))
+        return "◔ \(formattedTimestamp(Double(remaining))) left"
+    }
+
+    public static func formattedTimestamp(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let hours = total / 3600
+        let mins = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, mins, secs)
+        }
+        return String(format: "%d:%02d", mins, secs)
+    }
+}

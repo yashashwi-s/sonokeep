@@ -1,0 +1,966 @@
+import AppKit
+import Combine
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepAudio
+import SonoKeepIntegrations
+import SonoKeepSync
+
+@MainActor
+extension AppState {
+    // MARK: - Tag Writing, Snapshots & Undo
+
+    /// True when the user is still in default read-only mode and has not yet answered the one-time
+    /// first-edit policy prompt.
+    public var shouldPromptForFirstTagEdit: Bool {
+        let effectivePrefs = primaryState?.preferences ?? preferences
+        return effectivePrefs.tagWritePolicy == .neverModifyFiles
+            && !effectivePrefs.hasAnsweredFirstTagEditPrompt
+    }
+
+    /// Entry point for UI-initiated tag edits (Inspector, Tag Workbench). On the user's first edit in
+    /// read-only mode, stages `pendingFirstTagEditPrompt` once so the user chooses between keeping edits
+    /// inside SonoKeep or enabling Safe Tag Writing with `.sktagbak` rollback backups.
+    @discardableResult
+    public func requestTagEditCommit(
+        updatedTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
+        fileMoves: [FileMoveRecord] = [],
+        onComplete: (@MainActor (Bool) -> Void)? = nil
+    ) async -> TagEditCommitOutcome {
+        guard !updatedTracks.isEmpty else {
+            onComplete?(false)
+            return .committed(false)
+        }
+        let rootState = primaryState ?? self
+        guard !rootState.isSwitchingLibrary else {
+            onComplete?(false)
+            return .committed(false)
+        }
+        if shouldPromptForFirstTagEdit {
+            // L6: Do not clobber an already-pending first-edit prompt or orphan its completion handler.
+            if pendingFirstTagEditPrompt != nil {
+                onComplete?(false)
+                return .committed(false)
+            }
+            pendingFirstTagEditCompletion = onComplete
+            pendingFirstTagEditPrompt = PendingFirstTagEditPrompt(
+                updatedTracks: updatedTracks,
+                operationName: operationName,
+                artworksByTrackID: artworksByTrackID,
+                fileMoves: fileMoves,
+                libraryGeneration: rootState.activeLibraryGeneration
+            )
+            return .awaitingPolicyChoice
+        }
+        let ok = await commitTagEdits(
+            updatedTracks: updatedTracks,
+            operationName: operationName,
+            artworksByTrackID: artworksByTrackID,
+            fileMoves: fileMoves
+        )
+        onComplete?(ok)
+        return .committed(ok)
+    }
+
+    /// Resolves the staged first-edit tag policy prompt, persists the user's choice so it is not asked
+    /// again, and commits the staged edit unless cancelled or invalidated by a library switch.
+    @discardableResult
+    public func resolveFirstTagEditPrompt(choice: FirstTagEditPolicyChoice) async -> Bool {
+        guard let pending = pendingFirstTagEditPrompt else { return false }
+        let completion = pendingFirstTagEditCompletion
+        pendingFirstTagEditPrompt = nil
+        pendingFirstTagEditCompletion = nil
+
+        let rootState = primaryState ?? self
+        guard pending.libraryGeneration == rootState.activeLibraryGeneration,
+              !rootState.isSwitchingLibrary else {
+            completion?(false)
+            return false
+        }
+
+        switch choice {
+        case .cancel:
+            completion?(false)
+            return false
+        case .keepInSonoKeepOnly:
+            if let primary = primaryState {
+                primary.preferences.tagWritePolicy = .neverModifyFiles
+                primary.preferences.hasAnsweredFirstTagEditPrompt = true
+                primary.savePreferences()
+            }
+            preferences.tagWritePolicy = .neverModifyFiles
+            preferences.hasAnsweredFirstTagEditPrompt = true
+            savePreferences()
+        case .turnOnSafeTagWriting:
+            if let primary = primaryState {
+                primary.preferences.tagWritePolicy = .canWriteTags
+                primary.preferences.hasAnsweredFirstTagEditPrompt = true
+                primary.savePreferences()
+            }
+            preferences.tagWritePolicy = .canWriteTags
+            preferences.hasAnsweredFirstTagEditPrompt = true
+            savePreferences()
+        }
+
+        let ok = await commitTagEdits(
+            updatedTracks: pending.updatedTracks,
+            operationName: pending.operationName,
+            artworksByTrackID: pending.artworksByTrackID,
+            fileMoves: pending.fileMoves
+        )
+        completion?(ok)
+        return ok
+    }
+
+    public func commitTagEdits(
+        updatedTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
+        fileMoves: [FileMoveRecord] = []
+    ) async -> Bool {
+        let initiatingUndo = self.undoManager
+        if let primary = primaryState {
+            let result = await primary.commitTagEditsInternal(
+                updatedTracks: updatedTracks,
+                operationName: operationName,
+                artworksByTrackID: artworksByTrackID,
+                fileMoves: fileMoves,
+                suppressToast: true,
+                undoManager: initiatingUndo
+            )
+            if result.success {
+                showToast(operationName, detail: result.detail)
+            } else if let err = result.errorMessage {
+                showToast("Tag Write Failed", detail: err, isError: true)
+            }
+            return result.success
+        }
+        let result = await commitTagEditsInternal(
+            updatedTracks: updatedTracks,
+            operationName: operationName,
+            artworksByTrackID: artworksByTrackID,
+            fileMoves: fileMoves,
+            suppressToast: false,
+            undoManager: initiatingUndo
+        )
+        return result.success
+    }
+
+    /// Applies a confirmed cover candidate to the scoped tracks.
+    /// In read-only mode (`tagWritePolicy == .neverModifyFiles`), saves strictly inside SQLite (`artwork_cache` + `tracks.artwork_hash`),
+    /// NEVER modifies audio files on disk, invalidates `ArtworkImageCache`, and records an undoable transaction with toast Undo + UndoManager support.
+    @discardableResult
+    public func applyCoverCandidate(
+        _ candidate: CoverMatchCandidate,
+        scope: CoverTargetScope,
+        embedIntoFiles: Bool? = nil,
+        operationName: String? = nil
+    ) async -> TagEditTransaction? {
+        let initiatingUndo = self.undoManager
+        if let primary = primaryState {
+            let result = await primary.applyCoverCandidateInternal(
+                candidate,
+                scope: scope,
+                embedIntoFiles: embedIntoFiles,
+                operationName: operationName,
+                suppressToast: true,
+                undoManager: initiatingUndo
+            )
+            if let tx = result.transaction {
+                showToast(
+                    result.toastTitle,
+                    detail: result.toastDetail,
+                    actionTitle: "Undo",
+                    durationSeconds: 6.0
+                ) { [weak self] in
+                    self?.undoToastTransaction(tx, undoManager: initiatingUndo)
+                }
+            } else if let err = result.errorMessage {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return result.transaction
+        }
+        let result = await applyCoverCandidateInternal(
+            candidate,
+            scope: scope,
+            embedIntoFiles: embedIntoFiles,
+            operationName: operationName,
+            suppressToast: false,
+            undoManager: initiatingUndo
+        )
+        return result.transaction
+    }
+
+    func applyCoverCandidateInternal(
+        _ candidate: CoverMatchCandidate,
+        scope: CoverTargetScope,
+        embedIntoFiles: Bool?,
+        operationName: String?,
+        suppressToast: Bool,
+        undoManager: UndoManager?
+    ) async -> (transaction: TagEditTransaction?, toastTitle: String, toastDetail: String, errorMessage: String?) {
+        let targetIDs = CoverTargetResolver.resolveTrackIDs(for: scope, in: allTracks)
+        guard !targetIDs.isEmpty else {
+            let err = "No matching tracks found for this cover."
+            if !suppressToast {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return (nil, "", "", err)
+        }
+        guard let info = ArtworkManager.inspectImage(candidate.imageData) else {
+            let err = "Selected cover is not a valid image."
+            if !suppressToast {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return (nil, "", "", err)
+        }
+
+        // Security invariant: never touch audio files on disk while in read-only mode.
+        let shouldEmbedOnDisk = (preferences.tagWritePolicy == .canWriteTags) && (embedIntoFiles ?? true)
+
+        do {
+            try await database.saveArtwork(
+                hash: info.sha256,
+                mimeType: info.mimeType,
+                width: info.width,
+                height: info.height,
+                data: candidate.imageData
+            )
+        } catch {
+            let err = "Failed to save cover in SonoKeep cache: \(error.localizedDescription)"
+            if !suppressToast {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return (nil, "", "", err)
+        }
+
+        let embeddedArt = EmbeddedArtwork(
+            kind: .frontCover,
+            mimeType: info.mimeType,
+            width: info.width,
+            height: info.height,
+            data: candidate.imageData
+        )
+        var updatedTracks: [Track] = []
+        var artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:]
+        updatedTracks.reserveCapacity(targetIDs.count)
+
+        let resolvedTargets = await resolveFullTracks(ids: targetIDs)
+        let targetsByID = Dictionary(
+            resolvedTargets.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for tid in targetIDs {
+            guard var track = targetsByID[tid] else { continue }
+            track.artworkHash = info.sha256
+            track.artworkWidth = info.width
+            track.artworkHeight = info.height
+            track.hasFrontCover = true
+            if !shouldEmbedOnDisk {
+                track.userEditedFields.insert(TrackMetadataField.artwork.rawValue)
+            }
+            updatedTracks.append(track)
+            artworksByTrackID[tid] = [embeddedArt]
+        }
+
+        guard !updatedTracks.isEmpty else {
+            return (nil, "", "", "No target tracks available.")
+        }
+
+        let resolvedOpName = operationName ?? "Set Cover Art (\(updatedTracks.count))"
+        let commit = await commitTagEditsInternal(
+            updatedTracks: updatedTracks,
+            operationName: resolvedOpName,
+            artworksByTrackID: artworksByTrackID,
+            fileMoves: [],
+            forceLibraryOnly: !shouldEmbedOnDisk,
+            suppressToast: true,
+            undoManager: undoManager
+        )
+        guard commit.success, let tx = commit.transaction else {
+            if !suppressToast, let err = commit.errorMessage {
+                showToast("Cover Update Failed", detail: err, isError: true)
+            }
+            return (nil, "", "", commit.errorMessage)
+        }
+
+        let toastTitle = shouldEmbedOnDisk ? "Cover Embedded" : "Cover Updated"
+        let toastDetail = shouldEmbedOnDisk
+            ? "Updated \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")"
+            : CoverArtWorkflowNotice.readOnlySaved
+
+        if !suppressToast {
+            showToast(
+                toastTitle,
+                detail: toastDetail,
+                actionTitle: "Undo",
+                durationSeconds: 6.0
+            ) { [weak self] in
+                self?.undoToastTransaction(tx, undoManager: undoManager)
+            }
+        }
+        return (tx, toastTitle, toastDetail, nil)
+    }
+
+    func commitTagEditsInternal(
+        updatedTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        fileMoves: [FileMoveRecord],
+        forceLibraryOnly: Bool = false,
+        suppressToast: Bool,
+        undoManager: UndoManager?
+    ) async -> (success: Bool, detail: String, errorMessage: String?, transaction: TagEditTransaction?) {
+        guard !updatedTracks.isEmpty else { return (false, "", nil, nil) }
+        guard beginWriteOperation() else {
+            return (false, "", "Cannot write tags while switching libraries.", nil)
+        }
+        let startLibraryGen = self.activeLibraryGeneration
+        defer { endWriteOperation() }
+
+        let txID = UUID()
+        var snapshots: [TagSnapshot] = []
+        let policy: TagWritePolicy = forceLibraryOnly ? .neverModifyFiles : preferences.tagWritePolicy
+
+        // H1: Resolve previous tracks via `resolveFullTracks(ids:includeBlobs:)` before creating snapshots or writing tags
+        // so virtualized (>10,000 tracks) libraries where `tracksByID` is empty still capture complete undo
+        // snapshots and preserve DB-only metadata (playCount, rating, isLoved, dateAdded, DR14, waveformPeaks).
+        let resolvedPreviousTracks = await resolveFullTracks(ids: updatedTracks.map(\.id), includeBlobs: true)
+        let previousTracksByID: [UUID: Track] = Dictionary(
+            resolvedPreviousTracks.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        // Track artwork hashes touched by this commit so ArtworkImageCache invalidates cleanly.
+        var artworkDidChange = false
+        var affectedArtworkHashes: Set<String> = []
+        for updated in updatedTracks {
+            let prev = previousTracksByID[updated.id]
+            if prev?.artworkHash != updated.artworkHash || prev?.hasFrontCover != updated.hasFrontCover {
+                artworkDidChange = true
+                if let oldHash = prev?.artworkHash, !oldHash.isEmpty {
+                    affectedArtworkHashes.insert(oldHash)
+                }
+                if let newHash = updated.artworkHash, !newHash.isEmpty {
+                    affectedArtworkHashes.insert(newHash)
+                }
+            }
+        }
+
+        // CUE sub-tracks share one backing audio file on disk; always keep their edits library-only.
+        let diskEligibleTracks = updatedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
+        let cueLibraryOnlyTracks = updatedTracks.filter { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
+        let modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
+        var writtenDiskTrackIDs = Set<UUID>()
+
+        if policy == .canWriteTags && !diskEligibleTracks.isEmpty {
+            let writer = safeTagWriter
+            let id3Version = Self.resolvedID3Version(from: preferences.id3WriteVersion)
+            for track in diskEligibleTracks {
+                folderWatcher.suppressPath(track.filePath, duration: 5.0)
+            }
+            for move in fileMoves {
+                folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
+                folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+            }
+
+            // Pre-batch undo persistence: persist the transaction record BEFORE the batch write loop starts
+            // so a crash mid-batch leaves a recoverable undo record in both SQLite and the snapshot manifest.
+            let preBatchSnapshots: [TagSnapshot] = diskEligibleTracks.compactMap { updated in
+                guard let prev = previousTracksByID[updated.id] else { return nil }
+                return TagSnapshot(
+                    transactionID: txID,
+                    trackID: updated.id,
+                    filePath: updated.filePath,
+                    operationName: operationName,
+                    previousTrack: prev
+                )
+            }
+            let preBatchTransaction = TagEditTransaction(
+                id: txID,
+                operationName: operationName,
+                snapshots: preBatchSnapshots,
+                fileMoves: fileMoves,
+                isRestored: false,
+                writePolicyAtCommit: policy,
+                modifiedFilesOnDisk: modifiedDisk
+            )
+            try? await database.saveTagTransaction(preBatchTransaction)
+
+            do {
+                let tx = try await Task.detached(priority: .userInitiated) {
+                    try writer.writeTracks(
+                        diskEligibleTracks,
+                        artworksByTrackID: artworksByTrackID,
+                        policy: policy,
+                        operationName: operationName,
+                        transactionID: txID,
+                        id3Version: id3Version
+                    )
+                }.value
+                // H6: Never commit stale write results into a newly switched library!
+                guard self.activeLibraryGeneration == startLibraryGen else {
+                    return (false, "", "Library changed while tag write was in progress.", nil)
+                }
+                writtenDiskTrackIDs = Set(tx.snapshots.map(\.trackID))
+                snapshots = tx.snapshots.map { snap in
+                    guard let existing = previousTracksByID[snap.trackID] else { return snap }
+                    var enrichedSnap = snap
+                    var prev = snap.previousTrack
+                    prev.preserveUnrelatedLibraryOverrides(
+                        from: existing,
+                        clearedOnDiskFields: [],
+                        preserveContentSHA256: true
+                    )
+                    enrichedSnap.previousTrack = prev
+                    return enrichedSnap
+                }
+            } catch {
+                guard self.activeLibraryGeneration == startLibraryGen else {
+                    return (false, "", error.localizedDescription, nil)
+                }
+                if let diskTx = writer.loadPersistedTransaction(id: txID) {
+                    if diskTx.isRestored {
+                        try? await database.markTagTransactionRestored(id: txID)
+                    } else if !diskTx.snapshots.isEmpty {
+                        try? await database.saveTagTransaction(diskTx)
+                    }
+                }
+                if !suppressToast {
+                    showToast("Tag Write Failed", detail: error.localizedDescription, isError: true)
+                }
+                return (false, "", error.localizedDescription, nil)
+            }
+            for updated in cueLibraryOnlyTracks {
+                if let prev = previousTracksByID[updated.id] {
+                    snapshots.append(TagSnapshot(
+                        transactionID: txID,
+                        trackID: updated.id,
+                        filePath: updated.filePath,
+                        operationName: "\(operationName) (CUE Library Only)",
+                        previousTrack: prev
+                    ))
+                }
+            }
+        } else {
+            // Library-only metadata update with snapshot (non-destructive mode or CUE sub-tracks)
+            for updated in updatedTracks {
+                if let prev = previousTracksByID[updated.id] {
+                    let suffix = (updated.cueSheetPath != nil || updated.cueTrackNumber != nil)
+                        ? "CUE Library Only"
+                        : "Library Only"
+                    snapshots.append(TagSnapshot(
+                        transactionID: txID,
+                        trackID: updated.id,
+                        filePath: updated.filePath,
+                        operationName: "\(operationName) (\(suffix))",
+                        previousTrack: prev
+                    ))
+                }
+            }
+        }
+
+        // Update `userEditedFields` & `hasLegacyMetadataGuard` cleanly per track:
+        // - Tracks written to disk in Safe Tag Writing mode clear written fields and `hasLegacyMetadataGuard`
+        //   (preserving `"artwork"` only if artwork was not embedded in this write).
+        // - Library-only edits (read-only mode, CUE sub-tracks, or unwritten tracks) record exact changed fields
+        //   into `userEditedFields` so rescans and folder-watcher events preserve them.
+        let finalTracks: [Track] = updatedTracks.map { rawUpdated in
+            var track = rawUpdated
+            let prev = previousTracksByID[track.id]
+            if writtenDiskTrackIDs.contains(track.id) {
+                var remainingEdited = (prev?.userEditedFields ?? []).union(track.userEditedFields)
+                remainingEdited.subtract(TrackMetadataField.nonArtworkRawValues)
+                if artworksByTrackID[track.id] != nil {
+                    remainingEdited.remove(TrackMetadataField.artwork.rawValue)
+                }
+                track.userEditedFields = remainingEdited
+                track.hasLegacyMetadataGuard = false
+                // Invalidate cached whole-file sync hash because file bytes changed on disk
+                track.contentSHA256 = nil
+            } else {
+                var edited = (prev?.userEditedFields ?? []).union(track.userEditedFields)
+                if let prev {
+                    edited.formUnion(Track.diffEditableFields(from: prev, to: track))
+                    track.hasLegacyMetadataGuard = prev.hasLegacyMetadataGuard
+                }
+                if artworksByTrackID[track.id] != nil {
+                    edited.insert(TrackMetadataField.artwork.rawValue)
+                }
+                track.userEditedFields = edited
+            }
+            return track
+        }
+        let finalTracksByID = Dictionary(finalTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+        let transaction = TagEditTransaction(
+            id: txID,
+            operationName: operationName,
+            snapshots: snapshots,
+            fileMoves: fileMoves,
+            writePolicyAtCommit: policy,
+            modifiedFilesOnDisk: modifiedDisk
+        )
+        // H6: Final library-generation check before touching the active database
+        guard self.activeLibraryGeneration == startLibraryGen else {
+            return (false, "", "Library changed before tag write could be recorded.", nil)
+        }
+        do {
+            try await database.upsertTracks(finalTracks)
+            try await database.saveTagTransaction(transaction, updatedTracksByID: finalTracksByID)
+            if modifiedDisk {
+                try? safeTagWriter.persistTransactionManifest(transaction)
+            }
+            if preferences.spotlightIndexingEnabled {
+                try? await spotlightIndexer.indexTracks(finalTracks)
+            }
+            if artworkDidChange {
+                artworkCache.invalidate(hashes: affectedArtworkHashes)
+                for updated in finalTracks {
+                    if let hash = updated.artworkHash, !hash.isEmpty,
+                       let arts = artworksByTrackID[updated.id],
+                       let front = arts.first(where: { $0.kind == .frontCover }) ?? arts.first {
+                        artworkCache.store(hash: hash, data: front.data)
+                    }
+                }
+                artworkCacheRevision &+= 1
+            }
+            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            if finalTracks.count <= 500 {
+                let stats = try? await database.fetchLibraryStats()
+                applyUpsertedTracks(finalTracks, refreshedStats: stats)
+            } else {
+                await reloadTracksFromDatabase()
+            }
+            if artworkDidChange,
+               let currentID = currentTrack?.id,
+               finalTracks.contains(where: { $0.id == currentID }) {
+                updateExternalNowPlaying()
+            }
+            if let undoManager {
+                registerTagCommitUndo(
+                    transaction: transaction,
+                    redoTracks: finalTracks,
+                    operationName: operationName,
+                    artworksByTrackID: artworksByTrackID,
+                    forceLibraryOnly: forceLibraryOnly,
+                    on: undoManager
+                )
+            }
+            let detail: String
+            if !cueLibraryOnlyTracks.isEmpty && diskEligibleTracks.isEmpty {
+                detail = "Updated \(finalTracks.count) CUE track(s) in library only"
+            } else {
+                detail = "Updated \(finalTracks.count) track(s) (undo snapshot saved)"
+            }
+            if !suppressToast {
+                showToast(operationName, detail: detail)
+            }
+            return (true, detail, nil, transaction)
+        } catch {
+            if !suppressToast {
+                showToast("Save Failed", detail: error.localizedDescription, isError: true)
+            }
+            return (false, "", error.localizedDescription, nil)
+        }
+    }
+
+    /// M8: Routes toast Undo actions through the active `UndoManager` when the transaction is at the top of
+    /// its undo stack so Edit ▸ Undo / Redo and the toast Undo button stay 100% synchronized.
+    public func undoToastTransaction(
+        _ transaction: TagEditTransaction,
+        undoManager preferredUndoManager: UndoManager? = nil,
+        afterRestore: (@MainActor () -> Void)? = nil
+    ) {
+        if let primary = primaryState {
+            primary.undoToastTransaction(
+                transaction,
+                undoManager: preferredUndoManager ?? self.undoManager,
+                afterRestore: afterRestore
+            )
+            return
+        }
+        if let latest = tagTransactions.first(where: { $0.id == transaction.id }), latest.isRestored {
+            return
+        }
+        let activeUndo = preferredUndoManager ?? self.undoManager
+        if let activeUndo,
+           activeUndo.canUndo,
+           undoTransactionStackByManager[ObjectIdentifier(activeUndo)]?.last == transaction.id
+        {
+            if let afterRestore {
+                pendingAfterRestoreCallbacks[transaction.id] = afterRestore
+            }
+            activeUndo.undo()
+            return
+        }
+        Task { @MainActor in
+            let ok = await self.restoreTagTransaction(transaction)
+            if ok {
+                afterRestore?()
+            }
+        }
+    }
+
+    func registerTagCommitUndo(
+        transaction: TagEditTransaction,
+        redoTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        forceLibraryOnly: Bool = false,
+        on undoManager: UndoManager
+    ) {
+        trackRegisteredUndoManager(undoManager)
+        let expectedLibraryGen = self.activeLibraryGeneration
+        let managerKey = ObjectIdentifier(undoManager)
+        undoTransactionStackByManager[managerKey, default: []].append(transaction.id)
+
+        undoManager.registerUndo(withTarget: self) { target in
+            guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+            if var stack = target.undoTransactionStackByManager[managerKey], stack.last == transaction.id {
+                stack.removeLast()
+                target.undoTransactionStackByManager[managerKey] = stack
+            }
+            // M8: Check read-only disk refusal BEFORE registering Redo so a refused undo
+            // never puts a bogus Redo item on the Edit menu.
+            let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
+            if requiresDiskRestore && target.preferences.tagWritePolicy == .neverModifyFiles {
+                target.pendingAfterRestoreCallbacks.removeValue(forKey: transaction.id)
+                target.showToast(
+                    "Library Only Mode",
+                    detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                    isError: true
+                )
+                return
+            }
+
+            target.registerTagCommitRedo(
+                transaction: transaction,
+                redoTracks: redoTracks,
+                operationName: operationName,
+                artworksByTrackID: artworksByTrackID,
+                forceLibraryOnly: forceLibraryOnly,
+                on: undoManager
+            )
+            Task { @MainActor in
+                let ok = await target.restoreTagTransaction(transaction)
+                let afterRestore = target.pendingAfterRestoreCallbacks.removeValue(forKey: transaction.id)
+                if ok {
+                    afterRestore?()
+                } else {
+                    undoManager.removeAllActions(withTarget: target)
+                    target.undoTransactionStackByManager.removeValue(forKey: managerKey)
+                }
+            }
+        }
+        undoManager.setActionName(operationName)
+    }
+
+    func registerTagCommitRedo(
+        transaction: TagEditTransaction,
+        redoTracks: [Track],
+        operationName: String,
+        artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        forceLibraryOnly: Bool = false,
+        on undoManager: UndoManager
+    ) {
+        trackRegisteredUndoManager(undoManager)
+        let expectedLibraryGen = self.activeLibraryGeneration
+        undoManager.registerUndo(withTarget: self) { target in
+            guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+            let managerKey = ObjectIdentifier(undoManager)
+            let requiresDiskWrite = !forceLibraryOnly && transaction.modifiedFilesOnDisk
+            if requiresDiskWrite && target.preferences.tagWritePolicy == .neverModifyFiles {
+                target.showToast(
+                    "Library Only Mode",
+                    detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                    isError: true
+                )
+                return
+            }
+
+            target.registerTagCommitUndo(
+                transaction: transaction,
+                redoTracks: redoTracks,
+                operationName: operationName,
+                artworksByTrackID: artworksByTrackID,
+                forceLibraryOnly: forceLibraryOnly,
+                on: undoManager
+            )
+            Task { @MainActor in
+                let result = await target.commitTagEditsInternal(
+                    updatedTracks: redoTracks,
+                    operationName: operationName,
+                    artworksByTrackID: artworksByTrackID,
+                    fileMoves: [],
+                    forceLibraryOnly: forceLibraryOnly,
+                    suppressToast: false,
+                    undoManager: nil
+                )
+                if !result.success {
+                    undoManager.removeAllActions(withTarget: target)
+                    target.undoTransactionStackByManager.removeValue(forKey: managerKey)
+                }
+            }
+        }
+        undoManager.setActionName(operationName)
+    }
+
+    @discardableResult
+    public func restoreTagTransaction(_ transaction: TagEditTransaction) async -> Bool {
+        if let primary = primaryState {
+            return await primary.restoreTagTransaction(transaction)
+        }
+        guard beginWriteOperation() else {
+            showToast("Library Switch In Progress", detail: "Retry Undo after library switch finishes.", isError: true)
+            return false
+        }
+        let startLibraryGen = self.activeLibraryGeneration
+        defer { endWriteOperation() }
+
+        do {
+            let previousByID = Dictionary(transaction.snapshots.map { ($0.trackID, $0.previousTrack) }, uniquingKeysWith: { first, _ in first })
+            let resolvedCurrentTracks = await resolveFullTracks(ids: transaction.snapshots.map(\.trackID), includeBlobs: true)
+            guard self.activeLibraryGeneration == startLibraryGen else { return false }
+            let currentTracksByID = Dictionary(
+                resolvedCurrentTracks.map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let snapshotUpdatedByID = (try? await database.fetchSnapshotUpdatedTracks(transactionID: transaction.id)) ?? [:]
+            guard self.activeLibraryGeneration == startLibraryGen else { return false }
+            let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
+            let restored: [Track]
+
+            if !requiresDiskRestore {
+                // Transaction never touched audio files on disk -> safe DB-only restore under any policy.
+                // M3: Preserve earlier library-only edits & legacy guard when undoing a pre-v5 snapshot or
+                // one of multiple sequential edits on the same track.
+                restored = transaction.snapshots.map { snap in
+                    var target = snap.previousTrack
+                    if let current = currentTracksByID[snap.trackID] {
+                        let comparisonTarget = snapshotUpdatedByID[snap.trackID] ?? current
+                        let revertedFields = Track.diffEditableFields(from: snap.previousTrack, to: comparisonTarget)
+                        target.userEditedFields = current.userEditedFields
+                            .subtracting(revertedFields)
+                            .union(snap.previousTrack.userEditedFields)
+                        target.hasLegacyMetadataGuard = snap.previousTrack.hasLegacyMetadataGuard || current.hasLegacyMetadataGuard
+                    }
+                    return target
+                }
+            } else if preferences.tagWritePolicy == .neverModifyFiles {
+                showToast(
+                    "Library Only Mode",
+                    detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                    isError: true
+                )
+                return false
+            } else {
+                for snap in transaction.snapshots {
+                    folderWatcher.suppressPath(snap.filePath, duration: 5.0)
+                }
+                for move in transaction.fileMoves {
+                    folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
+                    folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+                }
+                let writer = safeTagWriter
+                let policy = preferences.tagWritePolicy
+                let diskRestored = try await Task.detached(priority: .userInitiated) {
+                    try writer.restoreTransaction(transaction, policy: policy)
+                }.value
+                guard self.activeLibraryGeneration == startLibraryGen else { return false }
+                // H4: Preserve ALL DB-only metadata AND unrelated library-only overrides, while invalidating whole-file sync hash
+                restored = diskRestored.map { diskTrack in
+                    guard let snap = previousByID[diskTrack.id] else { return diskTrack }
+                    var merged = diskTrack
+                    merged.preserveUnrelatedLibraryOverrides(
+                        from: snap,
+                        clearedOnDiskFields: [],
+                        preserveContentSHA256: false
+                    )
+                    return merged
+                }
+            }
+
+            guard self.activeLibraryGeneration == startLibraryGen else { return false }
+
+            var artworkDidChange = false
+            var affectedArtworkHashes: Set<String> = []
+            for track in restored {
+                let current = currentTracksByID[track.id]
+                if current?.artworkHash != track.artworkHash || current?.hasFrontCover != track.hasFrontCover {
+                    artworkDidChange = true
+                    if let curHash = current?.artworkHash, !curHash.isEmpty {
+                        affectedArtworkHashes.insert(curHash)
+                    }
+                    if let oldHash = track.artworkHash, !oldHash.isEmpty {
+                        affectedArtworkHashes.insert(oldHash)
+                    }
+                }
+            }
+
+            try await database.upsertTracks(restored)
+            try await database.markTagTransactionRestored(id: transaction.id)
+            safeTagWriter.markTransactionRestored(transaction.id)
+            if preferences.spotlightIndexingEnabled {
+                try? await spotlightIndexer.indexTracks(restored)
+            }
+            if artworkDidChange {
+                artworkCache.invalidate(hashes: affectedArtworkHashes)
+                artworkCacheRevision &+= 1
+            }
+            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            if restored.count <= 500 {
+                let stats = try? await database.fetchLibraryStats()
+                applyUpsertedTracks(restored, refreshedStats: stats)
+            } else {
+                await reloadTracksFromDatabase()
+            }
+            if artworkDidChange,
+               let currentID = currentTrack?.id,
+               restored.contains(where: { $0.id == currentID }) {
+                updateExternalNowPlaying()
+            }
+            showToast("Snapshot Restored", detail: "Reverted \"\(transaction.operationName)\" (\(restored.count) tracks)")
+            return true
+        } catch {
+            showToast("Restore Failed", detail: error.localizedDescription, isError: true)
+            return false
+        }
+    }
+
+    /// Explicitly re-reads metadata and artwork from disk for `trackIDs`, clearing library-only
+    /// `userEditedFields` overrides and `hasLegacyMetadataGuard` while preserving DB-only stats.
+    @discardableResult
+    public func resyncTracksFromDisk(_ trackIDs: [UUID]) async -> Bool {
+        if let primary = primaryState {
+            return await primary.resyncTracksFromDisk(trackIDs)
+        }
+        guard !trackIDs.isEmpty else { return false }
+        let existingTracks = await resolveFullTracks(ids: trackIDs, includeBlobs: true)
+        guard !existingTracks.isEmpty else { return false }
+
+        let db = self.database
+        let refreshed: [Track] = await Task.detached(priority: .userInitiated) {
+            var out: [Track] = []
+            let fm = FileManager.default
+            var expandedCueCache: [String: (tracks: [Track], latestMod: Date)] = [:]
+
+            for existing in existingTracks {
+                // H1: For CUE sub-tracks, re-expand the `.cue` sheet and match the exact `cueTrackNumber`
+                // instead of reading the whole backing audio file (which would clobber CUE offsets & titles).
+                if let cuePath = existing.cueSheetPath, !cuePath.isEmpty {
+                    let cueURL = URL(fileURLWithPath: cuePath).standardizedFileURL
+                    let cacheKey = CanonicalPath.key(cueURL.path)
+                    let cached: (tracks: [Track], latestMod: Date)?
+                    if let hit = expandedCueCache[cacheKey] {
+                        cached = hit
+                    } else if fm.fileExists(atPath: cueURL.path),
+                              let sheet = try? CueSheetEngine.parse(url: cueURL) {
+                        let cueDir = cueURL.deletingLastPathComponent()
+                        let referencedNames = CueSheetEngine.referencedAudioFiles(in: sheet)
+                        let resolvedAudioURLs: [URL] = referencedNames.compactMap { name in
+                            let normalized = name.replacingOccurrences(of: "\\", with: "/")
+                            let direct = cueDir.appendingPathComponent(normalized).standardizedFileURL
+                            if fm.fileExists(atPath: direct.path) { return direct }
+                            let fallback = cueDir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
+                            return fm.fileExists(atPath: fallback.path) ? fallback : nil
+                        }
+                        if !resolvedAudioURLs.isEmpty {
+                            var latestDiskMod = Self.fileAttributes(at: cueURL)?.dateModified ?? .distantPast
+                            for audioURL in resolvedAudioURLs {
+                                if let attrs = Self.fileAttributes(at: audioURL), attrs.dateModified > latestDiskMod {
+                                    latestDiskMod = attrs.dateModified
+                                }
+                            }
+                            let expandTarget = resolvedAudioURLs.count > 1 ? cueDir : resolvedAudioURLs[0]
+                            if let expanded = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: expandTarget, sourceID: existing.sourceID) {
+                                let entry = (expanded, latestDiskMod)
+                                expandedCueCache[cacheKey] = entry
+                                cached = entry
+                            } else {
+                                cached = nil
+                            }
+                        } else {
+                            cached = nil
+                        }
+                    } else {
+                        cached = nil
+                    }
+
+                    guard let cueResult = cached,
+                          let matched = cueResult.tracks.first(where: { candidate in
+                              candidate.cueTrackNumber == existing.cueTrackNumber &&
+                              CanonicalPath.key(candidate.filePath) == CanonicalPath.key(existing.filePath)
+                          }) ?? cueResult.tracks.first(where: { $0.cueTrackNumber == existing.cueTrackNumber }) else {
+                        continue
+                    }
+
+                    var diskTrack = matched
+                    if cueResult.latestMod > .distantPast {
+                        diskTrack.dateModified = cueResult.latestMod
+                    }
+                    var cleared = existing
+                    cleared.userEditedFields = []
+                    cleared.hasLegacyMetadataGuard = false
+                    Self.preserveDBMetadata(from: cleared, into: &diskTrack, readOnlyMode: false)
+                    out.append(diskTrack)
+                    continue
+                }
+
+                let url = URL(fileURLWithPath: existing.filePath)
+                guard fm.fileExists(atPath: url.path),
+                      let (rawDiskTrack, artworks) = try? MetadataIO.readTrack(at: url, sourceID: existing.sourceID) else {
+                    continue
+                }
+                var diskTrack = rawDiskTrack
+                var cleared = existing
+                cleared.userEditedFields = []
+                cleared.hasLegacyMetadataGuard = false
+                Self.preserveDBMetadata(from: cleared, into: &diskTrack, readOnlyMode: false)
+                if let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
+                   let info = ArtworkManager.inspectImage(front.data) {
+                    diskTrack.artworkHash = info.sha256
+                    diskTrack.artworkWidth = info.width
+                    diskTrack.artworkHeight = info.height
+                    diskTrack.hasFrontCover = true
+                    try? await db.saveArtwork(
+                        hash: info.sha256,
+                        mimeType: info.mimeType,
+                        width: info.width,
+                        height: info.height,
+                        data: front.data
+                    )
+                }
+                out.append(diskTrack)
+            }
+            return out
+        }.value
+
+        guard !refreshed.isEmpty else { return false }
+        var affectedHashes: Set<String> = []
+        for old in existingTracks {
+            if let h = old.artworkHash, !h.isEmpty { affectedHashes.insert(h) }
+        }
+        for updated in refreshed {
+            if let h = updated.artworkHash, !h.isEmpty { affectedHashes.insert(h) }
+        }
+        do {
+            try await database.upsertTracks(refreshed)
+            let stats = try? await database.fetchLibraryStats()
+            applyUpsertedTracks(refreshed, refreshedStats: stats)
+            if !affectedHashes.isEmpty {
+                artworkCache.invalidate(hashes: affectedHashes)
+            }
+            artworkCacheRevision &+= 1
+            return true
+        } catch {
+            return false
+        }
+    }
+
+}

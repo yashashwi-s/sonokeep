@@ -493,6 +493,27 @@ private struct GeneralSettingsPane: View {
             }
 
             SettingsSectionCard(title: "macOS Integration") {
+                SettingsRow(
+                    label: "Workspace Complexity",
+                    subtitle: appState.preferences.workspaceComplexityMode.subtitle
+                ) {
+                    Picker("Workspace Complexity", selection: Binding(
+                        get: { appState.preferences.workspaceComplexityMode },
+                        set: { mode in
+                            appState.applyWorkspaceComplexityMode(mode)
+                        }
+                    )) {
+                        ForEach(WorkspaceComplexityPreset.allCases) { preset in
+                            Text(preset.displayName).tag(preset)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 240)
+                }
+
+                SettingsCardDivider()
+
                 SettingsRow(label: "Show Menu-Bar Mini Player") {
                     Toggle("Show menu bar mini player", isOn: Binding(
                         get: { appState.preferences.menuBarMiniPlayerEnabled },
@@ -503,6 +524,52 @@ private struct GeneralSettingsPane: View {
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                }
+
+                SettingsCardDivider()
+
+                SettingsRow(
+                    label: "Dock Icon Progress Ring",
+                    subtitle: "Display a circular playback progress ring and play/pause glyph over the Dock icon."
+                ) {
+                    Toggle("Dock icon progress ring", isOn: Binding(
+                        get: { appState.preferences.dockProgressBadgeEnabled },
+                        set: { val in
+                            appState.preferences.dockProgressBadgeEnabled = val
+                            appState.savePreferences()
+                            appState.updateDockProgressBadgeIfNeeded()
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+
+                SettingsCardDivider()
+
+                SettingsRow(
+                    label: "Quick Peek Cursor HUD",
+                    subtitle: "Show a lightweight floating Now Playing card near your pointer (⌥⌘P) without stealing focus."
+                ) {
+                    HStack(spacing: 10) {
+                        Button("Preview") {
+                            appState.triggerQuickPeekHUD(autoHideAfter: 3.0)
+                        }
+                        .controlSize(.small)
+                        .disabled(!appState.preferences.quickPeekHUDEnabled)
+
+                        Toggle("Quick Peek HUD", isOn: Binding(
+                            get: { appState.preferences.quickPeekHUDEnabled },
+                            set: { val in
+                                appState.preferences.quickPeekHUDEnabled = val
+                                appState.savePreferences()
+                                if !val {
+                                    QuickPeekHUDController.shared.dismiss()
+                                }
+                            }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                    }
                 }
 
                 SettingsCardDivider()
@@ -2347,6 +2414,9 @@ private struct IntegrationsSettingsPane: View {
                     }
                 }
             }
+
+            // MARK: OpenSubsonic Bridge (Opt-In LAN Server & Remote Client)
+            OpenSubsonicBridgeSettingsCard()
         }
         .onAppear {
             loadKeychainCredentialsIfNeeded()
@@ -2739,6 +2809,44 @@ private struct LibraryAndBackupsSettingsPane: View {
                     inlineStatusRow(status)
                 }
             }
+
+            SettingsSectionCard(title: "Portable Setup & Shareable Skins") {
+                SettingsRow(
+                    label: "Workstation Setup (.sksetup)",
+                    subtitle: "Back up or move themes, layouts, smart playlists, virtual tags, and shortcuts in one credential-free file."
+                ) {
+                    HStack(spacing: 8) {
+                        Button("Export .sksetup…") {
+                            appState.presentExportPortableSetupPanel()
+                        }
+                        .controlSize(.small)
+
+                        Button("Import .sksetup…") {
+                            appState.presentImportPortableSetupPanel()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
+                SettingsCardDivider()
+
+                SettingsRow(
+                    label: "Shareable Skin (.sktheme)",
+                    subtitle: "Export or import custom Studio themes for sharing with the SonoKeep community."
+                ) {
+                    HStack(spacing: 8) {
+                        Button("Export Skin…") {
+                            appState.presentExportShareableSkinPanel()
+                        }
+                        .controlSize(.small)
+
+                        Button("Import Skin…") {
+                            appState.presentImportShareableSkinPanel()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
         }
     }
 
@@ -2865,9 +2973,18 @@ private struct AboutAndCharterSettingsPane: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
+    #if !MAC_APP_STORE
+    @State private var isCheckingUpdates: Bool = false
+    @State private var updateStatusText: String? = nil
+    @State private var updateReleaseURL: URL? = nil
+    #endif
+
+    private var shortAppVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+    }
 
     private var appVersionLabel: String {
-        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+        let shortVersion = shortAppVersion
         let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         if let buildNumber, !buildNumber.isEmpty, buildNumber != shortVersion {
             return "Version \(shortVersion) (Build \(buildNumber))"
@@ -2947,6 +3064,27 @@ private struct AboutAndCharterSettingsPane: View {
                 }
 
                 Spacer()
+
+                #if !MAC_APP_STORE
+                VStack(alignment: .trailing, spacing: 4) {
+                    Button(isCheckingUpdates ? "Checking…" : "Check for Updates…") {
+                        checkForUpdates()
+                    }
+                    .controlSize(.small)
+                    .disabled(isCheckingUpdates)
+
+                    if let status = updateStatusText {
+                        if let url = updateReleaseURL {
+                            Link(status, destination: url)
+                                .font(.caption2)
+                        } else {
+                            Text(status)
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondaryInk)
+                        }
+                    }
+                }
+                #endif
             }
             .padding(16)
             .background(palette.surface)
@@ -3014,4 +3152,27 @@ private struct AboutAndCharterSettingsPane: View {
             }
         }
     }
+
+    #if !MAC_APP_STORE
+    private func checkForUpdates() {
+        isCheckingUpdates = true
+        updateStatusText = nil
+        updateReleaseURL = nil
+        let current = shortAppVersion
+        Task {
+            defer { isCheckingUpdates = false }
+            do {
+                let res = try await UpdateCheckerService.checkLatestRelease(currentVersion: current)
+                if res.isUpdateAvailable {
+                    updateStatusText = "Update available: v\(res.latestVersion) ↗"
+                    updateReleaseURL = res.releaseURL
+                } else {
+                    updateStatusText = "You’re up to date (v\(current))."
+                }
+            } catch {
+                updateStatusText = "Update check failed."
+            }
+        }
+    }
+    #endif
 }

@@ -11,6 +11,9 @@ import UniformTypeIdentifiers
 
 public enum PortableDeviceKind: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
     case portablePlayer
+    case sonyWalkman
+    case fiioHibyDAP
+    case astellKern
     case sdCard
     case usbDrive
     case carDrive
@@ -21,6 +24,9 @@ public enum PortableDeviceKind: String, Codable, CaseIterable, Sendable, Hashabl
     public var displayName: String {
         switch self {
         case .portablePlayer: return "Portable Player / DAP"
+        case .sonyWalkman: return "Sony Walkman (NW-A / WM / ZX)"
+        case .fiioHibyDAP: return "FiiO / HiBy / Shanling DAP"
+        case .astellKern: return "Astell&Kern DAP"
         case .sdCard: return "SD Card"
         case .usbDrive: return "USB Drive"
         case .carDrive: return "Car Drive"
@@ -30,7 +36,7 @@ public enum PortableDeviceKind: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var systemImage: String {
         switch self {
-        case .portablePlayer: return "hifispeaker"
+        case .portablePlayer, .sonyWalkman, .fiioHibyDAP, .astellKern: return "hifispeaker"
         case .sdCard: return "sdcard"
         case .usbDrive: return "externaldrive"
         case .carDrive: return "car"
@@ -41,6 +47,9 @@ public enum PortableDeviceKind: String, Codable, CaseIterable, Sendable, Hashabl
     public var shortSubtitle: String {
         switch self {
         case .portablePlayer: return "DAP folder sync with playlists and cover art"
+        case .sonyWalkman: return "MUSIC/ root, baseline 600px JPEG art & Walkman-safe relative M3U8 playlists"
+        case .fiioHibyDAP: return "Bit-exact hi-res FLAC/DSD folder sync with 1000px art & Playlists/*.m3u8"
+        case .astellKern: return "Hi-res FLAC/DSD sync with 800px baseline JPEG art & relative playlists"
         case .sdCard: return "FAT32-safe incremental SD card sync"
         case .usbDrive: return "Incremental USB drive folder sync"
         case .carDrive: return "Car head unit compatible filenames, AAC/MP3, root playlists"
@@ -156,6 +165,42 @@ public struct PortableSyncProfile: Codable, Sendable, Hashable, Identifiable {
                 fat32SafeFilenames: true,
                 transcodeRule: .keepOriginal,
                 artworkPolicy: PortableArtworkPolicy(embedBaselineJPEG: true, maxDimensionPx: 1000, writeFolderCoverJPG: true),
+                pruneRemovedSonoKeepFiles: false
+            )
+        case .sonyWalkman:
+            return PortableSyncProfile(
+                name: name ?? destinationURL.lastPathComponent,
+                deviceKind: .sonyWalkman,
+                destinationPath: destinationURL.path,
+                folderTemplate: "MUSIC/{albumartist}/{album}/{track:02} {title}",
+                playlistDirectory: "MUSIC",
+                fat32SafeFilenames: true,
+                transcodeRule: .keepOriginal,
+                artworkPolicy: PortableArtworkPolicy(embedBaselineJPEG: true, maxDimensionPx: 600, writeFolderCoverJPG: true),
+                pruneRemovedSonoKeepFiles: false
+            )
+        case .fiioHibyDAP:
+            return PortableSyncProfile(
+                name: name ?? destinationURL.lastPathComponent,
+                deviceKind: .fiioHibyDAP,
+                destinationPath: destinationURL.path,
+                folderTemplate: "Music/{albumartist}/{album}/{track:02} {title}",
+                playlistDirectory: "Playlists",
+                fat32SafeFilenames: true,
+                transcodeRule: .keepOriginal,
+                artworkPolicy: PortableArtworkPolicy(embedBaselineJPEG: true, maxDimensionPx: 1000, writeFolderCoverJPG: true),
+                pruneRemovedSonoKeepFiles: false
+            )
+        case .astellKern:
+            return PortableSyncProfile(
+                name: name ?? destinationURL.lastPathComponent,
+                deviceKind: .astellKern,
+                destinationPath: destinationURL.path,
+                folderTemplate: "Music/{albumartist}/{album}/{track:02} {title}",
+                playlistDirectory: "Playlists",
+                fat32SafeFilenames: true,
+                transcodeRule: .keepOriginal,
+                artworkPolicy: PortableArtworkPolicy(embedBaselineJPEG: true, maxDimensionPx: 800, writeFolderCoverJPG: true),
                 pruneRemovedSonoKeepFiles: false
             )
         case .sdCard:
@@ -391,7 +436,16 @@ public final class PortableFolderSyncEngine: Sendable {
         if lower.contains("car") || lower.contains("auto") || lower.contains("tesla") {
             return .carDrive
         }
-        if lower.contains("dap") || lower.contains("fiio") || lower.contains("hiby") || lower.contains("walkman") || lower.contains("astell") || lower.contains("shanling") {
+        if lower.contains("walkman") || lower.contains("nw-a") || lower.contains("nw-wm") || lower.contains("nw-zx") {
+            return .sonyWalkman
+        }
+        if lower.contains("fiio") || lower.contains("hiby") || lower.contains("shanling") {
+            return .fiioHibyDAP
+        }
+        if lower.contains("astell") || lower.contains("a&k") || lower.hasPrefix("ak-") || lower.hasPrefix("ak ") {
+            return .astellKern
+        }
+        if lower.contains("dap") {
             return .portablePlayer
         }
         return .usbDrive

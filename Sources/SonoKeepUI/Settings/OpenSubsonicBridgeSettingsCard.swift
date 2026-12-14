@@ -1,0 +1,131 @@
+import SwiftUI
+import SonoKeepCore
+import SonoKeepIntegrations
+
+/// Opt-in OpenSubsonic 1.16.1 Bridge settings card inside Preferences > Integrations.
+/// Disabled by default (zero network traffic until explicitly enabled).
+struct OpenSubsonicBridgeSettingsCard: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @ObservedObject private var bridge = OpenSubsonicBridgeCoordinator.shared
+
+    @State private var serverPortText: String = "\(MacOpenSubsonicServer.defaultPort)"
+    @State private var serverUsername: String = "sonokeep"
+    @State private var serverPassword: String = ""
+    @State private var remoteURL: String = ""
+    @State private var remoteUsername: String = ""
+    @State private var remotePassword: String = ""
+    @State private var remoteStatus: (ok: Bool, message: String)? = nil
+    @State private var isTestingRemote: Bool = false
+
+    var body: some View {
+        SettingsSectionCard(title: "OpenSubsonic Bridge (Opt-In)") {
+            SettingsRow(
+                label: "Local LAN OpenSubsonic Server",
+                subtitle: bridge.isServerRunning
+                    ? "Running on port \(bridge.activeServerPort). Connect Symfonium (Android), Tempo, Feishin, or Sonos over local Wi-Fi."
+                    : "Off by default. Exposes this Mac library over OpenSubsonic 1.16.1 on your local network with salted MD5 auth."
+            ) {
+                HStack(spacing: 8) {
+                    if bridge.isServerRunning {
+                        Button("Stop Server") {
+                            appState.stopOpenSubsonicLANServer()
+                        }
+                        .controlSize(.small)
+                    } else {
+                        Button("Start LAN Server") {
+                            let port = UInt16(serverPortText.trimmingCharacters(in: .whitespaces)) ?? MacOpenSubsonicServer.defaultPort
+                            Task {
+                                await appState.startOpenSubsonicLANServer(
+                                    port: port,
+                                    username: serverUsername,
+                                    password: serverPassword
+                                )
+                            }
+                        }
+                        .controlSize(.small)
+                        .disabled(serverUsername.trimmingCharacters(in: .whitespaces).isEmpty || serverPassword.isEmpty)
+                    }
+                }
+            }
+
+            SettingsCardDivider()
+
+            SettingsRow(label: "LAN Port & Credentials") {
+                HStack(spacing: 6) {
+                    TextField("4533", text: $serverPortText)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 64)
+                        .disabled(bridge.isServerRunning)
+                    TextField("Username", text: $serverUsername)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 100)
+                        .disabled(bridge.isServerRunning)
+                    SecureField("Password", text: $serverPassword)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 110)
+                        .disabled(bridge.isServerRunning)
+                }
+            }
+
+            SettingsCardDivider()
+
+            SettingsRow(
+                label: "Connect Remote Server",
+                subtitle: "Test an external Navidrome, Jellyfin, Gonic, or Airsonic-ng OpenSubsonic server."
+            ) {
+                HStack(spacing: 6) {
+                    TextField("https://music.local:4533", text: $remoteURL)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 165)
+                    TextField("User", text: $remoteUsername)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 72)
+                    SecureField("Pass", text: $remotePassword)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 80)
+                    Button(isTestingRemote ? "Testing…" : "Ping") {
+                        testRemoteConnection()
+                    }
+                    .controlSize(.small)
+                    .disabled(isTestingRemote || remoteURL.trimmingCharacters(in: .whitespaces).isEmpty || remoteUsername.isEmpty || remotePassword.isEmpty)
+                }
+            }
+
+            if let remoteStatus {
+                SettingsCardDivider()
+                HStack(spacing: 6) {
+                    Image(systemName: remoteStatus.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(remoteStatus.ok ? palette.accent : palette.criticalTextColor)
+                    Text(remoteStatus.message)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(remoteStatus.ok ? palette.secondaryInk : palette.criticalTextColor)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func testRemoteConnection() {
+        isTestingRemote = true
+        remoteStatus = nil
+        Task {
+            defer { isTestingRemote = false }
+            do {
+                let res = try await bridge.testRemoteServer(
+                    urlString: remoteURL,
+                    username: remoteUsername,
+                    password: remotePassword
+                )
+                let serverLabel = [res.serverType, res.serverVersion].compactMap { $0 }.joined(separator: " ")
+                remoteStatus = (true, "Connected (\(serverLabel.isEmpty ? "OpenSubsonic \(res.version)" : serverLabel))")
+            } catch {
+                remoteStatus = (false, error.localizedDescription)
+            }
+        }
+    }
+}
