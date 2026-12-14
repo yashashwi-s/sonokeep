@@ -247,9 +247,6 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         Task { @MainActor [weak self] in
             await self?.refreshSavedQueues()
-            if self?.loudnessLevellingEnabled == true {
-                self?.startBackgroundLoudnessScan()
-            }
         }
     }
 
@@ -305,10 +302,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func pausePlayback() {
         recordListeningWallClockTick()
+        let engineStatusBefore = engine.status
         engine.pause()
         isPlaying = false
         playbackStatus = currentTrack == nil ? .stopped : .paused
-        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        if engine.status == engineStatusBefore {
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        }
         Task { @MainActor in
             await persistActiveSavedQueueSnapshotIfNeeded()
         }
@@ -325,10 +325,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             return
         }
         playSessionLastTickWallTime = Date()
+        let engineStatusBefore = engine.status
         engine.resume()
         isPlaying = true
         playbackStatus = .playing
-        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        if engine.status == engineStatusBefore {
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        }
     }
 
     public func nextTrack() async {
@@ -724,7 +727,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if let database {
             do {
                 try await database.setLoved(trackID: track.id, isLoved: newLoved)
-                NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+                NotificationCenter.default.post(
+                    name: .sonoKeepMobileTrackMetadataDidChange,
+                    object: self,
+                    userInfo: [
+                        MobileTrackDeltaUserInfoKey.trackID: track.id,
+                        MobileTrackDeltaUserInfoKey.isLoved: newLoved
+                    ]
+                )
             } catch {
                 isCurrentTrackLoved = previousLoved
                 if var current = currentTrack, current.id == track.id {
@@ -756,7 +766,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         if let database {
             try? await database.setRating(trackID: track.id, rating: clamped)
-            NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+            NotificationCenter.default.post(
+                name: .sonoKeepMobileTrackMetadataDidChange,
+                object: self,
+                userInfo: [
+                    MobileTrackDeltaUserInfoKey.trackID: track.id,
+                    MobileTrackDeltaUserInfoKey.rating: clamped
+                ]
+            )
         }
     }
 
@@ -928,16 +945,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Memory Management
 
-    /// Releases retained UI artwork images when entering background to keep screen-off RAM < 50 MB.
+    /// Releases retained UI artwork images and switches audio engine into battery-saving
+    /// background IO / poll cadence to keep screen-off RAM < 50 MB and minimize wakeups.
     public func handleEnterBackground() {
         currentArtworkImage = nil
+        engine.setBackgroundPlaybackMode(true)
         Task { @MainActor in
             await persistActiveSavedQueueSnapshotIfNeeded()
         }
     }
 
-    /// Restores downscaled artwork thumbnail when returning to foreground.
+    /// Restores low-latency foreground cadence and downscaled artwork thumbnail on return.
     public func handleEnterForeground() {
+        engine.setBackgroundPlaybackMode(false)
         if let track = currentTrack, currentArtworkImage == nil {
             loadArtworkAndLyricsAsync(for: track)
         }
@@ -1355,7 +1375,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 durationPlayed: listened,
                 playedAt: playedAt
             )
-            NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+            // Surgical O(1) delta notification instead of triggering a full 50k SQLite reload every 30s!
+            NotificationCenter.default.post(
+                name: .sonoKeepMobileTrackMetadataDidChange,
+                object: self,
+                userInfo: [
+                    MobileTrackDeltaUserInfoKey.trackID: track.id,
+                    MobileTrackDeltaUserInfoKey.playCount: (currentTrack?.id == track.id ? currentTrack?.playCount : nil) ?? (track.playCount + 1),
+                    MobileTrackDeltaUserInfoKey.lastPlayed: playedAt
+                ]
+            )
         }
     }
 
@@ -1440,53 +1469,56 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 return (loaded, parsed)
             }
 
-            // 2. Load raw artwork bytes from DB cache, disk cache, or embedded tags
-            var rawArtData: Data?
-            if let hash = artworkHash, !hash.isEmpty {
-                let diskURL = MobileAppGroup.artworkCacheDirectoryURL.appendingPathComponent("\(hash).jpg")
-                if let cached = try? Data(contentsOf: diskURL), !cached.isEmpty {
-                    rawArtData = cached
-                } else if let db, let row = try? await db.fetchArtwork(hash: hash) {
-                    rawArtData = row.data
-                }
-            }
-            if rawArtData == nil {
-                rawArtData = await Task.detached(priority: .utility) {
-                    if let arts = try? MetadataIO.extractArtworks(from: fileURL),
-                       let cover = arts.first(where: { $0.kind == .frontCover }) ?? arts.first {
-                        return cover.data
-                    }
-                    return nil
-                }.value
-            }
+            // 2. Load artwork through the unified MobileArtworkCache (.img + thumb_<hash>_<px>.jpg)
+            // instead of bypassing disk cache with mismatched `.jpg` filenames.
+            let artworkCache = MobileArtworkCache.shared
+            if let db { artworkCache.configure(database: db) }
+            let rawArtData = await artworkCache.loadOriginalData(
+                artworkHash: artworkHash,
+                trackFilePath: fileURL.path
+            )
 
             var extracted: ArtworkColorSeed?
             if let data = rawArtData, !Task.isCancelled {
-                extracted = await ArtworkPaletteExtractor.shared.extractPalette(artworkHash: artworkHash ?? trackID.uuidString, imageData: data, trackTitleHint: track.displayTitle)
+                extracted = await ArtworkPaletteExtractor.shared.extractPalette(
+                    artworkHash: artworkHash ?? trackID.uuidString,
+                    imageData: data,
+                    trackTitleHint: track.displayTitle
+                )
             }
             let seed = extracted
-            let processedArt: (image: UIImage?, downscaledData: Data?, widgetPath: String?, tint: Color?) = await Task.detached(priority: .utility) {
-                guard let data = rawArtData, !data.isEmpty else {
-                    return (nil, nil, nil, nil)
-                }
-                let uiImage = Self.downscaleImage(data: data, maxPixelSize: 600)
-                let tintColor = uiImage.flatMap { Self.extractSubtleTintColor(from: $0) }
-                let lockScreenData = uiImage?.jpegData(compressionQuality: 0.82)
 
-                // Write compact <= 300px JPEG thumbnail for WidgetKit (strict extension memory cap)
-                var widgetFilePath: String?
-                if let thumb = Self.downscaleImage(data: data, maxPixelSize: 300),
-                   let thumbJPEG = thumb.jpegData(compressionQuality: 0.80) {
-                    let key = (artworkHash?.isEmpty == false ? artworkHash! : trackID.uuidString)
-                    let widgetURL = MobileAppGroup.artworkCacheDirectoryURL.appendingPathComponent("widget-\(key).jpg")
-                    if !FileManager.default.fileExists(atPath: widgetURL.path) {
-                        try? thumbJPEG.write(to: widgetURL, options: .atomic)
-                    }
-                    widgetFilePath = widgetURL.path
-                }
+            async let heroImageTask = artworkCache.loadImage(
+                artworkHash: artworkHash,
+                trackFilePath: fileURL.path,
+                maxPixelSize: 600
+            )
+            async let widgetPathTask = artworkCache.ensureWidgetThumbnailPath(
+                artworkHash: artworkHash,
+                trackFilePath: fileURL.path,
+                maxPixelSize: 300
+            )
+            async let tintTask = artworkCache.dominantTint(
+                artworkHash: artworkHash,
+                trackFilePath: fileURL.path
+            )
 
-                return (uiImage, lockScreenData, widgetFilePath, tintColor)
+            let uiImage = await heroImageTask
+            let widgetFilePath = await widgetPathTask
+            let dominantUIColor = await tintTask
+            let tintColor: Color? = dominantUIColor.map { Color(uiColor: $0) }
+                ?? uiImage.flatMap { Self.extractSubtleTintColor(from: $0) }
+
+            let lockScreenData: Data? = await Task.detached(priority: .utility) {
+                uiImage?.jpegData(compressionQuality: 0.82)
             }.value
+
+            let processedArt = (
+                image: uiImage,
+                downscaledData: lockScreenData,
+                widgetPath: widgetFilePath,
+                tint: tintColor
+            )
 
             let (lyricsData, syncedLines) = await lyricsTask.value
 
@@ -1672,6 +1704,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 WidgetCenter.shared.reloadAllTimelines()
             }
         }
+
+        NotificationCenter.default.post(name: .sonoKeepMobilePlaybackStateDidChange, object: self)
     }
 
     // MARK: - Lifecycle & Persistence Helpers
@@ -1711,6 +1745,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             object: nil,
             queue: .main
         ) { [weak self] note in
+            // Prevent C1 double-toggle when MobileIntentRouter already executed the command directly.
+            if note.object is MobileIntentRouter || (note.userInfo?["alreadyExecuted"] as? Bool == true) {
+                return
+            }
             let action = (note.userInfo?["action"] as? String ?? note.object as? String)?.lowercased()
             Task { @MainActor [weak self] in
                 guard let self, let action else { return }

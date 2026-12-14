@@ -267,7 +267,7 @@ public struct MobileAppearanceSettingsView: View {
             }
             .frame(minHeight: 44)
 
-            // Two-Line Player Metadata (Studio Pass · M12)
+            // Two-Line Player Metadata (Always Free)
             Picker("Player Metadata", selection: Binding(
                 get: { studio.value.metadataTemplate.preset },
                 set: { preset in
@@ -277,9 +277,9 @@ public struct MobileAppearanceSettingsView: View {
                 }
             )) {
                 Text("Standard").tag(StudioTransportTemplatePreset.standard)
-                Text("Audiophile · Studio Pass").tag(StudioTransportTemplatePreset.audiophile)
-                Text("Classical · Studio Pass").tag(StudioTransportTemplatePreset.classical)
-                Text("Minimal · Studio Pass").tag(StudioTransportTemplatePreset.minimal)
+                Text("Audiophile").tag(StudioTransportTemplatePreset.audiophile)
+                Text("Classical").tag(StudioTransportTemplatePreset.classical)
+                Text("Minimal").tag(StudioTransportTemplatePreset.minimal)
             }
 
             Toggle("Alphabet Index on Lists", isOn: studio.binding(\.showAlphabetIndex))

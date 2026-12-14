@@ -111,6 +111,26 @@ struct SongListQuery: Hashable, Sendable {
     }
 }
 
+/// Reference-typed tracker kept outside `@State` so per-row `.onAppear`/`.onDisappear`
+/// during 120 Hz ProMotion scrolling never triggers a SwiftUI body invalidation.
+private final class MobileVisibleIndexTracker {
+    private var indices = Set<Int>()
+
+    func insert(_ index: Int) -> Int? {
+        indices.insert(index)
+        return indices.min()
+    }
+
+    func remove(_ index: Int) -> Int? {
+        indices.remove(index)
+        return indices.min()
+    }
+
+    func reset() {
+        indices.removeAll(keepingCapacity: true)
+    }
+}
+
 /// Fast `List` / iPad `Table` of library songs with sort menu, filter menu, and native multi-select batch tag editing & playlists.
 public struct SongsListView: View {
     @ObservedObject private var store: MobileLibraryStore
@@ -122,12 +142,13 @@ public struct SongsListView: View {
     @Environment(\.mobileStudio) private var studio
     @State private var measuredWidth: CGFloat = 0
     @State private var displayedTracks: [Track] = []
+    @State private var displayedIndexByID: [UUID: Int] = [:]
     @State private var loadedQuery: SongListQuery?
     @State private var selectedArtistFacet: String? = nil
     @State private var alphabetAnchors: [AlphabetIndexAnchor] = []
     @State private var activeAlphabetLetter: String? = nil
     @State private var pendingScrollTrackID: UUID? = nil
-    @State private var visibleSongIndices: Set<Int> = []
+    @State private var visibleTracker = MobileVisibleIndexTracker()
 
     @State private var sortOption: MobileSongSortOption = .title
     @State private var sortAscending: Bool = true
@@ -265,8 +286,8 @@ public struct SongsListView: View {
         horizontalSizeClass == .regular && studio.value.iPadThumbnailFacets && !isSelecting
     }
 
-    private func updateScrollActiveSongLetter(items: [Track]) {
-        guard let topIdx = visibleSongIndices.min(), items.indices.contains(topIdx) else { return }
+    private func updateScrollActiveSongLetter(topIndex: Int?, items: [Track]) {
+        guard let topIdx = topIndex, items.indices.contains(topIdx) else { return }
         guard sortOption == .title || sortOption == .artist || sortOption == .album else { return }
         let track = items[topIdx]
         let value: String
@@ -360,18 +381,19 @@ public struct SongsListView: View {
                                     .listRowSeparator(.hidden)
                                 }
 
-                                ForEach(Array(items.enumerated()), id: \.element.id) { index, track in
+                                ForEach(items.indices, id: \.self) { index in
+                                    let track = items[index]
                                     songRow(track: track, index: index, list: items)
                                         .listRowBackground(index.isMultiple(of: 2) ? palette.surfaceBackground : palette.studio.zebraRow.color)
                                         .id(track.id)
                                         .tag(track.id)
                                         .onAppear {
-                                            visibleSongIndices.insert(index)
-                                            updateScrollActiveSongLetter(items: items)
+                                            let top = visibleTracker.insert(index)
+                                            updateScrollActiveSongLetter(topIndex: top, items: items)
                                         }
                                         .onDisappear {
-                                            visibleSongIndices.remove(index)
-                                            updateScrollActiveSongLetter(items: items)
+                                            let top = visibleTracker.remove(index)
+                                            updateScrollActiveSongLetter(topIndex: top, items: items)
                                         }
                                 }
                             }
@@ -412,13 +434,18 @@ public struct SongsListView: View {
         .task(id: query) {
             let request = query
             let library = store.tracks
-            let (updated, anchors) = await Task.detached(priority: .userInitiated) {
+            let (updated, anchors, indexMap) = await Task.detached(priority: .userInitiated) {
                 let rows = request.rows(in: library)
                 let computedAnchors = Self.computeAlphabetAnchors(tracks: rows, sort: request.sort)
-                return (rows, computedAnchors)
+                var map: [UUID: Int] = [:]
+                map.reserveCapacity(rows.count)
+                for (i, t) in rows.enumerated() { map[t.id] = i }
+                return (rows, computedAnchors, map)
             }.value
             guard !Task.isCancelled else { return }
+            visibleTracker.reset()
             displayedTracks = updated
+            displayedIndexByID = indexMap
             alphabetAnchors = anchors
             if let cur = activeAlphabetLetter, !anchors.contains(where: { $0.letter == cur }) {
                 activeAlphabetLetter = anchors.first?.letter
@@ -640,7 +667,9 @@ public struct SongsListView: View {
             Divider()
 
             ScrollViewReader { proxy in
-                let indexByID = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($0.element.id, $0.offset) })
+                let indexByID: [UUID: Int] = selectedArtistFacet == nil
+                    ? displayedIndexByID
+                    : Dictionary(items.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
                 HStack(spacing: 0) {
                     Group {
                         if showsAlbumColumn {
@@ -800,14 +829,14 @@ public struct SongsListView: View {
             content
                 .onAppear {
                     if let rowIndex {
-                        visibleSongIndices.insert(rowIndex)
-                        updateScrollActiveSongLetter(items: items)
+                        let top = visibleTracker.insert(rowIndex)
+                        updateScrollActiveSongLetter(topIndex: top, items: items)
                     }
                 }
                 .onDisappear {
                     if let rowIndex {
-                        visibleSongIndices.remove(rowIndex)
-                        updateScrollActiveSongLetter(items: items)
+                        let top = visibleTracker.remove(rowIndex)
+                        updateScrollActiveSongLetter(topIndex: top, items: items)
                     }
                 }
         } else {
@@ -821,14 +850,14 @@ public struct SongsListView: View {
             .mobileDraggableTrack(track)
             .onAppear {
                 if let rowIndex {
-                    visibleSongIndices.insert(rowIndex)
-                    updateScrollActiveSongLetter(items: items)
+                    let top = visibleTracker.insert(rowIndex)
+                    updateScrollActiveSongLetter(topIndex: top, items: items)
                 }
             }
             .onDisappear {
                 if let rowIndex {
-                    visibleSongIndices.remove(rowIndex)
-                    updateScrollActiveSongLetter(items: items)
+                    let top = visibleTracker.remove(rowIndex)
+                    updateScrollActiveSongLetter(topIndex: top, items: items)
                 }
             }
         }

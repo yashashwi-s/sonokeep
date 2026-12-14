@@ -238,7 +238,7 @@ public final class MobileIntentRouter: ObservableObject {
 
         if let targetIndex {
             await concrete.playQueueIndex(targetIndex)
-            postPlaybackCommandNotification(action: "playQueueIndex", extra: ["index": targetIndex])
+            postPlaybackStateNotification(action: "playQueueIndex", extra: ["index": targetIndex])
             return true
         }
         return await playTrack(id: id)
@@ -326,7 +326,7 @@ public final class MobileIntentRouter: ObservableObject {
     public func switchSavedQueue(id: UUID) async -> Bool {
         if let controller = playbackController {
             await controller.switchToSavedQueue(id)
-            postPlaybackCommandNotification(action: "switchSavedQueue", extra: ["queueID": id.uuidString])
+            postPlaybackStateNotification(action: "switchSavedQueue", extra: ["queueID": id.uuidString])
             return true
         }
 
@@ -337,7 +337,7 @@ public final class MobileIntentRouter: ObservableObject {
                 return false
             }
             enqueueColdCommand(.switchSavedQueue(queueID: id))
-            postPlaybackCommandNotification(action: "switchSavedQueue", extra: ["queueID": id.uuidString])
+            postPlaybackStateNotification(action: "switchSavedQueue", extra: ["queueID": id.uuidString])
             return true
         } catch {
             lastCommandError = UserFacingErrorFormatter.format(error, fallback: "Could not open this saved queue.")
@@ -348,43 +348,47 @@ public final class MobileIntentRouter: ObservableObject {
     public func togglePlayPause() async {
         if let controller = playbackController {
             controller.togglePlayPause()
-            postPlaybackCommandNotification(action: "togglePlayPause")
+            postPlaybackStateNotification(action: "togglePlayPause")
             return
         }
         enqueueColdCommand(.togglePlayPause)
-        postPlaybackCommandNotification(action: "togglePlayPause")
+        postPlaybackStateNotification(action: "togglePlayPause")
     }
 
     public func setPlaying(_ shouldPlay: Bool) async {
         if let controller = playbackController {
-            if controller.isPlaying != shouldPlay {
+            if shouldPlay {
+                if !controller.isPlaying && (controller.currentTrack != nil || !controller.queue.isEmpty) {
+                    controller.togglePlayPause()
+                }
+            } else if controller.isPlaying {
                 controller.togglePlayPause()
             }
-            postPlaybackCommandNotification(action: shouldPlay ? "play" : "pause")
+            postPlaybackStateNotification(action: shouldPlay ? "play" : "pause")
             return
         }
         enqueueColdCommand(shouldPlay ? .play : .pause)
-        postPlaybackCommandNotification(action: shouldPlay ? "play" : "pause")
+        postPlaybackStateNotification(action: shouldPlay ? "play" : "pause")
     }
 
     public func nextTrack() async {
         if let controller = playbackController {
             await controller.nextTrack()
-            postPlaybackCommandNotification(action: "nextTrack")
+            postPlaybackStateNotification(action: "nextTrack")
             return
         }
         enqueueColdCommand(.nextTrack)
-        postPlaybackCommandNotification(action: "nextTrack")
+        postPlaybackStateNotification(action: "nextTrack")
     }
 
     public func previousTrack() async {
         if let controller = playbackController {
             await controller.previousTrack()
-            postPlaybackCommandNotification(action: "previousTrack")
+            postPlaybackStateNotification(action: "previousTrack")
             return
         }
         enqueueColdCommand(.previousTrack)
-        postPlaybackCommandNotification(action: "previousTrack")
+        postPlaybackStateNotification(action: "previousTrack")
     }
 
     // MARK: - Deep Link & Widget Command Bridge
@@ -635,8 +639,19 @@ public final class MobileIntentRouter: ObservableObject {
     private func postPlaybackCommandNotification(action: String, extra: [String: Any] = [:]) {
         var info = extra
         info["action"] = action
+        info["alreadyExecuted"] = true
         NotificationCenter.default.post(
-            name: .sonoKeepMobilePlaybackCommand,
+            name: .sonoKeepMobilePlaybackStateDidChange,
+            object: self,
+            userInfo: info
+        )
+    }
+
+    private func postPlaybackStateNotification(action: String, extra: [String: Any] = [:]) {
+        var info = extra
+        info["action"] = action
+        NotificationCenter.default.post(
+            name: .sonoKeepMobilePlaybackStateDidChange,
             object: self,
             userInfo: info
         )

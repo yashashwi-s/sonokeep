@@ -653,4 +653,114 @@ final class MobileLibraryTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Wave M1 Regression Tests (C3, Surgical Delta Patch, Negative Artwork Cache)
+
+    func testWaveM1FunctionalCustomisationNeverRequiresStudioPass() {
+        var settings = MobileStudioSettings()
+        settings.metadataTemplate = StudioTransportMetadataTemplate.forPreset(.audiophile)
+        settings.iPadThumbnailFacets = true
+        settings.iPadThumbnailSize = .large
+        settings.showAlphabetIndex = false
+        settings.badges.dr = true
+        settings.badges.rating = true
+
+        XCTAssertFalse(settings.requiresPass, "Functional layout, metadata, badges, and iPad facet choices must remain 100% free")
+        XCTAssertEqual(settings.free.metadataTemplate, StudioTransportMetadataTemplate.forPreset(.audiophile))
+        XCTAssertTrue(settings.free.iPadThumbnailFacets)
+        XCTAssertEqual(settings.free.iPadThumbnailSize, .large)
+        XCTAssertFalse(settings.free.showAlphabetIndex)
+
+        // Paid cosmetic skin still gates cleanly while keeping functional choices intact.
+        settings.look.skin = .vinyl
+        XCTAssertTrue(settings.requiresPass)
+        XCTAssertEqual(settings.free.look.skin, .studio)
+        XCTAssertEqual(settings.free.metadataTemplate, StudioTransportMetadataTemplate.forPreset(.audiophile))
+        XCTAssertTrue(settings.free.iPadThumbnailFacets)
+    }
+
+    @MainActor
+    func testWaveM1SurgicalTrackMetadataDeltaUpdatesInPlaceWithoutFullReload() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = try LibraryDatabase(inMemory: true)
+        let defaults = makeIsolatedDefaults()
+
+        let source = LibrarySource(name: "Delta Source", rootPath: dir.path)
+        try await db.upsertSource(source)
+
+        let trackID = UUID()
+        let track = Track(
+            id: trackID,
+            sourceID: source.id,
+            filePath: dir.appendingPathComponent("01.flac").path,
+            durationSeconds: 180,
+            title: "Delta Song",
+            artists: ["Delta Artist"],
+            album: "Delta Album",
+            albumArtists: ["Delta Artist"],
+            rating: 0,
+            playCount: 2,
+            isLoved: false
+        )
+        try await db.upsertTrack(track)
+
+        let store = MobileLibraryStore(database: db, userDefaults: defaults)
+        await store.reload()
+        XCTAssertEqual(store.tracks.count, 1)
+        XCTAssertEqual(store.lovedTracks().count, 0)
+
+        var updated = track
+        updated.isLoved = true
+        updated.rating = 5
+        updated.playCount = 3
+        try await db.upsertTrack(updated)
+
+        NotificationCenter.default.post(
+            name: .sonoKeepMobileTrackMetadataDidChange,
+            object: nil,
+            userInfo: [
+                MobileTrackDeltaUserInfoKey.trackID: trackID,
+                MobileTrackDeltaUserInfoKey.isLoved: true,
+                MobileTrackDeltaUserInfoKey.rating: 5,
+                MobileTrackDeltaUserInfoKey.playCount: 3
+            ]
+        )
+
+        // Allow MainActor notification task to settle.
+        for _ in 0..<20 {
+            if store.tracks.first?.isLoved == true { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        XCTAssertEqual(store.tracks.first?.isLoved, true)
+        XCTAssertEqual(store.tracks.first?.rating, 5)
+        XCTAssertEqual(store.tracks.first?.playCount, 3)
+        XCTAssertEqual(store.lovedTracks().map(\.id), [trackID])
+        XCTAssertEqual(store.mostPlayedTracks().first?.playCount, 3)
+    }
+
+    func testWaveM1ArtworkCacheNegativeMissAndScopedInvalidation() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cache = MobileArtworkCache(cacheDirectory: dir, maxDiskBytes: 8 * 1024 * 1024)
+        let missingHash = "deadbeef-missing-\(UUID().uuidString)"
+
+        // First miss records hash in negative cache.
+        let first = await cache.loadImage(artworkHash: missingHash, maxPixelSize: 160)
+        XCTAssertNil(first)
+
+        // Storing valid artwork clears the negative miss entry and serves the image.
+        let png = try makeSyntheticPNG(width: 64, height: 64, r: 40, g: 120, b: 200)
+        _ = cache.storeArtworkData(png, hash: missingHash)
+        let second = await cache.loadImage(artworkHash: missingHash, maxPixelSize: 160)
+        XCTAssertNotNil(second)
+
+        // Scoped invalidation clears only the target hash, not siblings.
+        let siblingHash = "sibling-\(UUID().uuidString)"
+        _ = cache.storeArtworkData(png, hash: siblingHash)
+        cache.invalidate(hash: missingHash)
+        let siblingAfter = await cache.loadImage(artworkHash: siblingHash, maxPixelSize: 160)
+        XCTAssertNotNil(siblingAfter)
+    }
 }

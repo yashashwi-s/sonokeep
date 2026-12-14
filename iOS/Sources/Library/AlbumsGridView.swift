@@ -52,6 +52,13 @@ public enum MobileAlbumSortOption: String, CaseIterable, Identifiable, Sendable 
     }
 }
 
+private final class AlbumVisibleIndexTracker {
+    private var indices = Set<Int>()
+    func insert(_ index: Int) -> Int? { indices.insert(index); return indices.min() }
+    func remove(_ index: Int) -> Int? { indices.remove(index); return indices.min() }
+    func reset() { indices.removeAll(keepingCapacity: true) }
+}
+
 /// High-frame-rate `LazyVGrid` of grouped albums using off-main-thread downscaled `MobileArtworkImage`.
 public struct AlbumsGridView: View {
     private struct AlbumGridQuery: Hashable, Sendable {
@@ -115,7 +122,7 @@ public struct AlbumsGridView: View {
     @State private var albumAnchors: [AlphabetIndexAnchor] = []
     @State private var activeAlphabetLetter: String?
     @State private var pendingScrollAlbumID: String?
-    @State private var visibleAlbumIndices: Set<Int> = []
+    @State private var visibleTracker = AlbumVisibleIndexTracker()
     @State private var hasLoadedQuery = false
     @State private var albumToEditTags: GroupedAlbum?
     @State private var albumToAddToPlaylist: GroupedAlbum?
@@ -157,9 +164,9 @@ public struct AlbumsGridView: View {
         return result
     }
 
-    private func updateScrollActiveAlbumLetter(items: [GroupedAlbum]) {
+    private func updateScrollActiveAlbumLetter(topIndex: Int?, items: [GroupedAlbum]) {
         guard sortOption == .title || sortOption == .artist else { return }
-        guard let topIdx = visibleAlbumIndices.min(), items.indices.contains(topIdx) else { return }
+        guard let topIdx = topIndex, items.indices.contains(topIdx) else { return }
         let raw = sortOption == .artist ? items[topIdx].albumArtist : items[topIdx].title
         let letter = LibraryDatabase.alphabetBucket(for: raw)
         if activeAlphabetLetter != letter {
@@ -167,15 +174,27 @@ public struct AlbumsGridView: View {
         }
     }
 
+    private var cellArtworkPointSize: CGFloat {
+        if dynamicTypeSize.isAccessibilitySize { return 200 }
+        let usable = max(320, metrics.containerWidth - metrics.horizontalMargin * 2)
+        let columns = max(2, Int((usable + 16) / 170))
+        let cellWidth = (usable - CGFloat(columns - 1) * 16) / CGFloat(columns)
+        return min(200, max(140, cellWidth.rounded(.up)))
+    }
+
     public var body: some View {
-        let items = hasLoadedQuery ? cachedAlbums : gridQuery.compute(from: store.groupedAlbums)
+        let items = cachedAlbums
         ScrollViewReader { proxy in
             HStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         releaseTypeFilterBar
 
-                        if items.isEmpty {
+                        if !hasLoadedQuery && !store.groupedAlbums.isEmpty {
+                            ProgressView("Loading albums...")
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 44)
+                        } else if items.isEmpty {
                             ContentUnavailableView(
                                 filter == .all ? "No Albums" : "No \(filter.title)",
                                 systemImage: "square.stack",
@@ -185,17 +204,19 @@ public struct AlbumsGridView: View {
                             )
                             .padding(.top, 44)
                         } else {
+                            let artSize = cellArtworkPointSize
                             LazyVGrid(columns: gridColumns, spacing: 20) {
-                                ForEach(Array(items.enumerated()), id: \.element.id) { index, album in
-                                    albumGridCell(album)
+                                ForEach(items.indices, id: \.self) { index in
+                                    let album = items[index]
+                                    albumGridCell(album, artworkSize: artSize)
                                         .id(album.id)
                                         .onAppear {
-                                            visibleAlbumIndices.insert(index)
-                                            updateScrollActiveAlbumLetter(items: items)
+                                            let top = visibleTracker.insert(index)
+                                            updateScrollActiveAlbumLetter(topIndex: top, items: items)
                                         }
                                         .onDisappear {
-                                            visibleAlbumIndices.remove(index)
-                                            updateScrollActiveAlbumLetter(items: items)
+                                            let top = visibleTracker.remove(index)
+                                            updateScrollActiveAlbumLetter(topIndex: top, items: items)
                                         }
                                 }
                             }
@@ -235,6 +256,7 @@ public struct AlbumsGridView: View {
                 return (items, computed)
             }.value
             guard !Task.isCancelled else { return }
+            visibleTracker.reset()
             cachedAlbums = sorted
             albumAnchors = anchors
             if let cur = activeAlphabetLetter, !anchors.contains(where: { $0.letter == cur }) {
@@ -328,7 +350,7 @@ public struct AlbumsGridView: View {
         }
     }
 
-    private func albumGridCell(_ album: GroupedAlbum) -> some View {
+    private func albumGridCell(_ album: GroupedAlbum, artworkSize: CGFloat) -> some View {
         NavigationLink {
             AlbumDetailView(albumID: album.id, store: store)
         } label: {
@@ -336,7 +358,7 @@ public struct AlbumsGridView: View {
                 MobileArtworkImage(
                     artworkHash: album.artworkHash,
                     trackFilePath: album.tracks.first?.filePath,
-                    size: 240,
+                    size: artworkSize,
                     cornerRadius: 8,
                     cache: store.artworkCache
                 )

@@ -167,6 +167,7 @@ public struct MobileSettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.iPadSelectSidebarDestination) private var iPadSelectSidebarDestination
+    @AppStorage(MobileHapticsPolicy.defaultsKey) private var hapticsPolicyRaw: String = MobileHapticsPolicy.system.rawValue
 
     public init(
         cosmetics: Binding<CosmeticPreferences>,
@@ -279,6 +280,25 @@ public struct MobileSettingsView: View {
             .mobilePointerHover(.highlight)
             .accessibilityLabel("Playback settings")
             .accessibilityValue(playbackSummary)
+
+            Picker(
+                selection: Binding(
+                    get: { MobileHapticsPolicy(rawValue: hapticsPolicyRaw) ?? .system },
+                    set: { newPolicy in
+                        hapticsPolicyRaw = newPolicy.rawValue
+                        MobileHaptics.policy = newPolicy
+                        MobileHaptics.selectionConfirmed()
+                    }
+                )
+            ) {
+                Text("System").tag(MobileHapticsPolicy.system)
+                Text("Reduced").tag(MobileHapticsPolicy.reduced)
+                Text("Off").tag(MobileHapticsPolicy.off)
+            } label: {
+                Label("Haptic Feedback", systemImage: "iphone.radiowaves.left.and.right")
+                    .foregroundStyle(palette.primaryInk)
+            }
+            .accessibilityLabel("Haptic feedback")
         } header: {
             Text("General")
         }

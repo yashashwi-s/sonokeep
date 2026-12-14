@@ -785,6 +785,27 @@ final class PerformanceBudgetTests: XCTestCase {
         )
     }
 
+    // MARK: - Budget 7: Targeted SQL Helpers (Missing ReplayGain & Pending Play Delta at 50k Tracks)
+
+    func testBudget7_Targeted50kDeltaAndLoudnessQueriesUnder50ms() async throws {
+        let corpus = try await Self.ensureSeeded50kCorpus()
+        let db = try LibraryDatabase(url: corpus.databaseURL)
+        defer { db.closeSynchronously() }
+
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let pendingPlays = try await db.fetchTracksWithPendingPlayCountDelta()
+        let missingRG = try await db.fetchTracksMissingReplayGain(limit: 150)
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+
+        XCTAssertEqual(pendingPlays.count, 0)
+        XCTAssertEqual(missingRG.count, 150)
+        print(String(
+            format: "[IOS-BENCH] metric=targeted_50k_delta_and_rg value=%.2f unit=ms budget=50.00 fail_above=120.00",
+            elapsedMs
+        ))
+        XCTAssertLessThanOrEqual(elapsedMs, 120.0, "Targeted 50k delta/RG SQL queries regressed (\(String(format: "%.2f", elapsedMs)) ms)")
+    }
+
     // MARK: - Self-Contained iOS Simulator Rights-Cleared Audio Generators (FLAC, ALAC, APE + Sine Fixtures)
 
     private static func synthesizeStereoTone(sampleRate: Int, durationSeconds: Double) -> [Int16] {

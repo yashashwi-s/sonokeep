@@ -4,17 +4,30 @@ import UIKit
 #endif
 import SonoKeepCore
 
-/// Native iOS 17.0+ / iPadOS 17.0+ empty-library onboarding view presenting exactly three clear ways
-/// to add music: From Your Mac, From Files, or Try Sample Music.
+private enum MobileImportHubKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var openMobileImportHub: (() -> Void)? {
+        get { self[MobileImportHubKey.self] }
+        set { self[MobileImportHubKey.self] = newValue }
+    }
+}
+
+/// Empty-library onboarding with an optional route to the complete import hub.
 public struct EmptyLibraryView: View {
     public let isImporting: Bool
     public let progressText: String?
     public let statusMessage: String?
     public let refusalMessage: String?
+    public let errorMessage: String?
+    public let onOpenMoreSources: (() -> Void)?
     public let onFromMac: () -> Void
     public let onFromFiles: () -> Void
     public let onTrySampleMusic: () -> Void
 
+    @Environment(\.openMobileImportHub) private var openImportHub
     @Environment(\.mobileThemePalette) private var palette
 
     public init(
@@ -22,14 +35,18 @@ public struct EmptyLibraryView: View {
         progressText: String? = nil,
         statusMessage: String? = nil,
         refusalMessage: String? = nil,
+        errorMessage: String? = nil,
         onFromMac: @escaping () -> Void,
         onFromFiles: @escaping () -> Void,
-        onTrySampleMusic: @escaping () -> Void
+        onTrySampleMusic: @escaping () -> Void,
+        onOpenMoreSources: (() -> Void)? = nil
     ) {
         self.isImporting = isImporting
         self.progressText = progressText
         self.statusMessage = statusMessage
         self.refusalMessage = refusalMessage
+        self.errorMessage = errorMessage
+        self.onOpenMoreSources = onOpenMoreSources
         self.onFromMac = onFromMac
         self.onFromFiles = onFromFiles
         self.onTrySampleMusic = onTrySampleMusic
@@ -70,13 +87,24 @@ public struct EmptyLibraryView: View {
                 }
             }
 
+            if let errorMessage, !errorMessage.isEmpty {
+                Section("Import Failed") {
+                    Label(errorMessage, systemImage: "exclamationmark.circle")
+                        .foregroundStyle(palette.criticalColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             if let refusalMessage, !refusalMessage.isEmpty {
                 Section("Unsupported Format") {
                     Label(refusalMessage, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
                         .foregroundStyle(palette.cautionColor)
                 }
-            } else if let statusMessage, !statusMessage.isEmpty, !isImporting {
+            }
+
+            if let statusMessage, !statusMessage.isEmpty, !isImporting,
+               statusMessage != errorMessage, statusMessage != refusalMessage {
                 Section("Status") {
                     Text(statusMessage)
                         .font(.footnote)
@@ -105,6 +133,15 @@ public struct EmptyLibraryView: View {
                     systemImage: "waveform",
                     action: onTrySampleMusic
                 )
+
+                if let openSources = onOpenMoreSources ?? openImportHub {
+                    choiceButton(
+                        title: "More Ways to Add Music",
+                        subtitle: "Transfer from a web browser over Wi-Fi, import from Music, or link a folder.",
+                        systemImage: "plus.circle",
+                        action: openSources
+                    )
+                }
             } header: {
                 Text("Choose a Source")
             }
@@ -114,6 +151,12 @@ public struct EmptyLibraryView: View {
         .mobileReadableFormMargins()
         .navigationTitle("SonoKeep")
         .navigationBarTitleDisplayMode(.large)
+        .onChange(of: errorMessage) { _, message in
+            guard let message, !message.isEmpty else { return }
+            #if canImport(UIKit)
+            UIAccessibility.post(notification: .announcement, argument: "Import failed. " + message)
+            #endif
+        }
         .onChange(of: refusalMessage) { _, message in
             guard let message, !message.isEmpty else { return }
             #if canImport(UIKit)

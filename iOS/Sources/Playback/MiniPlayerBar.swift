@@ -7,7 +7,6 @@ public struct MiniPlayerBar: View {
     @ObservedObject public var controller: MobilePlaybackController
     public var onOpenNowPlaying: () -> Void
     @Environment(\.mobileThemePalette) private var palette
-    @Environment(\.mobileStudio) private var studio
 
     public init(
         controller: MobilePlaybackController,
@@ -20,60 +19,16 @@ public struct MiniPlayerBar: View {
     public var body: some View {
         if let track = controller.currentTrack {
             VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    artworkThumbnail
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        let tpl = studio.value.metadataTemplate
-                        let resolved = tpl.resolve(for: track)
-                        let line2IntentionallyEmpty = (tpl.preset == .custom && tpl.line2Tokens.isEmpty)
-                        Text(resolved.line1.isEmpty ? track.displayTitle : resolved.line1)
-                            .font(palette.headingFont(.subheadline, baseSize: 15))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        if !line2IntentionallyEmpty {
-                            Text(resolved.line2.isEmpty ? subtitleText(for: track) : resolved.line2)
-                                .font(palette.captionFont(.caption, baseSize: 12))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    HStack(spacing: 4) {
-                        Button {
-                            controller.togglePlayPause()
-                        } label: {
-                            Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.title3)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(controller.isPlaying ? "Pause" : "Play")
-
-                        Button {
-                            Task {
-                                await controller.nextTrack()
-                            }
-                        } label: {
-                            Image(systemName: "forward.fill")
-                                .font(.body)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(controller.currentQueueIndex + 1 >= controller.queue.count && controller.repeatMode != .all)
-                        .accessibilityLabel("Next song")
-                    }
-                }
-                .padding(.horizontal, 12)
+                PhoneMiniPlayerRow(
+                    track: track, isPlaying: controller.isPlaying,
+                    canSkipForward: controller.currentQueueIndex + 1 < controller.queue.count || controller.repeatMode == .all,
+                    inline: false, artwork: artworkThumbnail,
+                    onExpand: onOpenNowPlaying,
+                    onPlayPause: { controller.togglePlayPause() },
+                    onNext: { Task { await controller.nextTrack() } },
+                    onPrevious: { Task { await controller.previousTrack() } }
+                )
                 .padding(.vertical, 6)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    onOpenNowPlaying()
-                }
 
                 MiniPlayerClockProgressBar(clock: controller.clock, accentColor: palette.accentColor)
             }
@@ -82,10 +37,6 @@ public struct MiniPlayerBar: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(palette.separator.opacity(0.35), lineWidth: 0.5)
-            )
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(
-                "Now Playing: \(track.displayTitle) by \(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay), \(controller.isPlaying ? "Playing" : "Paused")"
             )
         }
     }
@@ -105,18 +56,143 @@ public struct MiniPlayerBar: View {
                 }
             }
         }
-        .frame(width: 42, height: 42)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .accessibilityHidden(true)
+    }
+}
+
+private struct MiniPlayerMetadata {
+    let title: String
+    let subtitle: String?
+    let label: String
+
+    init(track: Track?, template: StudioTransportMetadataTemplate) {
+        guard let track else {
+            title = "Not Playing"
+            subtitle = nil
+            label = title
+            return
+        }
+        let trackTitle = MobileDesignTokens.trackDisplayTitle(for: track)
+        let artist = MobileDesignTokens.artistDisplayName(for: track)
+        let text = template.resolve(for: track)
+        title = text.line1.isEmpty ? trackTitle : text.line1
+        subtitle = template.preset == .custom && template.line2Tokens.isEmpty
+            ? nil : (text.line2.isEmpty ? artist : text.line2)
+        label = "Now Playing, \(trackTitle) by \(artist)"
+    }
+}
+
+/// Shared by the standalone player, the docked bar and the system tab accessory.
+struct PhoneMiniPlayerRow<Artwork: View>: View {
+    let track: Track?
+    let isPlaying: Bool
+    let canSkipForward: Bool
+    let inline: Bool
+    let artwork: Artwork
+    let onExpand: () -> Void
+    let onPlayPause: () -> Void
+    let onNext: () -> Void
+    let onPrevious: () -> Void
+
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileStudio) private var studio
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @GestureState private var swipeAxis: Axis? = nil
+
+    var body: some View {
+        let metadata = MiniPlayerMetadata(track: track, template: studio.value.metadataTemplate)
+        let compact = inline || type.isAccessibilitySize
+        let target = MobileDesignTokens.minTapTarget
+        let edge: CGFloat = inline ? 28 : 40
+        HStack(spacing: compact ? 6 : 10) {
+            Button(action: onExpand) {
+                HStack(spacing: 8) {
+                    if !type.isAccessibilitySize {
+                        artwork
+                            .frame(width: edge, height: edge)
+                            .mobileArtworkFrame(cornerRadius: MobileDesignTokens.artworkCompactRadius)
+                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(metadata.title)
+                            .font(palette.headingFont(.subheadline, baseSize: 15))
+                            .foregroundStyle(palette.primaryInk)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        if !compact, let subtitle = metadata.subtitle {
+                            Text(subtitle)
+                                .font(palette.captionFont(.caption, baseSize: 12))
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minWidth: target, minHeight: target)
+                .contentShape(Rectangle())
+            }
+            .mobilePointerHover(.highlight)
+            .accessibilityLabel(metadata.label)
+            .accessibilityValue(isPlaying ? "Playing" : "Paused")
+            .accessibilityHint("Open Now Playing")
+            .accessibilityActions {
+                Button("Previous track", action: onPrevious)
+                if canSkipForward { Button("Next track", action: onNext) }
+            }
+
+            Button(action: onPlayPause) {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.body.weight(.semibold))
+                    .frame(minWidth: target, minHeight: target)
+                    .contentShape(Rectangle())
+            }
+            .fixedSize()
+            .mobilePointerHover(.highlight)
+            .accessibilityLabel(isPlaying ? "Pause" : "Play")
+
+            if !compact {
+                Button(action: onNext) {
+                    Image(systemName: "forward.fill")
+                        .frame(minWidth: target, minHeight: target)
+                        .contentShape(Rectangle())
+                }
+                .fixedSize()
+                .disabled(!canSkipForward)
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Next track")
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, inline ? 6 : 12)
+        .contentShape(Rectangle())
+        // A drag wins only once it passes the lock distance. Ordinary button taps stay native.
+        .highPriorityGesture(swipe, including: voiceOver ? .subviews : .all)
     }
 
-    private func subtitleText(for track: Track) -> String {
-        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
-        let badge = controller.telemetry.codecName
-        if !badge.isEmpty {
-            return "\(artist) · \(badge)"
-        }
-        return artist
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .updating($swipeAxis) { value, axis, _ in
+                guard axis == nil else { return }
+                axis = abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
+            }
+            .onEnded { value in
+                guard !voiceOver else { return }
+                let delta = value.translation
+                let axis = swipeAxis ?? (abs(delta.width) > abs(delta.height) ? .horizontal : .vertical)
+                if axis == .horizontal, abs(delta.width) >= 36 {
+                    if delta.width < 0 {
+                        guard canSkipForward else { return }
+                        onNext()
+                    } else {
+                        onPrevious()
+                    }
+                } else if axis == .vertical, delta.height <= -36 {
+                    onExpand()
+                } else {
+                    return
+                }
+                MobileHaptics.selectionConfirmed()
+            }
     }
 }
 

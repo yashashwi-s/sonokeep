@@ -6,12 +6,18 @@ import SonoKeepCore
 public struct MobileRemoteControlView: View {
     @StateObject private var client = MobileRemoteControlClient()
     @State private var searchText: String = ""
-    @State private var draftVolume: Double = 0.8
+    @State private var draftVolume: Double = 1
+    @State private var isDraggingVolume = false
+    @State private var volumeCommit: UUID?
+    @State private var showsToken = false
+    @State private var confirmingForget = false
+    @Environment(\.scenePhase) private var scenePhase
 
     public init() {}
 
     public var body: some View {
         List {
+            if !client.canDisconnect { nearbySection }
             connectionSection
 
             if client.isConnected {
@@ -49,44 +55,139 @@ public struct MobileRemoteControlView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Mac Remote")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { client.startDiscovery() }
         .onDisappear {
-            client.stopPolling()
+            client.stopDiscovery()
+            client.disconnect()
+            showsToken = false
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                client.startDiscovery()
+            } else {
+                showsToken = false
+                client.stopDiscovery()
+            }
+        }
+        .onChange(of: client.connectionState) { _, state in
+            if state != .connected {
+                isDraggingVolume = false
+                volumeCommit = nil
+            }
+            if client.canDisconnect { showsToken = false }
+            if !isDraggingVolume, volumeCommit == nil { draftVolume = Double(client.snapshot.volume) }
         }
         .onChange(of: client.snapshot.volume) { _, newVol in
+            guard !isDraggingVolume, volumeCommit == nil else { return }
             draftVolume = Double(newVol)
+        }
+    }
+
+    private var nearbySection: some View {
+        Section("Nearby Macs") {
+            ForEach(client.nearbyMacs) { mac in
+                Button {
+                    showsToken = false
+                    client.select(mac)
+                } label: {
+                    HStack {
+                        Label(mac.name, systemImage: "desktopcomputer")
+                            .font(.headline)
+                        Spacer()
+                        Image(systemName: "chevron.right").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: MobileDesignTokens.minTapTarget)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityHint("Uses the advertised address and connects if already paired.")
+            }
+            if client.nearbyMacs.isEmpty {
+                Text(client.discoveryMessage ?? "No Macs found yet. You can also enter an address below.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
     private var connectionSection: some View {
         Section {
-            TextField("Mac Hostname or IP (e.g. MacBook.local)", text: $client.hostAddress)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            TextField("Port (default 45340)", text: $client.portText)
-                .keyboardType(.numberPad)
-            TextField("Pairing Token (from Mac Settings ▸ Integrations)", text: $client.pairingToken)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .font(.body.monospaced())
-
-            Button(client.isConnected ? "Disconnect" : "Connect to Mac") {
-                if client.isConnected {
-                    client.stopPolling()
-                } else {
-                    client.connectAndStartPolling()
+            if client.canDisconnect {
+                HStack {
+                    switch client.connectionState {
+                    case .connected:
+                        Label("Connected", systemImage: "checkmark.circle.fill")
+                    case .connecting:
+                        ProgressView()
+                        Text("Connecting…")
+                    case .reconnecting:
+                        ProgressView()
+                        Text("Reconnecting…")
+                    default: EmptyView()
+                    }
+                    Spacer()
+                    Button { client.disconnect() } label: {
+                        Text("Disconnect")
+                            .frame(minHeight: MobileDesignTokens.minTapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
                 }
+            } else {
+                TextField("Mac hostname or IP", text: $client.hostAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("Port (default 45340)", text: $client.portText)
+                    .keyboardType(.numberPad)
+                HStack {
+                    Group {
+                        if showsToken {
+                            TextField("Pairing Token", text: $client.pairingToken)
+                        } else {
+                            SecureField("Pairing Token", text: $client.pairingToken)
+                        }
+                    }
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .font(.body.monospaced())
+                    .privacySensitive()
+                    Button { showsToken.toggle() } label: {
+                        Image(systemName: showsToken ? "eye.slash" : "eye")
+                            .frame(width: MobileDesignTokens.minTapTarget, height: MobileDesignTokens.minTapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(showsToken ? "Hide pairing token" : "Show pairing token")
+                }
+
+                Button("Connect to Mac") { client.connectAndStartPolling() }
+                    .disabled(client.hostAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || client.pairingToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .disabled(client.hostAddress.trimmingCharacters(in: .whitespaces).isEmpty || client.pairingToken.trimmingCharacters(in: .whitespaces).isEmpty)
 
             if let err = client.lastError {
-                Text(err)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                Text(err).font(.footnote).foregroundStyle(.red)
+            }
+            if let message = client.storageMessage {
+                Text(message).font(.footnote).foregroundStyle(.red)
+            }
+            if client.canForget {
+                Button("Forget Mac", role: .destructive) { confirmingForget = true }
+                    .confirmationDialog("Remove the saved Mac and token from this device?",
+                                        isPresented: $confirmingForget, titleVisibility: .visible) {
+                        Button("Forget Mac", role: .destructive) {
+                            client.forgetMac()
+                            searchText = ""
+                            showsToken = false
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    }
             }
         } header: {
             Text("Local Wi-Fi Connection")
         } footer: {
-            Text("Enable iPhone & iPad Remote Control in SonoKeep on your Mac (Settings ▸ Integrations) to obtain the pairing token.")
+            if !client.canDisconnect {
+                Text("Enable Remote Control in SonoKeep on your Mac under Settings ▸ Integrations. Enter its pairing token here. Use only on trusted Wi-Fi. Remote commands use unencrypted HTTP.")
+            }
         }
     }
 
@@ -118,68 +219,108 @@ public struct MobileRemoteControlView: View {
                     ProgressView(value: min(s.durationSeconds, max(0, s.elapsedSeconds)), total: s.durationSeconds)
                 }
 
-                HStack(spacing: 24) {
-                    Spacer()
-                    Button {
-                        Task { await client.send(.init(action: .toggleShuffle)) }
-                    } label: {
-                        Image(systemName: "shuffle")
-                            .foregroundStyle(s.shuffleEnabled ? Color.accentColor : Color.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        shuffleButton(s)
+                        Spacer(minLength: 0)
+                        playbackButtons(s)
+                        Spacer(minLength: 0)
+                        repeatButton(s)
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Task { await client.send(.init(action: .previous)) }
-                    } label: {
-                        Image(systemName: "backward.fill")
-                            .font(.title3)
+                    VStack(spacing: 4) {
+                        playbackButtons(s)
+                        HStack {
+                            shuffleButton(s)
+                            repeatButton(s)
+                        }
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Task { await client.send(.init(action: .togglePlayPause)) }
-                    } label: {
-                        Image(systemName: s.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                            .font(.largeTitle)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Task { await client.send(.init(action: .next)) }
-                    } label: {
-                        Image(systemName: "forward.fill")
-                            .font(.title3)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Task { await client.send(.init(action: .cycleRepeat)) }
-                    } label: {
-                        Image(systemName: s.repeatMode == "one" ? "repeat.1" : "repeat")
-                            .foregroundStyle(s.repeatMode == "off" ? Color.secondary : Color.accentColor)
-                    }
-                    .buttonStyle(.plain)
-                    Spacer()
                 }
-                .padding(.vertical, 4)
 
                 HStack(spacing: 10) {
-                    Button {
-                        Task { await client.send(.init(action: .toggleMute)) }
-                    } label: {
-                        Image(systemName: s.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    }
-                    .buttonStyle(.plain)
-
+                    transportButton(.toggleMute, icon: s.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                    label: s.isMuted ? "Unmute" : "Mute", value: s.isMuted ? "Muted" : "Sound on")
                     Slider(value: $draftVolume, in: 0...1) { editing in
-                        if !editing {
-                            Task { await client.send(.init(action: .setVolume, volume: Float(draftVolume))) }
+                        isDraggingVolume = editing
+                        if !editing { commitVolume() }
+                    }
+                    .disabled(volumeCommit != nil)
+                    .accessibilityLabel("Mac volume")
+                    .accessibilityValue(draftVolume.formatted(.percent.precision(.fractionLength(0))))
+                    .accessibilityAdjustableAction { direction in
+                        guard volumeCommit == nil else { return }
+                        switch direction {
+                        case .increment: draftVolume = min(1, draftVolume + 0.05)
+                        case .decrement: draftVolume = max(0, draftVolume - 0.05)
+                        @unknown default: return
                         }
+                        commitVolume()
                     }
                 }
             }
             .padding(.vertical, 4)
         }
+    }
+
+    private func commitVolume() {
+        guard client.isConnected, volumeCommit == nil else { return }
+        let id = UUID()
+        let value = Float(draftVolume)
+        volumeCommit = id
+        Task {
+            await client.send(.init(action: .setVolume, volume: value))
+            guard volumeCommit == id else { return }
+            volumeCommit = nil
+            // Success returns the Mac's actual volume. On failure the last confirmed snapshot remains.
+            if !isDraggingVolume { draftVolume = Double(client.snapshot.volume) }
+        }
+    }
+
+    private func playbackButtons(_ s: RemoteNowPlayingSnapshot) -> some View {
+        HStack(spacing: 0) {
+            transportButton(.previous, icon: "backward.fill", label: "Previous track")
+            transportButton(.togglePlayPause, icon: s.isPlaying ? "pause.circle.fill" : "play.circle.fill",
+                            label: s.isPlaying ? "Pause" : "Play", value: s.isPlaying ? "Playing" : "Paused")
+            transportButton(.next, icon: "forward.fill", label: "Next track")
+        }
+    }
+
+    private func shuffleButton(_ s: RemoteNowPlayingSnapshot) -> some View {
+        transportButton(.toggleShuffle, icon: "shuffle", label: "Shuffle",
+                        value: s.shuffleEnabled ? "On" : "Off", active: s.shuffleEnabled)
+    }
+
+    private func repeatButton(_ s: RemoteNowPlayingSnapshot) -> some View {
+        transportButton(.cycleRepeat, icon: s.repeatMode == "one" ? "repeat.1" : "repeat", label: "Repeat",
+                        value: s.repeatMode == "one" ? "One track" : (s.repeatMode == "off" ? "Off" : "All tracks"),
+                        active: s.repeatMode != "off")
+    }
+
+    private func transportButton(_ action: RemoteControlCommandPayload.Action, icon: String,
+                                 label: String, value: String = "", active: Bool = false) -> some View {
+        let play = action == .togglePlayPause
+        let size: CGFloat = play ? 56 : MobileDesignTokens.minTapTarget
+        return Button {
+            Task { await client.send(.init(action: action)) }
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: play ? 40 : 19, weight: .semibold))
+                .foregroundStyle(active ? Color.accentColor : Color.primary)
+                .frame(width: size, height: size)
+                .background(active ? Color.accentColor.opacity(0.16) : Color.clear, in: Circle())
+                .overlay(alignment: .topTrailing) {
+                    if active {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.accentColor)
+                            .background(.background, in: Circle())
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private var macSearchSection: some View {
@@ -194,7 +335,7 @@ public struct MobileRemoteControlView: View {
                     Task { await client.searchMacLibrary(query: searchText) }
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
+                .controlSize(.regular)
             }
 
             ForEach(client.searchResults) { item in
@@ -212,13 +353,16 @@ public struct MobileRemoteControlView: View {
                                 .lineLimit(1)
                         }
                     }
+                    .buttonStyle(.borderless)
                     Spacer()
                     Button {
                         Task { await client.send(.init(action: .enqueueNext, trackID: item.id)) }
                     } label: {
                         Image(systemName: "text.insert")
+                            .frame(width: MobileDesignTokens.minTapTarget, height: MobileDesignTokens.minTapTarget)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Play \(item.title) next")
                 }
             }
         }

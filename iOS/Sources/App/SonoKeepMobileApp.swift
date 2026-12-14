@@ -54,13 +54,20 @@ final class MobileAppContainer: ObservableObject {
 
     private static let widgetAccentDefaultsKey = "audio.sonokeep.mobile.activeAccentRawValue.v1"
 
-    let database: LibraryDatabase
-    let libraryStore: MobileLibraryStore
-    let playbackController: MobilePlaybackController
-    let importManager: MobileImportManager
-    let syncManager: MobileSyncManager
+    private(set) var database: LibraryDatabase
+    private(set) var libraryStore: MobileLibraryStore
+    private(set) var playbackController: MobilePlaybackController
+    private(set) var importManager: MobileImportManager
+    private(set) var syncManager: MobileSyncManager
     let supporterManager: SupporterStoreManager
     let sharedDefaults: UserDefaults
+
+    /// Non-nil when opening the durable SQLite library failed on launch (C5).
+    /// Mutations and imports remain blocked until durable storage is recovered.
+    @Published private(set) var databaseOpenError: String?
+    @Published private(set) var containerGeneration: Int = 0
+    private var lastLinkedFolderRescanAt: Date = .distantPast
+    private var hasCompletedInitialStartup = false
 
     enum ActiveUtilitySheet: String, Identifiable {
         case macPairing
@@ -78,16 +85,23 @@ final class MobileAppContainer: ObservableObject {
     private init() {
         let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         let db: LibraryDatabase
+        var openFailureMessage: String?
         if isRunningUnitTests {
             db = (try? LibraryDatabase.inMemory()) ?? {
                 fatalError("Unable to initialize test LibraryDatabase")
             }()
-        } else if let diskDB = try? LibraryDatabase(url: MobileAppGroup.databaseURL) {
-            db = diskDB
         } else {
-            db = (try? LibraryDatabase.inMemory()) ?? {
-                fatalError("Unable to initialize SonoKeep mobile LibraryDatabase")
-            }()
+            do {
+                db = try LibraryDatabase(url: MobileAppGroup.databaseURL)
+            } catch {
+                openFailureMessage = UserFacingErrorFormatter.format(
+                    error,
+                    fallback: "SonoKeep couldn't open your library database on this device."
+                )
+                db = (try? LibraryDatabase.inMemory()) ?? {
+                    fatalError("Unable to initialize SonoKeep recovery fallback database")
+                }()
+            }
         }
 
         let defaults = isRunningUnitTests
@@ -95,6 +109,7 @@ final class MobileAppContainer: ObservableObject {
             : (UserDefaults(suiteName: MobileAppGroup.identifier) ?? .standard)
         self.sharedDefaults = defaults
         self.database = db
+        self.databaseOpenError = openFailureMessage
         self.libraryStore = MobileLibraryStore(
             database: db,
             artworkCache: .shared,
@@ -118,7 +133,7 @@ final class MobileAppContainer: ObservableObject {
         }
         syncWidgetAccentDefaults(reloadTimelines: false)
 
-        if !isRunningUnitTests {
+        if !isRunningUnitTests && openFailureMessage == nil {
             MobileIntentRouter.shared.attach(
                 playbackController: playbackController,
                 database: db
@@ -129,15 +144,90 @@ final class MobileAppContainer: ObservableObject {
                 await self.importManager.ingestShareExtensionInbox()
                 await self.libraryStore.reload()
                 await self.playbackController.refreshSavedQueues()
-                await self.supporterManager.loadProduct()
+                // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.
                 self.syncWidgetAccentDefaults(reloadTimelines: true)
-                if !self.syncManager.pairedPeers.isEmpty {
+                self.hasCompletedInitialStartup = true
+                if !self.syncManager.pairedPeers.isEmpty && self.syncManager.autoSyncEnabled {
                     self.syncManager.startDiscovery()
                 }
                 if self.playbackController.loudnessLevellingEnabled {
                     self.playbackController.startBackgroundLoudnessScan()
                 }
             }
+        }
+    }
+
+    /// Re-opens the durable SQLite database and rebuilds all dependent services cleanly (C5 recovery flow).
+    func retryDurableDatabaseAccess() {
+        let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        do {
+            let durableDB = try LibraryDatabase(url: MobileAppGroup.databaseURL)
+            self.database = durableDB
+            self.libraryStore = MobileLibraryStore(
+                database: durableDB,
+                artworkCache: .shared,
+                userDefaults: sharedDefaults
+            )
+            self.playbackController = MobilePlaybackController(
+                database: durableDB,
+                userDefaults: sharedDefaults,
+                enableSystemIntegration: !isRunningUnitTests
+            )
+            self.importManager = MobileImportManager(database: durableDB)
+            self.syncManager = MobileSyncManager(
+                database: durableDB,
+                observeAppLifecycle: !isRunningUnitTests
+            )
+            self.libraryStore.attachPlaybackController(self.playbackController)
+            self.libraryStore.onTracksDeleted = { [weak playback = self.playbackController] deletedIDs in
+                playback?.removeTracks(withIDs: deletedIDs)
+            }
+            self.databaseOpenError = nil
+            self.containerGeneration &+= 1
+            if !isRunningUnitTests {
+                MobileIntentRouter.shared.attach(
+                    playbackController: self.playbackController,
+                    database: durableDB
+                )
+                Task { [weak self] in
+                    guard let self else { return }
+                    await self.importManager.ingestShareExtensionInbox()
+                    await self.libraryStore.reload()
+                    await self.playbackController.refreshSavedQueues()
+                    self.syncWidgetAccentDefaults(reloadTimelines: true)
+                    self.hasCompletedInitialStartup = true
+                    if !self.syncManager.pairedPeers.isEmpty && self.syncManager.autoSyncEnabled {
+                        self.syncManager.startDiscovery()
+                    }
+                    if self.playbackController.loudnessLevellingEnabled {
+                        self.playbackController.startBackgroundLoudnessScan()
+                    }
+                }
+            }
+        } catch {
+            databaseOpenError = UserFacingErrorFormatter.format(
+                error,
+                fallback: "SonoKeep still couldn't open your library database. Check available device storage and try again."
+            )
+        }
+    }
+
+    func handleForegroundActive() {
+        guard databaseOpenError == nil else { return }
+        guard hasCompletedInitialStartup else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            await self.importManager.ingestShareExtensionInbox()
+            // Throttle linked-folder disk walks to at most once every 5 minutes on foreground resume (E-P0-2).
+            let now = Date()
+            if !self.importManager.linkedFolders.isEmpty,
+               now.timeIntervalSince(self.lastLinkedFolderRescanAt) >= 300 {
+                self.lastLinkedFolderRescanAt = now
+                await self.importManager.rescanLinkedFolders()
+            }
+        }
+        if !syncManager.pairedPeers.isEmpty && syncManager.autoSyncEnabled {
+            syncManager.startDiscovery()
         }
     }
 
@@ -280,6 +370,7 @@ struct SonoKeepMobileApp: App {
     var body: some Scene {
         WindowGroup("SonoKeep", id: MobileWindowID.main) {
             SonoKeepMainSceneRoot(container: container)
+                .id(container.containerGeneration)
                 .modifier(StudioSceneModifier(library: container.libraryStore, store: container.supporterManager, playback: container.playbackController))
                 .onOpenURL { url in
                     container.handleIncomingURL(url)
@@ -292,14 +383,7 @@ struct SonoKeepMobileApp: App {
             switch newPhase {
             case .active:
                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-                Task {
-                    await container.importManager.ingestShareExtensionInbox()
-                    await container.importManager.rescanLinkedFolders()
-                    await container.libraryStore.reload()
-                }
-                if !container.syncManager.pairedPeers.isEmpty {
-                    container.syncManager.startDiscovery()
-                }
+                container.handleForegroundActive()
             case .background:
                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
                 container.syncManager.handleAppDidEnterBackground()
@@ -329,6 +413,7 @@ private struct SonoKeepMainSceneRoot: View {
     @Environment(\.openWindow) private var openWindow
     @State private var isSearching = false
     @State private var storageUsage: MobileStorageUsage?
+    @State private var fileImporterErrorMessage: String?
 
     init(container: MobileAppContainer) {
         self.container = container
@@ -367,6 +452,19 @@ private struct SonoKeepMainSceneRoot: View {
     }
 
     var body: some View {
+        if let dbError = container.databaseOpenError {
+            MobileDatabaseRecoveryView(
+                errorMessage: dbError,
+                databaseURL: MobileAppGroup.databaseURL,
+                onRetry: { container.retryDurableDatabaseAccess() }
+            )
+            .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
+        } else {
+            mainShellContent
+        }
+    }
+
+    private var mainShellContent: some View {
         MobileAdaptiveShellView(
             isLoadingInitialLibrary: !libraryStore.hasCompletedInitialLoad,
             isLibraryEmpty: libraryStore.hasCompletedInitialLoad && libraryStore.isEmpty,
@@ -464,6 +562,7 @@ private struct SonoKeepMainSceneRoot: View {
                     progressText: importManager.importProgressText,
                     statusMessage: importManager.lastImportSummary,
                     refusalMessage: importManager.lastRefusalMessage,
+                    errorMessage: fileImporterErrorMessage,
                     onFromMac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) },
                     onFromFiles: { container.handleEmptyStateAction(.fromFiles, presentation: presentation) },
                     onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic, presentation: presentation) }
@@ -578,15 +677,16 @@ private struct SonoKeepMainSceneRoot: View {
                         playbackClock: playback.clock,
                         albumNotesStore: libraryStore.albumNotesStore
                     )
+                    .task {
+                        // Measure storage usage lazily only when Settings opens instead of walking disk on every reload (E-P0-2).
+                        storageUsage = await Task.detached(priority: .utility) {
+                            MobileStorageUsage.measure()
+                        }.value
+                    }
                 }
             }
         )
         .libraryChangeFeedback(dropChange)
-        .task(id: libraryStore.searchIndexVersion) {
-            storageUsage = await Task.detached(priority: .utility) {
-                MobileStorageUsage.measure()
-            }.value
-        }
         .onChange(of: libraryStore.cosmetics) { _, _ in
             container.syncWidgetAccentDefaults(reloadTimelines: true)
         }
@@ -598,16 +698,126 @@ private struct SonoKeepMainSceneRoot: View {
             allowedContentTypes: ImportHubView.importableAudioContentTypes + [.folder],
             allowsMultipleSelection: true
         ) { result in
-            if case .success(let urls) = result, !urls.isEmpty {
+            switch result {
+            case .success(let urls) where !urls.isEmpty:
                 Task {
                     await importManager.importFileURLs(urls, linkFolderIfPossible: true)
                     await libraryStore.reload()
                 }
+            case .success:
+                break
+            case .failure(let error):
+                fileImporterErrorMessage = UserFacingErrorFormatter.format(
+                    error,
+                    fallback: "Couldn't open the selected files. Try again."
+                )
             }
+        }
+        .alert(
+            "Import Failed",
+            isPresented: Binding(
+                get: { fileImporterErrorMessage != nil },
+                set: { if !$0 { fileImporterErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { fileImporterErrorMessage = nil }
+        } message: {
+            Text(fileImporterErrorMessage ?? "")
         }
         .sheet(item: $presentation.activeSheet) { sheet in
             UtilitySheetDestinationView(container: container, sheet: sheet)
                 .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
+        }
+    }
+}
+
+/// Non-destructive recovery view shown when durable SQLite storage fails to open on launch (C5).
+/// Prevents silently substituting an in-memory database where user imports or edits would vanish on quit.
+private struct MobileDatabaseRecoveryView: View {
+    let errorMessage: String
+    let databaseURL: URL
+    let onRetry: () -> Void
+
+    @Environment(\.mobileThemePalette) private var palette
+    @State private var freeSpaceText: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    Image(systemName: "externaldrive.badge.exclamationmark")
+                        .font(.system(size: 48, weight: .medium))
+                        .foregroundStyle(palette.criticalColor)
+                        .padding(.top, 36)
+                        .accessibilityHidden(true)
+
+                    VStack(spacing: 8) {
+                        Text("Library Storage Unavailable")
+                            .font(.title2.weight(.semibold))
+                            .multilineTextAlignment(.center)
+
+                        Text("SonoKeep couldn't open your library database, so imports and edits are paused to protect your existing music.")
+                            .font(.subheadline)
+                            .foregroundStyle(palette.secondaryInk)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Details", systemImage: "info.circle")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(palette.primaryInk)
+
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(palette.secondaryInk)
+
+                        if let freeSpaceText {
+                            Divider()
+                            HStack {
+                                Text("Available Device Storage")
+                                    .font(.footnote)
+                                    .foregroundStyle(palette.secondaryInk)
+                                Spacer()
+                                Text(freeSpaceText)
+                                    .font(.footnote.monospacedDigit().weight(.medium))
+                                    .foregroundStyle(palette.primaryInk)
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    VStack(spacing: 12) {
+                        Button(action: onRetry) {
+                            Label("Try Opening Library Again", systemImage: "arrow.clockwise")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .mobileProminentButtonTint()
+                        .controlSize(.large)
+
+                        Text("If storage is full, free up space in iOS Settings and tap Try Again. Your existing library file at \(databaseURL.lastPathComponent) has not been modified.")
+                            .font(.caption)
+                            .foregroundStyle(palette.tertiaryInk)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity)
+            }
+            .background(palette.canvasBackground)
+            .navigationTitle("SonoKeep")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .task {
+            let values = try? databaseURL.deletingLastPathComponent().resourceValues(
+                forKeys: [.volumeAvailableCapacityForImportantUsageKey]
+            )
+            if let bytes = values?.volumeAvailableCapacityForImportantUsage {
+                freeSpaceText = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+            }
         }
     }
 }

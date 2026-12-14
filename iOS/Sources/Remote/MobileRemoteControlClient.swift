@@ -1,26 +1,100 @@
+import Combine
 import Foundation
+import Network
+import Security
 import SonoKeepCore
 
-/// Local Wi-Fi HTTP/JSON client allowing SonoKeep on iPhone & iPad to control SonoKeep on Mac.
+/// Keep a verified token bound to one endpoint. Selecting another Mac never forwards it.
+private struct RemotePairing: Codable, Equatable {
+    let host: String
+    let port: UInt16
+    let token: String
+
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "audio.sonokeep.mobile.remote",
+         kSecAttrAccount as String: "pairedMac"]
+    }
+
+    static func read() throws -> Self? {
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        return try JSONDecoder().decode(Self.self, from: data)
+    }
+
+    func save() throws {
+        let attributes: [String: Any] = [
+            kSecValueData as String: try JSONEncoder().encode(self),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        var status = SecItemUpdate(Self.query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            let item = Self.query.merging(attributes) { _, value in value }
+            status = SecItemAdd(item as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    }
+
+    static func forget() -> Bool {
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+}
+
+/// A LAN server must never redirect the pairing header to another destination.
+private final class RemoteRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 @MainActor
 public final class MobileRemoteControlClient: ObservableObject {
+    public enum ConnectionState: Equatable {
+        case disconnected, connecting, connected, reconnecting, failed(String)
+    }
+
+    struct NearbyMac: Identifiable {
+        let name: String
+        let endpoint: NWEndpoint
+        var id: NWEndpoint { endpoint }
+    }
+
     @Published public var hostAddress: String {
-        didSet { UserDefaults.standard.set(hostAddress, forKey: Keys.host) }
+        didSet { if oldValue != hostAddress { restoreMatchingToken() } }
     }
     @Published public var portText: String {
-        didSet { UserDefaults.standard.set(portText, forKey: Keys.port) }
+        didSet { if oldValue != portText { restoreMatchingToken() } }
     }
-    @Published public var pairingToken: String {
-        didSet { UserDefaults.standard.set(pairingToken, forKey: Keys.token) }
-    }
-
-    @Published public private(set) var isConnected: Bool = false
-    @Published public private(set) var snapshot: RemoteNowPlayingSnapshot = RemoteNowPlayingSnapshot()
+    @Published public var pairingToken: String
+    @Published public private(set) var connectionState: ConnectionState = .disconnected
+    @Published public private(set) var snapshot = RemoteNowPlayingSnapshot()
     @Published public private(set) var searchResults: [RemoteQueueItem] = []
-    @Published public private(set) var lastError: String? = nil
+    @Published public private(set) var lastError: String?
+    @Published private(set) var nearbyMacs: [NearbyMac] = []
+    @Published private(set) var discoveryMessage: String?
+    @Published private(set) var storageMessage: String?
 
-    private let session: URLSession
-    private var pollTask: Task<Void, Never>? = nil
+    public var isConnected: Bool { connectionState == .connected }
+    var canForget: Bool {
+        savedPairing != nil || !hostAddress.isEmpty || !pairingToken.isEmpty || storageMessage != nil
+    }
+
+    var canDisconnect: Bool {
+        switch connectionState {
+        case .connecting, .connected, .reconnecting: return true
+        case .disconnected, .failed: return false
+        }
+    }
 
     private enum Keys {
         static let host = "audio.sonokeep.mobile.remoteHost.v1"
@@ -28,100 +102,314 @@ public final class MobileRemoteControlClient: ObservableObject {
         static let token = "audio.sonokeep.mobile.remoteToken.v1"
     }
 
+    private let session: URLSession
+    private let redirectPolicy = RemoteRedirectPolicy()
+    private var savedPairing: RemotePairing?
+    private var activePairing: RemotePairing?
+    private var browser: NWBrowser?
+    private var resolver: NWConnection?
+    private var resolveTimeout: Task<Void, Never>?
+    private var pollTask: Task<Void, Never>?
+    private var generation: UInt64 = 0
+    private var commandRevision: UInt64 = 0
+    private var searchRevision: UInt64 = 0
+
     public init() {
         let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 4.0
-        cfg.timeoutIntervalForResource = 6.0
-        self.session = URLSession(configuration: cfg)
-        self.hostAddress = UserDefaults.standard.string(forKey: Keys.host) ?? ""
-        self.portText = UserDefaults.standard.string(forKey: Keys.port) ?? "\(RemoteControlConstants.defaultPort)"
-        self.pairingToken = UserDefaults.standard.string(forKey: Keys.token) ?? ""
+        cfg.timeoutIntervalForRequest = 4
+        cfg.timeoutIntervalForResource = 6
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        session = URLSession(configuration: cfg)
+        let defaults = UserDefaults.standard
+        let host = defaults.string(forKey: Keys.host) ?? ""
+        let port = UInt16(defaults.string(forKey: Keys.port) ?? "") ?? RemoteControlConstants.defaultPort
+        var stored: RemotePairing?
+        var storageError: String?
+        do {
+            stored = try RemotePairing.read()
+            if let legacy = defaults.string(forKey: Keys.token) {
+                if stored == nil, !legacy.isEmpty {
+                    let migrated = RemotePairing(host: host, port: port, token: legacy)
+                    try migrated.save()
+                    stored = migrated
+                }
+                // Retry migration next time if Keychain is unavailable before first unlock.
+                defaults.removeObject(forKey: Keys.token)
+            }
+        } catch {
+            storageError = "Couldn’t access the saved token. Unlock your device and reopen Mac Remote."
+        }
+        savedPairing = stored
+        hostAddress = stored?.host ?? host
+        portText = String(stored?.port ?? port)
+        pairingToken = stored?.token ?? ""
+        storageMessage = storageError
     }
 
-    private var baseURL: URL? {
-        let trimmedHost = hostAddress.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedHost.isEmpty else { return nil }
-        let port = UInt16(portText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? RemoteControlConstants.defaultPort
-        return URL(string: "http://\(trimmedHost):\(port)")
+    private func restoreMatchingToken() {
+        if let savedPairing, savedPairing.host == hostAddress, savedPairing.port == UInt16(portText) {
+            pairingToken = savedPairing.token
+        } else if pairingToken == savedPairing?.token {
+            pairingToken = ""
+        }
+    }
+
+    public func forgetMac() {
+        disconnect()
+        savedPairing = nil
+        pairingToken = ""
+        hostAddress = ""
+        portText = String(RemoteControlConstants.defaultPort)
+        for key in [Keys.token, Keys.host, Keys.port] { UserDefaults.standard.removeObject(forKey: key) }
+        storageMessage = RemotePairing.forget() ? nil : "Couldn’t remove the saved token. Unlock your device and try Forget Mac again."
+    }
+
+    // MARK: - Discovery only while the Remote screen is visible
+
+    func startDiscovery() {
+        guard browser == nil else { return }
+        let browser = NWBrowser(for: .bonjour(type: RemoteControlConstants.bonjourServiceType, domain: "local."), using: .tcp)
+        self.browser = browser
+        browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
+            Task { @MainActor in
+                guard let self, let browser, self.browser === browser else { return }
+                self.nearbyMacs = results.compactMap { result -> NearbyMac? in
+                    guard case .service(let name, _, _, _) = result.endpoint else { return nil }
+                    return NearbyMac(name: name, endpoint: result.endpoint)
+                }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            }
+        }
+        browser.stateUpdateHandler = { [weak self, weak browser] state in
+            Task { @MainActor in
+                guard let self, let browser, self.browser === browser else { return }
+                switch state {
+                case .waiting, .failed:
+                    self.discoveryMessage = "Discovery unavailable. Check Local Network access or enter your Mac manually."
+                case .ready: self.discoveryMessage = nil
+                default: break
+                }
+            }
+        }
+        browser.start(queue: .main)
+    }
+
+    func stopDiscovery() {
+        browser?.cancel()
+        browser = nil
+        nearbyMacs = []
+        discoveryMessage = nil
+    }
+
+    func select(_ mac: NearbyMac) {
+        disconnect()
+        connectionState = .connecting
+        // Resolve the advertised service and its actual port before constructing an HTTP request.
+        let connection = NWConnection(to: mac.endpoint, using: .tcp)
+        resolver = connection
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            Task { @MainActor in
+                guard let self, let connection, self.resolver === connection else { return }
+                switch state {
+                case .ready:
+                    guard case .hostPort(let host, let port) = connection.currentPath?.remoteEndpoint else {
+                        self.fail("Couldn’t resolve this Mac. Enter its address manually.")
+                        return
+                    }
+                    self.disconnect()
+                    switch host {
+                    case .name(let name, _): self.hostAddress = name
+                    case .ipv4(let ip): self.hostAddress = IPv4Address(ip.rawValue)?.debugDescription ?? ip.debugDescription
+                    case .ipv6(let ip): self.hostAddress = ip.debugDescription
+                    @unknown default: self.fail("Unsupported Mac address."); return
+                    }
+                    self.portText = String(port.rawValue)
+                    if self.savedPairing?.host == self.hostAddress, self.savedPairing?.port == port.rawValue {
+                        self.pairingToken = self.savedPairing?.token ?? ""
+                        self.connectAndStartPolling()
+                    } else {
+                        self.pairingToken = ""
+                    }
+                case .failed: self.fail("Couldn’t reach this Mac. Check its remote settings.")
+                default: break
+                }
+            }
+        }
+        connection.start(queue: .main)
+        resolveTimeout = Task { [weak self, weak connection] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, let self, let connection, self.resolver === connection else { return }
+            self.fail("Discovery timed out. Enter the Mac’s local address manually.")
+        }
+    }
+
+    // MARK: - Connection lifecycle
+
+    private func baseURL(for pairing: RemotePairing) -> URL? {
+        let host = pairing.host
+        guard !host.isEmpty, pairing.port > 0 else { return nil }
+        if IPv6Address(host) != nil {
+            let escaped = host.replacingOccurrences(of: "%", with: "%25")
+            return URL(string: "http://[\(escaped)]:\(pairing.port)")
+        }
+        guard host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }) else { return nil }
+        var parts = URLComponents()
+        parts.scheme = "http"
+        parts.host = host
+        parts.port = Int(pairing.port)
+        return parts.url
+    }
+
+    private func prepareConnection() -> Bool {
+        let host = hostAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        let token = pairingToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let port = UInt16(portText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        let pairing = RemotePairing(host: host, port: port, token: token)
+        guard baseURL(for: pairing) != nil else {
+            fail("Enter a local hostname or IP address and a port between 1 and 65535.")
+            return false
+        }
+        guard !token.isEmpty, !token.contains(where: { $0.isNewline }) else {
+            fail("Enter the pairing token shown on your Mac.")
+            return false
+        }
+        activePairing = pairing
+        connectionState = .connecting
+        return true
     }
 
     public func connectAndStartPolling() {
-        stopPolling()
+        disconnect()
+        guard prepareConnection() else { return }
+        let ticket = generation
         pollTask = Task { [weak self] in
-            while let self, !Task.isCancelled {
-                await self.refreshStatus()
+            while !Task.isCancelled, self?.generation == ticket {
+                await self?.refreshStatus()
+                guard !Task.isCancelled, self?.generation == ticket else { return }
                 try? await Task.sleep(for: .seconds(1.5))
             }
         }
     }
 
     public func stopPolling() {
+        generation &+= 1
+        connectionState = .disconnected
+        activePairing = nil
         pollTask?.cancel()
         pollTask = nil
+        resolveTimeout?.cancel()
+        resolveTimeout = nil
+        resolver?.cancel()
+        resolver = nil
+        snapshot = RemoteNowPlayingSnapshot()
+        searchResults = []
+        lastError = nil
+    }
+
+    public func disconnect() { stopPolling() }
+
+    private func fail(_ message: String) {
+        stopPolling()
+        connectionState = .failed(message)
+        lastError = message
+    }
+
+    private func request(_ endpoint: String, pairing: RemotePairing, query: String? = nil,
+                         command: RemoteControlCommandPayload? = nil) async throws -> Data {
+        guard let base = baseURL(for: pairing),
+              var parts = URLComponents(url: base.appendingPathComponent("api/v1/\(endpoint)"), resolvingAgainstBaseURL: false)
+        else { throw URLError(.badURL) }
+        if let query { parts.queryItems = [URLQueryItem(name: "q", value: query)] }
+        guard let url = parts.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.setValue(pairing.token, forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
+        if let command {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(command)
+        }
+        let (data, response) = try await session.data(for: request, delegate: redirectPolicy)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if http.statusCode == 401 { throw URLError(.userAuthenticationRequired) }
+        guard http.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return data
+    }
+
+    private func decodeSnapshot(_ data: Data) throws -> RemoteNowPlayingSnapshot {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(RemoteNowPlayingSnapshot.self, from: data)
+    }
+
+    private func handleError(_ error: Error, polling: Bool = false) {
+        if (error as? URLError)?.code == .userAuthenticationRequired {
+            fail("Invalid pairing token. Check the token in Mac Settings.")
+        } else if connectionState == .connecting {
+            fail(error.localizedDescription)
+        } else {
+            lastError = error.localizedDescription
+            if polling { connectionState = .reconnecting }
+        }
     }
 
     public func refreshStatus() async {
-        guard let base = baseURL else {
-            isConnected = false
-            lastError = "Enter your Mac's local IP or hostname (e.g. MyMac.local)."
-            return
-        }
-        var req = URLRequest(url: base.appendingPathComponent("api/v1/status"))
-        req.setValue(pairingToken.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
+        guard resolver == nil else { return }
+        if activePairing == nil, !prepareConnection() { return }
+        guard let pairing = activePairing else { return }
+        let ticket = generation
+        let revision = commandRevision
         do {
-            let (data, response) = try await session.data(for: req)
-            if let http = response as? HTTPURLResponse, http.statusCode == 401 {
-                isConnected = false
-                lastError = "Invalid Remote Pairing Token."
-                return
+            let data = try await request("status", pairing: pairing)
+            guard generation == ticket, revision == commandRevision, !Task.isCancelled else { return }
+            snapshot = try decodeSnapshot(data)
+            if connectionState == .connecting, pairing != savedPairing {
+                do {
+                    try pairing.save()
+                    savedPairing = pairing
+                    UserDefaults.standard.removeObject(forKey: Keys.token)
+                    storageMessage = nil
+                } catch {
+                    storageMessage = "Connected, but the pairing token couldn’t be saved to Keychain."
+                }
             }
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            snapshot = try decoder.decode(RemoteNowPlayingSnapshot.self, from: data)
-            isConnected = true
+            connectionState = .connected
             lastError = nil
         } catch {
-            isConnected = false
-            lastError = error.localizedDescription
+            guard generation == ticket, revision == commandRevision, !Task.isCancelled else { return }
+            handleError(error, polling: true)
         }
     }
 
     public func send(_ command: RemoteControlCommandPayload) async {
-        guard let base = baseURL else { return }
-        var req = URLRequest(url: base.appendingPathComponent("api/v1/command"))
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(pairingToken.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
-        req.httpBody = try? JSONEncoder().encode(command)
+        guard isConnected, let pairing = activePairing else { return }
+        let ticket = generation
+        commandRevision &+= 1
+        let revision = commandRevision
         do {
-            let (data, response) = try await session.data(for: req)
-            if let http = response as? HTTPURLResponse, http.statusCode == 200 {
-                let decoder = JSONDecoder()
-                decoder.dateDecodingStrategy = .iso8601
-                snapshot = try decoder.decode(RemoteNowPlayingSnapshot.self, from: data)
-                isConnected = true
-                lastError = nil
-            }
+            let data = try await request("command", pairing: pairing, command: command)
+            guard generation == ticket, commandRevision == revision, !Task.isCancelled else { return }
+            snapshot = try decodeSnapshot(data)
+            commandRevision &+= 1 // Discard any poll that started during this command.
+            lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            guard generation == ticket, commandRevision == revision, !Task.isCancelled else { return }
+            handleError(error)
         }
     }
 
     public func searchMacLibrary(query: String) async {
-        guard let base = baseURL else { return }
-        var comps = URLComponents(url: base.appendingPathComponent("api/v1/search"), resolvingAgainstBaseURL: false)
-        comps?.queryItems = [URLQueryItem(name: "q", value: query)]
-        guard let url = comps?.url else { return }
-        var req = URLRequest(url: url)
-        req.setValue(pairingToken.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
+        guard isConnected, let pairing = activePairing else { return }
+        let ticket = generation
+        searchRevision &+= 1
+        let revision = searchRevision
         do {
-            let (data, response) = try await session.data(for: req)
-            if let http = response as? HTTPURLResponse, http.statusCode == 200 {
-                let decoded = try JSONDecoder().decode(RemoteSearchResponse.self, from: data)
-                searchResults = decoded.results
-            }
+            let data = try await request("search", pairing: pairing, query: query)
+            guard generation == ticket, revision == searchRevision, !Task.isCancelled else { return }
+            searchResults = try JSONDecoder().decode(RemoteSearchResponse.self, from: data).results
+            lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            guard generation == ticket, revision == searchRevision, !Task.isCancelled else { return }
+            handleError(error)
         }
     }
 }

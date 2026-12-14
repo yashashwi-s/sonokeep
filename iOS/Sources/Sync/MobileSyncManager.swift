@@ -1021,24 +1021,47 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         peer: inout SyncPeerRecord,
         upToLocalSeq: Int64
     ) async throws -> Int {
-        let localTracks = try await database.fetchAllTracks()
-        let tracksByID = Dictionary(uniqueKeysWithValues: localTracks.map { ($0.id, $0) })
         let changeEntries = try await database.fetchChangeLog(afterSeq: peer.lastOutSeq, limit: 10_000)
         let statChanges = try await database.fetchPlayStatChanges(since: nil)
+        let tracksWithPlayDelta = try await database.fetchTracksWithPendingPlayCountDelta()
 
         var skipDeltaByTrackID: [UUID: Int] = [:]
         var statChangeIDs: [UUID] = []
+        var referencedTrackIDs = Set<UUID>()
         for ev in statChanges {
             statChangeIDs.append(ev.id)
             if ev.skipCountDelta > 0 {
                 skipDeltaByTrackID[ev.trackID, default: 0] += ev.skipCountDelta
+                referencedTrackIDs.insert(ev.trackID)
+            }
+        }
+        for entry in changeEntries where entry.entityType == .track {
+            if let trackID = UUID(uuidString: entry.entityID) {
+                referencedTrackIDs.insert(trackID)
+            }
+        }
+
+        // Targeted lookup instead of loading all 50,000 tracks on incremental delta sync (E-P1-3).
+        var tracksByID: [UUID: Track] = [:]
+        tracksByID.reserveCapacity(tracksWithPlayDelta.count + referencedTrackIDs.count)
+        for track in tracksWithPlayDelta {
+            tracksByID[track.id] = track
+        }
+        let missingReferencedIDs = referencedTrackIDs.filter { tracksByID[$0] == nil }
+        if !missingReferencedIDs.isEmpty {
+            let fetched = try await database.fetchTracks(ids: Array(missingReferencedIDs))
+            for track in fetched {
+                tracksByID[track.id] = track
             }
         }
 
         // 1. Play & skip count deltas
         var playDeltas: [SyncPlayCountDelta] = []
         var pushedBaselineByTrackID: [UUID: Int] = [:]
-        for track in localTracks {
+        var playCandidateIDs = Set(tracksWithPlayDelta.map(\.id))
+        playCandidateIDs.formUnion(skipDeltaByTrackID.keys)
+        for trackID in playCandidateIDs {
+            guard let track = tracksByID[trackID] else { continue }
             let pDelta = SyncMergeEngine.pendingPlayCountDelta(for: track)
             let sDelta = skipDeltaByTrackID[track.id] ?? 0
             if pDelta > 0 || sDelta > 0 {
@@ -1259,8 +1282,17 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             cursor = nextCursor
         }
 
-        let localTracks = try await database.fetchAllTracks()
-        var localTracksByID = Dictionary(uniqueKeysWithValues: localTracks.map { ($0.id, $0) })
+        // Targeted lookup of only affected track IDs instead of loading all 50,000 tracks (E-P1-3).
+        var targetIDs = Set(remoteTracksByID.keys)
+        for entry in allEntries where entry.entityType == .track {
+            if let trackID = UUID(uuidString: entry.entityID) {
+                targetIDs.insert(trackID)
+            }
+        }
+        let localTracks = targetIDs.isEmpty ? [] : try await database.fetchTracks(ids: Array(targetIDs))
+        var localTracksByID: [UUID: Track] = [:]
+        localTracksByID.reserveCapacity(localTracks.count)
+        for t in localTracks { localTracksByID[t.id] = t }
         let fm = FileManager.default
 
         var metadataUpdatesToUpsert: [Track] = []
@@ -1752,7 +1784,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     private func loadPersistedPeersAndCatalog() async {
         try? await reloadPairedPeers()
-        await refreshScopeCatalog()
+        // Defer refreshScopeCatalog() until MobileSyncScopeEditorView opens so cold launch
+        // never triggers a duplicate 50k-track load + AlbumGrouper pass (E-P0-2).
         if let first = pairedPeers.first {
             await backgroundTasks.updateOvernightTopUpSchedule(enabled: first.scope.allowOvernightChargingTopUp)
         }

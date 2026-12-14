@@ -86,13 +86,9 @@ struct MobileStudioSettings: Codable, Equatable {
     var free: Self {
         var copy = self
         copy.look = look.resolvedForEntitlement(hasStudioPass: false, isMobile: true)
-        copy.listening = .default
+        if listening.mobileStage.isStudioPass { copy.listening.mobileStage = .standard }
         if timeline.isStudioPass { copy.timeline = .classicBar }
-        copy.badges = .init()
-        copy.shelf = .standard
-        copy.meters = false
-        copy.metadataTemplate = .default
-        copy.iPadThumbnailFacets = false
+        if shelf.isStudioPass { copy.shelf = .standard }
         return copy
     }
 
@@ -111,20 +107,12 @@ struct MobileStudioSettings: Codable, Equatable {
     }
 
     var requiresPass: Bool {
-        let scope: StudioPlatformScope = UIDevice.current.userInterfaceIdiom == .pad ? .iPadOS : .iOS
-        let iPadOnlyPaid = scope == .iPadOS && (
-            listening.iPadSplitRatio != 0.46
-            || listening.iPadDockHeight.isStudioPass
-            || iPadThumbnailFacets
-        )
-        return !patch.paidFeaturesInPreview(for: scope).isEmpty
+        // Core's shared preview helper also charges for iPad arrangements. Only inspect cosmetics here.
+        look.usedStudioPassFeatures.contains { $0 != .softCardChrome }
             || look.accentScope == .fullAtmosphere
+            || listening.mobileStage.isStudioPass
             || timeline.isStudioPass
             || shelf.isStudioPass
-            || iPadOnlyPaid
-            || metadataTemplate.isStudioPass
-            || badges != MobileBadges()
-            || meters
     }
 }
 
@@ -197,16 +185,28 @@ struct MobileStudioSettings: Codable, Equatable {
             let baseFree = saved.free
             let editedFree = next.free
             merged.look = saved.look.mergingFreeChanges(from: editedFree.look, baselineFree: baseFree.look)
-            merged.listening = saved.listening.mergingFreeChanges(from: editedFree.listening, baselineFree: baseFree.listening)
-            if editedFree.timeline != baseFree.timeline, !editedFree.timeline.isStudioPass, !saved.timeline.isStudioPass {
-                merged.timeline = editedFree.timeline
+            if saved.look.artworkMatching != .fullAtmosphere {
+                merged.look.artworkMatching = editedFree.look.artworkMatching
             }
-            if editedFree.smart != baseFree.smart {
-                merged.smart = editedFree.smart
+            if saved.look.accentScope != .fullAtmosphere {
+                merged.look.accentScope = editedFree.look.accentScope
             }
-            if editedFree.showAlphabetIndex != baseFree.showAlphabetIndex {
-                merged.showAlphabetIndex = editedFree.showAlphabetIndex
+            if !saved.listening.mobileStage.isStudioPass {
+                merged.listening.mobileStage = editedFree.listening.mobileStage
             }
+            if !saved.timeline.isStudioPass { merged.timeline = editedFree.timeline }
+            if !saved.shelf.isStudioPass { merged.shelf = editedFree.shelf }
+
+            merged.listening.iPadArrangement = editedFree.listening.iPadArrangement
+            merged.listening.iPadSplitRatio = editedFree.listening.iPadSplitRatio
+            merged.listening.iPadDockHeight = editedFree.listening.iPadDockHeight
+            merged.iPadThumbnailFacets = editedFree.iPadThumbnailFacets
+            merged.iPadThumbnailSize = editedFree.iPadThumbnailSize
+            merged.badges = editedFree.badges
+            merged.meters = editedFree.meters
+            merged.metadataTemplate = editedFree.metadataTemplate
+            merged.smart = editedFree.smart
+            merged.showAlphabetIndex = editedFree.showAlphabetIndex
             saved = merged
         }
         preview = nil

@@ -363,7 +363,22 @@ public final class CarPlaySceneDelegate: UIResponder,
                 )
             }
         }
-        notificationTokens = [libraryToken, playbackToken]
+        let playbackStateToken = NotificationCenter.default.addObserver(
+            forName: .sonoKeepMobilePlaybackStateDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let queueTab = self.queueTab else { return }
+                await self.templateBuilder.refreshQueueTab(
+                    queueTab,
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+            }
+        }
+        notificationTokens = [libraryToken, playbackToken, playbackStateToken]
     }
 
     private func removeNotifications() {

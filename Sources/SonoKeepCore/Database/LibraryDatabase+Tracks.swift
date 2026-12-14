@@ -758,6 +758,49 @@ extension LibraryDatabase {
         return results
     }
 
+    /// Targeted query returning only online, non-corrupt tracks missing ReplayGain metadata
+    /// so background loudness scanning never loads a 50k-track library into memory.
+    public func fetchTracksMissingReplayGain(limit: Int? = nil) throws -> [Track] {
+        var sql = """
+        SELECT \(Self.trackListSelectColumnsSQL)
+        FROM tracks t
+        WHERE t.replaygain_track_db IS NULL
+          AND t.is_offline = 0
+          AND t.is_corrupt = 0
+        ORDER BY t.date_added DESC
+        """
+        if let limit, limit > 0 {
+            sql += " LIMIT \(limit)"
+        }
+        sql += ";"
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+
+        var results: [Track] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            results.append(Self.readTrack(from: stmt, hasOmittedBlobs: true))
+        }
+        return results
+    }
+
+    /// Targeted query returning only tracks whose local play count exceeds the synced baseline
+    /// so incremental delta sync never loads all 50k tracks into RAM.
+    public func fetchTracksWithPendingPlayCountDelta() throws -> [Track] {
+        let sql = """
+        SELECT \(Self.trackListSelectColumnsSQL)
+        FROM tracks t
+        WHERE t.play_count > t.play_count_synced_baseline;
+        """
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+
+        var results: [Track] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            results.append(Self.readTrack(from: stmt, hasOmittedBlobs: true))
+        }
+        return results
+    }
+
     public func fetchTrackCount() throws -> Int {
         let stmt = try prepare("SELECT COUNT(*) FROM tracks;")
         defer { sqlite3_finalize(stmt) }

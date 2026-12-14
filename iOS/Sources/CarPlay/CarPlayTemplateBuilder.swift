@@ -36,58 +36,20 @@ private final class CarPlayArtworkCache: @unchecked Sendable {
             return existing
         }
 
-        let image: UIImage? = await Task.detached(priority: .utility) { () -> UIImage? in
-            if let diskImage = Self.loadFromDiskCache(artworkHash: artworkHash, maxPixelSize: maxPixelSize) {
-                return diskImage
-            }
-            if let cached = try? await database.fetchArtwork(hash: artworkHash) {
-                return Self.downscaleImage(data: cached.data, maxPixelSize: maxPixelSize)
-            }
-            return nil
-        }.value
+        // Reuse the unified MobileArtworkCache (.img + thumb_<hash>_<px>.jpg) so CarPlay gets
+        // disk cache hits instead of re-reading SQLite BLOBs on every browse tap.
+        MobileArtworkCache.shared.configure(database: database)
+        let image = await MobileArtworkCache.shared.loadImage(
+            artworkHash: artworkHash,
+            trackFilePath: nil,
+            maxPixelSize: max(48, maxPixelSize)
+        )
 
         if let image {
             let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
             cache.setObject(image, forKey: cacheKey as NSString, cost: max(1, cost))
         }
         return image
-    }
-
-    private static func loadFromDiskCache(artworkHash: String, maxPixelSize: Int) -> UIImage? {
-        let dir = MobileAppGroup.artworkCacheDirectoryURL
-        let candidates = [
-            dir.appendingPathComponent("\(artworkHash).jpg"),
-            dir.appendingPathComponent("\(artworkHash).jpeg"),
-            dir.appendingPathComponent("\(artworkHash).png"),
-            dir.appendingPathComponent(artworkHash)
-        ]
-        for url in candidates where FileManager.default.fileExists(atPath: url.path) {
-            if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let image = makeThumbnail(from: source, maxPixelSize: maxPixelSize) {
-                return image
-            }
-        }
-        return nil
-    }
-
-    private static func downscaleImage(data: Data, maxPixelSize: Int) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
-            return nil
-        }
-        return makeThumbnail(from: source, maxPixelSize: maxPixelSize)
-    }
-
-    private static func makeThumbnail(from source: CGImageSource, maxPixelSize: Int) -> UIImage? {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(48, maxPixelSize)
-        ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-        return UIImage(cgImage: cgImage)
     }
 }
 
@@ -756,14 +718,12 @@ public final class CarPlayTemplateBuilder {
                 isCurrent: true,
                 isPlaying: snapshot.isPlaying,
                 showTrackNumber: false
-            ) { [weak self] completion in
+            ) { completion in
+                // Tapping the already-current song should present Now Playing cleanly without
+                // restarting playback at 0:00 or unpausing unexpectedly (H1).
                 Task { @MainActor in
                     defer { completion() }
-                    guard let self else { return }
-                    if await self.router.playQueueTrack(id: currentTrack.id, fallbackOccurrenceIndex: currentIdx) {
-                        await onQueueChanged()
-                        onPresentNowPlaying()
-                    }
+                    onPresentNowPlaying()
                 }
             }
             if let hash = currentTrack.artworkHash, let db {

@@ -184,6 +184,14 @@ public struct MobileAdaptiveShellView<
             }
         }
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        .environment(\.openMobileImportHub, {
+            if horizontalSizeClass == .regular {
+                iPadDetailPath = NavigationPath()
+                sidebarDestination = .importMusic
+            } else {
+                activeCompactSheet = .importMusic
+            }
+        })
         .mobileKeyboardActions(keyboardCommandActions)
         .fullScreenCover(
             isPresented: $isPresentingNowPlaying,
@@ -669,7 +677,6 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
     public let artwork: (Track?) -> ArtworkContent
     public let onExpand: () -> Void
 
-    @Environment(\.mobileThemePalette) private var palette
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
     public init(
@@ -685,79 +692,11 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
     }
 
     public var body: some View {
-        let isInline = placement == .inline
-        let artworkSize: CGFloat = isInline ? 28 : 36
-        let buttonSize: CGFloat = isInline ? 36 : MobileDesignTokens.minTapTarget
-
-        HStack(spacing: isInline ? MobileDesignTokens.space8 : MobileDesignTokens.space12) {
-            Button {
-                onExpand()
-            } label: {
-                HStack(spacing: isInline ? MobileDesignTokens.space8 : MobileDesignTokens.space12) {
-                    artwork(state.currentTrack)
-                        .frame(width: artworkSize, height: artworkSize)
-                        .mobileArtworkFrame(cornerRadius: MobileDesignTokens.artworkCompactRadius)
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.primaryInk)
-                            .lineLimit(1)
-
-                        if !isInline, let track = state.currentTrack {
-                            Text(MobileDesignTokens.artistDisplayName(for: track))
-                                .font(.caption)
-                                .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .mobilePointerHover(.highlight)
-            .accessibilityLabel(accessibleNowPlayingLabel)
-            .accessibilityHint("Open Now Playing")
-
-            Button {
-                actions.onTogglePlayPause()
-            } label: {
-                Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.body.weight(.semibold))
-                    .frame(minWidth: buttonSize, minHeight: buttonSize)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .mobilePointerHover(.highlight)
-            .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
-
-            if !isInline {
-                Button {
-                    actions.onNextTrack()
-                } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.body)
-                        .frame(minWidth: buttonSize, minHeight: buttonSize)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!state.canSkipForward)
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("Next track")
-            }
-        }
-        .padding(.horizontal, MobileDesignTokens.space12)
-        .padding(.vertical, MobileDesignTokens.space4)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-    }
-
-    private var accessibleNowPlayingLabel: String {
-        guard let track = state.currentTrack else { return "Now Playing: Not Playing" }
-        let title = MobileDesignTokens.trackDisplayTitle(for: track)
-        let artist = MobileDesignTokens.artistDisplayName(for: track)
-        return "Now Playing: \(title) by \(artist), \(state.isPlaying ? "Playing" : "Paused")"
+        PhoneMiniPlayerRow(
+            track: state.currentTrack, isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
+            inline: placement == .inline, artwork: artwork(state.currentTrack), onExpand: onExpand,
+            onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack
+        )
     }
 }
 #endif
@@ -789,64 +728,11 @@ public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: MobileDesignTokens.space12) {
-                Button {
-                    onExpand()
-                } label: {
-                    HStack(spacing: MobileDesignTokens.space12) {
-                        artwork(state.currentTrack)
-                            .frame(width: 36, height: 36)
-                            .mobileArtworkFrame(cornerRadius: MobileDesignTokens.artworkCompactRadius)
-                            .accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(palette.primaryInk)
-                                .lineLimit(1)
-
-                            if let track = state.currentTrack {
-                                Text(MobileDesignTokens.artistDisplayName(for: track))
-                                    .font(.caption)
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .lineLimit(1)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel(accessibleNowPlayingLabel)
-                .accessibilityHint("Open Now Playing")
-
-                Button {
-                    actions.onTogglePlayPause()
-                } label: {
-                    Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.body.weight(.semibold))
-                        .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
-
-                Button {
-                    actions.onNextTrack()
-                } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.body)
-                        .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!state.canSkipForward)
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("Next track")
-            }
-            .padding(.horizontal, MobileDesignTokens.space12)
+            PhoneMiniPlayerRow(
+                track: state.currentTrack, isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
+                inline: false, artwork: artwork(state.currentTrack), onExpand: onExpand,
+                onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack
+            )
             .padding(.vertical, MobileDesignTokens.space8)
 
             if let clock {
@@ -861,13 +747,6 @@ public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
         )
         .padding(.horizontal, MobileDesignTokens.space8)
         .padding(.bottom, MobileDesignTokens.space4)
-    }
-
-    private var accessibleNowPlayingLabel: String {
-        guard let track = state.currentTrack else { return "Now Playing: Not Playing" }
-        let title = MobileDesignTokens.trackDisplayTitle(for: track)
-        let artist = MobileDesignTokens.artistDisplayName(for: track)
-        return "Now Playing: \(title) by \(artist), \(state.isPlaying ? "Playing" : "Paused")"
     }
 }
 

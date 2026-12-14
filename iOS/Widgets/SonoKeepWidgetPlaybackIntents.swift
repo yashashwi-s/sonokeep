@@ -120,9 +120,10 @@ public struct SetSonoKeepPlaybackControlIntent: SetValueIntent, AudioPlaybackInt
 
     public func perform() async throws -> some IntentResult {
         #if SONOKEEP_WIDGET_EXTENSION
+        let current = WidgetNowPlayingSnapshot.load()
         WidgetCommandDispatcher.send(
             value ? .play : .pause,
-            optimisticIsPlaying: value
+            optimisticIsPlaying: current.hasActiveTrack ? value : false
         )
         #else
         await MainActor.run {

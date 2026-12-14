@@ -445,7 +445,7 @@ public struct MobileAlphabetIndexRail: View {
                                 let target = anchors[idx]
                                 if scrubbingLetter != target.letter {
                                     scrubbingLetter = target.letter
-                                    UISelectionFeedbackGenerator().selectionChanged()
+                                    MobileHaptics.selectionConfirmed()
                                     onSelect(target)
                                 }
                             }

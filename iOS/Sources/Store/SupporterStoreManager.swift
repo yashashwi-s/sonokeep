@@ -262,7 +262,6 @@ public final class SupporterStoreManager: ObservableObject {
             startListeningForTransactions()
             Task { [weak self] in
                 await self?.refreshEntitlement()
-                await self?.loadProduct()
             }
         }
     }
@@ -315,9 +314,6 @@ public final class SupporterStoreManager: ObservableObject {
 
     public func purchase() async {
         guard !isPurchasing && !isRestoring else { return }
-        if product == nil {
-            await loadProduct()
-        }
         guard let product else {
             errorMessage = "Studio Pass purchase is currently unavailable. Check your App Store connection and try again."
             return

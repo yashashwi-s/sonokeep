@@ -862,4 +862,36 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertFalse(controller.lastPlaybackError?.contains("CoreSimulator") ?? false)
         XCTAssertFalse(controller.isPlaying)
     }
+
+    @MainActor
+    func testWaveM1IntentRouterToggleExecutesExactlyOnceWithoutDoubleToggle() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let wavURL = tempDir.appendingPathComponent("c1-tone.wav")
+        try writePhaseContinuousWAV(to: wavURL, sampleRate: 44_100, frameCount: 44_100 * 2)
+        let track = makeTrack(url: wavURL, title: "Single Toggle", durationSeconds: 2.0)
+        try await db.upsertTrack(track)
+
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: tempDir,
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+        let router = MobileIntentRouter(database: db, registerSystemObservers: false)
+        router.attach(playbackController: controller, database: db)
+
+        await controller.play(tracks: [track], startingAt: 0)
+        XCTAssertTrue(controller.isPlaying)
+
+        // Calling router.togglePlayPause() must pause ONCE (not pause then resume via duplicate notification).
+        await router.togglePlayPause()
+        try await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertFalse(controller.isPlaying, "Router toggle must not double-execute via notification echo")
+
+        await router.togglePlayPause()
+        try await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertTrue(controller.isPlaying)
+        controller.stopPlayback()
+    }
 }

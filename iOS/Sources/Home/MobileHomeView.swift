@@ -197,8 +197,15 @@ public struct MobileHomeView: View {
                 }
 
                 let visible = store.homeConfig.visibleSections
-                let hasPin = store.homeConfig.sections.contains { if case .smartPlaylist = $0.kind { return true }; return false }
-                let showSmart = !store.smartPlaylists.isEmpty && (studio.value.smart == .show || (studio.value.smart == .automatic && !hasPin))
+                // M9: check only visible, valid smart-playlist pins so hidden or deleted pins
+                // do not suppress the automatic smart playlists shelf.
+                let hasVisibleValidPin = visible.contains { item in
+                    if case .smartPlaylist(let id) = item.kind {
+                        return store.smartPlaylist(by: id) != nil
+                    }
+                    return false
+                }
+                let showSmart = !store.smartPlaylists.isEmpty && (studio.value.smart == .show || (studio.value.smart == .automatic && !hasVisibleValidPin))
                 if visible.isEmpty && !showSmart {
                     ContentUnavailableView {
                         Label("No Home Sections", systemImage: "rectangle.stack")
@@ -287,9 +294,18 @@ public struct MobileHomeView: View {
         let albums = store.recentlyAddedAlbums(limit: 16)
         return VStack(alignment: .leading, spacing: 10) {
             sectionHeader(title: title, subtitle: nil) {
-                seeAllDestinationButton(sidebarDestination: .library(.albums)) {
+                // M8: Push AlbumsGridView with initialSort: .recentlyAdded directly on both iPhone
+                // and iPad so "See All" preserves the Recently Added ordering instead of jumping
+                // to generic artist-sorted Albums on iPad.
+                NavigationLink {
                     AlbumsGridView(store: store, initialSort: .recentlyAdded)
+                } label: {
+                    Text("See All")
+                        .font(.subheadline)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
+                .mobilePointerHover(.highlight)
             }
 
             if albums.isEmpty {
@@ -303,10 +319,10 @@ public struct MobileHomeView: View {
     @ViewBuilder
     private func albumsShelfSection(title: String) -> some View {
         let albums = Array(store.groupedAlbums.prefix(16))
-        let recentIDs = store.recentlyAddedAlbums(limit: 16).map(\.id)
         let recentlyAddedIsVisible = store.homeConfig.visibleSections.contains { $0.kind == .recentlyAdded }
+        let duplicatesRecent = recentlyAddedIsVisible && albums.map(\.id) == store.recentlyAddedAlbums(limit: 16).map(\.id)
         // Hide Albums shelf when it would simply mirror Recently Added verbatim
-        if !albums.isEmpty && !(recentlyAddedIsVisible && albums.map(\.id) == recentIDs) {
+        if !albums.isEmpty && !duplicatesRecent {
             VStack(alignment: .leading, spacing: 10) {
                 sectionHeader(title: title, subtitle: nil) {
                     seeAllDestinationButton(sidebarDestination: .library(.albums)) {

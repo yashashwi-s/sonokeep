@@ -81,11 +81,12 @@ public actor MobileLoudnessBackgroundScanner {
         }
     }
 
-    /// Schedules an opportunistic `BGProcessingTaskRequest` for background loudness scanning.
-    public static func scheduleBackgroundProcessingIfNeeded() {
+    /// Schedules an opportunistic `BGProcessingTaskRequest` for background loudness scanning
+    /// while charging (preserving battery on mobile devices).
+    public static func scheduleBackgroundProcessingIfNeeded(requiresExternalPower: Bool = true) {
         let request = BGProcessingTaskRequest(identifier: backgroundTaskIdentifier)
         request.requiresNetworkConnectivity = false
-        request.requiresExternalPower = false
+        request.requiresExternalPower = requiresExternalPower
         request.earliestBeginDate = Date(timeIntervalSinceNow: 60)
         try? BGTaskScheduler.shared.submit(request)
     }
@@ -148,30 +149,43 @@ public actor MobileLoudnessBackgroundScanner {
         scanTask = nil
     }
 
+    private static func shouldDeferForPowerOrThermalState() -> Bool {
+        let info = ProcessInfo.processInfo
+        if info.isLowPowerModeEnabled {
+            return true
+        }
+        switch info.thermalState {
+        case .serious, .critical:
+            return true
+        case .nominal, .fair:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+
     private func performScan(
         maxTracks: Int?,
         onProgress: (@Sendable (MobileLoudnessScanProgress) -> Void)?,
         onTrackScanned: (@Sendable (UUID, ReplayGainResult) -> Void)?
     ) async -> Int {
-        let allTracks: [Track]
+        if Self.shouldDeferForPowerOrThermalState() {
+            onProgress?(MobileLoudnessScanProgress(completed: 0, total: 0, isRunning: false))
+            return 0
+        }
+
+        let missingTracks: [Track]
         do {
-            allTracks = try await database.fetchAllTracks()
+            missingTracks = try await database.fetchTracksMissingReplayGain(limit: maxTracks)
         } catch {
             onProgress?(MobileLoudnessScanProgress(completed: 0, total: 0, isRunning: false))
             return 0
         }
 
         let fm = FileManager.default
-        var candidates = allTracks.filter { track in
-            track.replayGainTrackDb == nil
-                && !track.isOffline
-                && !track.isCorrupt
-                && SupportedMobileFormats.isSupported(format: track.format)
+        let candidates = missingTracks.filter { track in
+            SupportedMobileFormats.isSupported(format: track.format)
                 && fm.fileExists(atPath: track.filePath)
-        }
-
-        if let limit = maxTracks, limit > 0, candidates.count > limit {
-            candidates = Array(candidates.prefix(limit))
         }
 
         let total = candidates.count
@@ -186,7 +200,7 @@ public actor MobileLoudnessBackgroundScanner {
         var processedCount = 0
 
         for candidate in candidates {
-            if Task.isCancelled { break }
+            if Task.isCancelled || Self.shouldDeferForPowerOrThermalState() { break }
 
             let fileURL = URL(fileURLWithPath: candidate.filePath)
             guard fm.fileExists(atPath: fileURL.path) else {
@@ -194,8 +208,8 @@ public actor MobileLoudnessBackgroundScanner {
                 continue
             }
 
-            // Analyze off-actor at utility/background priority; never touches the audio file on disk.
-            let scanResult: ReplayGainResult? = await Task.detached(priority: .utility) {
+            // Analyze off-actor at `.background` priority; never touches the audio file on disk.
+            let scanResult: ReplayGainResult? = await Task.detached(priority: .background) {
                 try? await ReplayGainScanner.scanTrack(at: fileURL)
             }.value
 

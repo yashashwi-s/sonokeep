@@ -1,5 +1,6 @@
 import PhotosUI
 import SonoKeepCore
+import SonoKeepMetadata
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -27,9 +28,24 @@ public struct MobileTagEditorSheet: View {
 
     private enum LyricsEditorTab: String, CaseIterable, Identifiable {
         case plain = "Plain"
-        case synced = "Synced (.lrc)"
+        case synced = "Synced (LRC)"
 
         var id: String { rawValue }
+    }
+
+    private enum BatchLyricsMode: String, CaseIterable {
+        case keep = "Keep Existing"
+        case replace = "Replace"
+        case clear = "Clear"
+
+        func update(_ text: String) -> MobileTagFieldUpdate<String?> {
+            switch self {
+            case .keep: return .unchanged
+            case .clear: return .set(nil)
+            case .replace:
+                return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .unchanged : .set(text)
+            }
+        }
     }
 
     @ObservedObject private var store: MobileLibraryStore
@@ -56,7 +72,11 @@ public struct MobileTagEditorSheet: View {
     @State private var plainLyricsText: String
     @State private var syncedLRCText: String
     @State private var lyricsTab: LyricsEditorTab = .plain
-    @State private var trackHasSyncedLyrics: Bool = false
+    @State private var plainMode: BatchLyricsMode = .keep
+    @State private var syncedMode: BatchLyricsMode = .keep
+    @State private var showingClearConfirmation = false
+    @State private var importingLRC = false
+    @State private var readingLRC = false
 
     @State private var dirtyFields: Set<EditableFieldKey> = []
     @State private var isMixedField: Set<EditableFieldKey>
@@ -124,9 +144,6 @@ public struct MobileTagEditorSheet: View {
         let initialPlainLyrics = tracks.count == 1 ? (tracks.first?.lyricsPlain ?? "") : ""
         let initialSyncedLyrics = tracks.count == 1 ? (tracks.first?.lyricsSyncedLRC ?? "") : ""
         let initialHasSynced = tracks.count == 1 && !(initialSyncedLyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        if tracks.count > 1 {
-            mixed.insert(.lyrics)
-        }
 
         _titleText = State(initialValue: initialTitle)
         _artistText = State(initialValue: initialArtist)
@@ -142,13 +159,25 @@ public struct MobileTagEditorSheet: View {
         _isCompilation = State(initialValue: firstComp)
         _plainLyricsText = State(initialValue: initialPlainLyrics)
         _syncedLRCText = State(initialValue: initialSyncedLyrics)
-        _trackHasSyncedLyrics = State(initialValue: initialHasSynced)
         _lyricsTab = State(initialValue: (initialHasSynced && initialPlainLyrics.isEmpty) ? .synced : .plain)
         _isMixedField = State(initialValue: mixed)
     }
 
     private var hasUnsavedChanges: Bool {
         !dirtyFields.isEmpty || replacementArtworkData != nil || removeArtwork
+            || (isBatchEdit && (plainMode != .keep || syncedMode != .keep))
+    }
+
+    private var clearedFormats: String {
+        var formats: [String] = []
+        if plainMode == .clear { formats.append("plain lyrics") }
+        if syncedMode == .clear { formats.append("synced lyrics (LRC)") }
+        return formats.joined(separator: " and ")
+    }
+
+    private var missingReplacement: Bool {
+        isBatchEdit && ((plainMode == .replace && plainLyricsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            || (syncedMode == .replace && syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
     }
 
     private var sheetTitle: String {
@@ -182,6 +211,7 @@ public struct MobileTagEditorSheet: View {
                 lyricsSection
                 syncPolicyFooterSection
             }
+            .disabled(isSaving || readingLRC)
             .mobileGroupedListSurface()
             .navigationTitle(sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -199,10 +229,27 @@ public struct MobileTagEditorSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         focusedField = nil
-                        Task { await saveEdits() }
+                        if isBatchEdit && !clearedFormats.isEmpty {
+                            showingClearConfirmation = true
+                        } else {
+                            Task { await saveEdits() }
+                        }
                     }
                     .fontWeight(.semibold)
-                    .disabled(isSaving || !hasUnsavedChanges)
+                    .disabled(isSaving || readingLRC || !hasUnsavedChanges || missingReplacement)
+                    .confirmationDialog(
+                        "Clear \(clearedFormats) from \(tracks.count) tracks?",
+                        isPresented: $showingClearConfirmation,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Clear and Save", role: .destructive) {
+                            let confirmed = clearedFormats
+                            Task { await saveEdits(confirmedClear: confirmed) }
+                        }
+                        Button("Keep Editing", role: .cancel) {}
+                    } message: {
+                        Text("This will also save your other tag changes.")
+                    }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -226,10 +273,14 @@ public struct MobileTagEditorSheet: View {
             }
             .fileImporter(
                 isPresented: $showingFileImporter,
-                allowedContentTypes: [.image],
+                allowedContentTypes: importingLRC ? [UTType(filenameExtension: "lrc") ?? .plainText, .plainText] : [.image],
                 allowsMultipleSelection: false
             ) { result in
-                handleImportedImageFile(result)
+                if importingLRC {
+                    Task { await importLyrics(result) }
+                } else {
+                    handleImportedImageFile(result)
+                }
             }
             .onChange(of: selectedPhotoItem) { _, nextItem in
                 guard let nextItem else { return }
@@ -288,15 +339,16 @@ public struct MobileTagEditorSheet: View {
 
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                 Label("Choose from Photos", systemImage: "photo.on.rectangle")
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: MobileDesignTokens.minTapTarget, alignment: .leading)
             }
             .mobilePointerHover(.highlight)
 
             Button {
+                importingLRC = false
                 showingFileImporter = true
             } label: {
                 Label("Choose from Files", systemImage: "folder")
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: MobileDesignTokens.minTapTarget, alignment: .leading)
             }
             .mobilePointerHover(.highlight)
 
@@ -308,7 +360,7 @@ public struct MobileTagEditorSheet: View {
                     } label: {
                         Label("Restore Original Artwork", systemImage: "arrow.uturn.backward")
                             .foregroundStyle(palette.accentColor)
-                            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: MobileDesignTokens.minTapTarget, alignment: .leading)
                     }
                     .mobilePointerHover(.highlight)
                 }
@@ -320,7 +372,7 @@ public struct MobileTagEditorSheet: View {
                 } label: {
                     Label("Remove Artwork", systemImage: "trash")
                         .foregroundStyle(palette.criticalColor)
-                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: MobileDesignTokens.minTapTarget, alignment: .leading)
                 }
                 .mobilePointerHover(.highlight)
             }
@@ -390,88 +442,86 @@ public struct MobileTagEditorSheet: View {
     }
 
     private var lyricsSection: some View {
-        let showFormatPicker = !isBatchEdit && (trackHasSyncedLyrics || !syncedLRCText.isEmpty)
-        let activeBinding: Binding<String> = {
-            if showFormatPicker && lyricsTab == .synced {
-                return Binding(
-                    get: { syncedLRCText },
-                    set: { newValue in
-                        syncedLRCText = newValue
-                        dirtyFields.insert(.lyricsSyncedLRC)
-                    }
-                )
-            }
-            return Binding(
-                get: { plainLyricsText },
-                set: { newValue in
-                    plainLyricsText = newValue
-                    dirtyFields.insert(.lyrics)
-                    isMixedField.remove(.lyrics)
+        Section {
+            if isBatchEdit {
+                batchLyricsPicker("Plain Lyrics", mode: $plainMode, format: .plain)
+                batchLyricsPicker("Synced Lyrics (LRC)", mode: $syncedMode, format: .synced)
+                if missingReplacement {
+                    Text("Enter replacement lyrics or choose Keep Existing. Only Clear removes lyrics.")
+                        .font(.footnote)
+                        .foregroundStyle(palette.cautionColor)
                 }
-            )
-        }()
-        let hasAnyLyrics = !plainLyricsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-        return Section {
-            if showFormatPicker {
+            } else {
                 Picker("Lyrics Format", selection: $lyricsTab) {
                     ForEach(LyricsEditorTab.allCases) { tab in
                         Text(tab.rawValue).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
-            }
-
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: activeBinding)
-                    .font(showFormatPicker && lyricsTab == .synced ? .body.monospaced() : .body)
-                    .frame(minHeight: 110)
-                    .focused($focusedField, equals: (showFormatPicker && lyricsTab == .synced) ? .lyricsSyncedLRC : .lyrics)
-                    .accessibilityLabel(showFormatPicker && lyricsTab == .synced ? "Synced LRC lyrics" : "Plain lyrics")
-
-                if activeBinding.wrappedValue.isEmpty {
-                    let placeholderText: String? = {
-                        if isBatchEdit && isMixedField.contains(.lyrics) {
-                            return "Multiple Values"
-                        }
-                        if showFormatPicker && lyricsTab == .synced {
-                            return "[00:12.40] Timestamped .lrc lines..."
-                        }
-                        return "Plain lyrics..."
-                    }()
-                    if let placeholderText {
-                        Text(placeholderText)
-                            .font(.body)
-                            .foregroundStyle(.tertiary)
-                            .padding(.top, 8)
-                            .padding(.leading, 5)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
-            }
-
-            if hasAnyLyrics || (!isBatchEdit && trackHasSyncedLyrics) {
-                Button(role: .destructive) {
-                    plainLyricsText = ""
-                    syncedLRCText = ""
-                    dirtyFields.insert(.lyrics)
-                    dirtyFields.insert(.lyricsSyncedLRC)
-                    isMixedField.remove(.lyrics)
+                lyricsEditor(lyricsTab)
+                Button {
+                    importingLRC = true
+                    showingFileImporter = true
                 } label: {
-                    Label("Clear All Lyrics", systemImage: "trash")
-                        .foregroundStyle(palette.criticalColor)
+                    Label("Import .lrc", systemImage: "doc.badge.plus")
+                        .frame(maxWidth: .infinity, minHeight: MobileDesignTokens.minTapTarget, alignment: .leading)
                 }
-                .mobilePointerHover(.highlight)
+                if readingLRC { ProgressView("Reading lyrics…") }
+                if !plainLyricsText.isEmpty || !syncedLRCText.isEmpty {
+                    Button(role: .destructive) {
+                        plainLyricsText = ""
+                        syncedLRCText = ""
+                        dirtyFields.formUnion([.lyrics, .lyricsSyncedLRC])
+                    } label: {
+                        Label("Clear All Lyrics", systemImage: "trash")
+                            .frame(maxWidth: .infinity, minHeight: MobileDesignTokens.minTapTarget, alignment: .leading)
+                    }
+                    .mobilePointerHover(.highlight)
+                }
             }
         } header: {
             Text("Lyrics")
         } footer: {
-            if isBatchEdit && isMixedField.contains(.lyrics) {
-                Text("Leave unchanged to keep each song's existing lyrics, or type here to replace lyrics on all selected songs.")
-            } else if showFormatPicker {
-                Text("Plain lyrics and synced (.lrc) lyrics are stored separately. When synced lyrics are present, Now Playing displays them first.")
+            if isBatchEdit {
+                Text("Each choice applies to all \(tracks.count) tracks. Plain and synced lyrics are edited separately.")
+            } else {
+                Text("Import replaces the synced lyrics in this draft. Now Playing displays synced lyrics first.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func batchLyricsPicker(_ title: String, mode: Binding<BatchLyricsMode>, format: LyricsEditorTab) -> some View {
+        Picker(title, selection: mode) {
+            ForEach(BatchLyricsMode.allCases, id: \.self) { choice in
+                Text(choice.rawValue).tag(choice)
+            }
+        }
+        .frame(minHeight: MobileDesignTokens.minTapTarget)
+        if mode.wrappedValue == .replace { lyricsEditor(format) }
+    }
+
+    private func lyricsEditor(_ format: LyricsEditorTab) -> some View {
+        let synced = format == .synced
+        let key: EditableFieldKey = synced ? .lyricsSyncedLRC : .lyrics
+        let source = synced ? $syncedLRCText : $plainLyricsText
+        return ZStack(alignment: .topLeading) {
+            TextEditor(text: Binding(get: { source.wrappedValue }, set: { value in
+                source.wrappedValue = value
+                if !isBatchEdit { dirtyFields.insert(key) }
+            }))
+            .font(synced ? .body.monospaced() : .body)
+            .frame(minHeight: 110)
+            .focused($focusedField, equals: key)
+            .accessibilityLabel(synced ? "Synced LRC lyrics" : "Plain lyrics")
+            .id(format)
+            if source.wrappedValue.isEmpty {
+                Text(synced ? "[00:12.40] Timestamped .lrc lines…" : "Plain lyrics…")
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 8)
+                    .padding(.leading, 5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -615,9 +665,8 @@ public struct MobileTagEditorSheet: View {
                 syncedLRCText = loaded.syncedLRC ?? ""
             }
             let hasSynced = !(loaded.syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-            trackHasSyncedLyrics = hasSynced
             let hasPlain = !(plainLyricsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            if hasSynced && !hasPlain {
+            if hasSynced && !hasPlain && focusedField == nil && !dirtyFields.contains(.lyrics) {
                 lyricsTab = .synced
             }
         }
@@ -631,6 +680,36 @@ public struct MobileTagEditorSheet: View {
             }
         } catch {
             errorMessage = "Couldn't load the selected photo."
+            MobileHaptics.error(reduceMotion: reduceMotion)
+        }
+    }
+
+    private func importLyrics(_ result: Result<[URL], Error>) async {
+        guard !isBatchEdit, !isSaving else { return }
+        readingLRC = true
+        defer { readingLRC = false }
+        do {
+            guard let url = try result.get().first else { return }
+            let lyrics = try await Task.detached(priority: .userInitiated) {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                let file = try FileHandle(forReadingFrom: url)
+                defer { try? file.close() }
+                let limit = 2 * 1024 * 1024
+                guard let data = try file.read(upToCount: limit + 1), data.count <= limit,
+                      let text = String(data: data, encoding: .utf8),
+                      !LyricsManager.parseLRC(text).lines.isEmpty else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                return text
+            }.value
+            syncedLRCText = lyrics
+            dirtyFields.insert(.lyricsSyncedLRC)
+            lyricsTab = .synced
+            errorMessage = nil
+        } catch {
+            if (error as? CocoaError)?.code == .userCancelled { return }
+            errorMessage = "Couldn’t import lyrics. Choose a UTF-8 .lrc file up to 2 MB with timestamped lines."
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
@@ -685,7 +764,12 @@ public struct MobileTagEditorSheet: View {
         return .some(parsed)
     }
 
-    private func saveEdits() async {
+    private func saveEdits(confirmedClear: String = "") async {
+        guard !isSaving, !readingLRC else { return }
+        guard !isBatchEdit || clearedFormats == confirmedClear else {
+            showingClearConfirmation = true
+            return
+        }
         errorMessage = nil
 
         var draft = MobileTagEditDraft()
@@ -732,19 +816,16 @@ public struct MobileTagEditorSheet: View {
             draft.isCompilation = .set(isCompilation)
         }
 
-        let trimmedPlain = plainLyricsText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedSynced = syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if dirtyFields.contains(.lyrics) {
-            draft.lyricsPlain = .set(trimmedPlain.isEmpty ? nil : plainLyricsText)
-            if trimmedPlain.isEmpty && (isBatchEdit || trimmedSynced.isEmpty) {
-                draft.lyricsSyncedLRC = .set(nil)
+        if isBatchEdit {
+            guard !missingReplacement else { return }
+            draft.lyricsPlain = plainMode.update(plainLyricsText)
+            draft.lyricsSyncedLRC = syncedMode.update(syncedLRCText)
+        } else {
+            if dirtyFields.contains(.lyrics) {
+                draft.lyricsPlain = .set(plainLyricsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : plainLyricsText)
             }
-        }
-        if dirtyFields.contains(.lyricsSyncedLRC) {
-            draft.lyricsSyncedLRC = .set(trimmedSynced.isEmpty ? nil : syncedLRCText)
-            if trimmedSynced.isEmpty && trimmedPlain.isEmpty {
-                draft.lyricsPlain = .set(nil)
+            if dirtyFields.contains(.lyricsSyncedLRC) {
+                draft.lyricsSyncedLRC = .set(syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : syncedLRCText)
             }
         }
 

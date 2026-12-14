@@ -389,10 +389,30 @@ public actor LibraryDatabase {
         return (existingVersion, hadTracksTable)
     }
 
+    private static func indexExists(_ handle: OpaquePointer, name: String) -> Bool {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ? LIMIT 1;", -1, &stmt, nil) == SQLITE_OK,
+              let prepared = stmt else {
+            return false
+        }
+        defer { sqlite3_finalize(prepared) }
+        bindText(prepared, 1, name)
+        return sqlite3_step(prepared) == SQLITE_ROW
+    }
+
     private static func createSchemaAndSeed(_ handle: OpaquePointer, databaseURL: URL?) throws {
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
         // avoids redundant write-lock transactions, DDL parsing, and re-seeding on startup.
         if isAlreadyAtCurrentSchemaVersion(handle) {
+            if !indexExists(handle, name: "idx_tracks_missing_replaygain")
+                || !indexExists(handle, name: "idx_tracks_pending_play_delta") {
+                try executeRaw(handle, sql: """
+                CREATE INDEX IF NOT EXISTS idx_tracks_missing_replaygain ON tracks(date_added DESC)
+                    WHERE replaygain_track_db IS NULL AND is_offline = 0 AND is_corrupt = 0;
+                CREATE INDEX IF NOT EXISTS idx_tracks_pending_play_delta ON tracks(id)
+                    WHERE play_count > play_count_synced_baseline;
+                """)
+            }
             return
         }
 
@@ -883,6 +903,10 @@ public actor LibraryDatabase {
             CREATE INDEX IF NOT EXISTS idx_tracks_content_sha256 ON tracks(content_sha256);
             CREATE INDEX IF NOT EXISTS idx_tracks_album_group ON tracks(is_offline, album, album_artist_display);
             CREATE INDEX IF NOT EXISTS idx_tracks_album_group_nocase ON tracks(is_offline, album COLLATE NOCASE, album_artist_display COLLATE NOCASE);
+            CREATE INDEX IF NOT EXISTS idx_tracks_missing_replaygain ON tracks(date_added DESC)
+                WHERE replaygain_track_db IS NULL AND is_offline = 0 AND is_corrupt = 0;
+            CREATE INDEX IF NOT EXISTS idx_tracks_pending_play_delta ON tracks(id)
+                WHERE play_count > play_count_synced_baseline;
             CREATE INDEX IF NOT EXISTS idx_scrobble_service_played ON scrobble_queue(service, played_at);
             INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (\(currentSchemaVersion), strftime('%s','now'));
             """)

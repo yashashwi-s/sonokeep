@@ -380,9 +380,25 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
 /// Cross-module notifications for lightweight coordination without tight coupling.
 public extension Notification.Name {
     static let sonoKeepMobileLibraryDidChange = Notification.Name("audio.sonokeep.mobile.libraryDidChange")
+    /// Surgical O(1) track metadata delta (play count, last played, loved, rating) so listeners patch
+    /// in-memory state without triggering a full 50k-track SQLite reload.
+    static let sonoKeepMobileTrackMetadataDidChange = Notification.Name("audio.sonokeep.mobile.trackMetadataDidChange")
     static let sonoKeepMobilePlaybackCommand = Notification.Name("audio.sonokeep.mobile.playbackCommand")
+    /// Read-only playback state change broadcast for CarPlay, widgets, and UI observers (never re-executes commands).
+    static let sonoKeepMobilePlaybackStateDidChange = Notification.Name("audio.sonokeep.mobile.playbackStateDidChange")
     static let sonoKeepMobileSyncStateDidChange = Notification.Name("audio.sonokeep.mobile.syncStateDidChange")
     static let sonoKeepMobileOpenImportSheet = Notification.Name("audio.sonokeep.mobile.openImportSheet")
+}
+
+/// Typed userInfo keys for `.sonoKeepMobileTrackMetadataDidChange` surgical deltas.
+public enum MobileTrackDeltaUserInfoKey {
+    public static let trackID = "trackID"
+    public static let isLoved = "isLoved"
+    public static let rating = "rating"
+    public static let playCount = "playCount"
+    public static let lastPlayed = "lastPlayed"
+    public static let replayGainTrackDb = "replayGainTrackDb"
+    public static let replayGainTrackPeak = "replayGainTrackPeak"
 }
 
 /// Shared service protocols implemented by the area owners and wired in `SonoKeepMobileApp`.

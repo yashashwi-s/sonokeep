@@ -21,17 +21,33 @@ public final class MobileArtworkCache: @unchecked Sendable {
         qos: .userInitiated,
         attributes: .concurrent
     )
+    private let diskWriteQueue = DispatchQueue(
+        label: "audio.sonokeep.mobile.artwork.diskWrite",
+        qos: .background
+    )
     private let decodeSemaphore = DispatchSemaphore(value: 4)
 
     private var database: LibraryDatabase?
     private var inFlightLoads: [String: Task<UIImage?, Never>] = [:]
     private var inFlightTints: [String: Task<UIColor?, Never>] = [:]
+    private var cachedKeysBySanitizedHash: [String: Set<String>] = [:]
+    private var missingHashes: Set<String> = []
+    private var pendingWritesSincePrune: Int = 0
+    private var lastDiskPruneDate: Date = .distantPast
+    private var isPruneScheduled: Bool = false
     private var memoryWarningObserver: NSObjectProtocol?
+
+    private static func defaultMemoryLimitBytes() -> Int {
+        let ramBytes = ProcessInfo.processInfo.physicalMemory
+        if ramBytes >= 7_500_000_000 { return 96 * 1024 * 1024 }
+        if ramBytes >= 5_500_000_000 { return 72 * 1024 * 1024 }
+        return 48 * 1024 * 1024
+    }
 
     public init(
         cacheDirectory: URL = MobileAppGroup.artworkCacheDirectoryURL,
-        memoryLimitBytes: Int = 48 * 1024 * 1024,
-        countLimit: Int = 400,
+        memoryLimitBytes: Int? = nil,
+        countLimit: Int = 500,
         maxDiskBytes: Int64 = 256 * 1024 * 1024,
         database: LibraryDatabase? = nil
     ) {
@@ -40,7 +56,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
         self.database = database
 
         let imgCache = NSCache<NSString, UIImage>()
-        imgCache.totalCostLimit = memoryLimitBytes
+        imgCache.totalCostLimit = memoryLimitBytes ?? Self.defaultMemoryLimitBytes()
         imgCache.countLimit = countLimit
         self.memoryCache = imgCache
 
@@ -139,6 +155,12 @@ public final class MobileArtworkCache: @unchecked Sendable {
             return hit
         }
 
+        let sanitizedEffective = Self.sanitizeHash(effectiveHash)
+        let isKnownMissing = stateQueue.sync { missingHashes.contains(sanitizedEffective) }
+        if isKnownMissing {
+            return nil
+        }
+
         let existingOrNewTask: Task<UIImage?, Never> = stateQueue.sync {
             if let existing = inFlightLoads[key] {
                 return existing
@@ -217,6 +239,10 @@ public final class MobileArtworkCache: @unchecked Sendable {
         let inspected = ArtworkManager.inspectImage(data)
         let hash = explicitHash ?? inspected?.sha256 ?? Self.sha256Hex(data)
         let originalURL = originalDiskURL(forHash: hash)
+        let sanitized = Self.sanitizeHash(hash)
+        stateQueue.sync {
+            _ = missingHashes.remove(sanitized)
+        }
 
         do {
             try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
@@ -249,29 +275,164 @@ public final class MobileArtworkCache: @unchecked Sendable {
     public func invalidate(hash: String) {
         let sanitized = Self.sanitizeHash(hash)
         tintCache.removeObject(forKey: sanitized as NSString)
+        let keysToEvict: Set<String> = stateQueue.sync {
+            _ = missingHashes.remove(sanitized)
+            return cachedKeysBySanitizedHash.removeValue(forKey: sanitized) ?? []
+        }
+        for key in keysToEvict {
+            memoryCache.removeObject(forKey: key as NSString)
+        }
         let fm = FileManager.default
         if let contents = try? fm.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil) {
             for url in contents {
                 let name = url.lastPathComponent
-                if name == "\(sanitized).img" || name.hasPrefix("thumb_\(sanitized)_") {
+                if name == "\(sanitized).img" || name.hasPrefix("thumb_\(sanitized)_") || name == "widget-\(sanitized).jpg" {
                     try? fm.removeItem(at: url)
                 }
             }
         }
-        clearMemoryCache()
     }
 
     public func clearMemoryCache() {
         memoryCache.removeAllObjects()
         tintCache.removeAllObjects()
+        stateQueue.sync {
+            cachedKeysBySanitizedHash.removeAll()
+        }
+    }
+
+    public func clearMissingCache() {
+        stateQueue.sync {
+            missingHashes.removeAll()
+        }
     }
 
     public func clearDiskCache() {
         clearMemoryCache()
+        clearMissingCache()
         let fm = FileManager.default
         if let contents = try? fm.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil) {
             for url in contents {
                 try? fm.removeItem(at: url)
+            }
+        }
+    }
+
+    /// Loads original artwork bytes from the unified disk cache, SQLite cache, or embedded audio tags
+    /// without duplicating disk naming schemes across Now Playing, CarPlay, and Widgets.
+    public func loadOriginalData(
+        artworkHash: String?,
+        trackFilePath: String? = nil
+    ) async -> Data? {
+        let effectiveHash: String
+        if let artworkHash, !artworkHash.isEmpty {
+            effectiveHash = artworkHash
+        } else if let trackFilePath, !trackFilePath.isEmpty {
+            effectiveHash = "path_\(Self.sha256Hex(Data(trackFilePath.utf8)))"
+        } else {
+            return nil
+        }
+
+        let sanitized = Self.sanitizeHash(effectiveHash)
+        if stateQueue.sync(execute: { missingHashes.contains(sanitized) }) {
+            return nil
+        }
+
+        let originalURL = originalDiskURL(forHash: effectiveHash)
+        if let diskData = try? Data(contentsOf: originalURL), !diskData.isEmpty {
+            return diskData
+        }
+
+        if let artworkHash, !artworkHash.isEmpty, let db = currentDatabase(),
+           let cached = try? await db.fetchArtwork(hash: artworkHash), !cached.data.isEmpty {
+            let data = cached.data
+            diskWriteQueue.async { [weak self] in
+                guard let self else { return }
+                try? FileManager.default.createDirectory(at: self.cacheDirectory, withIntermediateDirectories: true)
+                try? data.write(to: originalURL, options: [.atomic])
+                self.noteDiskWriteAndSchedulePruneIfNeeded()
+            }
+            return data
+        }
+
+        if let trackFilePath, !trackFilePath.isEmpty, FileManager.default.fileExists(atPath: trackFilePath) {
+            let extractedData: Data? = await withCheckedContinuation { continuation in
+                decodeQueue.async {
+                    self.decodeSemaphore.wait()
+                    defer { self.decodeSemaphore.signal() }
+                    let url = URL(fileURLWithPath: trackFilePath)
+                    let artworks = (try? MetadataIO.extractArtworks(from: url)) ?? []
+                    let preferred = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first
+                    continuation.resume(returning: preferred?.data)
+                }
+            }
+            if let data = extractedData, !data.isEmpty {
+                diskWriteQueue.async { [weak self] in
+                    guard let self else { return }
+                    try? FileManager.default.createDirectory(at: self.cacheDirectory, withIntermediateDirectories: true)
+                    try? data.write(to: originalURL, options: [.atomic])
+                    self.noteDiskWriteAndSchedulePruneIfNeeded()
+                }
+                return data
+            }
+        }
+
+        stateQueue.sync {
+            if missingHashes.count > 4_096 {
+                missingHashes.removeAll(keepingCapacity: true)
+            }
+            missingHashes.insert(sanitized)
+        }
+        return nil
+    }
+
+    /// Ensures a compact JPEG thumbnail exists on disk for WidgetKit / Live Activities (strict memory cap)
+    /// reusing the unified `thumb_<hash>_<px>.jpg` cache file.
+    public func ensureWidgetThumbnailPath(
+        artworkHash: String?,
+        trackFilePath: String? = nil,
+        maxPixelSize: Int = 300
+    ) async -> String? {
+        let bucketSize = Self.quantizedPixelSize(maxPixelSize)
+        let effectiveHash: String
+        if let artworkHash, !artworkHash.isEmpty {
+            effectiveHash = artworkHash
+        } else if let trackFilePath, !trackFilePath.isEmpty {
+            effectiveHash = "path_\(Self.sha256Hex(Data(trackFilePath.utf8)))"
+        } else {
+            return nil
+        }
+
+        let thumbURL = thumbnailDiskURL(forHash: effectiveHash, maxPixelSize: bucketSize)
+        if FileManager.default.fileExists(atPath: thumbURL.path) {
+            return thumbURL.path
+        }
+
+        guard let image = await loadImage(
+            artworkHash: artworkHash,
+            trackFilePath: trackFilePath,
+            maxPixelSize: bucketSize
+        ) else {
+            return nil
+        }
+
+        if FileManager.default.fileExists(atPath: thumbURL.path) {
+            return thumbURL.path
+        }
+        return await withCheckedContinuation { continuation in
+            diskWriteQueue.async { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                try? FileManager.default.createDirectory(at: self.cacheDirectory, withIntermediateDirectories: true)
+                if let jpeg = image.jpegData(compressionQuality: 0.80) {
+                    try? jpeg.write(to: thumbURL, options: [.atomic])
+                    self.noteDiskWriteAndSchedulePruneIfNeeded()
+                    continuation.resume(returning: thumbURL.path)
+                } else {
+                    continuation.resume(returning: nil)
+                }
             }
         }
     }
@@ -371,6 +532,13 @@ public final class MobileArtworkCache: @unchecked Sendable {
             }
         }
 
+        let sanitizedEffective = Self.sanitizeHash(effectiveHash)
+        stateQueue.sync {
+            if missingHashes.count > 4_096 {
+                missingHashes.removeAll(keepingCapacity: true)
+            }
+            missingHashes.insert(sanitizedEffective)
+        }
         return nil
     }
 
@@ -399,15 +567,44 @@ public final class MobileArtworkCache: @unchecked Sendable {
     private func storeInMemory(_ image: UIImage, forKey key: String) {
         let cost = Self.estimatedByteCost(for: image)
         memoryCache.setObject(image, forKey: key as NSString, cost: cost)
+        if let atIdx = key.firstIndex(of: "@") {
+            let sanitized = String(key[..<atIdx])
+            stateQueue.sync {
+                cachedKeysBySanitizedHash[sanitized, default: []].insert(key)
+            }
+        }
     }
 
     private func writeThumbnailToDisk(_ image: UIImage, to url: URL) {
-        decodeQueue.async { [weak self] in
+        diskWriteQueue.async { [weak self] in
             guard let self else { return }
             try? FileManager.default.createDirectory(at: self.cacheDirectory, withIntermediateDirectories: true)
             guard let jpeg = image.jpegData(compressionQuality: 0.85) else { return }
             try? jpeg.write(to: url, options: [.atomic])
+            self.noteDiskWriteAndSchedulePruneIfNeeded()
+        }
+    }
+
+    private func noteDiskWriteAndSchedulePruneIfNeeded() {
+        let shouldPrune: Bool = stateQueue.sync {
+            pendingWritesSincePrune += 1
+            let enoughWrites = pendingWritesSincePrune >= 64
+            let enoughTime = Date().timeIntervalSince(lastDiskPruneDate) >= 60.0
+            guard !isPruneScheduled && (enoughWrites || (pendingWritesSincePrune >= 12 && enoughTime)) else {
+                return false
+            }
+            isPruneScheduled = true
+            pendingWritesSincePrune = 0
+            lastDiskPruneDate = Date()
+            return true
+        }
+        guard shouldPrune else { return }
+        diskWriteQueue.async { [weak self] in
+            guard let self else { return }
             self.pruneDiskCacheIfNeeded()
+            self.stateQueue.sync {
+                self.isPruneScheduled = false
+            }
         }
     }
 

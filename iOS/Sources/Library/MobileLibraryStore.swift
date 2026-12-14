@@ -308,13 +308,19 @@ public final class MobileLibraryStore: ObservableObject {
     private var playbackStateCancellables: Set<AnyCancellable> = []
 
     private var tracksByID: [UUID: Track] = [:]
+    private var trackIndexByID: [UUID: Int] = [:]
     private var albumsByID: [String: GroupedAlbum] = [:]
     private var albumIDByTrackID: [UUID: String] = [:]
     private var sourceNamesByID: [UUID: String] = [:]
     private var smartPlaylistTracksByID: [UUID: [Track]] = [:]
+    private var cachedRecentlyAddedAlbums: [GroupedAlbum] = []
+    private var cachedRecentlyAddedTracks: [Track] = []
+    private var cachedMostPlayedTracks: [Track] = []
+    private var cachedLovedTracks: [Track] = []
     private var fuzzyIndex: FuzzyLibrarySearchIndex = FuzzyLibrarySearchIndex(tracks: [], playlists: [])
     private let smartEvaluator = SmartPlaylistEvaluator()
     private var notificationCancellable: AnyCancellable?
+    private var trackDeltaCancellable: AnyCancellable?
     private var activeReloadGeneration: UInt64 = 0
     private var hasCheckedRelocatedContainerPaths = false
 
@@ -375,6 +381,14 @@ public final class MobileLibraryStore: ObservableObject {
                 Task { [weak self] in
                     await self?.reload()
                 }
+            }
+
+        trackDeltaCancellable = NotificationCenter.default
+            .publisher(for: .sonoKeepMobileTrackMetadataDidChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let self, (notification.object as? MobileLibraryStore) !== self else { return }
+                self.applyTrackMetadataDeltaNotification(notification)
             }
     }
 
@@ -437,6 +451,7 @@ public final class MobileLibraryStore: ObservableObject {
     private struct ReloadSnapshot: Sendable {
         let tracks: [Track]
         let tracksByID: [UUID: Track]
+        let trackIndexByID: [UUID: Int]
         let groupedAlbums: [GroupedAlbum]
         let albumsByID: [String: GroupedAlbum]
         let albumIDByTrackID: [UUID: String]
@@ -452,6 +467,10 @@ public final class MobileLibraryStore: ObservableObject {
         let savedQueues: [SavedQueue]
         let playHistoryStats: ListeningStatsSummary
         let thisTimeLastYearTracks: [Track]
+        let recentlyAddedAlbums: [GroupedAlbum]
+        let recentlyAddedTracks: [Track]
+        let mostPlayedTracks: [Track]
+        let lovedTracks: [Track]
         let fuzzyIndex: FuzzyLibrarySearchIndex
     }
 
@@ -497,7 +516,12 @@ public final class MobileLibraryStore: ObservableObject {
 
                 var byID: [UUID: Track] = [:]
                 byID.reserveCapacity(allTracks.count)
-                for t in allTracks { byID[t.id] = t }
+                var indexByID: [UUID: Int] = [:]
+                indexByID.reserveCapacity(allTracks.count)
+                for (idx, t) in allTracks.enumerated() {
+                    byID[t.id] = t
+                    indexByID[t.id] = idx
+                }
 
                 let grouped = AlbumGrouper.group(tracks: allTracks)
                 var albumMap: [String: GroupedAlbum] = [:]
@@ -550,9 +574,15 @@ public final class MobileLibraryStore: ObservableObject {
                     }
                 }
 
+                let recentAlbums = Self.computeRecentlyAddedAlbums(from: grouped, limit: 64)
+                let recentTracks = Self.computeRecentlyAddedTracks(from: allTracks, limit: 64)
+                let mostPlayed = Self.computeMostPlayedTracks(from: allTracks, limit: 64)
+                let loved = Self.computeLovedTracks(from: allTracks, limit: 128)
+
                 return ReloadSnapshot(
                     tracks: allTracks,
                     tracksByID: byID,
+                    trackIndexByID: indexByID,
                     groupedAlbums: grouped,
                     albumsByID: albumMap,
                     albumIDByTrackID: albumIDs,
@@ -568,6 +598,10 @@ public final class MobileLibraryStore: ObservableObject {
                     savedQueues: queues,
                     playHistoryStats: stats,
                     thisTimeLastYearTracks: Array(lastYearTracks.prefix(30)),
+                    recentlyAddedAlbums: recentAlbums,
+                    recentlyAddedTracks: recentTracks,
+                    mostPlayedTracks: mostPlayed,
+                    lovedTracks: loved,
                     fuzzyIndex: index
                 )
             }.value
@@ -576,6 +610,7 @@ public final class MobileLibraryStore: ObservableObject {
 
             self.tracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
+            self.trackIndexByID = snapshot.trackIndexByID
             self.groupedAlbums = snapshot.groupedAlbums
             self.albumsByID = snapshot.albumsByID
             self.albumIDByTrackID = snapshot.albumIDByTrackID
@@ -591,6 +626,10 @@ public final class MobileLibraryStore: ObservableObject {
             self.savedQueues = snapshot.savedQueues
             self.playHistoryStats = snapshot.playHistoryStats
             self.thisTimeLastYearTracks = snapshot.thisTimeLastYearTracks
+            self.cachedRecentlyAddedAlbums = snapshot.recentlyAddedAlbums
+            self.cachedRecentlyAddedTracks = snapshot.recentlyAddedTracks
+            self.cachedMostPlayedTracks = snapshot.mostPlayedTracks
+            self.cachedLovedTracks = snapshot.lovedTracks
             self.fuzzyIndex = snapshot.fuzzyIndex
             self.searchIndexVersion &+= 1
             self.hasCompletedInitialLoad = true
@@ -665,6 +704,38 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     public func recentlyAddedAlbums(limit: Int = 16) -> [GroupedAlbum] {
+        let clamped = max(1, limit)
+        if clamped <= cachedRecentlyAddedAlbums.count || cachedRecentlyAddedAlbums.count == groupedAlbums.count {
+            return Array(cachedRecentlyAddedAlbums.prefix(clamped))
+        }
+        return Self.computeRecentlyAddedAlbums(from: groupedAlbums, limit: clamped)
+    }
+
+    public func recentlyAddedTracks(limit: Int = 24) -> [Track] {
+        let clamped = max(1, limit)
+        if clamped <= cachedRecentlyAddedTracks.count || cachedRecentlyAddedTracks.count == tracks.count {
+            return Array(cachedRecentlyAddedTracks.prefix(clamped))
+        }
+        return Self.computeRecentlyAddedTracks(from: tracks, limit: clamped)
+    }
+
+    public func mostPlayedTracks(limit: Int = 20) -> [Track] {
+        let clamped = max(1, limit)
+        if clamped <= cachedMostPlayedTracks.count || cachedMostPlayedTracks.count < 64 {
+            return Array(cachedMostPlayedTracks.prefix(clamped))
+        }
+        return Self.computeMostPlayedTracks(from: tracks, limit: clamped)
+    }
+
+    public func lovedTracks(limit: Int = 50) -> [Track] {
+        let clamped = max(1, limit)
+        if clamped <= cachedLovedTracks.count || cachedLovedTracks.count < 128 {
+            return Array(cachedLovedTracks.prefix(clamped))
+        }
+        return Self.computeLovedTracks(from: tracks, limit: clamped)
+    }
+
+    private nonisolated static func computeRecentlyAddedAlbums(from groupedAlbums: [GroupedAlbum], limit: Int) -> [GroupedAlbum] {
         let sorted = groupedAlbums.sorted { lhs, rhs in
             let lDate = lhs.tracks.map(\.dateAdded).max() ?? .distantPast
             let rDate = rhs.tracks.map(\.dateAdded).max() ?? .distantPast
@@ -674,7 +745,7 @@ public final class MobileLibraryStore: ObservableObject {
         return Array(sorted.prefix(max(1, limit)))
     }
 
-    public func recentlyAddedTracks(limit: Int = 24) -> [Track] {
+    private nonisolated static func computeRecentlyAddedTracks(from tracks: [Track], limit: Int) -> [Track] {
         let sorted = tracks.sorted { lhs, rhs in
             if lhs.dateAdded != rhs.dateAdded { return lhs.dateAdded > rhs.dateAdded }
             return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
@@ -682,7 +753,7 @@ public final class MobileLibraryStore: ObservableObject {
         return Array(sorted.prefix(max(1, limit)))
     }
 
-    public func mostPlayedTracks(limit: Int = 20) -> [Track] {
+    private nonisolated static func computeMostPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
         let played = tracks.filter { $0.playCount > 0 }.sorted { lhs, rhs in
             if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
             let lDate = lhs.lastPlayed ?? .distantPast
@@ -693,7 +764,7 @@ public final class MobileLibraryStore: ObservableObject {
         return Array(played.prefix(max(1, limit)))
     }
 
-    public func lovedTracks(limit: Int = 50) -> [Track] {
+    private nonisolated static func computeLovedTracks(from tracks: [Track], limit: Int) -> [Track] {
         let loved = tracks.filter(\.isLoved).sorted { lhs, rhs in
             let lDate = lhs.lovedUpdatedAt ?? lhs.dateAdded
             let rDate = rhs.lovedUpdatedAt ?? rhs.dateAdded
@@ -864,13 +935,28 @@ public final class MobileLibraryStore: ObservableObject {
             } else {
                 try await database.setTracksLoved(trackIDs: trackIDs, isLoved: isLoved)
             }
-            await reload()
+            let now = Date()
+            applySurgicalTrackPatches(trackIDs: trackIDs) { track in
+                track.isLoved = isLoved
+                track.lovedUpdatedAt = now
+            }
             for id in trackIDs {
                 if let updated = tracksByID[id] {
                     onTrackUpdated?(updated)
                 }
             }
-            postLibraryDidChangeNotification()
+            if trackIDs.count == 1, let single = trackIDs.first {
+                NotificationCenter.default.post(
+                    name: .sonoKeepMobileTrackMetadataDidChange,
+                    object: self,
+                    userInfo: [
+                        MobileTrackDeltaUserInfoKey.trackID: single,
+                        MobileTrackDeltaUserInfoKey.isLoved: isLoved
+                    ]
+                )
+            } else {
+                postLibraryDidChangeNotification()
+            }
         } catch {
             lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
@@ -894,19 +980,175 @@ public final class MobileLibraryStore: ObservableObject {
             } else {
                 try await database.setTracksRating(trackIDs: trackIDs, rating: clamped)
             }
-            await reload()
+            let now = Date()
+            applySurgicalTrackPatches(trackIDs: trackIDs) { track in
+                track.rating = clamped
+                track.ratingUpdatedAt = now
+            }
             for id in trackIDs {
                 if let updated = tracksByID[id] {
                     onTrackUpdated?(updated)
                 }
             }
-            postLibraryDidChangeNotification()
+            if trackIDs.count == 1, let single = trackIDs.first {
+                NotificationCenter.default.post(
+                    name: .sonoKeepMobileTrackMetadataDidChange,
+                    object: self,
+                    userInfo: [
+                        MobileTrackDeltaUserInfoKey.trackID: single,
+                        MobileTrackDeltaUserInfoKey.rating: clamped
+                    ]
+                )
+            } else {
+                postLibraryDidChangeNotification()
+            }
         } catch {
             lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
                 fallback: "Couldn't update the rating. Try again."
             )
             MobileHaptics.error()
+        }
+    }
+
+    /// Surgical O(1)–O(k) in-memory metadata patch avoiding full 50k-track SQLite reloads on
+    /// play-count ticks, love toggles, and star ratings.
+    private func applyTrackMetadataDeltaNotification(_ notification: Notification) {
+        guard let info = notification.userInfo,
+              let trackID = info[MobileTrackDeltaUserInfoKey.trackID] as? UUID else {
+            return
+        }
+        let isLoved = info[MobileTrackDeltaUserInfoKey.isLoved] as? Bool
+        let rating = info[MobileTrackDeltaUserInfoKey.rating] as? Int
+        let playCount = info[MobileTrackDeltaUserInfoKey.playCount] as? Int
+        let lastPlayed = info[MobileTrackDeltaUserInfoKey.lastPlayed] as? Date
+        let rgDb = info[MobileTrackDeltaUserInfoKey.replayGainTrackDb] as? Double
+        let rgPeak = info[MobileTrackDeltaUserInfoKey.replayGainTrackPeak] as? Double
+
+        let now = Date()
+        applySurgicalTrackPatches(trackIDs: [trackID], refreshSmartPlaylists: isLoved != nil || rating != nil || playCount != nil) { track in
+            if let isLoved {
+                track.isLoved = isLoved
+                track.lovedUpdatedAt = now
+            }
+            if let rating {
+                track.rating = rating
+                track.ratingUpdatedAt = now
+            }
+            if let playCount {
+                track.playCount = playCount
+            }
+            if let lastPlayed {
+                track.lastPlayed = lastPlayed
+            }
+            if let rgDb {
+                track.replayGainTrackDb = rgDb
+            }
+            if let rgPeak {
+                track.replayGainTrackPeak = rgPeak
+            }
+        }
+        if playCount != nil {
+            let db = self.database
+            Task.detached(priority: .utility) { [weak self] in
+                guard let stats = try? await db.fetchListeningStats(topLimit: 25) else { return }
+                await MainActor.run { [weak self] in
+                    self?.playHistoryStats = stats
+                }
+            }
+        }
+    }
+
+    public func applySurgicalTrackPatches(
+        trackIDs: [UUID],
+        refreshSmartPlaylists: Bool = true,
+        mutate: (inout Track) -> Void
+    ) {
+        var touchedAlbumIDs = Set<String>()
+        var didMutate = false
+
+        for id in trackIDs {
+            guard var updated = tracksByID[id] else { continue }
+            mutate(&updated)
+            tracksByID[id] = updated
+            if let idx = trackIndexByID[id], tracks.indices.contains(idx), tracks[idx].id == id {
+                tracks[idx] = updated
+            }
+            if let albumID = albumIDByTrackID[id] {
+                touchedAlbumIDs.insert(albumID)
+            }
+            didMutate = true
+        }
+        guard didMutate else { return }
+
+        // Patch only the affected album(s) instead of re-grouping all 5,000 albums
+        if !touchedAlbumIDs.isEmpty {
+            for albumID in touchedAlbumIDs {
+                guard let existing = albumsByID[albumID] else { continue }
+                let updatedAlbumTracks = existing.tracks.map { tracksByID[$0.id] ?? $0 }
+                let rebuilt = GroupedAlbum(
+                    id: existing.id,
+                    title: existing.title,
+                    albumArtist: existing.albumArtist,
+                    releaseType: existing.releaseType,
+                    year: existing.year,
+                    discCount: existing.discCount,
+                    trackCount: updatedAlbumTracks.count,
+                    totalDurationSeconds: existing.totalDurationSeconds,
+                    artworkHash: existing.artworkHash,
+                    isCompilation: existing.isCompilation,
+                    isLossless: existing.isLossless,
+                    isHiRes: existing.isHiRes,
+                    genres: existing.genres,
+                    tracks: updatedAlbumTracks
+                )
+                albumsByID[albumID] = rebuilt
+                if let gIdx = groupedAlbums.firstIndex(where: { $0.id == albumID }) {
+                    groupedAlbums[gIdx] = rebuilt
+                }
+                if let rIdx = cachedRecentlyAddedAlbums.firstIndex(where: { $0.id == albumID }) {
+                    cachedRecentlyAddedAlbums[rIdx] = rebuilt
+                }
+            }
+        }
+
+        // Refresh lightweight Home top-N caches incrementally on background priority if large,
+        // or immediately for small libraries.
+        if tracks.count <= 2_500 {
+            cachedMostPlayedTracks = Self.computeMostPlayedTracks(from: tracks, limit: 64)
+            cachedLovedTracks = Self.computeLovedTracks(from: tracks, limit: 128)
+            if refreshSmartPlaylists && !smartPlaylists.isEmpty {
+                var nextSmart: [UUID: [Track]] = [:]
+                for playlist in smartPlaylists {
+                    nextSmart[playlist.id] = smartEvaluator.evaluate(playlist, tracks: tracks, sourceNames: sourceNamesByID)
+                }
+                smartPlaylistTracksByID = nextSmart
+            }
+        } else {
+            let trackSnapshot = tracks
+            let smartList = refreshSmartPlaylists ? smartPlaylists : []
+            let names = sourceNamesByID
+            Task.detached(priority: .utility) { [weak self] in
+                let mp = Self.computeMostPlayedTracks(from: trackSnapshot, limit: 64)
+                let lv = Self.computeLovedTracks(from: trackSnapshot, limit: 128)
+                var nextSmart: [UUID: [Track]]?
+                if !smartList.isEmpty {
+                    let evaluator = SmartPlaylistEvaluator()
+                    var map: [UUID: [Track]] = [:]
+                    for playlist in smartList {
+                        map[playlist.id] = evaluator.evaluate(playlist, tracks: trackSnapshot, sourceNames: names)
+                    }
+                    nextSmart = map
+                }
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.cachedMostPlayedTracks = mp
+                    self.cachedLovedTracks = lv
+                    if let nextSmart {
+                        self.smartPlaylistTracksByID = nextSmart
+                    }
+                }
+            }
         }
     }
 

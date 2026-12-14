@@ -865,12 +865,15 @@ public final class MobileAudioEngine {
     private nonisolated let activeStreamBox = MobileActiveStreamBox()
     private nonisolated let decodeLoopActive = CompatAtomicBool(false)
     private nonisolated let decodeCancelGeneration = CompatAtomicUInt64(0)
+    private nonisolated let decodeWakeCondition = NSCondition()
     private var currentGeneration: UInt64 = 0
 
     private nonisolated let pendingTransitionsBox = MobilePendingTransitionsBox()
 
     private nonisolated let liveRGBox = LiveReplayGainSettingsBox()
     private var pollTimer: Timer?
+    private var pendingEnginePauseTask: Task<Void, Never>?
+    private var isBackgroundPlaybackMode: Bool = false
     private var currentTrackDuration: Double = 0
     private var stopAtEndOfCurrentTrack: Bool = false
     private var endOfTrackFadeOutSeconds: Double = 2.0
@@ -900,10 +903,34 @@ public final class MobileAudioEngine {
         if let obs = routeObserver { NotificationCenter.default.removeObserver(obs) }
         if let obs = interruptionObserver { NotificationCenter.default.removeObserver(obs) }
         if let obs = resetObserver { NotificationCenter.default.removeObserver(obs) }
+        pendingEnginePauseTask?.cancel()
         pollTimer?.invalidate()
+        decodeWakeCondition.lock()
+        decodeWakeCondition.broadcast()
+        decodeWakeCondition.unlock()
         audioEngine?.stop()
         let stream = activeStreamBox.swap(nil)
         stream?.close()
+    }
+
+    /// Switches between foreground low-latency / 10 Hz UI polling and background battery-saving mode
+    /// (40 ms IO buffer + low-frequency event polling while keeping gapless playback smooth).
+    public func setBackgroundPlaybackMode(_ isBackground: Bool) {
+        guard isBackgroundPlaybackMode != isBackground else { return }
+        isBackgroundPlaybackMode = isBackground
+        if enableAudioSession {
+            try? AVAudioSession.sharedInstance().setPreferredIOBufferDuration(isBackground ? 0.040 : 0.012)
+        }
+        if pollTimer != nil {
+            stopPollTimer()
+            startPollTimer()
+        }
+    }
+
+    private func signalDecodeWake() {
+        decodeWakeCondition.lock()
+        decodeWakeCondition.broadcast()
+        decodeWakeCondition.unlock()
     }
 
     // MARK: - Format Support & Refusal (10 Supported Mobile Formats; Explicit DSD & WMA Refusal)
@@ -1066,9 +1093,12 @@ public final class MobileAudioEngine {
         }
 
         // 3. Cancel previous decode loop and bump generation
+        pendingEnginePauseTask?.cancel()
+        pendingEnginePauseTask = nil
         currentGeneration &+= 1
         let gen = currentGeneration
         decodeCancelGeneration.store(gen, ordering: .releasing)
+        signalDecodeWake()
 
         clearPendingTransitions()
         status = .loading
@@ -1222,6 +1252,8 @@ public final class MobileAudioEngine {
     }
 
     public func pause() {
+        pendingEnginePauseTask?.cancel()
+        pendingEnginePauseTask = nil
         guard let ctx = renderContext else {
             status = .paused
             return
@@ -1231,9 +1263,18 @@ public final class MobileAudioEngine {
         if currentTrack != nil {
             status = .paused
         }
+        // Let the click-free 12 ms mute ramp complete, then pause AVAudioEngine so the RT audio
+        // thread stops waking 100x/sec while paused and locked.
+        pendingEnginePauseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 35_000_000)
+            guard !Task.isCancelled, let self, self.status != .playing else { return }
+            self.audioEngine?.pause()
+        }
     }
 
     public func resume() {
+        pendingEnginePauseTask?.cancel()
+        pendingEnginePauseTask = nil
         guard let ctx = renderContext, currentTrack != nil else { return }
         if enableAudioSession {
             activateAudioSessionIfNeeded(preferredSampleRate: configuredOutputSampleRate)
@@ -1243,11 +1284,15 @@ public final class MobileAudioEngine {
         startAudioEngineIfNeeded()
         status = .playing
         startPollTimer()
+        signalDecodeWake()
     }
 
     public func stop() {
+        pendingEnginePauseTask?.cancel()
+        pendingEnginePauseTask = nil
         currentGeneration &+= 1
         decodeCancelGeneration.store(currentGeneration, ordering: .releasing)
+        signalDecodeWake()
         stopPollTimer()
 
         renderContext?.isPlayingFlag.store(false, ordering: .releasing)
@@ -1272,7 +1317,9 @@ public final class MobileAudioEngine {
         telemetryTap.requestFlush()
         guard let ctx = renderContext, currentTrack != nil else { return }
         let target = max(0.0, min(currentTrackDuration > 0 ? currentTrackDuration : seconds, seconds))
-        // Bump generation so any active decode loop exits immediately (<= 15 ms) before seeking
+        // Bump generation so any active decode loop exits immediately before seeking
+        pendingEnginePauseTask?.cancel()
+        pendingEnginePauseTask = nil
         currentGeneration &+= 1
         let gen = currentGeneration
 
@@ -1280,6 +1327,7 @@ public final class MobileAudioEngine {
 
         let wasPlaying = (status == .playing)
         decodeCancelGeneration.store(gen, ordering: .releasing)
+        signalDecodeWake()
         ctx.isPlayingFlag.store(false, ordering: .releasing)
         clearPendingTransitions()
 
@@ -1454,6 +1502,7 @@ public final class MobileAudioEngine {
     ) {
         let loopActive = decodeLoopActive
         let cancelGen = decodeCancelGeneration
+        let wakeCondition = decodeWakeCondition
         let rgBox = liveRGBox
         let transitionsBox = pendingTransitionsBox
 
@@ -1465,12 +1514,19 @@ public final class MobileAudioEngine {
             var bufL = [Float](repeating: 0, count: chunkFrames)
             var bufR = [Float](repeating: 0, count: chunkFrames)
             let outRate = context.outputSampleRate
+            let lowWatermarkFree = max(chunkFrames, context.ringBuffer.capacityFrames / 3)
 
             while cancelGen.load(ordering: .acquiring) == generation {
                 let free = context.ringBuffer.availableToWrite
-                if free < chunkFrames {
-                    // Ring buffer is comfortably full (~2.5s buffered); sleep briefly to keep CPU/battery low
-                    Thread.sleep(forTimeInterval: 0.015)
+                if free < lowWatermarkFree {
+                    // Ring buffer is comfortably filled (>66% of 2.5s); wait on condition variable so
+                    // cancel/seek wakes in 0 ms while steady-state playback uses <=5 wakeups/sec instead of 67/sec.
+                    let waitInterval = context.isPlayingFlag.load(ordering: .acquiring) ? 0.20 : 0.40
+                    wakeCondition.lock()
+                    if cancelGen.load(ordering: .acquiring) == generation {
+                        _ = wakeCondition.wait(until: Date().addingTimeInterval(waitInterval))
+                    }
+                    wakeCondition.unlock()
                     continue
                 }
 
@@ -1548,7 +1604,11 @@ public final class MobileAudioEngine {
                             if step > 0 {
                                 written += step
                             } else {
-                                Thread.sleep(forTimeInterval: 0.010)
+                                wakeCondition.lock()
+                                if cancelGen.load(ordering: .acquiring) == generation {
+                                    _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
+                                }
+                                wakeCondition.unlock()
                             }
                         }
                     }
@@ -1665,7 +1725,7 @@ public final class MobileAudioEngine {
         } catch {
             try? session.setCategory(.playback, mode: .default, options: [])
         }
-        try? session.setPreferredIOBufferDuration(0.010)
+        try? session.setPreferredIOBufferDuration(isBackgroundPlaybackMode ? 0.040 : 0.012)
     }
 
     private func activateAudioSessionIfNeeded(preferredSampleRate: Double) {
@@ -1802,11 +1862,13 @@ public final class MobileAudioEngine {
 
     private func startPollTimer() {
         guard pollTimer == nil else { return }
-        let timer = Timer(timeInterval: 0.10, repeats: true) { [weak self] _ in
+        let interval: TimeInterval = isBackgroundPlaybackMode ? 0.75 : 0.10
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.drainRenderEventsAndUpdateProgress()
             }
         }
+        timer.tolerance = isBackgroundPlaybackMode ? 0.20 : 0.02
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
     }

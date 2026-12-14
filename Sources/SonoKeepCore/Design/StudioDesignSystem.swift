@@ -2301,9 +2301,6 @@ public struct StudioListeningPreferences: Codable, Sendable, Hashable {
         if copy.mobileStage.isStudioPass {
             copy.mobileStage = baseline.mobileStage.isStudioPass ? .standard : baseline.mobileStage
         }
-        if copy.iPadArrangement.isStudioPass {
-            copy.iPadArrangement = baseline.iPadArrangement.isStudioPass ? .library : baseline.iPadArrangement
-        }
         return copy
     }
 
@@ -2462,9 +2459,6 @@ public struct StudioPreviewPatch: Sendable, Hashable {
             }
             if (platform == .iOS || platform == .iPadOS || platform == .all), listening.mobileStage.isStudioPass {
                 result.append(.mobilePlayerStage)
-            }
-            if (platform == .iPadOS || platform == .all), listening.iPadArrangement.isStudioPass {
-                result.append(.iPadWorkspaceCustomisation)
             }
         }
         return result

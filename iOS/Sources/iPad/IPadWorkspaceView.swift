@@ -749,7 +749,7 @@ struct IPadStudioControls: View {
     @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        Section("This window · Studio Pass") {
+        Section("This Window") {
             Picker("Arrangement", selection: studio.binding(\.listening.iPadArrangement)) {
                 ForEach(StudioIPadArrangement.allCases) { Text($0.displayName).tag($0) }
             }
@@ -760,6 +760,8 @@ struct IPadStudioControls: View {
             Picker("Dock", selection: studio.binding(\.listening.iPadDockHeight)) {
                 ForEach(StudioTransportHeight.allCases) { Text($0.displayName).tag($0) }
             }
+        }
+        Section("Songs Browser") {
             Toggle("Thumbnail Facets on Songs", isOn: studio.binding(\.iPadThumbnailFacets))
             if studio.value.iPadThumbnailFacets {
                 Picker("Thumbnail Size", selection: studio.binding(\.iPadThumbnailSize)) {
