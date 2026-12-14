@@ -435,12 +435,14 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
     public var musicBrainzArtistID: String?
     public var discogsReleaseID: String?
 
-    // Play stats & ratings (0...100 where 20 = 1 star, 100 = 5 stars)
+    // Play stats & ratings (0...100 where 20 = 1 star, 10 = half star, 100 = 5 stars)
     public var rating: Int
     public var playCount: Int
     public var skipCount: Int
     public var lastPlayed: Date?
     public var isLoved: Bool
+    /// When true, skipped automatically in Shuffle and Auto-DJ while remaining manually playable (B3).
+    public var isSkippedInAutomation: Bool
 
     // Schema v4 spectral analysis, resume position & release classification
     public var spectralVerdict: String?
@@ -552,6 +554,7 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         skipCount: Int = 0,
         lastPlayed: Date? = nil,
         isLoved: Bool = false,
+        isSkippedInAutomation: Bool = false,
         hasLyricsFlag: Bool? = nil,
         spectralVerdict: String? = nil,
         effectiveCutoffHz: Double? = nil,
@@ -657,6 +660,7 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         self.skipCount = skipCount
         self.lastPlayed = lastPlayed
         self.isLoved = isLoved
+        self.isSkippedInAutomation = isSkippedInAutomation
         self.hasLyricsFlag = hasLyricsFlag
         self.spectralVerdict = spectralVerdict
         self.effectiveCutoffHz = effectiveCutoffHz
@@ -689,7 +693,7 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         case composers, work, movement, movementNumber, movementTotal, conductors, performers, orchestra
         case moods, styles, customFields
         case musicBrainzTrackID, musicBrainzRecordingID, musicBrainzReleaseID, musicBrainzArtistID, discogsReleaseID
-        case rating, playCount, skipCount, lastPlayed, isLoved
+        case rating, playCount, skipCount, lastPlayed, isLoved, isSkippedInAutomation
         case spectralVerdict, effectiveCutoffHz, resumePositionSeconds, albumType
         case userEditedFields, hasLegacyMetadataGuard
         case contentSHA256, albumReleaseType, ratingUpdatedAt, lovedUpdatedAt, tagsUpdatedAt, playCountSyncedBaseline
@@ -800,6 +804,7 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         self.skipCount = try c.decodeIfPresent(Int.self, forKey: .skipCount) ?? 0
         self.lastPlayed = try c.decodeIfPresent(Date.self, forKey: .lastPlayed)
         self.isLoved = try c.decodeIfPresent(Bool.self, forKey: .isLoved) ?? false
+        self.isSkippedInAutomation = try c.decodeIfPresent(Bool.self, forKey: .isSkippedInAutomation) ?? false
 
         self.spectralVerdict = try c.decodeIfPresent(String.self, forKey: .spectralVerdict)
         self.effectiveCutoffHz = try c.decodeIfPresent(Double.self, forKey: .effectiveCutoffHz)
@@ -1006,6 +1011,7 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
     public let rating: Int
     public let playCount: Int
     public let loved: Bool
+    public let isSkippedInAutomation: Bool
     public let dynamicRange: Int?
     public let spectralVerdict: String?
     public let albumType: String?
@@ -1038,6 +1044,7 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
         rating: Int = 0,
         playCount: Int = 0,
         loved: Bool = false,
+        isSkippedInAutomation: Bool = false,
         dynamicRange: Int? = nil,
         spectralVerdict: String? = nil,
         albumType: String? = nil,
@@ -1069,6 +1076,7 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
         self.rating = rating
         self.playCount = playCount
         self.loved = loved
+        self.isSkippedInAutomation = isSkippedInAutomation
         self.dynamicRange = dynamicRange
         self.spectralVerdict = spectralVerdict
         self.albumType = albumType
@@ -1102,6 +1110,7 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
         self.rating = track.rating
         self.playCount = track.playCount
         self.loved = track.isLoved
+        self.isSkippedInAutomation = track.isSkippedInAutomation
         self.dynamicRange = track.dynamicRangeDR
         self.spectralVerdict = track.spectralVerdict
         self.albumType = track.albumType
@@ -1117,7 +1126,7 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case id, title, artist, album, albumArtist, genre, year, duration
         case trackNumber, discNumber, format, sampleRate, bitDepth, bitrateKbps
-        case isLossless, isHiRes, isOffline, rating, playCount, loved
+        case isLossless, isHiRes, isOffline, rating, playCount, loved, isSkippedInAutomation
         case dynamicRange, spectralVerdict, albumType, resumePositionSeconds
         case dateAdded, composer, work, movement, conductor, replayGainTrackDb
     }
@@ -1144,6 +1153,7 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
         self.rating = try c.decodeIfPresent(Int.self, forKey: .rating) ?? 0
         self.playCount = try c.decodeIfPresent(Int.self, forKey: .playCount) ?? 0
         self.loved = try c.decodeIfPresent(Bool.self, forKey: .loved) ?? false
+        self.isSkippedInAutomation = try c.decodeIfPresent(Bool.self, forKey: .isSkippedInAutomation) ?? false
         self.dynamicRange = try c.decodeIfPresent(Int.self, forKey: .dynamicRange)
         self.spectralVerdict = try c.decodeIfPresent(String.self, forKey: .spectralVerdict)
         self.albumType = try c.decodeIfPresent(String.self, forKey: .albumType)

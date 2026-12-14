@@ -488,6 +488,7 @@ public enum TrackContextMenuAction: Equatable, Hashable, Sendable {
     case separator
     case rating
     case toggleLove
+    case toggleSkipInAutomation
     case addToPlaylist
     case removeFromPlaylist
     case getInfo
@@ -543,6 +544,7 @@ public struct TrackContextMenuContext: Equatable, Sendable {
     public let targetCount: Int
     public let uniformRating: Int?
     public let allLoved: Bool?
+    public let allSkippedInAutomation: Bool?
     public let hasOnlineTarget: Bool
     public let manualPlaylistDestinationID: UUID?
     public let manualPlaylists: [TrackContextMenuPlaylistOption]
@@ -561,6 +563,7 @@ public struct TrackContextMenuContext: Equatable, Sendable {
         targetCount: Int,
         uniformRating: Int?,
         allLoved: Bool?,
+        allSkippedInAutomation: Bool? = nil,
         hasOnlineTarget: Bool,
         manualPlaylistDestinationID: UUID?,
         manualPlaylists: [TrackContextMenuPlaylistOption],
@@ -578,6 +581,7 @@ public struct TrackContextMenuContext: Equatable, Sendable {
         self.targetCount = targetCount
         self.uniformRating = uniformRating
         self.allLoved = allLoved
+        self.allSkippedInAutomation = allSkippedInAutomation
         self.hasOnlineTarget = hasOnlineTarget
         self.manualPlaylistDestinationID = manualPlaylistDestinationID
         self.manualPlaylists = manualPlaylists
@@ -632,6 +636,7 @@ public struct TrackContextMenuContext: Equatable, Sendable {
             targetCount: effectiveTargets.count,
             uniformRating: uniformRating,
             allLoved: effectiveTargets.allSatisfy(\.isLoved),
+            allSkippedInAutomation: effectiveTargets.allSatisfy(\.isSkippedInAutomation),
             hasOnlineTarget: effectiveTargets.contains { !$0.isOffline },
             manualPlaylistDestinationID: manualPlaylistID,
             manualPlaylists: manualPlaylists,
@@ -670,6 +675,7 @@ public struct TrackContextMenuContext: Equatable, Sendable {
             targetCount: effectiveCount,
             uniformRating: effectiveCount == 1 ? primary.rating : nil,
             allLoved: effectiveCount == 1 ? primary.loved : nil,
+            allSkippedInAutomation: effectiveCount == 1 ? primary.isSkippedInAutomation : nil,
             hasOnlineTarget: hasOnlineTarget ?? (effectiveCount == 1 ? !primary.isOffline : true),
             manualPlaylistDestinationID: manualPlaylistID,
             manualPlaylists: manualPlaylists,
@@ -707,7 +713,7 @@ public enum TrackContextMenuDescriptor {
         }
 
         if !context.filterCandidates.isEmpty {
-            items.append(.init(action: .filterLibrary, title: "Filter Library by…", symbolName: "line.3.horizontal.decrease"))
+            items.append(.init(action: .filterLibrary, title: "Filter by Metadata (Middle-click)…", symbolName: "line.3.horizontal.decrease"))
         }
 
         items.append(.init(action: .openInNewTab, title: "Open in New Tab", symbolName: "plus.square.on.square"))
@@ -726,6 +732,14 @@ public enum TrackContextMenuDescriptor {
             loveSymbol = "heart"
         }
         items.append(.init(action: .toggleLove, title: loveTitle, symbolName: loveSymbol))
+
+        let skipTitle: String
+        if let allSkipped = context.allSkippedInAutomation {
+            skipTitle = allSkipped ? "Allow in Automation" : "Skip in Automation"
+        } else {
+            skipTitle = "Skip in Automation"
+        }
+        items.append(.init(action: .toggleSkipInAutomation, title: skipTitle, symbolName: "nosign"))
 
         items.append(.init(action: .addToPlaylist, title: "Add to Playlist", symbolName: "music.note.list"))
 
@@ -803,6 +817,7 @@ internal final class SonoKeepNSTableView: NSTableView {
     var canPaste: (() -> Bool)?
     var canDelete: (() -> Bool)?
     var onContextMenuRequested: ((Int) -> NSMenu?)?
+    var onMiddleClickCell: ((Int, String) -> Void)?
     var isGroupRow: ((Int) -> Bool)?
     var isEditingInline: (() -> Bool)?
 
@@ -848,6 +863,25 @@ internal final class SonoKeepNSTableView: NSTableView {
     @objc func delete(_ sender: Any?) {
         guard !currentlyEditing else { return }
         onDeletePressed?(false)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        if event.buttonNumber == 2 {
+            let pt = convert(event.locationInWindow, from: nil)
+            let clickedRow = row(at: pt)
+            let clickedCol = column(at: pt)
+            if clickedRow >= 0,
+               clickedCol >= 0,
+               clickedCol < tableColumns.count,
+               !(isGroupRow?(clickedRow) ?? false) {
+                let colID = tableColumns[clickedCol].identifier.rawValue
+                if colID != "rating" {
+                    onMiddleClickCell?(clickedRow, colID)
+                    return
+                }
+            }
+        }
+        super.otherMouseUp(with: event)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -1120,13 +1154,15 @@ private final class TrackTextCellView: NSTableCellView {
 internal final class StarRatingCellView: NSTableCellView {
     var onRatingSelected: ((Int) -> Void)?
     private var currentRating: Int = 0
+    private var isSkippedInAutomation: Bool = false
     private var isOfflineRow: Bool = false
-    private var hoveredStar: Int? = nil
+    private var hoveredRating: Int? = nil
     private var hoverAccentColor: NSColor = .controlAccentColor
     private var currentPalette: SKTokens.Palette = SKTokens.palette(for: .studio)
     private var trackingAreaRef: NSTrackingArea?
 
     private let stackView = NSStackView()
+    private let skippedIndicatorView = NSImageView()
     internal private(set) var starButtons: [NSButton] = []
 
     override var backgroundStyle: NSView.BackgroundStyle {
@@ -1148,6 +1184,8 @@ internal final class StarRatingCellView: NSTableCellView {
         super.init(coder: coder)
         setup()
     }
+
+    override var acceptsFirstResponder: Bool { true }
 
     private func setup() {
         stackView.orientation = .horizontal
@@ -1178,6 +1216,19 @@ internal final class StarRatingCellView: NSTableCellView {
             starButtons.append(btn)
             stackView.addArrangedSubview(btn)
         }
+
+        skippedIndicatorView.translatesAutoresizingMaskIntoConstraints = false
+        skippedIndicatorView.isHidden = true
+        skippedIndicatorView.toolTip = "Skipped in Shuffle and Auto-DJ. You can still play this track manually."
+        skippedIndicatorView.setAccessibilityLabel("Skipped in Automation")
+        NSLayoutConstraint.activate([
+            skippedIndicatorView.widthAnchor.constraint(equalToConstant: 11),
+            skippedIndicatorView.heightAnchor.constraint(equalToConstant: 11)
+        ])
+        stackView.addArrangedSubview(skippedIndicatorView)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("Track rating")
     }
 
     override func updateTrackingAreas() {
@@ -1197,82 +1248,218 @@ internal final class StarRatingCellView: NSTableCellView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         // Prevent accidental pointer rating clicks on first click into an unselected row unless hovered, selected, or VoiceOver is active.
-        guard isRowSelected || hoveredStar != nil || NSWorkspace.shared.isVoiceOverEnabled else {
+        guard isRowSelected || hoveredRating != nil || NSWorkspace.shared.isVoiceOverEnabled else {
             return nil
         }
         return super.hitTest(point)
     }
 
-    override func mouseMoved(with event: NSEvent) {
-        let pt = convert(event.locationInWindow, from: nil)
-        var matched: Int? = nil
+    private func halfStarRating(at pointInSelf: NSPoint) -> Int? {
         for btn in starButtons {
             let btnFrame = convert(btn.bounds, from: btn)
-            if btnFrame.insetBy(dx: -1, dy: -4).contains(pt) {
-                matched = btn.tag
-                break
+            if btnFrame.insetBy(dx: -1, dy: -4).contains(pointInSelf) {
+                let localMidX = btnFrame.midX
+                let isLeftHalf = pointInSelf.x < localMidX
+                let full = btn.tag * 20
+                return isLeftHalf ? (full - 10) : full
             }
         }
-        if hoveredStar != matched {
-            hoveredStar = matched
+        return nil
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        let matched = halfStarRating(at: pt)
+        if hoveredRating != matched {
+            hoveredRating = matched
             applyStarAppearance()
         }
     }
 
     override func mouseExited(with event: NSEvent) {
-        if hoveredStar != nil {
-            hoveredStar = nil
+        if hoveredRating != nil {
+            hoveredRating = nil
             applyStarAppearance()
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 123: // Left arrow
+            onRatingSelected?(HalfStarRating.stepped(currentRating, deltaHalfStars: -1))
+        case 124: // Right arrow
+            onRatingSelected?(HalfStarRating.stepped(currentRating, deltaHalfStars: 1))
+        case 51, 117: // Delete / Forward Delete
+            onRatingSelected?(0)
+        default:
+            if let chars = event.charactersIgnoringModifiers,
+               chars.count == 1,
+               let digit = Int(chars),
+               (0...5).contains(digit) {
+                onRatingSelected?(digit * 20)
+            } else {
+                super.keyDown(with: event)
+            }
         }
     }
 
     func configure(
         rating: Int,
+        isSkippedInAutomation: Bool = false,
         isOffline: Bool,
         hoverAccent: NSColor = .controlAccentColor,
         palette: SKTokens.Palette = SKTokens.palette(for: .studio)
     ) {
         self.currentRating = rating
+        self.isSkippedInAutomation = isSkippedInAutomation
         self.isOfflineRow = isOffline
         self.hoverAccentColor = hoverAccent
         self.currentPalette = palette
-        self.hoveredStar = nil
+        self.hoveredRating = nil
         self.alphaValue = isOffline ? 0.45 : 1.0
+        setAccessibilityValue(HalfStarRating.spokenAccessibilityValue(for: rating))
         applyStarAppearance()
     }
 
+    /// Renders a geometric half-step rating glyph image matching SwiftUI's `HalfStarRatingView` across all 4 glyph styles
+    /// (`.stars`, `.dots`, `.hearts`, `.numbers`), using true left-half clipping for half-hearts and half-numbers instead of opacity.
+    static func makeRatingGlyphImage(
+        glyph: StudioRatingGlyph,
+        starIndex: Int,
+        fillState: Int,
+        pointSize: CGFloat,
+        weight: NSFont.Weight,
+        fillColor: NSColor,
+        emptyColor: NSColor
+    ) -> NSImage? {
+        let cfg = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+        let emptyName: String
+        let filledName: String
+        let nativeHalfName: String?
+
+        switch glyph {
+        case .dots:
+            emptyName = "circle"
+            filledName = "circle.fill"
+            nativeHalfName = "circle.lefthalf.filled"
+        case .hearts:
+            emptyName = "heart"
+            filledName = "heart.fill"
+            nativeHalfName = nil
+        case .numbers:
+            emptyName = "\(starIndex).circle"
+            filledName = "\(starIndex).circle.fill"
+            nativeHalfName = nil
+        case .stars:
+            emptyName = "star"
+            filledName = "star.fill"
+            nativeHalfName = "star.leadinghalf.filled"
+        }
+
+        func tinted(_ symbol: NSImage, color: NSColor) -> NSImage {
+            let out = NSImage(size: symbol.size, flipped: false) { rect in
+                symbol.draw(in: rect)
+                color.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+            out.isTemplate = false
+            return out
+        }
+
+        if fillState == 2 {
+            guard let img = NSImage(systemSymbolName: filledName, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) else { return nil }
+            return tinted(img, color: fillColor)
+        }
+        if fillState == 0 {
+            guard let img = NSImage(systemSymbolName: emptyName, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) else { return nil }
+            return tinted(img, color: emptyColor)
+        }
+        // fillState == 1 (half-step)
+        if let halfName = nativeHalfName,
+           let img = NSImage(systemSymbolName: halfName, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) {
+            return tinted(img, color: fillColor)
+        }
+        // True geometric left-half clip over the empty outline glyph for hearts and numbers
+        guard let emptyImg = NSImage(systemSymbolName: emptyName, accessibilityDescription: nil)?.withSymbolConfiguration(cfg),
+              let filledImg = NSImage(systemSymbolName: filledName, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) else {
+            return nil
+        }
+        let canvasSize = NSSize(
+            width: max(emptyImg.size.width, filledImg.size.width),
+            height: max(emptyImg.size.height, filledImg.size.height)
+        )
+        let tintedEmpty = tinted(emptyImg, color: emptyColor)
+        let tintedFilled = tinted(filledImg, color: fillColor)
+        let composite = NSImage(size: canvasSize, flipped: false) { rect in
+            let emptyRect = NSRect(
+                x: (rect.width - tintedEmpty.size.width) * 0.5,
+                y: (rect.height - tintedEmpty.size.height) * 0.5,
+                width: tintedEmpty.size.width,
+                height: tintedEmpty.size.height
+            )
+            tintedEmpty.draw(in: emptyRect)
+
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: NSRect(x: 0, y: 0, width: rect.width * 0.5, height: rect.height)).addClip()
+            let filledRect = NSRect(
+                x: (rect.width - tintedFilled.size.width) * 0.5,
+                y: (rect.height - tintedFilled.size.height) * 0.5,
+                width: tintedFilled.size.width,
+                height: tintedFilled.size.height
+            )
+            tintedFilled.draw(in: filledRect)
+            NSGraphicsContext.restoreGraphicsState()
+            return true
+        }
+        composite.isTemplate = false
+        return composite
+    }
+
     private func applyStarAppearance() {
-        let filledStars = hoveredStar ?? Int((Double(max(0, min(100, currentRating))) / 20.0).rounded())
+        let displayRating = hoveredRating ?? max(0, min(100, currentRating))
         let isEmphasized = (backgroundStyle == .emphasized)
         let isSelected = isRowSelected
-        let isHovering = (hoveredStar != nil)
+        let isHovering = (hoveredRating != nil)
         let showHollowStars = isEmphasized || isSelected || isHovering || NSWorkspace.shared.isVoiceOverEnabled
-        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
+        let glyph = currentPalette.resolved?.ratingGlyph ?? .stars
+
+        let fillColor: NSColor
+        let emptyColor: NSColor
+        if isEmphasized {
+            fillColor = NSColor.alternateSelectedControlTextColor
+            emptyColor = NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.45)
+        } else if isHovering {
+            fillColor = hoverAccentColor
+            emptyColor = currentPalette.inkNSColor.withAlphaComponent(0.36)
+        } else {
+            fillColor = currentPalette.secondaryInkNSColor
+            emptyColor = currentPalette.inkNSColor.withAlphaComponent(0.36)
+        }
 
         for (idx, btn) in starButtons.enumerated() {
             let starNum = idx + 1
-            let isFilled = starNum <= filledStars
-            btn.isHidden = !isFilled && !showHollowStars
-            let symbol: String
-            switch currentPalette.resolved?.ratingGlyph {
-            case .dots: symbol = "circle"
-            case .hearts: symbol = "heart"
-            case .numbers: symbol = "\(starNum).circle"
-            default: symbol = "star"
-            }
-            let symbolName = isFilled ? symbol + ".fill" : symbol
-            btn.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
-                .withSymbolConfiguration(symbolConfig)
+            let fillState = HalfStarRating.starFillState(for: displayRating, starIndex: starNum)
+            let hasFill = fillState > 0
+            btn.isHidden = !hasFill && !showHollowStars
+            btn.contentTintColor = nil
+            btn.image = Self.makeRatingGlyphImage(
+                glyph: glyph,
+                starIndex: starNum,
+                fillState: fillState,
+                pointSize: 10,
+                weight: .regular,
+                fillColor: fillColor,
+                emptyColor: emptyColor
+            )
+        }
 
-            if isEmphasized {
-                btn.contentTintColor = isFilled
-                    ? .alternateSelectedControlTextColor
-                    : NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.45)
-            } else if isHovering {
-                btn.contentTintColor = isFilled ? hoverAccentColor : currentPalette.inkNSColor.withAlphaComponent(0.36)
-            } else {
-                btn.contentTintColor = isFilled ? currentPalette.secondaryInkNSColor : currentPalette.inkNSColor.withAlphaComponent(0.36)
-            }
+        skippedIndicatorView.isHidden = !isSkippedInAutomation
+        if isSkippedInAutomation {
+            let skipCfg = NSImage.SymbolConfiguration(pointSize: 9.5, weight: .semibold)
+            skippedIndicatorView.image = NSImage(systemSymbolName: "nosign", accessibilityDescription: "Skipped in Automation")?
+                .withSymbolConfiguration(skipCfg)
+            skippedIndicatorView.contentTintColor = isEmphasized ? .alternateSelectedControlTextColor : .systemRed
         }
     }
 
@@ -1292,19 +1479,27 @@ internal final class StarRatingCellView: NSTableCellView {
     }
 
     @objc internal func starClicked(_ sender: NSButton) {
-        let currentEventType = NSApp?.currentEvent?.type
+        let currentEvent = NSApp?.currentEvent
+        let currentEventType = currentEvent?.type
         let isPointerEvent = (currentEventType == .leftMouseDown || currentEventType == .leftMouseUp)
+        let hoveredStarTag = hoveredRating.map { Int(ceil(Double($0) / 20.0)) }
         guard Self.shouldAcceptStarClick(
             isRowSelected: isRowSelected,
-            hoveredStar: hoveredStar,
+            hoveredStar: hoveredStarTag,
             clickedTag: sender.tag,
             isVoiceOverEnabled: NSWorkspace.shared.isVoiceOverEnabled,
             isPointerEvent: isPointerEvent
         ) else {
             return
         }
-        let clickedRating = sender.tag * 20
-        let target = (clickedRating == currentRating) ? 0 : clickedRating
+        let candidateRating: Int
+        if isPointerEvent, let event = currentEvent {
+            let pt = convert(event.locationInWindow, from: nil)
+            candidateRating = halfStarRating(at: pt) ?? (sender.tag * 20)
+        } else {
+            candidateRating = sender.tag * 20
+        }
+        let target = HalfStarRating.toggled(current: currentRating, target: candidateRating)
         onRatingSelected?(target)
     }
 }
@@ -1543,6 +1738,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
         tableView.onDeletePressed = { [weak coord = context.coordinator] commandHeld in
             coord?.handleDeleteKey(commandHeld: commandHeld)
+        }
+        tableView.onMiddleClickCell = { [weak coord = context.coordinator] row, colID in
+            coord?.handleMiddleClickCell(row: row, columnID: colID)
         }
         tableView.onCopyRequested = { [weak coord = context.coordinator] in
             coord?.copySelectedTracksToPasteboard()
@@ -2761,7 +2959,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         return v
                     }()
                     let hoverAccent = TrackTableView.playingRowAccentColor(for: currentPalette)
-                    cell.configure(rating: track.rating, isOffline: track.isOffline, hoverAccent: hoverAccent, palette: currentPalette)
+                    cell.configure(
+                        rating: track.rating,
+                        isSkippedInAutomation: track.isSkippedInAutomation,
+                        isOffline: track.isOffline,
+                        hoverAccent: hoverAccent,
+                        palette: currentPalette
+                    )
                     let trackID = track.id
                     cell.onRatingSelected = { [weak self] newRating in
                         guard let self else { return }
@@ -2909,7 +3113,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     return v
                 }()
                 let hoverAccent = TrackTableView.playingRowAccentColor(for: currentPalette)
-                cell.configure(rating: summary.rating, isOffline: summary.isOffline, hoverAccent: hoverAccent, palette: currentPalette)
+                cell.configure(
+                    rating: summary.rating,
+                    isSkippedInAutomation: summary.isSkippedInAutomation,
+                    isOffline: summary.isOffline,
+                    hoverAccent: hoverAccent,
+                    palette: currentPalette
+                )
                 let trackID = summary.id
                 cell.onRatingSelected = { [weak self] newRating in
                     guard let self else { return }
@@ -3220,6 +3430,29 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
         }
 
+        func handleMiddleClickCell(row: Int, columnID: String) {
+            if isVirtualizedMode {
+                guard row >= 0,
+                      let summary = appState.virtualizedTrackStore.cachedRow(
+                        at: row,
+                        sort: virtualizedSortSpec,
+                        query: virtualizedQuery,
+                        sourceID: virtualizedSourceID
+                      ) else { return }
+                let targetID = summary.id
+                Task { @MainActor in
+                    if let full = await self.appState.resolveFullTrack(id: targetID) {
+                        self.appState.handleTableCellMiddleClick(columnID: columnID, track: full)
+                    }
+                }
+                return
+            }
+            guard rows.indices.contains(row) else { return }
+            if case .track(let track, _) = rows[row] {
+                appState.handleTableCellMiddleClick(columnID: columnID, track: track)
+            }
+        }
+
         @objc func handleDoubleClick(_ sender: Any?) {
             guard let tableView else { return }
             let row = tableView.clickedRow
@@ -3236,7 +3469,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let query = virtualizedQuery
                 let sourceID = virtualizedSourceID
                 Task {
-                    await appState.playTrackFromVirtualizedTable(
+                    await appState.handleVirtualizedTrackDoubleClick(
                         id: targetID,
                         sort: sort,
                         query: query,
@@ -3256,7 +3489,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case .track(let track, _):
                 let contextSnapshot = tracks
                 Task {
-                    await appState.playTrack(track, inContext: contextSnapshot)
+                    await appState.handleTrackDoubleClick(track, inContext: contextSnapshot)
                 }
             }
         }
@@ -4001,11 +4234,15 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     }
                     let filterMenu = NSMenu(title: entry.title)
                     for candidate in context.filterCandidates {
-                        filterMenu.addItem(makeActionItem("\(candidate.label): \(candidate.value)", symbol: nil) { [weak self] in
+                        filterMenu.addItem(makeActionItem("\(candidate.label): \(candidate.value)  (Middle-click)", symbol: nil) { [weak self] in
                             guard let self else { return }
-                            let escaped = self.escapedSearchValue(candidate.value)
-                            self.appState.destination = .allTracks
-                            self.appState.searchQuery = "\(candidate.scope):\"\(escaped)\""
+                            if let field = MetadataPivotField.fromTableColumnID(candidate.scope) {
+                                self.appState.applyMetadataPivotFilter(field: field, value: candidate.value)
+                            } else {
+                                let escaped = self.escapedSearchValue(candidate.value)
+                                self.appState.destination = .allTracks
+                                self.appState.searchQuery = "\(candidate.scope):\"\(escaped)\""
+                            }
                         })
                     }
                     filterItem.submenu = filterMenu
@@ -4030,7 +4267,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 case .rating:
                     let rateItem = NSMenuItem()
                     let menuAccent = TrackTableView.playingRowAccentColor(for: currentPalette)
-                    let ratingView = MenuStarRatingView(currentRating: context.uniformRating ?? 0, hoverAccent: menuAccent) { [weak self] newRating in
+                    let menuGlyph = currentPalette.resolved?.ratingGlyph ?? .stars
+                    let ratingView = MenuStarRatingView(
+                        currentRating: context.uniformRating ?? 0,
+                        ratingGlyph: menuGlyph,
+                        hoverAccent: menuAccent
+                    ) { [weak self] newRating in
                         guard let self else { return }
                         Task {
                             let orderedIDs = await resolver.resolveTargetIDs()
@@ -4056,6 +4298,24 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                                 guard !resolved.isEmpty else { return }
                                 let nextState = !resolved.allSatisfy(\.isLoved)
                                 await self.appState.setTracksLoved(trackIDs: resolved.map(\.id), isLoved: nextState)
+                            }
+                        }
+                    })
+
+                case .toggleSkipInAutomation:
+                    menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
+                        guard let self else { return }
+                        Task {
+                            if let knownAllSkipped = context.allSkippedInAutomation {
+                                let orderedIDs = await resolver.resolveTargetIDs()
+                                if !orderedIDs.isEmpty {
+                                    await self.appState.setTracksSkippedInAutomation(trackIDs: orderedIDs, isSkipped: !knownAllSkipped)
+                                }
+                            } else {
+                                let resolved = await resolver.resolveTargetTracks()
+                                guard !resolved.isEmpty else { return }
+                                let nextState = !resolved.allSatisfy(\.isSkippedInAutomation)
+                                await self.appState.setTracksSkippedInAutomation(trackIDs: resolved.map(\.id), isSkipped: nextState)
                             }
                         }
                     })
@@ -4413,10 +4673,11 @@ private final class MenuActionBox: NSObject {
 /// Native inline 5-star rating row embedded directly inside track context menus (zero nested submenu).
 @MainActor
 private final class MenuStarRatingView: NSView {
-    private let currentStars: Int
+    private let currentRating: Int
+    private let ratingGlyph: StudioRatingGlyph
     private let hoverAccent: NSColor
     private let onSelectRating: @MainActor (Int) -> Void
-    private var hoveredStars: Int?
+    private var hoveredRating: Int?
     private var isHoveringClear: Bool = false
     private var trackingAreaRef: NSTrackingArea?
 
@@ -4426,14 +4687,21 @@ private final class MenuStarRatingView: NSView {
     private let clearOriginX: CGFloat = 192
     private let clearWidth: CGFloat = 20
 
-    init(currentRating: Int, hoverAccent: NSColor = .controlAccentColor, onSelectRating: @escaping @MainActor (Int) -> Void) {
-        self.currentStars = max(0, min(5, Int((Double(currentRating) / 20.0).rounded())))
+    init(
+        currentRating: Int,
+        ratingGlyph: StudioRatingGlyph = .stars,
+        hoverAccent: NSColor = .controlAccentColor,
+        onSelectRating: @escaping @MainActor (Int) -> Void
+    ) {
+        self.currentRating = max(0, min(100, currentRating))
+        self.ratingGlyph = ratingGlyph
         self.hoverAccent = hoverAccent
         self.onSelectRating = onSelectRating
         super.init(frame: NSRect(x: 0, y: 0, width: 224, height: 28))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Rating")
+        setAccessibilityValue(HalfStarRating.spokenAccessibilityValue(for: self.currentRating))
     }
 
     required init?(coder: NSCoder) {
@@ -4444,28 +4712,30 @@ private final class MenuStarRatingView: NSView {
 
     override func accessibilityChildren() -> [Any]? {
         var elements: [NSAccessibilityElement] = []
-        for star in 1...5 {
+        for halfStep in 1...10 {
+            let ratingPoints = halfStep * 10
+            let halfWidth = starSlotWidth * 0.5
             let slotRect = NSRect(
-                x: starsStartX + CGFloat(star - 1) * starSlotWidth,
+                x: starsStartX + CGFloat(halfStep - 1) * halfWidth,
                 y: 2,
-                width: starSlotWidth,
+                width: halfWidth,
                 height: bounds.height - 4
             )
             let screenRect = window.map { $0.convertToScreen(convert(slotRect, to: nil)) } ?? slotRect
             let element = MenuStarAccessibilityElement(
                 parent: self,
                 frameInScreen: screenRect,
-                label: "Rate \(star) \(star == 1 ? "star" : "stars")",
+                label: "Rate \(HalfStarRating.compactLabel(for: ratingPoints)) stars",
                 onPress: { [weak self] in
                     guard let self else { return }
-                    let nextRating = (star == self.currentStars) ? 0 : star * 20
+                    let nextRating = HalfStarRating.toggled(current: self.currentRating, target: ratingPoints)
                     self.onSelectRating(nextRating)
                     self.enclosingMenuItem?.menu?.cancelTracking()
                 }
             )
             elements.append(element)
         }
-        if currentStars > 0 {
+        if currentRating > 0 {
             let clearRect = NSRect(x: clearOriginX, y: 2, width: clearWidth, height: bounds.height - 4)
             let screenRect = window.map { $0.convertToScreen(convert(clearRect, to: nil)) } ?? clearRect
             let clearElement = MenuStarAccessibilityElement(
@@ -4510,23 +4780,21 @@ private final class MenuStarRatingView: NSView {
         let labelSize = labelStr.size()
         labelStr.draw(at: NSPoint(x: labelOriginX, y: (bounds.height - labelSize.height) * 0.5))
 
-        let displayStars = hoveredStars ?? currentStars
-        let fillCfg = NSImage.SymbolConfiguration(pointSize: 12.5, weight: .medium)
-        let filledStar = NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(fillCfg)
-        let emptyStar = NSImage(systemSymbolName: "star", accessibilityDescription: nil)?
-            .withSymbolConfiguration(fillCfg)
+        let displayRating = hoveredRating ?? currentRating
+        let activeFillColor: NSColor = hoveredRating != nil ? hoverAccent : .labelColor
+        let emptyColor: NSColor = .tertiaryLabelColor
 
         for index in 1...5 {
-            let isFilled = index <= displayStars
-            guard let baseImg = isFilled ? filledStar : emptyStar else { continue }
-            let tint: NSColor
-            if hoveredStars != nil {
-                tint = isFilled ? hoverAccent : .tertiaryLabelColor
-            } else {
-                tint = isFilled ? .labelColor : .tertiaryLabelColor
-            }
-            let img = tintedSymbol(baseImg, color: tint)
+            let state = HalfStarRating.starFillState(for: displayRating, starIndex: index)
+            guard let img = StarRatingCellView.makeRatingGlyphImage(
+                glyph: ratingGlyph,
+                starIndex: index,
+                fillState: state,
+                pointSize: 12.5,
+                weight: .medium,
+                fillColor: activeFillColor,
+                emptyColor: emptyColor
+            ) else { continue }
             let slotX = starsStartX + CGFloat(index - 1) * starSlotWidth
             let drawRect = NSRect(
                 x: slotX + (starSlotWidth - img.size.width) * 0.5,
@@ -4537,7 +4805,7 @@ private final class MenuStarRatingView: NSView {
             img.draw(in: drawRect)
         }
 
-        if currentStars > 0,
+        if currentRating > 0,
            let xBase = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Clear Rating")?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11.5, weight: .regular)) {
             let xImg = tintedSymbol(xBase, color: isHoveringClear ? .labelColor : .tertiaryLabelColor)
@@ -4563,14 +4831,15 @@ private final class MenuStarRatingView: NSView {
         return copy
     }
 
-    private func hitTarget(at point: NSPoint) -> (stars: Int?, isClear: Bool) {
-        if currentStars > 0 && point.x >= clearOriginX - 2 && point.x <= clearOriginX + clearWidth + 4 {
+    private func hitTarget(at point: NSPoint) -> (rating: Int?, isClear: Bool) {
+        if currentRating > 0 && point.x >= clearOriginX - 2 && point.x <= clearOriginX + clearWidth + 4 {
             return (nil, true)
         }
         let relX = point.x - starsStartX
-        if relX >= -4 && relX <= starSlotWidth * 5 + 4 {
-            let raw = Int(floor(relX / starSlotWidth)) + 1
-            return (max(1, min(5, raw)), false)
+        let totalW = starSlotWidth * 5
+        if relX >= -4 && relX <= totalW + 4 {
+            let fraction = Double(relX / totalW)
+            return (HalfStarRating.rating(forNormalizedX: fraction), false)
         }
         return (nil, false)
     }
@@ -4578,16 +4847,16 @@ private final class MenuStarRatingView: NSView {
     override func mouseMoved(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
         let target = hitTarget(at: pt)
-        if hoveredStars != target.stars || isHoveringClear != target.isClear {
-            hoveredStars = target.stars
+        if hoveredRating != target.rating || isHoveringClear != target.isClear {
+            hoveredRating = target.rating
             isHoveringClear = target.isClear
             needsDisplay = true
         }
     }
 
     override func mouseExited(with event: NSEvent) {
-        if hoveredStars != nil || isHoveringClear {
-            hoveredStars = nil
+        if hoveredRating != nil || isHoveringClear {
+            hoveredRating = nil
             isHoveringClear = false
             needsDisplay = true
         }
@@ -4601,8 +4870,8 @@ private final class MenuStarRatingView: NSView {
             enclosingMenuItem?.menu?.cancelTracking()
             return
         }
-        if let stars = target.stars {
-            let nextRating = (stars == currentStars) ? 0 : stars * 20
+        if let rating = target.rating {
+            let nextRating = HalfStarRating.toggled(current: currentRating, target: rating)
             onSelectRating(nextRating)
             enclosingMenuItem?.menu?.cancelTracking()
         }

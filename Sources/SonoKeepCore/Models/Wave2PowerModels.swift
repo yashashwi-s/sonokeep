@@ -1,0 +1,793 @@
+import Foundation
+
+// MARK: - B1: Double-Click & Middle-Click Behavior
+
+/// Configurable behavior when double-clicking an ordinary track row (B1, free).
+public enum TrackDoubleClickAction: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case playFromHere
+    case playNowKeepQueue
+    case playNowReplaceQueue
+    case playNext
+    case playLast
+    case playAlbum
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .playFromHere: return "Play From Here"
+        case .playNowKeepQueue: return "Play Now, Keep Queue"
+        case .playNowReplaceQueue: return "Play Now, Replace Queue"
+        case .playNext: return "Play Next"
+        case .playLast: return "Play Last"
+        case .playAlbum: return "Play Album"
+        }
+    }
+
+    /// Clear one-line explanation shown beneath the Preferences picker; queue-replacing choices explicitly
+    /// state what happens to upcoming tracks.
+    public var explanation: String {
+        switch self {
+        case .playFromHere:
+            return "Starts the clicked track and replaces the upcoming queue with the rest of the current list."
+        case .playNowKeepQueue:
+            return "Plays the clicked track right away and keeps all existing upcoming tracks queued after it."
+        case .playNowReplaceQueue:
+            return "Replaces the entire upcoming queue with only the clicked track and plays it immediately."
+        case .playNext:
+            return "Keeps the current track playing and inserts the clicked track immediately after it."
+        case .playLast:
+            return "Keeps the current track playing and appends the clicked track to the end of the queue."
+        case .playAlbum:
+            return "Replaces the upcoming queue with the clicked track's full album in disc and track order."
+        }
+    }
+}
+
+/// Free playback gesture and transition preferences stored in `AppPreferences`.
+public struct PlaybackGesturePreferences: Codable, Sendable, Hashable {
+    public var doubleClickAction: TrackDoubleClickAction
+    public var middleClickFiltersMetadata: Bool
+    public var middleClickOpensSidebarInNewTab: Bool
+    public var skipCrossfadeOnConsecutiveAlbumTracks: Bool
+
+    public init(
+        doubleClickAction: TrackDoubleClickAction = .playFromHere,
+        middleClickFiltersMetadata: Bool = true,
+        middleClickOpensSidebarInNewTab: Bool = true,
+        skipCrossfadeOnConsecutiveAlbumTracks: Bool = true
+    ) {
+        self.doubleClickAction = doubleClickAction
+        self.middleClickFiltersMetadata = middleClickFiltersMetadata
+        self.middleClickOpensSidebarInNewTab = middleClickOpensSidebarInNewTab
+        self.skipCrossfadeOnConsecutiveAlbumTracks = skipCrossfadeOnConsecutiveAlbumTracks
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case doubleClickAction
+        case middleClickFiltersMetadata
+        case middleClickOpensSidebarInNewTab
+        case skipCrossfadeOnConsecutiveAlbumTracks
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        doubleClickAction = try c.decodeIfPresent(TrackDoubleClickAction.self, forKey: .doubleClickAction) ?? .playFromHere
+        middleClickFiltersMetadata = try c.decodeIfPresent(Bool.self, forKey: .middleClickFiltersMetadata) ?? true
+        middleClickOpensSidebarInNewTab = try c.decodeIfPresent(Bool.self, forKey: .middleClickOpensSidebarInNewTab) ?? true
+        skipCrossfadeOnConsecutiveAlbumTracks = try c.decodeIfPresent(Bool.self, forKey: .skipCrossfadeOnConsecutiveAlbumTracks) ?? true
+    }
+}
+
+/// Supported metadata pivot fields for middle-click exact-value filtering (B1).
+public enum MetadataPivotField: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case artist
+    case albumArtist
+    case album
+    case genre
+    case composer
+    case year
+    case recordLabel
+    case grouping
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .artist: return "Artist"
+        case .albumArtist: return "Album Artist"
+        case .album: return "Album"
+        case .genre: return "Genre"
+        case .composer: return "Composer"
+        case .year: return "Year"
+        case .recordLabel: return "Label"
+        case .grouping: return "Grouping"
+        }
+    }
+
+    public static func fromTableColumnID(_ columnID: String) -> MetadataPivotField? {
+        switch columnID {
+        case "artist": return .artist
+        case "albumArtist": return .albumArtist
+        case "album": return .album
+        case "genre": return .genre
+        case "composer": return .composer
+        case "year": return .year
+        case "recordLabel", "label": return .recordLabel
+        case "grouping": return .grouping
+        default: return nil
+        }
+    }
+
+    public func matches(track: Track, value: String) -> Bool {
+        let target = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !target.isEmpty else { return true }
+        switch self {
+        case .artist:
+            return track.artists.contains { $0.caseInsensitiveCompare(target) == .orderedSame }
+                || track.artistDisplay.caseInsensitiveCompare(target) == .orderedSame
+        case .albumArtist:
+            return track.albumArtists.contains { $0.caseInsensitiveCompare(target) == .orderedSame }
+                || track.albumArtistDisplay.caseInsensitiveCompare(target) == .orderedSame
+        case .album:
+            return track.album.caseInsensitiveCompare(target) == .orderedSame
+        case .genre:
+            return track.genres.contains { $0.caseInsensitiveCompare(target) == .orderedSame }
+                || track.genreDisplay.caseInsensitiveCompare(target) == .orderedSame
+        case .composer:
+            return track.composers.contains { $0.caseInsensitiveCompare(target) == .orderedSame }
+                || track.composerDisplay.caseInsensitiveCompare(target) == .orderedSame
+        case .year:
+            guard let y = track.year else { return false }
+            return String(y) == target
+        case .recordLabel:
+            return (track.recordLabel ?? "").caseInsensitiveCompare(target) == .orderedSame
+        case .grouping:
+            return (track.grouping ?? "").caseInsensitiveCompare(target) == .orderedSame
+        }
+    }
+}
+
+/// Individually removable exact-value metadata filter chip applied by middle-click or context menu (B1).
+public struct MetadataPivotFilter: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var field: MetadataPivotField
+    public var value: String
+
+    public init(id: UUID = UUID(), field: MetadataPivotField, value: String) {
+        self.id = id
+        self.field = field
+        self.value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public var chipLabel: String {
+        "\(field.displayName): \(value)"
+    }
+}
+
+// MARK: - B2: Unified Shortcuts Model
+
+/// Dispatch scope for an assignable keyboard shortcut (B2).
+public enum ShortcutScope: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case app
+    case global
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .app: return "App"
+        case .global: return "Global"
+        }
+    }
+}
+
+/// Portable Carbon virtual key code + modifier mask stored in `AppPreferences` for both App and Global shortcuts.
+/// Modifier bits match `HotkeyModifiers` (`command=1`, `option=2`, `control=4`, `shift=8`).
+public struct ShortcutKeyCombo: Codable, Sendable, Hashable {
+    public var keyCode: UInt32
+    public var modifierBits: UInt32
+
+    public static let commandBit: UInt32 = 1 << 0
+    public static let optionBit: UInt32 = 1 << 1
+    public static let controlBit: UInt32 = 1 << 2
+    public static let shiftBit: UInt32 = 1 << 3
+
+    public init(keyCode: UInt32, modifierBits: UInt32) {
+        self.keyCode = keyCode
+        self.modifierBits = modifierBits & 0x0F
+    }
+
+    public var hasCommand: Bool { (modifierBits & Self.commandBit) != 0 }
+    public var hasOption: Bool { (modifierBits & Self.optionBit) != 0 }
+    public var hasControl: Bool { (modifierBits & Self.controlBit) != 0 }
+    public var hasShift: Bool { (modifierBits & Self.shiftBit) != 0 }
+
+    public var modifierSymbols: String {
+        var out = ""
+        if hasControl { out.append("⌃") }
+        if hasOption { out.append("⌥") }
+        if hasShift { out.append("⇧") }
+        if hasCommand { out.append("⌘") }
+        return out
+    }
+
+    public var displayString: String {
+        "\(modifierSymbols)\(Self.keyCodeLabel(keyCode))"
+    }
+
+    /// Reserved macOS system/editing combinations that cannot be safely hijacked.
+    public var reservedSystemReason: String? {
+        // Command-only reserved macOS shortcuts
+        if modifierBits == Self.commandBit {
+            switch keyCode {
+            case 12: return "⌘Q is reserved by macOS for Quit."
+            case 4: return "⌘H is reserved by macOS for Hide."
+            case 46: return "⌘M is reserved by macOS for Minimize Window."
+            case 48: return "⌘Tab is reserved by macOS for Application Switcher."
+            case 49: return "⌘Space is reserved by macOS for Spotlight."
+            case 13: return "⌘W is reserved by macOS for Close Window."
+            case 8: return "⌘C is reserved for Copy."
+            case 9: return "⌘V is reserved for Paste."
+            case 7: return "⌘X is reserved for Cut."
+            case 0: return "⌘A is reserved for Select All."
+            case 6: return "⌘Z is reserved for Undo."
+            case 43: return "⌘, is reserved by macOS for Settings."
+            default: break
+            }
+        }
+        // Shift+Command+Z (Redo) and Option+Command+Escape (Force Quit)
+        if modifierBits == (Self.commandBit | Self.shiftBit) && keyCode == 6 {
+            return "⇧⌘Z is reserved for Redo."
+        }
+        if modifierBits == (Self.commandBit | Self.optionBit) && keyCode == 53 {
+            return "⌥⌘⎋ is reserved by macOS for Force Quit."
+        }
+        return nil
+    }
+
+    public static func keyCodeLabel(_ code: UInt32) -> String {
+        switch code {
+        case 49: return "Space"
+        case 36: return "↩"
+        case 76: return "⌤"
+        case 48: return "⇥"
+        case 51: return "⌫"
+        case 117: return "⌦"
+        case 53: return "⎋"
+        case 123: return "←"
+        case 124: return "→"
+        case 126: return "↑"
+        case 125: return "↓"
+        case 115: return "↖"
+        case 119: return "↘"
+        case 116: return "⇞"
+        case 121: return "⇟"
+        case 29: return "0"
+        case 18: return "1"
+        case 19: return "2"
+        case 20: return "3"
+        case 21: return "4"
+        case 23: return "5"
+        case 22: return "6"
+        case 26: return "7"
+        case 28: return "8"
+        case 25: return "9"
+        case 0: return "A"
+        case 11: return "B"
+        case 8: return "C"
+        case 2: return "D"
+        case 14: return "E"
+        case 3: return "F"
+        case 5: return "G"
+        case 4: return "H"
+        case 34: return "I"
+        case 38: return "J"
+        case 40: return "K"
+        case 37: return "L"
+        case 46: return "M"
+        case 45: return "N"
+        case 31: return "O"
+        case 35: return "P"
+        case 12: return "Q"
+        case 15: return "R"
+        case 1: return "S"
+        case 17: return "T"
+        case 32: return "U"
+        case 9: return "V"
+        case 13: return "W"
+        case 7: return "X"
+        case 16: return "Y"
+        case 6: return "Z"
+        case 27: return "-"
+        case 24: return "="
+        case 33: return "["
+        case 30: return "]"
+        case 42: return "\\"
+        case 41: return ";"
+        case 39: return "'"
+        case 43: return ","
+        case 47: return "."
+        case 44: return "/"
+        case 50: return "`"
+        case 122: return "F1"
+        case 120: return "F2"
+        case 99: return "F3"
+        case 118: return "F4"
+        case 96: return "F5"
+        case 97: return "F6"
+        case 98: return "F7"
+        case 100: return "F8"
+        case 101: return "F9"
+        case 109: return "F10"
+        case 103: return "F11"
+        case 111: return "F12"
+        default: return "Key(\(code))"
+        }
+    }
+}
+
+/// Persisted shortcut assignment entry inside `AppPreferences`.
+public struct ShortcutAssignment: Codable, Sendable, Hashable {
+    public var combo: ShortcutKeyCombo?
+    public var scope: ShortcutScope
+
+    public init(combo: ShortcutKeyCombo?, scope: ShortcutScope = .app) {
+        self.combo = combo
+        self.scope = scope
+    }
+}
+
+/// Validation result when assigning a shortcut to a command in Preferences -> Shortcuts (B2).
+public enum ShortcutValidationResult: Equatable, Sendable {
+    case valid
+    case reservedSystem(reason: String)
+    case conflictsWith(existingCommand: SonoKeepCommandID, existingScope: ShortcutScope)
+}
+
+public enum ShortcutConflictValidator {
+    /// Fixed native SonoKeep menu shortcuts that are NOT remapped through `CommandCatalog`.
+    /// Registering them here prevents custom assignments from silently shadowing native menus.
+    public static func fixedMenuShortcutConflict(for combo: ShortcutKeyCombo) -> String? {
+        let cmd = ShortcutKeyCombo.commandBit
+        let opt = ShortcutKeyCombo.optionBit
+        let ctrl = ShortcutKeyCombo.controlBit
+        let shift = ShortcutKeyCombo.shiftBit
+
+        let fixedTable: [(ShortcutKeyCombo, String)] = [
+            // File menu
+            (ShortcutKeyCombo(keyCode: 45, modifierBits: cmd), "New Playlist"),
+            (ShortcutKeyCombo(keyCode: 45, modifierBits: cmd | opt), "New Smart Playlist"),
+            (ShortcutKeyCombo(keyCode: 45, modifierBits: cmd | shift), "New Browser Window"),
+            (ShortcutKeyCombo(keyCode: 31, modifierBits: cmd | shift), "Add Music Folder"),
+            // View & Go To menus
+            (ShortcutKeyCombo(keyCode: 40, modifierBits: cmd), "Command Palette"),
+            (ShortcutKeyCombo(keyCode: 3, modifierBits: cmd | shift), "Focus Bar"),
+            (ShortcutKeyCombo(keyCode: 34, modifierBits: cmd), "Inspector"),
+            (ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | opt | ctrl), "Move Active Right Panel Tab Left"),
+            (ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | opt | ctrl), "Move Active Right Panel Tab Right"),
+            (ShortcutKeyCombo(keyCode: 13, modifierBits: cmd | opt), "Close Active Right Panel Tab"),
+            (ShortcutKeyCombo(keyCode: 16, modifierBits: cmd | shift), "Spectrogram"),
+            (ShortcutKeyCombo(keyCode: 11, modifierBits: cmd | opt), "Open Digital Booklet"),
+            (ShortcutKeyCombo(keyCode: 24, modifierBits: cmd), "Bigger Text"),
+            (ShortcutKeyCombo(keyCode: 27, modifierBits: cmd), "Smaller Text"),
+            (ShortcutKeyCombo(keyCode: 14, modifierBits: cmd), "Export Year in Review Card"),
+            (ShortcutKeyCombo(keyCode: 19, modifierBits: cmd | opt), "Go To Recently Added"),
+            (ShortcutKeyCombo(keyCode: 23, modifierBits: cmd | opt), "Go To Genres"),
+            (ShortcutKeyCombo(keyCode: 22, modifierBits: cmd | opt), "Go To Classical"),
+            (ShortcutKeyCombo(keyCode: 28, modifierBits: cmd | opt), "Go To Radio"),
+            (ShortcutKeyCombo(keyCode: 25, modifierBits: cmd | opt), "Go To Insights"),
+            (ShortcutKeyCombo(keyCode: 29, modifierBits: cmd | opt), "Go To Devices"),
+            // Playback menu
+            (ShortcutKeyCombo(keyCode: 35, modifierBits: cmd | opt), "Play / Pause"),
+            (ShortcutKeyCombo(keyCode: 124, modifierBits: cmd), "Next Track"),
+            (ShortcutKeyCombo(keyCode: 123, modifierBits: cmd), "Previous Track"),
+            (ShortcutKeyCombo(keyCode: 124, modifierBits: cmd | opt), "Seek Forward (10s)"),
+            (ShortcutKeyCombo(keyCode: 123, modifierBits: cmd | opt), "Seek Backward (10s)"),
+            (ShortcutKeyCombo(keyCode: 37, modifierBits: cmd | shift), "Love Track"),
+            (ShortcutKeyCombo(keyCode: 15, modifierBits: cmd | opt), "Start Radio"),
+            // Window & Help menus
+            (ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | shift), "Next Tab"),
+            (ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | shift), "Previous Tab"),
+            (ShortcutKeyCombo(keyCode: 46, modifierBits: cmd | shift), "Mini Player"),
+            (ShortcutKeyCombo(keyCode: 46, modifierBits: cmd | opt), "Toggle Mini Player"),
+            (ShortcutKeyCombo(keyCode: 44, modifierBits: cmd), "Keyboard Shortcuts"),
+            (ShortcutKeyCombo(keyCode: 44, modifierBits: cmd | shift), "SonoKeep Help")
+        ]
+
+        for (fixedCombo, label) in fixedTable where fixedCombo == combo {
+            return "\(combo.displayString) is already assigned to the menu command \(label)."
+        }
+        return nil
+    }
+
+    /// Checks `proposed` against macOS reserved shortcuts, fixed native menu shortcuts, and all other active command bindings.
+    public static func validate(
+        proposed: ShortcutKeyCombo,
+        for commandID: SonoKeepCommandID,
+        in assignments: [SonoKeepCommandID: ShortcutAssignment]
+    ) -> ShortcutValidationResult {
+        if let reason = proposed.reservedSystemReason {
+            return .reservedSystem(reason: reason)
+        }
+        if let menuReason = fixedMenuShortcutConflict(for: proposed) {
+            return .reservedSystem(reason: menuReason)
+        }
+        for other in SonoKeepCommandID.assignableCommands where other != commandID {
+            if let existing = assignments[other], existing.combo == proposed {
+                return .conflictsWith(existingCommand: other, existingScope: existing.scope)
+            }
+        }
+        return .valid
+    }
+
+    /// Returns all command IDs that share an identical active shortcut combination.
+    public static func conflictingCommandIDs(in assignments: [SonoKeepCommandID: ShortcutAssignment]) -> Set<SonoKeepCommandID> {
+        var byCombo: [ShortcutKeyCombo: [SonoKeepCommandID]] = [:]
+        let available = Set(SonoKeepCommandID.assignableCommands)
+        for (cmd, assignment) in assignments where available.contains(cmd) {
+            guard let combo = assignment.combo else { continue }
+            byCombo[combo, default: []].append(cmd)
+        }
+        var conflicts = Set<SonoKeepCommandID>()
+        for (_, cmds) in byCombo where cmds.count > 1 {
+            conflicts.formUnion(cmds)
+        }
+        return conflicts
+    }
+}
+
+// MARK: - B3: Half-Star Ratings (0...100 Scale, 10 Points = Half Star)
+
+public enum HalfStarRating {
+    /// Valid discrete half-star steps on SonoKeep's 0...100 scale (`0, 10, 20, ..., 100`).
+    public static let discreteSteps: [Int] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+
+    /// Maps a 0.0...1.0 horizontal fraction across a 5-star control to a half-star rating (`10...100`),
+    /// where the left half of each star selects the lower half-step and the right half selects the full star.
+    public static func rating(forNormalizedX fraction: Double) -> Int {
+        let clamped = max(0.0, min(1.0, fraction))
+        let halfSlot = Int(floor(clamped * 10.0)) + 1
+        return max(10, min(100, halfSlot * 10))
+    }
+
+    /// Computes star fill state (`0` = empty, `1` = half, `2` = full) for 1-based star index `1...5`.
+    /// Preserves imported nonstandard ratings visually (e.g. 75 shows 3 full + 1 half star).
+    public static func starFillState(for rating: Int, starIndex: Int) -> Int {
+        let fullThreshold = starIndex * 20
+        let halfThreshold = fullThreshold - 10
+        if rating >= fullThreshold { return 2 }
+        if rating >= halfThreshold { return 1 }
+        return 0
+    }
+
+    /// Steps any rating (including imported nonstandard numeric ratings) up or down by one half-star (`10` pts).
+    public static func stepped(_ rating: Int, deltaHalfStars: Int) -> Int {
+        guard deltaHalfStars != 0 else { return max(0, min(100, rating)) }
+        let clamped = max(0, min(100, rating))
+        if deltaHalfStars > 0 {
+            let nextBoundary = ((clamped / 10) + deltaHalfStars) * 10
+            return min(100, nextBoundary)
+        } else {
+            let base = (clamped % 10 == 0) ? (clamped / 10) : ((clamped / 10) + 1)
+            let prevBoundary = (base + deltaHalfStars) * 10
+            return max(0, prevBoundary)
+        }
+    }
+
+    /// Toggling an already-exact half-star rating clears to 0 (unrated); otherwise sets `target`.
+    public static func toggled(current: Int, target: Int) -> Int {
+        let clamped = max(0, min(100, target))
+        return current == clamped ? 0 : clamped
+    }
+
+    /// Compact formatted label (`"3½"`, `"4"`, `"Unrated"`, or numeric preservation `"3.75"` for nonstandard values).
+    public static func compactLabel(for rating: Int) -> String {
+        let clamped = max(0, min(100, rating))
+        if clamped == 0 { return "Unrated" }
+        if clamped % 20 == 0 {
+            return "\(clamped / 20)"
+        }
+        if clamped % 10 == 0 {
+            let whole = clamped / 20
+            return whole == 0 ? "½" : "\(whole)½"
+        }
+        return String(format: "%.2g", Double(clamped) / 20.0)
+    }
+
+    /// VoiceOver-ready spoken announcement (e.g. `"Three and a half out of five."`).
+    public static func spokenAccessibilityValue(for rating: Int) -> String {
+        let clamped = max(0, min(100, rating))
+        guard clamped > 0 else { return "Unrated" }
+        let wholeWords = ["Zero", "One", "Two", "Three", "Four", "Five"]
+        if clamped % 20 == 0 {
+            let whole = min(5, clamped / 20)
+            return "\(wholeWords[whole]) out of five."
+        }
+        if clamped % 10 == 0 {
+            let whole = min(4, clamped / 20)
+            if whole == 0 {
+                return "Half a star out of five."
+            }
+            return "\(wholeWords[whole]) and a half out of five."
+        }
+        let formatted = String(format: "%.2f", Double(clamped) / 20.0)
+        return "\(formatted) out of five."
+    }
+}
+
+// MARK: - B4: Continuous Auto-DJ Rules & Weighted Playlist Mixer
+
+/// Explicit lifecycle state for Continuous Auto-DJ so selecting a seed or mix never implies active playback (B4).
+public enum AutoDJRunState: Equatable, Sendable {
+    case inactive
+    case running
+    case pausedEmpty(String)
+
+    public var isRunning: Bool {
+        if case .running = self { return true }
+        return false
+    }
+
+    public var emptyReason: String? {
+        if case .pausedEmpty(let reason) = self { return reason }
+        return nil
+    }
+}
+
+/// Workspace tab shown inside the Radio & Auto-DJ destination (B4).
+public enum RadioWorkspaceMode: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case seed
+    case mixer
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .seed: return "Seed Radio"
+        case .mixer: return "Weighted Mixer"
+        }
+    }
+}
+
+/// Configurable refill and eligibility rules for Continuous Auto-DJ (B4, free).
+public struct AutoDJRules: Codable, Sendable, Hashable {
+    public var refillThreshold: Int
+    public var refillBatchSize: Int
+    public var minRating: Int
+    public var skipMarkedTracks: Bool
+    public var artistSeparation: Int
+    public var recentlyPlayedHours: Int
+    public var activeMixID: UUID?
+
+    public init(
+        refillThreshold: Int = 3,
+        refillBatchSize: Int = 20,
+        minRating: Int = 0,
+        skipMarkedTracks: Bool = true,
+        artistSeparation: Int = 3,
+        recentlyPlayedHours: Int = 24,
+        activeMixID: UUID? = nil
+    ) {
+        self.refillThreshold = max(1, min(20, refillThreshold))
+        self.refillBatchSize = max(5, min(100, refillBatchSize))
+        self.minRating = max(0, min(100, minRating))
+        self.skipMarkedTracks = skipMarkedTracks
+        self.artistSeparation = max(0, min(20, artistSeparation))
+        self.recentlyPlayedHours = max(0, min(720, recentlyPlayedHours))
+        self.activeMixID = activeMixID
+    }
+
+    public static let `default` = AutoDJRules()
+
+    private enum CodingKeys: String, CodingKey {
+        case refillThreshold, refillBatchSize, minRating, skipMarkedTracks
+        case artistSeparation, recentlyPlayedHours, activeMixID
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AutoDJRules.default
+        refillThreshold = max(1, min(20, try c.decodeIfPresent(Int.self, forKey: .refillThreshold) ?? d.refillThreshold))
+        refillBatchSize = max(5, min(100, try c.decodeIfPresent(Int.self, forKey: .refillBatchSize) ?? d.refillBatchSize))
+        minRating = max(0, min(100, try c.decodeIfPresent(Int.self, forKey: .minRating) ?? d.minRating))
+        skipMarkedTracks = try c.decodeIfPresent(Bool.self, forKey: .skipMarkedTracks) ?? true
+        artistSeparation = max(0, min(20, try c.decodeIfPresent(Int.self, forKey: .artistSeparation) ?? d.artistSeparation))
+        recentlyPlayedHours = max(0, min(720, try c.decodeIfPresent(Int.self, forKey: .recentlyPlayedHours) ?? d.recentlyPlayedHours))
+        activeMixID = try c.decodeIfPresent(UUID.self, forKey: .activeMixID)
+    }
+}
+
+/// Built-in rule pools selectable inside the Weighted Playlist Mixer (B4).
+public enum AutoDJBuiltInRule: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case fiveStarFavorites
+    case recentlyAdded
+    case neverPlayed
+    case forgottenFavorites
+    case hiResDiscovery
+    case allLibrary
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .fiveStarFavorites: return "Five-Star Favorites"
+        case .recentlyAdded: return "Recently Added"
+        case .neverPlayed: return "Never Played"
+        case .forgottenFavorites: return "Forgotten Favorites"
+        case .hiResDiscovery: return "Hi-Res Discovery"
+        case .allLibrary: return "All Library Tracks"
+        }
+    }
+}
+
+/// Source descriptor for one weighted lane inside a `WeightedMixPreset`.
+public enum WeightedMixSourceKind: Codable, Sendable, Hashable {
+    case manualPlaylist(UUID)
+    case smartPlaylist(UUID)
+    case builtInRule(AutoDJBuiltInRule)
+}
+
+/// One weighted source row inside a `WeightedMixPreset`.
+public struct WeightedMixSource: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var kind: WeightedMixSourceKind
+    public var weightPercent: Int
+    public var isLocked: Bool
+
+    public init(
+        id: UUID = UUID(),
+        kind: WeightedMixSourceKind,
+        weightPercent: Int,
+        isLocked: Bool = false
+    ) {
+        self.id = id
+        self.kind = kind
+        self.weightPercent = max(0, min(100, weightPercent))
+        self.isLocked = isLocked
+    }
+}
+
+/// Saved weighted playlist mix with deterministic proportional weight redistribution (B4).
+public struct WeightedMixPreset: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var name: String
+    public var sources: [WeightedMixSource]
+
+    public init(id: UUID = UUID(), name: String, sources: [WeightedMixSource]) {
+        self.id = id
+        self.name = name
+        self.sources = sources
+    }
+
+    public var totalWeightPercent: Int {
+        sources.reduce(0) { $0 + $1.weightPercent }
+    }
+
+    /// Default starter mix demonstrating the 50 / 30 / 20 balanced blend.
+    public static func defaultStarter() -> WeightedMixPreset {
+        WeightedMixPreset(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000B41")!,
+            name: "Balanced Discovery Mix",
+            sources: [
+                WeightedMixSource(kind: .builtInRule(.fiveStarFavorites), weightPercent: 50),
+                WeightedMixSource(kind: .builtInRule(.recentlyAdded), weightPercent: 30),
+                WeightedMixSource(kind: .builtInRule(.neverPlayed), weightPercent: 20)
+            ]
+        )
+    }
+
+    /// Updates `sourceID` to `requestedPercent` and redistributes the delta proportionally across all other
+    /// unlocked sources so total weight remains strictly 100% (or respects locked ceilings cleanly).
+    public mutating func setWeight(for sourceID: UUID, to requestedPercent: Int) {
+        guard let targetIdx = sources.firstIndex(where: { $0.id == sourceID }) else { return }
+        let lockedOtherSum = sources.indices
+            .filter { $0 != targetIdx && sources[$0].isLocked }
+            .reduce(0) { $0 + sources[$1].weightPercent }
+        let unlockedOtherIndices = sources.indices.filter { $0 != targetIdx && !sources[$0].isLocked }
+
+        let maxAllowedForTarget = max(0, 100 - lockedOtherSum)
+        let clampedTarget: Int
+        if unlockedOtherIndices.isEmpty {
+            clampedTarget = maxAllowedForTarget
+        } else {
+            clampedTarget = max(0, min(maxAllowedForTarget, requestedPercent))
+        }
+        sources[targetIdx].weightPercent = clampedTarget
+
+        guard !unlockedOtherIndices.isEmpty else { return }
+        let remainingBudget = max(0, 100 - lockedOtherSum - clampedTarget)
+        let currentUnlockedSum = unlockedOtherIndices.reduce(0) { $0 + sources[$1].weightPercent }
+
+        if currentUnlockedSum == 0 {
+            let base = remainingBudget / unlockedOtherIndices.count
+            var rem = remainingBudget - (base * unlockedOtherIndices.count)
+            for idx in unlockedOtherIndices {
+                sources[idx].weightPercent = base + (rem > 0 ? 1 : 0)
+                if rem > 0 { rem -= 1 }
+            }
+            return
+        }
+
+        // Largest-remainder proportional allocation keeps exact integer total == 100.
+        var floored: [(idx: Int, floorVal: Int, frac: Double)] = []
+        var allocated = 0
+        for idx in unlockedOtherIndices {
+            let exact = Double(sources[idx].weightPercent) * Double(remainingBudget) / Double(currentUnlockedSum)
+            let fl = Int(floor(exact))
+            floored.append((idx, fl, exact - Double(fl)))
+            allocated += fl
+        }
+        var leftover = remainingBudget - allocated
+        let sortedByRemainder = floored.sorted { a, b in
+            if a.frac != b.frac { return a.frac > b.frac }
+            return a.idx < b.idx
+        }
+        for item in floored {
+            sources[item.idx].weightPercent = item.floorVal
+        }
+        for item in sortedByRemainder where leftover > 0 {
+            sources[item.idx].weightPercent += 1
+            leftover -= 1
+        }
+    }
+
+    /// Distributes remaining weight equally across all unlocked sources while preserving locked rows.
+    public mutating func distributeEqually() {
+        let unlocked = sources.indices.filter { !sources[$0].isLocked }
+        guard !unlocked.isEmpty else { return }
+        let lockedSum = sources.indices.filter { sources[$0].isLocked }.reduce(0) { $0 + sources[$1].weightPercent }
+        let budget = max(0, 100 - lockedSum)
+        let base = budget / unlocked.count
+        var rem = budget - (base * unlocked.count)
+        for idx in unlocked {
+            sources[idx].weightPercent = base + (rem > 0 ? 1 : 0)
+            if rem > 0 { rem -= 1 }
+        }
+    }
+}
+
+// MARK: - B5: Track Bookmarks
+
+/// Persistent timestamp bookmark attached to a track (CUE-relative when applicable, stored in SQLite, B5).
+public struct TrackBookmark: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var trackID: UUID
+    public var trackPath: String
+    public var cueSheetPath: String?
+    public var cueTrackNumber: Int?
+    public var positionSeconds: Double
+    public var name: String
+    public var createdAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        trackID: UUID,
+        trackPath: String,
+        cueSheetPath: String? = nil,
+        cueTrackNumber: Int? = nil,
+        positionSeconds: Double,
+        name: String,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.trackID = trackID
+        self.trackPath = trackPath
+        self.cueSheetPath = cueSheetPath
+        self.cueTrackNumber = cueTrackNumber
+        self.positionSeconds = max(0, positionSeconds)
+        self.name = name
+        self.createdAt = createdAt
+    }
+
+    public var formattedTimestamp: String {
+        let total = max(0, Int(positionSeconds.rounded(.down)))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%d:%02d", m, s)
+    }
+}

@@ -1511,4 +1511,154 @@ extension LibraryDatabase {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
     }
+
+    // MARK: - Wave 2: Skip in Automation & Track Bookmarks (Schema v7)
+
+    public func updateTrackSkipInAutomation(trackIDs: [UUID], isSkipped: Bool) throws {
+        guard !trackIDs.isEmpty else { return }
+        let handle = try requireHandle()
+        try Self.executeRaw(handle, sql: "BEGIN IMMEDIATE;")
+        do {
+            let stmt = try prepare("UPDATE tracks SET is_skipped_in_automation = ? WHERE id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            let val: Int32 = isSkipped ? 1 : 0
+            for id in trackIDs {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                sqlite3_bind_int(stmt, 1, val)
+                Self.bindText(stmt, 2, id.uuidString)
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
+            try Self.executeRaw(handle, sql: "COMMIT;")
+        } catch {
+            try? Self.executeRaw(handle, sql: "ROLLBACK;")
+            throw error
+        }
+    }
+
+    public func fetchSkippedInAutomationTrackIDs() throws -> Set<UUID> {
+        let stmt = try prepare("SELECT id FROM tracks WHERE is_skipped_in_automation = 1;")
+        defer { sqlite3_finalize(stmt) }
+        var ids = Set<UUID>()
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
+                ids.insert(uuid)
+            }
+        }
+        return ids
+    }
+
+    public func upsertBookmark(_ bookmark: TrackBookmark) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO track_bookmarks (
+            id, track_id, track_path, cue_sheet_path, cue_track_number, position_seconds, name, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            track_id = excluded.track_id,
+            track_path = excluded.track_path,
+            cue_sheet_path = excluded.cue_sheet_path,
+            cue_track_number = excluded.cue_track_number,
+            position_seconds = excluded.position_seconds,
+            name = excluded.name,
+            created_at = excluded.created_at;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, bookmark.id.uuidString)
+        Self.bindText(stmt, 2, bookmark.trackID.uuidString)
+        Self.bindText(stmt, 3, bookmark.trackPath)
+        Self.bindOptionalText(stmt, 4, bookmark.cueSheetPath)
+        Self.bindOptionalInt(stmt, 5, bookmark.cueTrackNumber)
+        sqlite3_bind_double(stmt, 6, bookmark.positionSeconds)
+        Self.bindText(stmt, 7, bookmark.name)
+        sqlite3_bind_double(stmt, 8, bookmark.createdAt.timeIntervalSince1970)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func deleteBookmark(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM track_bookmarks WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchBookmarks(
+        forTrackID trackID: UUID,
+        trackPath: String? = nil,
+        cueSheetPath: String? = nil,
+        cueTrackNumber: Int? = nil
+    ) throws -> [TrackBookmark] {
+        let sql: String
+        if let trackPath, !trackPath.isEmpty {
+            if let cueSheetPath, !cueSheetPath.isEmpty, cueTrackNumber != nil {
+                sql = """
+                SELECT id, track_id, track_path, cue_sheet_path, cue_track_number, position_seconds, name, created_at
+                FROM track_bookmarks
+                WHERE track_id = ? OR (track_path = ? AND cue_sheet_path = ? AND cue_track_number = ?)
+                ORDER BY position_seconds ASC, created_at ASC;
+                """
+            } else {
+                sql = """
+                SELECT id, track_id, track_path, cue_sheet_path, cue_track_number, position_seconds, name, created_at
+                FROM track_bookmarks
+                WHERE track_id = ? OR (track_path = ? AND cue_sheet_path IS NULL)
+                ORDER BY position_seconds ASC, created_at ASC;
+                """
+            }
+        } else {
+            sql = """
+            SELECT id, track_id, track_path, cue_sheet_path, cue_track_number, position_seconds, name, created_at
+            FROM track_bookmarks
+            WHERE track_id = ?
+            ORDER BY position_seconds ASC, created_at ASC;
+            """
+        }
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, trackID.uuidString)
+        if let trackPath, !trackPath.isEmpty {
+            Self.bindText(stmt, 2, trackPath)
+            if let cueSheetPath, !cueSheetPath.isEmpty, let cueNum = cueTrackNumber {
+                Self.bindText(stmt, 3, cueSheetPath)
+                sqlite3_bind_int(stmt, 4, Int32(cueNum))
+            }
+        }
+        return readBookmarks(from: stmt)
+    }
+
+    public func fetchAllBookmarks() throws -> [TrackBookmark] {
+        let stmt = try prepare("""
+        SELECT id, track_id, track_path, cue_sheet_path, cue_track_number, position_seconds, name, created_at
+        FROM track_bookmarks
+        ORDER BY created_at DESC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        return readBookmarks(from: stmt)
+    }
+
+    private func readBookmarks(from stmt: OpaquePointer) -> [TrackBookmark] {
+        var result: [TrackBookmark] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                  let trackID = UUID(uuidString: Self.columnString(stmt, 1)) else { continue }
+            result.append(TrackBookmark(
+                id: id,
+                trackID: trackID,
+                trackPath: Self.columnString(stmt, 2),
+                cueSheetPath: Self.columnOptionalString(stmt, 3),
+                cueTrackNumber: Self.columnOptionalInt(stmt, 4),
+                positionSeconds: Self.columnDouble(stmt, 5),
+                name: Self.columnString(stmt, 6),
+                createdAt: Self.columnDate(stmt, 7)
+            ))
+        }
+        return result
+    }
 }

@@ -159,20 +159,28 @@ public struct SonicRadioView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            headerBar
+            radioWorkspaceSwitcherBar
             Divider().overlay(palette.hairline)
 
-            VStack(alignment: .leading, spacing: SKTokens.space16) {
-                stationTilesRow
-                discoveryAndActionsBar
+            if appState.radioWorkspaceMode == .mixer {
+                WeightedPlaylistMixerView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                headerBar
+                Divider().overlay(palette.hairline)
+
+                VStack(alignment: .leading, spacing: SKTokens.space16) {
+                    stationTilesRow
+                    discoveryAndActionsBar
+                }
+                .padding(.horizontal, SKTokens.space24)
+                .padding(.top, SKTokens.space16)
+                .padding(.bottom, SKTokens.space12)
+
+                Divider().overlay(palette.hairline)
+
+                queueSection
             }
-            .padding(.horizontal, SKTokens.space24)
-            .padding(.top, SKTokens.space16)
-            .padding(.bottom, SKTokens.space12)
-
-            Divider().overlay(palette.hairline)
-
-            queueSection
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
@@ -180,6 +188,7 @@ public struct SonicRadioView: View {
             bootstrapSeedIfNeeded()
         }
         .task(id: generationKey) {
+            guard appState.radioWorkspaceMode == .seed else { return }
             bootstrapSeedIfNeeded()
             await runModeAndQueueRefresh()
         }
@@ -188,11 +197,34 @@ public struct SonicRadioView: View {
             // P1-16: do not cancel background sonic library analysis when leaving Radio
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteRadioNotThis"))) { _ in
+            guard appState.radioWorkspaceMode == .seed else { return }
             if let selID = selectedQueueTrackID ?? queueItems.first?.track.id,
                let item = queueItems.first(where: { $0.track.id == selID }) {
                 dismissQueueItem(item)
             }
         }
+    }
+
+    private var radioWorkspaceSwitcherBar: some View {
+        HStack(spacing: SKTokens.space12) {
+            Picker("Radio Mode", selection: $appState.radioWorkspaceMode) {
+                ForEach(RadioWorkspaceMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .frame(width: 240)
+            .accessibilityLabel("Radio workspace mode")
+
+            Spacer(minLength: SKTokens.space8)
+
+            AutoDJHeaderControl()
+        }
+        .padding(.horizontal, SKTokens.space24)
+        .padding(.vertical, 10)
+        .background(palette.surface)
     }
 
     // MARK: - Header (Seed Drop Slot + Transparent Mode Badge)
@@ -816,7 +848,7 @@ public struct SonicRadioView: View {
         let preset = selectedPreset
         let disc = discovery
         let seed = seedTrack
-        let library = appState.allTracks
+        let library = appState.allTracks.filter { !$0.isSkippedInAutomation }
         let totalCount = totalLibraryCount
         let vectors = vectorsByTrackID
         let knownAnalyzedCount = max(analyzedCount, vectors.count)

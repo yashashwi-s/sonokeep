@@ -20,6 +20,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     private var isRecordingHotkey: Bool = false
     private let trackedWindowStates = NSHashTable<AppState>.weakObjects()
     private let trackedBrowserWindows = NSHashTable<NSWindow>.weakObjects()
+    private let windowStateMap = NSMapTable<NSWindow, AppState>.weakToWeakObjects()
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -46,6 +47,26 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func bind(window: NSWindow, state: AppState) {
+        windowStateMap.setObject(state, forKey: window)
+        if !trackedWindowStates.contains(state) {
+            trackedWindowStates.add(state)
+        }
+        if !trackedBrowserWindows.contains(window) {
+            trackedBrowserWindows.add(window)
+        }
+        window.titlebarSeparatorStyle = .none
+    }
+
+    /// Resolves the `AppState` owned by `window` so shortcuts dispatched from a secondary browser window
+    /// always mutate that window's selection and navigation state instead of the primary window (B2).
+    func state(for window: NSWindow?) -> AppState? {
+        if let window, let mapped = windowStateMap.object(forKey: window) {
+            return mapped
+        }
+        return appState
+    }
+
     var isKeyWindowTrackedBrowser: Bool {
         guard let keyWindow = NSApp.keyWindow else { return false }
         return isBrowserWindow(keyWindow)
@@ -64,7 +85,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         let settingsTitles: Set<String> = [
             "Settings", "Preferences",
             "General", "Appearance", "Workspace", "Sources",
-            "Audio", "Integrations", "Library & Backups", "About SonoKeep"
+            "Playback", "Shortcuts", "Audio", "Integrations", "Library & Backups", "About SonoKeep"
         ]
         return settingsTitles.contains(window.title)
     }
@@ -441,6 +462,24 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     return false
                 }()
 
+                if !isBlocked {
+                    let isEditingText = (keyWindow?.firstResponder is NSTextView) || (keyWindow?.firstResponder is NSTextField)
+                    let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+                    let hasCommandModifier = mods.contains(.command) || mods.contains(.control) || mods.contains(.option)
+                    let targetState = self.state(for: keyWindow) ?? appState
+                    if (!isEditingText || hasCommandModifier),
+                       let matchedCommand = appState.matchAppShortcut(
+                           keyCode: UInt32(event.keyCode),
+                           modifierFlags: event.modifierFlags
+                       ) {
+                        let allowRepeat = (matchedCommand == .volumeUp || matchedCommand == .volumeDown)
+                        if !event.isARepeat || allowRepeat {
+                            targetState.performCommand(matchedCommand, triggeredGlobally: false)
+                        }
+                        return true
+                    }
+                }
+
                 let action = SKGlobalKeyMonitorPolicy.evaluateKeyDown(
                     keyCode: event.keyCode,
                     characters: event.characters,
@@ -449,7 +488,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     firstResponder: keyWindow?.firstResponder,
                     keyWindow: keyWindow,
                     hasCurrentTrack: appState.currentTrack != nil,
-                    isBlockedByModalOrSheetOrRecorder: isBlocked
+                    isBlockedByModalOrSheetOrRecorder: isBlocked,
+                    allowVolumeArrowShortcuts: false
                 )
 
                 switch action {
@@ -519,7 +559,7 @@ struct SonoKeepMacApp: App {
         }
 
         WindowGroup("SonoKeep Browser", id: "secondary-browser") {
-            SecondaryBrowserWindowView(primaryState: appState) { windowState in
+            SecondaryBrowserWindowView(primaryState: appState, appDelegate: appDelegate) { windowState in
                 appDelegate.registerWindowState(windowState)
             }
         }
@@ -553,6 +593,43 @@ struct SonoKeepMacApp: App {
     }
 }
 
+/// Binds an `NSWindow` to its owning `AppState` as soon as the SwiftUI host view attaches to a window (B2).
+private struct WindowStateBinderView: NSViewRepresentable {
+    let appState: AppState
+    let appDelegate: SonoKeepAppDelegate
+
+    final class BinderNSView: NSView {
+        var onWindowAttach: ((NSWindow) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window {
+                onWindowAttach?(window)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> BinderNSView {
+        let view = BinderNSView(frame: .zero)
+        view.onWindowAttach = { [appState, appDelegate] window in
+            Task { @MainActor in
+                appDelegate.bind(window: window, state: appState)
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: BinderNSView, context: Context) {
+        nsView.onWindowAttach = { [appState, appDelegate] window in
+            Task { @MainActor in
+                appDelegate.bind(window: window, state: appState)
+            }
+        }
+        if let window = nsView.window {
+            appDelegate.bind(window: window, state: appState)
+        }
+    }
+}
+
 private struct PrimaryBrowserHostView: View {
     @Environment(\.openWindow) private var openWindow
     let appState: AppState
@@ -560,6 +637,7 @@ private struct PrimaryBrowserHostView: View {
 
     var body: some View {
         MainWindowView()
+            .background(WindowStateBinderView(appState: appState, appDelegate: appDelegate))
             .onAppear {
                 appDelegate.onOpenPrimaryBrowserWindow = {
                     openWindow(id: "primary-browser")
@@ -573,20 +651,126 @@ private struct PrimaryBrowserHostView: View {
 
 private struct SecondaryBrowserWindowView: View {
     @StateObject private var windowState: AppState
+    private let appDelegate: SonoKeepAppDelegate
     private let onAppearRegister: (AppState) -> Void
 
-    init(primaryState: AppState, onAppearRegister: @escaping (AppState) -> Void) {
+    init(primaryState: AppState, appDelegate: SonoKeepAppDelegate, onAppearRegister: @escaping (AppState) -> Void) {
         _windowState = StateObject(wrappedValue: primaryState.makeSecondaryBrowserState())
+        self.appDelegate = appDelegate
         self.onAppearRegister = onAppearRegister
     }
 
     var body: some View {
         MainWindowView()
+            .background(WindowStateBinderView(appState: windowState, appDelegate: appDelegate))
             .environmentObject(windowState)
             .focusedSceneObject(windowState)
             .onAppear {
                 onAppearRegister(windowState)
             }
+    }
+}
+
+private extension ShortcutKeyCombo {
+    var swiftUIKeyboardShortcut: KeyboardShortcut? {
+        guard let key = Self.swiftUIKeyEquivalent(for: keyCode) else { return nil }
+        var mods: EventModifiers = []
+        if hasCommand { mods.insert(.command) }
+        if hasOption { mods.insert(.option) }
+        if hasControl { mods.insert(.control) }
+        if hasShift { mods.insert(.shift) }
+        return KeyboardShortcut(key, modifiers: mods)
+    }
+
+    private static func swiftUIKeyEquivalent(for keyCode: UInt32) -> KeyEquivalent? {
+        switch keyCode {
+        case 49: return .space
+        case 36, 76: return .return
+        case 48: return .tab
+        case 51: return .delete
+        case 117: return .deleteForward
+        case 53: return .escape
+        case 123: return .leftArrow
+        case 124: return .rightArrow
+        case 126: return .upArrow
+        case 125: return .downArrow
+        case 115: return .home
+        case 119: return .end
+        case 116: return .pageUp
+        case 121: return .pageDown
+        case 29: return "0"
+        case 18: return "1"
+        case 19: return "2"
+        case 20: return "3"
+        case 21: return "4"
+        case 23: return "5"
+        case 22: return "6"
+        case 26: return "7"
+        case 28: return "8"
+        case 25: return "9"
+        case 0: return "a"
+        case 11: return "b"
+        case 8: return "c"
+        case 2: return "d"
+        case 14: return "e"
+        case 3: return "f"
+        case 5: return "g"
+        case 4: return "h"
+        case 34: return "i"
+        case 38: return "j"
+        case 40: return "k"
+        case 37: return "l"
+        case 46: return "m"
+        case 45: return "n"
+        case 31: return "o"
+        case 35: return "p"
+        case 12: return "q"
+        case 15: return "r"
+        case 1: return "s"
+        case 17: return "t"
+        case 32: return "u"
+        case 9: return "v"
+        case 13: return "w"
+        case 7: return "x"
+        case 16: return "y"
+        case 6: return "z"
+        case 27: return "-"
+        case 24: return "="
+        case 33: return "["
+        case 30: return "]"
+        case 42: return "\\"
+        case 41: return ";"
+        case 39: return "'"
+        case 43: return ","
+        case 47: return "."
+        case 44: return "/"
+        case 50: return "`"
+        default: return nil
+        }
+    }
+}
+
+private struct DynamicCommandShortcutModifier: ViewModifier {
+    let shortcut: KeyboardShortcut?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let shortcut {
+            content.keyboardShortcut(shortcut)
+        } else {
+            content
+        }
+    }
+}
+
+private extension View {
+    /// Derives a menu item's keyboard equivalent dynamically from SonoKeep's single authoritative shortcut registry (B2).
+    /// Clearing or reassigning a command immediately updates the menu bar and disables the old keystroke.
+    @MainActor
+    func commandShortcut(_ command: SonoKeepCommandID, appState: AppState) -> some View {
+        let assignment = appState.shortcutAssignment(for: command)
+        let shortcut: KeyboardShortcut? = (assignment.scope == .app) ? assignment.combo?.swiftUIKeyboardShortcut : nil
+        return modifier(DynamicCommandShortcutModifier(shortcut: shortcut))
     }
 }
 
@@ -634,7 +818,7 @@ struct SonoKeepCommands: Commands {
             Button("New Tab") {
                 targetState.openNewTab()
             }
-            .keyboardShortcut("t", modifiers: .command)
+            .commandShortcut(.newWorkspaceTab, appState: appState)
             .disabled(!appDelegate.isKeyWindowTrackedBrowser)
 
             Button(shouldCloseActiveTab ? "Close Tab" : "Close Window") {
@@ -702,7 +886,7 @@ struct SonoKeepCommands: Commands {
                         )
                     }
                 }
-                .keyboardShortcut("f", modifiers: .command)
+                .commandShortcut(.focusSearch, appState: appState)
 
                 Button("Search Syntax…") {
                     helpNavState.selectedTopic = .searchSyntax
@@ -714,12 +898,14 @@ struct SonoKeepCommands: Commands {
         CommandGroup(after: .sidebar) {
             Button(targetState.theaterPresented ? "Exit Theater Mode" : "Theater Mode") {
                 targetState.toggleTheater()
-            }.keyboardShortcut("t", modifiers: [.command, .control])
+            }
+            .commandShortcut(.toggleTheaterMode, appState: appState)
 
             Button("Customize…") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.studioPresented = true
-            }.keyboardShortcut(",", modifiers: [.command, .shift])
+            }
+            .commandShortcut(.openCustomisationStudio, appState: appState)
 
             Divider()
 
@@ -739,7 +925,7 @@ struct SonoKeepCommands: Commands {
                 appDelegate.openOrFrontBrowserWindow()
                 revealCurrentTrack()
             }
-            .keyboardShortcut("l", modifiers: .command)
+            .commandShortcut(.revealCurrentTrack, appState: appState)
             .disabled(targetState.currentTrack == nil)
 
             Divider()
@@ -749,7 +935,7 @@ struct SonoKeepCommands: Commands {
                 targetState.showColumnBrowser.toggle()
                 targetState.persistActiveLayoutEdits()
             }
-            .keyboardShortcut("b", modifiers: [.command, .shift])
+            .commandShortcut(.toggleColumnBrowser, appState: appState)
 
             Menu("Column Browser") {
                 let currentPanes = targetState.activeLayout.columnBrowserPanes
@@ -806,7 +992,7 @@ struct SonoKeepCommands: Commands {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.toggleRightPanel()
             }
-            .keyboardShortcut("i", modifiers: [.command, .option])
+            .commandShortcut(.toggleRightPanel, appState: appState)
 
             Menu("Right Panel") {
                 ForEach(RightPanelMode.allCases) { mode in
@@ -826,12 +1012,12 @@ struct SonoKeepCommands: Commands {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.cycleRightPanelTab(step: 1)
                 }
-                .keyboardShortcut("]", modifiers: [.command, .option])
+                .commandShortcut(.switchRightPanelNextTab, appState: appState)
                 Button("Previous Right Panel Tab") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.cycleRightPanelTab(step: -1)
                 }
-                .keyboardShortcut("[", modifiers: [.command, .option])
+                .commandShortcut(.switchRightPanelPreviousTab, appState: appState)
                 Button("Move Active Tab Left") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.moveActiveRightPanelTab(delta: -1)
@@ -912,6 +1098,14 @@ struct SonoKeepCommands: Commands {
 
                 ForEach(builtIns) { layout in
                     if let kind = layout.builtInKind {
+                        let layoutCmd: SonoKeepCommandID = {
+                            switch kind.shortcutDigit {
+                            case 1: return .switchLayout1
+                            case 2: return .switchLayout2
+                            case 3: return .switchLayout3
+                            default: return .switchLayout4
+                            }
+                        }()
                         Button {
                             appDelegate.openOrFrontBrowserWindow()
                             targetState.applyLayout(layout)
@@ -922,7 +1116,7 @@ struct SonoKeepCommands: Commands {
                                 Text(layout.name)
                             }
                         }
-                        .keyboardShortcut(KeyEquivalent(Character("\(kind.shortcutDigit)")), modifiers: [.command, .control])
+                        .commandShortcut(layoutCmd, appState: appState)
                     } else {
                         Button(layout.name) {
                             appDelegate.openOrFrontBrowserWindow()
@@ -983,7 +1177,7 @@ struct SonoKeepCommands: Commands {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .allTracks
                 }
-                .keyboardShortcut("1", modifiers: [.command, .option])
+                .commandShortcut(.goToAllTracks, appState: appState)
                 Button("Recently Added") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .recentlyAdded
@@ -993,12 +1187,12 @@ struct SonoKeepCommands: Commands {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .albums
                 }
-                .keyboardShortcut("3", modifiers: [.command, .option])
+                .commandShortcut(.goToAlbums, appState: appState)
                 Button("Artists") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .artists
                 }
-                .keyboardShortcut("4", modifiers: [.command, .option])
+                .commandShortcut(.goToArtists, appState: appState)
                 Button("Genres") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .genres
@@ -1014,7 +1208,7 @@ struct SonoKeepCommands: Commands {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .inbox
                 }
-                .keyboardShortcut("7", modifiers: [.command, .option])
+                .commandShortcut(.goToInbox, appState: appState)
                 Button("Radio") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .radio
@@ -1052,7 +1246,7 @@ struct SonoKeepCommands: Commands {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .playQueue
                 }
-                .keyboardShortcut("u", modifiers: [.command, .option])
+                .commandShortcut(.showQueue, appState: appState)
                 Button("Equalizer & Effects") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .eqAndDSP
@@ -1113,20 +1307,20 @@ struct SonoKeepCommands: Commands {
                 appState.isMuted = false
                 appState.volume = min(1.0, appState.volume + 0.05)
             }
-            .keyboardShortcut(.upArrow, modifiers: .command)
+            .commandShortcut(.volumeUp, appState: appState)
 
             Button("Volume Down") {
                 appState.isMuted = false
                 appState.volume = max(0.0, appState.volume - 0.05)
             }
-            .keyboardShortcut(.downArrow, modifiers: .command)
+            .commandShortcut(.volumeDown, appState: appState)
 
             Button("Output Devices & AirPlay…") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.refreshAudioDevices()
                 targetState.showAudioOutputPopover.toggle()
             }
-            .keyboardShortcut("o", modifiers: [.command, .option])
+            .commandShortcut(.openAudioOutput, appState: appState)
 
             Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
                 .disabled(appState.currentTrack == nil)
@@ -1154,19 +1348,84 @@ struct SonoKeepCommands: Commands {
             }
             .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive)
 
+            Menu("Playback Speed") {
+                if let bypassReason = appState.playbackSpeedBypassExplanation {
+                    Text(bypassReason)
+                    Divider()
+                }
+                ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { preset in
+                    let label = preset == 1.0 ? "1× (Normal)" : "\(preset == floor(preset) ? "\(Int(preset))" : String(format: "%g", preset))×"
+                    Button(label) {
+                        appState.setPlaybackSpeedRate(preset)
+                    }
+                    .disabled(appState.playbackSpeedBypassExplanation != nil)
+                }
+                Divider()
+                Toggle("Preserve Pitch", isOn: Binding(
+                    get: { appState.preservePitchOnSpeedChange },
+                    set: { appState.setPreservePitchOnSpeedChange($0) }
+                ))
+                .disabled(appState.playbackSpeedBypassExplanation != nil)
+                Button("Reset to 1×") {
+                    appState.resetPlaybackSpeed()
+                }
+                .commandShortcut(.speedReset, appState: appState)
+                .disabled(abs(appState.playbackSpeedRate - 1.0) <= 0.005)
+                Divider()
+                Button("Playback Speed Controls…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.showPlaybackSpeedPopover.toggle()
+                }
+            }
+
+            Button("Add Bookmark") {
+                Task { _ = await appState.addBookmarkAtCurrentPosition() }
+            }
+            .commandShortcut(.addBookmark, appState: appState)
+            .disabled(appState.currentTrack == nil)
+
+            Button("Bookmarks…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.refreshBookmarksForCurrentTrack()
+                targetState.showBookmarksPopover.toggle()
+            }
+            .commandShortcut(.showBookmarks, appState: appState)
+
             Divider()
 
             Menu("Rating") {
                 Button("Clear Rating") {
                     rateSelection(0)
                 }
-                .keyboardShortcut("0", modifiers: .command)
+                .commandShortcut(.rate0, appState: appState)
 
-                ForEach(1...5, id: \.self) { stars in
-                    Button("\(stars) Star\(stars == 1 ? "" : "s")") {
-                        rateSelection(stars * 20)
+                ForEach([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], id: \.self) { points in
+                    let label = "\(HalfStarRating.compactLabel(for: points)) \(points == 20 ? "Star" : "Stars")"
+                    let rateCmd: SonoKeepCommandID? = {
+                        switch points {
+                        case 10: return .rateHalf
+                        case 20: return .rate1
+                        case 30: return .rate1Half
+                        case 40: return .rate2
+                        case 50: return .rate2Half
+                        case 60: return .rate3
+                        case 70: return .rate3Half
+                        case 80: return .rate4
+                        case 90: return .rate4Half
+                        case 100: return .rate5
+                        default: return nil
+                        }
+                    }()
+                    if let rateCmd {
+                        Button(label) {
+                            rateSelection(points)
+                        }
+                        .commandShortcut(rateCmd, appState: appState)
+                    } else {
+                        Button(label) {
+                            rateSelection(points)
+                        }
                     }
-                    .keyboardShortcut(KeyEquivalent(Character("\(stars)")), modifiers: .command)
                 }
             }
             .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
@@ -1175,6 +1434,11 @@ struct SonoKeepCommands: Commands {
                 toggleLoveSelection()
             }
             .keyboardShortcut("l", modifiers: [.command, .shift])
+            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+
+            Button(skipInAutomationMenuTitle) {
+                toggleSkipInAutomationSelection()
+            }
             .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
             Menu("A-B Loop") {
@@ -1201,7 +1465,7 @@ struct SonoKeepCommands: Commands {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.destination = .eqAndDSP
             }
-            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .commandShortcut(.openEqualizer, appState: appState)
 
             Button("Start Radio from Selection") {
                 appDelegate.openOrFrontBrowserWindow()
@@ -1215,13 +1479,13 @@ struct SonoKeepCommands: Commands {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.destination = .tagWorkbench
             }
-            .keyboardShortcut("t", modifiers: [.command, .shift])
+            .commandShortcut(.openTagWorkbench, appState: appState)
 
             Button("Library Health Report") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.destination = .libraryHealth
             }
-            .keyboardShortcut("h", modifiers: [.command, .shift])
+            .commandShortcut(.openLibraryHealth, appState: appState)
 
             Button("Duplicate Finder") {
                 appDelegate.openOrFrontBrowserWindow()
@@ -1354,6 +1618,24 @@ struct SonoKeepCommands: Commands {
         let state = targetState
         Task {
             await state.rateCurrentSelection(rating)
+        }
+    }
+
+    private var skipInAutomationMenuTitle: String {
+        let targets = targetState.selectedTracks
+        if !targets.isEmpty {
+            return targets.allSatisfy(\.isSkippedInAutomation) ? "Allow in Automation" : "Skip in Automation"
+        }
+        if let current = targetState.currentTrack {
+            return current.isSkippedInAutomation ? "Allow in Automation" : "Skip in Automation"
+        }
+        return "Skip in Automation"
+    }
+
+    private func toggleSkipInAutomationSelection() {
+        let state = targetState
+        Task {
+            await state.toggleSkipInAutomationForCommand(triggeredGlobally: false)
         }
     }
 

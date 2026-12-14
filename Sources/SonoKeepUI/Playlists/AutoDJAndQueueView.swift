@@ -21,6 +21,13 @@ public struct AutoDJView: View {
         var id: String { rawValue }
     }
 
+    private enum AutoDJWorkspaceMode: String, CaseIterable, Identifiable {
+        case seed = "Seed"
+        case mixer = "Mixer"
+        var id: String { rawValue }
+    }
+
+    @State private var workspaceMode: AutoDJWorkspaceMode = .seed
     @State private var selectedCategory: SeedCategory = .neverPlayed
     @State private var selectedSeedTrackID: UUID?
     @State private var selectedArtist: String = ""
@@ -133,12 +140,40 @@ public struct AutoDJView: View {
     }
 
     public var body: some View {
-        HSplitView {
-            leftSidebarPane
-                .frame(minWidth: 230, idealWidth: 245, maxWidth: 290)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Picker("Auto-DJ Mode", selection: $workspaceMode) {
+                    ForEach(AutoDJWorkspaceMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 170)
 
-            rightPreviewPane
-                .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
+                Spacer()
+
+                AutoDJHeaderControl()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(palette.surface)
+
+            Divider()
+
+            switch workspaceMode {
+            case .seed:
+                HSplitView {
+                    leftSidebarPane
+                        .frame(minWidth: 230, idealWidth: 245, maxWidth: 290)
+
+                    rightPreviewPane
+                        .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
+                }
+            case .mixer:
+                WeightedPlaylistMixerView()
+            }
         }
         .background(palette.background)
         .onAppear {
@@ -651,6 +686,10 @@ public struct PlayQueueView: View {
             }
 
             Spacer()
+
+            if activeTab == .upNext {
+                AutoDJHeaderControl()
+            }
 
             Picker("View", selection: $activeTab) {
                 ForEach(QueueTab.allCases) { tab in

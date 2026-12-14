@@ -66,7 +66,7 @@ extension LibraryDatabase {
         "spectral_verdict", "effective_cutoff_hz", "resume_position_seconds", "album_type",
         "user_edited_fields", "legacy_metadata_guard",
         "content_sha256", "album_release_type", "rating_updated_at", "loved_updated_at",
-        "tags_updated_at", "play_count_synced_baseline"
+        "tags_updated_at", "play_count_synced_baseline", "is_skipped_in_automation"
     ]
 
     internal static let trackSelectColumnsSQL: String = trackColumnsList.map { "t.\($0)" }.joined(separator: ", ")
@@ -461,6 +461,103 @@ extension LibraryDatabase {
         Self.bindText(stmt, 1, filePath)
         guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
         return Self.readTrack(from: stmt)
+    }
+
+    /// Resolves a track by file path with exact multi-track CUE identity matching when `cueSheetPath` / `cueTrackNumber` are present (B5).
+    /// Prevents shared-image CUE bookmarks from resolving to an arbitrary track when track UUIDs change after rescan.
+    public func fetchTrack(filePath: String, cueSheetPath: String?, cueTrackNumber: Int?) throws -> Track? {
+        if let cueSheetPath, let cueTrackNumber {
+            let stmt = try prepare("""
+            SELECT \(Self.trackSelectColumnsSQL)
+            FROM tracks t
+            WHERE t.file_path = ? AND t.cue_sheet_path = ? AND t.cue_track_number = ?
+            LIMIT 1;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, filePath)
+            Self.bindText(stmt, 2, cueSheetPath)
+            sqlite3_bind_int(stmt, 3, Int32(cueTrackNumber))
+            if sqlite3_step(stmt) == SQLITE_ROW {
+                return Self.readTrack(from: stmt)
+            }
+            return nil
+        }
+        if let cueTrackNumber {
+            let stmt = try prepare("""
+            SELECT \(Self.trackSelectColumnsSQL)
+            FROM tracks t
+            WHERE t.file_path = ? AND t.cue_track_number = ?
+            LIMIT 1;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, filePath)
+            sqlite3_bind_int(stmt, 2, Int32(cueTrackNumber))
+            if sqlite3_step(stmt) == SQLITE_ROW {
+                return Self.readTrack(from: stmt)
+            }
+            return nil
+        }
+        let nonCueStmt = try prepare("""
+        SELECT \(Self.trackSelectColumnsSQL)
+        FROM tracks t
+        WHERE t.file_path = ? AND t.cue_sheet_path IS NULL AND t.cue_track_number IS NULL
+        LIMIT 1;
+        """)
+        defer { sqlite3_finalize(nonCueStmt) }
+        Self.bindText(nonCueStmt, 1, filePath)
+        if sqlite3_step(nonCueStmt) == SQLITE_ROW {
+            return Self.readTrack(from: nonCueStmt)
+        }
+        return try fetchTrack(filePath: filePath)
+    }
+
+    /// Fetches all tracks belonging to the canonical album of `album` (stripping trailing disc suffixes like "(Disc 1)",
+    /// normalizing Unicode NFC/NFD, and applying full Unicode case-folding so e.g. "été" matches "Été (Disc 2)", B1).
+    public func fetchTracks(matchingAlbum album: String) throws -> [Track] {
+        let (baseAlbum, _) = AlbumGrouper.stripDiscSuffix(from: album)
+        let cleaned = baseAlbum.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return [] }
+        let targetNorm = AlbumGrouper.normalizeGroupingToken(cleaned)
+
+        // 1. Scan DISTINCT album titles (tiny compared to full track rows) and match with Swift's full Unicode
+        //    NFC + case-folding + disc-suffix canonicalizer so non-ASCII case differences never split albums.
+        let distinctStmt = try prepare("SELECT DISTINCT album FROM tracks WHERE album != '';")
+        defer { sqlite3_finalize(distinctStmt) }
+        var matchingRawAlbums: [String] = []
+        while sqlite3_step(distinctStmt) == SQLITE_ROW {
+            guard let cStr = sqlite3_column_text(distinctStmt, 0) else { continue }
+            let rawAlbum = String(cString: cStr)
+            let (candBase, _) = AlbumGrouper.stripDiscSuffix(from: rawAlbum)
+            if AlbumGrouper.normalizeGroupingToken(candBase) == targetNorm {
+                matchingRawAlbums.append(rawAlbum)
+            }
+        }
+        guard !matchingRawAlbums.isEmpty else { return [] }
+
+        // 2. Fetch full Track rows for all matching raw album strings in chunked IN clauses.
+        var results: [Track] = []
+        let chunkSize = 400
+        var offset = 0
+        while offset < matchingRawAlbums.count {
+            let chunk = Array(matchingRawAlbums[offset..<min(offset + chunkSize, matchingRawAlbums.count)])
+            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+            let sql = """
+            SELECT \(Self.trackSelectColumnsSQL)
+            FROM tracks t
+            WHERE t.album IN (\(placeholders))
+            ORDER BY COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 0) ASC, t.title COLLATE NOCASE ASC;
+            """
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            for (idx, rawAlbum) in chunk.enumerated() {
+                Self.bindText(stmt, Int32(idx + 1), rawAlbum)
+            }
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                results.append(Self.readTrack(from: stmt))
+            }
+            offset += chunkSize
+        }
+        return results
     }
 
     /// Returns all track rows matching `filePath` (e.g., all CUE virtual tracks sharing an image file).
@@ -3343,6 +3440,7 @@ extension LibraryDatabase {
         bindOptionalDate(stmt, 110, track.lovedUpdatedAt)
         bindOptionalDate(stmt, 111, track.tagsUpdatedAt)
         sqlite3_bind_int(stmt, 112, Int32(track.playCountSyncedBaseline))
+        sqlite3_bind_int(stmt, 113, track.isSkippedInAutomation ? 1 : 0)
     }
 
     internal static func readTrack(from stmt: OpaquePointer, hasOmittedBlobs: Bool = false) -> Track {
@@ -3448,6 +3546,7 @@ extension LibraryDatabase {
             skipCount: columnInt(stmt, 86),
             lastPlayed: columnOptionalDate(stmt, 87),
             isLoved: columnBool(stmt, 88),
+            isSkippedInAutomation: columnBool(stmt, 112),
             hasLyricsFlag: hasLyricsFlag,
             spectralVerdict: columnOptionalString(stmt, 100),
             effectiveCutoffHz: columnOptionalDouble(stmt, 101),

@@ -172,6 +172,7 @@ public struct TransportBarView: View {
                         if shows(.rating) && (showInlineRating || height > 60) {
                             PlayerStarRatingControl(
                                 rating: track.rating,
+                                isSkippedInAutomation: track.isSkippedInAutomation,
                                 starSize: 9
                             ) { newRating in
                                 Task { await appState.setTrackRating(trackID: track.id, rating: newRating) }
@@ -247,6 +248,7 @@ public struct TransportBarView: View {
     private var hasActiveStatusChips: Bool {
         appState.stopAfterCurrent
             || appState.sleepTimer.isActive
+            || appState.isPlaybackSpeedAltered
             || appState.abLoop.pointASeconds != nil
             || appState.abLoop.pointBSeconds != nil
     }
@@ -435,6 +437,25 @@ public struct TransportBarView: View {
                 }
             }
 
+            if appState.isPlaybackSpeedAltered {
+                Button {
+                    appState.showPlaybackSpeedPopover.toggle()
+                } label: {
+                    Text(appState.formattedPlaybackSpeedBadge)
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(palette.accentText)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            palette.accentSoftFill,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Playback Speed \(appState.formattedPlaybackSpeedBadge). Click to adjust or reset.")
+                .accessibilityLabel("Playback speed \(appState.formattedPlaybackSpeedBadge)")
+            }
+
             if appState.abLoop.pointASeconds != nil || appState.abLoop.pointBSeconds != nil {
                 Button {
                     appState.clearABLoop()
@@ -567,6 +588,69 @@ public struct TransportBarView: View {
             // 4. Dedicated In-App Volume (Opus Spec §9.6; lock glyph in exclusive bit-perfect mode)
             if shows(.volume) {
                 TransportAppVolumeControlView(showReadout: false, sliderWidth: compact ? 68 : 84)
+            }
+
+            // 5. Transport More Menu (Playback Speed, Bookmarks, Skip in Automation)
+            let addBookmarkShortcutText = appState.shortcutAssignment(for: .addBookmark).combo.map { " (\($0.displayString))" } ?? ""
+            let speedMenuBadge = appState.playbackSpeedBypassExplanation != nil
+                ? "1× · Bypassed"
+                : appState.formattedPlaybackSpeedBadge
+            Menu {
+                Button("Playback Speed… (\(speedMenuBadge))") {
+                    appState.showPlaybackSpeedPopover = true
+                }
+                Divider()
+                Button("Add Bookmark\(addBookmarkShortcutText)") {
+                    Task { _ = await appState.addBookmarkAtCurrentPosition() }
+                }
+                .disabled(appState.currentTrack == nil)
+                Button("Bookmarks… (\(appState.currentTrackBookmarks.count))") {
+                    appState.refreshBookmarksForCurrentTrack()
+                    appState.showBookmarksPopover = true
+                }
+                if let current = appState.currentTrack {
+                    Divider()
+                    Button(current.isSkippedInAutomation ? "Allow in Automation" : "Skip in Automation") {
+                        Task {
+                            await appState.setTrackSkippedInAutomation(
+                                trackID: current.id,
+                                isSkipped: !current.isSkippedInAutomation
+                            )
+                        }
+                    }
+                }
+                Divider()
+                Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
+                    .disabled(appState.currentTrack == nil)
+                Button("Sleep Timer…") {
+                    showSleepTimerPopover = true
+                }
+                .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 22, height: 22)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More playback controls (Playback Speed, Bookmarks, Automation)")
+            .accessibilityLabel("More playback controls")
+            .popover(isPresented: $appState.showPlaybackSpeedPopover, arrowEdge: popoverArrowEdge) {
+                PlaybackSpeedPopoverView()
+                    .environmentObject(appState)
+                    .skThemedPresentation(appState: appState)
+            }
+            .popover(isPresented: $appState.showBookmarksPopover, arrowEdge: popoverArrowEdge) {
+                BookmarksPopoverView(onDismiss: { appState.showBookmarksPopover = false })
+                    .environmentObject(appState)
+                    .skThemedPresentation(appState: appState)
+            }
+            .popover(isPresented: $appState.showAutoDJRulesPopover, arrowEdge: popoverArrowEdge) {
+                AutoDJRulesPopoverView(onDismiss: { appState.showAutoDJRulesPopover = false })
+                    .environmentObject(appState)
+                    .skThemedPresentation(appState: appState)
             }
         }
     }
@@ -954,8 +1038,12 @@ private struct TransportTimelineView: View {
                 currentTime: progress.currentTimeSeconds,
                 duration: effectiveDuration,
                 cueMarkerProgresses: cueMarkers,
+                bookmarks: state.currentTrackBookmarks,
                 abLoop: abLoop,
-                onSeek: onSeek
+                onSeek: onSeek,
+                onSelectBookmark: { bm in
+                    Task { await state.jumpToBookmark(bm) }
+                }
             )
             .tint(palette.playerAccent)
             .task(id: observing) { await observeSpectrum() }
@@ -1018,9 +1106,7 @@ private struct QueuePopoverContent: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Auto-DJ…", action: onOpenAutoDJ)
-                    .buttonStyle(.link)
-                    .font(.caption)
+                AutoDJHeaderControl()
 
                 Button("Full Queue", action: onOpenFullQueue)
                     .buttonStyle(.link)
@@ -1327,41 +1413,17 @@ private struct SleepTimerPopoverStatusText: View {
 // MARK: - Compact Monochrome 5-Star Rating Control
 
 internal struct PlayerStarRatingControl: View {
-    @Environment(\.skPalette) private var palette
-    let rating: Int // 0...100 where 20 = 1 star
+    let rating: Int // 0...100 where 10 = half star, 20 = 1 star
+    var isSkippedInAutomation: Bool = false
     var starSize: CGFloat = 10
     let onRate: (Int) -> Void
 
-    private var filledStars: Int {
-        Int((Double(max(0, min(100, rating))) / 20.0).rounded())
-    }
-
     var body: some View {
-        HStack(spacing: 1) {
-            ForEach(1...5, id: \.self) { star in
-                Button {
-                    let target = (star == filledStars) ? 0 : star * 20
-                    onRate(target)
-                } label: {
-                    Image(systemName: star <= filledStars ? "star.fill" : "star")
-                        .font(.system(size: starSize, weight: .regular))
-                        .foregroundStyle(star <= filledStars ? palette.ink.opacity(0.85) : palette.tertiaryInk)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Track rating")
-        .accessibilityValue("\(filledStars) of 5 stars")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment:
-                onRate(min(100, (filledStars + 1) * 20))
-            case .decrement:
-                onRate(max(0, (filledStars - 1) * 20))
-            @unknown default:
-                break
-            }
-        }
+        HalfStarRatingControl(
+            rating: rating,
+            isSkippedInAutomation: isSkippedInAutomation,
+            starSize: starSize,
+            onRate: onRate
+        )
     }
 }

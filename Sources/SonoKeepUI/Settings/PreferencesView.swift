@@ -242,6 +242,12 @@ public struct PreferencesView: View {
             WorkspaceSettingsPane()
         case .sources:
             SourcesSettingsPane(initialSource: appState.sources.first)
+        case .playback:
+            PlaybackSettingsView(onOpenAudioSettings: {
+                choose(SettingsSearchResult(pane: .audio))
+            })
+        case .shortcuts:
+            ShortcutsSettingsView()
         case .audio:
             AudioSettingsPane()
         case .integrations:
@@ -256,7 +262,7 @@ public struct PreferencesView: View {
 
 // MARK: - Shared Settings Layout Primitives
 
-private struct SettingsPaneScaffold<Content: View>: View {
+internal struct SettingsPaneScaffold<Content: View>: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     let pane: SettingsPane
@@ -287,7 +293,7 @@ private struct SettingsPaneScaffold<Content: View>: View {
     }
 }
 
-private struct SettingsSectionCard<Content: View>: View {
+internal struct SettingsSectionCard<Content: View>: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
@@ -339,7 +345,7 @@ private struct SettingsSectionCard<Content: View>: View {
     }
 }
 
-private struct SettingsCardDivider: View {
+internal struct SettingsCardDivider: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -351,7 +357,7 @@ private struct SettingsCardDivider: View {
     }
 }
 
-private struct SettingsRow<Control: View>: View {
+internal struct SettingsRow<Control: View>: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.isEnabled) private var isEnabled
@@ -1724,6 +1730,40 @@ private struct AudioSettingsPane: View {
 
                 SettingsCardDivider()
 
+                SettingsRow(
+                    label: "Skip crossfade on consecutive album tracks",
+                    subtitle: "Keep consecutive tracks on the same album and CUE boundaries gapless."
+                ) {
+                    Toggle("Skip crossfade on consecutive album tracks", isOn: Binding(
+                        get: { appState.preferences.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks },
+                        set: { val in
+                            appState.setSkipCrossfadeOnConsecutiveAlbumTracks(val)
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+
+                if let bypassReason = appState.crossfadeBypassExplanation {
+                    SettingsCardDivider()
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "info.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(palette.accentText)
+                            .padding(.top, 1)
+                        Text(bypassReason)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(palette.accentSoftFill.opacity(0.6))
+                }
+
+                SettingsCardDivider()
+
                 SettingsRow(label: "Pause fade") {
                     HStack(spacing: 8) {
                         Slider(
@@ -1987,12 +2027,6 @@ private struct IntegrationsSettingsPane: View {
     @State private var credentialSaveTask: Task<Void, Never>? = nil
     @State private var hasPendingCredentialSave: Bool = false
 
-    private var isHotkeysDefault: Bool {
-        GlobalHotkeyAction.allCases.allSatisfy { action in
-            (hotkeyBindings[action] ?? KeyCombo.defaults[action]) == KeyCombo.defaults[action]
-        }
-    }
-
     private var hasUnsavedLastFMChanges: Bool {
         lastFMUsernameDraft != appState.preferences.lastFMUsername
             || lastFMAPIKeyDraft != appState.preferences.lastFMAPIKey
@@ -2001,11 +2035,6 @@ private struct IntegrationsSettingsPane: View {
     }
 
     @State private var discordConnected: Bool = false
-
-    @State private var hotkeyBindings: [GlobalHotkeyAction: KeyCombo] = GlobalHotkeyManager.shared.configuredBindings
-    @State private var recordingAction: GlobalHotkeyAction? = nil
-    @State private var hotkeyMonitor: Any? = nil
-    @State private var hotkeyValidationMessage: String? = nil
 
     private var isSandboxed: Bool {
         ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
@@ -2244,86 +2273,6 @@ private struct IntegrationsSettingsPane: View {
                 }
             }
 
-            // MARK: Global Hotkeys
-            SettingsSectionCard(title: "Global Hotkeys") {
-                SettingsRow(label: "Enable Global Hotkeys") {
-                    Toggle("Enable global hotkeys", isOn: Binding(
-                        get: { appState.preferences.globalHotkeysEnabled },
-                        set: { val in
-                            if !val {
-                                stopRecordingHotkey()
-                            }
-                            appState.preferences.globalHotkeysEnabled = val
-                            appState.savePreferences()
-                        }
-                    ))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                }
-
-                ForEach(GlobalHotkeyAction.allCases) { action in
-                    SettingsCardDivider()
-                    let isRecordingThis = recordingAction == action
-                    let comboText = (hotkeyBindings[action] ?? KeyCombo.defaults[action])?.displayString ?? "Not set"
-                    SettingsRow(label: action.displayName) {
-                        HStack(spacing: 8) {
-                            Text(isRecordingThis ? "Press shortcut…" : comboText)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(isRecordingThis ? palette.accentText : palette.secondaryInk)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .fill(isRecordingThis ? palette.accentSoftFill : palette.background)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .strokeBorder(
-                                            isRecordingThis ? palette.accent : palette.hairline,
-                                            lineWidth: isRecordingThis ? 1.0 : 0.5
-                                        )
-                                )
-
-                            Button(isRecordingThis ? "Cancel" : "Record…") {
-                                if isRecordingThis {
-                                    stopRecordingHotkey()
-                                } else {
-                                    startRecordingHotkey(for: action)
-                                }
-                            }
-                            .controlSize(.small)
-                        }
-                    }
-                    .disabled(!appState.preferences.globalHotkeysEnabled)
-                    .opacity(appState.preferences.globalHotkeysEnabled || isRecordingThis ? 1.0 : 0.6)
-                }
-
-                if let hotkeyValidationMessage {
-                    SettingsCardDivider()
-                    Text(hotkeyValidationMessage)
-                        .font(.caption)
-                        .foregroundStyle(palette.criticalTextColor)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                }
-
-                SettingsCardDivider()
-
-                HStack {
-                    Text("Esc cancels recording. Press any modifier + key or F1 to F20.")
-                        .font(.caption2)
-                        .foregroundStyle(palette.tertiaryInk)
-                    Spacer()
-                    Button("Reset to Defaults") {
-                        resetHotkeysToDefaults()
-                    }
-                    .controlSize(.small)
-                    .disabled(isHotkeysDefault)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-            }
-
             // MARK: Rip Verification
             SettingsSectionCard(title: "Rip Verification") {
                 SettingsRow(
@@ -2382,7 +2331,6 @@ private struct IntegrationsSettingsPane: View {
             }
         }
         .onAppear {
-            refreshHotkeyBindings()
             loadKeychainCredentialsIfNeeded()
             syncLastFMDraftsFromPreferences()
         }
@@ -2403,7 +2351,6 @@ private struct IntegrationsSettingsPane: View {
         .onDisappear {
             commitLastFMSettings()
             flushDebouncedCredentialSave()
-            stopRecordingHotkey()
         }
     }
 
@@ -2462,96 +2409,6 @@ private struct IntegrationsSettingsPane: View {
 
     private func refreshDiscordStatus() async {
         discordConnected = await appState.discordPresence.isConnectedToDiscord()
-    }
-
-    // MARK: - Global Hotkey Recorder Helpers
-
-    private func refreshHotkeyBindings() {
-        let configured = GlobalHotkeyManager.shared.configuredBindings
-        if !configured.isEmpty {
-            hotkeyBindings = configured
-            return
-        }
-        if let data = UserDefaults.standard.data(forKey: GlobalHotkeyManager.userDefaultsKey),
-           let decoded = try? JSONDecoder().decode([String: KeyCombo].self, from: data) {
-            var resolved = KeyCombo.defaults
-            for (rawKey, combo) in decoded {
-                if let action = GlobalHotkeyAction(rawValue: rawKey) {
-                    resolved[action] = combo
-                }
-            }
-            hotkeyBindings = resolved
-        } else {
-            hotkeyBindings = KeyCombo.defaults
-        }
-    }
-
-    private func startRecordingHotkey(for action: GlobalHotkeyAction) {
-        stopRecordingHotkey()
-        hotkeyValidationMessage = nil
-        recordingAction = action
-        NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.hotkeyRecordingChanged"), object: true)
-
-        hotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            let isBareEscape = (event.keyCode == UInt16(kVK_Escape) && mods.isEmpty)
-            let parsedCombo = KeyCombo.from(event: event)
-            let shouldConsume = MainActor.assumeIsolated { () -> Bool in
-                guard let activeAction = recordingAction else {
-                    return false
-                }
-                if isBareEscape {
-                    stopRecordingHotkey()
-                    return true
-                }
-                guard let combo = parsedCombo else {
-                    hotkeyValidationMessage = "Include a modifier (⌘, ⌥, ⌃, ⇧) or press F1 to F20."
-                    return true
-                }
-                if let duplicate = GlobalHotkeyAction.allCases.first(where: {
-                    $0 != activeAction && (hotkeyBindings[$0] ?? KeyCombo.defaults[$0]) == combo
-                }) {
-                    hotkeyValidationMessage = "\(combo.displayString) is already assigned to \"\(duplicate.displayName)\"."
-                    return true
-                }
-
-                if GlobalHotkeyManager.shared.configuredBindings.isEmpty {
-                    for (otherAction, otherCombo) in hotkeyBindings where otherAction != activeAction {
-                        _ = GlobalHotkeyManager.shared.register(action: otherAction, combo: otherCombo)
-                    }
-                }
-                let ok = GlobalHotkeyManager.shared.register(action: activeAction, combo: combo)
-                GlobalHotkeyManager.shared.saveBindingsToDefaults()
-                refreshHotkeyBindings()
-
-                if appState.preferences.globalHotkeysEnabled && !ok {
-                    hotkeyValidationMessage = "Could not register \(combo.displayString) with macOS (already in use)."
-                } else {
-                    hotkeyValidationMessage = nil
-                }
-                stopRecordingHotkey()
-                return true
-            }
-            return shouldConsume ? nil : event
-        }
-    }
-
-    private func stopRecordingHotkey() {
-        let wasRecording = (recordingAction != nil || hotkeyMonitor != nil)
-        if let monitor = hotkeyMonitor {
-            NSEvent.removeMonitor(monitor)
-            hotkeyMonitor = nil
-        }
-        recordingAction = nil
-        if wasRecording {
-            NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.hotkeyRecordingChanged"), object: false)
-        }
-    }
-
-    private func resetHotkeysToDefaults() {
-        stopRecordingHotkey()
-        hotkeyValidationMessage = nil
-        hotkeyBindings = GlobalHotkeyManager.shared.resetToDefaults()
     }
 
     // MARK: - Last.fm Actions

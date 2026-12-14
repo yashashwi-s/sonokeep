@@ -39,7 +39,7 @@ public struct MainWindowView: View {
     }
 
     private var isFilterBarVisible: Bool {
-        appState.showFocusBar || appState.focusFilter.isActive || hasActiveColumnFilters
+        appState.showFocusBar || appState.focusFilter.isActive || hasActiveColumnFilters || !appState.metadataPivotFilters.isEmpty
     }
 
     private var focusFacetSignature: FocusFacetSignature {
@@ -320,6 +320,12 @@ public struct MainWindowView: View {
             }
         }
         .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+                if let bm = appState.lastBookmarkConfirmation {
+                    BookmarkConfirmationBanner(bookmark: bm)
+                        .environmentObject(appState)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             // Quiet native status toast anchored above the 60pt transport bar (P1-8: Inbox hosts its own toast above its rule bar)
             if let toast = appState.toast, appState.destination != .inbox {
                 HStack(spacing: 8) {
@@ -355,7 +361,6 @@ public struct MainWindowView: View {
                         .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
                 )
                 .shadow(color: Color.black.opacity(0.14), radius: 6, y: 2)
-                .padding(.bottom, bottomDockHeight + 12)
                 .allowsHitTesting(toast.actionTitle != nil)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(
@@ -369,6 +374,8 @@ public struct MainWindowView: View {
                     }
                 }
             }
+            }
+            .padding(.bottom, bottomDockHeight + 12)
         }
     }
 
@@ -1394,6 +1401,7 @@ private struct FocusModeWorkspaceView: View {
 
                                 PlayerStarRatingControl(
                                     rating: track.rating,
+                                    isSkippedInAutomation: track.isSkippedInAutomation,
                                     starSize: 12
                                 ) { newRating in
                                     Task { await appState.setTrackRating(trackID: track.id, rating: newRating) }

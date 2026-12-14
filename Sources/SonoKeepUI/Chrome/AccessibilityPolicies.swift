@@ -112,11 +112,12 @@ public enum SKGlobalKeyMonitorPolicy {
         firstResponder: NSResponder?,
         keyWindow: NSWindow?,
         hasCurrentTrack: Bool,
-        isBlockedByModalOrSheetOrRecorder: Bool
+        isBlockedByModalOrSheetOrRecorder: Bool,
+        allowVolumeArrowShortcuts: Bool = true
     ) -> SKGlobalKeyAction {
         let flags = modifierFlags.intersection([.command, .option, .control, .shift])
         let isSpacebar = (keyCode == 49 && flags.isEmpty)
-        let isCmdVolume = (flags == .command && (keyCode == 125 || keyCode == 126))
+        let isCmdVolume = allowVolumeArrowShortcuts && (flags == .command && (keyCode == 125 || keyCode == 126))
         let isABLoopKey = (modifierFlags.intersection([.command, .option, .control]).isEmpty
             && (characters == "[" || characters == "]" || characters == "\\"))
 

@@ -163,7 +163,7 @@ public struct MenuBarMiniPlayerView: View {
             // Rating & Love Row
             if let track = appState.currentTrack {
                 HStack {
-                    PlayerStarRatingControl(rating: track.rating, starSize: 10.5) { newRating in
+                    PlayerStarRatingControl(rating: track.rating, isSkippedInAutomation: track.isSkippedInAutomation, starSize: 10.5) { newRating in
                         Task { await appState.setTrackRating(trackID: track.id, rating: newRating) }
                     }
 
@@ -401,7 +401,7 @@ struct FloatingPlayerView: View {
                     Text(track?.artistDisplay ?? "Not Playing").foregroundStyle(p.secondaryInk)
                     if let track {
                         HStack {
-                            PlayerStarRatingControl(rating: track.rating, starSize: 11) { value in
+                            PlayerStarRatingControl(rating: track.rating, isSkippedInAutomation: track.isSkippedInAutomation, starSize: 11) { value in
                                 Task { await state.setTrackRating(trackID: track.id, rating: value) }
                             }
                             Spacer()

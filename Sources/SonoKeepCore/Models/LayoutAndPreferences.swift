@@ -1283,6 +1283,14 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var lastSortSpec: TrackSortSpec?
     public var studioAppearance: StudioAppearancePreferences?
     public var studioListening: StudioListeningPreferences?
+    // Wave 2 Power Controls & Playback Mastery (ALL FREE)
+    public var playbackGestures: PlaybackGesturePreferences
+    public var autoDJRules: AutoDJRules
+    public var weightedMixPresets: [WeightedMixPreset]
+    public var shortcutAssignments: [String: ShortcutAssignment]
+    public var hasMigratedLegacyGlobalHotkeys: Bool
+    public var playbackSpeedRate: Double
+    public var preservePitchOnSpeedChange: Bool
 
     /// Resolves unified Studio appearance preferences, migrating legacy `themePreset` / `accentColor` on demand.
     public var effectiveStudioAppearance: StudioAppearancePreferences {
@@ -1354,7 +1362,14 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         lastShowInspector: Bool? = nil,
         lastSortSpec: TrackSortSpec? = nil,
         studioAppearance: StudioAppearancePreferences? = nil,
-        studioListening: StudioListeningPreferences? = nil
+        studioListening: StudioListeningPreferences? = nil,
+        playbackGestures: PlaybackGesturePreferences = PlaybackGesturePreferences(),
+        autoDJRules: AutoDJRules = .default,
+        weightedMixPresets: [WeightedMixPreset] = [WeightedMixPreset.defaultStarter()],
+        shortcutAssignments: [String: ShortcutAssignment] = Dictionary(uniqueKeysWithValues: SonoKeepCommandID.defaultShortcutAssignments.map { ($0.key.rawValue, $0.value) }),
+        hasMigratedLegacyGlobalHotkeys: Bool = false,
+        playbackSpeedRate: Double = 1.0,
+        preservePitchOnSpeedChange: Bool = true
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.hasChosenStartingView = hasChosenStartingView
@@ -1408,6 +1423,13 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.lastSortSpec = lastSortSpec
         self.studioAppearance = studioAppearance
         self.studioListening = studioListening
+        self.playbackGestures = playbackGestures
+        self.autoDJRules = autoDJRules
+        self.weightedMixPresets = weightedMixPresets
+        self.shortcutAssignments = shortcutAssignments
+        self.hasMigratedLegacyGlobalHotkeys = hasMigratedLegacyGlobalHotkeys
+        self.playbackSpeedRate = max(0.5, min(2.0, playbackSpeedRate))
+        self.preservePitchOnSpeedChange = preservePitchOnSpeedChange
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1461,6 +1483,13 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case lastSortSpec
         case studioAppearance
         case studioListening
+        case playbackGestures
+        case autoDJRules
+        case weightedMixPresets
+        case shortcutAssignments
+        case hasMigratedLegacyGlobalHotkeys
+        case playbackSpeedRate
+        case preservePitchOnSpeedChange
     }
 
     public init(from decoder: Decoder) throws {
@@ -1530,5 +1559,12 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.lastSortSpec = try c.decodeIfPresent(TrackSortSpec.self, forKey: .lastSortSpec)
         self.studioAppearance = try c.decodeIfPresent(StudioAppearancePreferences.self, forKey: .studioAppearance)
         self.studioListening = try c.decodeIfPresent(StudioListeningPreferences.self, forKey: .studioListening)
+        self.playbackGestures = try c.decodeIfPresent(PlaybackGesturePreferences.self, forKey: .playbackGestures) ?? defaults.playbackGestures
+        self.autoDJRules = try c.decodeIfPresent(AutoDJRules.self, forKey: .autoDJRules) ?? defaults.autoDJRules
+        self.weightedMixPresets = try c.decodeIfPresent([WeightedMixPreset].self, forKey: .weightedMixPresets) ?? defaults.weightedMixPresets
+        self.shortcutAssignments = try c.decodeIfPresent([String: ShortcutAssignment].self, forKey: .shortcutAssignments) ?? defaults.shortcutAssignments
+        self.hasMigratedLegacyGlobalHotkeys = try c.decodeIfPresent(Bool.self, forKey: .hasMigratedLegacyGlobalHotkeys) ?? false
+        self.playbackSpeedRate = max(0.5, min(2.0, try c.decodeIfPresent(Double.self, forKey: .playbackSpeedRate) ?? 1.0))
+        self.preservePitchOnSpeedChange = try c.decodeIfPresent(Bool.self, forKey: .preservePitchOnSpeedChange) ?? true
     }
 }

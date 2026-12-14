@@ -213,6 +213,7 @@ public struct WorkspaceTab: Identifiable, Hashable, Sendable {
     public var searchQuery: String
     public var focusFilter: FocusFilterState
     public var columnBrowserSelections: [BrowserPaneField: Set<String>]
+    public var metadataPivotFilters: [MetadataPivotFilter]
 
     public init(
         id: UUID = UUID(),
@@ -220,7 +221,8 @@ public struct WorkspaceTab: Identifiable, Hashable, Sendable {
         destination: SidebarDestination = .allTracks,
         searchQuery: String = "",
         focusFilter: FocusFilterState = FocusFilterState(),
-        columnBrowserSelections: [BrowserPaneField: Set<String>] = [:]
+        columnBrowserSelections: [BrowserPaneField: Set<String>] = [:],
+        metadataPivotFilters: [MetadataPivotFilter] = []
     ) {
         self.id = id
         self.title = title
@@ -228,6 +230,7 @@ public struct WorkspaceTab: Identifiable, Hashable, Sendable {
         self.searchQuery = searchQuery
         self.focusFilter = focusFilter
         self.columnBrowserSelections = columnBrowserSelections
+        self.metadataPivotFilters = metadataPivotFilters
     }
 }
 

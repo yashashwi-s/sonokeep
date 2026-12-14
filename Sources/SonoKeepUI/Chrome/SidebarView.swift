@@ -500,7 +500,14 @@ public struct SidebarView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .onMiddleClick(enabled: appState.preferences.playbackGestures.middleClickOpensSidebarInNewTab) {
+                    appState.handleSidebarMiddleClick(destination: dest)
+                }
                 .contextMenu {
+                    Button("Open in New Tab  (Middle-click)") {
+                        appState.openNewTab(destination: dest)
+                    }
+                    Divider()
                     Button("Play Smart Playlist") {
                         Task { await playSmartPlaylist(sp) }
                     }
@@ -637,12 +644,19 @@ public struct SidebarView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .onMiddleClick(enabled: appState.preferences.playbackGestures.middleClickOpensSidebarInNewTab) {
+                        appState.handleSidebarMiddleClick(destination: .source(source.id))
+                    }
                     .help("\(source.rootPath) (\(source.isOnline ? "Online" : "Offline"))")
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Source \(source.name)")
                     .accessibilityValue(source.isOnline ? "Online" : "Offline")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .contextMenu {
+                        Button("Open in New Tab  (Middle-click)") {
+                            appState.openNewTab(destination: .source(source.id))
+                        }
+                        Divider()
                         if !source.isOnline {
                             Button("Reconnect Folder…") {
                                 reconnectSourceFolder(source)
@@ -784,8 +798,15 @@ public struct SidebarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onMiddleClick(enabled: appState.preferences.playbackGestures.middleClickOpensSidebarInNewTab) {
+            appState.handleSidebarMiddleClick(destination: destination)
+        }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
+            Button("Open in New Tab  (Middle-click)") {
+                appState.openNewTab(destination: destination)
+            }
+            Divider()
             if let itemID {
                 Button("Hide from Sidebar") {
                     _ = appState.setSidebarItemVisible(itemID, visible: false)
@@ -1115,10 +1136,17 @@ private struct ManualPlaylistSidebarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onMiddleClick(enabled: appState.preferences.playbackGestures.middleClickOpensSidebarInNewTab) {
+            appState.handleSidebarMiddleClick(destination: .manualPlaylist(playlist.id))
+        }
         .onDrop(of: [.sonoKeepTrackID, .fileURL, .utf8PlainText], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers: providers)
         }
         .contextMenu {
+            Button("Open in New Tab  (Middle-click)") {
+                appState.openNewTab(destination: .manualPlaylist(playlist.id))
+            }
+            Divider()
             Button("Play") { onPlay() }
             Button("Play Next") {
                 Task {

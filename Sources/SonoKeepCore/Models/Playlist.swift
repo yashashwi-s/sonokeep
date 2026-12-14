@@ -77,6 +77,7 @@ public enum SmartRuleField: String, Codable, CaseIterable, Sendable, Hashable {
     case playCount
     case skipCount
     case isLoved
+    case isSkippedInAutomation
     case lastPlayed
     case dateAdded
     case dateModified

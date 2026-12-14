@@ -47,6 +47,7 @@ public final class PlayQueueManager: @unchecked Sendable {
     private var _stopAfterCurrent: Bool
     private var _history: [PlayHistoryEntry]
     private var _albumMeta: [UUID: TrackAlbumMeta] = [:]
+    private var _skippedInAutomationIDs: Set<UUID> = []
     private let maxHistoryCount: Int
 
     public init(
@@ -152,6 +153,12 @@ public final class PlayQueueManager: @unchecked Sendable {
         return _albumMeta.count
     }
 
+    public func setSkippedInAutomationIDs(_ ids: Set<UUID>) {
+        lock.lock()
+        defer { lock.unlock() }
+        _skippedInAutomationIDs = ids
+    }
+
     public func updateTrackMetadata(_ tracks: [Track]) {
         lock.lock()
         defer { lock.unlock() }
@@ -188,16 +195,23 @@ public final class PlayQueueManager: @unchecked Sendable {
             discNumber: track.discNumber ?? 1,
             trackNumber: track.trackNumber ?? Int.max
         )
+        if track.isSkippedInAutomation {
+            _skippedInAutomationIDs.insert(track.id)
+        } else {
+            _skippedInAutomationIDs.remove(track.id)
+        }
     }
 
     // MARK: - Queue Operations
 
     /// Replaces the entire queue and starts playback at `startAt`.
+    /// When `preserveOrder` is `true` (e.g. B1 Play Album), the supplied disc/track order is preserved even while shuffle is active.
     public func replaceQueue(
         _ trackIDs: [UUID],
         startAt index: Int = 0,
         tracksByID: [UUID: Track] = [:],
-        seed: UInt64? = nil
+        seed: UInt64? = nil,
+        preserveOrder: Bool = false
     ) {
         lock.lock()
         defer { lock.unlock() }
@@ -218,11 +232,41 @@ public final class PlayQueueManager: @unchecked Sendable {
         let clampedIndex = max(0, min(index, trackIDs.count - 1))
         let anchorID = trackIDs[clampedIndex]
 
-        if _shuffleMode == .off {
+        if preserveOrder || _shuffleMode == .off {
             _queue = trackIDs
             _currentIndex = clampedIndex
         } else {
             applyShuffleLocked(mode: _shuffleMode, anchorTrackID: anchorID, seed: seed)
+        }
+    }
+
+    /// Plays `trackID` immediately while preserving every currently upcoming item after it (B1: Play Now, Keep Queue).
+    public func playNowKeepingUpcoming(_ trackID: UUID, tracksByID: [UUID: Track] = [:]) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if let track = tracksByID[trackID] {
+            recordTrackMetaLocked(track)
+        }
+        _stopAfterCurrent = false
+
+        if let idx = _currentIndex, idx >= 0 && idx < _queue.count {
+            let insertPos = idx + 1
+            _queue.insert(trackID, at: insertPos)
+            if let origIdx = _originalOrder.firstIndex(of: _queue[idx]) {
+                _originalOrder.insert(trackID, at: origIdx + 1)
+            } else {
+                _originalOrder.append(trackID)
+            }
+            _currentIndex = insertPos
+        } else if _queue.isEmpty {
+            _queue = [trackID]
+            _originalOrder = [trackID]
+            _currentIndex = 0
+        } else {
+            _queue.insert(trackID, at: 0)
+            _originalOrder.insert(trackID, at: 0)
+            _currentIndex = 0
         }
     }
 
@@ -466,6 +510,11 @@ public final class PlayQueueManager: @unchecked Sendable {
                 remaining.remove(at: pos)
                 result.append(anchor)
             }
+            // B3: Exclude tracks marked "Skip in Automation" automatically during Shuffle
+            // (preserving explicit user-clicked anchor track if any).
+            if !_skippedInAutomationIDs.isEmpty {
+                remaining.removeAll { _skippedInAutomationIDs.contains($0) }
+            }
             if let seed {
                 var rng = SeededRandomGenerator(seed: seed)
                 remaining.shuffle(using: &rng)
@@ -474,7 +523,7 @@ public final class PlayQueueManager: @unchecked Sendable {
             }
             result.append(contentsOf: remaining)
             _queue = result
-            _currentIndex = anchorTrackID != nil ? 0 : nil
+            _currentIndex = anchorTrackID != nil ? 0 : (result.isEmpty ? nil : 0)
 
         case .albums:
             // Group original order into contiguous album groups, keeping each album's tracks sorted together.
@@ -482,6 +531,10 @@ public final class PlayQueueManager: @unchecked Sendable {
             var keyOrder: [String] = []
 
             for id in _originalOrder {
+                // B3: Exclude marked tracks from shuffled album playback unless explicitly anchored.
+                if _skippedInAutomationIDs.contains(id) && id != anchorTrackID {
+                    continue
+                }
                 let key = _albumMeta[id]?.albumKey ?? "single|\(id.uuidString)"
                 if groupsByKey[key] == nil {
                     keyOrder.append(key)

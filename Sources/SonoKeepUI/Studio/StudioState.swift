@@ -579,11 +579,12 @@ extension AppState {
         editWorkspace { $0.showStatusBar = show }
     }
 
-    public var isAutoDJActive: Bool { activeAutoDJSeed != nil }
+    public var isAutoDJActive: Bool {
+        autoDJRunState.isRunning
+    }
 
     public func stopAutoDJ() {
-        activeAutoDJSeed = nil
-        autoDJTopUpTask?.cancel()
+        stopContinuousAutoDJ()
     }
 
     public var isEQEnabled: Bool { preferences.eqEnabled }
@@ -615,7 +616,7 @@ extension AppState {
 
     // MARK: - Shared Command Dispatcher (Toolbar Quick Commands, Command Palette & Shortcuts)
 
-    public func performCommand(_ command: SonoKeepCommandID) {
+    public func performCommand(_ command: SonoKeepCommandID, triggeredGlobally: Bool = false) {
         switch command {
         case .playPause: togglePlayPause()
         case .stop: stopPlayback()
@@ -635,30 +636,44 @@ extension AppState {
         case .seekBackward5: seek(to: max(0, playbackProgress.currentTimeSeconds - 5))
         case .seekForward30: seek(to: min(currentTrack?.effectiveDurationSeconds ?? 0, playbackProgress.currentTimeSeconds + 30))
         case .seekBackward30: seek(to: max(0, playbackProgress.currentTimeSeconds - 30))
-        case .loveCurrentTrack: Task { await toggleLoveCurrentSelection() }
-        case .rate0: Task { await rateCurrentSelection(0) }
-        case .rateHalf: Task { await rateCurrentSelection(10) }
-        case .rate1: Task { await rateCurrentSelection(20) }
-        case .rate1Half: Task { await rateCurrentSelection(30) }
-        case .rate2: Task { await rateCurrentSelection(40) }
-        case .rate2Half: Task { await rateCurrentSelection(50) }
-        case .rate3: Task { await rateCurrentSelection(60) }
-        case .rate3Half: Task { await rateCurrentSelection(70) }
-        case .rate4: Task { await rateCurrentSelection(80) }
-        case .rate4Half: Task { await rateCurrentSelection(90) }
-        case .rate5: Task { await rateCurrentSelection(100) }
+        case .speedIncrease: stepPlaybackSpeed(by: 0.05)
+        case .speedDecrease: stepPlaybackSpeed(by: -0.05)
+        case .speedReset: resetPlaybackSpeed()
+        case .loveCurrentTrack:
+            Task { await toggleLoveForCommand(triggeredGlobally: triggeredGlobally) }
+        case .rate0: Task { await rateForCommand(0, triggeredGlobally: triggeredGlobally) }
+        case .rateHalf: Task { await rateForCommand(10, triggeredGlobally: triggeredGlobally) }
+        case .rate1: Task { await rateForCommand(20, triggeredGlobally: triggeredGlobally) }
+        case .rate1Half: Task { await rateForCommand(30, triggeredGlobally: triggeredGlobally) }
+        case .rate2: Task { await rateForCommand(40, triggeredGlobally: triggeredGlobally) }
+        case .rate2Half: Task { await rateForCommand(50, triggeredGlobally: triggeredGlobally) }
+        case .rate3: Task { await rateForCommand(60, triggeredGlobally: triggeredGlobally) }
+        case .rate3Half: Task { await rateForCommand(70, triggeredGlobally: triggeredGlobally) }
+        case .rate4: Task { await rateForCommand(80, triggeredGlobally: triggeredGlobally) }
+        case .rate4Half: Task { await rateForCommand(90, triggeredGlobally: triggeredGlobally) }
+        case .rate5: Task { await rateForCommand(100, triggeredGlobally: triggeredGlobally) }
+        case .toggleSkipInAutomation:
+            Task { await toggleSkipInAutomationForCommand(triggeredGlobally: triggeredGlobally) }
         case .toggleAutoDJ:
             if isAutoDJActive {
                 stopAutoDJ()
             } else {
-                destination = .playQueue
+                Task { await startContinuousAutoDJ() }
             }
-        case .openAutoDJRules, .showQueue: destination = .playQueue
+        case .openAutoDJRules:
+            refreshAutoDJPreview()
+            showAutoDJRulesPopover.toggle()
+        case .showQueue: destination = .playQueue
         case .playNextSelection:
-            if !selectedTracks.isEmpty { playNext(selectedTracks) }
+            if !triggeredGlobally, !selectedTracks.isEmpty { playNext(selectedTracks) }
         case .playLastSelection:
-            if !selectedTracks.isEmpty { appendToQueue(selectedTracks) }
+            if !triggeredGlobally, !selectedTracks.isEmpty { appendToQueue(selectedTracks) }
         case .clearQueue: clearQueue()
+        case .addBookmark:
+            Task { _ = await addBookmarkAtCurrentPosition() }
+        case .showBookmarks:
+            refreshBookmarksForCurrentTrack()
+            showBookmarksPopover.toggle()
         case .focusSearch:
             NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.focusSearch"), object: nil, userInfo: ["stateID": ObjectIdentifier(self)])
         case .openCommandPalette: isCommandPalettePresented.toggle()
@@ -701,9 +716,8 @@ extension AppState {
             updateReplayGainSettings(rg)
         case .openTagWorkbench: destination = .tagWorkbench
         case .openLibraryHealth: destination = .libraryHealth
-        case .speedIncrease, .speedDecrease, .speedReset, .addBookmark, .showBookmarks,
-             .toggleSkipInAutomation, .switchLibrary:
-            // Wave 2 / Wave 3 command handlers wire directly into these shared IDs.
+        case .switchLibrary:
+            // Wave 3 Multi-Library Switcher wires directly into this shared ID.
             break
         }
     }

@@ -907,7 +907,7 @@ private extension SmartRuleField {
     ]
 
     static let playStatFields: [SmartRuleField] = [
-        .rating, .playCount, .skipCount, .isLoved, .lastPlayed, .dateAdded, .dateModified
+        .rating, .playCount, .skipCount, .isLoved, .isSkippedInAutomation, .lastPlayed, .dateAdded, .dateModified
     ]
 
     static let technicalFields: [SmartRuleField] = [
@@ -947,6 +947,7 @@ private extension SmartRuleField {
         case .playCount: return "Play Count"
         case .skipCount: return "Skip Count"
         case .isLoved: return "Is Loved"
+        case .isSkippedInAutomation: return "Skipped in Automation"
         case .lastPlayed: return "Last Played"
         case .dateAdded: return "Date Added"
         case .dateModified: return "Date Modified"
@@ -977,7 +978,7 @@ private extension SmartRuleField {
 
     var preferredOperators: [SmartRuleOperator] {
         switch self {
-        case .isLoved, .isLossless, .isHiRes, .isOffline, .isCorrupt, .isCompilation, .hasArtwork, .hasLyrics, .hasReplayGain:
+        case .isLoved, .isSkippedInAutomation, .isLossless, .isHiRes, .isOffline, .isCorrupt, .isCompilation, .hasArtwork, .hasLyrics, .hasReplayGain:
             return [.isTrue, .isFalse]
         case .integrity:
             return [.equals, .notEquals]

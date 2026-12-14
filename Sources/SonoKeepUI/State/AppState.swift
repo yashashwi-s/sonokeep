@@ -268,7 +268,45 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             recomputeDisplayedTracks()
         }
     }
+    @Published public var metadataPivotFilters: [MetadataPivotFilter] = [] {
+        didSet {
+            syncActiveTab()
+            recomputeDisplayedTracks()
+        }
+    }
     @Published public var showFocusBar: Bool = false
+
+    // MARK: - Wave 2: Power Controls & Playback Mastery State (All Free)
+    @Published public var isRecordingShortcut: Bool = false
+    @Published public var shortcutStatusError: String? = nil
+    @Published public var autoDJRunState: AutoDJRunState = .inactive
+    @Published public var radioWorkspaceMode: RadioWorkspaceMode = .seed
+    @Published public var activeWeightedMixPresetID: UUID? = nil
+    @Published public var autoDJPreviewTracks: [Track] = []
+    @Published public var autoDJStatusMessage: String? = nil
+    @Published public var autoDJConstraintNote: String? = nil
+    @Published public var autoDJSourceWarnings: [String] = []
+    @Published public var playbackSpeedRate: Double = 1.0
+    @Published public var preservePitchOnSpeedChange: Bool = true
+    @Published public var currentTrackBookmarks: [TrackBookmark] = []
+    @Published public var allBookmarks: [TrackBookmark] = []
+    @Published public var lastBookmarkConfirmation: TrackBookmark? = nil
+    @Published public var showPlaybackSpeedPopover: Bool = false
+    @Published public var showBookmarksPopover: Bool = false
+    @Published public var showAutoDJRulesPopover: Bool = false
+    @Published public var skippedInAutomationTrackIDs: Set<UUID> = []
+    /// Optional test hooks allowing deterministic verification of macOS global shortcut transactional registration/rollback.
+    public var globalShortcutRegistrarOverride: ((SonoKeepCommandID, ShortcutKeyCombo) -> Bool)? = nil
+    public var globalShortcutUnregistrarOverride: ((SonoKeepCommandID) -> Void)? = nil
+    var autoDJGeneration: UInt64 = 0
+    var autoDJActivationTask: Task<AutoDJMixResult?, Never>?
+    var autoDJPreviewTask: Task<Void, Never>?
+    var bookmarkConfirmationDismissTask: Task<Void, Never>?
+
+    /// Convenience computed state derived strictly from `autoDJRunState` (never true merely because a seed/mix is selected).
+    public var isContinuousAutoDJEnabled: Bool {
+        autoDJRunState.isRunning
+    }
     @Published public var selectedTrackIDs: Set<UUID> = [] {
         didSet {
             if selectedTrackIDs != oldValue {
@@ -290,7 +328,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Audit #1: Bounded cache of resolved full `Track` records for queued, current, and selected rows
     /// that survives `reloadTracksFromDatabase()` in virtualized 10k+ library mode.
-    private var resolvedTrackCache: [UUID: Track] = [:]
+    internal var resolvedTrackCache: [UUID: Track] = [:]
     @Published public private(set) var resolvedSelectedTracks: [Track] = []
     private var selectionResolutionTask: Task<Void, Never>?
     private var pendingSelectionResolutionTask: Task<Void, Never>?
@@ -459,6 +497,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard isVirtualizedLibraryMode else { return false }
         guard (activeLayout.groupByField?.isEmpty ?? true) else { return false }
         guard !focusFilter.isActive else { return false }
+        guard metadataPivotFilters.isEmpty else { return false }
         guard !(studioFilters && (columnBrowserSelections.values.contains { !$0.isEmpty } || extraFacetSelections.values.contains { !$0.isEmpty })) else { return false }
         switch destination {
         case .allTracks, .recentlyAdded, .source:
@@ -484,7 +523,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         supportsVirtualizedTableForCurrentDestination ? virtualizedRowCount : displayedTracks.count
     }
 
-    private func cacheResolvedTrack(_ track: Track) {
+    internal func cacheResolvedTrack(_ track: Track) {
         if resolvedTrackCache.count > 2_500 {
             let keepIDs = Set(queueTrackIDs)
                 .union(selectedTrackIDs)
@@ -494,7 +533,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         resolvedTrackCache[track.id] = track
     }
 
-    private func cacheResolvedTracks(_ tracks: [Track]) {
+    internal func cacheResolvedTracks(_ tracks: [Track]) {
         for t in tracks { cacheResolvedTrack(t) }
     }
 
@@ -1049,6 +1088,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if oldValue?.id != currentTrack?.id || oldValue?.artworkHash != currentTrack?.artworkHash {
                 refreshStudioArtwork()
             }
+            if oldValue?.id != currentTrack?.id {
+                refreshBookmarksForCurrentTrack()
+            }
         }
     }
     @Published public var playbackStatus: PlaybackStatus = .stopped
@@ -1205,7 +1247,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let isUsingInMemoryDatabase: Bool
     @Published public private(set) var databaseOpenError: String? = nil
     private var lastErrorTimestamp: Date? = nil
-    private weak var primaryState: AppState?
+    internal weak var primaryState: AppState?
     private var isSyncingFromPrimary: Bool = false
     private var isRestoringSessionState: Bool = false
     private var bootstrapTask: Task<Void, Never>?
@@ -1264,6 +1306,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         watcherTask?.cancel()
         backupTask?.cancel()
         autoDJTopUpTask?.cancel()
+        autoDJActivationTask?.cancel()
+        autoDJPreviewTask?.cancel()
+        bookmarkConfirmationDismissTask?.cancel()
         cancellables.removeAll()
         if Thread.isMainThread, let um = undoManager {
             MainActor.assumeIsolated {
@@ -1474,6 +1519,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.repeatMode = primary.repeatMode
         self.shuffleMode = primary.shuffleMode
         self.stopAfterCurrent = primary.stopAfterCurrent
+        self.autoDJRunState = primary.autoDJRunState
+        self.radioWorkspaceMode = primary.radioWorkspaceMode
+        self.activeAutoDJSeed = primary.activeAutoDJSeed
+        self.activeWeightedMixPresetID = primary.activeWeightedMixPresetID
+        self.autoDJPreviewTracks = primary.autoDJPreviewTracks
+        self.autoDJStatusMessage = primary.autoDJStatusMessage
+        self.autoDJConstraintNote = primary.autoDJConstraintNote
+        self.autoDJSourceWarnings = primary.autoDJSourceWarnings
+        self.playbackSpeedRate = primary.playbackSpeedRate
+        self.preservePitchOnSpeedChange = primary.preservePitchOnSpeedChange
+        self.currentTrackBookmarks = primary.currentTrackBookmarks
+        self.allBookmarks = primary.allBookmarks
+        self.skippedInAutomationTrackIDs = primary.skippedInAutomationTrackIDs
         self.sleepTimer = primary.sleepTimer
         self.abLoop = primary.abLoop
         self.queueTrackIDs = primary.queueTrackIDs
@@ -1747,6 +1805,66 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.isSyncingFromPrimary = false
             }
             .store(in: &cancellables)
+
+        primary.$autoDJRunState
+            .dropFirst()
+            .sink { [weak self] val in self?.autoDJRunState = val }
+            .store(in: &cancellables)
+
+        primary.$activeAutoDJSeed
+            .dropFirst()
+            .sink { [weak self] val in self?.activeAutoDJSeed = val }
+            .store(in: &cancellables)
+
+        primary.$activeWeightedMixPresetID
+            .dropFirst()
+            .sink { [weak self] val in self?.activeWeightedMixPresetID = val }
+            .store(in: &cancellables)
+
+        primary.$autoDJPreviewTracks
+            .dropFirst()
+            .sink { [weak self] val in self?.autoDJPreviewTracks = val }
+            .store(in: &cancellables)
+
+        primary.$autoDJStatusMessage
+            .dropFirst()
+            .sink { [weak self] val in self?.autoDJStatusMessage = val }
+            .store(in: &cancellables)
+
+        primary.$autoDJConstraintNote
+            .dropFirst()
+            .sink { [weak self] val in self?.autoDJConstraintNote = val }
+            .store(in: &cancellables)
+
+        primary.$autoDJSourceWarnings
+            .dropFirst()
+            .sink { [weak self] val in self?.autoDJSourceWarnings = val }
+            .store(in: &cancellables)
+
+        primary.$playbackSpeedRate
+            .dropFirst()
+            .sink { [weak self] val in self?.playbackSpeedRate = val }
+            .store(in: &cancellables)
+
+        primary.$preservePitchOnSpeedChange
+            .dropFirst()
+            .sink { [weak self] val in self?.preservePitchOnSpeedChange = val }
+            .store(in: &cancellables)
+
+        primary.$currentTrackBookmarks
+            .dropFirst()
+            .sink { [weak self] val in self?.currentTrackBookmarks = val }
+            .store(in: &cancellables)
+
+        primary.$allBookmarks
+            .dropFirst()
+            .sink { [weak self] val in self?.allBookmarks = val }
+            .store(in: &cancellables)
+
+        primary.$skippedInAutomationTrackIDs
+            .dropFirst()
+            .sink { [weak self] val in self?.skippedInAutomationTrackIDs = val }
+            .store(in: &cancellables)
     }
 
     // MARK: - Bootstrap
@@ -1854,7 +1972,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
 
+            if migrateLegacyShortcutsIfNeeded(&sanitizedPrefs) {
+                try? await database.savePreferences(makeDiskSafePreferences(sanitizedPrefs))
+            }
+
             self.preferences = sanitizedPrefs
+            self.playbackSpeedRate = sanitizedPrefs.playbackSpeedRate
+            self.preservePitchOnSpeedChange = sanitizedPrefs.preservePitchOnSpeedChange
             self.savedLayouts = loadedLayouts
             if let match = self.savedLayouts.first(where: { $0.id == sanitizedPrefs.activeLayoutID && $0.builtInKind != .nowPlaying }) {
                 applyLayout(match, persist: false, recordUndo: false)
@@ -1960,6 +2084,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
             self.playHistory = try await database.fetchPlayHistory(limit: 200)
             self.scrobbleQueue = try await database.fetchScrobbleQueue()
+            self.allBookmarks = (try? await database.fetchAllBookmarks()) ?? []
+            refreshBookmarksForCurrentTrack()
 
             await applyPreferencesToEngines()
             try? await scrobbleManager.loadPersistedQueue()
@@ -2118,6 +2244,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.resolvedTrackCache = self.resolvedTrackCache.filter { retainIDs.contains($0.key) }
                 if let ct = self.currentTrack { self.resolvedTrackCache[ct.id] = ct }
                 self.libraryDataRevision &+= 1
+                await syncSkippedInAutomationCacheFromDB()
                 recomputeDisplayedTracks()
                 refreshResolvedSelectedTracksIfNeeded()
                 scheduleQueueTracksHydration()
@@ -2132,6 +2259,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             dict.reserveCapacity(tracks.count)
             for t in tracks { dict[t.id] = t }
             self.tracksByID = dict
+            let skippedIDs = Set(tracks.filter(\.isSkippedInAutomation).map(\.id))
+            self.skippedInAutomationTrackIDs = skippedIDs
+            queueManager.setSkippedInAutomationIDs(skippedIDs)
             queueManager.updateTrackMetadata(tracks)
             self.libraryDataRevision &+= 1
             recomputeDisplayedTracks()
@@ -2416,6 +2546,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
         let inboxSourceIDs = Set(sources.filter(\.isInbox).map(\.id))
         let capturedFocus = focusFilter
+        let capturedPivots = metadataPivotFilters
         let extras = extraFacetSelections
 
         // P0-1: In virtualized mode (> 10k tracks), never leave playlists, browse views, column filters, or v2 tools empty!
@@ -2452,6 +2583,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         showColumnBrowser: capturedShowCol,
                         columnSelections: capturedColSel, extraSelections: extras,
                         focusFilter: capturedFocus,
+                        metadataPivotFilters: capturedPivots,
                         searchQuery: trimmed,
                         sortSpec: capturedSort
                     )
@@ -2494,6 +2626,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 showColumnBrowser: studioFilters,
                 columnSelections: columnBrowserSelections, extraSelections: extras,
                 focusFilter: capturedFocus,
+                metadataPivotFilters: capturedPivots,
                 searchQuery: trimmed,
                 sortSpec: sortSpec
             )
@@ -2572,6 +2705,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 showColumnBrowser: capturedShowCol,
                 columnSelections: capturedColSel, extraSelections: extras,
                 focusFilter: capturedFocus,
+                metadataPivotFilters: capturedPivots,
                 searchQuery: queryAlreadyApplied ? "" : trimmed,
                 sortSpec: capturedSort
             )
@@ -2617,6 +2751,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         columnSelections: [BrowserPaneField: Set<String>],
         extraSelections: [String: Set<String>],
         focusFilter: FocusFilterState,
+        metadataPivotFilters: [MetadataPivotFilter] = [],
         searchQuery: String,
         sortSpec: TrackSortSpec
     ) -> [Track] {
@@ -2672,6 +2807,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         if focusFilter.isActive {
             base = base.filter { focusFilter.matches($0) }
+        }
+
+        if !metadataPivotFilters.isEmpty {
+            base = base.filter { track in
+                metadataPivotFilters.allSatisfy { pivot in
+                    pivot.field.matches(track: track, value: pivot.value)
+                }
+            }
         }
 
         if !searchQuery.isEmpty {
@@ -2967,8 +3110,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
             return
         }
-        activeAutoDJSeed = nil
-        autoDJTopUpTask?.cancel()
+        invalidateContinuousAutoDJ(clearSelectedSource: true)
+        autoDJPreviewTask?.cancel()
+        bookmarkConfirmationDismissTask?.cancel()
         cacheResolvedTrack(track)
         let orderedIDs = (try? await virtualizedTrackStore.orderedTrackIDs(
             query: query,
@@ -2995,8 +3139,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
             return
         }
-        activeAutoDJSeed = nil
-        autoDJTopUpTask?.cancel()
+        invalidateContinuousAutoDJ(clearSelectedSource: true)
+        autoDJPreviewTask?.cancel()
+        bookmarkConfirmationDismissTask?.cancel()
         cacheResolvedTrack(track)
         let context = contextTracks ?? displayedTracks
         if context.isEmpty && isVirtualizedLibraryMode {
@@ -3030,22 +3175,33 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await playTracksInternal(tracks, startAt: index, preserveAutoDJSeed: false)
     }
 
-    private func playTracksInternal(_ tracks: [Track], startAt index: Int = 0, preserveAutoDJSeed: Bool) async {
+    internal func playTracksInternal(
+        _ tracks: [Track],
+        startAt index: Int = 0,
+        preserveAutoDJSeed: Bool,
+        preserveOrder: Bool = false
+    ) async {
         if let primary = primaryState {
-            await primary.playTracksInternal(tracks, startAt: index, preserveAutoDJSeed: preserveAutoDJSeed)
+            await primary.playTracksInternal(
+                tracks,
+                startAt: index,
+                preserveAutoDJSeed: preserveAutoDJSeed,
+                preserveOrder: preserveOrder
+            )
             return
         }
         let online = tracks.filter { !$0.isOffline }
         guard !online.isEmpty else { return }
         if !preserveAutoDJSeed {
-            activeAutoDJSeed = nil
-            autoDJTopUpTask?.cancel()
+            invalidateContinuousAutoDJ(clearSelectedSource: true)
+            autoDJPreviewTask?.cancel()
+            bookmarkConfirmationDismissTask?.cancel()
         }
         cacheResolvedTracks(online)
         let clamped = max(0, min(index, online.count - 1))
         var metaMap = tracksByID
         for t in online { metaMap[t.id] = t }
-        queueManager.replaceQueue(online.map(\.id), startAt: clamped, tracksByID: metaMap)
+        queueManager.replaceQueue(online.map(\.id), startAt: clamped, tracksByID: metaMap, preserveOrder: preserveOrder)
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack()
     }
@@ -3122,8 +3278,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else {
             queueManager.clear()
         }
-        activeAutoDJSeed = nil
-        autoDJTopUpTask?.cancel()
+        invalidateContinuousAutoDJ(clearSelectedSource: true)
+        autoDJPreviewTask?.cancel()
+        bookmarkConfirmationDismissTask?.cancel()
         syncQueueSnapshot()
         preloadNextInEngine()
     }
@@ -3133,8 +3290,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.clearQueue()
             return
         }
-        activeAutoDJSeed = nil
-        autoDJTopUpTask?.cancel()
+        invalidateContinuousAutoDJ(clearSelectedSource: true)
+        autoDJPreviewTask?.cancel()
+        bookmarkConfirmationDismissTask?.cancel()
         queueManager.clear()
         syncQueueSnapshot()
     }
@@ -3162,49 +3320,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func startAutoDJ(seed: AutoDJSeed, count: Int = 30) async {
-        if let primary = primaryState {
-            await primary.startAutoDJ(seed: seed, count: count)
-            return
-        }
-        let recent = Set(playHistory.prefix(20).map(\.trackID))
-        let librarySnapshot = allTracks
-        let engine = autoDJEngine
-        let mix = await Task.detached(priority: .userInitiated) {
-            engine.generateMix(seed: seed, library: librarySnapshot, count: count, recentHistoryTrackIDs: recent)
-        }.value
-        guard !mix.isEmpty else {
-            showToast("Auto-DJ Unavailable", detail: "No matching tracks found.", isError: true)
-            return
-        }
-        activeAutoDJSeed = seed
-        await playTracksInternal(mix, startAt: 0, preserveAutoDJSeed: true)
-        showToast("Auto-DJ Started", detail: "\(mix.count) tracks queued")
+        await startContinuousAutoDJ(seed: seed, weightedPreset: nil, batchCountOverride: count)
     }
 
     private func scheduleAutoDJTopUpIfNeeded() {
-        guard let seed = activeAutoDJSeed else { return }
-        guard queueManager.upcomingTrackIDs.count < 5 else { return }
-        autoDJTopUpTask?.cancel()
-        let librarySnapshot = allTracks
-        let engine = autoDJEngine
-        let existingQueueIDs = Set(queueManager.queue)
-        let recentIDs = Set(playHistory.prefix(30).map(\.trackID)).union(existingQueueIDs)
-
-        autoDJTopUpTask = Task.detached(priority: .utility) { [weak self] in
-            let additions = engine.generateMix(
-                seed: seed,
-                library: librarySnapshot,
-                count: 20,
-                recentHistoryTrackIDs: recentIDs
-            ).filter { !existingQueueIDs.contains($0.id) }
-            guard !Task.isCancelled, !additions.isEmpty else { return }
-            await MainActor.run { [weak self] in
-                guard let self, self.activeAutoDJSeed == seed else { return }
-                self.queueManager.append(additions.map(\.id))
-                self.syncQueueSnapshot()
-                self.preloadNextInEngine()
-            }
-        }
+        scheduleWave2AutoDJTopUpIfNeeded()
     }
 
     public func togglePlayPause() {
@@ -3319,7 +3439,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    private func startPlaybackOfCurrentQueueTrack(ignoreSavedResume: Bool = false) async {
+    @discardableResult
+    internal func startPlaybackOfCurrentQueueTrack(ignoreSavedResume: Bool = false) async -> Bool {
         if let previousTrack = currentTrack,
            playbackStatus == .playing || playbackStatus == .paused {
             await flushCurrentPlayDurationIfRecorded(for: previousTrack)
@@ -3328,7 +3449,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await persistResumePositionIfNeeded(for: previousTrack, elapsedSeconds: prevElapsed, durationSeconds: prevDuration)
         }
         guard let tid = queueManager.currentTrackID,
-              let track = await resolveFullTrack(id: tid) else { return }
+              let track = await resolveFullTrack(id: tid) else { return false }
         self.currentTrack = track
         self.scrobbleTrackedTrackID = track.id
         self.hasScrobbledCurrentPlay = false
@@ -3369,10 +3490,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await discordPresence.updatePresence(track: track, elapsedSeconds: shouldResume ? (savedResume ?? 0) : 0, isPlaying: true)
             }
             #endif
+            return playbackEngine.currentTrack?.id == track.id
         } catch {
             playbackEngine.stop()
             playbackStatus = .stopped
             showToast("Playback Error", detail: error.localizedDescription, isError: true)
+            return false
         }
     }
 
@@ -3489,7 +3612,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return data
     }
 
-    private func preloadNextInEngine() {
+    internal func preloadNextInEngine() {
         if stopAfterCurrent {
             playbackEngine.preloadNext(track: nil)
             return
@@ -3774,7 +3897,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         SharedNowPlayingSnapshot.write(shared, to: appDataDirectory)
     }
 
-    private func syncQueueSnapshot() {
+    internal func syncQueueSnapshot() {
         self.queueTrackIDs = queueManager.queue
         self.queueCurrentIndex = queueManager.currentIndex
         scheduleQueueTracksHydration()
@@ -4350,6 +4473,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         searchQuery = tab.searchQuery
         focusFilter = tab.focusFilter
         columnBrowserSelections = tab.columnBrowserSelections
+        metadataPivotFilters = tab.metadataPivotFilters
         isSwitchingTabs = false
         recomputeDisplayedTracks()
     }
@@ -4372,6 +4496,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         tabs[idx].searchQuery = searchQuery
         tabs[idx].focusFilter = focusFilter
         tabs[idx].columnBrowserSelections = columnBrowserSelections
+        tabs[idx].metadataPivotFilters = metadataPivotFilters
         if destination != previousDestination {
             customTitledTabIDs.remove(tabs[idx].id)
         }
@@ -5213,6 +5338,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         target.rating = existing.rating > 0 ? existing.rating : target.rating
         target.lastPlayed = existing.lastPlayed
         target.isLoved = existing.isLoved
+        target.isSkippedInAutomation = existing.isSkippedInAutomation
         if target.waveformPeaks.isEmpty && !existing.waveformPeaks.isEmpty {
             target.waveformPeaks = existing.waveformPeaks
         }
@@ -8297,6 +8423,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     public func applyPreferencesToEngines() async {
         playbackEngine.applyPreferences(preferences)
+        playbackEngine.skipCrossfadeOnConsecutiveAlbumTracks = preferences.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks
+        playbackEngine.playbackSpeedRate = preferences.playbackSpeedRate
+        playbackEngine.preservePitchOnSpeedChange = preferences.preservePitchOnSpeedChange
+        self.playbackSpeedRate = preferences.playbackSpeedRate
+        self.preservePitchOnSpeedChange = preferences.preservePitchOnSpeedChange
         if let preset = eqPresets.first(where: { $0.id == preferences.selectedEQPresetID }) {
             self.activeEQPreset = preset
             playbackEngine.equalizer.apply(preset: preset)
@@ -8326,13 +8457,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         lastSpotlightIndexingEnabled = preferences.spotlightIndexingEnabled
 
-        if preferences.globalHotkeysEnabled {
-            GlobalHotkeyManager.shared.isEnabled = true
-            _ = GlobalHotkeyManager.shared.loadBindingsFromDefaults()
-        } else {
-            GlobalHotkeyManager.shared.isEnabled = false
-            GlobalHotkeyManager.shared.unregisterAll()
-        }
+        syncGlobalShortcutsWithSystem()
     }
 
     // MARK: - Backups & Health
@@ -8814,6 +8939,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             updateExternalNowPlaying()
             showToast("Restarted Track", detail: track.displayTitle)
         } else {
+            invalidateContinuousAutoDJ(clearSelectedSource: true)
+            autoDJPreviewTask?.cancel()
             queueManager.replaceQueue([track.id], startAt: 0, tracksByID: tracksByID)
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)

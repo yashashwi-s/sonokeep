@@ -30,7 +30,7 @@ public struct FilterBar: View {
     }
 
     private var hasAnyActiveFilter: Bool {
-        hasQuery || appState.focusFilter.isActive || hasActiveColumnFilters
+        hasQuery || appState.focusFilter.isActive || hasActiveColumnFilters || !appState.metadataPivotFilters.isEmpty
     }
 
     public var body: some View {
@@ -38,6 +38,35 @@ public struct FilterBar: View {
             HStack(spacing: 8) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
+                        ForEach(appState.metadataPivotFilters) { pivot in
+                            HStack(spacing: 4) {
+                                Text(pivot.chipLabel)
+                                    .font(SKTokens.captionFont(textSize, weight: .medium))
+                                    .foregroundStyle(palette.accentText)
+                                    .lineLimit(1)
+                                Button {
+                                    appState.removeMetadataPivotFilter(id: pivot.id)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .foregroundStyle(palette.accentText)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove filter \(pivot.chipLabel)")
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(palette.accentSoftFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .strokeBorder(palette.accent.opacity(0.45), lineWidth: 1)
+                            )
+                            .focusable(true)
+                            .onKeyPressIfAvailable(.escape) {
+                                appState.clearLatestMetadataPivotFilter() ? .handled : .ignored
+                            }
+                        }
+
                         formatMenu
                         hiResToggle
                         losslessToggle
@@ -322,6 +351,7 @@ public struct FilterBar: View {
         if hasQuery { appState.searchQuery = "" }
         if appState.focusFilter.isActive { appState.clearFocusFilter() }
         if hasActiveColumnFilters { appState.clearColumnBrowserSelections() }
+        if !appState.metadataPivotFilters.isEmpty { appState.clearAllMetadataPivotFilters() }
     }
 
     private func suggestedSmartPlaylistName() -> String {

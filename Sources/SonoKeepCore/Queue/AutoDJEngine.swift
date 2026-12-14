@@ -13,13 +13,16 @@ public struct AutoDJEngine: Sendable {
         count: Int = 25,
         recentHistoryTrackIDs: Set<UUID> = [],
         excludeOffline: Bool = true,
+        skipMarkedTracks: Bool = true,
         referenceDate: Date = Date(),
         randomSeed: UInt64? = nil
     ) -> [Track] {
         guard count > 0, !library.isEmpty else { return [] }
 
         let eligible = library.filter { track in
-            !track.isCorrupt && (!excludeOffline || !track.isOffline)
+            !track.isCorrupt
+                && (!excludeOffline || !track.isOffline)
+                && (!skipMarkedTracks || !track.isSkippedInAutomation)
         }
         guard !eligible.isEmpty else { return [] }
 
@@ -837,5 +840,351 @@ private struct CamelotKey: Equatable {
 
         // Standard pitch notation
         return Self.table[s]
+    }
+}
+
+// MARK: - Wave 2 (B4): Rule-Enforced Continuous Auto-DJ & Weighted Playlist Mixer
+
+/// Result returned by rule-enforced Auto-DJ and Weighted Playlist Mixer generation (B4).
+public struct AutoDJMixResult: Sendable {
+    public let tracks: [Track]
+    public let warnings: [String]
+    public let constraintNote: String?
+    public let emptyReason: String?
+
+    public init(
+        tracks: [Track],
+        warnings: [String] = [],
+        constraintNote: String? = nil,
+        emptyReason: String? = nil
+    ) {
+        self.tracks = tracks
+        self.warnings = warnings
+        self.constraintNote = constraintNote
+        self.emptyReason = emptyReason
+    }
+}
+
+extension AutoDJEngine {
+
+    /// Resolves a built-in Auto-DJ rule pool from `library` (before exclusion filters).
+    public static func tracksForBuiltInRule(
+        _ rule: AutoDJBuiltInRule,
+        in library: [Track],
+        referenceDate: Date = Date()
+    ) -> [Track] {
+        switch rule {
+        case .fiveStarFavorites:
+            return library.filter { $0.rating >= 90 || $0.isLoved }
+        case .recentlyAdded:
+            let cutoff = referenceDate.addingTimeInterval(-30 * 24 * 3600)
+            let recent = library.filter { $0.dateAdded >= cutoff }
+            return recent.isEmpty ? Array(library.sorted { $0.dateAdded > $1.dateAdded }.prefix(200)) : recent
+        case .neverPlayed:
+            return library.filter { $0.playCount == 0 }
+        case .forgottenFavorites:
+            let cutoff = referenceDate.addingTimeInterval(-60 * 24 * 3600)
+            return library.filter { ($0.rating >= 80 || $0.isLoved || $0.playCount >= 3) && ($0.lastPlayed == nil || $0.lastPlayed! < cutoff) }
+        case .hiResDiscovery:
+            return library.filter { $0.computedIsHiRes || $0.isLossless || $0.format.isLossless }
+        case .allLibrary:
+            return library
+        }
+    }
+
+    /// Strict eligibility predicate for `AutoDJRules`. Never silently relaxes rules.
+    private static func isTrackEligible(
+        _ track: Track,
+        rules: AutoDJRules,
+        excludedIDs: Set<UUID>,
+        excludeOffline: Bool,
+        referenceDate: Date
+    ) -> Bool {
+        guard !track.isCorrupt else { return false }
+        if excludeOffline && track.isOffline { return false }
+        if excludedIDs.contains(track.id) { return false }
+        if rules.skipMarkedTracks && track.isSkippedInAutomation { return false }
+        if rules.minRating > 0 && track.rating < rules.minRating { return false }
+        if rules.recentlyPlayedHours > 0, let lp = track.lastPlayed {
+            let cutoff = referenceDate.addingTimeInterval(-Double(rules.recentlyPlayedHours) * 3600.0)
+            if lp >= cutoff { return false }
+        }
+        return true
+    }
+
+    private static func primaryNormalizedArtist(for track: Track) -> String {
+        let raw = track.artists.first ?? track.artistDisplay
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// Generates an Auto-DJ mix strictly obeying `AutoDJRules` (skip marked tracks, minimum rating,
+    /// recently-played window, and hard artist separation). Never silently loosens rules when empty.
+    public func generateMixWithRules(
+        seed: AutoDJSeed,
+        rules: AutoDJRules,
+        library: [Track],
+        count: Int? = nil,
+        excludedTrackIDs: Set<UUID> = [],
+        recentArtistNames: [String] = [],
+        excludeOffline: Bool = true,
+        referenceDate: Date = Date(),
+        randomSeed: UInt64? = nil
+    ) -> AutoDJMixResult {
+        let targetCount = max(1, count ?? rules.refillBatchSize)
+        guard !library.isEmpty else {
+            return AutoDJMixResult(tracks: [], emptyReason: "Your library has no tracks.")
+        }
+
+        let strictlyEligible = library.filter {
+            Self.isTrackEligible(
+                $0,
+                rules: rules,
+                excludedIDs: excludedTrackIDs,
+                excludeOffline: excludeOffline,
+                referenceDate: referenceDate
+            )
+        }
+        guard !strictlyEligible.isEmpty else {
+            return AutoDJMixResult(
+                tracks: [],
+                emptyReason: "No matching tracks meet the active Auto-DJ rules."
+            )
+        }
+
+        // Preserve seed context even if seed track itself was played recently
+        var seedPool = strictlyEligible
+        if case .track(let sid) = seed,
+           !strictlyEligible.contains(where: { $0.id == sid }),
+           let seedTrack = library.first(where: { $0.id == sid }) {
+            seedPool.append(seedTrack)
+        }
+
+        let candidates = generateMix(
+            seed: seed,
+            library: seedPool,
+            count: min(strictlyEligible.count, max(targetCount * 3, 60)),
+            recentHistoryTrackIDs: excludedTrackIDs,
+            excludeOffline: excludeOffline,
+            referenceDate: referenceDate,
+            randomSeed: randomSeed
+        ).filter { track in
+            Self.isTrackEligible(
+                track,
+                rules: rules,
+                excludedIDs: excludedTrackIDs,
+                excludeOffline: excludeOffline,
+                referenceDate: referenceDate
+            )
+        }
+
+        // Enforce strict artist separation across recent queue tail + newly chosen tracks
+        let sep = rules.artistSeparation
+        var recentArtists = recentArtistNames.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        var picked: [Track] = []
+        var usedIDs = excludedTrackIDs
+        for track in candidates {
+            guard picked.count < targetCount else { break }
+            guard !usedIDs.contains(track.id) else { continue }
+            let artist = Self.primaryNormalizedArtist(for: track)
+            if sep > 0 && !artist.isEmpty {
+                let tail = recentArtists.suffix(sep)
+                if tail.contains(artist) { continue }
+            }
+            picked.append(track)
+            usedIDs.insert(track.id)
+            if !artist.isEmpty { recentArtists.append(artist) }
+        }
+
+        if picked.isEmpty {
+            return AutoDJMixResult(
+                tracks: [],
+                emptyReason: "No matching tracks satisfy rating, recency, and artist separation rules."
+            )
+        }
+
+        let note: String? = picked.count < targetCount
+            ? "Added \(picked.count) of \(targetCount) requested tracks under current Auto-DJ exclusions."
+            : nil
+        return AutoDJMixResult(tracks: picked, constraintNote: note)
+    }
+
+    /// Generates a weighted playlist mix from multiple named pools (manual playlists, smart playlists,
+    /// or built-in rules) with strict deduplication across overlapping sources, hard `AutoDJRules`
+    /// enforcement, unavailable/empty source warnings, and clear constraint explanations (B4).
+    public func generateWeightedMix(
+        preset: WeightedMixPreset,
+        rules: AutoDJRules,
+        sourcePools: [UUID: (label: String, isAvailable: Bool, tracks: [Track])],
+        count: Int? = nil,
+        excludedTrackIDs: Set<UUID> = [],
+        recentArtistNames: [String] = [],
+        excludeOffline: Bool = true,
+        referenceDate: Date = Date(),
+        randomSeed: UInt64? = nil
+    ) -> AutoDJMixResult {
+        let targetCount = max(1, count ?? rules.refillBatchSize)
+        var rng = SeededRandomGenerator(seed: randomSeed ?? UInt64.random(in: 1...UInt64.max))
+        var warnings: [String] = []
+
+        struct ActiveLane {
+            let source: WeightedMixSource
+            let label: String
+            var candidates: [Track]
+            var cursor: Int = 0
+            let quota: Int
+            var pickedCount: Int = 0
+        }
+
+        let activeSources = preset.sources.filter { $0.weightPercent > 0 }
+        guard !activeSources.isEmpty else {
+            return AutoDJMixResult(tracks: [], warnings: ["Add at least one source with weight above 0%."], emptyReason: "No matching tracks")
+        }
+
+        let weightTotal = max(1, activeSources.reduce(0) { $0 + $1.weightPercent })
+        // Largest-remainder quotas summing to targetCount
+        var rawQuotas: [(index: Int, floorQ: Int, frac: Double)] = []
+        var quotaSum = 0
+        for (i, src) in activeSources.enumerated() {
+            let exact = Double(src.weightPercent) * Double(targetCount) / Double(weightTotal)
+            let fl = Int(floor(exact))
+            rawQuotas.append((i, fl, exact - Double(fl)))
+            quotaSum += fl
+        }
+        var quotas = rawQuotas.map(\.floorQ)
+        var rem = targetCount - quotaSum
+        for item in rawQuotas.sorted(by: { $0.frac > $1.frac }) where rem > 0 {
+            quotas[item.index] += 1
+            rem -= 1
+        }
+
+        var lanes: [ActiveLane] = []
+        for (idx, src) in activeSources.enumerated() {
+            guard let pool = sourcePools[src.id] else {
+                warnings.append("One selected source is no longer available.")
+                continue
+            }
+            if !pool.isAvailable {
+                warnings.append("\"\(pool.label)\" is unavailable.")
+                continue
+            }
+            var filtered = pool.tracks.filter {
+                Self.isTrackEligible(
+                    $0,
+                    rules: rules,
+                    excludedIDs: excludedTrackIDs,
+                    excludeOffline: excludeOffline,
+                    referenceDate: referenceDate
+                )
+            }
+            if filtered.isEmpty {
+                warnings.append("\"\(pool.label)\" has no eligible tracks under current rules.")
+                continue
+            }
+            filtered.shuffle(using: &rng)
+            lanes.append(ActiveLane(source: src, label: pool.label, candidates: filtered, quota: quotas[idx]))
+        }
+
+        guard !lanes.isEmpty else {
+            return AutoDJMixResult(
+                tracks: [],
+                warnings: warnings,
+                emptyReason: "No matching tracks across selected mix sources."
+            )
+        }
+
+        // Weighted Deficit Round-Robin interleaving with global deduplication & artist separation
+        let sep = rules.artistSeparation
+        var recentArtists = recentArtistNames.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        var usedIDs = excludedTrackIDs
+        var picked: [Track] = []
+        picked.reserveCapacity(targetCount)
+
+        func nextCandidate(in laneIndex: Int) -> Track? {
+            var c = lanes[laneIndex].cursor
+            let list = lanes[laneIndex].candidates
+            while c < list.count {
+                let candidate = list[c]
+                c += 1
+                if usedIDs.contains(candidate.id) { continue }
+                let artist = Self.primaryNormalizedArtist(for: candidate)
+                if sep > 0 && !artist.isEmpty && recentArtists.suffix(sep).contains(artist) {
+                    continue
+                }
+                lanes[laneIndex].cursor = c
+                return candidate
+            }
+            lanes[laneIndex].cursor = c
+            return nil
+        }
+
+        var progressed = true
+        while picked.count < targetCount && progressed {
+            progressed = false
+            // Order lanes by highest remaining deficit ratio so proportions stay smooth from track 1
+            let orderedLaneIndices = lanes.indices.sorted { a, b in
+                let remA = lanes[a].quota - lanes[a].pickedCount
+                let remB = lanes[b].quota - lanes[b].pickedCount
+                if remA != remB { return remA > remB }
+                return lanes[a].source.weightPercent > lanes[b].source.weightPercent
+            }
+            for li in orderedLaneIndices {
+                guard picked.count < targetCount else { break }
+                guard lanes[li].pickedCount < lanes[li].quota else { continue }
+                if let track = nextCandidate(in: li) {
+                    picked.append(track)
+                    usedIDs.insert(track.id)
+                    let artist = Self.primaryNormalizedArtist(for: track)
+                    if !artist.isEmpty { recentArtists.append(artist) }
+                    lanes[li].pickedCount += 1
+                    progressed = true
+                }
+            }
+        }
+
+        // Fill remaining slots from any lane that still has eligible non-duplicate candidates
+        var overflowed = false
+        if picked.count < targetCount {
+            var anyAdded = true
+            while picked.count < targetCount && anyAdded {
+                anyAdded = false
+                for li in lanes.indices {
+                    guard picked.count < targetCount else { break }
+                    if let track = nextCandidate(in: li) {
+                        picked.append(track)
+                        usedIDs.insert(track.id)
+                        let artist = Self.primaryNormalizedArtist(for: track)
+                        if !artist.isEmpty { recentArtists.append(artist) }
+                        lanes[li].pickedCount += 1
+                        overflowed = true
+                        anyAdded = true
+                    }
+                }
+            }
+        }
+
+        if picked.isEmpty {
+            return AutoDJMixResult(
+                tracks: [],
+                warnings: warnings,
+                emptyReason: "No matching tracks satisfy rating, recency, and artist separation rules."
+            )
+        }
+
+        let missedQuotas = lanes.filter { $0.pickedCount < $0.quota }
+        var constraintNote: String? = nil
+        if !missedQuotas.isEmpty || overflowed || picked.count < targetCount {
+            let shortNames = missedQuotas.map(\.label).joined(separator: ", ")
+            if !shortNames.isEmpty {
+                constraintNote = "Eligibility rules or source size limited \(shortNames); remaining slots used other eligible sources without duplicates."
+            } else if picked.count < targetCount {
+                constraintNote = "Only \(picked.count) of \(targetCount) tracks matched current Auto-DJ rules."
+            }
+        }
+
+        return AutoDJMixResult(
+            tracks: picked,
+            warnings: warnings,
+            constraintNote: constraintNote
+        )
     }
 }

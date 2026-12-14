@@ -325,27 +325,191 @@ public enum SonoKeepCommandID: String, Codable, CaseIterable, Sendable, Hashable
         }
     }
 
-    /// Plain-English description of what target the command affects so shortcuts never surprise users.
-    public var targetScopeDescription: String {
+    /// Whether this command is implemented and assignable in the current build (hides unimplemented Wave 3 entries).
+    public var isAvailableInCurrentBuild: Bool {
+        self != .switchLibrary
+    }
+
+    /// All commands exposed in Preferences -> Shortcuts and assignable by the user.
+    public static var assignableCommands: [SonoKeepCommandID] {
+        allCases.filter(\.isAvailableInCurrentBuild)
+    }
+
+    /// Accurate target scope description for Preferences -> Shortcuts, adapting clearly between App and Global scope.
+    public func targetScopeDescription(for scope: ShortcutScope) -> String {
         switch self {
-        case .playPause, .stop, .nextTrack, .previousTrack, .stopAfterCurrent, .toggleShuffle, .cycleRepeat,
-             .volumeUp, .volumeDown, .toggleMute, .seekForward5, .seekBackward5, .seekForward30, .seekBackward30,
-             .speedIncrease, .speedDecrease, .speedReset, .addBookmark, .loveCurrentTrack, .cycleReplayGain, .toggleEqualizer:
-            return "Applies to active playback"
-        case .toggleSkipInAutomation, .rate0, .rateHalf, .rate1, .rate1Half, .rate2, .rate2Half,
-             .rate3, .rate3Half, .rate4, .rate4Half, .rate5, .playNextSelection, .playLastSelection:
-            return "Applies to selected tracks, or current track when none selected"
+        case .playPause, .stop, .nextTrack, .previousTrack, .stopAfterCurrent,
+             .volumeUp, .volumeDown, .toggleMute, .seekForward5, .seekBackward5,
+             .seekForward30, .seekBackward30, .speedIncrease, .speedDecrease, .speedReset,
+             .addBookmark, .cycleReplayGain, .toggleEqualizer:
+            return scope == .global
+                ? "Controls the currently playing track from any app"
+                : "Controls the currently playing track"
+        case .toggleShuffle, .cycleRepeat, .toggleAutoDJ, .clearQueue:
+            return scope == .global
+                ? "Controls the active playback queue from any app"
+                : "Controls the active playback queue"
+        case .playNextSelection, .playLastSelection:
+            return "Applies to selected tracks in the active browser window"
+        case .loveCurrentTrack, .toggleSkipInAutomation, .rate0, .rateHalf, .rate1, .rate1Half, .rate2, .rate2Half,
+             .rate3, .rate3Half, .rate4, .rate4Half, .rate5:
+            return scope == .global
+                ? "Applies to the currently playing track from any app"
+                : "Applies to selected tracks, or the playing track if none selected"
+        case .toggleMiniPlayer, .toggleMiniPlayerPin, .toggleTheaterMode, .openCommandPalette:
+            return scope == .global
+                ? "Toggles the SonoKeep window or panel from any app"
+                : "Applies to the active SonoKeep window"
         default:
-            return "Applies to the active window"
+            return "Applies to the active browser window"
         }
     }
 
+    /// Default App-scope target description (convenience wrapper).
+    public var targetScopeDescription: String {
+        targetScopeDescription(for: .app)
+    }
+
+    /// Numeric 0...100 rating value for rating commands (10 points = half star).
+    public var ratingTargetValue: Int? {
+        switch self {
+        case .rate0: return 0
+        case .rateHalf: return 10
+        case .rate1: return 20
+        case .rate1Half: return 30
+        case .rate2: return 40
+        case .rate2Half: return 50
+        case .rate3: return 60
+        case .rate3Half: return 70
+        case .rate4: return 80
+        case .rate4Half: return 90
+        case .rate5: return 100
+        default: return nil
+        }
+    }
+
+    /// Maps legacy `GlobalHotkeyAction.rawValue` keys so saved 1.0/1.1 global bindings migrate cleanly (B2).
+    public var legacyGlobalHotkeyRawValue: String? {
+        switch self {
+        case .playPause: return "playPause"
+        case .nextTrack: return "nextTrack"
+        case .previousTrack: return "previousTrack"
+        case .stop: return "stop"
+        case .loveCurrentTrack: return "loveTrack"
+        case .toggleMiniPlayer: return "toggleMiniPlayer"
+        case .openCommandPalette: return "commandPalette"
+        default: return nil
+        }
+    }
+
+    /// Default shortcut assignment (nil means unassigned by default; users can record any combination in Preferences -> Shortcuts).
+    /// Every App-scope default matches SonoKeep's live menu equivalent and has zero collisions with reserved macOS or fixed native menus.
+    public var defaultShortcutAssignment: ShortcutAssignment? {
+        let cmd = ShortcutKeyCombo.commandBit
+        let opt = ShortcutKeyCombo.optionBit
+        let ctrl = ShortcutKeyCombo.controlBit
+        let shift = ShortcutKeyCombo.shiftBit
+        switch self {
+        // Legacy global hotkey defaults (Ctrl+Option+key)
+        case .playPause:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 49, modifierBits: ctrl | opt), scope: .global)
+        case .nextTrack:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 124, modifierBits: ctrl | opt), scope: .global)
+        case .previousTrack:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 123, modifierBits: ctrl | opt), scope: .global)
+        case .stop:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 1, modifierBits: ctrl | opt), scope: .global)
+        case .loveCurrentTrack:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 37, modifierBits: ctrl | opt), scope: .global)
+        case .toggleMiniPlayer:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 46, modifierBits: ctrl | opt), scope: .global)
+        case .openCommandPalette:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 40, modifierBits: ctrl | opt), scope: .global)
+        // Standard App shortcuts (dynamically mirrored to SonoKeep's macOS menu bar)
+        case .volumeUp:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 126, modifierBits: cmd), scope: .app) // Cmd+Up
+        case .volumeDown:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 125, modifierBits: cmd), scope: .app) // Cmd+Down
+        case .addBookmark:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 2, modifierBits: cmd), scope: .app) // Cmd+D
+        case .showBookmarks:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 2, modifierBits: cmd | shift), scope: .app) // Shift+Cmd+D
+        case .rate0:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 29, modifierBits: cmd), scope: .app) // Cmd+0
+        case .rate1:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 18, modifierBits: cmd), scope: .app) // Cmd+1
+        case .rate2:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 19, modifierBits: cmd), scope: .app) // Cmd+2
+        case .rate3:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 20, modifierBits: cmd), scope: .app) // Cmd+3
+        case .rate4:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 21, modifierBits: cmd), scope: .app) // Cmd+4
+        case .rate5:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 23, modifierBits: cmd), scope: .app) // Cmd+5
+        case .showQueue:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 32, modifierBits: cmd | opt), scope: .app) // Opt+Cmd+U
+        case .focusSearch:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 3, modifierBits: cmd), scope: .app) // Cmd+F
+        case .revealCurrentTrack:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 37, modifierBits: cmd), scope: .app) // Cmd+L
+        case .goToAllTracks:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 18, modifierBits: cmd | opt), scope: .app) // Opt+Cmd+1
+        case .goToAlbums:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 20, modifierBits: cmd | opt), scope: .app) // Opt+Cmd+3
+        case .goToArtists:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 21, modifierBits: cmd | opt), scope: .app) // Opt+Cmd+4
+        case .goToInbox:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 26, modifierBits: cmd | opt), scope: .app) // Opt+Cmd+7
+        case .newWorkspaceTab:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 17, modifierBits: cmd), scope: .app) // Cmd+T
+        case .toggleColumnBrowser:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 11, modifierBits: cmd | shift), scope: .app) // Shift+Cmd+B
+        case .toggleRightPanel:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 34, modifierBits: cmd | opt), scope: .app) // Opt+Cmd+I
+        case .openCustomisationStudio:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 43, modifierBits: cmd | shift), scope: .app) // Shift+Cmd+,
+        case .switchRightPanelNextTab:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | opt), scope: .app) // Opt+Cmd+]
+        case .switchRightPanelPreviousTab:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | opt), scope: .app) // Opt+Cmd+[
+        case .switchLayout1:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 18, modifierBits: cmd | ctrl), scope: .app) // Ctrl+Cmd+1
+        case .switchLayout2:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 19, modifierBits: cmd | ctrl), scope: .app) // Ctrl+Cmd+2
+        case .switchLayout3:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 20, modifierBits: cmd | ctrl), scope: .app) // Ctrl+Cmd+3
+        case .switchLayout4:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 21, modifierBits: cmd | ctrl), scope: .app) // Ctrl+Cmd+4
+        case .toggleTheaterMode:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 17, modifierBits: cmd | ctrl), scope: .app) // Ctrl+Cmd+T
+        case .openAudioOutput:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 31, modifierBits: cmd | opt), scope: .app) // Opt+Cmd+O
+        case .openEqualizer:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 14, modifierBits: cmd | shift), scope: .app) // Shift+Cmd+E
+        case .openTagWorkbench:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 17, modifierBits: cmd | shift), scope: .app) // Shift+Cmd+T
+        case .openLibraryHealth:
+            return ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 4, modifierBits: cmd | shift), scope: .app) // Shift+Cmd+H
+        default:
+            return nil
+        }
+    }
+
+    public static var defaultShortcutAssignments: [SonoKeepCommandID: ShortcutAssignment] {
+        var map: [SonoKeepCommandID: ShortcutAssignment] = [:]
+        for cmd in assignableCommands {
+            if let def = cmd.defaultShortcutAssignment {
+                map[cmd] = def
+            }
+        }
+        return map
+    }
+
     /// Safe non-destructive commands eligible for pinning as Custom Toolbar Command Buttons (up to 4 pinned).
-    /// Excludes unfinished Wave 2/3 actions until their runtime handlers are active.
     public var isToolbarQuickActionEligible: Bool {
         switch self {
-        case .toggleTheaterMode, .toggleMiniPlayer, .toggleAutoDJ, .stopAfterCurrent,
-             .openCommandPalette, .revealCurrentTrack, .openEqualizer, .toggleEqualizer,
+        case .toggleTheaterMode, .toggleMiniPlayer, .toggleAutoDJ, .openAutoDJRules, .stopAfterCurrent,
+             .addBookmark, .showBookmarks, .openCommandPalette, .revealCurrentTrack, .openEqualizer, .toggleEqualizer,
              .cycleReplayGain, .openAudioOutput, .toggleStatusBar,
              .openTagWorkbench, .openLibraryHealth, .goToInbox, .toggleFocusNowPlaying:
             return true

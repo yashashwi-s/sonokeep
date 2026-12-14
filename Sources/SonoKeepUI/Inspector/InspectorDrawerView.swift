@@ -1230,30 +1230,22 @@ private struct InspectorTagsEditorTab: View {
 
         let isRatingMixed = mixedFields.contains("rating") && !dirtyFields.contains("rating")
         let isLovedMixed = mixedFields.contains("isLoved") && !dirtyFields.contains("isLoved")
+        let allSkipped = !statsTracks.isEmpty && statsTracks.allSatisfy(\.isSkippedInAutomation)
+        let anySkipped = statsTracks.contains(where: \.isSkippedInAutomation)
 
-        return VStack(alignment: .leading, spacing: 5) {
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                HStack(spacing: 2) {
-                    ForEach(1...5, id: \.self) { star in
-                        let threshold = star * 20
-                        let filled = rating >= threshold
-                        let half = !filled && rating >= threshold - 10
-                        Button {
-                            let newRating = (rating == threshold) ? 0 : threshold
-                            rating = newRating
-                            if statsTracks.count == 1, let first = statsTracks.first {
-                                Task { await appState.setTrackRating(trackID: first.id, rating: newRating) }
-                            } else {
-                                dirtyFields.insert("rating")
-                            }
-                        } label: {
-                            Image(systemName: filled ? "star.fill" : (half ? "star.leadinghalf.filled" : "star"))
-                                .font(.caption)
-                                .foregroundStyle(filled || half ? palette.accent : palette.tertiaryInk)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Rate \(star) \(star == 1 ? "star" : "stars")")
-                        .accessibilityValue(isRatingMixed ? "Mixed" : (filled ? "Selected" : (half ? "Half star" : "Not selected")))
+                HalfStarRatingControl(
+                    rating: rating,
+                    isSkippedInAutomation: allSkipped,
+                    starSize: 12,
+                    isMixed: isRatingMixed
+                ) { newRating in
+                    rating = newRating
+                    if statsTracks.count == 1, let first = statsTracks.first {
+                        Task { await appState.setTrackRating(trackID: first.id, rating: newRating) }
+                    } else {
+                        dirtyFields.insert("rating")
                     }
                 }
 
@@ -1289,6 +1281,35 @@ private struct InspectorTagsEditorTab: View {
                     .accessibilityLabel(isLoved ? "Remove Loved status" : "Mark as Loved")
                     .accessibilityValue(isLovedMixed ? "Mixed" : (isLoved ? "Loved" : "Not loved"))
                 }
+            }
+
+            if !statsTracks.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Toggle(isOn: Binding(
+                        get: { allSkipped },
+                        set: { nextSkipped in
+                            let ids = statsTracks.map(\.id)
+                            Task { await appState.setTracksSkippedInAutomation(trackIDs: ids, isSkipped: nextSkipped) }
+                        }
+                    )) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "nosign")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(anySkipped ? palette.criticalTextColor : palette.secondaryInk)
+                            Text("Skip in Automation")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(palette.ink)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+
+                    Text("Skipped in Shuffle and Auto-DJ. You can still play this track manually.")
+                        .font(.caption2)
+                        .foregroundStyle(palette.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 2)
             }
 
             HStack(spacing: 8) {
@@ -3105,6 +3126,10 @@ private struct InspectorDetailsAndQualityTab: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let track = primaryTrack {
                     qualitySectionCard(for: track)
+                    WorkbenchCard(title: "Bookmarks") {
+                        BookmarksPopoverView(trackFilter: track, embedded: true)
+                            .environmentObject(appState)
+                    }
                     technicalSummaryCard(for: track)
                 }
             }

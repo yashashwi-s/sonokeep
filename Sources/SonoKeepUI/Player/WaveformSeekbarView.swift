@@ -11,8 +11,63 @@ public struct WaveformSeekbarView: View {
     public let currentTime: Double
     public let duration: Double
     public let cueMarkerProgresses: [Double]
+    public let bookmarks: [TrackBookmark]
     public let abLoop: ABLoopState
     public let onSeek: (Double) -> Void
+    public let onSelectBookmark: ((TrackBookmark) -> Void)?
+
+    public struct BookmarkCluster: Equatable, Sendable {
+        public let centerX: CGFloat
+        public let progress: Double
+        public let bookmarks: [TrackBookmark]
+
+        public var primary: TrackBookmark { bookmarks[0] }
+        public var hoverLabel: String {
+            if bookmarks.count == 1 {
+                return "\(primary.name) · \(primary.formattedTimestamp)"
+            }
+            return "\(bookmarks.count) bookmarks · \(primary.formattedTimestamp)"
+        }
+    }
+
+    public static func clusterBookmarks(
+        _ bookmarks: [TrackBookmark],
+        duration: Double,
+        width: CGFloat,
+        minSeparationPoints: CGFloat = 10
+    ) -> [BookmarkCluster] {
+        guard duration > 0, width > 1, !bookmarks.isEmpty else { return [] }
+        let sorted = bookmarks.sorted { $0.positionSeconds < $1.positionSeconds }
+        var clusters: [BookmarkCluster] = []
+        var bucket: [TrackBookmark] = []
+        var bucketAnchorX: CGFloat = 0
+
+        func flush() {
+            guard !bucket.isEmpty else { return }
+            let avgPos = bucket.reduce(0.0) { $0 + $1.positionSeconds } / Double(bucket.count)
+            let prog = max(0.0, min(1.0, avgPos / duration))
+            let cx = CGFloat(prog) * width
+            clusters.append(BookmarkCluster(centerX: cx, progress: prog, bookmarks: bucket))
+            bucket = []
+        }
+
+        for bm in sorted {
+            let prog = max(0.0, min(1.0, bm.positionSeconds / duration))
+            let x = CGFloat(prog) * width
+            if bucket.isEmpty {
+                bucket = [bm]
+                bucketAnchorX = x
+            } else if abs(x - bucketAnchorX) < minSeparationPoints {
+                bucket.append(bm)
+            } else {
+                flush()
+                bucket = [bm]
+                bucketAnchorX = x
+            }
+        }
+        flush()
+        return clusters
+    }
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -21,6 +76,7 @@ public struct WaveformSeekbarView: View {
     @State private var isDragging: Bool = false
     @State private var dragProgress: Double = 0
     @State private var hoverProgress: Double? = nil
+    @State private var hoveredCluster: BookmarkCluster? = nil
     @FocusState private var isFocused: Bool
 
     public init(
@@ -30,8 +86,10 @@ public struct WaveformSeekbarView: View {
         currentTime: Double,
         duration: Double,
         cueMarkerProgresses: [Double] = [],
+        bookmarks: [TrackBookmark] = [],
         abLoop: ABLoopState = ABLoopState(),
-        onSeek: @escaping (Double) -> Void
+        onSeek: @escaping (Double) -> Void,
+        onSelectBookmark: ((TrackBookmark) -> Void)? = nil
     ) {
         self.peaks = peaks
         self.style = style
@@ -39,8 +97,10 @@ public struct WaveformSeekbarView: View {
         self.currentTime = currentTime
         self.duration = duration
         self.cueMarkerProgresses = cueMarkerProgresses
+        self.bookmarks = bookmarks
         self.abLoop = abLoop
         self.onSeek = onSeek
+        self.onSelectBookmark = onSelectBookmark
     }
 
     private var activeProgress: Double {
@@ -64,10 +124,11 @@ public struct WaveformSeekbarView: View {
     public var body: some View {
         GeometryReader { geometry in
             let width = max(1, geometry.size.width)
+            let clusters = Self.clusterBookmarks(bookmarks, duration: duration, width: width)
 
             ZStack(alignment: .topLeading) {
                 Canvas(rendersAsynchronously: false) { context, size in
-                    drawWaveformOrFallback(in: &context, size: size)
+                    drawWaveformOrFallback(in: &context, size: size, bookmarkClusters: clusters)
                 }
                 .contentShape(Rectangle())
                 .gesture(
@@ -82,6 +143,18 @@ public struct WaveformSeekbarView: View {
                                 isDragging = false
                                 return
                             }
+                            let isClick = abs(value.translation.width) < 3 && abs(value.translation.height) < 3
+                            if isClick,
+                               let hit = clusters.min(by: { abs($0.centerX - value.location.x) < abs($1.centerX - value.location.x) }),
+                               abs(hit.centerX - value.location.x) <= 7 {
+                                isDragging = false
+                                if let onSelectBookmark {
+                                    onSelectBookmark(hit.primary)
+                                } else {
+                                    onSeek(hit.primary.positionSeconds)
+                                }
+                                return
+                            }
                             let finalProgress = clampedUnit(Double(value.location.x / width))
                             dragProgress = finalProgress
                             isDragging = false
@@ -93,15 +166,47 @@ public struct WaveformSeekbarView: View {
                     case .active(let location):
                         guard duration > 0 else {
                             hoverProgress = nil
+                            hoveredCluster = nil
                             return
                         }
                         hoverProgress = clampedUnit(Double(location.x / width))
+                        if let hit = clusters.min(by: { abs($0.centerX - location.x) < abs($1.centerX - location.x) }),
+                           abs(hit.centerX - location.x) <= 7 {
+                            hoveredCluster = hit
+                        } else {
+                            hoveredCluster = nil
+                        }
                     case .ended:
                         hoverProgress = nil
+                        hoveredCluster = nil
                     }
                 }
 
-                if let tipProg = tooltipProgress, duration > 0 {
+                if let cluster = hoveredCluster, !isDragging, duration > 0 {
+                    let rawX = cluster.centerX
+                    let clampedX = min(max(rawX, 58), max(58, width - 58))
+                    let midY = max(9, geometry.size.height * 0.5)
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "bookmark.fill")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(palette.accentText)
+                        Text(cluster.hoverLabel)
+                            .font(SKTokens.monoCaption(textSize, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                            .strokeBorder(palette.accent.opacity(0.65), lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                    )
+                    .position(x: clampedX, y: midY)
+                    .allowsHitTesting(false)
+                } else if let tipProg = tooltipProgress, duration > 0 {
                     let tipTime = tipProg * duration
                     let rawX = CGFloat(tipProg) * width
                     let prefersRight = rawX < width * 0.72
@@ -162,7 +267,7 @@ public struct WaveformSeekbarView: View {
 
     // MARK: - Canvas Rendering
 
-    private func drawWaveformOrFallback(in context: inout GraphicsContext, size: CGSize) {
+    private func drawWaveformOrFallback(in context: inout GraphicsContext, size: CGSize, bookmarkClusters: [BookmarkCluster]) {
         let width = size.width
         let height = size.height
         guard width > 2, height > 2 else { return }
@@ -187,6 +292,7 @@ public struct WaveformSeekbarView: View {
         }
 
         drawCueMarkers(in: &context, size: size)
+        drawBookmarkMarkers(in: &context, size: size, clusters: bookmarkClusters)
         drawABLoopBrackets(in: &context, size: size)
 
         if let indicatorProgress = isDragging ? activeProgress : hoverProgress, duration > 0 {
@@ -326,6 +432,41 @@ public struct WaveformSeekbarView: View {
                 with: .color(palette.ink.opacity(0.35)),
                 style: StrokeStyle(lineWidth: 0.75, dash: [2, 2])
             )
+        }
+    }
+
+    private func drawBookmarkMarkers(in context: inout GraphicsContext, size: CGSize, clusters: [BookmarkCluster]) {
+        guard !clusters.isEmpty else { return }
+        for cluster in clusters {
+            let x = min(max(cluster.centerX, 3), max(3, size.width - 3))
+            let isHovered = (hoveredCluster == cluster)
+            let isGrouped = cluster.bookmarks.count > 1
+
+            var stem = Path()
+            stem.move(to: CGPoint(x: x, y: 2))
+            stem.addLine(to: CGPoint(x: x, y: size.height - 1.5))
+            context.stroke(
+                stem,
+                with: .color(isHovered ? palette.playerAccent : palette.ink.opacity(0.68)),
+                lineWidth: isHovered ? 1.5 : 1.0
+            )
+
+            // Geometric bookmark cap (diamond for grouped clusters, crisp notch flag for single bookmarks)
+            let capSize: CGFloat = isGrouped ? 4.5 : 3.5
+            var cap = Path()
+            if isGrouped {
+                cap.move(to: CGPoint(x: x, y: 0.5))
+                cap.addLine(to: CGPoint(x: x + capSize, y: 0.5 + capSize))
+                cap.addLine(to: CGPoint(x: x, y: 0.5 + capSize * 2))
+                cap.addLine(to: CGPoint(x: x - capSize, y: 0.5 + capSize))
+                cap.closeSubpath()
+            } else {
+                cap.move(to: CGPoint(x: x - capSize, y: 0.5))
+                cap.addLine(to: CGPoint(x: x + capSize, y: 0.5))
+                cap.addLine(to: CGPoint(x: x, y: 0.5 + capSize * 1.45))
+                cap.closeSubpath()
+            }
+            context.fill(cap, with: .color(isHovered ? palette.playerAccent : palette.ink))
         }
     }
 

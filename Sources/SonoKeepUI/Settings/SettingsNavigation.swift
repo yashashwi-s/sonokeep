@@ -8,6 +8,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case appearance
     case workspace
     case sources
+    case playback
+    case shortcuts
     case audio
     case integrations
     case libraryAndBackups
@@ -21,6 +23,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: return "Appearance"
         case .workspace: return "Workspace"
         case .sources: return "Sources"
+        case .playback: return "Playback"
+        case .shortcuts: return "Shortcuts"
         case .audio: return "Audio"
         case .integrations: return "Integrations"
         case .libraryAndBackups: return "Library & Backups"
@@ -38,10 +42,14 @@ enum SettingsPane: String, CaseIterable, Identifiable {
             return "Sidebar sections, right panel default, table columns, and named layouts."
         case .sources:
             return "Watched music folders, organization rules, and scan filters."
+        case .playback:
+            return "Double-click track actions, middle-click gestures, and album-aware crossfade."
+        case .shortcuts:
+            return "App and global keyboard shortcuts across playback, ratings, queue, and layouts."
         case .audio:
             return "Output hardware, exclusive mode, transitions, and ReplayGain."
         case .integrations:
-            return "Scrobbling, metadata lookup tokens, global hotkeys, and automation."
+            return "Scrobbling, metadata lookup tokens, rip verification, and automation."
         case .libraryAndBackups:
             return "Back up your library, check its integrity, or export a copy."
         case .aboutAndCharter:
@@ -55,6 +63,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: return "paintbrush.fill"
         case .workspace: return "sidebar.left"
         case .sources: return "folder.fill"
+        case .playback: return "play.circle"
+        case .shortcuts: return "keyboard"
         case .audio: return "speaker.wave.2.fill"
         case .integrations: return "network"
         case .libraryAndBackups: return "externaldrive.fill"
@@ -75,6 +85,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
             return Color(red: 74.0 / 255.0, green: 96.0 / 255.0, blue: 138.0 / 255.0)
         case .sources:
             return Color(red: 154.0 / 255.0, green: 105.0 / 255.0, blue: 20.0 / 255.0)
+        case .playback:
+            return Color(red: 46.0 / 255.0, green: 112.0 / 255.0, blue: 162.0 / 255.0)
+        case .shortcuts:
+            return Color(red: 92.0 / 255.0, green: 78.0 / 255.0, blue: 148.0 / 255.0)
         case .audio:
             return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 14.0 / 255.0)
         case .integrations:
@@ -135,9 +149,14 @@ extension SettingsPane {
             return [("Source", "music folders scan add reconnect network drive location online offline"),
                     ("Organization & Watching", "monitor automatic inbox staging managed pattern paths keep files in place organize"),
                     ("Scan Filters", "exclude include globs format bitrate kbps symlinks hidden files restrict")]
+        case .playback:
+            return [("Track Actions", "double click play from here keep queue replace queue play next play last play album middle click filter metadata sidebar tab"),
+                    ("Transitions", "crossfade consecutive album tracks gapless CUE DoP bit perfect audio")]
+        case .shortcuts:
+            return [("Keyboard Shortcuts", "global hotkeys app shortcuts record conflict replace restore defaults play pause bookmark speed rating auto dj")]
         case .audio:
             var sections = [("Output Devices & Hardware", "speaker DAC exclusive hog mode sample rate bit perfect DoP DSD AirPlay headphone crossfeed"),
-                            ("Playback Transitions", "crossfade pause fade"),
+                            ("Playback Transitions", "crossfade pause fade album consecutive"),
                             ("ReplayGain & DSP", "equalizer EQ loudness preamp clipping peak limiter volume")]
             #if !MAC_APP_STORE
             sections.append(("Optional External FFmpeg", "WMA conversion decoder binary"))
@@ -147,7 +166,6 @@ extension SettingsPane {
             var sections = [("Last.fm", "lastfm scrobbling now playing username API secret session token exchange offline queue flush"),
                             ("ListenBrainz", "scrobbling user token"),
                             ("Discogs & MusicBrainz", "metadata personal access token cover"),
-                            ("Global Hotkeys", "keyboard shortcuts record reset defaults"),
                             ("Rip Verification", "accuraterip log EAC XLD"),
                             ("URL Scheme, Shortcuts & AppleScript", "automation external links sonokeep:// controls search play playlist album")]
             #if !MAC_APP_STORE

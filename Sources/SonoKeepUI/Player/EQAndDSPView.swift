@@ -803,6 +803,30 @@ public struct EQAndDSPView: View {
                     ? "Off"
                     : String(format: "%.1f s", appState.preferences.crossfadeSeconds)
             )
+
+            Toggle("Skip crossfade on consecutive album tracks", isOn: Binding(
+                get: { appState.preferences.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks },
+                set: { appState.setSkipCrossfadeOnConsecutiveAlbumTracks($0) }
+            ))
+            .font(.caption)
+            .toggleStyle(.switch)
+            .controlSize(.small)
+
+            if let bypassReason = appState.crossfadeBypassExplanation {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "lock.shield")
+                        .font(.caption)
+                        .foregroundStyle(palette.accentText)
+                        .padding(.top, 1)
+                    Text(bypassReason)
+                        .font(.caption2)
+                        .foregroundStyle(palette.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(8)
+                .background(palette.accentSoftFill.opacity(0.55), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
         }
     }
 

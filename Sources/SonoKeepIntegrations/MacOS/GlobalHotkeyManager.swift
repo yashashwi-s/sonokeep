@@ -267,25 +267,43 @@ public final class GlobalHotkeyManager {
         didSet {
             if !isEnabled {
                 unregisterAllCarbonHotkeys()
-            } else if !configuredBindings.isEmpty {
-                reapplyActiveBindings()
+                unregisterAllCommandCarbonHotkeys()
+            } else {
+                if !configuredBindings.isEmpty {
+                    reapplyActiveBindings()
+                }
+                if !configuredCommandBindings.isEmpty {
+                    reapplyActiveCommandBindings()
+                }
             }
         }
     }
 
+    /// True while Preferences -> Shortcuts is actively recording a shortcut combination, suspending dispatch (B2).
+    public var isRecordingSuspended: Bool = false
+
     /// Optional custom action handler; when `nil`, actions dispatch directly to `AppCommandBridge.shared`.
     public var onAction: ((GlobalHotkeyAction) -> Void)?
+    /// Unified Wave 2 command handler for any globally registered `SonoKeepCommandID`.
+    public var onCommand: ((SonoKeepCommandID) -> Void)?
 
     public private(set) var configuredBindings: [GlobalHotkeyAction: KeyCombo] = [:]
     public private(set) var activeBindings: [GlobalHotkeyAction: KeyCombo] = [:]
+    public private(set) var configuredCommandBindings: [SonoKeepCommandID: ShortcutKeyCombo] = [:]
+    public private(set) var activeCommandBindings: [SonoKeepCommandID: ShortcutKeyCombo] = [:]
 
     private var hotKeyRefs: [GlobalHotkeyAction: EventHotKeyRef] = [:]
+    private var commandHotKeyRefs: [SonoKeepCommandID: EventHotKeyRef] = [:]
+    private var commandIDByNumericID: [UInt32: SonoKeepCommandID] = [:]
     private var eventHandlerRef: EventHandlerRef?
 
     public init() {}
 
     deinit {
         for ref in hotKeyRefs.values {
+            UnregisterEventHotKey(ref)
+        }
+        for ref in commandHotKeyRefs.values {
             UnregisterEventHotKey(ref)
         }
         if let handler = eventHandlerRef {
@@ -404,8 +422,103 @@ public final class GlobalHotkeyManager {
         }
     }
 
+    /// Registers or updates a unified global `SonoKeepCommandID` shortcut atomically.
+    /// If macOS rejects `RegisterEventHotKey`, retains the previous working binding and returns `false` (B2).
+    @discardableResult
+    public func registerCommand(_ commandID: SonoKeepCommandID, combo: ShortcutKeyCombo) -> Bool {
+        guard let idx = SonoKeepCommandID.allCases.firstIndex(of: commandID) else { return false }
+        let numericID = UInt32(1000 + idx)
+        commandIDByNumericID[numericID] = commandID
+
+        guard isEnabled else {
+            configuredCommandBindings[commandID] = combo
+            return true
+        }
+
+        installCarbonEventHandlerIfNeeded()
+        let previousCombo = activeCommandBindings[commandID]
+        let previousRef = commandHotKeyRefs.removeValue(forKey: commandID)
+        if let previousRef {
+            UnregisterEventHotKey(previousRef)
+        }
+
+        let hkModifiers = HotkeyModifiers(rawValue: combo.modifierBits)
+        let hotKeyID = EventHotKeyID(signature: Self.hotkeySignature, id: numericID)
+        var newRef: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            combo.keyCode,
+            hkModifiers.carbonFlags,
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &newRef
+        )
+
+        guard status == noErr, let validRef = newRef else {
+            // Roll back to previous working binding when macOS rejects registration!
+            if let prev = previousCombo {
+                var restoreRef: EventHotKeyRef?
+                let prevMods = HotkeyModifiers(rawValue: prev.modifierBits)
+                if RegisterEventHotKey(prev.keyCode, prevMods.carbonFlags, hotKeyID, GetApplicationEventTarget(), 0, &restoreRef) == noErr,
+                   let restored = restoreRef {
+                    commandHotKeyRefs[commandID] = restored
+                    activeCommandBindings[commandID] = prev
+                    configuredCommandBindings[commandID] = prev
+                }
+            }
+            return false
+        }
+
+        commandHotKeyRefs[commandID] = validRef
+        activeCommandBindings[commandID] = combo
+        configuredCommandBindings[commandID] = combo
+        return true
+    }
+
+    public func unregisterCommand(_ commandID: SonoKeepCommandID) {
+        configuredCommandBindings.removeValue(forKey: commandID)
+        if let existing = commandHotKeyRefs.removeValue(forKey: commandID) {
+            UnregisterEventHotKey(existing)
+        }
+        activeCommandBindings.removeValue(forKey: commandID)
+    }
+
+    /// Synchronizes all unified global command bindings from `AppPreferences.shortcutAssignments`.
+    /// Replaces legacy `GlobalHotkeyAction` registrations so no duplicate Carbon hotkeys collide.
+    @discardableResult
+    public func syncGlobalCommands(_ bindings: [SonoKeepCommandID: ShortcutKeyCombo]) -> [SonoKeepCommandID] {
+        unregisterAllCarbonHotkeys()
+        configuredBindings.removeAll()
+        unregisterAllCommandCarbonHotkeys()
+        configuredCommandBindings = bindings
+        guard isEnabled else { return [] }
+        var failed: [SonoKeepCommandID] = []
+        for (cmd, combo) in bindings {
+            if !registerCommand(cmd, combo: combo) {
+                failed.append(cmd)
+            }
+        }
+        return failed
+    }
+
+    private func reapplyActiveCommandBindings() {
+        let snapshot = configuredCommandBindings
+        for (cmd, combo) in snapshot {
+            _ = registerCommand(cmd, combo: combo)
+        }
+    }
+
+    private func unregisterAllCommandCarbonHotkeys() {
+        for ref in commandHotKeyRefs.values {
+            UnregisterEventHotKey(ref)
+        }
+        commandHotKeyRefs.removeAll()
+        activeCommandBindings.removeAll()
+    }
+
     /// Programmatically triggers an action (useful for testing or menu-item forwarding).
     public func dispatch(action: GlobalHotkeyAction) {
+        guard !isRecordingSuspended else { return }
         if let onAction {
             onAction(action)
             return
@@ -478,10 +591,19 @@ public final class GlobalHotkeyManager {
             guard err == noErr, hotKeyID.signature == GlobalHotkeyManager.hotkeySignature else {
                 return OSStatus(eventNotHandledErr)
             }
+            let manager = Unmanaged<GlobalHotkeyManager>.fromOpaque(userDataPtr).takeUnretainedValue()
+            if hotKeyID.id >= 1000 {
+                let rawID = hotKeyID.id
+                Task { @MainActor in
+                    guard !manager.isRecordingSuspended,
+                          let cmd = manager.commandIDByNumericID[rawID] else { return }
+                    manager.onCommand?(cmd)
+                }
+                return noErr
+            }
             guard let action = GlobalHotkeyAction.from(numericID: hotKeyID.id) else {
                 return OSStatus(eventNotHandledErr)
             }
-            let manager = Unmanaged<GlobalHotkeyManager>.fromOpaque(userDataPtr).takeUnretainedValue()
             Task { @MainActor in
                 manager.dispatch(action: action)
             }

@@ -41,7 +41,8 @@ extension LibraryDatabase {
     t.work,
     t.movement,
     t.conductors_json,
-    t.replaygain_track_db
+    t.replaygain_track_db,
+    t.is_skipped_in_automation
     """
 
     internal static func readTrackRowSummary(from stmt: OpaquePointer) -> (rowID: Int64, summary: TrackRowSummary) {
@@ -76,6 +77,7 @@ extension LibraryDatabase {
         let movement = columnString(stmt, 28)
         let conductor = decodeStringArray(columnString(stmt, 29)).joined(separator: "; ")
         let replayGainTrackDb = columnOptionalDouble(stmt, 30)
+        let isSkippedInAutomation = columnBool(stmt, 31)
 
         let summary = TrackRowSummary(
             id: id,
@@ -98,6 +100,7 @@ extension LibraryDatabase {
             rating: rating,
             playCount: playCount,
             loved: loved,
+            isSkippedInAutomation: isSkippedInAutomation,
             dynamicRange: dynamicRange,
             spectralVerdict: spectralVerdict,
             albumType: albumType,

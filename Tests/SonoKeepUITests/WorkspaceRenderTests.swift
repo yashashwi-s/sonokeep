@@ -35,8 +35,13 @@ final class WorkspaceRenderTests: XCTestCase {
             state.preferences.accentColor = accent
             state.activeSheet = nil
             state.toast = nil
-            let palette = SKTokens.palette(for: theme, accent: accent, increaseContrast: increaseContrast)
-            let scheme = palette.preferredColorScheme ?? (dark ? .dark : .light)
+            let palette = SKTokens.palette(
+                appearance: state.studioAppearance,
+                dark: dark,
+                seed: state.activeArtworkSeed,
+                increaseContrast: increaseContrast
+            )
+            let scheme: ColorScheme = dark ? .dark : .light
             let size = NSSize(width: width, height: height)
             let root = view
                 .environmentObject(state)
@@ -431,5 +436,250 @@ final class WorkspaceRenderTests: XCTestCase {
             let png = try XCTUnwrap(bmp.representation(using: .png, properties: [:]))
             try png.write(to: output.appendingPathComponent("w1_empty_library.png"))
         }
+    }
+
+    func testRenderWave2() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["SONOKEEP_REVIEW_DIR"], !path.isEmpty else {
+            throw XCTSkip("Set SONOKEEP_REVIEW_DIR for Wave 2 UI review renders.")
+        }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("sk-w2-render-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        _ = NSApplication.shared
+
+        let state = AppState(appDataDirectory: scratch, inMemory: true)
+        state.preferences.hasCompletedOnboarding = true
+        // Render Wave 2 strictly on the FREE tier (no Studio Pass required)
+        StudioPassManager.shared.setOwnedForTesting(false)
+        state.hasStudioPassEntitlement = false
+
+        let names = Set((environment["SONOKEEP_REVIEW_SCREENS"] ?? "").split(separator: ",").map(String.init))
+        func wants(_ name: String) -> Bool { names.isEmpty || names.contains(name) }
+
+        func render<V: View>(
+            _ view: V,
+            _ name: String,
+            _ width: CGFloat,
+            _ height: CGFloat,
+            _ theme: SKThemePreset = .studio,
+            _ accent: SKAccentColor = .system,
+            dark: Bool = false,
+            increaseContrast: Bool = false
+        ) async throws {
+            guard wants(name) else { return }
+            state.preferences.themePreset = theme
+            state.preferences.accentColor = accent
+            state.activeSheet = nil
+            state.toast = nil
+            let palette = SKTokens.palette(
+                appearance: state.studioAppearance,
+                dark: dark,
+                seed: state.activeArtworkSeed,
+                increaseContrast: increaseContrast
+            )
+            let scheme: ColorScheme = dark ? .dark : .light
+            let size = NSSize(width: width, height: height)
+            let root = view
+                .environmentObject(state)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, state.preferences.textSize)
+                .environment(\.skRowDensity, state.preferences.rowDensity)
+                .environment(\.colorScheme, scheme)
+                .environment(\.controlActiveState, .key)
+                .tint(palette.accentText)
+                .frame(width: width, height: height)
+            let host = NSHostingView(rootView: root)
+            host.frame = NSRect(origin: .zero, size: size)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let appearanceName: NSAppearance.Name = scheme == .dark
+                ? (increaseContrast ? .accessibilityHighContrastDarkAqua : .darkAqua)
+                : (increaseContrast ? .accessibilityHighContrastAqua : .aqua)
+            window.appearance = NSAppearance(named: appearanceName)
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(250))
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: output.appendingPathComponent(name + ".png"))
+            XCTAssertTrue(png.count > 4_000, "\(name) appears empty")
+        }
+
+        await state.loadDemoLibrary()
+        let heroTrack = state.allTracks.first(where: { $0.effectiveDurationSeconds >= 200 })
+            ?? state.allTracks.first
+        if let heroTrack {
+            state.selectedTrackIDs = [heroTrack.id]
+            state.currentTrack = heroTrack
+            state.playbackStatus = .playing
+            state.playbackProgress.durationSeconds = heroTrack.effectiveDurationSeconds
+            state.playbackProgress.currentTimeSeconds = min(420.0, heroTrack.effectiveDurationSeconds * 0.375)
+            if state.playbackProgress.currentWaveform.isEmpty {
+                state.playbackProgress.currentWaveform = (0..<180).map { i in
+                    Float(0.25 + 0.65 * abs(sin(Double(i) * 0.14)))
+                }
+            }
+        }
+
+        // 1. Preferences -> Playback (840x600 and 780x540 minimum size)
+        state.updatePlaybackGestures {
+            $0.doubleClickAction = .playNowKeepQueue
+            $0.skipCrossfadeOnConsecutiveAlbumTracks = true
+        }
+        state.preferences.crossfadeSeconds = 3.0
+        try await render(PreferencesView(initialPane: .playback), "w2_playback_preferences", 840, 600)
+        try await render(PreferencesView(initialPane: .playback), "w2_playback_preferences_780", 780, 540)
+
+        // 2. Preferences -> Shortcuts (840x600 and 780x540)
+        try await render(PreferencesView(initialPane: .shortcuts), "w2_shortcuts_table", 840, 600)
+        try await render(PreferencesView(initialPane: .shortcuts), "w2_shortcuts_table_780", 780, 540)
+
+        // 3. Shortcut Conflict Prompt (840x600)
+        let conflict = ShortcutConflictPrompt(
+            targetCommand: .toggleAutoDJ,
+            proposedCombo: ShortcutKeyCombo(keyCode: 2, modifierBits: ShortcutKeyCombo.commandBit),
+            proposedScope: .app,
+            existingCommand: .addBookmark,
+            existingScope: .app
+        )
+        try await render(ShortcutsSettingsView(initialConflict: conflict), "w2_shortcut_conflict", 840, 600)
+
+        // 4. Half-star rating + Skip in Automation across Table, Inspector & Transport (1280x800)
+        if let hero = heroTrack,
+           let sibling = state.allTracks.first(where: { $0.id != hero.id && $0.genres.first == hero.genres.first }) ?? state.allTracks.first(where: { $0.id != hero.id }) {
+            await state.setTrackRating(trackID: hero.id, rating: 70) // 3½ stars
+            await state.setTrackSkippedInAutomation(trackID: hero.id, isSkipped: true)
+            await state.setTrackRating(trackID: sibling.id, rating: 90) // 4½ stars
+            state.currentTrack = state.tracksByID[hero.id] ?? hero
+            state.selectedTrackIDs = [hero.id]
+        }
+        state.destination = .allTracks
+        state.showColumnBrowser = false
+        state.showInspector = true
+        state.inspectorTab = .tags
+        state.applyMetadataPivotFilter(field: .genre, value: heroTrack?.genres.first ?? "Jazz")
+        try await render(MainWindowView(), "w2_half_rating_exclusion", 1280, 800)
+        state.clearAllMetadataPivotFilters()
+
+        // 5. Continuous Auto-DJ 320pt Rules Popover (populated + empty "No matching tracks")
+        state.updateAutoDJRules {
+            $0.minRating = 0
+            $0.recentlyPlayedHours = 0
+            $0.artistSeparation = 1
+        }
+        state.refreshAutoDJPreview()
+        try await Task.sleep(for: .milliseconds(150))
+        try await render(AutoDJRulesPopoverView(), "w2_autodj_rules", 320, 520)
+
+        let savedTrackRatings = state.allTracks.map { ($0.id, $0.rating) }
+        for t in state.allTracks where t.rating >= 100 {
+            await state.setTrackRating(trackID: t.id, rating: 80)
+        }
+        state.updateAutoDJRules {
+            $0.minRating = 100
+            $0.recentlyPlayedHours = 24
+            $0.artistSeparation = 3
+        }
+        state.refreshAutoDJPreview()
+        try await Task.sleep(for: .milliseconds(150))
+        try await render(AutoDJRulesPopoverView(), "w2_autodj_empty", 320, 440)
+        for (id, r) in savedTrackRatings {
+            await state.setTrackRating(trackID: id, rating: r)
+        }
+        state.updateAutoDJRules {
+            $0.minRating = 0
+            $0.recentlyPlayedHours = 0
+            $0.artistSeparation = 1
+        }
+
+        // 6. Weighted Playlist Mixer inside real MainWindowView Radio workspace (1280x800, showing Seed/Mixer switch + saved mix picker + unavailable source warning)
+        let mixDemo = WeightedMixPreset(
+            name: "Balanced Discovery Mix",
+            sources: [
+                WeightedMixSource(kind: .builtInRule(.fiveStarFavorites), weightPercent: 45, isLocked: true),
+                WeightedMixSource(kind: .builtInRule(.recentlyAdded), weightPercent: 25),
+                WeightedMixSource(kind: .builtInRule(.neverPlayed), weightPercent: 20),
+                WeightedMixSource(kind: .manualPlaylist(UUID()), weightPercent: 10)
+            ]
+        )
+        state.preferences.weightedMixPresets = [mixDemo]
+        state.openWeightedMixer()
+        state.showInspector = false
+        try await render(MainWindowView(), "w2_weighted_mixer", 1280, 800)
+
+        // 7. Playback Speed Popover (276x320 active 1.25x + bypassed protected output)
+        state.signalPath = SignalPathInfo(badge: .lossless, isExclusiveMode: false, isDoPActive: false)
+        state.setPlaybackSpeedRate(1.25)
+        try await render(PlaybackSpeedPopoverView(), "w2_speed_popover", 276, 330)
+
+        state.signalPath = SignalPathInfo(badge: .bitPerfect, isExclusiveMode: true, isDoPActive: false)
+        try await render(PlaybackSpeedPopoverView(), "w2_speed_bypassed", 276, 390)
+
+        // 8. Crossfade Bypass explanation (840x600 with Bit-Perfect Exclusive Mode active)
+        state.preferences.crossfadeSeconds = 4.5
+        try await render(PreferencesView(initialPane: .playback), "w2_crossfade_bypass", 840, 600)
+
+        // 9. Track Bookmarks on Waveform + Confirmation Banner + Inspector Details (1280x800)
+        state.signalPath = SignalPathInfo(badge: .lossless, isExclusiveMode: false, isDoPActive: false)
+        state.setPlaybackSpeedRate(1.25)
+        if let track = state.currentTrack {
+            let dur = max(210.0, track.effectiveDurationSeconds)
+            state.playbackProgress.durationSeconds = dur
+            state.playbackProgress.currentTimeSeconds = (dur * 0.375).rounded()
+            let b1 = TrackBookmark(trackID: track.id, trackPath: track.filePath, positionSeconds: (dur * 0.17).rounded(), name: "Intro motif")
+            let b2 = TrackBookmark(trackID: track.id, trackPath: track.filePath, positionSeconds: (dur * 0.18).rounded(), name: "Theme enters")
+            let b3 = TrackBookmark(trackID: track.id, trackPath: track.filePath, positionSeconds: (dur * 0.62).rounded(), name: "Solo break")
+            try? await state.database.upsertBookmark(b1)
+            try? await state.database.upsertBookmark(b2)
+            try? await state.database.upsertBookmark(b3)
+            await state.reloadBookmarksCaches()
+            state.lastBookmarkConfirmation = b3
+        }
+        state.destination = .allTracks
+        state.showInspector = true
+        state.inspectorTab = .details
+        try await render(MainWindowView(), "w2_bookmarks_waveform", 1280, 800)
+
+        // 10. Dark + Increase Contrast verification (1280x800)
+        try await render(MainWindowView(), "w2_dark_contrast", 1280, 800, .studio, .system, dark: true, increaseContrast: true)
+
+        // 11. Narrow 920x600 workspace verification (speed pill + bookmark markers + Auto-DJ)
+        state.showInspector = false
+        state.lastBookmarkConfirmation = nil
+        try await render(MainWindowView(), "w2_narrow_920", 920, 600)
+
+        // 12. Classic seekbar with bookmark ticks (1280x800)
+        state.editWorkspace { $0.seekbarStyle = .classicBar }
+        state.showInspector = true
+        state.inspectorTab = .details
+        try await render(MainWindowView(), "w2_classic_bookmarks", 1280, 800)
+        state.editWorkspace { $0.seekbarStyle = .waveformBar }
+
+        // 13. Alternate rating glyphs (hearts with true geometric half-fill across Table, Inspector & Transport, 1280x800)
+        let prevPass = state.hasStudioPassEntitlement
+        StudioPassManager.shared.setOwnedForTesting(true)
+        state.hasStudioPassEntitlement = true
+        var appearance = state.preferences.effectiveStudioAppearance
+        appearance.ratingGlyph = .hearts
+        state.preferences.studioAppearance = appearance
+        state.inspectorTab = .tags
+        try await render(MainWindowView(), "w2_alt_glyphs", 1280, 800)
+
+        appearance.ratingGlyph = .stars
+        state.preferences.studioAppearance = appearance
+        StudioPassManager.shared.setOwnedForTesting(prevPass)
+        state.hasStudioPassEntitlement = prevPass
+
+        state.lastBookmarkConfirmation = nil
+        state.resetPlaybackSpeed()
     }
 }

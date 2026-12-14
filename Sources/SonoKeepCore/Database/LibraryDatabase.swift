@@ -77,7 +77,7 @@ public actor LibraryDatabase {
     internal nonisolated let isInMemory: Bool
     private var transactionDepth: Int = 0
 
-    public static let currentSchemaVersion: Int = 6
+    public static let currentSchemaVersion: Int = 7
 
     /// Canonical sibling path for the verified pre-migration SQLite backup created before upgrading an on-disk database.
     public static func preMigrationBackupURL(for dbURL: URL, targetVersion: Int) -> URL {
@@ -539,7 +539,8 @@ public actor LibraryDatabase {
             rating_updated_at REAL,
             loved_updated_at REAL,
             tags_updated_at REAL,
-            play_count_synced_baseline INTEGER NOT NULL DEFAULT 0
+            play_count_synced_baseline INTEGER NOT NULL DEFAULT 0,
+            is_skipped_in_automation INTEGER NOT NULL DEFAULT 0
         );
 
         CREATE INDEX IF NOT EXISTS idx_tracks_file_path ON tracks(file_path);
@@ -823,6 +824,19 @@ public actor LibraryDatabase {
         );
         CREATE INDEX IF NOT EXISTS idx_saved_queues_updated ON saved_queues(updated_at DESC);
 
+        CREATE TABLE IF NOT EXISTS track_bookmarks (
+            id TEXT PRIMARY KEY,
+            track_id TEXT NOT NULL,
+            track_path TEXT NOT NULL,
+            cue_sheet_path TEXT,
+            cue_track_number INTEGER,
+            position_seconds REAL NOT NULL,
+            name TEXT NOT NULL,
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_track_bookmarks_track_id ON track_bookmarks(track_id);
+        CREATE INDEX IF NOT EXISTS idx_track_bookmarks_path ON track_bookmarks(track_path);
+
         CREATE VIRTUAL TABLE IF NOT EXISTS tracks_lyrics_fts USING fts5(
             track_id UNINDEXED,
             lyrics_text,
@@ -864,6 +878,7 @@ public actor LibraryDatabase {
             CREATE INDEX IF NOT EXISTS idx_tracks_v4_effective_hires ON tracks(is_hires = is_hires)
                 WHERE (is_hires = 1 OR format IN ('dsf','dff') OR ((is_lossless = 1 OR format IN ('flac','alac','wav','aiff','wavpack','ape','dsf','dff')) AND (sample_rate > 48000 OR bit_depth > 16)));
             CREATE INDEX IF NOT EXISTS idx_tracks_loved ON tracks(is_loved);
+            CREATE INDEX IF NOT EXISTS idx_tracks_skipped_automation ON tracks(is_skipped_in_automation);
             CREATE INDEX IF NOT EXISTS idx_tracks_artwork_hash ON tracks(artwork_hash);
             CREATE INDEX IF NOT EXISTS idx_tracks_content_sha256 ON tracks(content_sha256);
             CREATE INDEX IF NOT EXISTS idx_tracks_album_group ON tracks(is_offline, album, album_artist_display);
@@ -942,6 +957,9 @@ public actor LibraryDatabase {
         }
         if !trackCols.contains("play_count_synced_baseline") {
             try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN play_count_synced_baseline INTEGER NOT NULL DEFAULT 0;")
+        }
+        if !trackCols.contains("is_skipped_in_automation") {
+            try executeRaw(handle, sql: "ALTER TABLE tracks ADD COLUMN is_skipped_in_automation INTEGER NOT NULL DEFAULT 0;")
         }
 
         let sourceCols = try existingColumnNames(handle, table: "sources")

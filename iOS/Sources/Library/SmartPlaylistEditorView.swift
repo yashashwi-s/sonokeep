@@ -249,7 +249,7 @@ struct SmartRuleRows: View {
             .composer, .work, .movement, .conductor, .performer
         ]),
         ("Playback & Ratings", [
-            .rating, .isLoved, .playCount, .skipCount, .lastPlayed, .dateAdded, .dateModified, .duration
+            .rating, .isLoved, .isSkippedInAutomation, .playCount, .skipCount, .lastPlayed, .dateAdded, .dateModified, .duration
         ]),
         ("Audio & Integrity", [
             .format, .bitrate, .sampleRate, .bitDepth, .isLossless, .isHiRes,
@@ -754,7 +754,7 @@ struct SmartRuleRows: View {
 
     private static func isBooleanField(_ field: SmartRuleField) -> Bool {
         switch field {
-        case .isLoved, .isLossless, .isHiRes, .isOffline, .isCorrupt, .isCompilation, .hasArtwork, .hasLyrics, .hasReplayGain:
+        case .isLoved, .isSkippedInAutomation, .isLossless, .isHiRes, .isOffline, .isCorrupt, .isCompilation, .hasArtwork, .hasLyrics, .hasReplayGain:
             return true
         default:
             return false
@@ -847,6 +847,7 @@ struct SmartRuleRows: View {
         case .playCount: return "Play Count"
         case .skipCount: return "Skip Count"
         case .isLoved: return "Loved"
+        case .isSkippedInAutomation: return "Skipped in Automation"
         case .lastPlayed: return "Last Played"
         case .dateAdded: return "Date Added"
         case .dateModified: return "Date Modified"

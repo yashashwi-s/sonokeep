@@ -52,6 +52,29 @@ internal final class LiveReplayGainSettingsBox: @unchecked Sendable {
     }
 }
 
+/// Thread-safe live playback speed box shared between `@MainActor` `AudioPlaybackEngine` and the
+/// background decode reader thread (B5).
+internal final class LivePlaybackSpeedConfigBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _rate: Double = 1.0
+    private var _preservePitch: Bool = true
+    private var _bypassed: Bool = false
+
+    func update(rate: Double, preservePitch: Bool, bypassed: Bool) {
+        lock.lock()
+        _rate = max(0.5, min(2.0, rate))
+        _preservePitch = preservePitch
+        _bypassed = bypassed
+        lock.unlock()
+    }
+
+    func snapshot() -> (rate: Double, preservePitch: Bool, bypassed: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (_rate, _preservePitch, _bypassed)
+    }
+}
+
 // MARK: - Lock-Free Stereo PCM Ring Buffer (SPSC)
 
 /// Wait-free Single-Producer Single-Consumer stereo Float32 ring buffer.
@@ -310,6 +333,7 @@ internal struct RTSegmentMarker: Sendable, Equatable {
     var markerID: UInt64
     var generation: UInt64
     var baseSeconds: Double
+    var mediaSpeedRate: Double
     var replayGainLinear: Float
     var replayGainBypassed: Bool
     var preventClipping: Bool
@@ -321,6 +345,7 @@ internal struct RTSegmentMarker: Sendable, Equatable {
         markerID: 0,
         generation: 0,
         baseSeconds: 0.0,
+        mediaSpeedRate: 1.0,
         replayGainLinear: 1.0,
         replayGainBypassed: true,
         preventClipping: false,
@@ -774,6 +799,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
     private let atomicIsCrossfading = CompatAtomicBool(false)
     private let atomicAllowTransition = CompatAtomicBool(true)
     private let atomicCrossfadeSecondsBits: CompatAtomicUInt64
+    private let atomicSkipAlbumCrossfade = CompatAtomicBool(true)
+    private let atomicCrossfadeProtectedBypass = CompatAtomicBool(false)
 
     // Scratch buffers for crossfade overlap blending
     private var fadeNextL: [Float] = []
@@ -783,13 +810,17 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         track: Track,
         decoder: any PCMStreamDecoder,
         outputSampleRate: Double,
-        crossfadeSeconds: Double = 0.0
+        crossfadeSeconds: Double = 0.0,
+        skipCrossfadeOnConsecutiveAlbumTracks: Bool = true,
+        protectedOutputBypass: Bool = false
     ) {
         self.primaryTrack = track
         self.primaryDecoder = decoder
         self.outputSampleRate = max(8000.0, outputSampleRate)
         let clampedXfade = max(0.0, min(12.0, crossfadeSeconds))
         self.atomicCrossfadeSecondsBits = CompatAtomicUInt64(clampedXfade.bitPattern)
+        self.atomicSkipAlbumCrossfade.store(skipCrossfadeOnConsecutiveAlbumTracks, ordering: .releasing)
+        self.atomicCrossfadeProtectedBypass.store(protectedOutputBypass, ordering: .releasing)
         self.primaryResampler = StreamingStereoResampler(
             inputRate: decoder.format.sampleRate,
             outputRate: self.outputSampleRate
@@ -940,31 +971,44 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
     }
 
     /// Determines whether crossfade should be applied between `current` and `next`.
-    /// Automatically disabled for consecutive tracks from the same album (preserving album gapless flow)
-    /// and disabled whenever DoP is active.
+    /// Shared-file and CUE boundaries remain strictly gapless; DoP and Bit-Perfect Exclusive paths bypass
+    /// crossfading. When `skipConsecutiveAlbumTracks` is true (default), consecutive tracks from the same
+    /// album also remain gapless.
     public static func shouldCrossfade(
         from current: Track,
         to next: Track,
         crossfadeSeconds: Double,
-        isDoP: Bool
+        isDoP: Bool,
+        skipConsecutiveAlbumTracks: Bool = true,
+        isBitPerfectBypassed: Bool = false
     ) -> Bool {
-        guard crossfadeSeconds > 0.05, !isDoP else { return false }
+        guard crossfadeSeconds > 0.05, !isDoP, !isBitPerfectBypassed else { return false }
         // Same CUE sheet or underlying audio file -> strictly gapless
         if current.filePath == next.filePath { return false }
         if let c1 = current.cueSheetPath, let c2 = next.cueSheetPath, !c1.isEmpty, c1 == c2 {
             return false
         }
-        // Same album & album artist -> strictly gapless
-        let albumA = current.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let albumB = next.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if !albumA.isEmpty && albumA == albumB {
-            let artistA = current.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let artistB = next.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if artistA == artistB || artistA.isEmpty || artistB.isEmpty {
-                return false
+        // Same album & album artist -> strictly gapless when smart album-aware crossfade is enabled
+        if skipConsecutiveAlbumTracks {
+            let albumA = current.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let albumB = next.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if !albumA.isEmpty && albumA == albumB {
+                let artistA = current.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let artistB = next.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if artistA == artistB || artistA.isEmpty || artistB.isEmpty {
+                    return false
+                }
             }
         }
         return true
+    }
+
+    public func setSkipCrossfadeOnConsecutiveAlbumTracks(_ skip: Bool) {
+        atomicSkipAlbumCrossfade.store(skip, ordering: .releasing)
+    }
+
+    public func setProtectedOutputBypass(_ bypass: Bool) {
+        atomicCrossfadeProtectedBypass.store(bypass, ordering: .releasing)
     }
 
     /// Reads up to `maxFrames` stereo frames into `left` and `right`, enforcing active A-B loops
@@ -1055,6 +1099,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
 
             let allowTransitionNow = atomicAllowTransition.load(ordering: .acquiring)
             let xfadeSec = Double(bitPattern: atomicCrossfadeSecondsBits.load(ordering: .acquiring))
+            let skipAlbumXfade = atomicSkipAlbumCrossfade.load(ordering: .acquiring)
+            let protectedXfadeBypass = atomicCrossfadeProtectedBypass.load(ordering: .acquiring)
 
             // Check whether we should enter smart crossfade window
             if allowTransitionNow,
@@ -1065,7 +1111,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                    from: primaryTrack,
                    to: queuedTrack,
                    crossfadeSeconds: xfadeSec,
-                   isDoP: primaryDecoder.format.isDoP || (nextDecoder?.format.isDoP ?? false)
+                   isDoP: primaryDecoder.format.isDoP || (nextDecoder?.format.isDoP ?? false),
+                   skipConsecutiveAlbumTracks: skipAlbumXfade,
+                   isBitPerfectBypassed: protectedXfadeBypass
                ),
                primaryDecoder.format.totalFrames > 0 {
                 let remainingPrimarySec = Double(max(0, primaryDecoder.format.totalFrames - primaryDecoder.currentFrame))
@@ -1288,6 +1336,7 @@ internal final class AudioRenderState: @unchecked Sendable {
     // Stream position & boundary tracking (all POD; consumed frames derived monotonically from ringBuffer.currentReadFrame)
     private var activeSegmentStartRingFrame: UInt64 = 0
     private var activeSegmentBaseSeconds: Double = 0.0
+    private var activeMediaSpeedRate: Double = 1.0
     private var activeMarkerID: UInt64 = 0
     private var eofRingFrame: UInt64?
     private var eofSignaled: Bool = false
@@ -1348,7 +1397,8 @@ internal final class AudioRenderState: @unchecked Sendable {
         startRingFrame: UInt64 = 0,
         generation: UInt64 = 0,
         preserveSleepFade: Bool = false,
-        remainingSleepFadeSeconds: Double? = nil
+        remainingSleepFadeSeconds: Double? = nil,
+        mediaSpeedRate: Double = 1.0
     ) {
         metadataLock.lock()
         initialTrackByGeneration[generation] = track
@@ -1365,6 +1415,7 @@ internal final class AudioRenderState: @unchecked Sendable {
         self.streamGeneration = generation
         self.activeSegmentStartRingFrame = startRingFrame
         self.activeSegmentBaseSeconds = startSeconds
+        self.activeMediaSpeedRate = max(0.5, min(2.0, mediaSpeedRate))
         self.activeMarkerID = 0
         self.eofRingFrame = nil
         self.eofSignaled = false
@@ -1487,7 +1538,7 @@ internal final class AudioRenderState: @unchecked Sendable {
         os_unfair_lock_unlock(&controlLock)
     }
 
-    func enqueueSegmentMarker(_ marker: SegmentMarker) {
+    func enqueueSegmentMarker(_ marker: SegmentMarker, mediaSpeedRate: Double = 1.0) {
         let markerID: UInt64 = metadataLock.withLock {
             let id = nextMarkerID
             nextMarkerID &+= 1
@@ -1499,6 +1550,7 @@ internal final class AudioRenderState: @unchecked Sendable {
             markerID: markerID,
             generation: marker.generation,
             baseSeconds: 0.0,
+            mediaSpeedRate: max(0.5, min(2.0, mediaSpeedRate)),
             replayGainLinear: marker.replayGain.isActive ? marker.replayGain.linearGain : 1.0,
             replayGainBypassed: marker.isDoP || !marker.replayGain.isActive,
             preventClipping: !marker.isDoP && marker.preventClipping,
@@ -1508,12 +1560,13 @@ internal final class AudioRenderState: @unchecked Sendable {
         _ = markerRing.push(rtMarker)
     }
 
-    func enqueueLoopWrapMarker(ringFrame: UInt64, targetSeconds: Double, generation: UInt64, isDoP: Bool) {
+    func enqueueLoopWrapMarker(ringFrame: UInt64, targetSeconds: Double, generation: UInt64, isDoP: Bool, mediaSpeedRate: Double = 1.0) {
         let rtMarker = RTSegmentMarker(
             ringFrame: ringFrame,
             markerID: 0,
             generation: generation,
             baseSeconds: targetSeconds,
+            mediaSpeedRate: max(0.5, min(2.0, mediaSpeedRate)),
             replayGainLinear: 1.0,
             replayGainBypassed: true,
             preventClipping: false,
@@ -1562,16 +1615,21 @@ internal final class AudioRenderState: @unchecked Sendable {
         }
     }
 
-    func currentPositionSeconds() -> Double {
+    func currentPositionSnapshot() -> (rawSeconds: Double, mediaSpeedRate: Double) {
         let consumed = ringBuffer.currentReadFrame
         os_unfair_lock_lock(&controlLock)
         let segStart = activeSegmentStartRingFrame
         let baseSec = activeSegmentBaseSeconds
         let sr = sampleRate
+        let speedRate = activeMediaSpeedRate
         os_unfair_lock_unlock(&controlLock)
         let diff = Int64(bitPattern: consumed &- segStart)
         let elapsedFrames = diff > 0 ? UInt64(diff) : 0
-        return baseSec + Double(elapsedFrames) / max(1.0, sr)
+        return (baseSec + (Double(elapsedFrames) * speedRate) / max(1.0, sr), speedRate)
+    }
+
+    func currentPositionSeconds() -> Double {
+        currentPositionSnapshot().rawSeconds
     }
 
     /// Formats `tempLeft` and `tempRight` as valid DoP v1.1 frames with unbroken `0x05`/`0xFA` alternation.
@@ -1675,6 +1733,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                     _ = markerRing.pop()
                     activeSegmentStartRingFrame = peeked.ringFrame
                     activeSegmentBaseSeconds = peeked.baseSeconds
+                    activeMediaSpeedRate = peeked.mediaSpeedRate
                     if !peeked.isLoopWrap {
                         activeMarkerID = peeked.markerID
                         activeIsDoP = peeked.isDoP
@@ -2123,6 +2182,158 @@ public final class AudioPlaybackEngine: ObservableObject {
         }
     }
 
+    /// B5: Skip crossfade between consecutive tracks from the same album (enabled by default).
+    @Published public var skipCrossfadeOnConsecutiveAlbumTracks: Bool = true {
+        didSet {
+            feederLock.lock()
+            activeFeeder?.setSkipCrossfadeOnConsecutiveAlbumTracks(skipCrossfadeOnConsecutiveAlbumTracks)
+            feederLock.unlock()
+        }
+    }
+
+    /// B5: Real-time playback speed multiplier (`0.5...2.0` in `0.05` increments).
+    @Published public var playbackSpeedRate: Double = 1.0 {
+        didSet {
+            let snapped = ((max(0.5, min(2.0, playbackSpeedRate)) * 20.0).rounded()) / 20.0
+            if abs(snapped - playbackSpeedRate) > 0.0001 {
+                playbackSpeedRate = snapped
+                return
+            }
+            syncLiveSpeedConfig()
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    /// B5: Preserve vocal/instrumental pitch when changing playback speed (enabled by default).
+    @Published public var preservePitchOnSpeedChange: Bool = true {
+        didSet {
+            syncLiveSpeedConfig()
+        }
+    }
+
+    /// Single authoritative protected-output DSP bypass status shared across the engine, menus, popover, and badges (B5).
+    public struct ProtectedOutputDSPStatus: Equatable, Sendable {
+        public let isBypassed: Bool
+        public let crossfadeBypassReason: String?
+        public let speedBypassReason: String?
+
+        public init(isBypassed: Bool, crossfadeBypassReason: String?, speedBypassReason: String?) {
+            self.isBypassed = isBypassed
+            self.crossfadeBypassReason = crossfadeBypassReason
+            self.speedBypassReason = speedBypassReason
+        }
+    }
+
+    public nonisolated static func protectedOutputDSPStatus(
+        isDoPActive: Bool,
+        isBitPerfectExclusive: Bool
+    ) -> ProtectedOutputDSPStatus {
+        if isDoPActive {
+            return ProtectedOutputDSPStatus(
+                isBypassed: true,
+                crossfadeBypassReason: "Crossfade is bypassed while DSD over PCM (DoP) is active.",
+                speedBypassReason: "Playback speed is locked to 1x while DSD over PCM (DoP) is active."
+            )
+        }
+        if isBitPerfectExclusive {
+            return ProtectedOutputDSPStatus(
+                isBypassed: true,
+                crossfadeBypassReason: "Crossfade is bypassed while Bit-Perfect Exclusive Mode is active.",
+                speedBypassReason: "Playback speed is locked to 1x while Bit-Perfect Exclusive Mode is active."
+            )
+        }
+        return ProtectedOutputDSPStatus(isBypassed: false, crossfadeBypassReason: nil, speedBypassReason: nil)
+    }
+
+    /// Authoritative live protected-output bypass decision for the active hardware stream.
+    public var protectedOutputDSPStatus: ProtectedOutputDSPStatus {
+        let devSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
+        let isBPExclusive = (devSettings?.bitPerfectEnabled ?? false) && isExclusiveModeActive
+        return Self.protectedOutputDSPStatus(isDoPActive: isDoPActive, isBitPerfectExclusive: isBPExclusive)
+    }
+
+    /// True whenever DoP or Bit-Perfect Exclusive Mode requires bypassing time-scaling & crossfade DSP.
+    public var isProtectedOutputBypassingDSP: Bool {
+        protectedOutputDSPStatus.isBypassed
+    }
+
+    /// Effective speed rate currently applied to the audio stream (`1.0` when bypassed on protected output).
+    public var effectivePlaybackSpeedRate: Double {
+        isProtectedOutputBypassingDSP ? 1.0 : playbackSpeedRate
+    }
+
+    /// Actual inline reason when crossfade is unavailable on the current output path (B5).
+    public var crossfadeBypassReason: String? {
+        protectedOutputDSPStatus.crossfadeBypassReason
+    }
+
+    /// Actual inline reason when playback speed processing is unavailable on the current output path (B5).
+    public var speedBypassReason: String? {
+        protectedOutputDSPStatus.speedBypassReason
+    }
+
+    /// Immediate latency-compensated media position directly from the active render state (zero 200 ms polling staleness, B5).
+    public var liveCurrentTimeSeconds: Double {
+        guard status == .playing else { return currentTimeSeconds }
+        let snap = renderState.currentPositionSnapshot()
+        let compensated = max(0.0, snap.rawSeconds - (currentOutputLatencySeconds * snap.mediaSpeedRate))
+        return durationSeconds > 0 ? min(compensated, durationSeconds) : compensated
+    }
+
+    /// Configures live `AudioRenderState` and ring-buffer read position without opening a CoreAudio device,
+    /// enabling deterministic unit tests of real live-engine altered-speed bookmark capture and latency compensation.
+    public func configureLiveRenderStateForTesting(
+        track: Track,
+        startSeconds: Double,
+        sampleRate: Double = 48_000,
+        mediaSpeedRate: Double,
+        renderedOutputFrames: Int,
+        outputLatencySeconds: Double,
+        stalePublishedTimeSeconds: Double
+    ) {
+        self.currentTrack = track
+        self.status = .playing
+        self.durationSeconds = track.effectiveDurationSeconds
+        self.currentOutputLatencySeconds = max(0, outputLatencySeconds)
+        self.currentTimeSeconds = stalePublishedTimeSeconds
+        ringBuffer.reset()
+        renderState.resetForNewStream(
+            track: track,
+            startSeconds: startSeconds,
+            sampleRate: sampleRate,
+            isDoP: false,
+            fadeInMs: 0,
+            startRingFrame: 0,
+            generation: 1,
+            mediaSpeedRate: mediaSpeedRate
+        )
+        if renderedOutputFrames > 0 {
+            let zeros = [Float](repeating: 0, count: renderedOutputFrames)
+            zeros.withUnsafeBufferPointer { ptr in
+                _ = ringBuffer.write(left: ptr.baseAddress!, right: ptr.baseAddress!, frameCount: renderedOutputFrames)
+            }
+            var outL = [Float](repeating: 0, count: renderedOutputFrames)
+            var outR = [Float](repeating: 0, count: renderedOutputFrames)
+            outL.withUnsafeMutableBytes { lBytes in
+                outR.withUnsafeMutableBytes { rBytes in
+                    let abl = AudioBufferList.allocate(maximumBuffers: 2)
+                    defer { free(abl.unsafeMutablePointer) }
+                    abl[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(renderedOutputFrames * MemoryLayout<Float>.size), mData: lBytes.baseAddress)
+                    abl[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(renderedOutputFrames * MemoryLayout<Float>.size), mData: rBytes.baseAddress)
+                    renderState.render(into: abl.unsafeMutablePointer, frameCount: renderedOutputFrames)
+                }
+            }
+        }
+    }
+
+    private func syncLiveSpeedConfig() {
+        let bypassed = isProtectedOutputBypassingDSP
+        liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: bypassed)
+        feederLock.lock()
+        activeFeeder?.setProtectedOutputBypass(bypassed)
+        feederLock.unlock()
+    }
+
     @Published public var pauseFadeMilliseconds: Double = 35.0
     @Published public var isSequentialAlbumPlayback: Bool = true {
         didSet {
@@ -2174,6 +2385,7 @@ public final class AudioPlaybackEngine: ObservableObject {
     /// Read-only real-time-safe audio telemetry tap for Theater Mode Spectrum/VU and Dock Mini-Spectrum.
     public var telemetryTap: AudioTelemetryTap { renderState.telemetryTap }
     private let liveReplayGainConfig = LiveReplayGainSettingsBox()
+    private let liveSpeedConfig = LivePlaybackSpeedConfigBox()
 
     /// Monotonic generation counter incremented at the start of `play`, `stop`, and `seek`
     /// to drop stale async continuations, reader events, and render callbacks.
@@ -2756,7 +2968,9 @@ public final class AudioPlaybackEngine: ObservableObject {
             track: track,
             decoder: decoder,
             outputSampleRate: currentOutputSampleRate,
-            crossfadeSeconds: crossfadeSeconds
+            crossfadeSeconds: crossfadeSeconds,
+            skipCrossfadeOnConsecutiveAlbumTracks: skipCrossfadeOnConsecutiveAlbumTracks,
+            protectedOutputBypass: isProtectedOutputBypassingDSP
         )
         feeder.setAllowTransition(!stopAfterCurrent && sleepTimer.mode != .endOfTrack && !abLoop.isActive)
         feeder.setLoopRange(
@@ -2794,7 +3008,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         refreshBitPerfectAndSignalPath()
 
         // Start background decode producer & pre-fill initial audio frames
-        startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate)
+        startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate, initialMediaSeconds: max(0.0, seconds))
         try await Task.sleep(nanoseconds: 15_000_000)
     }
 
@@ -3049,7 +3263,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         currentTimeSeconds = clamped
         notifyPositionUpdated(clamped, durationSeconds)
 
-        startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate)
+        startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate, initialMediaSeconds: clamped)
         if wasPlaying {
             try? await Task.sleep(nanoseconds: 10_000_000)
             guard generation == playbackGeneration else { return }
@@ -3392,7 +3606,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         await waitForReaderQueueDrainAsync()
     }
 
-    private func startReaderLoop(feeder: GaplessStreamFeeder, generation: UInt64, sampleRate: Double) {
+    private func startReaderLoop(feeder: GaplessStreamFeeder, generation: UInt64, sampleRate: Double, initialMediaSeconds: Double = 0.0) {
         activeReaderSession?.cancel()
         let session = ReaderSession(generation: generation)
         activeReaderSession = session
@@ -3400,11 +3614,18 @@ public final class AudioPlaybackEngine: ObservableObject {
         let ring = ringBuffer
         let rState = renderState
         let liveRGBox = liveReplayGainConfig
+        let liveSpdBox = liveSpeedConfig
         let chunkSize = sampleRate >= 176_400.0 ? 4096 : 2048
 
         readerQueue.async { [weak self] in
             var leftBuf = [Float](repeating: 0, count: chunkSize)
             var rightBuf = [Float](repeating: 0, count: chunkSize)
+            var speedOutL: [Float] = []
+            var speedOutR: [Float] = []
+            let speedDSP = PlaybackSpeedDSP(sampleRate: sampleRate)
+            var appliedRate: Double = 1.0
+            var appliedPreservePitch: Bool = true
+            var mediaSecondsCursor: Double = initialMediaSeconds
 
             while !session.cancelFlag.load() {
                 let freeSpace = ring.availableToWrite
@@ -3414,13 +3635,56 @@ public final class AudioPlaybackEngine: ObservableObject {
                 }
 
                 do {
+                    let spdSnap = liveSpdBox.snapshot()
+                    let isDoPNow = feeder.currentFormat.isDoP
+                    let targetRate: Double = (spdSnap.bypassed || isDoPNow) ? 1.0 : spdSnap.rate
+                    let targetPreserve = spdSnap.preservePitch
+
+                    if abs(targetRate - appliedRate) > 0.0005 || targetPreserve != appliedPreservePitch {
+                        // Drain any buffered time-scaler samples BEFORE switching rate/mode so re-entering
+                        // altered speed never replays stale audio and transition markers match emitted ring frames.
+                        if speedDSP.bufferedInputFrameCount > 0 {
+                            let drained = speedDSP.flush(outLeft: &speedOutL, outRight: &speedOutR)
+                            if drained > 0 {
+                                let drainRingFrame = ring.currentWriteFrame
+                                rState.enqueueLoopWrapMarker(
+                                    ringFrame: drainRingFrame,
+                                    targetSeconds: mediaSecondsCursor,
+                                    generation: generation,
+                                    isDoP: isDoPNow,
+                                    mediaSpeedRate: 1.0
+                                )
+                                var writtenDrained = 0
+                                speedOutL.withUnsafeBufferPointer { lPtr in
+                                    speedOutR.withUnsafeBufferPointer { rPtr in
+                                        writtenDrained = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: drained)
+                                    }
+                                }
+                                mediaSecondsCursor += Double(writtenDrained) / max(1.0, sampleRate)
+                            }
+                        }
+
+                        appliedRate = targetRate
+                        appliedPreservePitch = targetPreserve
+                        speedDSP.configure(rate: appliedRate, preservePitch: appliedPreservePitch, sampleRate: sampleRate)
+                        let transitionRingFrame = ring.currentWriteFrame
+                        rState.enqueueLoopWrapMarker(
+                            ringFrame: transitionRingFrame,
+                            targetSeconds: mediaSecondsCursor,
+                            generation: generation,
+                            isDoP: isDoPNow,
+                            mediaSpeedRate: appliedRate
+                        )
+                    }
+
                     let ringWriteBefore = ring.currentWriteFrame
+                    let maxRequest = min(chunkSize, max(64, Int(Double(freeSpace) * appliedRate / 2.5)))
                     let (produced, transitions, reachedEOF) = try leftBuf.withUnsafeMutableBufferPointer { lPtr in
                         try rightBuf.withUnsafeMutableBufferPointer { rPtr in
                             try feeder.readStereoFrames(
                                 left: lPtr.baseAddress!,
                                 right: rPtr.baseAddress!,
-                                maxFrames: min(chunkSize, freeSpace)
+                                maxFrames: maxRequest
                             )
                         }
                     }
@@ -3429,24 +3693,62 @@ public final class AudioPlaybackEngine: ObservableObject {
                         break
                     }
 
+                    var writtenToRing = 0
                     if produced > 0 {
-                        leftBuf.withUnsafeBufferPointer { lPtr in
-                            rightBuf.withUnsafeBufferPointer { rPtr in
-                                _ = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: produced)
+                        if speedDSP.isIdentity {
+                            leftBuf.withUnsafeBufferPointer { lPtr in
+                                rightBuf.withUnsafeBufferPointer { rPtr in
+                                    writtenToRing = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: produced)
+                                }
+                            }
+                            mediaSecondsCursor += Double(writtenToRing) / max(1.0, sampleRate)
+                        } else {
+                            let stretched = leftBuf.withUnsafeBufferPointer { lPtr in
+                                rightBuf.withUnsafeBufferPointer { rPtr in
+                                    speedDSP.process(
+                                        inputLeft: lPtr.baseAddress!,
+                                        inputRight: rPtr.baseAddress!,
+                                        inputFrames: produced,
+                                        outLeft: &speedOutL,
+                                        outRight: &speedOutR
+                                    )
+                                }
+                            }
+                            if stretched > 0 {
+                                speedOutL.withUnsafeBufferPointer { lPtr in
+                                    speedOutR.withUnsafeBufferPointer { rPtr in
+                                        writtenToRing = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: stretched)
+                                    }
+                                }
+                                mediaSecondsCursor += (Double(writtenToRing) * appliedRate) / max(1.0, sampleRate)
                             }
                         }
                     }
 
                     for ev in transitions {
+                        let emitRatio = (produced > 0 && writtenToRing > 0)
+                            ? (Double(writtenToRing) / Double(produced))
+                            : (1.0 / max(0.5, appliedRate))
+                        let scaledOffset = speedDSP.isIdentity
+                            ? ev.frameOffsetInBlock
+                            : Int((Double(ev.frameOffsetInBlock) * emitRatio).rounded())
+                        let clampedOffset = max(0, min(writtenToRing, scaledOffset))
+                        let evRingFrame = ringWriteBefore &+ UInt64(clampedOffset)
+                        let trailingRingFrames = max(0, writtenToRing - clampedOffset)
                         if ev.isLoopWrap {
+                            let effectiveLoopRate = ev.nextFormat.isDoP ? 1.0 : appliedRate
+                            mediaSecondsCursor = ev.loopTargetSeconds + (Double(trailingRingFrames) * effectiveLoopRate) / max(1.0, sampleRate)
                             rState.enqueueLoopWrapMarker(
-                                ringFrame: ringWriteBefore &+ UInt64(ev.frameOffsetInBlock),
+                                ringFrame: evRingFrame,
                                 targetSeconds: ev.loopTargetSeconds,
                                 generation: generation,
-                                isDoP: ev.nextFormat.isDoP
+                                isDoP: ev.nextFormat.isDoP,
+                                mediaSpeedRate: effectiveLoopRate
                             )
                             continue
                         }
+                        let nextEffectiveRate = (spdSnap.bypassed || ev.nextFormat.isDoP) ? 1.0 : appliedRate
+                        mediaSecondsCursor = (Double(trailingRingFrames) * nextEffectiveRate) / max(1.0, sampleRate)
                         // Read live thread-safe ReplayGain settings at exact transition time (never stale!)
                         let (liveRGSettings, liveSeqAlbum) = liveRGBox.snapshot()
                         let nextRG = ReplayGainProcessor.compute(
@@ -3455,7 +3757,7 @@ public final class AudioPlaybackEngine: ObservableObject {
                             isSequentialAlbumPlayback: liveSeqAlbum
                         )
                         let marker = AudioRenderState.SegmentMarker(
-                            ringFrame: ringWriteBefore &+ UInt64(ev.frameOffsetInBlock),
+                            ringFrame: evRingFrame,
                             track: ev.nextTrack,
                             format: ev.nextFormat,
                             replayGain: ev.nextFormat.isDoP ? .unity : nextRG,
@@ -3465,10 +3767,31 @@ public final class AudioPlaybackEngine: ObservableObject {
                             finishedTrack: ev.finishedTrack,
                             generation: generation
                         )
-                        rState.enqueueSegmentMarker(marker)
+                        rState.enqueueSegmentMarker(marker, mediaSpeedRate: nextEffectiveRate)
                     }
 
                     if reachedEOF {
+                        if speedDSP.bufferedInputFrameCount > 0 {
+                            let flushed = speedDSP.flush(outLeft: &speedOutL, outRight: &speedOutR)
+                            if flushed > 0 {
+                                if abs(appliedRate - 1.0) > 0.0005 {
+                                    rState.enqueueLoopWrapMarker(
+                                        ringFrame: ring.currentWriteFrame,
+                                        targetSeconds: mediaSecondsCursor,
+                                        generation: generation,
+                                        isDoP: isDoPNow,
+                                        mediaSpeedRate: 1.0
+                                    )
+                                }
+                                var writtenEOF = 0
+                                speedOutL.withUnsafeBufferPointer { lPtr in
+                                    speedOutR.withUnsafeBufferPointer { rPtr in
+                                        writtenEOF = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: flushed)
+                                    }
+                                }
+                                mediaSecondsCursor += Double(writtenEOF) / max(1.0, sampleRate)
+                            }
+                        }
                         if !session.cancelFlag.load() {
                             rState.markEOF(atRingFrame: ring.currentWriteFrame, generation: generation)
                         }
@@ -3897,8 +4220,10 @@ public final class AudioPlaybackEngine: ObservableObject {
             !isMuted &&
             linearVol >= 0.9999 &&
             !isCurrentlyCrossfading &&
+            abs(effectivePlaybackSpeedRate - 1.0) < 0.001 &&
             (!(currentTrack?.format.isDSD ?? false) || isDoPActive)
         )
+        syncLiveSpeedConfig()
         // Toggle bit-perfect bypass cleanly without closing or reopening the active HAL device mid-track!
         renderState.setBitPerfectAllowed(canBeBitPerfect || isDoPActive)
 
@@ -3973,9 +4298,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         let timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.status == .playing else { return }
-                let rawPos = self.renderState.currentPositionSeconds()
-                let compensated = max(0.0, rawPos - self.currentOutputLatencySeconds)
-                let pos = self.durationSeconds > 0 ? min(compensated, self.durationSeconds) : compensated
+                let pos = self.liveCurrentTimeSeconds
                 self.currentTimeSeconds = pos
                 self.notifyPositionUpdated(pos, self.durationSeconds)
 

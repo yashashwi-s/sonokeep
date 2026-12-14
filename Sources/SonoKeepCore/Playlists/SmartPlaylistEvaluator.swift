@@ -464,6 +464,8 @@ public struct SmartPlaylistEvaluator: Sendable {
         // Boolean fields
         case .isLoved:
             return evalBool(track.isLoved, predicate: predicate)
+        case .isSkippedInAutomation:
+            return evalBool(track.isSkippedInAutomation, predicate: predicate)
         case .isLossless:
             return evalBool(effectiveLossless, predicate: predicate)
         case .isHiRes:

@@ -400,43 +400,42 @@ private struct RightPanelQueueView: View {
                 Divider()
             }
 
-            if showSectionHeader || !upcomingItems.isEmpty || trueUpcomingCount > 0 {
-                HStack(spacing: SKTokens.space8) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        if showSectionHeader {
-                            Text("Up Next")
-                                .font(SKTokens.captionFont(textSize, weight: .semibold))
-                                .foregroundStyle(palette.secondaryInk)
-                        }
-                        if !upcomingItems.isEmpty {
-                            let shownCount = trueUpcomingCount > 0 ? trueUpcomingCount : upcomingItems.count
-                            let durationSuffix = trueUpcomingCount > upcomingItems.count
-                                ? " · showing first \(upcomingItems.count)"
-                                : " · \(SonoKeepFormatters.duration(totalRemainingDuration))"
-                            Text("\(shownCount.formatted()) track\(shownCount == 1 ? "" : "s")\(durationSuffix)")
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.tertiaryInk)
-                                .monospacedDigit()
-                        }
+            HStack(spacing: SKTokens.space8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    if showSectionHeader {
+                        Text("Up Next")
+                            .font(SKTokens.captionFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.secondaryInk)
                     }
-                    Spacer()
-                    if trueUpcomingCount > 0 {
-                        Button("Clear") {
-                            if trueUpcomingCount > 1 {
-                                confirmClearUpcoming = true
-                            } else {
-                                appState.clearUpcomingQueue()
-                            }
-                        }
-                        .buttonStyle(.borderless)
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .help("Clear upcoming tracks")
+                    if !upcomingItems.isEmpty {
+                        let shownCount = trueUpcomingCount > 0 ? trueUpcomingCount : upcomingItems.count
+                        let durationSuffix = trueUpcomingCount > upcomingItems.count
+                            ? " · showing first \(upcomingItems.count)"
+                            : " · \(SonoKeepFormatters.duration(totalRemainingDuration))"
+                        Text("\(shownCount.formatted()) track\(shownCount == 1 ? "" : "s")\(durationSuffix)")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .monospacedDigit()
                     }
                 }
-                .padding(.horizontal, SKTokens.space12)
-                .padding(.vertical, SKTokens.space8)
+                Spacer(minLength: 4)
+                AutoDJHeaderControl()
+                if trueUpcomingCount > 0 {
+                    Button("Clear") {
+                        if trueUpcomingCount > 1 {
+                            confirmClearUpcoming = true
+                        } else {
+                            appState.clearUpcomingQueue()
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .help("Clear upcoming tracks")
+                }
             }
+            .padding(.horizontal, SKTokens.space12)
+            .padding(.vertical, SKTokens.space8)
 
             Divider()
 
