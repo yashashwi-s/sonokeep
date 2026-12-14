@@ -16,6 +16,9 @@ public struct SignalPathContext: Sendable {
     public var audioUnitsActiveCount: Int
     public var audioUnitsLatencyMs: Double
     public var audioUnitsBypassedReason: String?
+    public var convolutionName: String?
+    public var convolutionLatencyMs: Double
+    public var stereoMatrixSummary: String?
     public var crossfeedPreset: CrossfeedPreset
     public var volumeLinear: Float
     public var isExclusiveModeActive: Bool
@@ -40,6 +43,9 @@ public struct SignalPathContext: Sendable {
         audioUnitsActiveCount: Int = 0,
         audioUnitsLatencyMs: Double = 0,
         audioUnitsBypassedReason: String? = nil,
+        convolutionName: String? = nil,
+        convolutionLatencyMs: Double = 0,
+        stereoMatrixSummary: String? = nil,
         crossfeedPreset: CrossfeedPreset = .off,
         volumeLinear: Float = 1.0,
         isExclusiveModeActive: Bool = false,
@@ -63,6 +69,9 @@ public struct SignalPathContext: Sendable {
         self.audioUnitsActiveCount = audioUnitsActiveCount
         self.audioUnitsLatencyMs = audioUnitsLatencyMs
         self.audioUnitsBypassedReason = audioUnitsBypassedReason
+        self.convolutionName = convolutionName
+        self.convolutionLatencyMs = convolutionLatencyMs
+        self.stereoMatrixSummary = stereoMatrixSummary
         self.crossfeedPreset = crossfeedPreset
         self.volumeLinear = volumeLinear
         self.isExclusiveModeActive = isExclusiveModeActive
@@ -210,6 +219,31 @@ public enum SignalPathBuilder {
                         title: "Audio Units Bypassed",
                         detail: auBypass,
                         isLosslessStep: true
+                    )
+                )
+            }
+            if let convName = context.convolutionName, !convName.isEmpty {
+                anyDSPActive = true
+                let detail = context.convolutionLatencyMs > 0
+                    ? String(format: "%@ · %.1f ms latency", convName, context.convolutionLatencyMs)
+                    : convName
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Convolution IR",
+                        detail: detail,
+                        isLosslessStep: false
+                    )
+                )
+            }
+            if let matrixSummary = context.stereoMatrixSummary, !matrixSummary.isEmpty {
+                anyDSPActive = true
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Stereo Matrix & Headroom",
+                        detail: matrixSummary,
+                        isLosslessStep: false
                     )
                 )
             }

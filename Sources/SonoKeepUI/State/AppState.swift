@@ -323,12 +323,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - Wave 3: Audiophile & Archivist Power Tools State (All Free)
     public enum EQConsoleTab: String, CaseIterable, Identifiable, Sendable {
         case equalizer
+        case dspLab
         case audioUnits
         case routing
         public var id: String { rawValue }
         public var displayName: String {
             switch self {
             case .equalizer: return "Equalizer"
+            case .dspLab: return "DSP Lab"
             case .audioUnits: return "Audio Units"
             case .routing: return "Routing"
             }
@@ -6931,6 +6933,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             playbackEngine.equalizer.headphoneProfile = nil
         }
         recomputeAutoEQRouting()
+        applyWave4DSPPreferences()
 
         await discogsClient.setPersonalToken(preferences.discogsPersonalToken.isEmpty ? nil : preferences.discogsPersonalToken)
         await scrobbleManager.updateConfiguration(ScrobbleConfiguration(from: preferences))

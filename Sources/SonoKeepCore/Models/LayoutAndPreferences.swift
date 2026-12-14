@@ -1330,6 +1330,12 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var workspaceComplexityMode: WorkspaceComplexityPreset
     /// Enables the floating non-activating Quick Peek Now-Playing HUD near the cursor.
     public var quickPeekHUDEnabled: Bool
+    /// Wave 4: Real-time partitioned FFT room/headphone impulse-response convolution.
+    public var convolutionSettings: ConvolutionSettings
+    /// Wave 4: Stereo channel matrix, polarity flip, M/S width, and Roon-style headroom management.
+    public var stereoMatrixSettings: StereoMatrixSettings
+    /// Wave 4: Plexamp-inspired loudness-aware Sweet Fades and Silence Trimmer configuration.
+    public var transitionIntelligence: TransitionIntelligenceSettings
 
     /// Resolves unified Studio appearance preferences, migrating legacy `themePreset` / `accentColor` on demand.
     public var effectiveStudioAppearance: StudioAppearancePreferences {
@@ -1415,7 +1421,10 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         pauseOnOutputDeviceDisconnect: Bool = true,
         dockProgressBadgeEnabled: Bool = true,
         workspaceComplexityMode: WorkspaceComplexityPreset = .studio,
-        quickPeekHUDEnabled: Bool = true
+        quickPeekHUDEnabled: Bool = true,
+        convolutionSettings: ConvolutionSettings = ConvolutionSettings(),
+        stereoMatrixSettings: StereoMatrixSettings = StereoMatrixSettings(),
+        transitionIntelligence: TransitionIntelligenceSettings = TransitionIntelligenceSettings()
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.hasChosenStartingView = hasChosenStartingView
@@ -1483,6 +1492,9 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.dockProgressBadgeEnabled = dockProgressBadgeEnabled
         self.workspaceComplexityMode = workspaceComplexityMode
         self.quickPeekHUDEnabled = quickPeekHUDEnabled
+        self.convolutionSettings = convolutionSettings
+        self.stereoMatrixSettings = stereoMatrixSettings
+        self.transitionIntelligence = transitionIntelligence
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1550,6 +1562,9 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case dockProgressBadgeEnabled
         case workspaceComplexityMode
         case quickPeekHUDEnabled
+        case convolutionSettings
+        case stereoMatrixSettings
+        case transitionIntelligence
     }
 
     public init(from decoder: Decoder) throws {
@@ -1642,5 +1657,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.dockProgressBadgeEnabled = try c.decodeIfPresent(Bool.self, forKey: .dockProgressBadgeEnabled) ?? true
         self.workspaceComplexityMode = try c.decodeIfPresent(WorkspaceComplexityPreset.self, forKey: .workspaceComplexityMode) ?? .studio
         self.quickPeekHUDEnabled = try c.decodeIfPresent(Bool.self, forKey: .quickPeekHUDEnabled) ?? true
+        self.convolutionSettings = try c.decodeIfPresent(ConvolutionSettings.self, forKey: .convolutionSettings) ?? ConvolutionSettings()
+        self.stereoMatrixSettings = try c.decodeIfPresent(StereoMatrixSettings.self, forKey: .stereoMatrixSettings) ?? StereoMatrixSettings()
+        self.transitionIntelligence = try c.decodeIfPresent(TransitionIntelligenceSettings.self, forKey: .transitionIntelligence) ?? TransitionIntelligenceSettings()
     }
 }

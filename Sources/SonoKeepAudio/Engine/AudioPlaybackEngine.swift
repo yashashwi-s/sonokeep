@@ -1289,6 +1289,8 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     private(set) var ringBuffer: StereoPCMRingBuffer
     let equalizer: EqualizerDSP
+    let convolution: ConvolutionEngine
+    let stereoMatrix: StereoMatrixDSP
     let crossfeed: CrossfeedDSP
     let replayGainProcessor: ReplayGainProcessor
 
@@ -1358,11 +1360,15 @@ internal final class AudioRenderState: @unchecked Sendable {
     init(
         ringBuffer: StereoPCMRingBuffer,
         equalizer: EqualizerDSP,
+        convolution: ConvolutionEngine = ConvolutionEngine(),
+        stereoMatrix: StereoMatrixDSP = StereoMatrixDSP(),
         crossfeed: CrossfeedDSP,
         replayGainProcessor: ReplayGainProcessor
     ) {
         self.ringBuffer = ringBuffer
         self.equalizer = equalizer
+        self.convolution = convolution
+        self.stereoMatrix = stereoMatrix
         self.crossfeed = crossfeed
         self.replayGainProcessor = replayGainProcessor
     }
@@ -1686,9 +1692,11 @@ internal final class AudioRenderState: @unchecked Sendable {
 
                 replayGainProcessor.processGainStereo(left: lPtr, right: rPtr, frameCount: count)
                 equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                convolution.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                stereoMatrix.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                let dspActive = equalizer.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
+                let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadActive || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
                 replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
 
                 for i in 0..<count {
@@ -1858,11 +1866,15 @@ internal final class AudioRenderState: @unchecked Sendable {
                             replayGainProcessor.processGainStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 2. 64-bit Double-Precision Graphic + Parametric + Headphone EQ
                             equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
-                            // 3. BS2B Binaural Crossfeed
+                            // 3. Partitioned FFT Room/Headphone Impulse Response Convolution
+                            convolution.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                            // 4. Stereo Channel Matrix, Polarity, M/S Width & Headroom Management
+                            stereoMatrix.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                            // 5. BS2B Binaural Crossfeed
                             crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
-                            // 4. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP/AU is active)
+                            // 6. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP/AU is active)
                             let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                            let dspActive = equalizer.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
+                            let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadActive || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
                             replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
 
                             // 5. Smooth click-free Volume + Play/Pause/Seek Fade + Sleep Timer Fade
@@ -2441,10 +2453,16 @@ public final class AudioPlaybackEngine: ObservableObject {
         refreshBitPerfectAndSignalPath()
     }
 
+    public func refreshSignalPathForDSPLab() {
+        refreshBitPerfectAndSignalPath()
+    }
+
     private func syncLiveSpeedConfig() {
         let bypassed = isProtectedOutputBypassingDSP
         liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: bypassed)
         audioUnitHost.setProtectedOutputBypass(bypassed)
+        convolutionEngine.setProtectedOutputBypass(bypassed)
+        stereoMatrixDSP.setProtectedOutputBypass(bypassed)
         feederLock.lock()
         activeFeeder?.setProtectedOutputBypass(bypassed)
         feederLock.unlock()
@@ -2471,6 +2489,8 @@ public final class AudioPlaybackEngine: ObservableObject {
 
     // MARK: - Public DSP & Device Subsystems
     public let equalizer: EqualizerDSP
+    public let convolutionEngine: ConvolutionEngine
+    public let stereoMatrixDSP: StereoMatrixDSP
     public let crossfeed: CrossfeedDSP
     public let replayGainProcessor: ReplayGainProcessor
     public let audioUnitHost: AudioUnitChainHost
@@ -2540,6 +2560,8 @@ public final class AudioPlaybackEngine: ObservableObject {
     public init(deviceManager: CoreAudioDeviceManager = CoreAudioDeviceManager()) {
         self.deviceManager = deviceManager
         self.equalizer = EqualizerDSP(sampleRate: 44_100.0)
+        self.convolutionEngine = ConvolutionEngine(sampleRate: 44_100.0)
+        self.stereoMatrixDSP = StereoMatrixDSP()
         self.crossfeed = CrossfeedDSP(preset: .off, sampleRate: 44_100.0)
         self.replayGainProcessor = ReplayGainProcessor(sampleRate: 44_100.0)
         self.audioUnitHost = AudioUnitChainHost()
@@ -2551,6 +2573,8 @@ public final class AudioPlaybackEngine: ObservableObject {
         self.renderState = AudioRenderState(
             ringBuffer: ringBuffer,
             equalizer: equalizer,
+            convolution: convolutionEngine,
+            stereoMatrix: stereoMatrixDSP,
             crossfeed: crossfeed,
             replayGainProcessor: replayGainProcessor
         )
@@ -3062,6 +3086,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         isApplyingInternalEQUpdate = true
         equalizer.sampleRate = currentOutputSampleRate
         isApplyingInternalEQUpdate = false
+        convolutionEngine.updateSampleRate(currentOutputSampleRate)
         crossfeed.sampleRate = currentOutputSampleRate
 
         // Configure ReplayGain
@@ -3364,6 +3389,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         let newStartRingFrame = ringBuffer.flush(consumerIsStopped: !isOutputRunning)
 
         equalizer.reset()
+        convolutionEngine.reset()
         crossfeed.reset()
 
         let preserveCountdownFade = (sleepTimer.mode == .countdown)
@@ -4354,6 +4380,8 @@ public final class AudioPlaybackEngine: ObservableObject {
 
         let devSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
         let eqActive = equalizer.isEffectivelyActive
+        let convActive = convolutionEngine.isAudioThreadActive
+        let matrixActive = stereoMatrixDSP.isAudioThreadActive
         let auActive = audioUnitHost.isEffectivelyActive
         let rgActive = !isDoPActive && currentReplayGain.isActive
         let decodedRate = activeDecoderFormat?.sampleRate ?? Double(currentTrack?.sampleRate ?? 44_100)
@@ -4366,6 +4394,8 @@ public final class AudioPlaybackEngine: ObservableObject {
             isLosslessSource &&
             rateMatches &&
             !eqActive &&
+            !convActive &&
+            !matrixActive &&
             !auActive &&
             crossfeedPreset == .off &&
             !rgActive &&
@@ -4421,6 +4451,9 @@ public final class AudioPlaybackEngine: ObservableObject {
             audioUnitsActiveCount: activeAUCount,
             audioUnitsLatencyMs: audioUnitHost.totalLatencyMilliseconds,
             audioUnitsBypassedReason: auBypassedReason,
+            convolutionName: convActive ? convolutionEngine.currentSettings.effectiveDisplayName : nil,
+            convolutionLatencyMs: convActive ? convolutionEngine.latencyMilliseconds : 0,
+            stereoMatrixSummary: matrixActive ? stereoMatrixDSP.currentSettings.activeSummary : nil,
             crossfeedPreset: crossfeedPreset,
             volumeLinear: linearVol,
             isExclusiveModeActive: isExclusiveModeActive,

@@ -164,7 +164,7 @@ public struct EQAndDSPView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(maxWidth: 320)
+                .frame(maxWidth: 400)
 
                 AutoEQStatusPillView()
 
@@ -213,6 +213,9 @@ public struct EQAndDSPView: View {
                             replayGainSection
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
+
+                    case .dspLab:
+                        Wave4DSPLabView()
 
                     case .audioUnits:
                         AudioUnitsChainView()
