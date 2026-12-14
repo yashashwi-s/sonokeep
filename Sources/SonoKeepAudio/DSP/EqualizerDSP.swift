@@ -985,6 +985,117 @@ public final class EqualizerDSP: @unchecked Sendable {
         return totalDb
     }
 
+    /// Generates logarithmically spaced plot frequencies from `minHz` to `maxHz` (20 Hz–20 kHz default).
+    public static func logarithmicPlotFrequencies(
+        count: Int = 96,
+        minHz: Double = 20.0,
+        maxHz: Double = 20_000.0
+    ) -> [Double] {
+        let clampedCount = max(2, count)
+        let lo = log10(max(1.0, minHz))
+        let hi = log10(max(minHz + 1.0, maxHz))
+        let step = (hi - lo) / Double(clampedCount - 1)
+        return (0..<clampedCount).map { idx in
+            pow(10.0, lo + Double(idx) * step)
+        }
+    }
+
+    /// Evaluates the exact biquad frequency response curve (in dB) for an `EQSettings` snapshot
+    /// across `frequenciesHz`. Pre-computes biquad coefficients once so 120 Hz interactive dragging
+    /// stays well under 0.1 ms per frame.
+    public static func frequencyResponseCurve(
+        settings: EQSettings,
+        frequenciesHz: [Double],
+        sampleRate: Double = 48_000.0,
+        includePreamp: Bool = true,
+        includeHeadphoneProfile: Bool = true
+    ) -> [Double] {
+        guard !frequenciesHz.isEmpty else { return [] }
+        let sr = max(8_000.0, sampleRate)
+        var coeffsList: [BiquadCoefficients] = []
+        coeffsList.reserveCapacity(24)
+        var baseDb = 0.0
+
+        if settings.isEnabled {
+            if includePreamp {
+                baseDb += settings.preampDb
+            }
+            for i in 0..<min(10, settings.graphicGainsDb.count) {
+                let gain = settings.graphicGainsDb[i]
+                if abs(gain) > 1e-4 {
+                    coeffsList.append(BiquadCoefficients.design(
+                        type: .peaking,
+                        frequencyHz: EQPreset.graphicFrequenciesHz[i],
+                        sampleRate: sr,
+                        gainDb: gain,
+                        q: Self.graphicBandQ
+                    ))
+                }
+            }
+            for band in settings.parametricBands where band.isEnabled {
+                coeffsList.append(BiquadCoefficients.design(
+                    type: band.filterType,
+                    frequencyHz: band.frequencyHz,
+                    sampleRate: sr,
+                    gainDb: band.gainDb,
+                    q: band.q
+                ))
+            }
+        }
+
+        if includeHeadphoneProfile,
+           let profileID = settings.headphoneProfileID,
+           let profile = HeadphoneProfile.resolve(id: profileID) {
+            if includePreamp {
+                baseDb += profile.preampDb
+            }
+            for band in profile.bands where band.isEnabled {
+                coeffsList.append(BiquadCoefficients.design(
+                    type: band.filterType,
+                    frequencyHz: band.frequencyHz,
+                    sampleRate: sr,
+                    gainDb: band.gainDb,
+                    q: band.q
+                ))
+            }
+        }
+
+        return frequenciesHz.map { freq in
+            var sum = baseDb
+            for coeffs in coeffsList {
+                sum += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
+            }
+            return sum
+        }
+    }
+
+    /// Evaluates the maximum net positive gain (in dB) across 20 Hz–20 kHz and returns a safe
+    /// recommended preamp value (rounded to 0.5 dB) to prevent inter-sample clipping.
+    public static func peakBoostAndRecommendedPreamp(
+        for settings: EQSettings,
+        sampleRate: Double = 48_000.0
+    ) -> (peakPositiveDb: Double, recommendedPreampDb: Double) {
+        let freqs = logarithmicPlotFrequencies(count: 80)
+        let netCurve = frequencyResponseCurve(
+            settings: settings,
+            frequenciesHz: freqs,
+            sampleRate: sampleRate,
+            includePreamp: true,
+            includeHeadphoneProfile: true
+        )
+        let peakWithCurrentPreamp = max(0.0, netCurve.max() ?? 0.0)
+        let rawCurveWithoutUserPreamp = frequencyResponseCurve(
+            settings: settings,
+            frequenciesHz: freqs,
+            sampleRate: sampleRate,
+            includePreamp: false,
+            includeHeadphoneProfile: false
+        )
+        let maxUserBoost = max(0.0, rawCurveWithoutUserPreamp.max() ?? 0.0)
+        let safePreamp = max(-12.0, min(0.0, -(maxUserBoost * 2.0).rounded(.up) / 2.0))
+        return (peakWithCurrentPreamp, safePreamp)
+    }
+
     // MARK: - Coefficient Publishing (Non-Audio Thread)
 
     private func rebuildAndPublishLocked() {

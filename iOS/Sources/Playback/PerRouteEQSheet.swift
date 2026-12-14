@@ -1,116 +1,205 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepAudio
 
-/// Native iOS per-output-route Equalizer editor.
-/// Remembers independent 10-band graphic EQ, preamp, headphone correction profile,
-/// and BS2B crossfeed settings for AirPods, Wired Headphones, CarPlay, Bluetooth, and Speaker.
 public struct PerRouteEQSheet: View {
     @ObservedObject public var controller: MobilePlaybackController
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.mobileThemePalette) private var palette
-
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedRoute: AudioOutputRouteKind
+    @State private var tab: Page
+    @State private var draft: EQSettings?
+    @State private var editingProfile: Profile?
 
-    private static let bandLabels: [String] = [
-        "31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz",
-        "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"
-    ]
+    private enum Page: String, CaseIterable {
+        case equalizer = "Equalizer"
+        case parametric = "Parametric"
+        case lab = "Audio Lab"
+    }
+
+    private struct Profile: Hashable {
+        let route: AudioOutputRouteKind
+        let device: String?
+    }
 
     public init(controller: MobilePlaybackController) {
+        self.init(controller: controller, openAudioLab: false)
+    }
+
+    init(controller: MobilePlaybackController, openAudioLab: Bool) {
         self.controller = controller
-        self._selectedRoute = State(initialValue: controller.telemetry.outputRouteKind)
+        _selectedRoute = State(initialValue: controller.telemetry.outputRouteKind)
+        _tab = State(initialValue: openAudioLab ? .lab : .equalizer)
     }
 
-    private var activeRoute: AudioOutputRouteKind {
-        controller.telemetry.outputRouteKind
+    private var activeRoute: AudioOutputRouteKind { controller.telemetry.outputRouteKind }
+    private var outputName: String { controller.telemetry.outputRouteName }
+    private var activeDeviceName: String? {
+        selectedRoute == activeRoute && controller.hasDeviceEQOverride(for: outputName) ? outputName : nil
     }
-
+    private var profile: Profile { Profile(route: selectedRoute, device: activeDeviceName) }
     private var currentSettings: EQSettings {
-        controller.perRouteEQ.settings(for: selectedRoute)
-    }
-
-    private var supportsHeadphoneFeatures: Bool {
-        switch selectedRoute {
-        case .wiredHeadphones, .airPods, .bluetooth:
-            return true
-        case .speaker, .carPlay:
-            return false
-        }
+        if editingProfile == profile, let draft { return draft }
+        return controller.perRouteEQ.settings(for: selectedRoute, deviceName: activeDeviceName)
     }
 
     public var body: some View {
         NavigationStack {
-            List {
-                routeSelectionSection
-                enableAndPresetSection
-                tenBandSection
-                if supportsHeadphoneFeatures {
-                    headphoneAndCrossfeedSection
+            VStack(spacing: 0) {
+                if typeSize.isAccessibilitySize {
+                    pagePicker.pickerStyle(.menu)
+                } else {
+                    pagePicker.pickerStyle(.segmented)
                 }
-                resetSection
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Equalizer")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
+                List {
+                    if tab == .lab {
+                        AudioLabSections(controller: controller)
+                    } else {
+                        routeSection
+                        responseSection.id(profile)
+                        if tab == .equalizer {
+                            presetSection
+                            graphicSection
+                            if selectedRoute.supportsHeadphoneDSP { headphoneSection }
+                        } else {
+                            parametricSection
+                        }
+                        Section {
+                            Button("Reset \(activeDeviceName ?? selectedRoute.displayName) to Flat", role: .destructive) {
+                                controller.resetEQSettings(for: selectedRoute, deviceName: activeDeviceName)
+                            }.disabled(currentSettings == .flat)
+                        }
                     }
                 }
+                .mobileGroupedListSurface()
+                .id(tab)
             }
+            .navigationTitle("Sound")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .onChange(of: profile) { _, _ in endEdit() }
+            .onChange(of: tab) { _, _ in
+                endEdit()
+                if tab == .lab && controller.isEQBypassedForCompare { controller.isEQBypassedForCompare = false }
+            }
+        }
+        .onDisappear {
+            endEdit()
+            if controller.isEQBypassedForCompare { controller.isEQBypassedForCompare = false }
         }
         .presentationBackground(.regularMaterial)
         .mobilePresentationSizingForm()
     }
 
-    private var routeSelectionSection: some View {
+    private var pagePicker: some View {
+        Picker("Sound controls", selection: $tab) {
+            ForEach(Page.allCases, id: \.self) { page in
+                Text(page.rawValue).tag(page)
+            }
+        }
+        .padding(.horizontal)
+        .frame(minHeight: 44)
+    }
+
+    private var routeSection: some View {
         Section {
             Picker("Output Route", selection: $selectedRoute) {
                 ForEach(AudioOutputRouteKind.allCases) { route in
-                    HStack {
-                        Label(route.displayName, systemImage: route.systemImage)
-                        if route == activeRoute {
-                            Text("(Active)")
-                        }
-                    }
-                    .tag(route)
+                    Label(route.displayName + (route == activeRoute ? " (Active)" : ""), systemImage: route.systemImage)
+                        .tag(route)
                 }
             }
             .pickerStyle(.navigationLink)
+            if selectedRoute == activeRoute, PerRouteEQStore.normalizedDeviceKey(outputName) != nil {
+                Toggle("Dedicated profile for \(outputName)", isOn: Binding(
+                    get: { controller.hasDeviceEQOverride(for: outputName) },
+                    set: { controller.setUseDeviceEQOverride($0, forDeviceName: outputName, fallbackRoute: selectedRoute) }
+                ))
+            }
+            Toggle("Enable Equalizer", isOn: setting(\.isEnabled))
         } footer: {
-            Text("Current output: \(controller.telemetry.outputRouteName). Settings switch automatically when your output changes.")
+            if selectedRoute != activeRoute {
+                Text("Editing an inactive route. Playback continues through \(outputName).")
+            } else if activeDeviceName != nil {
+                Text("Turning off this profile removes its settings and restores the shared route profile.")
+            }
         }
     }
 
-    private var enableAndPresetSection: some View {
-        Section("Profile") {
-            Toggle(
-                "Enable Equalizer for \(selectedRoute.displayName)",
-                isOn: Binding(
-                    get: { currentSettings.isEnabled },
-                    set: { newValue in
-                        var updated = currentSettings
-                        updated.isEnabled = newValue
-                        controller.updateEQSettings(updated, for: selectedRoute)
-                    }
-                )
-            )
-
-            Picker(
-                "Preset",
-                selection: Binding(
-                    get: { currentSettings.presetID },
-                    set: { newPresetID in
-                        if let preset = EQPreset.builtIn(id: newPresetID) {
-                            controller.applyEQPreset(preset, for: selectedRoute)
+    private var responseSection: some View {
+        let settings = currentSettings
+        let rate = controller.telemetry.outputSampleRateHz
+        let advice = EqualizerDSP.peakBoostAndRecommendedPreamp(for: settings, sampleRate: rate)
+        return Section {
+            VStack(spacing: 6) {
+                comparison
+                EQResponseGraph(settings: settings, sampleRate: rate, onEdit: editingChanged, setGain: setGain)
+            }
+            if advice.peakPositiveDb > 0.4 {
+                // The DSP recommendation covers the user filters. Account for residual
+                // positive gain from a headphone profile without ever increasing the level.
+                let preamp = settings.isEnabled ? settings.preampDb : 0
+                let netLimit = ((preamp - advice.peakPositiveDb) * 2).rounded(.down) / 2
+                let recommended = max(-12, min(advice.recommendedPreampDb, netLimit))
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("\(formatDb(advice.peakPositiveDb)) peak boost may engage the limiter.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.subheadline)
+                    if settings.isEnabled && recommended < preamp {
+                        Button("Set Preamp to \(formatDb(recommended))") {
+                            change { $0.preampDb = recommended }
                         }
+                        .frame(minHeight: 44)
+                    } else {
+                        Text(settings.isEnabled ? "Reduce band gain for more headroom." : "Enable EQ to adjust the preamp.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                )
-            ) {
+                }
+            }
+        }
+    }
+
+    private var comparison: some View {
+        let bypassed = controller.isEQBypassedForCompare
+        return HStack {
+            Button {
+                controller.isEQBypassedForCompare.toggle()
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            } label: {
+                Label(bypassed ? "EQ Bypassed" : "Compare A/B",
+                      systemImage: bypassed ? "pause.circle.fill" : "circle.lefthalf.filled")
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(bypassed ? Color.orange.opacity(0.22) : Color.secondary.opacity(0.12), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .disabled(selectedRoute != activeRoute && !bypassed)
+            .accessibilityAddTraits(bypassed ? .isSelected : [])
+            .accessibilityHint(bypassed ? "Restore equalization" : "Bypass EQ, headphone correction and crossfeed")
+            Spacer()
+            Button { controller.undoLastEQChange() } label: {
+                Label("Undo", systemImage: "arrow.uturn.backward").frame(minHeight: 44)
+            }
+            .disabled(!controller.canUndoEQChange || editingProfile != nil)
+        }
+        .font(.subheadline.weight(.medium))
+        .buttonStyle(.plain)
+    }
+
+    private var presetSection: some View {
+        Section("Profile") {
+            Picker("Preset", selection: Binding(
+                get: { currentSettings.presetID },
+                set: { id in
+                    if let preset = EQPreset.builtIn(id: id) {
+                        controller.applyEQPreset(preset, for: selectedRoute, deviceName: activeDeviceName)
+                    }
+                }
+            )) {
                 ForEach(EQPreset.builtIns) { preset in
                     Text(preset.name).tag(preset.id)
                 }
@@ -118,137 +207,49 @@ public struct PerRouteEQSheet: View {
                     Text("Custom").tag(currentSettings.presetID)
                 }
             }
-            .disabled(!currentSettings.isEnabled)
-            .opacity(currentSettings.isEnabled ? 1.0 : 0.45)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Preamp")
-                    Spacer()
-                    Text(formatDb(currentSettings.preampDb))
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                Slider(
-                    value: Binding(
-                        get: { currentSettings.preampDb },
-                        set: { newValue in
-                            var updated = currentSettings
-                            updated.preampDb = (newValue * 2.0).rounded() / 2.0
-                            updated.presetID = "custom"
-                            controller.updateEQSettings(updated, for: selectedRoute)
-                        }
-                    ),
-                    in: -12.0...12.0,
-                    step: 0.5
-                )
-                .tint(currentSettings.isEnabled ? palette.accentColor : palette.secondaryInk)
-                .disabled(!currentSettings.isEnabled)
-                .accessibilityLabel("Preamp gain")
-                .accessibilityValue(formatDb(currentSettings.preampDb))
-            }
-            .opacity(currentSettings.isEnabled ? 1.0 : 0.45)
-            .padding(.vertical, 2)
+            SoundSlider("Preamp", value: setting(\.preampDb, custom: true), in: -12...12,
+                        step: 0.5, format: formatDb, onEdit: editingChanged)
         }
+        .disabled(!currentSettings.isEnabled)
     }
 
-    private var tenBandSection: some View {
+    private var graphicColumns: [GridItem] {
+        if typeSize.isAccessibilitySize { return [GridItem(.flexible())] }
+        return [GridItem(.adaptive(minimum: 245), spacing: 24)]
+    }
+
+    private var graphicSection: some View {
         Section("10-Band Graphic EQ") {
-            if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
-                LazyVGrid(
-                    columns: [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)],
-                    spacing: 12
-                ) {
-                    ForEach(0..<10, id: \.self) { index in
-                        bandSliderRow(index: index)
-                    }
-                }
-                .padding(.vertical, 4)
-            } else {
-                ForEach(0..<10, id: \.self) { index in
-                    bandSliderRow(index: index)
-                        .padding(.vertical, 2)
+            LazyVGrid(columns: graphicColumns, spacing: 10) {
+                ForEach(EQPreset.graphicFrequenciesHz.indices, id: \.self) { index in
+                    SoundSlider(frequencyName(index), value: Binding(
+                        get: { graphicGain(currentSettings, index) },
+                        set: { setGain(index, $0) }
+                    ), in: -12...12, step: 0.5, format: formatDb, onEdit: editingChanged)
                 }
             }
-        }
-        .opacity(currentSettings.isEnabled ? 1.0 : 0.45)
-    }
-
-    private func bandSliderRow(index: Int) -> some View {
-        let gain = index < currentSettings.graphicGainsDb.count
-            ? currentSettings.graphicGainsDb[index]
-            : 0.0
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(Self.bandLabels[index])
-                    .font(.subheadline.monospacedDigit())
-                Spacer()
-                Text(formatDb(gain))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            Slider(
-                value: Binding(
-                    get: { gain },
-                    set: { newValue in
-                        var updated = currentSettings
-                        if updated.graphicGainsDb.count < 10 {
-                            updated.graphicGainsDb = Array(repeating: 0.0, count: 10)
-                        }
-                        updated.graphicGainsDb[index] = (newValue * 2.0).rounded() / 2.0
-                        updated.presetID = "custom"
-                        controller.updateEQSettings(updated, for: selectedRoute)
-                    }
-                ),
-                in: -12.0...12.0,
-                step: 0.5
-            )
-            .tint(currentSettings.isEnabled ? palette.accentColor : palette.secondaryInk)
             .disabled(!currentSettings.isEnabled)
-            .accessibilityLabel("\(Self.bandLabels[index]) band")
-            .accessibilityValue(formatDb(gain))
         }
     }
 
-    private var headphoneAndCrossfeedSection: some View {
-        let activeProfile = currentSettings.headphoneProfileID.flatMap { HeadphoneProfile.resolve(id: $0) }
+    private var headphoneSection: some View {
+        let active = currentSettings.headphoneProfileID.flatMap { HeadphoneProfile.resolve(id: $0) }
         return Section("Headphone Compensation & Crossfeed") {
             NavigationLink {
                 MobileAutoEQBrowserView(
                     selectedProfileID: currentSettings.headphoneProfileID,
-                    connectedRouteName: selectedRoute == activeRoute ? controller.telemetry.outputRouteName : nil
+                    connectedRouteName: selectedRoute == activeRoute ? outputName : nil
                 ) { chosenID in
-                    var updated = currentSettings
-                    updated.headphoneProfileID = chosenID
-                    controller.updateEQSettings(updated, for: selectedRoute)
+                    change(custom: false) { $0.headphoneProfileID = chosenID }
                 }
             } label: {
-                HStack {
-                    Text("Headphone Profile")
-                    Spacer()
-                    Text(activeProfile?.name ?? "None")
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                LabeledContent("AutoEQ Profile", value: active?.name ?? "None")
             }
-
-            if let activeProfile {
-                Text("\(activeProfile.source) · Preamp \(formatDb(activeProfile.preampDb)) · \(activeProfile.bands.count) parametric bands")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+            if let active {
+                Text("\(active.source) · Preamp \(formatDb(active.preampDb)) · \(active.bands.count) parametric bands")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
-
-            Picker(
-                "Crossfeed",
-                selection: Binding(
-                    get: { currentSettings.crossfeedPreset },
-                    set: { newPreset in
-                        var updated = currentSettings
-                        updated.crossfeedPreset = newPreset
-                        controller.updateEQSettings(updated, for: selectedRoute)
-                    }
-                )
-            ) {
+            Picker("BS2B Crossfeed", selection: setting(\.crossfeedPreset)) {
                 ForEach(CrossfeedPreset.allCases, id: \.self) { preset in
                     Text(preset.displayName).tag(preset)
                 }
@@ -256,30 +257,147 @@ public struct PerRouteEQSheet: View {
         }
     }
 
-    private var isAlreadyFlatAndOff: Bool {
-        !currentSettings.isEnabled
-            && abs(currentSettings.preampDb) < 0.05
-            && currentSettings.graphicGainsDb.allSatisfy { abs($0) < 0.05 }
-            && currentSettings.headphoneProfileID == nil
-            && currentSettings.crossfeedPreset == .off
-    }
-
-    private var resetSection: some View {
-        Section {
-            Button(role: .destructive) {
-                controller.resetEQSettings(for: selectedRoute)
+    private var parametricSection: some View {
+        Section("Parametric Filters") {
+            Button {
+                change {
+                    $0.isEnabled = true
+                    $0.parametricBands.append(EQBand(frequencyHz: 1_000))
+                }
             } label: {
-                Text("Reset \(selectedRoute.displayName) to Flat")
-                    .frame(maxWidth: .infinity, alignment: .center)
+                Label("Add Band", systemImage: "plus")
             }
-            .mobilePointerHover(.highlight)
-            .disabled(isAlreadyFlatAndOff)
+            .disabled(currentSettings.parametricBands.count >= EqualizerDSP.maxActiveBands - 10)
+            ForEach(currentSettings.parametricBands) { band in
+                ParametricFilterRow(band: Binding(
+                    get: { currentSettings.parametricBands.first { $0.id == band.id } ?? band },
+                    set: { updated in
+                        change { settings in
+                            guard let index = settings.parametricBands.firstIndex(where: { $0.id == band.id }) else { return }
+                            settings.parametricBands[index] = updated
+                        }
+                    }
+                ), onEdit: editingChanged)
+            }
+            .onDelete { indices in change { $0.parametricBands.remove(atOffsets: indices) } }
         }
     }
 
-    private func formatDb(_ value: Double) -> String {
-        if abs(value) < 0.05 { return "0.0 dB" }
-        return String(format: "%+.1f dB", value)
+    private func setting<T>(_ path: WritableKeyPath<EQSettings, T>, custom: Bool = false) -> Binding<T> {
+        Binding(get: { currentSettings[keyPath: path] }, set: { value in
+            change(custom: custom) { $0[keyPath: path] = value }
+        })
+    }
+
+    private func setGain(_ index: Int, _ gain: Double) {
+        change {
+            if $0.graphicGainsDb.count < 10 {
+                $0.graphicGainsDb += Array(repeating: 0, count: 10 - $0.graphicGainsDb.count)
+            }
+            $0.graphicGainsDb[index] = gain
+        }
+    }
+
+    // Preview the live sound during a drag without persisting or recording Undo for every sample.
+    private func change(custom: Bool = true, _ mutation: (inout EQSettings) -> Void) {
+        var updated = currentSettings
+        mutation(&updated)
+        if custom { updated.presetID = "custom" }
+        guard updated != currentSettings else { return }
+        if let editingProfile {
+            guard editingProfile == profile else { return }
+            draft = updated
+            if selectedRoute == activeRoute && !controller.isEQBypassedForCompare {
+                controller.engine.applyEQSettings(updated)
+            }
+        } else {
+            controller.updateEQSettings(updated, for: selectedRoute, deviceName: activeDeviceName)
+        }
+    }
+
+    private func editingChanged(_ editing: Bool) {
+        if editing { editingProfile = profile }
+        else { endEdit() }
+    }
+
+    private func endEdit() {
+        defer { draft = nil; editingProfile = nil }
+        guard let draft, let editingProfile else { return }
+        if profile == editingProfile {
+            controller.updateEQSettings(draft, for: selectedRoute, deviceName: activeDeviceName)
+        } else {
+            // An output change interrupted the drag. Never write its preview into another profile.
+            controller.engine.applyEQSettings(controller.isEQBypassedForCompare ? .flat : controller.activeEQSettings)
+        }
+    }
+}
+
+private func formatDb(_ value: Double) -> String {
+    abs(value) < 0.05 ? "0.0 dB" : String(format: "%+.1f dB", value)
+}
+
+private func frequencyName(_ index: Int) -> String {
+    let hz = Int(EQPreset.graphicFrequenciesHz[index])
+    return hz < 1_000 ? "\(hz) Hz" : "\(hz / 1_000) kHz"
+}
+
+private func graphicGain(_ settings: EQSettings, _ index: Int) -> Double {
+    settings.graphicGainsDb.indices.contains(index) ? settings.graphicGainsDb[index] : 0
+}
+
+private struct SoundSlider: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let format: (Double) -> String
+    let onEdit: (Bool) -> Void
+
+    init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
+         format: @escaping (Double) -> String, onEdit: @escaping (Bool) -> Void = { _ in }) {
+        self.title = title
+        _value = value
+        self.range = range
+        self.step = step
+        self.format = format
+        self.onEdit = onEdit
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LabeledContent(title, value: format(value)).font(.subheadline.monospacedDigit())
+            Slider(value: $value, in: range, step: step, onEditingChanged: onEdit)
+                .frame(minHeight: 44)
+                .accessibilityLabel(title)
+                .accessibilityValue(format(value))
+        }
+    }
+}
+
+private struct ParametricFilterRow: View {
+    @Binding var band: EQBand
+    let onEdit: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Enable Band", isOn: $band.isEnabled)
+            Picker("Filter", selection: $band.filterType) {
+                Text("Peaking").tag(EQFilterType.peaking)
+                Text("Low Shelf").tag(EQFilterType.lowShelf)
+                Text("High Shelf").tag(EQFilterType.highShelf)
+                Text("Low Pass").tag(EQFilterType.lowPass)
+                Text("High Pass").tag(EQFilterType.highPass)
+            }
+            SoundSlider("Frequency", value: Binding(
+                get: { log10(max(20, min(20_000, band.frequencyHz)) / 20) },
+                set: { band.frequencyHz = (20 * pow(10, $0)).rounded() }
+            ), in: 0...3, step: 0.001, format: { "\(Int((20 * pow(10, $0)).rounded())) Hz" }, onEdit: onEdit)
+            SoundSlider("Gain", value: $band.gainDb, in: -12...12, step: 0.1, format: formatDb, onEdit: onEdit)
+                .disabled(band.filterType == .lowPass || band.filterType == .highPass)
+            SoundSlider("Q", value: $band.q, in: 0.3...10, step: 0.05,
+                        format: { String(format: "%.2f", $0) }, onEdit: onEdit)
+        }
+        .padding(.vertical, 6)
     }
 }
 
@@ -401,5 +519,227 @@ public struct MobileAutoEQBrowserView: View {
 
     private func refresh() {
         entries = AutoEQCatalog.shared.search(query: searchText, formFactor: formFactor, limit: 100)
+    }
+}
+
+private struct EQResponseGraph: View {
+    let settings: EQSettings
+    let sampleRate: Double
+    let onEdit: (Bool) -> Void
+    let setGain: (Int, Double) -> Void
+    @Environment(\.mobileThemePalette) private var palette
+    @State private var selectedBand: Int?
+    @State private var startingGain = 0.0
+    @GestureState private var dragging = false
+
+    private static let frequencies = EqualizerDSP.logarithmicPlotFrequencies(count: 96)
+    private static let labels = [(31.0, "31"), (125.0, "125"), (500.0, "500"),
+                                 (2_000.0, "2k"), (8_000.0, "8k"), (16_000.0, "16k")]
+
+    private struct Plot {
+        let rect: CGRect
+        init(_ size: CGSize) {
+            rect = CGRect(x: 30, y: 12, width: max(1, size.width - 40), height: max(1, size.height - 48))
+        }
+
+        func x(_ hz: Double) -> CGFloat { rect.minX + rect.width * log10(hz / 20) / 3 }
+        func y(_ db: Double) -> CGFloat { rect.midY - rect.height * min(12, max(-12, db)) / 24 }
+
+        func nearest(to touch: CGFloat) -> Int {
+            let frequencies = EQPreset.graphicFrequenciesHz
+            return frequencies.indices.min { abs(x(frequencies[$0]) - touch) < abs(x(frequencies[$1]) - touch) } ?? 0
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { space in
+                let plot = Plot(space.size)
+                Canvas { context, _ in
+                    drawGrid(in: &context, plot: plot)
+                    drawResponse(in: &context, plot: plot)
+                }
+                .contentShape(Rectangle())
+                .highPriorityGesture(adjustment(plot), including: settings.isEnabled ? .all : .none)
+            }
+            .frame(height: 196)
+            .accessibilityHidden(true)
+            if let selectedBand {
+                Text("\(frequencyName(selectedBand)) · \(formatDb(graphicGain(settings, selectedBand)))")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+            } else {
+                Text(settings.isEnabled ? "Drag a band up or down to adjust gain." : "Enable the equalizer to adjust bands.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .onChange(of: dragging) { _, active in if !active { finish() } }
+    }
+
+    private func drawGrid(in context: inout GraphicsContext, plot: Plot) {
+        let rect = plot.rect
+        for db in [-12, -6, 0, 6, 12] {
+            let y = plot.y(Double(db))
+            let line = CGRect(x: rect.minX, y: y, width: rect.width, height: db == 0 ? 1.2 : 0.5)
+            context.fill(Path(line), with: .color(palette.separator))
+            let label = Text(db > 0 ? "+\(db)" : "\(db)").font(.caption2).foregroundColor(palette.secondaryInk)
+            context.draw(label, at: CGPoint(x: rect.minX - 6, y: y), anchor: .trailing)
+        }
+        for (hz, title) in Self.labels {
+            let x = plot.x(hz)
+            let line = CGRect(x: x, y: rect.minY, width: 0.5, height: rect.height)
+            context.fill(Path(line), with: .color(palette.separator))
+            let label = Text(title).font(.caption2).foregroundColor(palette.secondaryInk)
+            let stagger = rect.width < 240 && hz == 16_000
+            context.draw(label, at: CGPoint(x: x, y: rect.maxY + (stagger ? 26 : 12)))
+        }
+    }
+
+    private func drawResponse(in context: inout GraphicsContext, plot: Plot) {
+        let frequencies = Self.frequencies
+        let db = EqualizerDSP.frequencyResponseCurve(settings: settings, frequenciesHz: frequencies, sampleRate: sampleRate)
+        var curve = Path()
+        for i in frequencies.indices {
+            let point = CGPoint(x: plot.x(frequencies[i]), y: plot.y(db[i]))
+            if i == 0 { curve.move(to: point) } else { curve.addLine(to: point) }
+        }
+        context.stroke(curve, with: .color(palette.playerAccent), style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
+        // Interpolate the same plotted samples so the handles stay on the combined response,
+        // even with overlapping filters, preamp and headphone compensation.
+        for (index, hz) in EQPreset.graphicFrequenciesHz.enumerated() {
+            let sample = log10(hz / 20) / 3 * Double(db.count - 1)
+            let left = max(0, min(db.count - 2, Int(sample)))
+            let t = sample - Double(left)
+            let y = plot.y(db[left]) * (1 - t) + plot.y(db[left + 1]) * t
+            let radius: CGFloat = index == selectedBand ? 8 : 5
+            let handle = CGRect(x: plot.x(hz) - radius, y: y - radius, width: radius * 2, height: radius * 2)
+            context.fill(Path(ellipseIn: handle), with: .color(palette.canvasBackground))
+            context.stroke(Path(ellipseIn: handle), with: .color(palette.primaryInk), lineWidth: 2)
+        }
+    }
+
+    private func adjustment(_ plot: Plot) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($dragging) { _, state, _ in state = true }
+            .onChanged { drag in
+                guard settings.isEnabled else { return }
+                let index = selectedBand ?? plot.nearest(to: drag.startLocation.x)
+                if selectedBand == nil {
+                    selectedBand = index
+                    startingGain = graphicGain(settings, index)
+                    onEdit(true)
+                }
+                let gain = startingGain - Double(drag.translation.height / plot.rect.height) * 24
+                let next = max(-12, min(12, (gain * 10).rounded() / 10))
+                if next != graphicGain(settings, index) { setGain(index, next) }
+            }
+            .onEnded { _ in finish() }
+    }
+
+    private func finish() {
+        guard selectedBand != nil else { return }
+        selectedBand = nil
+        onEdit(false)
+    }
+}
+
+private struct AudioLabSections: View {
+    @ObservedObject var controller: MobilePlaybackController
+    @State private var importing = false
+    @State private var loading = false
+    @State private var loadError: String?
+
+    var body: some View {
+        matrix
+        convolution
+        Section("Transitions & Loudness") {
+            Toggle("Sweet Fades", isOn: $controller.transitionSettings.sweetFadesEnabled)
+            Toggle("Preserve Gapless Albums", isOn: $controller.transitionSettings.preserveGaplessAlbums)
+            Toggle("Loudness Levelling", isOn: $controller.loudnessLevellingEnabled)
+        }
+    }
+
+    private var matrix: some View {
+        Section("Stereo Channel Matrix") {
+            Toggle("Enable Matrix", isOn: $controller.stereoMatrixSettings.isEnabled)
+            SoundSlider("Balance", value: $controller.stereoMatrixSettings.balance, in: -1...1, step: 0.01, format: { value in
+                if abs(value) < 0.005 { return "Center" }
+                return (value < 0 ? "L " : "R ") + percent(abs(value))
+            })
+            SoundSlider("Stereo Width", value: $controller.stereoMatrixSettings.stereoWidth,
+                        in: 0...1.5, step: 0.01, format: percent)
+            SoundSlider("Digital Headroom", value: $controller.stereoMatrixSettings.headroomDb,
+                        in: -12...0, step: 0.5, format: formatDb)
+            Toggle("Mono Fold-Down", isOn: $controller.stereoMatrixSettings.monoDownmix)
+            Toggle("Swap Left / Right", isOn: $controller.stereoMatrixSettings.swapChannels)
+            Toggle("Invert Left Polarity", isOn: $controller.stereoMatrixSettings.invertPolarityLeft)
+            Toggle("Invert Right Polarity", isOn: $controller.stereoMatrixSettings.invertPolarityRight)
+        }
+    }
+
+    private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
+
+    private var convolution: some View {
+        Section("Convolution · Impulse Response") {
+            Button { importing = true } label: {
+                Label(loading ? "Loading…" : "Load Impulse Response", systemImage: "folder")
+                    .frame(minHeight: 44)
+            }
+            .disabled(loading)
+            .fileImporter(isPresented: $importing, allowedContentTypes: Self.impulseTypes) { result in
+                Task { @MainActor in
+                    loading = true
+                    defer { loading = false }
+                    do { try await controller.loadImpulseResponse(from: result.get()) }
+                    catch { loadError = error.localizedDescription }
+                }
+            }
+            .alert("Couldn’t Load Impulse Response", isPresented: Binding(
+                get: { loadError != nil }, set: { if !$0 { loadError = nil } }
+            )) {
+                Button("OK") { loadError = nil }
+            } message: { Text(loadError ?? "") }
+
+            if let info = controller.loadedImpulseInfo {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(info.displayName).font(.headline)
+                    Text(MobilePlaybackTelemetry.formatRate(info.originalSampleRate))
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    decayPreview(info.waveformPreview)
+                }
+            } else if controller.convolutionSettings.impulseFilePath != nil {
+                Text("\(controller.convolutionSettings.effectiveDisplayName) · Reload this file to use it.")
+            } else {
+                Text("Choose a WAV, AIFF or CAF file.").font(.footnote).foregroundStyle(.secondary)
+            }
+            Toggle("Enable Convolution", isOn: $controller.convolutionSettings.isEnabled)
+                .disabled(controller.loadedImpulseInfo == nil)
+            SoundSlider("Wet / Dry Mix", value: $controller.convolutionSettings.wetDryMix,
+                        in: 0...1, step: 0.01, format: { "\(percent($0)) wet" })
+            SoundSlider("Trim Gain", value: $controller.convolutionSettings.gainDb,
+                        in: -18...12, step: 0.5, format: formatDb)
+            Toggle("Auto-Normalize", isOn: $controller.convolutionSettings.autoNormalizeGain)
+            if controller.convolutionSettings.impulseFilePath != nil {
+                Button("Clear Impulse Response", role: .destructive) { controller.clearImpulseResponse() }
+            }
+        }
+    }
+
+    private static let impulseTypes: [UTType] = ["wav", "aiff", "aif", "caf"].compactMap {
+        UTType(filenameExtension: $0)
+    }
+
+    private func decayPreview(_ values: [Float]) -> some View {
+        Canvas { context, size in
+            guard !values.isEmpty else { return }
+            let step = size.width / CGFloat(values.count)
+            for (i, value) in values.enumerated() {
+                let height = max(1, CGFloat(abs(value)) * size.height)
+                let rect = CGRect(x: CGFloat(i) * step, y: (size.height - height) / 2,
+                                  width: max(1, step * 0.75), height: height)
+                context.fill(Path(rect), with: .color(.accentColor))
+            }
+        }
+        .frame(height: 60)
+        .accessibilityHidden(true)
     }
 }

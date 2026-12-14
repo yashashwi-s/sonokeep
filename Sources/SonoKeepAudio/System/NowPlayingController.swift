@@ -21,12 +21,20 @@ public final class NowPlayingController {
     public var onLikeChanged: ((Bool) -> Void)?
     /// Receives rating on MusicBee's `0...100` scale (20 = 1 star ... 100 = 5 stars).
     public var onRatingChanged: ((Int) -> Void)?
+    public var onSkipForward: ((Double) -> Void)?
+    public var onSkipBackward: ((Double) -> Void)?
+    public var onChangePlaybackRate: ((Float) -> Void)?
+    public var onChangeShuffleMode: ((Bool) -> Void)?
+    public var onChangeRepeatMode: ((RepeatMode) -> Void)?
+    public var onBookmark: (() -> Void)?
 
     private var isActivated: Bool = false
     private var commandTokens: [(MPRemoteCommand, Any)] = []
     private var currentTrackID: UUID?
     private var cachedArtworkHash: String?
     private var cachedArtwork: MPMediaItemArtwork?
+    private var skipIntervalsEnabled: Bool = false
+    private var skipIntervalSeconds: Double = 15.0
 
     public init() {}
 
@@ -100,6 +108,74 @@ public final class NowPlayingController {
             Task { @MainActor in self?.onRatingChanged?(scaled) }
             return .success
         }
+
+        center.changePlaybackRateCommand.supportedPlaybackRates = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+        register(center.changePlaybackRateCommand, enabled: onChangePlaybackRate != nil) { [weak self] event in
+            guard let rateEvent = event as? MPChangePlaybackRateCommandEvent else {
+                return .commandFailed
+            }
+            let rate = rateEvent.playbackRate
+            Task { @MainActor in self?.onChangePlaybackRate?(rate) }
+            return .success
+        }
+
+        register(center.changeShuffleModeCommand, enabled: onChangeShuffleMode != nil) { [weak self] event in
+            guard let shuffleEvent = event as? MPChangeShuffleModeCommandEvent else {
+                return .commandFailed
+            }
+            let enabled = shuffleEvent.shuffleType != .off
+            Task { @MainActor in self?.onChangeShuffleMode?(enabled) }
+            return .success
+        }
+
+        register(center.changeRepeatModeCommand, enabled: onChangeRepeatMode != nil) { [weak self] event in
+            guard let repeatEvent = event as? MPChangeRepeatModeCommandEvent else {
+                return .commandFailed
+            }
+            let mapped: RepeatMode
+            switch repeatEvent.repeatType {
+            case .off: mapped = .off
+            case .one: mapped = .one
+            case .all: mapped = .all
+            @unknown default: mapped = .off
+            }
+            Task { @MainActor in self?.onChangeRepeatMode?(mapped) }
+            return .success
+        }
+
+        center.bookmarkCommand.localizedTitle = "Add Bookmark"
+        center.bookmarkCommand.localizedShortTitle = "Bookmark"
+        register(center.bookmarkCommand, enabled: onBookmark != nil) { [weak self] _ in
+            Task { @MainActor in self?.onBookmark?() }
+            return .success
+        }
+
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: skipIntervalSeconds)]
+        register(center.skipForwardCommand, enabled: skipIntervalsEnabled && onSkipForward != nil) { [weak self] event in
+            let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? self?.skipIntervalSeconds ?? 15.0
+            Task { @MainActor in self?.onSkipForward?(interval) }
+            return .success
+        }
+
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipIntervalSeconds)]
+        register(center.skipBackwardCommand, enabled: skipIntervalsEnabled && onSkipBackward != nil) { [weak self] event in
+            let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? self?.skipIntervalSeconds ?? 15.0
+            Task { @MainActor in self?.onSkipBackward?(interval) }
+            return .success
+        }
+    }
+
+    /// Toggles ±N-second skip interval commands on `MPRemoteCommandCenter`.
+    /// Off by default so iOS Lock Screen keeps Next/Previous track buttons for music playback.
+    public func setSkipIntervalCommandsEnabled(_ enabled: Bool, intervalSeconds: Double = 15.0) {
+        skipIntervalsEnabled = enabled
+        skipIntervalSeconds = max(5.0, min(60.0, intervalSeconds))
+        guard isActivated else { return }
+        let center = MPRemoteCommandCenter.shared()
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: skipIntervalSeconds)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipIntervalSeconds)]
+        center.skipForwardCommand.isEnabled = enabled && onSkipForward != nil
+        center.skipBackwardCommand.isEnabled = enabled && onSkipBackward != nil
     }
 
     /// Unregisters all remote command handlers and clears `MPNowPlayingInfoCenter`.
@@ -148,21 +224,25 @@ public final class NowPlayingController {
         status: PlaybackStatus,
         elapsedSeconds: Double,
         durationSeconds: Double,
-        artworkData: Data? = nil
+        artworkData: Data? = nil,
+        playbackRate: Double = 1.0,
+        isShuffleEnabled: Bool? = nil,
+        repeatMode: RepeatMode? = nil
     ) {
         guard let track else {
             clear()
             return
         }
 
+        let effectiveRate = max(0.5, min(2.0, playbackRate))
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.displayTitle,
             MPMediaItemPropertyArtist: track.artistDisplay,
             MPMediaItemPropertyAlbumTitle: track.album,
             MPMediaItemPropertyPlaybackDuration: max(0.0, durationSeconds > 0 ? durationSeconds : track.effectiveDurationSeconds),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: max(0.0, elapsedSeconds),
-            MPNowPlayingInfoPropertyPlaybackRate: status == .playing ? 1.0 : 0.0,
-            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            MPNowPlayingInfoPropertyPlaybackRate: status == .playing ? effectiveRate : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: effectiveRate,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue
         ]
 
@@ -213,16 +293,33 @@ public final class NowPlayingController {
         #endif
 
         if isActivated {
-            MPRemoteCommandCenter.shared().likeCommand.isActive = track.isLoved
+            let remote = MPRemoteCommandCenter.shared()
+            remote.likeCommand.isActive = track.isLoved
+            if let isShuffleEnabled {
+                remote.changeShuffleModeCommand.currentShuffleType = isShuffleEnabled ? .items : .off
+            }
+            if let repeatMode {
+                switch repeatMode {
+                case .off: remote.changeRepeatModeCommand.currentRepeatType = .off
+                case .one: remote.changeRepeatModeCommand.currentRepeatType = .one
+                case .all: remote.changeRepeatModeCommand.currentRepeatType = .all
+                }
+            }
         }
     }
 
     /// Lightweight progress-only update preserving existing metadata and `MPMediaItemArtwork`.
-    public func updatePlaybackProgress(elapsedSeconds: Double, status: PlaybackStatus) {
+    public func updatePlaybackProgress(
+        elapsedSeconds: Double,
+        status: PlaybackStatus,
+        playbackRate: Double = 1.0
+    ) {
         let center = MPNowPlayingInfoCenter.default()
         guard var info = center.nowPlayingInfo else { return }
+        let effectiveRate = max(0.5, min(2.0, playbackRate))
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(0.0, elapsedSeconds)
-        info[MPNowPlayingInfoPropertyPlaybackRate] = status == .playing ? 1.0 : 0.0
+        info[MPNowPlayingInfoPropertyPlaybackRate] = status == .playing ? effectiveRate : 0.0
+        info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = effectiveRate
         center.nowPlayingInfo = info
         #if os(macOS)
         center.playbackState = mapPlaybackState(status)
@@ -244,9 +341,10 @@ public final class NowPlayingController {
 
     private func register(
         _ command: MPRemoteCommand,
+        enabled: Bool = true,
         handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus
     ) {
-        command.isEnabled = true
+        command.isEnabled = enabled
         let token = command.addTarget(handler: handler)
         commandTokens.append((command, token))
     }

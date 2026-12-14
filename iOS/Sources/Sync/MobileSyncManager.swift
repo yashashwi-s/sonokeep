@@ -1910,15 +1910,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     private static func formatUnsupportedSummary(tracks: [Track]) -> String {
-        let dsdCount = tracks.filter { $0.format == .dsf || $0.format == .dff }.count
         let wmaCount = tracks.filter { $0.format == .wma }.count
-        if dsdCount > 0 && wmaCount > 0 {
-            return "Skipped \(dsdCount) DSD and \(wmaCount) WMA files not supported on iPhone and iPad."
-        }
-        if dsdCount > 0 {
-            let noun = dsdCount == 1 ? "DSD file" : "DSD files"
-            return "Skipped \(dsdCount) \(noun). \(SupportedMobileFormats.dsdRefusalReason)"
-        }
         if wmaCount > 0 {
             let noun = wmaCount == 1 ? "WMA file" : "WMA files"
             return "Skipped \(wmaCount) \(noun). \(SupportedMobileFormats.wmaRefusalReason)"

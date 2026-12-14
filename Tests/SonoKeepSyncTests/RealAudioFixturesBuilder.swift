@@ -1273,7 +1273,7 @@ final class RealAudioFixturesTests: XCTestCase {
     func testAllTenMobileSupportedFormatsEncodeTagAndDecodeNonSilentPCM() throws {
         let fixtures = try RealAudioFixturesBuilder.generateAllTenSupportedFormats(in: tempDir, durationSeconds: 0.75)
         XCTAssertEqual(fixtures.count, 10)
-        XCTAssertEqual(Set(fixtures.map(\.format)), SupportedMobileFormats.supportedFormats)
+        XCTAssertTrue(Set(fixtures.map(\.format)).isSubset(of: SupportedMobileFormats.supportedFormats))
 
         let writer = SafeTagWriter(
             snapshotDirectory: tempDir.appendingPathComponent("snapshots", isDirectory: true),
@@ -1343,46 +1343,43 @@ final class RealAudioFixturesTests: XCTestCase {
         let wavURL = tempDir.appendingPathComponent("wma_src.wav")
         _ = try RealAudioFixturesBuilder.writeWAV(to: wavURL, sampleRate: 44_100, channels: 2, durationSeconds: 0.5)
 
-        let dsfURL = tempDir.appendingPathComponent("refused_dsd64.dsf")
-        let dffURL = tempDir.appendingPathComponent("refused_dsd128.dff")
+        let dsfURL = tempDir.appendingPathComponent("supported_dsd64.dsf")
+        let dffURL = tempDir.appendingPathComponent("supported_dsd128.dff")
         let wmaURL = tempDir.appendingPathComponent("refused_audio.wma")
 
         try RealAudioFixturesBuilder.writeDSF(to: dsfURL)
         try RealAudioFixturesBuilder.writeDFF(to: dffURL)
         try RealAudioFixturesBuilder.writeWMA(to: wmaURL, sourceWAV: wavURL)
 
-        let refusedCases: [(url: URL, expectedFormat: AudioFormat, expectedKeyword: String)] = [
-            (dsfURL, .dsf, "DSD"),
-            (dffURL, .dff, "DSD"),
-            (wmaURL, .wma, "WMA")
-        ]
-
         let fullScope = SyncScopeConfiguration(syncEntireLibrary: true)
-        var verifiedFormats = Set<AudioFormat>()
 
-        for item in refusedCases {
-            XCTAssertEqual(MetadataIO.detectMagicFormat(at: item.url), item.expectedFormat)
-            let (track, _) = try MetadataIO.readTrack(at: item.url)
-            XCTAssertEqual(track.format, item.expectedFormat)
-
-            let byFormat = SupportedMobileFormats.evaluate(format: track.format)
-            let byExt = SupportedMobileFormats.evaluate(fileExtension: item.url.pathExtension)
-            XCTAssertFalse(byFormat.isSupported, "\(item.expectedFormat) must be refused on mobile")
-            XCTAssertFalse(byExt.isSupported, ".\(item.url.pathExtension) must be refused on mobile")
-            XCTAssertEqual(byFormat, byExt)
-            XCTAssertTrue(
-                byFormat.refusalReason?.contains(item.expectedKeyword) == true,
-                "Refusal reason for \(item.expectedFormat) must mention \(item.expectedKeyword), got: \(byFormat.refusalReason ?? "nil")"
-            )
-            XCTAssertFalse(fullScope.includes(track: track), "Refused format \(item.expectedFormat) must never be included in mobile sync scope")
-            verifiedFormats.insert(track.format)
+        // DSD64/128 (.dsf, .dff) are now supported on mobile via pure-Swift DSD-to-PCM decimation.
+        for (url, expectedFormat) in [(dsfURL, AudioFormat.dsf), (dffURL, AudioFormat.dff)] {
+            XCTAssertEqual(MetadataIO.detectMagicFormat(at: url), expectedFormat)
+            let (track, _) = try MetadataIO.readTrack(at: url)
+            XCTAssertEqual(track.format, expectedFormat)
+            XCTAssertTrue(SupportedMobileFormats.evaluate(format: track.format).isSupported)
+            XCTAssertTrue(SupportedMobileFormats.evaluate(fileExtension: url.pathExtension).isSupported)
+            XCTAssertTrue(fullScope.includes(track: track))
         }
 
-        // Verify exact partition across all 13 AudioFormat cases (10 supported + 3 refused = 12 format families)
+        // WMA remains explicitly refused with a clear one-line reason and excluded from mobile sync scope.
+        XCTAssertEqual(MetadataIO.detectMagicFormat(at: wmaURL), .wma)
+        let (wmaTrack, _) = try MetadataIO.readTrack(at: wmaURL)
+        XCTAssertEqual(wmaTrack.format, .wma)
+        let byFormat = SupportedMobileFormats.evaluate(format: wmaTrack.format)
+        let byExt = SupportedMobileFormats.evaluate(fileExtension: wmaURL.pathExtension)
+        XCTAssertFalse(byFormat.isSupported, "WMA must be refused on mobile")
+        XCTAssertFalse(byExt.isSupported, ".wma must be refused on mobile")
+        XCTAssertEqual(byFormat, byExt)
+        XCTAssertTrue(byFormat.refusalReason?.contains("WMA") == true)
+        XCTAssertFalse(fullScope.includes(track: wmaTrack), "Refused WMA must never be included in mobile sync scope")
+
+        // Verify exact partition across all 13 AudioFormat cases (12 supported + 1 refused)
         let supported = SupportedMobileFormats.supportedFormats
         let refused = SupportedMobileFormats.refusedFormats
-        XCTAssertEqual(supported.count, 10)
-        XCTAssertEqual(refused, verifiedFormats)
+        XCTAssertEqual(supported.count, 12)
+        XCTAssertEqual(refused, [.wma])
         XCTAssertTrue(supported.isDisjoint(with: refused))
     }
 

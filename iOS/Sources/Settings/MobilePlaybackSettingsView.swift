@@ -39,6 +39,9 @@ public struct MobilePlaybackSettingsView: View {
     @Binding public var loudnessLevellingEnabled: Bool
     @Binding public var crossfadeEnabled: Bool
     @Binding public var crossfadeDurationSeconds: Double
+    @Binding public var matchUSBDACSampleRate: Bool
+    @Binding public var sweetFadesEnabled: Bool
+    @Binding public var gesturePreferences: MobileGesturePreferences
 
     public let loudnessScanStatus: MobileLoudnessScanStatus
     public let activeRouteKind: AudioOutputRouteKind
@@ -61,6 +64,9 @@ public struct MobilePlaybackSettingsView: View {
         loudnessLevellingEnabled: Binding<Bool>,
         crossfadeEnabled: Binding<Bool>,
         crossfadeDurationSeconds: Binding<Double>,
+        matchUSBDACSampleRate: Binding<Bool> = .constant(true),
+        sweetFadesEnabled: Binding<Bool> = .constant(false),
+        gesturePreferences: Binding<MobileGesturePreferences> = .constant(.default),
         loudnessScanStatus: MobileLoudnessScanStatus = .idle,
         activeRouteKind: AudioOutputRouteKind = .speaker,
         activeRouteName: String = "Speaker",
@@ -76,6 +82,9 @@ public struct MobilePlaybackSettingsView: View {
         self._loudnessLevellingEnabled = loudnessLevellingEnabled
         self._crossfadeEnabled = crossfadeEnabled
         self._crossfadeDurationSeconds = crossfadeDurationSeconds
+        self._matchUSBDACSampleRate = matchUSBDACSampleRate
+        self._sweetFadesEnabled = sweetFadesEnabled
+        self._gesturePreferences = gesturePreferences
         self.loudnessScanStatus = loudnessScanStatus
         self.activeRouteKind = activeRouteKind
         self.activeRouteName = activeRouteName
@@ -99,7 +108,11 @@ public struct MobilePlaybackSettingsView: View {
                 .listRowBackground(customRowBackground)
             equalizerSection
                 .listRowBackground(customRowBackground)
+            dacOutputSection
+                .listRowBackground(customRowBackground)
             crossfadeSection
+                .listRowBackground(customRowBackground)
+            gesturesSection
                 .listRowBackground(customRowBackground)
             sleepTimerSection
                 .listRowBackground(customRowBackground)
@@ -211,17 +224,30 @@ public struct MobilePlaybackSettingsView: View {
                 }
             }
         } header: {
-            Text("Equalizer")
+            Text("Equalizer & Audio Lab")
         } footer: {
-            Text("Remembers separate 10-band equalizer settings for AirPods, wired headphones, CarPlay, Bluetooth, and speaker.")
+            Text("Remembers separate EQ, AutoEQ headphone compensation, and crossfeed settings for USB DACs, AirPods, wired headphones, CarPlay, AirPlay, Bluetooth, and speaker — plus per-device profiles.")
         }
     }
 
-    // MARK: - Crossfade
+    // MARK: - USB-C DAC Output
+
+    private var dacOutputSection: some View {
+        Section {
+            Toggle("Match USB DAC Sample Rate", isOn: $matchUSBDACSampleRate)
+        } header: {
+            Text("USB-C DAC & High-Resolution Output")
+        } footer: {
+            Text("Requests iOS to match your connected USB-C DAC's hardware sample rate to each song's native rate up to 192 kHz when supported by the DAC.")
+        }
+    }
+
+    // MARK: - Crossfade & Sweet Fades
 
     private var crossfadeSection: some View {
         Section {
-            Toggle("Crossfade", isOn: $crossfadeEnabled)
+            Toggle("Sweet Fades", isOn: $sweetFadesEnabled)
+            Toggle("Fixed Crossfade", isOn: $crossfadeEnabled)
 
             if crossfadeEnabled {
                 VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
@@ -244,7 +270,34 @@ public struct MobilePlaybackSettingsView: View {
         } header: {
             Text("Transitions")
         } footer: {
-            Text("Off by default. Never crossfades consecutive album songs.")
+            Text("Sweet Fades analyzes song fade tails for smooth overlaps. Consecutive tracks on the same album always stay gapless.")
+        }
+    }
+
+    // MARK: - Now Playing Gestures
+
+    private var gesturesSection: some View {
+        Section {
+            Picker("Swipe Artwork Left / Right", selection: $gesturePreferences.swipeHorizontalAction) {
+                ForEach(MobileArtworkGestureAction.allCases) { action in
+                    Text(action.displayName).tag(action)
+                }
+            }
+            Picker("Double-Tap Artwork", selection: $gesturePreferences.doubleTapAction) {
+                ForEach(MobileArtworkGestureAction.allCases) { action in
+                    Text(action.displayName).tag(action)
+                }
+            }
+            Picker("Long-Press Artwork", selection: $gesturePreferences.longPressAction) {
+                ForEach(MobileArtworkGestureAction.allCases) { action in
+                    Text(action.displayName).tag(action)
+                }
+            }
+            Toggle("Swipe Up to Peek Queue", isOn: $gesturePreferences.swipeUpForQueuePeek)
+        } header: {
+            Text("Now Playing Gestures")
+        } footer: {
+            Text("Customize artwork gestures in Now Playing. Always free.")
         }
     }
 
@@ -288,10 +341,10 @@ public struct MobilePlaybackSettingsView: View {
     private var formatsSection: some View {
         Section {
             VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
-                Text("FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, and APE play gaplessly on device.")
+                Text("FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, and DSD64/128/256 (.dsf, .dff via pure-Swift PCM decimation) play gaplessly on device.")
                     .font(.footnote)
                     .foregroundStyle(palette.secondaryInk)
-                Text("DSD (.dsf, .dff) and WMA (.wma) are not supported on iPhone and iPad.")
+                Text("WMA (.wma) is not supported on iPhone and iPad.")
                     .font(.footnote)
                     .foregroundStyle(palette.secondaryInk)
             }

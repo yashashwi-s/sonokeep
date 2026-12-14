@@ -537,7 +537,7 @@ final class MobileSyncClientTests: XCTestCase {
         let t1 = makeTrack(title: "So What", trackNumber: 1, fileSize: Int64(f1.data.count), contentSHA256: f1.sha256, artworkHash: artSHA, isLoved: true)
         let t2 = makeTrack(title: "Freddie Freeloader", trackNumber: 2, fileSize: Int64(f2.data.count), contentSHA256: f2.sha256, artworkHash: artSHA)
         let t3 = makeTrack(title: "Blue in Green", trackNumber: 3, fileSize: Int64(f3.data.count), contentSHA256: f3.sha256, artworkHash: artSHA)
-        let unsupportedDSD = makeTrack(title: "DSD Bonus", trackNumber: 4, format: .dsf, fileSize: 100_000, contentSHA256: "deadbeef")
+        let unsupportedWMA = makeTrack(title: "WMA Bonus", trackNumber: 4, format: .wma, fileSize: 100_000, contentSHA256: "deadbeef")
 
         await handler.setFile(sha256: f1.sha256, url: f1.url)
         await handler.setFile(sha256: f2.sha256, url: f2.url)
@@ -551,9 +551,9 @@ final class MobileSyncClientTests: XCTestCase {
                 ChangeLogEntry(seq: 1, entityType: .track, entityID: t1.id.uuidString, op: .upsert),
                 ChangeLogEntry(seq: 2, entityType: .track, entityID: t2.id.uuidString, op: .upsert),
                 ChangeLogEntry(seq: 3, entityType: .track, entityID: t3.id.uuidString, op: .upsert),
-                ChangeLogEntry(seq: 4, entityType: .track, entityID: unsupportedDSD.id.uuidString, op: .upsert)
+                ChangeLogEntry(seq: 4, entityType: .track, entityID: unsupportedWMA.id.uuidString, op: .upsert)
             ],
-            tracks: [t3, t2, t1, unsupportedDSD]
+            tracks: [t3, t2, t1, unsupportedWMA]
         )
 
         _ = try await server.startSyncListener(advertiseBonjour: false)
@@ -614,7 +614,7 @@ final class MobileSyncClientTests: XCTestCase {
         let committed1 = try XCTUnwrap(fetched1)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: committed1.filePath)), f1.data)
         XCTAssertFalse(committed1.isOffline)
-        let fetchedUnsupported = try await db.fetchTrack(id: unsupportedDSD.id)
+        let fetchedUnsupported = try await db.fetchTrack(id: unsupportedWMA.id)
         XCTAssertNil(fetchedUnsupported)
 
         // Idle timer was enabled during foreground sync and restored to false upon completion

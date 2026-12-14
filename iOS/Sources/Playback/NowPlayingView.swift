@@ -39,6 +39,15 @@ public struct NowPlayingView: View {
             }
         )
     }
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+    @State private var queueDetent: PresentationDetent = .medium
+    @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
+    @State private var showingDrive = false
+    @State private var showingPractice = false
+    @State private var showingSignalPath = false
+    @State private var feedback: ArtworkFeedback?
     @State private var showingEQSheet = false
     @State private var showingSleepTimerSheet = false
 
@@ -57,19 +66,23 @@ public struct NowPlayingView: View {
     }
 
     private var activeRouteEQSettings: EQSettings {
-        controller.perRouteEQ.settings(for: controller.telemetry.outputRouteKind)
+        controller.activeEQSettings
     }
 
     private var isActiveRouteDSPActive: Bool {
-        let settings = activeRouteEQSettings
-        return settings.isEnabled
-            || settings.headphoneProfileID != nil
-            || settings.crossfeedPreset != .off
+        (!controller.isEQBypassedForCompare && activeRouteEQSettings.isEffectivelyActive)
+            || controller.stereoMatrixSettings.isEffectivelyActive
+            || controller.convolutionSettings.isEffectivelyActive
     }
 
     private var activeRouteDSPAccessibilityValue: String {
         let settings = activeRouteEQSettings
         var activeParts: [String] = []
+        if controller.stereoMatrixSettings.isEffectivelyActive { activeParts.append("Stereo matrix on") }
+        if controller.convolutionSettings.isEffectivelyActive { activeParts.append("Convolution on") }
+        if controller.isEQBypassedForCompare {
+            return (activeParts + ["Equalizer bypassed"]).joined(separator: ", ")
+        }
         if settings.isEnabled { activeParts.append("Equalizer on") }
         if settings.headphoneProfileID != nil { activeParts.append("Headphone profile on") }
         if settings.crossfeedPreset != .off { activeParts.append("Crossfeed on") }
@@ -111,10 +124,36 @@ public struct NowPlayingView: View {
         }
         .onChange(of: stage) { _, _ in lyricsHidden = false; panel.wrappedValue = nil }
         .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
-        .sheet(isPresented: showingQueue) {
+        .overlay {
+            if let feedback {
+                Label(feedback.text, systemImage: feedback.symbol)
+                    .font(.headline)
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(.regularMaterial, in: Capsule())
+                    .allowsHitTesting(false)
+                    .task(id: feedback.id) {
+                        UIAccessibility.post(notification: .announcement, argument: feedback.text)
+                        do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
+                        self.feedback = nil
+                    }
+            }
+        }
+        .sheet(item: $syncSource) { source in
+            MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
+        }
+        .fullScreenCover(isPresented: $showingDrive) {
+            MobileDriveModeView(controller: controller)
+        }
+        .sheet(isPresented: $showingPractice) {
+            MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()
+        }
+        .sheet(isPresented: $showingSignalPath) {
+            SignalPathSheet(controller: controller).mobileSheetTheme()
+        }
+        .sheet(isPresented: showingQueue, onDismiss: { queueDetent = .medium }) {
             QueueAndSavedQueuesSheet(controller: controller,
                                      initialTab: panel.wrappedValue == .savedQueues ? .savedQueues : .upNext)
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.fraction(0.42), .medium, .large], selection: $queueDetent)
                 .presentationBackground(.regularMaterial)
                 .mobileSheetTheme()
         }
@@ -162,22 +201,20 @@ public struct NowPlayingView: View {
             if showingLyrics {
                 // Keep LyricsView as the sole vertical ScrollView at Accessibility Dynamic Type sizes.
                 VStack(spacing: 8) {
-                    compactHeaderForLyrics(track: track)
-                        .padding(.horizontal, 16)
                     liveLyrics
-                    controls(track, compact: true)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 10)
+                    if size.height >= 500 {
+                        controls(track, compact: true).padding(.horizontal, 16)
+                    } else {
+                        transportAndUtility(compact: true).padding(.horizontal, 16)
+                    }
                 }
             } else {
                 ScrollView {
                     VStack(spacing: 16) {
                         trackMetadataAndLoveRow(for: track)
+                        if stage != .technicalConsole { formatTelemetryBadge }
                         controls(track, compact: false)
                         artworkSection(for: track, maxEdge: 200)
-                        if stage != .technicalConsole {
-                            formatTelemetryBadge
-                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -227,9 +264,11 @@ public struct NowPlayingView: View {
 
     private var liveLyrics: some View {
         NowPlayingLiveLyricsView(
-            clock: controller.clock, lyrics: controller.currentLyrics,
-            syncedLines: controller.parsedSyncedLyrics, onSeek: { controller.seek(to: $0) }
-        )
+            clock: controller.clock, controller: controller
+        ) {
+            guard let track = controller.currentTrack else { return }
+            syncSource = .init(track: track, lyrics: controller.currentLyrics, syncedLines: controller.parsedSyncedLyrics)
+        }
         .id(currentTrackIdentity)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -238,29 +277,50 @@ public struct NowPlayingView: View {
         VStack(spacing: compact ? 6 : 14) {
             NowPlayingScrubberView(
                 clock: controller.clock, fallbackDuration: track.effectiveDurationSeconds,
+                playbackRate: controller.playbackRate, isLooping: controller.isABLoopActive,
+                abLoopStart: controller.abLoopStartSeconds, abLoopEnd: controller.abLoopEndSeconds,
+                bookmarkPositions: controller.currentTrackBookmarks.map(\.positionSeconds),
+                onPractice: { showingPractice = true },
                 onSeek: { controller.seek(to: $0) }
             )
             .id("\(controller.currentQueueIndex)-\(track.id.uuidString)")
-            transportControls
-            utilityActionBar
+            transportAndUtility(compact: compact)
         }
         .frame(maxWidth: 430)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    // MARK: - Subtle Album-Art Background Wash (Zero Glows / Zero Gradients)
+    private func transportAndUtility(compact: Bool) -> some View {
+        VStack(spacing: compact ? 6 : 14) {
+            transportControls
+            utilityActionBar
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
+            let delta = drag.translation
+            guard controller.gesturePreferences.swipeUpForQueuePeek,
+                  delta.height < -56, -delta.height > abs(delta.width) * 1.5 else { return }
+            queueDetent = .fraction(0.42)
+            panel.wrappedValue = .upNext
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        })
+    }
+
+    // MARK: - Cached artwork tint
 
     private var subtleBackgroundWash: some View {
         ZStack {
             palette.canvasBackground
-            palette.studio.transportBackground.color
+            if colorScheme == .dark, !reduceTransparency, contrast == .standard, !palette.increaseContrast,
+               let tint = controller.currentArtworkTintColor {
+                tint.opacity(0.075)
+            }
         }
     }
 
     // MARK: - Top Bar & Error Banner
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: 2) {
             Button {
                 if let onDismiss {
                     onDismiss()
@@ -277,8 +337,18 @@ public struct NowPlayingView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Close Now Playing")
 
-            Spacer()
+            if controller.currentTrack != nil {
+                Menu {
+                    Button("Study / Practice", systemImage: "repeat") { showingPractice = true }
+                    Button("Drive Mode", systemImage: "car") { showingDrive = true }
+                    Button("Signal Path", systemImage: "waveform.path") { showingSignalPath = true }
+                } label: {
+                    Image(systemName: "speedometer").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Listening modes and signal path")
+            }
 
+            Spacer(minLength: 0)
             if let track = controller.currentTrack, !track.album.isEmpty {
                 Text(track.album)
                     .font(.caption.weight(.medium))
@@ -291,6 +361,13 @@ public struct NowPlayingView: View {
             }
 
             Spacer()
+
+            if controller.currentTrack != nil {
+                Button { showingDrive = true } label: {
+                    Image(systemName: "car").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Drive Mode")
+            }
 
             if let track = controller.currentTrack, let library {
                 NowPlayingSongMenu(track: track, store: library)
@@ -377,59 +454,91 @@ public struct NowPlayingView: View {
         if stage == .linerNotes {
             MobileLinerNotes(track: track)
         } else {
-        switch visualStyle {
-        case .standard:
-            artworkSquare(cornerRadius: palette.radius, maxDimension: min(edge, 320))
-        case .fullBleedArtwork:
-            artworkSquare(cornerRadius: 0, maxDimension: edge, showsBorder: false)
-        case .technicalConsole:
-            VStack {
-            HStack(alignment: .center, spacing: 16) {
-                artworkSquare(cornerRadius: 10, maxDimension: min(edge, 108))
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(controller.telemetry.codecName.isEmpty ? track.format.displayName : controller.telemetry.codecName)
-                        .font(.title3.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(palette.primaryInk)
-                    if controller.telemetry.bitDepth > 0 && controller.telemetry.sampleRateHz > 0 {
-                        Text("\(controller.telemetry.bitDepth)-bit / \(MobileDesignTokens.formatSampleRate(hz: controller.telemetry.sampleRateHz))")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(palette.secondaryInk)
+            switch visualStyle {
+            case .standard:
+                artworkSquare(cornerRadius: palette.radius, maxDimension: min(edge, 320))
+            case .fullBleedArtwork:
+                artworkSquare(cornerRadius: 0, maxDimension: edge, showsBorder: false)
+            case .technicalConsole:
+                VStack {
+                    HStack(alignment: .center, spacing: 16) {
+                        artworkSquare(cornerRadius: 10, maxDimension: min(edge, 108))
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(controller.telemetry.codecName.isEmpty ? track.format.displayName : controller.telemetry.codecName)
+                                .font(.title3.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(palette.primaryInk)
+                            if controller.telemetry.bitDepth > 0 && controller.telemetry.sampleRateHz > 0 {
+                                Text("\(controller.telemetry.bitDepth)-bit / \(MobileDesignTokens.formatSampleRate(hz: controller.telemetry.sampleRateHz))")
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                            Text(controller.telemetry.outputRouteName)
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
+                            if let rg = controller.telemetry.replayGainDB {
+                                Text(String(format: "Loudness %+.1f dB", rg))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Text(controller.telemetry.outputRouteName)
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryInk)
-                    if let rg = controller.telemetry.replayGainDB {
-                        Text(String(format: "Loudness %+.1f dB", rg))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(palette.secondaryInk)
+                    .padding(14)
+                    .background(palette.surfaceBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    if studio.value.meters { MobileSpectrum(levels: true) }
+                    MobilePlayerBadges(track: track, telemetry: controller.telemetry, technical: true)
+                }
+            case .vinylDisc:
+                let diameter = min(edge, 280)
+                ZStack {
+                    Circle()
+                        .fill(Color(.secondarySystemFill))
+                        .frame(width: diameter, height: diameter)
+                    ForEach(1..<7) { i in
+                        Circle().stroke(palette.separator, lineWidth: 0.7).frame(width: diameter * (0.56 + CGFloat(i) * 0.06))
                     }
+                    artworkCircle(diameter: diameter * 0.52)
+                    Circle()
+                        .fill(palette.canvasBackground)
+                        .frame(width: diameter * 0.09, height: diameter * 0.09)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
             }
-            .padding(14)
-            .background(palette.surfaceBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            if studio.value.meters { MobileSpectrum(levels: true) }
-            MobilePlayerBadges(track: track, telemetry: controller.telemetry, technical: true)
-            }
-        case .vinylDisc:
-            let diameter = min(edge, 280)
-            ZStack {
-                Circle()
-                    .fill(Color(.secondarySystemFill))
-                    .frame(width: diameter, height: diameter)
-                ForEach(1..<7) { i in
-                    Circle().stroke(palette.separator, lineWidth: 0.7).frame(width: diameter * (0.56 + CGFloat(i) * 0.06))
-                }
-                artworkCircle(diameter: diameter * 0.52)
-                Circle()
-                    .fill(palette.canvasBackground)
-                    .frame(width: diameter * 0.09, height: diameter * 0.09)
-            }
-            .accessibilityHidden(true)
         }
     }
 
+    private func performArtworkAction(_ action: MobileArtworkGestureAction, previous: Bool) {
+        switch action {
+        case .none: break
+        case .nextPreviousTrack:
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            Task {
+                if previous { await controller.previousTrack() }
+                else { await controller.nextTrack() }
+            }
+        case .playPause: controller.togglePlayPause()
+        case .toggleLyrics: toggleLyrics()
+        case .showSignalPath: showingSignalPath = true
+        case .loveTrack:
+            let trackID = controller.currentTrack?.id
+            let loved = !controller.isCurrentTrackLoved
+            Task {
+                await controller.toggleLoveCurrentTrack()
+                guard controller.currentTrack?.id == trackID, controller.isCurrentTrackLoved == loved else { return }
+                MobileHaptics.loveToggled(isLoved: loved, reduceMotion: reduceMotion)
+                feedback = ArtworkFeedback(text: loved ? "Loved" : "Removed from Loved",
+                                           symbol: loved ? "heart.fill" : "heart")
+            }
+        case .addBookmark:
+            let position = controller.currentTime
+            Task {
+                if let bookmark = await controller.addBookmark(at: position),
+                   controller.currentTrackBookmarks.contains(where: { $0.id == bookmark.id }) {
+                    feedback = ArtworkFeedback(text: "Bookmark added", symbol: "bookmark.fill")
+                }
+            }
+        }
     }
 
     private func artworkSquare(
@@ -460,7 +569,7 @@ public struct NowPlayingView: View {
                     .strokeBorder(palette.separator.opacity(0.35), lineWidth: 0.5)
             }
         }
-        .accessibilityHidden(true)
+        .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
     }
 
     private func artworkCircle(diameter: CGFloat) -> some View {
@@ -549,7 +658,43 @@ public struct NowPlayingView: View {
     }
 
     @ViewBuilder private var formatTelemetryBadge: some View {
-        if let track = controller.currentTrack { MobilePlayerBadges(track: track, telemetry: controller.telemetry) }
+        let telemetry = controller.telemetry
+        let flags = studio.value.badges
+        let verdict = telemetry.signalPathVerdict
+        VStack(spacing: 0) {
+            Button { showingSignalPath = true } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(telemetry.sampleRateHz > 0 ? verdict.indicatorColor : Color.secondary)
+                        .frame(width: 8, height: 8)
+                    VStack(spacing: 2) {
+                        Text(signalLabel).font(.caption.monospacedDigit())
+                        if differentiateWithoutColor && telemetry.sampleRateHz > 0 {
+                            Text(verdict.displayName).font(.caption.weight(.semibold))
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(palette.surfaceBackground, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Signal path")
+            .accessibilityValue(telemetry.sampleRateHz > 0 ? verdict.displayName + ", " + signalLabel : signalLabel)
+            if let track = controller.currentTrack, flags.dr || flags.rating {
+                MobilePlayerBadges(track: track, telemetry: telemetry, technical: true)
+            }
+        }
+    }
+
+    private var signalLabel: String {
+        var telemetry = controller.telemetry
+        let flags = studio.value.badges
+        if !flags.route { telemetry.outputRouteName = "" }
+        let label = flags.file ? telemetry.formattedBadge : telemetry.outputRouteName
+        return label.isEmpty ? "Signal Path" : label
     }
 
     // MARK: - Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat)
@@ -679,14 +824,14 @@ public struct NowPlayingView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Equalizer")
+            .accessibilityLabel("Equalizer and Audio Lab")
             .accessibilityValue(activeRouteDSPAccessibilityValue)
 
             Spacer(minLength: 0)
 
             NowPlayingSleepTimerButton(
                 clock: controller.clock,
-                sleepTimerEndOfSong: controller.sleepTimerEndOfSong,
+                mode: controller.sleepTimerMode,
                 isAccessibilitySize: typeSize.isAccessibilitySize,
                 accentColor: palette.accentColor,
                 secondaryColor: palette.secondaryInk
@@ -733,19 +878,19 @@ public struct NowPlayingView: View {
 /// never invalidate `NowPlayingView` or the root shell.
 private struct NowPlayingSleepTimerButton: View {
     @ObservedObject var clock: MobilePlaybackClock
-    let sleepTimerEndOfSong: Bool
+    let mode: MobileSleepTimerMode
     let isAccessibilitySize: Bool
     let accentColor: Color
     let secondaryColor: Color
     let onTap: () -> Void
 
     private var hasActiveTimer: Bool {
-        sleepTimerEndOfSong || clock.sleepTimerRemainingSeconds != nil
+        mode != .off
     }
 
     private var accessibilityLabelText: String {
-        if sleepTimerEndOfSong {
-            return "Sleep timer set to end of this song"
+        if mode != .timed && mode != .off {
+            return "Sleep timer, \(mode.shortLabel)"
         }
         if let rem = clock.sleepTimerRemainingSeconds {
             return "Sleep timer, \(SleepTimerSheet.spokenCountdown(rem)) remaining"
@@ -761,7 +906,7 @@ private struct NowPlayingSleepTimerButton: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(accentColor)
                         .frame(minWidth: 44, minHeight: 44)
-                } else if sleepTimerEndOfSong && !isAccessibilitySize {
+                } else if hasActiveTimer && !isAccessibilitySize {
                     Text("End")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(accentColor)
@@ -784,6 +929,12 @@ private struct NowPlayingSleepTimerButton: View {
 private struct NowPlayingScrubberView: View {
     @ObservedObject var clock: MobilePlaybackClock
     let fallbackDuration: Double
+    let playbackRate: Double
+    let isLooping: Bool
+    let abLoopStart: Double?
+    let abLoopEnd: Double?
+    let bookmarkPositions: [Double]
+    let onPractice: () -> Void
     let onSeek: (Double) -> Void
 
     @State private var isScrubbing = false
@@ -805,6 +956,8 @@ private struct NowPlayingScrubberView: View {
                     set: { scrubTime = $0 }
                 ),
                 in: 0...max(1.0, effectiveDuration),
+                abLoopStart: abLoopStart, abLoopEnd: abLoopEnd,
+                bookmarkPositions: bookmarkPositions,
                 onEditingChanged: { editing in
                     isScrubbing = editing
                     if !editing {
@@ -826,7 +979,27 @@ private struct NowPlayingScrubberView: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Elapsed \(formatSpokenTime(displayedTime))")
-                Spacer()
+                Spacer(minLength: 4)
+                if playbackRate != 1 || isLooping || !bookmarkPositions.isEmpty {
+                    Button(action: onPractice) {
+                        HStack(spacing: 6) {
+                            if playbackRate != 1 { Text(playbackRate.formatted() + "×") }
+                            if isLooping { Text("A–B") }
+                            if !bookmarkPositions.isEmpty {
+                                Label("\(bookmarkPositions.count)", systemImage: "bookmark.fill")
+                            }
+                        }
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(.quaternary, in: Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Study and practice")
+                    .accessibilityValue("\(playbackRate.formatted()) times, \(isLooping ? "looping, " : "")\(bookmarkPositions.count) bookmarks")
+                    Spacer(minLength: 4)
+                }
                 Text("-\(formatTime(max(0.0, effectiveDuration - displayedTime)))")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -847,16 +1020,76 @@ private struct NowPlayingScrubberView: View {
 
 private struct NowPlayingLiveLyricsView: View {
     @ObservedObject var clock: MobilePlaybackClock
-    let lyrics: LyricsData
-    let syncedLines: [SyncedLyricLine]
-    let onSeek: (Double) -> Void
+    @ObservedObject var controller: MobilePlaybackController
+    let onOpenTapSync: () -> Void
 
     var body: some View {
         LyricsView(
-            lyrics: lyrics,
-            syncedLines: syncedLines,
+            lyrics: controller.currentLyrics,
+            syncedLines: controller.parsedSyncedLyrics,
             currentTime: clock.currentTime,
-            onSeek: onSeek
+            onSeek: { controller.seek(to: $0) },
+            lyricsOffsetSeconds: controller.lyricsOffsetSeconds,
+            onNudgeOffset: { controller.nudgeLyricsOffset(by: $0) },
+            onResetOffset: { controller.resetLyricsOffset() },
+            onOpenTapSync: onOpenTapSync
         )
+    }
+}
+
+private struct ArtworkFeedback: Identifiable {
+    let id = UUID()
+    let text: String
+    let symbol: String
+}
+
+private struct ArtworkGestures: ViewModifier {
+    let preferences: MobileGesturePreferences
+    let perform: (MobileArtworkGestureAction, Bool) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var motion = Motion()
+
+    private struct Motion {
+        var horizontal: Bool?
+        var offset: CGFloat = 0
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: reduceMotion ? 0 : motion.offset)
+            .animation(reduceMotion || motion.horizontal != nil ? nil : .spring(duration: 0.28), value: motion.offset)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.55, maximumDistance: 12)
+                    .onEnded { _ in perform(preferences.longPressAction, false) }
+                    .exclusively(before: swipe)
+            )
+            .simultaneousGesture(TapGesture(count: 2).onEnded { perform(preferences.doubleTapAction, false) })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Album artwork")
+            .accessibilityActions {
+                if preferences.doubleTapAction != .none {
+                    Button(preferences.doubleTapAction.displayName) { perform(preferences.doubleTapAction, false) }
+                }
+                if preferences.longPressAction != .none && preferences.longPressAction != preferences.doubleTapAction {
+                    Button(preferences.longPressAction.displayName) { perform(preferences.longPressAction, false) }
+                }
+            }
+    }
+
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 14, coordinateSpace: .global)
+            .updating($motion) { drag, state, _ in
+                guard preferences.swipeHorizontalAction != .none else { return }
+                let delta = drag.translation
+                if state.horizontal == nil { state.horizontal = abs(delta.width) > abs(delta.height) * 1.4 }
+                if state.horizontal == true { state.offset = min(36, max(-36, delta.width * 0.28)) }
+            }
+            .onEnded { drag in
+                let delta = drag.translation
+                guard motion.horizontal == true, abs(delta.width) >= 64,
+                      abs(delta.width) > abs(delta.height) else { return }
+                perform(preferences.swipeHorizontalAction, delta.width > 0)
+            }
     }
 }

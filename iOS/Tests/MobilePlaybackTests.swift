@@ -126,7 +126,7 @@ final class MobilePlaybackTests: XCTestCase {
     @MainActor
     func testSupportedFormatsAndExplicitDSDWMARefusal() async throws {
         let supported: [AudioFormat] = [
-            .flac, .alac, .aac, .mp3, .wav, .aiff, .ogg, .opus, .wavpack, .ape
+            .flac, .alac, .aac, .mp3, .wav, .aiff, .ogg, .opus, .wavpack, .ape, .dsf, .dff
         ]
         for format in supported {
             let url = tempDir.appendingPathComponent("sample.\(format.defaultFileExtension)")
@@ -134,24 +134,19 @@ final class MobilePlaybackTests: XCTestCase {
             XCTAssertTrue(decision.isSupported, "Expected \(format.displayName) to be supported on iOS")
         }
 
-        // Explicitly refused DSD (.dsf, .dff) and WMA (.wma)
+        // Explicitly refused WMA (.wma) while DSD (.dsf, .dff) are supported via pure-Swift PCM decimation
         let dsfTrack = makeTrack(url: tempDir.appendingPathComponent("hi.dsf"), title: "DSF", format: .dsf)
         let dffTrack = makeTrack(url: tempDir.appendingPathComponent("hi.dff"), title: "DFF", format: .dff)
         let wmaTrack = makeTrack(url: tempDir.appendingPathComponent("legacy.wma"), title: "WMA", format: .wma)
 
-        let dsfDecision = MobileAudioEngine.validateFormat(for: dsfTrack)
-        XCTAssertFalse(dsfDecision.isSupported)
-        XCTAssertEqual(dsfDecision.refusalReason, SupportedMobileFormats.dsdRefusalReason)
-
-        let dffDecision = MobileAudioEngine.validateFormat(for: dffTrack)
-        XCTAssertFalse(dffDecision.isSupported)
-        XCTAssertEqual(dffDecision.refusalReason, SupportedMobileFormats.dsdRefusalReason)
+        XCTAssertTrue(MobileAudioEngine.validateFormat(for: dsfTrack).isSupported)
+        XCTAssertTrue(MobileAudioEngine.validateFormat(for: dffTrack).isSupported)
 
         let wmaDecision = MobileAudioEngine.validateFormat(for: wmaTrack)
         XCTAssertFalse(wmaDecision.isSupported)
         XCTAssertEqual(wmaDecision.refusalReason, SupportedMobileFormats.wmaRefusalReason)
 
-        // Controller surfaces clear one-line refusal error and refuses playback
+        // Controller surfaces clear one-line refusal error and refuses WMA playback
         let db = try LibraryDatabase(inMemory: true)
         let controller = MobilePlaybackController(
             database: db,
@@ -159,9 +154,6 @@ final class MobilePlaybackTests: XCTestCase {
             userDefaults: makeIsolatedUserDefaults(),
             enableSystemIntegration: false
         )
-        await controller.play(tracks: [dsfTrack], startingAt: 0)
-        XCTAssertFalse(controller.isPlaying)
-        XCTAssertEqual(controller.lastPlaybackError, SupportedMobileFormats.dsdRefusalReason)
 
         await controller.play(tracks: [wmaTrack], startingAt: 0)
         XCTAssertFalse(controller.isPlaying)
@@ -892,6 +884,161 @@ final class MobilePlaybackTests: XCTestCase {
         await router.togglePlayPause()
         try await Task.sleep(nanoseconds: 60_000_000)
         XCTAssertTrue(controller.isPlaying)
+        controller.stopPlayback()
+    }
+
+    // MARK: - Wave M2 Tests (USB DAC, Per-Device EQ, Curve Math, Audio Lab, Loop, Bookmarks, Sleep Modes, Signal Path)
+
+    func testWaveM2USBDACAndAirPlayRouteClassificationAndSignalPathVerdicts() {
+        XCTAssertEqual(MobileAudioEngine.classifyPort(portType: .usbAudio, portName: "Chord Mojo 2"), .usbDAC)
+        XCTAssertEqual(MobileAudioEngine.classifyPort(portType: .airPlay, portName: "Living Room HomePod"), .airPlay)
+        XCTAssertEqual(MobileAudioEngine.classifyPort(portType: .bluetoothA2DP, portName: "AirPods Pro"), .airPods)
+
+        // Honest Signal Path Verdicts
+        let directUSB = MobilePlaybackTelemetry(
+            codecName: "FLAC",
+            bitDepth: 24,
+            sampleRateHz: 96_000,
+            outputRouteName: "Chord Mojo 2",
+            outputRouteKind: .usbDAC,
+            outputSampleRateHz: 96_000,
+            audioSessionSampleRateHz: 96_000,
+            isLosslessSource: true,
+            activeDSPStages: []
+        )
+        XCTAssertEqual(directUSB.signalPathVerdict, .losslessDirect)
+        XCTAssertEqual(directUSB.signalPathStages.count, 6)
+
+        var processedUSB = directUSB
+        processedUSB.activeDSPStages = ["Equalizer"]
+        XCTAssertEqual(processedUSB.signalPathVerdict, .losslessProcessed)
+
+        var resampledUSB = directUSB
+        resampledUSB.audioSessionSampleRateHz = 48_000
+        XCTAssertEqual(resampledUSB.signalPathVerdict, .resampled)
+
+        var dsdUSB = directUSB
+        dsdUSB.isDSDSource = true
+        dsdUSB.dsdRateLabel = "DSD64"
+        dsdUSB.sampleRateHz = 2_822_400
+        dsdUSB.outputSampleRateHz = 88_200
+        dsdUSB.audioSessionSampleRateHz = 88_200
+        XCTAssertEqual(dsdUSB.signalPathVerdict, .dsdToPCM)
+
+        var bluetoothWireless = directUSB
+        bluetoothWireless.outputRouteKind = .airPods
+        bluetoothWireless.outputRouteName = "AirPods Pro 2"
+        XCTAssertEqual(bluetoothWireless.signalPathVerdict, .lossyWireless)
+    }
+
+    func testWaveM2EqualizerFrequencyResponseCurveAndClippingAdvisor() {
+        let freqs = EqualizerDSP.logarithmicPlotFrequencies(count: 64)
+        XCTAssertEqual(freqs.count, 64)
+        XCTAssertEqual(freqs.first ?? 0, 20.0, accuracy: 0.1)
+        XCTAssertEqual(freqs.last ?? 0, 20_000.0, accuracy: 1.0)
+
+        var eq = EQSettings(isEnabled: true, presetID: "custom", preampDb: 0.0)
+        eq.graphicGainsDb[5] = 6.0 // +6 dB @ 1 kHz
+        let curve = EqualizerDSP.frequencyResponseCurve(settings: eq, frequenciesHz: [1_000.0], sampleRate: 48_000.0)
+        XCTAssertEqual(curve.count, 1)
+        XCTAssertEqual(curve[0], 6.0, accuracy: 0.35)
+
+        let (peakBoost, recommendedPreamp) = EqualizerDSP.peakBoostAndRecommendedPreamp(for: eq, sampleRate: 48_000.0)
+        XCTAssertGreaterThan(peakBoost, 5.5)
+        XCTAssertLessThanOrEqual(recommendedPreamp, -6.0)
+    }
+
+    @MainActor
+    func testWaveM2PerDeviceEQCompareUndoStereoMatrixBookmarksABLoopAndSleepModes() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let source = LibrarySource(name: "WaveM2", rootPath: tempDir.path)
+        try await db.upsertSource(source)
+
+        let wav1 = tempDir.appendingPathComponent("m2_album1_t1.wav")
+        let wav2 = tempDir.appendingPathComponent("m2_album2_t1.wav")
+        try writePhaseContinuousWAV(to: wav1, sampleRate: 48_000, frameCount: 48_000 * 3)
+        try writePhaseContinuousWAV(to: wav2, sampleRate: 48_000, frameCount: 48_000 * 3)
+
+        var t1 = makeTrack(url: wav1, title: "Track One", album: "Album A", albumArtist: "Artist A", trackNumber: 1, durationSeconds: 3.0)
+        t1.sourceID = source.id
+        var t2 = makeTrack(url: wav2, title: "Track Two", album: "Album B", albumArtist: "Artist B", trackNumber: 1, durationSeconds: 3.0)
+        t2.sourceID = source.id
+        try await db.upsertTrack(t1)
+        try await db.upsertTrack(t2)
+
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: engine,
+            musicDirectoryURL: tempDir,
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+
+        // 1. Per-device EQ override, Compare A/B bypass, and Undo
+        controller.handleRouteChange(kind: .usbDAC, name: "Qudelix-5K")
+        XCTAssertFalse(controller.hasDeviceEQOverride(for: "Qudelix-5K"))
+        controller.setUseDeviceEQOverride(true, forDeviceName: "Qudelix-5K", fallbackRoute: .usbDAC)
+        XCTAssertTrue(controller.hasDeviceEQOverride(for: "Qudelix-5K"))
+
+        var customEQ = EQSettings(isEnabled: true, presetID: "custom", preampDb: -3.0)
+        customEQ.graphicGainsDb[0] = 4.5
+        controller.updateEQSettings(customEQ, for: .usbDAC, deviceName: "Qudelix-5K")
+        XCTAssertEqual(controller.activeEQSettings.graphicGainsDb[0], 4.5, accuracy: 0.01)
+        XCTAssertTrue(engine.equalizerDSP.isEffectivelyActive)
+
+        // Compare A/B bypass disables live DSP without losing saved settings
+        controller.isEQBypassedForCompare = true
+        XCTAssertFalse(engine.equalizerDSP.isEffectivelyActive)
+        controller.isEQBypassedForCompare = false
+        XCTAssertTrue(engine.equalizerDSP.isEffectivelyActive)
+
+        // Reset + Undo restores previous curve cleanly
+        controller.resetEQSettings(for: .usbDAC, deviceName: "Qudelix-5K")
+        XCTAssertFalse(controller.activeEQSettings.isEnabled)
+        XCTAssertTrue(controller.canUndoEQChange)
+        controller.undoLastEQChange()
+        XCTAssertTrue(controller.activeEQSettings.isEnabled)
+        XCTAssertEqual(controller.activeEQSettings.graphicGainsDb[0], 4.5, accuracy: 0.01)
+
+        // 2. Stereo Matrix DSP active in engine & telemetry
+        controller.stereoMatrixSettings = StereoMatrixSettings(isEnabled: true, balance: 0.5, monoDownmix: true, stereoWidth: 1.0, headroomDb: -3.0)
+        XCTAssertTrue(engine.stereoMatrixDSP.isAudioThreadActive)
+        XCTAssertTrue(controller.telemetry.activeDSPStages.contains(where: { $0.contains("Stereo Matrix") }))
+
+        // 3. Playback speed, A-B loop, Track Bookmarks, Lyrics offset, LRC sidecar save
+        await controller.play(tracks: [t1, t2], startingAt: 0)
+        controller.playbackRate = 1.25
+        XCTAssertEqual(engine.playbackRate, 1.25, accuracy: 0.001)
+
+        controller.setABLoopStart(at: 0.5)
+        controller.setABLoopEnd(at: 1.5)
+        XCTAssertTrue(controller.isABLoopActive)
+        controller.clearABLoop()
+        XCTAssertFalse(controller.isABLoopActive)
+
+        let bm = await controller.addBookmark(name: "Solo Entry", at: 1.2)
+        XCTAssertNotNil(bm)
+        XCTAssertEqual(controller.currentTrackBookmarks.count, 1)
+        XCTAssertEqual(controller.currentTrackBookmarks.first?.name, "Solo Entry")
+        if let bm {
+            await controller.deleteBookmark(bm)
+        }
+        XCTAssertEqual(controller.currentTrackBookmarks.count, 0)
+
+        controller.nudgeLyricsOffset(by: 0.25)
+        XCTAssertEqual(controller.lyricsOffsetSeconds, 0.25, accuracy: 0.001)
+        try await controller.saveSyncedLRC("[00:00.50]First line\n[00:01.50]Second line\n", for: t1)
+        XCTAssertEqual(controller.parsedSyncedLyrics.count, 2)
+
+        // 4. End of Album & End of Queue sleep timers
+        controller.setSleepTimerEndOfAlbum()
+        XCTAssertEqual(controller.sleepTimerMode, .endOfAlbum)
+        controller.setSleepTimerEndOfQueue()
+        XCTAssertEqual(controller.sleepTimerMode, .endOfQueue)
+        controller.cancelSleepTimer()
+        XCTAssertEqual(controller.sleepTimerMode, .off)
+
         controller.stopPlayback()
     }
 }

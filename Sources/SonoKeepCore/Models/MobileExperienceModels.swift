@@ -150,13 +150,15 @@ public struct HomeSectionConfig: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Per-Route EQ (AirPods, Wired, CarPlay, Bluetooth, Speaker)
+// MARK: - Per-Route & Per-Device EQ (USB DAC, AirPods, Wired, CarPlay, AirPlay, Bluetooth, Speaker)
 
 /// Output route categories for automatic per-route EQ switching on iOS and iPadOS.
 public enum AudioOutputRouteKind: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case usbDAC
     case airPods
     case wiredHeadphones
     case carPlay
+    case airPlay
     case bluetooth
     case speaker
 
@@ -164,9 +166,11 @@ public enum AudioOutputRouteKind: String, Codable, CaseIterable, Sendable, Hasha
 
     public var displayName: String {
         switch self {
+        case .usbDAC: return "USB DAC"
         case .airPods: return "AirPods"
         case .wiredHeadphones: return "Wired Headphones"
         case .carPlay: return "CarPlay"
+        case .airPlay: return "AirPlay"
         case .bluetooth: return "Bluetooth"
         case .speaker: return "Speaker"
         }
@@ -174,16 +178,39 @@ public enum AudioOutputRouteKind: String, Codable, CaseIterable, Sendable, Hasha
 
     public var systemImage: String {
         switch self {
+        case .usbDAC: return "cable.connector"
         case .airPods: return "airpodspro"
         case .wiredHeadphones: return "headphones"
         case .carPlay: return "car.fill"
+        case .airPlay: return "airplayaudio"
         case .bluetooth: return "dot.radiowaves.left.and.right"
         case .speaker: return "speaker.wave.2.fill"
         }
     }
+
+    /// True when the transport path can carry wired/lossless headphones or external DACs
+    /// where AutoEQ headphone compensation and BS2B crossfeed are meaningful.
+    public var supportsHeadphoneDSP: Bool {
+        switch self {
+        case .usbDAC, .wiredHeadphones, .airPods, .bluetooth:
+            return true
+        case .speaker, .carPlay, .airPlay:
+            return false
+        }
+    }
+
+    /// True when the transport typically uses lossy wireless compression (Bluetooth AAC/SBC).
+    public var isLossyWirelessTransport: Bool {
+        switch self {
+        case .airPods, .bluetooth:
+            return true
+        case .usbDAC, .wiredHeadphones, .carPlay, .airPlay, .speaker:
+            return false
+        }
+    }
 }
 
-/// Complete EQ + DSP configuration remembered independently for each output route.
+/// Complete EQ + DSP configuration remembered independently for each output route or specific device name.
 public struct EQSettings: Codable, Sendable, Hashable {
     public var isEnabled: Bool
     public var presetID: String
@@ -219,22 +246,73 @@ public struct EQSettings: Codable, Sendable, Hashable {
         self.headphoneProfileID = headphoneProfileID
         self.crossfeedPreset = crossfeedPreset
     }
+
+    public var isEffectivelyActive: Bool {
+        isEnabled || headphoneProfileID != nil || crossfeedPreset != .off
+    }
 }
 
-/// Maps each `AudioOutputRouteKind` to its saved `EQSettings`.
+/// Maps each `AudioOutputRouteKind` — and optionally individual connected device names
+/// (e.g., "Sennheiser HD 650 DAC", "AirPods Pro 2") — to its saved `EQSettings`.
 public struct PerRouteEQStore: Codable, Sendable, Hashable {
     public var settingsByRoute: [AudioOutputRouteKind: EQSettings]
+    public var settingsByDeviceName: [String: EQSettings]
 
-    public init(settingsByRoute: [AudioOutputRouteKind: EQSettings] = [:]) {
-        self.settingsByRoute = settingsByRoute
+    enum CodingKeys: String, CodingKey {
+        case settingsByRoute
+        case settingsByDeviceName
     }
 
-    public func settings(for route: AudioOutputRouteKind) -> EQSettings {
-        settingsByRoute[route] ?? .flat
+    public init(
+        settingsByRoute: [AudioOutputRouteKind: EQSettings] = [:],
+        settingsByDeviceName: [String: EQSettings] = [:]
+    ) {
+        self.settingsByRoute = settingsByRoute
+        self.settingsByDeviceName = settingsByDeviceName
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.settingsByRoute = try container.decodeIfPresent([AudioOutputRouteKind: EQSettings].self, forKey: .settingsByRoute) ?? [:]
+        self.settingsByDeviceName = try container.decodeIfPresent([String: EQSettings].self, forKey: .settingsByDeviceName) ?? [:]
+    }
+
+    public static func normalizedDeviceKey(_ name: String?) -> String? {
+        guard let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
+    /// Resolves settings for a route category, preferring an explicit per-device override when present.
+    public func settings(for route: AudioOutputRouteKind, deviceName: String? = nil) -> EQSettings {
+        if let key = Self.normalizedDeviceKey(deviceName), let deviceSpecific = settingsByDeviceName[key] {
+            return deviceSpecific
+        }
+        return settingsByRoute[route] ?? .flat
+    }
+
+    public func hasDeviceOverride(for deviceName: String?) -> Bool {
+        guard let key = Self.normalizedDeviceKey(deviceName) else { return false }
+        return settingsByDeviceName[key] != nil
+    }
+
+    public var savedDeviceProfileNames: [String] {
+        settingsByDeviceName.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     public mutating func setSettings(_ settings: EQSettings, for route: AudioOutputRouteKind) {
         settingsByRoute[route] = settings
+    }
+
+    public mutating func setSettings(_ settings: EQSettings, forDeviceName deviceName: String) {
+        guard let key = Self.normalizedDeviceKey(deviceName) else { return }
+        settingsByDeviceName[key] = settings
+    }
+
+    public mutating func removeDeviceOverride(forDeviceName deviceName: String) {
+        guard let key = Self.normalizedDeviceKey(deviceName) else { return }
+        settingsByDeviceName.removeValue(forKey: key)
     }
 
     public mutating func reset(for route: AudioOutputRouteKind) {
@@ -243,6 +321,146 @@ public struct PerRouteEQStore: Codable, Sendable, Hashable {
 
     public mutating func resetAll() {
         settingsByRoute.removeAll()
+        settingsByDeviceName.removeAll()
+    }
+}
+
+// MARK: - Flagship Now Playing Gestures, Sleep Modes & Honest Signal Path Models
+
+/// Customizable artwork interaction actions on iPhone and iPad Now Playing (100% Free).
+public enum MobileArtworkGestureAction: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case none
+    case nextPreviousTrack
+    case playPause
+    case loveTrack
+    case toggleLyrics
+    case showSignalPath
+    case addBookmark
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .none: return "Off"
+        case .nextPreviousTrack: return "Previous / Next Song"
+        case .playPause: return "Play / Pause"
+        case .loveTrack: return "Love Song"
+        case .toggleLyrics: return "Show / Hide Lyrics"
+        case .showSignalPath: return "Signal Path"
+        case .addBookmark: return "Add Bookmark"
+        }
+    }
+}
+
+/// User-configurable gesture bindings for the Now Playing stage (100% Free).
+public struct MobileGesturePreferences: Codable, Sendable, Hashable {
+    public var swipeHorizontalAction: MobileArtworkGestureAction
+    public var doubleTapAction: MobileArtworkGestureAction
+    public var longPressAction: MobileArtworkGestureAction
+    public var swipeUpForQueuePeek: Bool
+
+    public static let `default` = MobileGesturePreferences()
+
+    public init(
+        swipeHorizontalAction: MobileArtworkGestureAction = .nextPreviousTrack,
+        doubleTapAction: MobileArtworkGestureAction = .loveTrack,
+        longPressAction: MobileArtworkGestureAction = .addBookmark,
+        swipeUpForQueuePeek: Bool = true
+    ) {
+        self.swipeHorizontalAction = swipeHorizontalAction
+        self.doubleTapAction = doubleTapAction
+        self.longPressAction = longPressAction
+        self.swipeUpForQueuePeek = swipeUpForQueuePeek
+    }
+}
+
+/// Active Sleep Timer mode supporting timed countdowns as well as song, album, and queue boundaries.
+public enum MobileSleepTimerMode: String, Codable, Sendable, Hashable {
+    case off
+    case timed
+    case endOfSong
+    case endOfAlbum
+    case endOfQueue
+
+    public var shortLabel: String {
+        switch self {
+        case .off: return "Off"
+        case .timed: return "Timer"
+        case .endOfSong: return "End of song"
+        case .endOfAlbum: return "End of album"
+        case .endOfQueue: return "End of queue"
+        }
+    }
+}
+
+/// Honest audiophile verdict summarizing the live mobile audio chain.
+public enum MobileSignalPathVerdict: String, Codable, Sendable, Hashable {
+    case losslessDirect
+    case losslessProcessed
+    case dsdToPCM
+    case resampled
+    case lossyWireless
+    case lossySource
+
+    public var displayName: String {
+        switch self {
+        case .losslessDirect: return "Lossless Direct"
+        case .losslessProcessed: return "Lossless + DSP"
+        case .dsdToPCM: return "DSD → PCM"
+        case .resampled: return "Resampled"
+        case .lossyWireless: return "Bluetooth Wireless"
+        case .lossySource: return "Lossy Source"
+        }
+    }
+
+    public var summaryExplanation: String {
+        switch self {
+        case .losslessDirect:
+            return "Bit-depth and sample rate match the active iOS output with no DSP alteration."
+        case .losslessProcessed:
+            return "Lossless source running through active SonoKeep DSP in 32-bit floating-point precision."
+        case .dsdToPCM:
+            return "Native 1-bit DSD stream decimated on-device to high-resolution PCM in pure Swift."
+        case .resampled:
+            return "Sample rate converted to match the active hardware output rate."
+        case .lossyWireless:
+            return "iOS compresses audio over Bluetooth (AAC/SBC) regardless of lossless source files."
+        case .lossySource:
+            return "Playing a lossy-compressed source file."
+        }
+    }
+}
+
+/// One stage in the 6-stage Signal Path breakdown sheet.
+public struct MobileSignalPathStage: Identifiable, Sendable, Equatable, Hashable {
+    public enum QualityTier: String, Sendable, Hashable {
+        case lossless
+        case enhanced
+        case converted
+        case lossy
+    }
+
+    public let id: String
+    public let title: String
+    public let detail: String
+    public let subtitle: String?
+    public let symbolName: String
+    public let tier: QualityTier
+
+    public init(
+        id: String,
+        title: String,
+        detail: String,
+        subtitle: String? = nil,
+        symbolName: String,
+        tier: QualityTier
+    ) {
+        self.id = id
+        self.title = title
+        self.detail = detail
+        self.subtitle = subtitle
+        self.symbolName = symbolName
+        self.tier = tier
     }
 }
 
@@ -524,7 +742,7 @@ public struct SyncScopeConfiguration: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Supported Mobile Formats (Explicit DSD & WMA Refusal)
+// MARK: - Supported Mobile Formats (Pure-Swift DSD-to-PCM Enabled; Explicit WMA Refusal)
 
 public enum MobileFormatSupportDecision: Sendable, Hashable {
     case supported(AudioFormat)
@@ -542,28 +760,28 @@ public enum MobileFormatSupportDecision: Sendable, Hashable {
 }
 
 /// Authoritative format support table for SonoKeep on iPhone and iPad.
-/// Supports FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, and APE.
-/// Explicitly refuses DSD (`.dsf`, `.dff`) and WMA (`.wma`) with a clear one-line reason.
+/// Supports FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and pure-Swift DSD64/128/256-to-PCM (`.dsf`, `.dff`).
+/// Explicitly refuses WMA (`.wma`) with a clear one-line reason.
 public enum SupportedMobileFormats {
     public static let supportedFormats: Set<AudioFormat> = [
-        .flac, .alac, .aac, .mp3, .wav, .aiff, .ogg, .opus, .wavpack, .ape
+        .flac, .alac, .aac, .mp3, .wav, .aiff, .ogg, .opus, .wavpack, .ape, .dsf, .dff
     ]
 
     public static let refusedFormats: Set<AudioFormat> = [
-        .dsf, .dff, .wma
+        .wma
     ]
 
     public static let supportedExtensions: Set<String> = [
         "flac", "alac", "m4a", "mp4", "aac", "mp3", "wav", "wave",
-        "aif", "aiff", "aifc", "ogg", "oga", "opus", "wv", "ape"
+        "aif", "aiff", "aifc", "ogg", "oga", "opus", "wv", "ape", "dsf", "dff"
     ]
 
     public static let refusedExtensions: Set<String> = [
-        "dsf", "dff", "wma"
+        "wma"
     ]
 
     public static let dsdRefusalReason =
-        "DSD files (.dsf, .dff) are not supported on iPhone and iPad. Keep them on Mac or convert to FLAC or ALAC."
+        "DSD files (.dsf, .dff) are decoded to high-resolution PCM on device."
 
     public static let wmaRefusalReason =
         "WMA files (.wma) are not supported on iPhone and iPad."
@@ -584,8 +802,6 @@ public enum SupportedMobileFormats {
             return .supported(format)
         }
         switch format {
-        case .dsf, .dff:
-            return .refused(format: format, reason: dsdRefusalReason)
         case .wma:
             return .refused(format: format, reason: wmaRefusalReason)
         default:

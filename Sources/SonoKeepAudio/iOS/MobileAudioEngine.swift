@@ -36,7 +36,11 @@ public struct MobileEngineFormatSnapshot: Sendable, Equatable {
     public let sampleRateHz: Int
     public let channels: Int
     public let outputSampleRateHz: Double
+    public let audioSessionSampleRateHz: Double
     public let replayGainDB: Double?
+    public let isDSDSource: Bool
+    public let dsdRateLabel: String?
+    public let activeDSPStages: [String]
 
     public init(
         codecName: String = "",
@@ -44,14 +48,22 @@ public struct MobileEngineFormatSnapshot: Sendable, Equatable {
         sampleRateHz: Int = 0,
         channels: Int = 2,
         outputSampleRateHz: Double = 48_000.0,
-        replayGainDB: Double? = nil
+        audioSessionSampleRateHz: Double = 48_000.0,
+        replayGainDB: Double? = nil,
+        isDSDSource: Bool = false,
+        dsdRateLabel: String? = nil,
+        activeDSPStages: [String] = []
     ) {
         self.codecName = codecName
         self.bitDepth = bitDepth
         self.sampleRateHz = sampleRateHz
         self.channels = channels
         self.outputSampleRateHz = outputSampleRateHz
+        self.audioSessionSampleRateHz = audioSessionSampleRateHz
         self.replayGainDB = replayGainDB
+        self.isDSDSource = isDSDSource
+        self.dsdRateLabel = dsdRateLabel
+        self.activeDSPStages = activeDSPStages
     }
 }
 
@@ -481,6 +493,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     let equalizerDSP: EqualizerDSP
     let replayGainProcessor: ReplayGainProcessor
     let crossfeedDSP: CrossfeedDSP
+    let stereoMatrixDSP: StereoMatrixDSP
+    let convolutionEngine: ConvolutionEngine
 
     let isPlayingFlag = CompatAtomicBool(false)
     let decoderFinishedFlag = CompatAtomicBool(false)
@@ -489,6 +503,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     let segmentOriginRingFrame = CompatAtomicUInt64(0)
     let segmentBaseSecondsBits = CompatAtomicUInt64(Double(0.0).bitPattern)
     let outputSampleRateBits = CompatAtomicUInt64(Double(48_000.0).bitPattern)
+    let playbackRateBits = CompatAtomicUInt64(Double(1.0).bitPattern)
 
     // Sleep timer fade-out state (written via atomics from MainActor, consumed on RT audio thread)
     let sleepFadeRequested = CompatAtomicBool(false)
@@ -506,19 +521,31 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         equalizerDSP: EqualizerDSP,
         replayGainProcessor: ReplayGainProcessor,
         crossfeedDSP: CrossfeedDSP,
-        outputSampleRate: Double
+        stereoMatrixDSP: StereoMatrixDSP,
+        convolutionEngine: ConvolutionEngine,
+        outputSampleRate: Double,
+        playbackRate: Double = 1.0
     ) {
         self.ringBuffer = ringBuffer
         self.equalizerDSP = equalizerDSP
         self.replayGainProcessor = replayGainProcessor
         self.crossfeedDSP = crossfeedDSP
+        self.stereoMatrixDSP = stereoMatrixDSP
+        self.convolutionEngine = convolutionEngine
         self.outputSampleRateBits.store(max(8_000.0, outputSampleRate).bitPattern, ordering: .releasing)
+        self.playbackRateBits.store(max(0.5, min(2.0, playbackRate)).bitPattern, ordering: .releasing)
     }
 
     var outputSampleRate: Double {
         let bits = outputSampleRateBits.load(ordering: .acquiring)
         let sr = Double(bitPattern: bits)
         return sr > 0 ? sr : 48_000.0
+    }
+
+    var playbackRate: Double {
+        let bits = playbackRateBits.load(ordering: .acquiring)
+        let rate = Double(bitPattern: bits)
+        return (rate >= 0.5 && rate <= 2.0) ? rate : 1.0
     }
 
     func setSegmentTiming(originRingFrame: UInt64, baseSeconds: Double) {
@@ -528,12 +555,13 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
 
     func currentPlaybackSeconds() -> Double {
         let sr = outputSampleRate
+        let rate = playbackRate
         let currentFrame = renderedRingFrame.load(ordering: .acquiring)
         let originFrame = segmentOriginRingFrame.load(ordering: .acquiring)
         let baseSec = Double(bitPattern: segmentBaseSecondsBits.load(ordering: .acquiring))
         let deltaFrames = Int64(bitPattern: currentFrame &- originFrame)
         guard deltaFrames > 0 else { return max(0.0, baseSec) }
-        return max(0.0, baseSec + Double(deltaFrames) / sr)
+        return max(0.0, baseSec + (Double(deltaFrames) * rate) / sr)
     }
 
     func beginSleepFade(durationSeconds: Double) {
@@ -713,8 +741,13 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     ) {
         replayGainProcessor.processGainStereo(left: left, right: right, frameCount: frameCount)
         equalizerDSP.processStereo(left: left, right: right, frameCount: frameCount)
+        convolutionEngine.processStereo(left: left, right: right, frameCount: frameCount)
+        stereoMatrixDSP.processStereo(left: left, right: right, frameCount: frameCount)
         crossfeedDSP.processStereo(left: left, right: right, frameCount: frameCount)
-        let dspActive = equalizerDSP.isAudioThreadActive || crossfeedDSP.isAudioThreadActive
+        let dspActive = equalizerDSP.isAudioThreadActive
+            || convolutionEngine.isAudioThreadActive
+            || stereoMatrixDSP.isAudioThreadActive
+            || crossfeedDSP.isAudioThreadActive
         replayGainProcessor.processLimiterStereo(
             left: left,
             right: right,
@@ -796,6 +829,11 @@ public final class MobileAudioEngine {
     public let equalizerDSP: EqualizerDSP
     public let replayGainProcessor: ReplayGainProcessor
     public let crossfeedDSP: CrossfeedDSP
+    public let stereoMatrixDSP: StereoMatrixDSP
+    public let convolutionEngine: ConvolutionEngine
+    private nonisolated let decodeSpeedDSP = PlaybackSpeedDSP(sampleRate: 48_000.0)
+    private nonisolated let desiredPlaybackRateBits = CompatAtomicUInt64(Double(1.0).bitPattern)
+    private nonisolated let desiredPreservePitch = CompatAtomicBool(true)
 
     // MARK: - Public State
 
@@ -812,6 +850,27 @@ public final class MobileAudioEngine {
     public private(set) var currentRouteKind: AudioOutputRouteKind = .speaker
     public private(set) var currentRouteName: String = "iPhone Speaker"
     public private(set) var lastStartLatencyMilliseconds: Double = 0
+    public private(set) var playbackRate: Double = 1.0
+    public private(set) var preservePitch: Bool = true
+
+    /// Requests iOS `AVAudioSession.setPreferredSampleRate` to match track sample rate when
+    /// connected to a USB-C DAC or wired hi-res output (default: ON).
+    public var matchUSBDACSampleRate: Bool = true
+
+    /// Plexamp-inspired Sweet Fades configuration (OFF by default; always preserves gapless albums).
+    public var transitionIntelligenceSettings: TransitionIntelligenceSettings = TransitionIntelligenceSettings()
+
+    public var audioSessionReportedSampleRateHz: Double {
+        if enableAudioSession {
+            let sr = AVAudioSession.sharedInstance().sampleRate
+            if sr >= 8_000.0 { return sr }
+        }
+        return configuredOutputSampleRate
+    }
+
+    public var configuredSampleRateHz: Double {
+        configuredOutputSampleRate
+    }
 
     public var crossfadeEnabled: Bool = false {
         didSet {
@@ -890,6 +949,8 @@ public final class MobileAudioEngine {
         self.equalizerDSP = EqualizerDSP(sampleRate: 48_000.0)
         self.replayGainProcessor = ReplayGainProcessor(sampleRate: 48_000.0)
         self.crossfeedDSP = CrossfeedDSP(preset: .off, sampleRate: 48_000.0)
+        self.stereoMatrixDSP = StereoMatrixDSP()
+        self.convolutionEngine = ConvolutionEngine()
         self.liveRGBox.update(settings: replayGainSettings, isSequentialAlbumPlayback: true)
 
         if enableAudioSession {
@@ -1031,20 +1092,27 @@ public final class MobileAudioEngine {
     public nonisolated static func classifyPort(portType: AVAudioSession.Port, portName: String) -> AudioOutputRouteKind {
         let lowerName = portName.lowercased()
         switch portType {
+        case .usbAudio:
+            return .usbDAC
         case .carAudio:
             return .carPlay
-        case .headphones, .usbAudio, .lineOut, .headsetMic:
+        case .headphones, .lineOut, .headsetMic:
+            if lowerName.contains("usb") || lowerName.contains("dac") {
+                return .usbDAC
+            }
             return .wiredHeadphones
         case .bluetoothA2DP, .bluetoothHFP, .bluetoothLE:
             return lowerName.contains("airpods") ? .airPods : .bluetooth
         case .airPlay:
-            return lowerName.contains("airpods") ? .airPods : .speaker
+            return lowerName.contains("airpods") ? .airPods : .airPlay
         case .builtInSpeaker, .builtInReceiver:
             return .speaker
         default:
+            if lowerName.contains("usb") || lowerName.contains("dac") { return .usbDAC }
             if lowerName.contains("airpods") { return .airPods }
+            if lowerName.contains("airplay") { return .airPlay }
             if lowerName.contains("carplay") { return .carPlay }
-            if lowerName.contains("headphone") || lowerName.contains("usb") { return .wiredHeadphones }
+            if lowerName.contains("headphone") { return .wiredHeadphones }
             if lowerName.contains("bluetooth") { return .bluetooth }
             return .speaker
         }
@@ -1086,9 +1154,12 @@ public final class MobileAudioEngine {
             throw SonoKeepError.fileNotFound(track.filePath)
         }
 
-        // 2. Ensure audio session is active
+        // 2. Ensure audio session is active and match USB-C DAC sample rate when requested
+        let preferredTrackRate = Self.preferredPCMOutputSampleRate(for: track)
         if enableAudioSession {
-            activateAudioSessionIfNeeded(preferredSampleRate: Double(track.sampleRate > 0 ? track.sampleRate : 48_000))
+            refreshCurrentRoute(notify: false)
+            let shouldRequestExactRate = matchUSBDACSampleRate && (currentRouteKind == .usbDAC || currentRouteKind == .wiredHeadphones)
+            activateAudioSessionIfNeeded(preferredSampleRate: shouldRequestExactRate ? preferredTrackRate : 48_000.0)
             refreshCurrentRoute(notify: false)
         }
 
@@ -1103,7 +1174,7 @@ public final class MobileAudioEngine {
         clearPendingTransitions()
         status = .loading
 
-        let targetOutputRate = resolvedOutputSampleRate(fallbackTrackRate: Double(track.sampleRate))
+        let targetOutputRate = resolvedOutputSampleRate(fallbackTrackRate: preferredTrackRate)
         try ensureAudioGraphConfigured(outputSampleRate: targetOutputRate)
 
         guard let ctx = renderContext else {
@@ -1146,6 +1217,11 @@ public final class MobileAudioEngine {
                         // Flush old audio and prime an immediate ~85 ms burst (4096 frames)
                         let originFrame = ctx.ringBuffer.flush(consumerIsStopped: !ctx.isPlayingFlag.load(ordering: .acquiring))
                         ctx.resetForNewStream(generation: gen, originRingFrame: originFrame, baseSeconds: startOffset)
+                        let activeRate = Double(bitPattern: self.desiredPlaybackRateBits.load(ordering: .acquiring))
+                        let activePitch = self.desiredPreservePitch.load(ordering: .acquiring)
+                        ctx.playbackRateBits.store(max(0.5, min(2.0, activeRate)).bitPattern, ordering: .releasing)
+                        self.decodeSpeedDSP.configure(rate: activeRate, preservePitch: activePitch, sampleRate: targetOutputRate)
+                        self.decodeSpeedDSP.reset()
 
                         let primeFrames = 4096
                         var pL = [Float](repeating: 0, count: primeFrames)
@@ -1160,13 +1236,40 @@ public final class MobileAudioEngine {
                             }
                         }
                         if result.frames > 0 {
-                            _ = pL.withUnsafeBufferPointer { lPtr in
-                                pR.withUnsafeBufferPointer { rPtr in
-                                    ctx.ringBuffer.write(
-                                        left: lPtr.baseAddress!,
-                                        right: rPtr.baseAddress!,
-                                        frameCount: result.frames
-                                    )
+                            if self.decodeSpeedDSP.isIdentity {
+                                _ = pL.withUnsafeBufferPointer { lPtr in
+                                    pR.withUnsafeBufferPointer { rPtr in
+                                        ctx.ringBuffer.write(
+                                            left: lPtr.baseAddress!,
+                                            right: rPtr.baseAddress!,
+                                            frameCount: result.frames
+                                        )
+                                    }
+                                }
+                            } else {
+                                var outL: [Float] = []
+                                var outR: [Float] = []
+                                let stretched = pL.withUnsafeBufferPointer { lPtr in
+                                    pR.withUnsafeBufferPointer { rPtr in
+                                        self.decodeSpeedDSP.process(
+                                            inputLeft: lPtr.baseAddress!,
+                                            inputRight: rPtr.baseAddress!,
+                                            inputFrames: result.frames,
+                                            outLeft: &outL,
+                                            outRight: &outR
+                                        )
+                                    }
+                                }
+                                if stretched > 0 {
+                                    _ = outL.withUnsafeBufferPointer { lPtr in
+                                        outR.withUnsafeBufferPointer { rPtr in
+                                            ctx.ringBuffer.write(
+                                                left: lPtr.baseAddress!,
+                                                right: rPtr.baseAddress!,
+                                                frameCount: stretched
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1216,14 +1319,21 @@ public final class MobileAudioEngine {
         )
         equalizerDSP.sampleRate = targetOutputRate
         crossfeedDSP.sampleRate = targetOutputRate
+        convolutionEngine.updateSampleRate(targetOutputRate)
 
+        let isDSD = (track.format == .dsf || track.format == .dff)
+        let dsdLabel = isDSD ? Self.dsdRateLabel(for: track) : nil
         currentFormatSnapshot = MobileEngineFormatSnapshot(
             codecName: opened.format.codecName.isEmpty ? track.format.displayName : opened.format.codecName,
-            bitDepth: opened.format.bitDepth > 0 ? opened.format.bitDepth : track.bitDepth,
-            sampleRateHz: Int(opened.format.sampleRate.rounded()),
+            bitDepth: isDSD ? 1 : (opened.format.bitDepth > 0 ? opened.format.bitDepth : track.bitDepth),
+            sampleRateHz: isDSD ? (track.sampleRate > 0 ? track.sampleRate : 2_822_400) : Int(opened.format.sampleRate.rounded()),
             channels: opened.format.channels,
             outputSampleRateHz: targetOutputRate,
-            replayGainDB: rg.isActive ? rg.appliedGainDb : nil
+            audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
+            replayGainDB: rg.isActive ? rg.appliedGainDb : nil,
+            isDSDSource: isDSD,
+            dsdRateLabel: dsdLabel,
+            activeDSPStages: activeDSPStageLabels()
         )
 
         // Start audio engine immediately so tap-to-sound stays < 150 ms
@@ -1337,6 +1447,11 @@ public final class MobileAudioEngine {
                 try stream.seekPrimary(toSeconds: target)
                 let origin = ctx.ringBuffer.flush(consumerIsStopped: !wasPlaying)
                 ctx.resetForNewStream(generation: gen, originRingFrame: origin, baseSeconds: target)
+                let activeRate = Double(bitPattern: self.desiredPlaybackRateBits.load(ordering: .acquiring))
+                let activePitch = self.desiredPreservePitch.load(ordering: .acquiring)
+                ctx.playbackRateBits.store(max(0.5, min(2.0, activeRate)).bitPattern, ordering: .releasing)
+                self.decodeSpeedDSP.configure(rate: activeRate, preservePitch: activePitch, sampleRate: ctx.outputSampleRate)
+                self.decodeSpeedDSP.reset()
 
                 // Prime immediate post-seek chunk
                 let primeFrames = 2048
@@ -1407,6 +1522,10 @@ public final class MobileAudioEngine {
 
         let gen = currentGeneration
         let cancelGen = decodeCancelGeneration
+        let currentTrackForTransition = self.currentTrack
+        let transitionConfig = self.transitionIntelligenceSettings
+        let fallbackCrossfadeEnabled = self.crossfadeEnabled
+        let fallbackCrossfadeSeconds = self.crossfadeDurationSeconds
         preloadQueue.async {
             guard cancelGen.load(ordering: .acquiring) == gen else { return }
             let url = URL(fileURLWithPath: track.filePath)
@@ -1419,6 +1538,26 @@ public final class MobileAudioEngine {
                 guard cancelGen.load(ordering: .acquiring) == gen else {
                     nextDec.close()
                     return
+                }
+                if transitionConfig.sweetFadesEnabled, let current = currentTrackForTransition {
+                    let fromEnv = try? TransitionIntelligence.analyzeEnvelope(
+                        at: URL(fileURLWithPath: current.filePath),
+                        silenceThresholdDb: transitionConfig.silenceThresholdDb
+                    )
+                    let toEnv = try? TransitionIntelligence.analyzeEnvelope(
+                        at: url,
+                        silenceThresholdDb: transitionConfig.silenceThresholdDb
+                    )
+                    let plan = TransitionIntelligence.planTransition(
+                        fromTrack: current,
+                        toTrack: track,
+                        fromEnvelope: fromEnv,
+                        toEnvelope: toEnv,
+                        settings: transitionConfig
+                    )
+                    stream.updateCrossfade(enabled: plan.shouldCrossfade, durationSeconds: plan.overlapSeconds)
+                } else {
+                    stream.updateCrossfade(enabled: fallbackCrossfadeEnabled, durationSeconds: fallbackCrossfadeSeconds)
                 }
                 stream.setPreloadedNext(track: track, decoder: nextDec)
             } catch {
@@ -1442,6 +1581,105 @@ public final class MobileAudioEngine {
             preset: settings.crossfeedPreset,
             sampleRate: configuredOutputSampleRate
         )
+        refreshFormatSnapshotDSPStages()
+    }
+
+    /// Applies Wave 4 Stereo Channel Matrix (balance, mono fold-down, stereo width, phase invert, headroom).
+    public func applyStereoMatrixSettings(_ settings: StereoMatrixSettings) {
+        stereoMatrixDSP.configure(settings)
+        refreshFormatSnapshotDSPStages()
+    }
+
+    /// Applies Wave 4 Partitioned FFT Convolution settings (wet/dry mix, trim, auto-normalize, enable).
+    public func applyConvolutionSettings(_ settings: ConvolutionSettings) {
+        convolutionEngine.updateSettings(settings)
+        refreshFormatSnapshotDSPStages()
+    }
+
+    /// Loads an impulse response file (`.wav`, `.aiff`, `.caf`) off the audio thread and swaps cleanly.
+    public func loadImpulseResponse(at url: URL) throws -> LoadedImpulseInfo {
+        convolutionEngine.updateSampleRate(configuredOutputSampleRate)
+        let info = try convolutionEngine.loadImpulseFile(at: url)
+        refreshFormatSnapshotDSPStages()
+        return info
+    }
+
+    public func clearImpulseResponse() {
+        convolutionEngine.clearImpulse()
+        refreshFormatSnapshotDSPStages()
+    }
+
+    /// Updates playback speed (`0.5x...2.0x`) and pitch-preservation mode (WSOLA vs varispeed).
+    public func setPlaybackRate(_ rate: Double, preservePitch: Bool? = nil) {
+        let clamped = max(0.5, min(2.0, rate))
+        let nextPitch = preservePitch ?? self.preservePitch
+        let changed = abs(clamped - self.playbackRate) > 0.001 || nextPitch != self.preservePitch
+        self.playbackRate = clamped
+        self.preservePitch = nextPitch
+        desiredPlaybackRateBits.store(clamped.bitPattern, ordering: .releasing)
+        desiredPreservePitch.store(nextPitch, ordering: .releasing)
+        renderContext?.playbackRateBits.store(clamped.bitPattern, ordering: .releasing)
+        refreshFormatSnapshotDSPStages()
+
+        if changed, currentTrack != nil {
+            seek(to: currentPlaybackTimeSeconds)
+        }
+    }
+
+    /// Returns human-readable labels for every active DSP stage in the mobile signal path.
+    public func activeDSPStageLabels() -> [String] {
+        var labels: [String] = []
+        if currentFormatSnapshot.replayGainDB != nil {
+            labels.append("ReplayGain")
+        }
+        if equalizerDSP.isEffectivelyActive {
+            labels.append("Equalizer")
+        }
+        if convolutionEngine.isAudioThreadActive || convolutionEngine.currentSettings.isEffectivelyActive {
+            labels.append("Convolution (\(convolutionEngine.currentSettings.effectiveDisplayName))")
+        }
+        if stereoMatrixDSP.currentSettings.isEffectivelyActive {
+            labels.append("Stereo Matrix (\(stereoMatrixDSP.currentSettings.activeSummary))")
+        }
+        if crossfeedDSP.isActive {
+            labels.append("Crossfeed")
+        }
+        if abs(playbackRate - 1.0) > 0.005 {
+            labels.append(String(format: "Speed %.2gx", playbackRate))
+        }
+        return labels
+    }
+
+    private func refreshFormatSnapshotDSPStages() {
+        currentFormatSnapshot = MobileEngineFormatSnapshot(
+            codecName: currentFormatSnapshot.codecName,
+            bitDepth: currentFormatSnapshot.bitDepth,
+            sampleRateHz: currentFormatSnapshot.sampleRateHz,
+            channels: currentFormatSnapshot.channels,
+            outputSampleRateHz: configuredOutputSampleRate,
+            audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
+            replayGainDB: currentFormatSnapshot.replayGainDB,
+            isDSDSource: currentFormatSnapshot.isDSDSource,
+            dsdRateLabel: currentFormatSnapshot.dsdRateLabel,
+            activeDSPStages: activeDSPStageLabels()
+        )
+    }
+
+    private static func preferredPCMOutputSampleRate(for track: Track) -> Double {
+        if track.format == .dsf || track.format == .dff {
+            if track.sampleRate >= 5_644_800 {
+                return 176_400.0
+            }
+            return 88_200.0
+        }
+        return track.sampleRate >= 8_000 ? Double(track.sampleRate) : 48_000.0
+    }
+
+    private nonisolated static func dsdRateLabel(for track: Track) -> String {
+        let rate = track.sampleRate
+        if rate >= 11_289_600 { return "DSD256" }
+        if rate >= 5_644_800 { return "DSD128" }
+        return "DSD64"
     }
 
     /// Configures whether playback stops cleanly (with gentle fade out) at the end of the current song.
@@ -1471,7 +1709,7 @@ public final class MobileAudioEngine {
         renderContext?.ringBuffer.memoryFootprintBytes ?? 0
     }
 
-    /// Applies the live DSP chain (ReplayGain -> 10-band EQ -> Crossfeed -> Brickwall Limiter)
+    /// Applies the live DSP chain (ReplayGain -> EQ -> Convolution -> Stereo Matrix -> Crossfeed -> Brickwall Limiter)
     /// directly onto test buffers using the engine's exact DSP processors.
     public func processDSPForTesting(
         left: UnsafeMutablePointer<Float>,
@@ -1481,10 +1719,16 @@ public final class MobileAudioEngine {
         equalizerDSP.resetImmediate()
         replayGainProcessor.resetImmediate()
         crossfeedDSP.resetImmediate()
+        convolutionEngine.reset()
         replayGainProcessor.processGainStereo(left: left, right: right, frameCount: frameCount)
         equalizerDSP.processStereo(left: left, right: right, frameCount: frameCount)
+        convolutionEngine.processStereo(left: left, right: right, frameCount: frameCount)
+        stereoMatrixDSP.processStereo(left: left, right: right, frameCount: frameCount)
         crossfeedDSP.processStereo(left: left, right: right, frameCount: frameCount)
-        let dspActive = equalizerDSP.isEffectivelyActive || crossfeedDSP.isActive
+        let dspActive = equalizerDSP.isEffectivelyActive
+            || convolutionEngine.isAudioThreadActive
+            || stereoMatrixDSP.isAudioThreadActive
+            || crossfeedDSP.isActive
         replayGainProcessor.processLimiterStereo(
             left: left,
             right: right,
@@ -1505,6 +1749,9 @@ public final class MobileAudioEngine {
         let wakeCondition = decodeWakeCondition
         let rgBox = liveRGBox
         let transitionsBox = pendingTransitionsBox
+        let speedDSP = decodeSpeedDSP
+        let speedRateBits = desiredPlaybackRateBits
+        let speedPitchFlag = desiredPreservePitch
 
         decodeQueue.async { [weak self] in
             loopActive.store(true, ordering: .releasing)
@@ -1513,6 +1760,8 @@ public final class MobileAudioEngine {
             let chunkFrames = 4096
             var bufL = [Float](repeating: 0, count: chunkFrames)
             var bufR = [Float](repeating: 0, count: chunkFrames)
+            var stretchedL: [Float] = []
+            var stretchedR: [Float] = []
             let outRate = context.outputSampleRate
             let lowWatermarkFree = max(chunkFrames, context.ringBuffer.capacityFrames / 3)
 
@@ -1590,25 +1839,66 @@ public final class MobileAudioEngine {
                     }
 
                     if result.frames > 0 {
-                        var written = 0
-                        while written < result.frames && cancelGen.load(ordering: .acquiring) == generation {
-                            let step = bufL.withUnsafeBufferPointer { lPtr in
+                        let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
+                        let currentPitch = speedPitchFlag.load(ordering: .acquiring)
+                        if abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
+                            speedDSP.configure(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate)
+                        }
+
+                        if speedDSP.isIdentity {
+                            var written = 0
+                            while written < result.frames && cancelGen.load(ordering: .acquiring) == generation {
+                                let step = bufL.withUnsafeBufferPointer { lPtr in
+                                    bufR.withUnsafeBufferPointer { rPtr in
+                                        context.ringBuffer.write(
+                                            left: lPtr.baseAddress!.advanced(by: written),
+                                            right: rPtr.baseAddress!.advanced(by: written),
+                                            frameCount: result.frames - written
+                                        )
+                                    }
+                                }
+                                if step > 0 {
+                                    written += step
+                                } else {
+                                    wakeCondition.lock()
+                                    if cancelGen.load(ordering: .acquiring) == generation {
+                                        _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
+                                    }
+                                    wakeCondition.unlock()
+                                }
+                            }
+                        } else {
+                            let stretchedFrames = bufL.withUnsafeBufferPointer { lPtr in
                                 bufR.withUnsafeBufferPointer { rPtr in
-                                    context.ringBuffer.write(
-                                        left: lPtr.baseAddress!.advanced(by: written),
-                                        right: rPtr.baseAddress!.advanced(by: written),
-                                        frameCount: result.frames - written
+                                    speedDSP.process(
+                                        inputLeft: lPtr.baseAddress!,
+                                        inputRight: rPtr.baseAddress!,
+                                        inputFrames: result.frames,
+                                        outLeft: &stretchedL,
+                                        outRight: &stretchedR
                                     )
                                 }
                             }
-                            if step > 0 {
-                                written += step
-                            } else {
-                                wakeCondition.lock()
-                                if cancelGen.load(ordering: .acquiring) == generation {
-                                    _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
+                            var written = 0
+                            while written < stretchedFrames && cancelGen.load(ordering: .acquiring) == generation {
+                                let step = stretchedL.withUnsafeBufferPointer { lPtr in
+                                    stretchedR.withUnsafeBufferPointer { rPtr in
+                                        context.ringBuffer.write(
+                                            left: lPtr.baseAddress!.advanced(by: written),
+                                            right: rPtr.baseAddress!.advanced(by: written),
+                                            frameCount: stretchedFrames - written
+                                        )
+                                    }
                                 }
-                                wakeCondition.unlock()
+                                if step > 0 {
+                                    written += step
+                                } else {
+                                    wakeCondition.lock()
+                                    if cancelGen.load(ordering: .acquiring) == generation {
+                                        _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
+                                    }
+                                    wakeCondition.unlock()
+                                }
                             }
                         }
                     }
@@ -1657,7 +1947,10 @@ public final class MobileAudioEngine {
             equalizerDSP: equalizerDSP,
             replayGainProcessor: replayGainProcessor,
             crossfeedDSP: crossfeedDSP,
-            outputSampleRate: clampedRate
+            stereoMatrixDSP: stereoMatrixDSP,
+            convolutionEngine: convolutionEngine,
+            outputSampleRate: clampedRate,
+            playbackRate: playbackRate
         )
         self.renderContext = ctx
         self.configuredOutputSampleRate = clampedRate
@@ -1797,6 +2090,55 @@ public final class MobileAudioEngine {
             onHeadphonesUnplugged?()
         }
         refreshCurrentRoute(notify: true)
+
+        // If a USB-C DAC or wired device changed the hardware sample rate, reconfigure DSP & graph cleanly.
+        if enableAudioSession {
+            if matchUSBDACSampleRate,
+               (currentRouteKind == .usbDAC || currentRouteKind == .wiredHeadphones),
+               let track = currentTrack {
+                let desired = Self.preferredPCMOutputSampleRate(for: track)
+                try? AVAudioSession.sharedInstance().setPreferredSampleRate(desired)
+            }
+            let sessionRate = AVAudioSession.sharedInstance().sampleRate
+            if sessionRate >= 8_000.0 && abs(sessionRate - configuredOutputSampleRate) >= 1.0 {
+                reconfigureForHardwareSampleRateChange(newSampleRate: sessionRate)
+            } else {
+                refreshFormatSnapshotDSPStages()
+            }
+        }
+    }
+
+    /// Reconfigures DSP sample rates and rebuilds the audio graph cleanly when hardware output rate changes
+    /// (for example when plugging in a 96 kHz or 192 kHz USB-C DAC mid-playback).
+    public func reconfigureForHardwareSampleRateChange(newSampleRate: Double) {
+        let clamped = max(8_000.0, newSampleRate)
+        equalizerDSP.sampleRate = clamped
+        crossfeedDSP.sampleRate = clamped
+        convolutionEngine.updateSampleRate(clamped)
+
+        guard abs(clamped - configuredOutputSampleRate) >= 1.0 else {
+            refreshFormatSnapshotDSPStages()
+            return
+        }
+
+        guard let track = currentTrack else {
+            configuredOutputSampleRate = clamped
+            refreshFormatSnapshotDSPStages()
+            return
+        }
+
+        let wasPlaying = (status == .playing)
+        let savedTime = currentPlaybackTimeSeconds
+        let preloaded = activeStreamBox.current()?.preloadedNextTrack
+        Task { @MainActor [weak self] in
+            guard let self, self.currentTrack?.id == track.id else { return }
+            try? await self.play(
+                track: track,
+                nextTrack: preloaded,
+                startAtSeconds: savedTime,
+                startPaused: !wasPlaying
+            )
+        }
     }
 
     /// Processes an `AVAudioSession.interruptionNotification` (also callable directly from unit tests).
@@ -1948,7 +2290,11 @@ public final class MobileAudioEngine {
             sampleRateHz: currentFormatSnapshot.sampleRateHz,
             channels: currentFormatSnapshot.channels,
             outputSampleRateHz: currentFormatSnapshot.outputSampleRateHz,
-            replayGainDB: rg.isActive ? rg.appliedGainDb : nil
+            audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
+            replayGainDB: rg.isActive ? rg.appliedGainDb : nil,
+            isDSDSource: currentFormatSnapshot.isDSDSource,
+            dsdRateLabel: currentFormatSnapshot.dsdRateLabel,
+            activeDSPStages: activeDSPStageLabels()
         )
     }
 

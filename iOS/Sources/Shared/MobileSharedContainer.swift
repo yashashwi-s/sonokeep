@@ -333,47 +333,213 @@ public enum MobileSyncPhase: Equatable, Sendable {
     }
 }
 
-/// Shared format & output route telemetry displayed in Now Playing.
+/// Shared format & output route telemetry displayed in Now Playing and Signal Path.
 public struct MobilePlaybackTelemetry: Equatable, Sendable {
     public var codecName: String
     public var bitDepth: Int
     public var sampleRateHz: Int
+    public var channels: Int
     public var outputRouteName: String
     public var outputRouteKind: AudioOutputRouteKind
+    public var outputSampleRateHz: Double
+    public var audioSessionSampleRateHz: Double
     public var replayGainDB: Double?
+    public var isLosslessSource: Bool
+    public var isDSDSource: Bool
+    public var dsdRateLabel: String?
+    public var activeDSPStages: [String]
+    public var isUSBDACSampleRateMatching: Bool
 
     public init(
         codecName: String = "",
         bitDepth: Int = 0,
         sampleRateHz: Int = 0,
+        channels: Int = 2,
         outputRouteName: String = "iPhone Speaker",
         outputRouteKind: AudioOutputRouteKind = .speaker,
-        replayGainDB: Double? = nil
+        outputSampleRateHz: Double = 48_000.0,
+        audioSessionSampleRateHz: Double = 48_000.0,
+        replayGainDB: Double? = nil,
+        isLosslessSource: Bool = true,
+        isDSDSource: Bool = false,
+        dsdRateLabel: String? = nil,
+        activeDSPStages: [String] = [],
+        isUSBDACSampleRateMatching: Bool = true
     ) {
         self.codecName = codecName
         self.bitDepth = bitDepth
         self.sampleRateHz = sampleRateHz
+        self.channels = max(1, channels)
         self.outputRouteName = outputRouteName
         self.outputRouteKind = outputRouteKind
+        self.outputSampleRateHz = outputSampleRateHz
+        self.audioSessionSampleRateHz = audioSessionSampleRateHz
         self.replayGainDB = replayGainDB
+        self.isLosslessSource = isLosslessSource
+        self.isDSDSource = isDSDSource
+        self.dsdRateLabel = dsdRateLabel
+        self.activeDSPStages = activeDSPStages
+        self.isUSBDACSampleRateMatching = isUSBDACSampleRateMatching
     }
 
     public var formattedBadge: String {
         var parts: [String] = []
-        if !codecName.isEmpty { parts.append(codecName) }
-        if bitDepth > 0 && sampleRateHz > 0 {
-            let khz = Double(sampleRateHz) / 1000.0
-            let khzText = khz.truncatingRemainder(dividingBy: 1) == 0
-                ? String(format: "%.0f kHz", khz)
-                : String(format: "%.1f kHz", khz)
-            parts.append("\(bitDepth)-bit / \(khzText)")
+        if isDSDSource, let label = dsdRateLabel, !label.isEmpty {
+            parts.append(label)
+        } else if !codecName.isEmpty {
+            parts.append(codecName)
+        }
+        if isDSDSource {
+            parts.append("1-bit → \(Self.formatRate(outputSampleRateHz))")
+        } else if bitDepth > 0 && sampleRateHz > 0 {
+            parts.append("\(bitDepth)-bit / \(Self.formatRate(Double(sampleRateHz)))")
         } else if sampleRateHz > 0 {
-            parts.append(String(format: "%.1f kHz", Double(sampleRateHz) / 1000.0))
+            parts.append(Self.formatRate(Double(sampleRateHz)))
         }
         if !outputRouteName.isEmpty {
             parts.append(outputRouteName)
         }
         return parts.joined(separator: " · ")
+    }
+
+    /// Honest audiophile verdict over the live 6-stage iOS playback chain.
+    public var signalPathVerdict: MobileSignalPathVerdict {
+        if outputRouteKind.isLossyWirelessTransport {
+            return .lossyWireless
+        }
+        if !isLosslessSource && !isDSDSource {
+            return .lossySource
+        }
+        if isDSDSource {
+            return .dsdToPCM
+        }
+        let sourceRate = Double(sampleRateHz)
+        let effectiveOut = audioSessionSampleRateHz > 0 ? audioSessionSampleRateHz : outputSampleRateHz
+        let resampled = sourceRate > 0 && effectiveOut > 0 && abs(sourceRate - effectiveOut) >= 100.0
+        if resampled {
+            return .resampled
+        }
+        if !activeDSPStages.isEmpty {
+            return .losslessProcessed
+        }
+        return .losslessDirect
+    }
+
+    /// 6-stage honest audio chain for the Signal Path & USB-C DAC sheet.
+    public var signalPathStages: [MobileSignalPathStage] {
+        let sourceRate = Double(sampleRateHz)
+        let effectiveOut = outputSampleRateHz > 0 ? outputSampleRateHz : 48_000.0
+        let sessionRate = audioSessionSampleRateHz > 0 ? audioSessionSampleRateHz : effectiveOut
+
+        let sourceDetail: String = {
+            if isDSDSource {
+                return "\(dsdRateLabel ?? "DSD") · 1-bit · \(Self.formatRate(sourceRate > 0 ? sourceRate : 2_822_400))"
+            }
+            var parts: [String] = []
+            if !codecName.isEmpty { parts.append(codecName) }
+            if bitDepth > 0 { parts.append("\(bitDepth)-bit") }
+            if sampleRateHz > 0 { parts.append(Self.formatRate(sourceRate)) }
+            parts.append(channels == 1 ? "Mono" : "\(channels) ch")
+            return parts.joined(separator: " · ")
+        }()
+
+        let decoderDetail: String = isDSDSource
+            ? "Pure-Swift DSD → 32-bit Float PCM (\(Self.formatRate(effectiveOut)))"
+            : "Native 32-bit Float PCM (\(Self.formatRate(sourceRate > 0 ? sourceRate : effectiveOut)))"
+
+        let dspDetail: String = activeDSPStages.isEmpty
+            ? "Bypassed (Bit-Transparent)"
+            : activeDSPStages.joined(separator: " · ")
+
+        let resampled = !isDSDSource && sourceRate > 0 && abs(sourceRate - effectiveOut) >= 100.0
+        let sampleRateDetail: String = resampled
+            ? "\(Self.formatRate(sourceRate)) → \(Self.formatRate(effectiveOut))"
+            : "Matched at \(Self.formatRate(effectiveOut))"
+
+        let sessionDetail: String = "AVAudioSession · \(Self.formatRate(sessionRate))"
+        let sessionSubtitle: String? = outputRouteKind == .usbDAC
+            ? (isUSBDACSampleRateMatching ? "USB DAC sample-rate matching active" : "USB DAC sample-rate matching off")
+            : nil
+
+        let outputSubtitle: String? = {
+            switch outputRouteKind {
+            case .airPods, .bluetooth:
+                return "Wireless Bluetooth transport (AAC/SBC compression by iOS)"
+            case .usbDAC:
+                return "External USB-C / Lightning DAC"
+            case .airPlay:
+                return "AirPlay lossless ALAC / PCM transport"
+            case .wiredHeadphones:
+                return "Direct wired headphone / line output"
+            case .carPlay:
+                return "CarPlay vehicle audio system"
+            case .speaker:
+                return "Built-in device speaker"
+            }
+        }()
+
+        return [
+            MobileSignalPathStage(
+                id: "source",
+                title: "Source File",
+                detail: sourceDetail.isEmpty ? "Ready" : sourceDetail,
+                subtitle: isLosslessSource || isDSDSource ? "Lossless master" : "Lossy compressed",
+                symbolName: "doc.text.magnifyingglass",
+                tier: (isLosslessSource || isDSDSource) ? .lossless : .lossy
+            ),
+            MobileSignalPathStage(
+                id: "decoder",
+                title: "Decoder",
+                detail: decoderDetail,
+                subtitle: isDSDSource ? "64-tap FIR decimation on device" : "Zero third-party wrappers",
+                symbolName: "cpu",
+                tier: isDSDSource ? .converted : .lossless
+            ),
+            MobileSignalPathStage(
+                id: "dsp",
+                title: "DSP Engine",
+                detail: dspDetail,
+                subtitle: activeDSPStages.isEmpty ? "All processors flat/off" : "64-bit internal filter coefficients",
+                symbolName: "slider.horizontal.3",
+                tier: activeDSPStages.isEmpty ? .lossless : .enhanced
+            ),
+            MobileSignalPathStage(
+                id: "resampler",
+                title: "Sample Rate",
+                detail: sampleRateDetail,
+                subtitle: resampled ? "High-precision streaming resampler" : "1:1 native rate preserved",
+                symbolName: "waveform.path",
+                tier: resampled ? .converted : .lossless
+            ),
+            MobileSignalPathStage(
+                id: "session",
+                title: "iOS Audio Output",
+                detail: sessionDetail,
+                subtitle: sessionSubtitle,
+                symbolName: "waveform.circle",
+                tier: abs(sessionRate - effectiveOut) >= 100.0 ? .converted : .lossless
+            ),
+            MobileSignalPathStage(
+                id: "device",
+                title: "Output Device",
+                detail: outputRouteName.isEmpty ? outputRouteKind.displayName : outputRouteName,
+                subtitle: outputSubtitle,
+                symbolName: outputRouteKind.systemImage,
+                tier: outputRouteKind.isLossyWirelessTransport ? .lossy : .lossless
+            )
+        ]
+    }
+
+    public static func formatRate(_ hz: Double) -> String {
+        guard hz > 0 else { return "48 kHz" }
+        if hz >= 1_000_000.0 {
+            return String(format: "%.2f MHz", hz / 1_000_000.0)
+        }
+        let khz = hz / 1_000.0
+        if abs(khz.rounded() - khz) < 0.05 {
+            return String(format: "%.0f kHz", khz)
+        }
+        return String(format: "%.1f kHz", khz)
     }
 }
 

@@ -1,8 +1,7 @@
 import SwiftUI
 import SonoKeepCore
 
-/// Native iOS sheet for configuring the playback Sleep Timer:
-/// 15, 30, 45, 60 minute presets, custom duration, and "End of this song".
+/// Stop at a playback boundary or after a chosen duration.
 public struct SleepTimerSheet: View {
     @ObservedObject public var controller: MobilePlaybackController
     @Environment(\.dismiss) private var dismiss
@@ -18,9 +17,30 @@ public struct SleepTimerSheet: View {
     }
 
     private var hasActiveTimer: Bool {
-        controller.sleepTimerEndOfSong
-            || controller.isSleepTimerTimedActive
-            || controller.sleepTimerRemainingSeconds != nil
+        controller.sleepTimerMode != .off
+    }
+
+    private func boundary(_ mode: MobileSleepTimerMode, action: @escaping () -> Void) -> some View {
+        let selected = controller.sleepTimerMode == mode
+        return Button {
+            action()
+            MobileHaptics.sleepTimerSet(reduceMotion: reduceMotion)
+            dismiss()
+        } label: {
+            HStack {
+                Text(mode.boundaryTitle)
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark").foregroundStyle(palette.accentColor)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     public var body: some View {
@@ -30,7 +50,7 @@ public struct SleepTimerSheet: View {
                     Section("Active Timer") {
                         SleepTimerActiveCountdownRow(
                             clock: controller.clock,
-                            sleepTimerEndOfSong: controller.sleepTimerEndOfSong
+                            mode: controller.sleepTimerMode
                         )
 
                         Button(role: .destructive) {
@@ -44,32 +64,12 @@ public struct SleepTimerSheet: View {
                 }
 
                 Section("Stop Playback") {
-                    Button {
-                        controller.setSleepTimerEndOfSong()
-                        MobileHaptics.sleepTimerSet(reduceMotion: reduceMotion)
-                        dismiss()
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("End of this song")
-                                    .foregroundStyle(.primary)
-                                Text("Stops cleanly with a gentle fade out when the current song finishes.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if controller.sleepTimerEndOfSong {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(palette.accentColor)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .mobilePointerHover(.highlight)
-                    .accessibilityAddTraits(controller.sleepTimerEndOfSong ? [.isSelected] : [])
+                    boundary(.endOfSong) { controller.setSleepTimerEndOfSong() }
+                    boundary(.endOfAlbum) { controller.setSleepTimerEndOfAlbum() }
+                    boundary(.endOfQueue) { controller.setSleepTimerEndOfQueue() }
+                }
 
+                Section("Duration") {
                     ForEach(presets, id: \.self) { minutes in
                         Button {
                             controller.setSleepTimer(minutes: minutes)
@@ -155,18 +155,30 @@ public struct SleepTimerSheet: View {
     }
 }
 
+private extension MobileSleepTimerMode {
+    var boundaryTitle: String {
+        switch self {
+        case .endOfSong: "End of this song"
+        case .endOfAlbum: "End of this album"
+        case .endOfQueue: "End of queue"
+        case .timed: "Time remaining"
+        case .off: "Off"
+        }
+    }
+}
+
 private struct SleepTimerActiveCountdownRow: View {
     @ObservedObject var clock: MobilePlaybackClock
-    let sleepTimerEndOfSong: Bool
+    let mode: MobileSleepTimerMode
 
     var body: some View {
         HStack {
             Label(
-                sleepTimerEndOfSong ? "Stops at end of this song" : "Time remaining",
+                mode.boundaryTitle,
                 systemImage: "moon.zzz"
             )
             Spacer()
-            if let remaining = clock.sleepTimerRemainingSeconds {
+            if mode == .timed, let remaining = clock.sleepTimerRemainingSeconds {
                 Text(SleepTimerSheet.formatCountdown(remaining))
                     .font(.body.monospacedDigit())
                     .foregroundStyle(.secondary)

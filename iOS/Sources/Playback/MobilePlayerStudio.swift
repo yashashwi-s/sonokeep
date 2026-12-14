@@ -63,7 +63,7 @@ struct MobilePlayerStudio: View {
                         }
                     }
                 case .badges:
-                    Section("Badges · Studio Pass") {
+                    Section("Badges") {
                         Toggle("File", isOn: studio.binding(\.badges.file))
                         Toggle("Route", isOn: studio.binding(\.badges.route))
                         Toggle("DR", isOn: studio.binding(\.badges.dr))
@@ -149,40 +149,147 @@ struct MobileLinerNotes: View {
     }
 }
 
-/// A single slider owns time, scrubbing, and accessibility for every visual style.
+/// One coordinate space for the playhead, markers and touch input across styles.
 struct StudioTimeline: View {
     @Binding var value: Double
     let bounds: ClosedRange<Double>
+    let abLoopStart: Double?
+    let abLoopEnd: Double?
+    let bookmarkPositions: [Double]
     let onEditingChanged: (Bool) -> Void
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
-    init(value: Binding<Double>, in bounds: ClosedRange<Double>, onEditingChanged: @escaping (Bool) -> Void) {
+    @GestureState private var dragging = false
+    @State private var lastX: CGFloat?
+    @State private var position = 0.0
+    @State private var sensitivity = 1.0
+
+    init(value: Binding<Double>, in bounds: ClosedRange<Double>,
+         abLoopStart: Double? = nil, abLoopEnd: Double? = nil, bookmarkPositions: [Double] = [],
+         onEditingChanged: @escaping (Bool) -> Void) {
         _value = value
         self.bounds = bounds
+        self.abLoopStart = abLoopStart
+        self.abLoopEnd = abLoopEnd
+        self.bookmarkPositions = bookmarkPositions
         self.onEditingChanged = onEditingChanged
     }
 
+    private var duration: Double { max(0.001, bounds.upperBound - bounds.lowerBound) }
+
+    private func fraction(_ time: Double) -> Double {
+        min(1, max(0, (time - bounds.lowerBound) / duration))
+    }
+
+    private var speedLabel: String {
+        switch sensitivity {
+        case 1: "1×"
+        case 0.5: "½×"
+        case 0.25: "¼×"
+        default: "Fine"
+        }
+    }
+
     var body: some View {
+        GeometryReader { geo in
+            let width = max(1, geo.size.width - 18)
+            let x = width * fraction(value)
+            ZStack(alignment: .leading) {
+                track(width: width, x: x)
+                markers(width: width)
+                Capsule()
+                    .fill(palette.primaryInk)
+                    .overlay(Capsule().stroke(palette.canvasBackground, lineWidth: 1.5))
+                    .frame(width: 14, height: dragging ? 34 : 26)
+                    .offset(x: x - 7)
+            }
+            .frame(width: width, height: 44, alignment: .leading)
+            .padding(.horizontal, 9)
+            .contentShape(Rectangle())
+            .gesture(scrub(width: width))
+            .overlay {
+                if dragging {
+                    Text("Fine Scrubbing · \(speedLabel)")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(.regularMaterial, in: Capsule())
+                        .fixedSize(horizontal: false, vertical: true)
+                        .offset(y: -38)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .frame(height: 44)
+        .accessibilityElement(children: .ignore)
+        .accessibilityHint("Drag away from the timeline while scrubbing for finer control.")
+        .onChange(of: dragging) { _, active in
+            // A sheet dismissal gesture can cancel a drag without invoking onEnded.
+            if !active { finishEditing() }
+        }
+    }
+
+    @ViewBuilder
+    private func track(width: CGFloat, x: CGFloat) -> some View {
         let style = studio.value.timeline
         let peaks = studio.playback?.currentTrack?.waveformPeaks ?? []
-        let fallback = style == .waveformBar && peaks.isEmpty
-        ZStack {
-            if style == .waveformBar && !fallback {
-                WaveBars(values: peaks, fraction: value / bounds.upperBound)
-            } else if style == .miniSpectrum {
-                MobileSpectrum()
-            } else if style == .minimalLine {
-                GeometryReader { geo in
-                    Capsule().fill(palette.separator)
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(palette.playerAccent).frame(width: geo.size.width * min(1, max(0, value / bounds.upperBound)))
-                        }
-                }.frame(height: 2)
+        if style == .waveformBar && !peaks.isEmpty {
+            WaveBars(values: peaks, fraction: fraction(value))
+        } else {
+            if style == .miniSpectrum { MobileSpectrum() }
+            Capsule().fill(palette.separator)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(palette.playerAccent).frame(width: x)
+                }
+                .frame(height: style == .minimalLine ? 2 : 5)
+        }
+    }
+
+    private func markers(width: CGFloat) -> some View {
+        Canvas { context, _ in
+            if let a = abLoopStart, let b = abLoopEnd, b > a {
+                let x = width * fraction(a)
+                let rect = CGRect(x: x, y: 9, width: width * fraction(b) - x, height: 26)
+                context.fill(Path(rect), with: .color(palette.playerAccent.opacity(0.22)))
             }
-            Slider(value: $value, in: bounds, onEditingChanged: onEditingChanged)
-                .tint(palette.playerAccent)
-                .opacity(style == .classicBar || fallback ? 1 : style == .miniSpectrum ? 0.8 : 0.05)
-        }.frame(height: 44)
+            for point in [abLoopStart, abLoopEnd].compactMap({ $0 }) {
+                let x = width * fraction(point)
+                context.fill(Path(CGRect(x: x - 1.5, y: 8, width: 3, height: 28)), with: .color(palette.primaryInk))
+            }
+            for point in bookmarkPositions where bounds.contains(point) {
+                let rect = CGRect(x: width * fraction(point) - 2.5, y: 1, width: 5, height: 5)
+                context.fill(Path(ellipseIn: rect), with: .color(palette.primaryInk))
+            }
+        }
+    }
+
+    private func scrub(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($dragging) { _, active, _ in active = true }
+            .onChanged { drag in
+                let distance = abs(drag.translation.height)
+                let scale = distance < 36 ? 1.0 : distance < 80 ? 0.5 : distance < 136 ? 0.25 : 0.1
+                if lastX == nil {
+                    let start = drag.startLocation.x - 9
+                    // Grabbing the thumb preserves its exact time even on a long recording.
+                    position = abs(start - width * fraction(value)) <= 12
+                        ? value : bounds.lowerBound + duration * Double(start / width)
+                    onEditingChanged(true)
+                }
+                // Integrate horizontal deltas so changing sensitivity never jumps the playhead.
+                let delta = drag.location.x - (lastX ?? drag.startLocation.x)
+                position = min(bounds.upperBound, max(bounds.lowerBound, position + Double(delta / width) * duration * scale))
+                value = position
+                lastX = drag.location.x
+                sensitivity = scale
+            }
+            .onEnded { _ in finishEditing() }
+    }
+
+    private func finishEditing() {
+        guard lastX != nil else { return }
+        lastX = nil
+        sensitivity = 1
+        onEditingChanged(false)
     }
 }
 

@@ -710,12 +710,12 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
         XCTAssertEqual(cosmetics.effectiveAppIcon(entitlement: paid), .reelToReel)
         XCTAssertEqual(cosmetics.effectiveNowPlayingStyle(entitlement: paid), .vinylDisc)
 
-        // Mobile format support table: 10 supported formats, explicit refusal of DSD & WMA
-        let expectedSupported: [AudioFormat] = [.flac, .alac, .aac, .mp3, .wav, .aiff, .ogg, .opus, .wavpack, .ape]
+        // Mobile format support table: 12 supported formats (including pure-Swift DSD-to-PCM), explicit refusal of WMA
+        let expectedSupported: [AudioFormat] = [.flac, .alac, .aac, .mp3, .wav, .aiff, .ogg, .opus, .wavpack, .ape, .dsf, .dff]
         for fmt in expectedSupported {
             XCTAssertTrue(SupportedMobileFormats.evaluate(format: fmt).isSupported, "\(fmt) must be supported on mobile")
         }
-        for ext in ["dsf", "dff", "wma"] {
+        for ext in ["wma"] {
             let decision = SupportedMobileFormats.evaluate(fileExtension: ext)
             XCTAssertFalse(decision.isSupported, ".\(ext) must be refused on mobile")
             XCTAssertNotNil(decision.refusalReason)

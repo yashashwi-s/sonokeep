@@ -140,26 +140,23 @@ final class MobileImportTests: XCTestCase {
         wmaData.append(Data(repeating: 0x00, count: 48))
         try wmaData.write(to: wmaURL)
 
-        // Disguised DSF bytes with a .flac extension
-        let disguisedDSFURL = unsupportedDir.appendingPathComponent("Disguised.flac")
-        try dsfData.write(to: disguisedDSFURL)
+        // Disguised WMA/ASF bytes with a .flac extension
+        let disguisedWMAURL = unsupportedDir.appendingPathComponent("Disguised.flac")
+        try wmaData.write(to: disguisedWMAURL)
 
-        await manager.importFileURLs([dsfURL], linkFolderIfPossible: false)
-        XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.dsdRefusalReason)
-        XCTAssertFalse(manager.lastRefusalMessage?.contains("\n") ?? true, "Refusal reason must be a single line")
-
-        await manager.importFileURLs([dffURL], linkFolderIfPossible: false)
-        XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.dsdRefusalReason)
+        // DSD (.dsf, .dff) are now supported via pure-Swift DSD-to-PCM decoding on mobile
+        XCTAssertTrue(SupportedMobileFormats.isSupported(format: .dsf))
+        XCTAssertTrue(SupportedMobileFormats.isSupported(format: .dff))
 
         await manager.importFileURLs([wmaURL], linkFolderIfPossible: false)
         XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.wmaRefusalReason)
         XCTAssertFalse(manager.lastRefusalMessage?.contains("\n") ?? true, "Refusal reason must be a single line")
 
-        await manager.importFileURLs([disguisedDSFURL], linkFolderIfPossible: false)
-        XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.dsdRefusalReason)
+        await manager.importFileURLs([disguisedWMAURL], linkFolderIfPossible: false)
+        XCTAssertEqual(manager.lastRefusalMessage, SupportedMobileFormats.wmaRefusalReason)
 
         let totalTracks = try await database.fetchTrackCount()
-        XCTAssertEqual(totalTracks, 0, "Refused DSD and WMA files must never enter the library")
+        XCTAssertEqual(totalTracks, 0, "Refused WMA files must never enter the library")
     }
 
     // MARK: - Test 3: Linked Folder Rescan Detects Newly Added Files Without Copying
@@ -419,20 +416,7 @@ final class MobileImportTests: XCTestCase {
         let countAfterMultipart = try await database.fetchTrackCount()
         XCTAssertEqual(countAfterMultipart, 2)
 
-        // 5. DSD upload refused with HTTP 415 + one-line reason
-        var dsfReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=HiRes.dsf")!)
-        dsfReq.httpMethod = "POST"
-        dsfReq.setValue(sessionPIN, forHTTPHeaderField: "X-SonoKeep-PIN")
-        var dsfPayload = Data("DSD ".utf8)
-        dsfPayload.append(Data(repeating: 0x00, count: 40))
-        let (dsfRespData, dsfResp) = try await session.upload(for: dsfReq, from: dsfPayload)
-        let httpDSF = try XCTUnwrap(dsfResp as? HTTPURLResponse)
-        XCTAssertEqual(httpDSF.statusCode, 415)
-        let dsfJSON = try XCTUnwrap(try JSONSerialization.jsonObject(with: dsfRespData) as? [String: Any])
-        XCTAssertEqual(dsfJSON["status"] as? String, "refused")
-        XCTAssertEqual(dsfJSON["reason"] as? String, SupportedMobileFormats.dsdRefusalReason)
-
-        // 6. WMA upload refused with HTTP 415 + one-line reason
+        // 5. WMA upload refused with HTTP 415 + one-line reason
         var wmaReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=OldTrack.wma")!)
         wmaReq.httpMethod = "POST"
         wmaReq.setValue(sessionPIN, forHTTPHeaderField: "X-SonoKeep-PIN")

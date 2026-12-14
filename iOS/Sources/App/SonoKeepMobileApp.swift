@@ -445,10 +445,13 @@ private struct SonoKeepMainSceneRoot: View {
     }
 
     private var sleepTimerStaticStatusText: String {
-        if playback.sleepTimerEndOfSong {
-            return "End of this song"
+        switch playback.sleepTimerMode {
+        case .endOfSong: return "End of this song"
+        case .endOfAlbum: return "End of this album"
+        case .endOfQueue: return "End of queue"
+        case .timed: return "Timer active"
+        case .off: return playback.sleepTimerEndOfSong ? "End of this song" : "Off"
         }
-        return "Off"
     }
 
     var body: some View {
@@ -592,6 +595,9 @@ private struct SonoKeepMainSceneRoot: View {
                         crossfadeEnabled: $playback.crossfadeEnabled,
                         crossfadeDurationSeconds: $playback.crossfadeDurationSeconds,
                         syncScope: $syncManager.scope,
+                        matchUSBDACSampleRate: $playback.matchUSBDACSampleRate,
+                        sweetFadesEnabled: $playback.transitionSettings.sweetFadesEnabled,
+                        gesturePreferences: $playback.gesturePreferences,
                         state: MobileSettingsState(
                             entitlement: supporter.entitlement,
                             loudnessScanStatus: MobileLoudnessScanStatus(

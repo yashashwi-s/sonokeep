@@ -155,6 +155,9 @@ public struct MobileSettingsView: View {
     @Binding public var loudnessLevellingEnabled: Bool
     @Binding public var crossfadeEnabled: Bool
     @Binding public var crossfadeDurationSeconds: Double
+    @Binding public var matchUSBDACSampleRate: Bool
+    @Binding public var sweetFadesEnabled: Bool
+    @Binding public var gesturePreferences: MobileGesturePreferences
     @Binding public var syncScope: SyncScopeConfiguration
 
     public let state: MobileSettingsState
@@ -175,6 +178,9 @@ public struct MobileSettingsView: View {
         crossfadeEnabled: Binding<Bool>,
         crossfadeDurationSeconds: Binding<Double>,
         syncScope: Binding<SyncScopeConfiguration>,
+        matchUSBDACSampleRate: Binding<Bool> = .constant(true),
+        sweetFadesEnabled: Binding<Bool> = .constant(false),
+        gesturePreferences: Binding<MobileGesturePreferences> = .constant(.default),
         state: MobileSettingsState = MobileSettingsState(),
         actions: MobileSettingsActions = MobileSettingsActions(),
         syncManager: MobileSyncManager? = nil,
@@ -186,6 +192,9 @@ public struct MobileSettingsView: View {
         self._crossfadeEnabled = crossfadeEnabled
         self._crossfadeDurationSeconds = crossfadeDurationSeconds
         self._syncScope = syncScope
+        self._matchUSBDACSampleRate = matchUSBDACSampleRate
+        self._sweetFadesEnabled = sweetFadesEnabled
+        self._gesturePreferences = gesturePreferences
         self.state = state
         self.actions = actions
         self.syncManager = syncManager
@@ -255,6 +264,9 @@ public struct MobileSettingsView: View {
                     loudnessLevellingEnabled: $loudnessLevellingEnabled,
                     crossfadeEnabled: $crossfadeEnabled,
                     crossfadeDurationSeconds: $crossfadeDurationSeconds,
+                    matchUSBDACSampleRate: $matchUSBDACSampleRate,
+                    sweetFadesEnabled: $sweetFadesEnabled,
+                    gesturePreferences: $gesturePreferences,
                     loudnessScanStatus: state.loudnessScanStatus,
                     activeRouteKind: state.activeRouteKind,
                     activeRouteName: state.activeRouteName,
