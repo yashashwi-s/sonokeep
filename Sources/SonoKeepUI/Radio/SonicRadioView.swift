@@ -169,6 +169,9 @@ public struct SonicRadioView: View {
             case .discover:
                 Wave6DiscoveryLabView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .liveRadio:
+                InternetRadioTunerView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .seed:
                 headerBar
                 Divider().overlay(palette.hairline)
@@ -219,7 +222,7 @@ public struct SonicRadioView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .controlSize(.small)
-            .frame(width: 360)
+            .frame(width: 460)
             .accessibilityLabel("Radio workspace mode")
 
             Spacer(minLength: SKTokens.space8)

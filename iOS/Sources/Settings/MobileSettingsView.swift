@@ -471,6 +471,14 @@ public struct MobileSettingsView: View {
                     .accessibilityValue(syncScopeSummary)
                 }
             }
+
+            NavigationLink {
+                MobileRemoteControlView()
+            } label: {
+                Label("Mac Remote Control", systemImage: "av.remote")
+                    .foregroundStyle(palette.primaryInk)
+            }
+            .mobilePointerHover(.highlight)
         } header: {
             Text("Mac Sync")
         } footer: {

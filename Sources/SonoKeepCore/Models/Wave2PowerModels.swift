@@ -540,6 +540,7 @@ public enum RadioWorkspaceMode: String, Codable, CaseIterable, Sendable, Hashabl
     case seed
     case mixer
     case discover
+    case liveRadio
 
     public var id: String { rawValue }
 
@@ -548,6 +549,7 @@ public enum RadioWorkspaceMode: String, Codable, CaseIterable, Sendable, Hashabl
         case .seed: return "Seed Radio"
         case .mixer: return "Weighted Mixer"
         case .discover: return "Journeys & Credits"
+        case .liveRadio: return "Live Streams"
         }
     }
 }

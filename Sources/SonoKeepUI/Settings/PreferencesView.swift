@@ -2417,6 +2417,9 @@ private struct IntegrationsSettingsPane: View {
 
             // MARK: OpenSubsonic Bridge (Opt-In LAN Server & Remote Client)
             OpenSubsonicBridgeSettingsCard()
+
+            // MARK: SonoKeep Remote (Opt-In iPhone/iPad Remote Control Server)
+            RemoteControlSettingsCard()
         }
         .onAppear {
             loadKeychainCredentialsIfNeeded()

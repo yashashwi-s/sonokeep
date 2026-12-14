@@ -1,0 +1,342 @@
+import AVFoundation
+import Foundation
+import SonoKeepCore
+
+// MARK: - Wave 7A: Native Internet Radio & Curated Lossless Stream Tuner (Zero Network Until Explicit Tap)
+
+/// Represents one Internet Radio stream station (Icecast/Shoutcast/HLS/FLAC).
+public struct InternetRadioStation: Codable, Sendable, Hashable, Identifiable {
+    public let id: UUID
+    public var name: String
+    public var streamURL: String
+    public var genre: String
+    public var codecBadge: String
+    public var bitrateKbps: Int
+    public var isLossless: Bool
+    public var country: String
+    public var homepageURL: String
+    public var isFavorite: Bool
+    public var isBuiltIn: Bool
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        streamURL: String,
+        genre: String = "Eclectic",
+        codecBadge: String = "AAC",
+        bitrateKbps: Int = 128,
+        isLossless: Bool = false,
+        country: String = "",
+        homepageURL: String = "",
+        isFavorite: Bool = false,
+        isBuiltIn: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.streamURL = streamURL
+        self.genre = genre
+        self.codecBadge = codecBadge
+        self.bitrateKbps = bitrateKbps
+        self.isLossless = isLossless
+        self.country = country
+        self.homepageURL = homepageURL
+        self.isFavorite = isFavorite
+        self.isBuiltIn = isBuiltIn
+    }
+
+    /// Editable audiophile & independent curated stations (zero network traffic until user explicitly taps Play).
+    public static let curatedDefaults: [InternetRadioStation] = [
+        InternetRadioStation(
+            id: UUID(uuidString: "A1000001-0000-4000-8000-000000000001")!,
+            name: "Radio Paradise — Main Mix (FLAC)",
+            streamURL: "https://stream.radioparadise.com/flac",
+            genre: "Eclectic / Rock / Indie",
+            codecBadge: "FLAC",
+            bitrateKbps: 900,
+            isLossless: true,
+            country: "US",
+            homepageURL: "https://radioparadise.com",
+            isFavorite: true,
+            isBuiltIn: true
+        ),
+        InternetRadioStation(
+            id: UUID(uuidString: "A1000001-0000-4000-8000-000000000002")!,
+            name: "Radio Paradise — Mellow Mix (FLAC)",
+            streamURL: "https://stream.radioparadise.com/mellow-flac",
+            genre: "Acoustic / Chill / Folk",
+            codecBadge: "FLAC",
+            bitrateKbps: 900,
+            isLossless: true,
+            country: "US",
+            homepageURL: "https://radioparadise.com",
+            isBuiltIn: true
+        ),
+        InternetRadioStation(
+            id: UUID(uuidString: "A1000001-0000-4000-8000-000000000003")!,
+            name: "Radio Paradise — Global Mix (FLAC)",
+            streamURL: "https://stream.radioparadise.com/global-flac",
+            genre: "World / Jazz / Fusion",
+            codecBadge: "FLAC",
+            bitrateKbps: 900,
+            isLossless: true,
+            country: "US",
+            homepageURL: "https://radioparadise.com",
+            isBuiltIn: true
+        ),
+        InternetRadioStation(
+            id: UUID(uuidString: "A1000001-0000-4000-8000-000000000004")!,
+            name: "SomaFM — Groove Salad",
+            streamURL: "https://ice2.somafm.com/groovesalad-256-mp3",
+            genre: "Ambient / Downtempo",
+            codecBadge: "MP3",
+            bitrateKbps: 256,
+            isLossless: false,
+            country: "US",
+            homepageURL: "https://somafm.com",
+            isBuiltIn: true
+        ),
+        InternetRadioStation(
+            id: UUID(uuidString: "A1000001-0000-4000-8000-000000000005")!,
+            name: "SomaFM — Drone Zone",
+            streamURL: "https://ice2.somafm.com/dronezone-256-mp3",
+            genre: "Atmospheric / Deep Ambient",
+            codecBadge: "MP3",
+            bitrateKbps: 256,
+            isLossless: false,
+            country: "US",
+            homepageURL: "https://somafm.com",
+            isBuiltIn: true
+        ),
+        InternetRadioStation(
+            id: UUID(uuidString: "A1000001-0000-4000-8000-000000000006")!,
+            name: "KEXP 90.3 FM Seattle",
+            streamURL: "https://kexp-mp3-128.streamguys1.com/kexp128.mp3",
+            genre: "Indie / Alternative / Live",
+            codecBadge: "MP3",
+            bitrateKbps: 128,
+            isLossless: false,
+            country: "US",
+            homepageURL: "https://kexp.org",
+            isBuiltIn: true
+        ),
+        InternetRadioStation(
+            id: UUID(uuidString: "A1000001-0000-4000-8000-000000000007")!,
+            name: "Classical KING FM 98.1",
+            streamURL: "https://classicalking.streamguys1.com/king-fm-aac-128k",
+            genre: "Classical / Orchestral",
+            codecBadge: "AAC",
+            bitrateKbps: 128,
+            isLossless: false,
+            country: "US",
+            homepageURL: "https://king.org",
+            isBuiltIn: true
+        ),
+        InternetRadioStation(
+            id: UUID(uuidString: "A1000001-0000-4000-8000-000000000008")!,
+            name: "NTS Radio 1 (London)",
+            streamURL: "https://stream-relay-geo.ntslive.net/stream",
+            genre: "Underground / Electronic / Jazz",
+            codecBadge: "MP3",
+            bitrateKbps: 128,
+            isLossless: false,
+            country: "UK",
+            homepageURL: "https://nts.live",
+            isBuiltIn: true
+        )
+    ]
+}
+
+/// Bookmarked track heard on a live Internet Radio stream.
+public struct RadioDiscoveryBookmark: Codable, Sendable, Hashable, Identifiable {
+    public let id: UUID
+    public let artist: String
+    public let title: String
+    public let stationName: String
+    public let heardAt: Date
+
+    public init(id: UUID = UUID(), artist: String, title: String, stationName: String, heardAt: Date = Date()) {
+        self.id = id
+        self.artist = artist
+        self.title = title
+        self.stationName = stationName
+        self.heardAt = heardAt
+    }
+}
+
+/// Pure parsers for `.pls` / `.m3u` / `.m3u8` radio playlists and Icecast/Shoutcast `StreamTitle` strings.
+public enum InternetRadioParser {
+
+    /// Parses `.pls` or `.m3u` / `.m3u8` station files into `InternetRadioStation` records.
+    public static func parseStationPlaylist(_ rawText: String, defaultGenre: String = "Radio") -> [InternetRadioStation] {
+        let normalized = rawText.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        if normalized.lowercased().contains("[playlist]") {
+            return parsePLS(normalized, defaultGenre: defaultGenre)
+        }
+        return parseM3U(normalized, defaultGenre: defaultGenre)
+    }
+
+    private static func parsePLS(_ text: String, defaultGenre: String) -> [InternetRadioStation] {
+        var files: [Int: String] = [:]
+        var titles: [Int: String] = [:]
+        for line in text.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard let eq = trimmed.firstIndex(of: "=") else { continue }
+            let key = String(trimmed[..<eq]).trimmingCharacters(in: .whitespaces).lowercased()
+            let val = String(trimmed[trimmed.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+            if key.hasPrefix("file"), let idx = Int(key.dropFirst(4)) {
+                files[idx] = val
+            } else if key.hasPrefix("title"), let idx = Int(key.dropFirst(5)) {
+                titles[idx] = val
+            }
+        }
+        return files.keys.sorted().compactMap { idx in
+            guard let url = files[idx], isValidStreamURL(url) else { return nil }
+            let name = titles[idx]?.isEmpty == false ? titles[idx]! : URL(string: url)?.host ?? "Radio Station \(idx)"
+            let isFLAC = url.lowercased().contains("flac")
+            return InternetRadioStation(
+                name: name,
+                streamURL: url,
+                genre: defaultGenre,
+                codecBadge: isFLAC ? "FLAC" : "STREAM",
+                bitrateKbps: isFLAC ? 900 : 128,
+                isLossless: isFLAC
+            )
+        }
+    }
+
+    private static func parseM3U(_ text: String, defaultGenre: String) -> [InternetRadioStation] {
+        var stations: [InternetRadioStation] = []
+        var pendingTitle: String? = nil
+        for raw in text.components(separatedBy: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            if line.hasPrefix("#EXTINF:") {
+                if let comma = line.firstIndex(of: ",") {
+                    pendingTitle = String(line[line.index(after: comma)...]).trimmingCharacters(in: .whitespaces)
+                }
+            } else if line.hasPrefix("#") {
+                continue
+            } else if isValidStreamURL(line) {
+                let name = (pendingTitle?.isEmpty == false ? pendingTitle! : nil)
+                    ?? URL(string: line)?.host
+                    ?? "Imported Stream"
+                let isFLAC = line.lowercased().contains("flac")
+                stations.append(InternetRadioStation(
+                    name: name,
+                    streamURL: line,
+                    genre: defaultGenre,
+                    codecBadge: isFLAC ? "FLAC" : "STREAM",
+                    bitrateKbps: isFLAC ? 900 : 128,
+                    isLossless: isFLAC
+                ))
+                pendingTitle = nil
+            }
+        }
+        return stations
+    }
+
+    public static func isValidStreamURL(_ urlString: String) -> Bool {
+        guard let url = URL(string: urlString),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            return false
+        }
+        return url.host?.isEmpty == false
+    }
+
+    /// Splits an Icecast/Shoutcast `StreamTitle` string (e.g. `"Miles Davis - So What"`) into `(artist, title)`.
+    public static func parseICYStreamTitle(_ raw: String) -> (artist: String, title: String) {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return ("", "") }
+        if let range = cleaned.range(of: " - ") {
+            let artist = String(cleaned[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let title = String(cleaned[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+            return (artist, title)
+        }
+        return ("", cleaned)
+    }
+}
+
+/// Native live-stream player powered by `AVPlayer` + timed ICY metadata observation.
+/// Strictly zero network requests until `play(station:)` is explicitly invoked by the user.
+@MainActor
+public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItemMetadataOutputPushDelegate {
+    @Published public private(set) var activeStation: InternetRadioStation? = nil
+    @Published public private(set) var isPlaying: Bool = false
+    @Published public private(set) var isBuffering: Bool = false
+    @Published public private(set) var liveArtist: String = ""
+    @Published public private(set) var liveTitle: String = ""
+    @Published public private(set) var lastError: String? = nil
+    @Published public var volume: Float = 0.85 {
+        didSet { player?.volume = max(0, min(1, volume)) }
+    }
+
+    private var player: AVPlayer?
+    private var metadataOutput: AVPlayerItemMetadataOutput?
+
+    public override init() {
+        super.init()
+    }
+
+    public func play(station: InternetRadioStation) {
+        guard InternetRadioParser.isValidStreamURL(station.streamURL),
+              let url = URL(string: station.streamURL) else {
+            lastError = "Invalid stream URL."
+            return
+        }
+        stop()
+        lastError = nil
+        activeStation = station
+        isBuffering = true
+        liveArtist = ""
+        liveTitle = station.name
+
+        let item = AVPlayerItem(url: url)
+        let output = AVPlayerItemMetadataOutput(identifiers: nil)
+        output.setDelegate(self, queue: .main)
+        item.add(output)
+        self.metadataOutput = output
+
+        let avPlayer = AVPlayer(playerItem: item)
+        avPlayer.volume = max(0, min(1, volume))
+        self.player = avPlayer
+        avPlayer.play()
+        isPlaying = true
+        isBuffering = false
+    }
+
+    public func stop() {
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+        metadataOutput = nil
+        isPlaying = false
+        isBuffering = false
+        activeStation = nil
+        liveArtist = ""
+        liveTitle = ""
+    }
+
+    public nonisolated func metadataOutput(
+        _ output: AVPlayerItemMetadataOutput,
+        didOutputTimedMetadataGroups groups: [AVTimedMetadataGroup],
+        from track: AVPlayerItemTrack?
+    ) {
+        let items = groups.flatMap(\.items)
+        guard !items.isEmpty else { return }
+        Task {
+            for item in items {
+                if let str = try? await item.load(.stringValue), !str.isEmpty {
+                    let parsed = InternetRadioParser.parseICYStreamTitle(str)
+                    if !parsed.title.isEmpty {
+                        await MainActor.run {
+                            self.liveArtist = parsed.artist
+                            self.liveTitle = parsed.title
+                        }
+                        break
+                    }
+                }
+            }
+        }
+    }
+}
