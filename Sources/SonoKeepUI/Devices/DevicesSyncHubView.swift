@@ -1616,12 +1616,18 @@ public struct DevicesSyncHubView: View {
         guard let fallbackURL = portableDestinationURL ?? device.mountURL else { return }
         let profile = currentPortableProfile(for: fallbackURL, id: device.portableProfile?.id ?? device.id)
         let (tracks, playlists) = selectedTracksAndPlaylistsForPortableSync()
+        guard appState.beginDeviceSyncOperation() else { return }
         isSyncingPortable = true
         portableProgressText = "Preparing sync…"
         let engine = portableSyncEngine
 
         portableSyncTask?.cancel()
         portableSyncTask = Task {
+            defer {
+                Task { @MainActor in
+                    appState.endDeviceSyncOperation()
+                }
+            }
             let resolved = device.resolveAccessibleURL()
             let url = resolved?.url ?? fallbackURL
             defer {
@@ -2068,9 +2074,15 @@ public struct DevicesSyncHubView: View {
             backupExistingITunesDB: ipodBackupDatabase
         )
 
+        guard appState.beginDeviceSyncOperation() else { return }
         isSyncingIPod = true
         let engine = ipodEngine
         Task {
+            defer {
+                Task { @MainActor in
+                    appState.endDeviceSyncOperation()
+                }
+            }
             do {
                 let report = try await engine.executeSync(
                     tracks: tracks,

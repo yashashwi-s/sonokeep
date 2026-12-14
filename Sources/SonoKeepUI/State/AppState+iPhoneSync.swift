@@ -129,40 +129,76 @@ public final class MacIPhoneSyncController: ObservableObject {
     public let transcodeCache: MacSyncTranscodeCache
 
     private weak var appState: AppState?
+    private let boundDatabase: LibraryDatabase
+    private let boundLibraryGeneration: UInt64
+    private var isTornDown: Bool = false
+    private var isPermanentlyRetired: Bool = false
     private var pairingCountdownTask: Task<Void, Never>?
     private var scopeDebounceTask: Task<Void, Never>?
+    private var mutationRefreshTask: Task<Void, Never>?
     private var hasBootstrapped = false
+
+    private var isActiveForBoundLibrary: Bool {
+        guard !isPermanentlyRetired, let state = appState else { return false }
+        let root = state.primaryState ?? state
+        return root.activeLibraryGeneration == boundLibraryGeneration && !root.isSwitchingLibrary
+    }
 
     public init(
         appState: AppState,
         pskStore: any SyncPSKStore = SyncKeychainStore(),
-        advertiseBonjour: Bool = true
+        advertiseBonjour: Bool = true,
+        retiredInert: Bool = false
     ) {
-        self.appState = appState
+        let root = appState.primaryState ?? appState
+        self.appState = root
+        self.boundDatabase = root.database
+        self.boundLibraryGeneration = root.activeLibraryGeneration
+        self.isPermanentlyRetired = retiredInert
+        self.isTornDown = retiredInert
         self.advertiseBonjourDefault = advertiseBonjour
 
-        let cacheDir = appState.appDataDirectory.appendingPathComponent("SyncTranscodeCache", isDirectory: true)
-        let stateDir = appState.appDataDirectory.appendingPathComponent("SyncState", isDirectory: true)
+        let cacheDir = root.appDataDirectory.appendingPathComponent("SyncTranscodeCache", isDirectory: true)
+        let stateDir = root.appDataDirectory.appendingPathComponent("SyncState", isDirectory: true)
         let cache = MacSyncTranscodeCache(cacheDirectory: cacheDir)
         self.transcodeCache = cache
 
-        // Build server with Sendable weak boxes bridged back onto MainActor
+        // Build server with Sendable weak boxes bridged back onto MainActor, bound strictly to the originating library generation (H6)
         let weakController = WeakControllerBox()
-        let weakState = WeakAppStateBox(appState)
+        let weakState = WeakAppStateBox(root)
+        let boundLibraryGeneration = root.activeLibraryGeneration
 
         let builtServer = MacCompanionSyncServer(
-            database: appState.database,
+            database: root.database,
             pskStore: pskStore,
             transcodeCache: cache,
             stateDirectory: stateDir,
-            smartPlaylistEvaluator: appState.smartPlaylistEvaluator,
+            smartPlaylistEvaluator: root.smartPlaylistEvaluator,
             tagWritePolicyProvider: {
                 await MainActor.run {
-                    weakState.value?.preferences.tagWritePolicy ?? .neverModifyFiles
+                    guard let state = weakState.value,
+                          state.activeLibraryGeneration == boundLibraryGeneration,
+                          !state.isSwitchingLibrary else {
+                        return .neverModifyFiles
+                    }
+                    return state.preferences.tagWritePolicy
                 }
             },
             onTagEditsMerged: { items in
-                guard let state = await MainActor.run(body: { weakState.value }) else { return }
+                guard let state = await MainActor.run(body: { () -> AppState? in
+                    guard let s = weakState.value,
+                          s.activeLibraryGeneration == boundLibraryGeneration,
+                          !s.isSwitchingLibrary else {
+                        return nil
+                    }
+                    return s
+                }) else {
+                    throw SyncErrorMessage(
+                        code: .internalError,
+                        message: "Mac switched libraries; retry sync against the active library.",
+                        retryable: true
+                    )
+                }
                 let ok = await state.applyMobileSyncedTagEdits(items)
                 if !ok {
                     throw SyncErrorMessage(
@@ -174,16 +210,32 @@ public final class MacIPhoneSyncController: ObservableObject {
             },
             onLibraryDidMutate: { summary in
                 await MainActor.run {
+                    guard let state = weakState.value,
+                          state.activeLibraryGeneration == boundLibraryGeneration,
+                          !state.isSwitchingLibrary else {
+                        return
+                    }
                     weakController.value?.handleLibraryMutation(summary)
                 }
             },
             onTelemetryChanged: { snapshot in
                 await MainActor.run {
+                    guard let state = weakState.value,
+                          state.activeLibraryGeneration == boundLibraryGeneration,
+                          !state.isSwitchingLibrary else {
+                        return
+                    }
                     weakController.value?.telemetry = snapshot
+                    state.setCompanionSyncActive(snapshot.isSyncing)
                 }
             },
             onPeerPaired: { peer in
                 await MainActor.run {
+                    guard let state = weakState.value,
+                          state.activeLibraryGeneration == boundLibraryGeneration,
+                          !state.isSwitchingLibrary else {
+                        return
+                    }
                     weakController.value?.handlePeerPaired(peer)
                 }
             }
@@ -198,6 +250,7 @@ public final class MacIPhoneSyncController: ObservableObject {
     deinit {
         pairingCountdownTask?.cancel()
         scopeDebounceTask?.cancel()
+        mutationRefreshTask?.cancel()
     }
 
     /// Currently selected paired peer record (defaults to first paired peer).
@@ -213,7 +266,9 @@ public final class MacIPhoneSyncController: ObservableObject {
     /// Checks persisted peers and starts `MacCompanionSyncServer` automatically when at least one
     /// iPhone or iPad is already paired so sync starts whenever both apps are open and in range.
     public func startAutomaticallyIfPaired() async {
+        guard isActiveForBoundLibrary else { return }
         await refreshPeers()
+        guard isActiveForBoundLibrary else { return }
         if !pairedPeers.isEmpty && !isServerRunning {
             await startServerIfNeeded()
         }
@@ -222,10 +277,14 @@ public final class MacIPhoneSyncController: ObservableObject {
     /// Called when the user opens the "Your iPhone" screen: loads peers, ensures the Wi-Fi Sync server
     /// is running, and refreshes scope size estimates and transcode cache metrics.
     public func activateForYourIPhoneScreen() async {
+        guard isActiveForBoundLibrary else { return }
         hasBootstrapped = true
         await refreshPeers()
+        guard isActiveForBoundLibrary else { return }
         await startServerIfNeeded()
+        guard isActiveForBoundLibrary else { return }
         transcodeCacheBytes = await transcodeCache.cacheSizeBytes()
+        guard isActiveForBoundLibrary else { return }
         if let peer = selectedPeer {
             await refreshScopeSummary(for: peer)
         }
@@ -233,9 +292,16 @@ public final class MacIPhoneSyncController: ObservableObject {
 
     /// Starts the local TLS-PSK Wi-Fi Sync server if not already running.
     public func startServerIfNeeded(advertiseBonjour: Bool? = nil) async {
-        guard !isServerRunning else { return }
+        guard !isServerRunning, isActiveForBoundLibrary else { return }
+        isTornDown = false
         do {
             let port = try await server.start(advertiseBonjour: advertiseBonjour ?? advertiseBonjourDefault)
+            guard isActiveForBoundLibrary, !isTornDown else {
+                await server.stop()
+                self.isServerRunning = false
+                self.syncPort = nil
+                return
+            }
             self.syncPort = port
             self.isServerRunning = true
             self.statusError = nil
@@ -245,10 +311,21 @@ public final class MacIPhoneSyncController: ObservableObject {
         }
     }
 
+    /// Permanently retires this controller during a library switch so it can never be restarted against an outgoing DB (H6b).
+    public func retireForLibrarySwitch() async {
+        isPermanentlyRetired = true
+        await stopServer()
+    }
+
     /// Stops the Wi-Fi Sync server and cancels any open pairing session.
     public func stopServer() async {
+        isTornDown = true
         pairingCountdownTask?.cancel()
         pairingCountdownTask = nil
+        scopeDebounceTask?.cancel()
+        scopeDebounceTask = nil
+        mutationRefreshTask?.cancel()
+        mutationRefreshTask = nil
         activePairingSession = nil
         pairingSecondsRemaining = 0
         await server.stop()
@@ -260,12 +337,21 @@ public final class MacIPhoneSyncController: ObservableObject {
 
     /// Opens a fresh single-use 6-digit pairing session (180 seconds) and starts the countdown timer.
     public func startPairingSession() async {
+        guard isActiveForBoundLibrary else { return }
         statusError = nil
         if !isServerRunning {
             await startServerIfNeeded()
         }
+        guard isActiveForBoundLibrary else { return }
         do {
             let info = try await server.startPairingSession(ttlSeconds: SyncPairingManager.defaultTTLSeconds)
+            guard isActiveForBoundLibrary, !isTornDown else {
+                await server.cancelPairingSession()
+                await server.stop()
+                self.isServerRunning = false
+                self.syncPort = nil
+                return
+            }
             self.activePairingSession = info
             self.syncPort = info.syncPort
             self.isServerRunning = true
@@ -311,8 +397,10 @@ public final class MacIPhoneSyncController: ObservableObject {
     // MARK: - Paired Peers & Scope Management
 
     public func refreshPeers() async {
+        guard isActiveForBoundLibrary else { return }
         do {
             let peers = try await server.listPairedPeers()
+            guard isActiveForBoundLibrary else { return }
             self.pairedPeers = peers
             if selectedPeerID == nil || !peers.contains(where: { $0.peerID == selectedPeerID }) {
                 selectedPeerID = peers.first?.peerID
@@ -323,10 +411,12 @@ public final class MacIPhoneSyncController: ObservableObject {
     }
 
     public func refreshScopeSummary(for peer: SyncPeerRecord) async {
+        guard isActiveForBoundLibrary else { return }
         isEstimatingScope = true
         defer { isEstimatingScope = false }
         do {
             let summary = try await server.computeScopeResponse(for: peer.scope)
+            guard isActiveForBoundLibrary else { return }
             scopeSummaryByPeerID[peer.peerID] = summary
             statusError = nil
         } catch {
@@ -336,22 +426,25 @@ public final class MacIPhoneSyncController: ObservableObject {
 
     /// Updates a peer's `SyncScopeConfiguration`, persists it to SQLite, and debounces size recalculation.
     public func updateScope(_ scope: SyncScopeConfiguration, forPeerID peerID: String) {
+        guard isActiveForBoundLibrary else { return }
         if let idx = pairedPeers.firstIndex(where: { $0.peerID == peerID }) {
             pairedPeers[idx].scope = scope
         }
         scopeDebounceTask?.cancel()
         scopeDebounceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 150_000_000)
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, self.isActiveForBoundLibrary else { return }
             await self.commitScopeUpdate(scope, forPeerID: peerID)
         }
     }
 
     public func commitScopeUpdate(_ scope: SyncScopeConfiguration, forPeerID peerID: String) async {
+        guard isActiveForBoundLibrary else { return }
         isEstimatingScope = true
         defer { isEstimatingScope = false }
         do {
             let response = try await server.updatePeerScope(peerID: peerID, scope: scope)
+            guard isActiveForBoundLibrary else { return }
             scopeSummaryByPeerID[peerID] = response
             if let idx = pairedPeers.firstIndex(where: { $0.peerID == peerID }) {
                 pairedPeers[idx].scope = response.scope
@@ -364,9 +457,16 @@ public final class MacIPhoneSyncController: ObservableObject {
 
     /// Refreshes server readiness and Bonjour advertisement so an in-range iPhone/iPad syncs immediately.
     public func triggerSyncNow(forPeerID peerID: String) async {
+        guard isActiveForBoundLibrary else { return }
         statusError = nil
         do {
             let port = try await server.start(advertiseBonjour: advertiseBonjourDefault)
+            guard isActiveForBoundLibrary, !isTornDown else {
+                await server.stop()
+                self.isServerRunning = false
+                self.syncPort = nil
+                return
+            }
             self.syncPort = port
             self.isServerRunning = true
             let name = pairedPeers.first(where: { $0.peerID == peerID })?.displayName ?? "iPhone"
@@ -386,9 +486,11 @@ public final class MacIPhoneSyncController: ObservableObject {
 
     /// Unpairs a device (deletes Keychain PSK + SQLite peer record and reloads TLS listener).
     public func unpairPeer(peerID: String) async {
+        guard isActiveForBoundLibrary else { return }
         let peerName = pairedPeers.first(where: { $0.peerID == peerID })?.displayName ?? peerID
         do {
             try await server.unpairPeer(peerID: peerID)
+            guard isActiveForBoundLibrary else { return }
             scopeSummaryByPeerID.removeValue(forKey: peerID)
             await refreshPeers()
             recordActivity(
@@ -472,15 +574,34 @@ public final class MacIPhoneSyncController: ObservableObject {
             )
         }
 
-        Task { [weak self] in
-            guard let self, let state = self.appState else { return }
-            if let manuals = try? await state.database.fetchManualPlaylists() {
+        let expectedGen = self.boundLibraryGeneration
+        guard !isTornDown else { return }
+        mutationRefreshTask?.cancel()
+        mutationRefreshTask = Task { [weak self] in
+            guard let self,
+                  !self.isTornDown,
+                  !Task.isCancelled,
+                  let state = self.appState,
+                  state.activeLibraryGeneration == expectedGen,
+                  !state.isSwitchingLibrary else { return }
+            let targetDB = self.boundDatabase
+            if let manuals = try? await targetDB.fetchManualPlaylists(),
+               !self.isTornDown,
+               !Task.isCancelled,
+               state.activeLibraryGeneration == expectedGen,
+               !state.isSwitchingLibrary {
                 state.manualPlaylists = manuals
             }
-            if let smarts = try? await state.database.fetchSmartPlaylists() {
+            if let smarts = try? await targetDB.fetchSmartPlaylists(),
+               !self.isTornDown,
+               !Task.isCancelled,
+               state.activeLibraryGeneration == expectedGen,
+               !state.isSwitchingLibrary {
                 state.smartPlaylists = smarts
             }
+            guard !self.isTornDown, !Task.isCancelled, state.activeLibraryGeneration == expectedGen, !state.isSwitchingLibrary else { return }
             await state.reloadTracksFromDatabase()
+            guard !self.isTornDown, !Task.isCancelled, state.activeLibraryGeneration == expectedGen, !state.isSwitchingLibrary else { return }
             await self.refreshPeers()
             self.transcodeCacheBytes = await self.transcodeCache.cacheSizeBytes()
         }
@@ -519,17 +640,39 @@ private enum MacIPhoneSyncControllerRegistry {
         }
     }
 
+    private final class WeakDatabaseBox {
+        weak var database: LibraryDatabase?
+        init(_ database: LibraryDatabase) {
+            self.database = database
+        }
+    }
+
     private static var entries: [ObjectIdentifier: WeakBox] = [:]
     private static var strongRetention: [ObjectIdentifier: MacIPhoneSyncController] = [:]
+    /// Controllers currently draining in `retireForLibrarySwitch()` so callers never recreate a replacement mid-teardown (H6b).
+    private static var tearingDownControllers: [ObjectIdentifier: MacIPhoneSyncController] = [:]
+    /// Weakly tracks retired/tearing-down databases until deallocation so a closed DB can never get a replacement server.
+    private static var retiredDatabases: [ObjectIdentifier: WeakDatabaseBox] = [:]
+
+    /// Optional in-memory PSK store override for headless unit tests without Keychain entitlements.
+    internal static var pskStoreOverrideForTesting: (any SyncPSKStore)? = nil
 
     static func controller(for appState: AppState) -> MacIPhoneSyncController {
-        let key = ObjectIdentifier(appState.database)
+        let rootState = appState.primaryState ?? appState
+        let key = ObjectIdentifier(rootState.database)
         pruneDeadDatabases()
+        if let retiring = tearingDownControllers[key] {
+            return retiring
+        }
+        let pskStore = pskStoreOverrideForTesting ?? SyncKeychainStore()
+        if retiredDatabases[key]?.database != nil || rootState.isSwitchingLibrary {
+            return MacIPhoneSyncController(appState: rootState, pskStore: pskStore, retiredInert: true)
+        }
         if let existing = entries[key]?.controller {
             return existing
         }
-        let created = MacIPhoneSyncController(appState: appState)
-        entries[key] = WeakBox(controller: created, database: appState.database)
+        let created = MacIPhoneSyncController(appState: rootState, pskStore: pskStore)
+        entries[key] = WeakBox(controller: created, database: rootState.database)
         strongRetention[key] = created
         Task { @MainActor in
             await created.startAutomaticallyIfPaired()
@@ -539,13 +682,40 @@ private enum MacIPhoneSyncControllerRegistry {
 
     static func teardown(for database: LibraryDatabase) {
         let key = ObjectIdentifier(database)
+        retiredDatabases[key] = WeakDatabaseBox(database)
         let existing = strongRetention.removeValue(forKey: key)
         entries.removeValue(forKey: key)
         if let existing {
+            tearingDownControllers[key] = existing
             Task { @MainActor in
-                await existing.stopServer()
+                await existing.retireForLibrarySwitch()
+                tearingDownControllers.removeValue(forKey: key)
             }
         }
+    }
+
+    static func teardownAndAwait(for database: LibraryDatabase) async {
+        let key = ObjectIdentifier(database)
+        // H6b: Mark DB retired AND retain the stopping controller BEFORE suspending so neither
+        // `DevicesSyncHubView` nor any background task can recreate or restart a server for `database`!
+        retiredDatabases[key] = WeakDatabaseBox(database)
+        let existing = strongRetention.removeValue(forKey: key)
+        entries.removeValue(forKey: key)
+        if let existing {
+            tearingDownControllers[key] = existing
+            defer { tearingDownControllers.removeValue(forKey: key) }
+            await existing.retireForLibrarySwitch()
+        }
+    }
+
+    static func restoreEligibility(for database: LibraryDatabase) {
+        let key = ObjectIdentifier(database)
+        retiredDatabases.removeValue(forKey: key)
+    }
+
+    static func hasActiveController(for database: LibraryDatabase) -> Bool {
+        let key = ObjectIdentifier(database)
+        return strongRetention[key] != nil || entries[key]?.controller != nil
     }
 
     private static func pruneDeadDatabases() {
@@ -554,9 +724,13 @@ private enum MacIPhoneSyncControllerRegistry {
             entries.removeValue(forKey: key)
             if let ctrl = strongRetention.removeValue(forKey: key) {
                 Task { @MainActor in
-                    await ctrl.stopServer()
+                    await ctrl.retireForLibrarySwitch()
                 }
             }
+        }
+        let deadRetiredKeys = retiredDatabases.compactMap { $0.value.database == nil ? $0.key : nil }
+        for key in deadRetiredKeys {
+            retiredDatabases.removeValue(forKey: key)
         }
     }
 }
@@ -567,6 +741,27 @@ public extension AppState {
     /// Shared Mac iPhone/iPad Wi-Fi Sync controller bound to this `AppState`'s `LibraryDatabase`.
     var iPhoneSyncController: MacIPhoneSyncController {
         MacIPhoneSyncControllerRegistry.controller(for: self)
+    }
+
+    /// Stops and detaches any retained iPhone/iPad Wi-Fi Sync server bound to `database` before closing it (H6).
+    func teardownIPhoneSyncServer(for database: LibraryDatabase) async {
+        await MacIPhoneSyncControllerRegistry.teardownAndAwait(for: database)
+        setCompanionSyncActive(false)
+    }
+
+    /// Installs or clears an in-memory `SyncPSKStore` for headless unit tests without macOS Keychain entitlements.
+    static func setIPhoneSyncPSKStoreForTesting(_ store: (any SyncPSKStore)?) {
+        MacIPhoneSyncControllerRegistry.pskStoreOverrideForTesting = store
+    }
+
+    /// Restores Wi-Fi Sync controller eligibility for `database` when a library switch fails late and rolls back (H6b).
+    func restoreIPhoneSyncServerEligibility(for database: LibraryDatabase) {
+        MacIPhoneSyncControllerRegistry.restoreEligibility(for: database)
+    }
+
+    /// Returns true if an iPhone/iPad Wi-Fi Sync controller is currently retained for `database`.
+    func hasRetainedIPhoneSyncController(for database: LibraryDatabase) -> Bool {
+        MacIPhoneSyncControllerRegistry.hasActiveController(for: database)
     }
 
     /// Starts the Mac Wi-Fi Sync server automatically if any iPhone or iPad is already paired.
@@ -586,20 +781,26 @@ public extension AppState {
             .filter { $0.outcome.didChange }
             .map(\.outcome.mergedTrack)
         guard !tracksToCommit.isEmpty else { return true }
+        guard !isSwitchingLibrary else { return false }
 
+        let startGen = self.activeLibraryGeneration
+        let targetDB = self.database
         let activePolicy = preferences.tagWritePolicy
         let ok = await commitTagEdits(
             updatedTracks: tracksToCommit,
             operationName: "iPhone Sync Tag Edit"
         )
-        guard ok else { return false }
+        guard ok, self.activeLibraryGeneration == startGen, !isSwitchingLibrary else { return false }
 
-        // If Safe Tag Writing rewrote audio files on disk, backfill the updated file SHA-256 into SQLite.
+        // If Safe Tag Writing rewrote audio files on disk, backfill the updated file SHA-256 into the originating SQLite DB.
         if activePolicy == .canWriteTags {
+            guard beginWriteOperation() else { return false }
+            defer { endWriteOperation() }
             for track in tracksToCommit where track.cueSheetPath == nil && track.cueTrackNumber == nil {
+                guard self.activeLibraryGeneration == startGen else { break }
                 let url = URL(fileURLWithPath: track.filePath)
                 if let updatedHash = try? SyncSHA256.hashFile(at: url) {
-                    try? await database.updateTrackContentSHA256(trackID: track.id, sha256: updatedHash)
+                    try? await targetDB.updateTrackContentSHA256(trackID: track.id, sha256: updatedHash)
                 }
             }
         }

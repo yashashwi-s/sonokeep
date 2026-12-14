@@ -1317,6 +1317,7 @@ internal final class AudioRenderState: @unchecked Sendable {
     private let atomicSleepGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicIsDoP = CompatAtomicBool(false)
     private let atomicBitPerfect = CompatAtomicBool(false)
+    private let atomicAudioUnitsActive = CompatAtomicBool(false)
     private let atomicSampleRateBits = CompatAtomicUInt64(Double(44_100.0).bitPattern)
     let telemetryTap = AudioTelemetryTap()
 
@@ -1364,6 +1365,10 @@ internal final class AudioRenderState: @unchecked Sendable {
         self.equalizer = equalizer
         self.crossfeed = crossfeed
         self.replayGainProcessor = replayGainProcessor
+    }
+
+    func setAudioUnitsActive(_ active: Bool) {
+        atomicAudioUnitsActive.store(active, ordering: .releasing)
     }
 
     /// Replaces the backing ring buffer (caller must ensure both producer and consumer are stopped/quiescent).
@@ -1682,7 +1687,8 @@ internal final class AudioRenderState: @unchecked Sendable {
                 replayGainProcessor.processGainStereo(left: lPtr, right: rPtr, frameCount: count)
                 equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
-                let dspActive = equalizer.isAudioThreadActive || crossfeed.isAudioThreadActive
+                let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
+                let dspActive = equalizer.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
                 replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
 
                 for i in 0..<count {
@@ -1854,8 +1860,9 @@ internal final class AudioRenderState: @unchecked Sendable {
                             equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 3. BS2B Binaural Crossfeed
                             crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
-                            // 4. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP is active)
-                            let dspActive = equalizer.isAudioThreadActive || crossfeed.isAudioThreadActive
+                            // 4. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP/AU is active)
+                            let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
+                            let dspActive = equalizer.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
                             replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
 
                             // 5. Smooth click-free Volume + Play/Pause/Seek Fade + Sleep Timer Fade
@@ -2216,11 +2223,21 @@ public final class AudioPlaybackEngine: ObservableObject {
         public let isBypassed: Bool
         public let crossfadeBypassReason: String?
         public let speedBypassReason: String?
+        public let audioUnitsBypassReason: String?
+        public let protectedShortReason: String?
 
-        public init(isBypassed: Bool, crossfadeBypassReason: String?, speedBypassReason: String?) {
+        public init(
+            isBypassed: Bool,
+            crossfadeBypassReason: String?,
+            speedBypassReason: String?,
+            audioUnitsBypassReason: String? = nil,
+            protectedShortReason: String? = nil
+        ) {
             self.isBypassed = isBypassed
             self.crossfadeBypassReason = crossfadeBypassReason
             self.speedBypassReason = speedBypassReason
+            self.audioUnitsBypassReason = audioUnitsBypassReason
+            self.protectedShortReason = protectedShortReason
         }
     }
 
@@ -2232,24 +2249,48 @@ public final class AudioPlaybackEngine: ObservableObject {
             return ProtectedOutputDSPStatus(
                 isBypassed: true,
                 crossfadeBypassReason: "Crossfade is bypassed while DSD over PCM (DoP) is active.",
-                speedBypassReason: "Playback speed is locked to 1x while DSD over PCM (DoP) is active."
+                speedBypassReason: "Playback speed is locked to 1x while DSD over PCM (DoP) is active.",
+                audioUnitsBypassReason: "Audio Units bypassed during DSD playback.",
+                protectedShortReason: "DSD"
             )
         }
         if isBitPerfectExclusive {
             return ProtectedOutputDSPStatus(
                 isBypassed: true,
                 crossfadeBypassReason: "Crossfade is bypassed while Bit-Perfect Exclusive Mode is active.",
-                speedBypassReason: "Playback speed is locked to 1x while Bit-Perfect Exclusive Mode is active."
+                speedBypassReason: "Playback speed is locked to 1x while Bit-Perfect Exclusive Mode is active.",
+                audioUnitsBypassReason: "Audio Units bypassed during Exclusive Output.",
+                protectedShortReason: "Exclusive Output"
             )
         }
-        return ProtectedOutputDSPStatus(isBypassed: false, crossfadeBypassReason: nil, speedBypassReason: nil)
+        return ProtectedOutputDSPStatus(
+            isBypassed: false,
+            crossfadeBypassReason: nil,
+            speedBypassReason: nil,
+            audioUnitsBypassReason: nil,
+            protectedShortReason: nil
+        )
     }
 
     /// Authoritative live protected-output bypass decision for the active hardware stream.
     public var protectedOutputDSPStatus: ProtectedOutputDSPStatus {
-        let devSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
-        let isBPExclusive = (devSettings?.bitPerfectEnabled ?? false) && isExclusiveModeActive
-        return Self.protectedOutputDSPStatus(isDoPActive: isDoPActive, isBitPerfectExclusive: isBPExclusive)
+        protectedOutputDSPStatus(deviceOverride: nil, isExclusiveOverride: nil, isDoPOverride: nil)
+    }
+
+    /// Evaluates protected-output DSP bypass using optional emitted Combine values so `willSet` subscribers
+    /// never read stale pre-update `@Published` properties.
+    public func protectedOutputDSPStatus(
+        deviceOverride: AudioDeviceInfo?? = nil,
+        isExclusiveOverride: Bool? = nil,
+        isDoPOverride: Bool? = nil,
+        fallbackDeviceSettings: [String: PerDeviceAudioSettings] = [:]
+    ) -> ProtectedOutputDSPStatus {
+        let effectiveDevice: AudioDeviceInfo? = deviceOverride ?? activeOutputDevice
+        let effectiveExclusive = isExclusiveOverride ?? isExclusiveModeActive
+        let effectiveDoP = isDoPOverride ?? isDoPActive
+        let devSettings = effectiveDevice.flatMap { perDeviceSettings[$0.uid] ?? fallbackDeviceSettings[$0.uid] }
+        let isBPExclusive = (devSettings?.bitPerfectEnabled ?? false) && effectiveExclusive
+        return Self.protectedOutputDSPStatus(isDoPActive: effectiveDoP, isBitPerfectExclusive: isBPExclusive)
     }
 
     /// True whenever DoP or Bit-Perfect Exclusive Mode requires bypassing time-scaling & crossfade DSP.
@@ -2326,9 +2367,78 @@ public final class AudioPlaybackEngine: ObservableObject {
         }
     }
 
+    /// Actual inline reason when Audio Units are bypassed on the current protected output path (C1).
+    public var audioUnitsBypassReason: String? {
+        protectedOutputDSPStatus.audioUnitsBypassReason
+    }
+
+    /// Optional summary of the active Auto-EQ routing decision shown inside Signal Path (C2).
+    @Published public var activeAutoEQRouteSummary: String? = nil {
+        didSet {
+            if activeAutoEQRouteSummary != oldValue {
+                refreshBitPerfectAndSignalPath()
+            }
+        }
+    }
+
+    /// Live overload warning surfaced from the Audio Units chain (C1).
+    @Published public var audioUnitOverloadWarning: String? = nil
+
+    /// Deterministic test helpers to exercise isolated Exclusive / DoP / playback-status transitions without hardware Hog Mode.
+    public func configureProtectedOutputForTesting(
+        device: AudioDeviceInfo?,
+        bitPerfectEnabled: Bool,
+        isExclusiveModeActive: Bool,
+        isDoPActive: Bool
+    ) {
+        if let device {
+            self.activeOutputDevice = device
+            self.activeOutputDeviceUID = device.uid
+            var settings = perDeviceSettings[device.uid] ?? PerDeviceAudioSettings(deviceUID: device.uid)
+            settings.bitPerfectEnabled = bitPerfectEnabled
+            settings.exclusiveModeEnabled = isExclusiveModeActive
+            settings.dsdOverPCM = isDoPActive
+            perDeviceSettings[device.uid] = settings
+        }
+        self.isExclusiveModeActive = isExclusiveModeActive
+        self.isDoPActive = isDoPActive
+        refreshBitPerfectAndSignalPath()
+    }
+
+    public func setExclusiveModeForTesting(_ active: Bool) {
+        if let dev = activeOutputDevice {
+            var settings = perDeviceSettings[dev.uid] ?? PerDeviceAudioSettings(deviceUID: dev.uid)
+            settings.exclusiveModeEnabled = active
+            perDeviceSettings[dev.uid] = settings
+        }
+        self.isExclusiveModeActive = active
+        refreshBitPerfectAndSignalPath()
+    }
+
+    public func setDoPActiveForTesting(_ active: Bool) {
+        if let dev = activeOutputDevice {
+            var settings = perDeviceSettings[dev.uid] ?? PerDeviceAudioSettings(deviceUID: dev.uid)
+            settings.dsdOverPCM = active
+            perDeviceSettings[dev.uid] = settings
+        }
+        self.isDoPActive = active
+        refreshBitPerfectAndSignalPath()
+    }
+
+    public func setStatusForTesting(_ newStatus: PlaybackStatus) {
+        self.status = newStatus
+        refreshBitPerfectAndSignalPath()
+    }
+
+    /// Forces a live signal-path and protected-output refresh after Audio Unit chain edits.
+    public func refreshSignalPathForAudioUnits() {
+        refreshBitPerfectAndSignalPath()
+    }
+
     private func syncLiveSpeedConfig() {
         let bypassed = isProtectedOutputBypassingDSP
         liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: bypassed)
+        audioUnitHost.setProtectedOutputBypass(bypassed)
         feederLock.lock()
         activeFeeder?.setProtectedOutputBypass(bypassed)
         feederLock.unlock()
@@ -2357,6 +2467,7 @@ public final class AudioPlaybackEngine: ObservableObject {
     public let equalizer: EqualizerDSP
     public let crossfeed: CrossfeedDSP
     public let replayGainProcessor: ReplayGainProcessor
+    public let audioUnitHost: AudioUnitChainHost
     public let deviceManager: CoreAudioDeviceManager
 
     // MARK: - Event Callbacks
@@ -2425,6 +2536,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         self.equalizer = EqualizerDSP(sampleRate: 44_100.0)
         self.crossfeed = CrossfeedDSP(preset: .off, sampleRate: 44_100.0)
         self.replayGainProcessor = ReplayGainProcessor(sampleRate: 44_100.0)
+        self.audioUnitHost = AudioUnitChainHost()
         let defaultDev = deviceManager.defaultOutputDevice()
         let initialRate = defaultDev?.nominalSampleRate ?? 44_100.0
         self.ringBuffer = StereoPCMRingBuffer(
@@ -3615,9 +3727,11 @@ public final class AudioPlaybackEngine: ObservableObject {
         let rState = renderState
         let liveRGBox = liveReplayGainConfig
         let liveSpdBox = liveSpeedConfig
+        let auHost = audioUnitHost
         let chunkSize = sampleRate >= 176_400.0 ? 4096 : 2048
 
         readerQueue.async { [weak self] in
+            auHost.prepareForStream(sampleRate: sampleRate)
             var leftBuf = [Float](repeating: 0, count: chunkSize)
             var rightBuf = [Float](repeating: 0, count: chunkSize)
             var speedOutL: [Float] = []
@@ -3695,6 +3809,18 @@ public final class AudioPlaybackEngine: ObservableObject {
 
                     var writtenToRing = 0
                     if produced > 0 {
+                        if !isDoPNow && !spdSnap.bypassed {
+                            leftBuf.withUnsafeMutableBufferPointer { lPtr in
+                                rightBuf.withUnsafeMutableBufferPointer { rPtr in
+                                    auHost.processStereoInPlace(
+                                        left: lPtr.baseAddress!,
+                                        right: rPtr.baseAddress!,
+                                        frameCount: produced,
+                                        sampleRate: sampleRate
+                                    )
+                                }
+                            }
+                        }
                         if speedDSP.isIdentity {
                             leftBuf.withUnsafeBufferPointer { lPtr in
                                 rightBuf.withUnsafeBufferPointer { rPtr in
@@ -4202,8 +4328,12 @@ public final class AudioPlaybackEngine: ObservableObject {
     }
 
     private func refreshBitPerfectAndSignalPath() {
+        // Synchronize live speed & Audio Unit protected-output bypass FIRST so `auActive` never reads stale state!
+        syncLiveSpeedConfig()
+
         let devSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
         let eqActive = equalizer.isEffectivelyActive
+        let auActive = audioUnitHost.isEffectivelyActive
         let rgActive = !isDoPActive && currentReplayGain.isActive
         let decodedRate = activeDecoderFormat?.sampleRate ?? Double(currentTrack?.sampleRate ?? 44_100)
         let rateMatches = abs(decodedRate - currentOutputSampleRate) < 1.0
@@ -4215,6 +4345,7 @@ public final class AudioPlaybackEngine: ObservableObject {
             isLosslessSource &&
             rateMatches &&
             !eqActive &&
+            !auActive &&
             crossfeedPreset == .off &&
             !rgActive &&
             !isMuted &&
@@ -4223,7 +4354,7 @@ public final class AudioPlaybackEngine: ObservableObject {
             abs(effectivePlaybackSpeedRate - 1.0) < 0.001 &&
             (!(currentTrack?.format.isDSD ?? false) || isDoPActive)
         )
-        syncLiveSpeedConfig()
+        renderState.setAudioUnitsActive(auActive)
         // Toggle bit-perfect bypass cleanly without closing or reopening the active HAL device mid-track!
         renderState.setBitPerfectAllowed(canBeBitPerfect || isDoPActive)
 
@@ -4250,6 +4381,11 @@ public final class AudioPlaybackEngine: ObservableObject {
         let verifiedRate = verifiedHW?.verifiedNominalSampleRate
             ?? activeOutputDevice.flatMap { deviceManager.currentNominalSampleRate(deviceID: $0.deviceID) }
 
+        let protectedStatus = protectedOutputDSPStatus
+        let auSlots = audioUnitHost.currentSlots
+        let activeAUCount = auActive ? auSlots.filter { !$0.isBypassed && !$0.status.isFailed }.count : 0
+        let auBypassedReason = (!auSlots.isEmpty && protectedStatus.isBypassed) ? protectedStatus.audioUnitsBypassReason : nil
+
         let ctx = SignalPathContext(
             track: track,
             decoderFormat: activeDecoderFormat,
@@ -4259,7 +4395,11 @@ public final class AudioPlaybackEngine: ObservableObject {
             replayGain: currentReplayGain,
             eqActive: equalizer.isEnabled && eqActive,
             eqDescription: equalizer.activePresetName ?? activeEQPresetName,
+            autoEQRouteSummary: activeAutoEQRouteSummary,
             headphoneProfileName: equalizer.headphoneProfile?.name,
+            audioUnitsActiveCount: activeAUCount,
+            audioUnitsLatencyMs: audioUnitHost.totalLatencyMilliseconds,
+            audioUnitsBypassedReason: auBypassedReason,
             crossfeedPreset: crossfeedPreset,
             volumeLinear: linearVol,
             isExclusiveModeActive: isExclusiveModeActive,

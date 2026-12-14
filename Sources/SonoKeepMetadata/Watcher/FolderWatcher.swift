@@ -51,15 +51,21 @@ public final class FolderWatcher: @unchecked Sendable {
     private final class StreamContextBox {
         weak var watcher: FolderWatcher?
         let source: LibrarySource
-        init(watcher: FolderWatcher, source: LibrarySource) {
+        let epoch: UInt64
+        let watchToken: UInt64
+        init(watcher: FolderWatcher, source: LibrarySource, epoch: UInt64, watchToken: UInt64) {
             self.watcher = watcher
             self.source = source
+            self.epoch = epoch
+            self.watchToken = watchToken
         }
     }
 
     private struct ActiveStream {
         let source: LibrarySource
         let stream: FSEventStreamRef
+        let epoch: UInt64
+        let watchToken: UInt64
     }
 
     private struct RawFSEvent {
@@ -73,6 +79,8 @@ public final class FolderWatcher: @unchecked Sendable {
     private struct NetworkPollState {
         let source: LibrarySource
         let timer: DispatchSourceTimer
+        let epoch: UInt64
+        let watchToken: UInt64
         var snapshot: [String: Date]?
         var inProgress: Bool = false
         var currentIntervalSeconds: TimeInterval
@@ -85,6 +93,11 @@ public final class FolderWatcher: @unchecked Sendable {
     private let networkPollQueue = DispatchQueue(label: "audio.sonokeep.folderwatcher.netpoll", qos: .utility)
     private let coalesceIntervalSeconds: TimeInterval
     private let networkPollIntervalSeconds: TimeInterval
+    /// Monotonically incremented on `stopAll()` so in-flight producer callbacks from an outgoing library
+    /// can never dispatch stale events into a newly registered stream.
+    private var watcherEpoch: UInt64 = 0
+    private var nextSourceWatchToken: UInt64 = 0
+    private var sourceWatchTokens: [UUID: UInt64] = [:]
     #if os(macOS)
     private var activeStreams: [UUID: ActiveStream] = [:]
     private var pendingBurstWork: [UUID: DispatchWorkItem] = [:]
@@ -99,6 +112,8 @@ public final class FolderWatcher: @unchecked Sendable {
 
     private var continuations: [UUID: AsyncStream<FileWatchEvent>.Continuation] = [:]
     public var onEvent: (@Sendable (FileWatchEvent) -> Void)?
+    /// Optional deterministic test hook invoked inside `reconcileNetworkSource` right after diffing and before event dispatch.
+    public var onBeforeNetworkReconcileDispatchForTesting: (@Sendable ([FileWatchEvent]) -> Void)?
 
     public init(
         coalesceIntervalSeconds: TimeInterval = 0.15,
@@ -364,8 +379,15 @@ public final class FolderWatcher: @unchecked Sendable {
             lock.unlock()
         }
 
+        lock.lock()
+        nextSourceWatchToken &+= 1
+        let watchToken = nextSourceWatchToken
+        let epoch = watcherEpoch
+        sourceWatchTokens[source.id] = watchToken
+        lock.unlock()
+
         #if os(macOS)
-        let box = StreamContextBox(watcher: self, source: source)
+        let box = StreamContextBox(watcher: self, source: source, epoch: epoch, watchToken: watchToken)
         let retainedPtr = Unmanaged.passRetained(box).toOpaque()
 
         var context = FSEventStreamContext(
@@ -410,7 +432,7 @@ public final class FolderWatcher: @unchecked Sendable {
                 }
             }
             if !batch.isEmpty {
-                watcher.enqueueRawEvents(batch, for: box.source)
+                watcher.enqueueRawEvents(batch, for: box.source, epoch: box.epoch, watchToken: box.watchToken)
             }
         }
 
@@ -424,6 +446,11 @@ public final class FolderWatcher: @unchecked Sendable {
             flags
         ) else {
             Unmanaged<StreamContextBox>.fromOpaque(retainedPtr).release()
+            lock.lock()
+            if sourceWatchTokens[source.id] == watchToken {
+                sourceWatchTokens.removeValue(forKey: source.id)
+            }
+            lock.unlock()
             throw SonoKeepError.audioEngineError("Failed to create FSEventStream for \(source.rootPath)")
         }
 
@@ -431,22 +458,30 @@ public final class FolderWatcher: @unchecked Sendable {
         FSEventStreamStart(stream)
 
         lock.lock()
-        activeStreams[source.id] = ActiveStream(source: source, stream: stream)
+        guard watcherEpoch == epoch, sourceWatchTokens[source.id] == watchToken else {
+            lock.unlock()
+            FSEventStreamStop(stream)
+            FSEventStreamInvalidate(stream)
+            FSEventStreamRelease(stream)
+            return
+        }
+        activeStreams[source.id] = ActiveStream(source: source, stream: stream, epoch: epoch, watchToken: watchToken)
         lock.unlock()
 
         // Network shares (SMB/NFS) do not emit remote macOS FSEvents; run a lightweight
         // periodic path+mtime reconciliation timer ONLY for `source.isNetwork == true`.
         if source.isNetwork {
-            startNetworkReconciliationTimer(for: source)
+            startNetworkReconciliationTimer(for: source, epoch: epoch, watchToken: watchToken)
         }
         #else
         // On iOS/iPadOS, FSEvents is unavailable; use lightweight periodic reconciliation.
-        startNetworkReconciliationTimer(for: source)
+        startNetworkReconciliationTimer(for: source, epoch: epoch, watchToken: watchToken)
         #endif
     }
 
     public func stopWatching(sourceID: UUID) {
         lock.lock()
+        sourceWatchTokens.removeValue(forKey: sourceID)
         #if os(macOS)
         let active = activeStreams.removeValue(forKey: sourceID)
         pendingBurstWork.removeValue(forKey: sourceID)?.cancel()
@@ -469,14 +504,30 @@ public final class FolderWatcher: @unchecked Sendable {
 
     public func stopAll() {
         lock.lock()
+        // Invalidate ALL in-flight producer callbacks (FSEvents, debounce timers, network reconciliations)
+        // immediately before releasing streams so outgoing events can never enter a new library's subscriber!
+        watcherEpoch &+= 1
+        sourceWatchTokens.removeAll()
         #if os(macOS)
-        let ids = Array(Set(activeStreams.keys).union(networkPollers.keys))
-        #else
-        let ids = Array(networkPollers.keys)
+        let streams = Array(activeStreams.values)
+        activeStreams.removeAll()
+        for work in pendingBurstWork.values { work.cancel() }
+        pendingBurstWork.removeAll()
+        pendingRawEvents.removeAll()
         #endif
+        let pollers = Array(networkPollers.values)
+        networkPollers.removeAll()
         lock.unlock()
-        for id in ids {
-            stopWatching(sourceID: id)
+
+        #if os(macOS)
+        for active in streams {
+            FSEventStreamStop(active.stream)
+            FSEventStreamInvalidate(active.stream)
+            FSEventStreamRelease(active.stream)
+        }
+        #endif
+        for poller in pollers {
+            poller.timer.cancel()
         }
     }
 
@@ -485,6 +536,14 @@ public final class FolderWatcher: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return networkPollers[sourceID] != nil
+    }
+
+    /// Returns `true` once the initial baseline snapshot for `sourceID` has completed (for deterministic tests).
+    public func isNetworkBaselineReadyForTesting(sourceID: UUID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let state = networkPollers[sourceID] else { return false }
+        return state.snapshot != nil && !state.inProgress
     }
 
     /// Temporarily suppresses watcher events for `path` (self-write guard when SonoKeep writes tags or artwork).
@@ -533,20 +592,28 @@ public final class FolderWatcher: @unchecked Sendable {
         )
     }
 
-    private func startNetworkReconciliationTimer(for source: LibrarySource) {
+    private func startNetworkReconciliationTimer(for source: LibrarySource, epoch: UInt64, watchToken: UInt64) {
         let timer = DispatchSource.makeTimerSource(queue: networkPollQueue)
         let baseInterval = networkPollIntervalSeconds
         scheduleNetworkTimer(timer, interval: baseInterval)
 
         let sourceID = source.id
         timer.setEventHandler { [weak self] in
-            self?.reconcileNetworkSource(sourceID: sourceID)
+            self?.reconcileNetworkSource(sourceID: sourceID, expectedEpoch: epoch, expectedWatchToken: watchToken)
         }
 
         lock.lock()
+        guard watcherEpoch == epoch, sourceWatchTokens[sourceID] == watchToken else {
+            lock.unlock()
+            timer.resume()
+            timer.cancel()
+            return
+        }
         networkPollers[sourceID] = NetworkPollState(
             source: source,
             timer: timer,
+            epoch: epoch,
+            watchToken: watchToken,
             snapshot: nil,
             inProgress: true,
             currentIntervalSeconds: baseInterval
@@ -561,7 +628,11 @@ public final class FolderWatcher: @unchecked Sendable {
             guard let self else { return }
             let (initialSnap, hadError) = Self.snapshotSourceChecked(source)
             self.lock.lock()
-            guard var state = self.networkPollers[sourceID] else {
+            guard self.watcherEpoch == epoch,
+                  self.sourceWatchTokens[sourceID] == watchToken,
+                  var state = self.networkPollers[sourceID],
+                  state.epoch == epoch,
+                  state.watchToken == watchToken else {
                 self.lock.unlock()
                 return
             }
@@ -574,9 +645,21 @@ public final class FolderWatcher: @unchecked Sendable {
         }
     }
 
-    private func reconcileNetworkSource(sourceID: UUID) {
+    private func reconcileNetworkSource(
+        sourceID: UUID,
+        expectedEpoch: UInt64? = nil,
+        expectedWatchToken: UInt64? = nil
+    ) {
         lock.lock()
         guard var state = networkPollers[sourceID] else {
+            lock.unlock()
+            return
+        }
+        if let expectedEpoch, (watcherEpoch != expectedEpoch || state.epoch != expectedEpoch) {
+            lock.unlock()
+            return
+        }
+        if let expectedWatchToken, (sourceWatchTokens[sourceID] != expectedWatchToken || state.watchToken != expectedWatchToken) {
             lock.unlock()
             return
         }
@@ -587,6 +670,8 @@ public final class FolderWatcher: @unchecked Sendable {
         state.inProgress = true
         networkPollers[sourceID] = state
         let source = state.source
+        let pollEpoch = state.epoch
+        let pollToken = state.watchToken
         let previousSnapshot = state.snapshot
         let currentInterval = state.currentIntervalSeconds
         lock.unlock()
@@ -597,7 +682,11 @@ public final class FolderWatcher: @unchecked Sendable {
 
         defer {
             lock.lock()
-            if var latest = networkPollers[sourceID] {
+            if watcherEpoch == pollEpoch,
+               sourceWatchTokens[sourceID] == pollToken,
+               var latest = networkPollers[sourceID],
+               latest.epoch == pollEpoch,
+               latest.watchToken == pollToken {
                 latest.inProgress = false
                 if let snap = updatedSnapshot {
                     latest.snapshot = snap
@@ -652,8 +741,10 @@ public final class FolderWatcher: @unchecked Sendable {
             nextInterval = networkPollIntervalSeconds
         }
 
+        onBeforeNetworkReconcileDispatchForTesting?(eventsToEmit)
+
         for event in eventsToEmit {
-            dispatchEvent(event)
+            dispatchEvent(event, expectedEpoch: pollEpoch, sourceID: sourceID, expectedWatchToken: pollToken)
         }
     }
 
@@ -790,9 +881,19 @@ public final class FolderWatcher: @unchecked Sendable {
         return events
     }
 
-    private func syncNetworkSnapshot(for sourceID: UUID, applying events: [FileWatchEvent]) {
+    private func syncNetworkSnapshot(
+        for sourceID: UUID,
+        applying events: [FileWatchEvent],
+        expectedEpoch: UInt64,
+        expectedWatchToken: UInt64
+    ) {
         lock.lock()
-        guard var poller = networkPollers[sourceID], var snap = poller.snapshot else {
+        guard watcherEpoch == expectedEpoch,
+              sourceWatchTokens[sourceID] == expectedWatchToken,
+              var poller = networkPollers[sourceID],
+              poller.epoch == expectedEpoch,
+              poller.watchToken == expectedWatchToken,
+              var snap = poller.snapshot else {
             lock.unlock()
             return
         }
@@ -878,13 +979,19 @@ public final class FolderWatcher: @unchecked Sendable {
     #if os(macOS)
     private func enqueueRawEvents(
         _ batch: [RawFSEvent],
-        for source: LibrarySource
+        for source: LibrarySource,
+        epoch: UInt64,
+        watchToken: UInt64
     ) {
         lock.lock()
+        guard watcherEpoch == epoch, sourceWatchTokens[source.id] == watchToken else {
+            lock.unlock()
+            return
+        }
         pendingRawEvents[source.id, default: []].append(contentsOf: batch)
         pendingBurstWork[source.id]?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            self?.flushCoalescedEvents(for: source)
+            self?.flushCoalescedEvents(for: source, epoch: epoch, watchToken: watchToken)
         }
         pendingBurstWork[source.id] = work
         lock.unlock()
@@ -892,8 +999,12 @@ public final class FolderWatcher: @unchecked Sendable {
         callbackQueue.asyncAfter(deadline: .now() + coalesceIntervalSeconds, execute: work)
     }
 
-    private func flushCoalescedEvents(for source: LibrarySource) {
+    private func flushCoalescedEvents(for source: LibrarySource, epoch: UInt64, watchToken: UInt64) {
         lock.lock()
+        guard watcherEpoch == epoch, sourceWatchTokens[source.id] == watchToken else {
+            lock.unlock()
+            return
+        }
         let rawBatch = pendingRawEvents.removeValue(forKey: source.id) ?? []
         pendingBurstWork.removeValue(forKey: source.id)
         lock.unlock()
@@ -1111,11 +1222,16 @@ public final class FolderWatcher: @unchecked Sendable {
         }
 
         if source.isNetwork && !emitted.isEmpty {
-            syncNetworkSnapshot(for: source.id, applying: emitted)
+            syncNetworkSnapshot(
+                for: source.id,
+                applying: emitted,
+                expectedEpoch: epoch,
+                expectedWatchToken: watchToken
+            )
         }
 
         for event in emitted {
-            dispatchEvent(event)
+            dispatchEvent(event, expectedEpoch: epoch, sourceID: source.id, expectedWatchToken: watchToken)
         }
     }
     #endif
@@ -1160,11 +1276,25 @@ public final class FolderWatcher: @unchecked Sendable {
         #endif
     }
 
-    private func dispatchEvent(_ event: FileWatchEvent) {
-        onEvent?(event)
+    private func dispatchEvent(
+        _ event: FileWatchEvent,
+        expectedEpoch: UInt64? = nil,
+        sourceID: UUID? = nil,
+        expectedWatchToken: UInt64? = nil
+    ) {
         lock.lock()
+        if let expectedEpoch, watcherEpoch != expectedEpoch {
+            lock.unlock()
+            return
+        }
+        if let sourceID, let expectedWatchToken, sourceWatchTokens[sourceID] != expectedWatchToken {
+            lock.unlock()
+            return
+        }
         let conts = Array(continuations.values)
+        let callback = onEvent
         lock.unlock()
+        callback?(event)
         for c in conts {
             c.yield(event)
         }

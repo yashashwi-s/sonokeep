@@ -18,19 +18,22 @@ public struct PendingFirstTagEditPrompt: Identifiable, Equatable, Sendable {
     public let operationName: String
     public let artworksByTrackID: [UUID: [EmbeddedArtwork]]
     public let fileMoves: [FileMoveRecord]
+    public let libraryGeneration: UInt64
 
     public init(
         id: UUID = UUID(),
         updatedTracks: [Track],
         operationName: String,
         artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
-        fileMoves: [FileMoveRecord] = []
+        fileMoves: [FileMoveRecord] = [],
+        libraryGeneration: UInt64 = 0
     ) {
         self.id = id
         self.updatedTracks = updatedTracks
         self.operationName = operationName
         self.artworksByTrackID = artworksByTrackID
         self.fileMoves = fileMoves
+        self.libraryGeneration = libraryGeneration
     }
 }
 

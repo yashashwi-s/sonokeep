@@ -587,12 +587,10 @@ extension AppState {
         stopContinuousAutoDJ()
     }
 
-    public var isEQEnabled: Bool { preferences.eqEnabled }
+    public var isEQEnabled: Bool { activeAutoEQRoute.effectiveEQEnabled }
 
     public func setEQEnabled(_ enabled: Bool) {
-        preferences.eqEnabled = enabled
-        playbackEngine.equalizer.isEnabled = enabled
-        savePreferences()
+        setEqualizerMasterEnabled(enabled)
     }
 
     public func updateReplayGainSettings(_ settings: ReplayGainSettings) {
@@ -717,8 +715,7 @@ extension AppState {
         case .openTagWorkbench: destination = .tagWorkbench
         case .openLibraryHealth: destination = .libraryHealth
         case .switchLibrary:
-            // Wave 3 Multi-Library Switcher wires directly into this shared ID.
-            break
+            openLibraryManager()
         }
     }
 

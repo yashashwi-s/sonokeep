@@ -462,6 +462,185 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
     public var tagsUpdatedAt: Date?
     public var playCountSyncedBaseline: Int
 
+    /// Copies all library-only (database-owned) metadata fields from `source` onto `self`
+    /// so disk re-reads, raw-tag writes, and rollback restores NEVER drop ratings, play counts,
+    /// automation exclusions, resume positions, spectral verdicts, or read-only metadata guards.
+    /// Pass `preserveContentSHA256: false` whenever file bytes changed on disk so sync servers re-hash fresh bytes.
+    public mutating func copyLibraryOnlyMetadata(from source: Track, preserveContentSHA256: Bool = true) {
+        self.id = source.id
+        self.dateAdded = source.dateAdded
+        self.waveformPeaks = source.waveformPeaks
+        self.playCount = source.playCount
+        self.skipCount = source.skipCount
+        self.lastPlayed = source.lastPlayed
+        self.isLoved = source.isLoved
+        self.rating = source.rating
+        self.isSkippedInAutomation = source.isSkippedInAutomation
+        self.dynamicRangeDR = source.dynamicRangeDR
+        self.peakToLoudnessRatio = source.peakToLoudnessRatio
+        self.spectralVerdict = source.spectralVerdict
+        self.effectiveCutoffHz = source.effectiveCutoffHz
+        self.resumePositionSeconds = source.resumePositionSeconds
+        self.albumType = source.albumType
+        self.userEditedFields = source.userEditedFields
+        self.hasLegacyMetadataGuard = source.hasLegacyMetadataGuard
+        self.contentSHA256 = preserveContentSHA256 ? source.contentSHA256 : nil
+        self.albumReleaseType = source.albumReleaseType
+        self.ratingUpdatedAt = source.ratingUpdatedAt
+        self.lovedUpdatedAt = source.lovedUpdatedAt
+        self.tagsUpdatedAt = source.tagsUpdatedAt
+        self.playCountSyncedBaseline = source.playCountSyncedBaseline
+    }
+
+    /// Preserves all DB-owned fields AND every unrelated library-only overridden value tracked in `source.userEditedFields`
+    /// (such as read-only comments, lyrics, artwork, or individual custom fields) while clearing ONLY fields/keys rewritten on disk.
+    public mutating func preserveUnrelatedLibraryOverrides(
+        from source: Track,
+        clearedOnDiskFields: Set<TrackMetadataField>,
+        clearedCustomFieldKeys: Set<String> = [],
+        preserveContentSHA256: Bool = false
+    ) {
+        copyLibraryOnlyMetadata(from: source, preserveContentSHA256: preserveContentSHA256)
+        let clearedRaw = Set(clearedOnDiskFields.map(\.rawValue))
+        let clearedCustomLower = Set(clearedCustomFieldKeys.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        var remaining = source.userEditedFields.subtracting(clearedRaw)
+        // Re-apply every surviving library-only override value so disk re-reads never wipe unrelated user edits
+        for fieldName in remaining {
+            guard let field = TrackMetadataField(rawValue: fieldName) else { continue }
+            switch field {
+            case .title:
+                self.title = source.title
+            case .artist, .artists:
+                self.artists = source.artists
+            case .albumArtist, .albumArtists:
+                self.albumArtists = source.albumArtists
+            case .album:
+                self.album = source.album
+            case .composer:
+                self.composers = source.composers
+            case .conductor:
+                self.conductors = source.conductors
+            case .orchestra:
+                self.orchestra = source.orchestra
+            case .work:
+                self.work = source.work
+            case .movement:
+                self.movement = source.movement
+            case .movementNumber:
+                self.movementNumber = source.movementNumber
+            case .movementTotal:
+                self.movementTotal = source.movementTotal
+            case .genre, .genres:
+                self.genres = source.genres
+            case .year:
+                self.year = source.year
+            case .trackNumber:
+                self.trackNumber = source.trackNumber
+            case .trackTotal:
+                self.trackTotal = source.trackTotal
+            case .discNumber:
+                self.discNumber = source.discNumber
+            case .discTotal:
+                self.discTotal = source.discTotal
+            case .comment:
+                self.comment = source.comment
+            case .bpm:
+                self.bpm = source.bpm
+            case .grouping:
+                self.grouping = source.grouping
+            case .lyrics:
+                self.lyricsPlain = source.lyricsPlain
+                self.lyricsSyncedLRC = source.lyricsSyncedLRC
+                self.hasLyricsFlag = source.hasLyricsFlag
+            case .artwork:
+                self.artworkHash = source.artworkHash
+                self.artworkWidth = source.artworkWidth
+                self.artworkHeight = source.artworkHeight
+                self.hasFrontCover = source.hasFrontCover
+                self.hasBackCover = source.hasBackCover
+                self.hasBooklet = source.hasBooklet
+            case .customTags:
+                // H4: Start from the authoritative library-only `source.customFields` dictionary so custom keys
+                // deliberately DELETED in Library Only mode stay deleted (never resurrected from disk!),
+                // and replace/remove ONLY keys explicitly touched in `clearedCustomLower` using fresh disk values.
+                let diskCustom = self.customFields
+                var mergedCustom = source.customFields
+                if !clearedCustomLower.isEmpty {
+                    // Remove any existing library-only entry matching an explicitly rewritten custom key
+                    for existingKey in Array(mergedCustom.keys) {
+                        let norm = existingKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        if clearedCustomLower.contains(norm) {
+                            mergedCustom.removeValue(forKey: existingKey)
+                        }
+                    }
+                    // Apply updated disk values ONLY for the explicitly rewritten custom keys
+                    for (diskKey, diskVal) in diskCustom {
+                        let norm = diskKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        if clearedCustomLower.contains(norm) {
+                            mergedCustom[diskKey] = diskVal
+                        }
+                    }
+                }
+                self.customFields = mergedCustom
+                if mergedCustom == diskCustom {
+                    remaining.remove(TrackMetadataField.customTags.rawValue)
+                }
+            case .originalYear:
+                self.originalYear = source.originalYear
+            case .releaseDate:
+                self.releaseDate = source.releaseDate
+            case .copyright:
+                self.copyright = source.copyright
+            case .isrc:
+                self.isrc = source.isrc
+            case .barcode:
+                self.barcode = source.barcode
+            case .catalogNumber:
+                self.catalogNumber = source.catalogNumber
+            case .recordLabel:
+                self.recordLabel = source.recordLabel
+            case .musicalKey:
+                self.musicalKey = source.musicalKey
+            case .isCompilation:
+                self.isCompilation = source.isCompilation
+            case .isGapless:
+                self.isGapless = source.isGapless
+            case .sortTitle:
+                self.sortTitle = source.sortTitle
+            case .sortArtist:
+                self.sortArtist = source.sortArtist
+            case .sortAlbum:
+                self.sortAlbum = source.sortAlbum
+            case .sortAlbumArtist:
+                self.sortAlbumArtist = source.sortAlbumArtist
+            case .sortComposer:
+                self.sortComposer = source.sortComposer
+            case .performers:
+                self.performers = source.performers
+            case .moods:
+                self.moods = source.moods
+            case .styles:
+                self.styles = source.styles
+            case .musicBrainzTrackID:
+                self.musicBrainzTrackID = source.musicBrainzTrackID
+            case .musicBrainzRecordingID:
+                self.musicBrainzRecordingID = source.musicBrainzRecordingID
+            case .musicBrainzReleaseID:
+                self.musicBrainzReleaseID = source.musicBrainzReleaseID
+            case .musicBrainzArtistID:
+                self.musicBrainzArtistID = source.musicBrainzArtistID
+            case .discogsReleaseID:
+                self.discogsReleaseID = source.discogsReleaseID
+            case .albumType:
+                self.albumType = source.albumType
+            }
+        }
+        self.userEditedFields = remaining
+        if !clearedOnDiskFields.isEmpty || !clearedCustomLower.isEmpty {
+            self.tagsUpdatedAt = Date()
+        }
+    }
+
     public init(
         id: UUID = UUID(),
         sourceID: UUID? = nil,

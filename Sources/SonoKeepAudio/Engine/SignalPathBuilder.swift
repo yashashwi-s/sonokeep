@@ -11,7 +11,11 @@ public struct SignalPathContext: Sendable {
     public var replayGain: ReplayGainComputation
     public var eqActive: Bool
     public var eqDescription: String?
+    public var autoEQRouteSummary: String?
     public var headphoneProfileName: String?
+    public var audioUnitsActiveCount: Int
+    public var audioUnitsLatencyMs: Double
+    public var audioUnitsBypassedReason: String?
     public var crossfeedPreset: CrossfeedPreset
     public var volumeLinear: Float
     public var isExclusiveModeActive: Bool
@@ -31,7 +35,11 @@ public struct SignalPathContext: Sendable {
         replayGain: ReplayGainComputation = .unity,
         eqActive: Bool = false,
         eqDescription: String? = nil,
+        autoEQRouteSummary: String? = nil,
         headphoneProfileName: String? = nil,
+        audioUnitsActiveCount: Int = 0,
+        audioUnitsLatencyMs: Double = 0,
+        audioUnitsBypassedReason: String? = nil,
         crossfeedPreset: CrossfeedPreset = .off,
         volumeLinear: Float = 1.0,
         isExclusiveModeActive: Bool = false,
@@ -50,7 +58,11 @@ public struct SignalPathContext: Sendable {
         self.replayGain = replayGain
         self.eqActive = eqActive
         self.eqDescription = eqDescription
+        self.autoEQRouteSummary = autoEQRouteSummary
         self.headphoneProfileName = headphoneProfileName
+        self.audioUnitsActiveCount = audioUnitsActiveCount
+        self.audioUnitsLatencyMs = audioUnitsLatencyMs
+        self.audioUnitsBypassedReason = audioUnitsBypassedReason
         self.crossfeedPreset = crossfeedPreset
         self.volumeLinear = volumeLinear
         self.isExclusiveModeActive = isExclusiveModeActive
@@ -153,16 +165,17 @@ public enum SignalPathBuilder {
             )
         }
 
-        // 4. DSP stages (EQ, Headphone Profile, Crossfeed, Crossfade)
+        // 4. DSP stages (EQ, Headphone Correction, Audio Units, Crossfeed, Crossfade)
         var anyDSPActive = false
         if !context.isDoPActive {
             if context.eqActive {
                 anyDSPActive = true
+                let detail = context.autoEQRouteSummary ?? context.eqDescription ?? "64-bit Double-Precision Biquad EQ"
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
                         title: "Equalizer",
-                        detail: context.eqDescription ?? "64-bit Double-Precision Biquad EQ",
+                        detail: detail,
                         isLosslessStep: false
                     )
                 )
@@ -175,6 +188,28 @@ public enum SignalPathBuilder {
                         title: "Headphone Correction",
                         detail: hpName,
                         isLosslessStep: false
+                    )
+                )
+            }
+            if context.audioUnitsActiveCount > 0 && context.audioUnitsBypassedReason == nil {
+                anyDSPActive = true
+                let countLabel = context.audioUnitsActiveCount == 1 ? "1 active effect" : "\(context.audioUnitsActiveCount) active effects"
+                let latText = String(format: "%.1f ms latency", context.audioUnitsLatencyMs)
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Audio Units",
+                        detail: "\(countLabel) · \(latText)",
+                        isLosslessStep: false
+                    )
+                )
+            } else if let auBypass = context.audioUnitsBypassedReason, !auBypass.isEmpty {
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Audio Units Bypassed",
+                        detail: auBypass,
+                        isLosslessStep: true
                     )
                 )
             }
@@ -200,13 +235,22 @@ public enum SignalPathBuilder {
                     )
                 )
             }
+        } else if let auBypass = context.audioUnitsBypassedReason, !auBypass.isEmpty {
+            nodes.append(
+                SignalPathNode(
+                    stage: "DSP",
+                    title: "Audio Units Bypassed",
+                    detail: auBypass,
+                    isLosslessStep: true
+                )
+            )
         }
         if !anyDSPActive {
             nodes.append(
                 SignalPathNode(
                     stage: "DSP",
                     title: "DSP Bypassed",
-                    detail: "No EQ, headphone profile, or crossfeed applied",
+                    detail: "No EQ, Audio Units, headphone correction, or crossfeed applied",
                     isLosslessStep: true
                 )
             )

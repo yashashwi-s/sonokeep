@@ -1291,6 +1291,10 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var hasMigratedLegacyGlobalHotkeys: Bool
     public var playbackSpeedRate: Double
     public var preservePitchOnSpeedChange: Bool
+    /// Wave 3 (C1, free): Ordered Audio Units effect chain and master bypass.
+    public var audioUnitChain: AudioUnitChainPreferences
+    /// Wave 3 (C2, free): Per-device and per-genre Auto-EQ routing with separate manual fallback.
+    public var autoEQRouting: AutoEQRoutingPreferences
 
     /// Resolves unified Studio appearance preferences, migrating legacy `themePreset` / `accentColor` on demand.
     public var effectiveStudioAppearance: StudioAppearancePreferences {
@@ -1369,7 +1373,9 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         shortcutAssignments: [String: ShortcutAssignment] = Dictionary(uniqueKeysWithValues: SonoKeepCommandID.defaultShortcutAssignments.map { ($0.key.rawValue, $0.value) }),
         hasMigratedLegacyGlobalHotkeys: Bool = false,
         playbackSpeedRate: Double = 1.0,
-        preservePitchOnSpeedChange: Bool = true
+        preservePitchOnSpeedChange: Bool = true,
+        audioUnitChain: AudioUnitChainPreferences = .empty,
+        autoEQRouting: AutoEQRoutingPreferences = .empty
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.hasChosenStartingView = hasChosenStartingView
@@ -1430,6 +1436,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.hasMigratedLegacyGlobalHotkeys = hasMigratedLegacyGlobalHotkeys
         self.playbackSpeedRate = max(0.5, min(2.0, playbackSpeedRate))
         self.preservePitchOnSpeedChange = preservePitchOnSpeedChange
+        self.audioUnitChain = audioUnitChain
+        self.autoEQRouting = autoEQRouting
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1490,6 +1498,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case hasMigratedLegacyGlobalHotkeys
         case playbackSpeedRate
         case preservePitchOnSpeedChange
+        case audioUnitChain
+        case autoEQRouting
     }
 
     public init(from decoder: Decoder) throws {
@@ -1566,5 +1576,16 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.hasMigratedLegacyGlobalHotkeys = try c.decodeIfPresent(Bool.self, forKey: .hasMigratedLegacyGlobalHotkeys) ?? false
         self.playbackSpeedRate = max(0.5, min(2.0, try c.decodeIfPresent(Double.self, forKey: .playbackSpeedRate) ?? 1.0))
         self.preservePitchOnSpeedChange = try c.decodeIfPresent(Bool.self, forKey: .preservePitchOnSpeedChange) ?? true
+        self.audioUnitChain = try c.decodeIfPresent(AudioUnitChainPreferences.self, forKey: .audioUnitChain) ?? .empty
+        if let decodedRouting = try c.decodeIfPresent(AutoEQRoutingPreferences.self, forKey: .autoEQRouting) {
+            self.autoEQRouting = decodedRouting
+        } else {
+            self.autoEQRouting = AutoEQRoutingPreferences(
+                deviceRules: [],
+                genreRules: [],
+                manualFallbackPresetID: self.selectedEQPresetID,
+                manualFallbackEQEnabled: self.eqEnabled
+            )
+        }
     }
 }

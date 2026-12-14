@@ -50,7 +50,7 @@ final class Wave2PowerControlsTests: XCTestCase {
 
     func testCommandCatalogHasAtLeastFiftyAssignableCommands() {
         XCTAssertGreaterThanOrEqual(SonoKeepCommandID.assignableCommands.count, 50)
-        XCTAssertFalse(SonoKeepCommandID.assignableCommands.contains(.switchLibrary), "Unimplemented Wave 3 command must stay hidden")
+        XCTAssertTrue(SonoKeepCommandID.assignableCommands.contains(.switchLibrary), "Wave 3 Multi-Library Switcher command must be assignable")
         XCTAssertFalse(SonoKeepCommandID.playNextSelection.supportsGlobalShortcut)
         XCTAssertFalse(SonoKeepCommandID.playLastSelection.supportsGlobalShortcut)
 

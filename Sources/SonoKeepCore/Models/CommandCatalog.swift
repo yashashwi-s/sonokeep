@@ -325,9 +325,9 @@ public enum SonoKeepCommandID: String, Codable, CaseIterable, Sendable, Hashable
         }
     }
 
-    /// Whether this command is implemented and assignable in the current build (hides unimplemented Wave 3 entries).
+    /// Whether this command is implemented and assignable in the current build (all 70 commands active in Wave 3).
     public var isAvailableInCurrentBuild: Bool {
-        self != .switchLibrary
+        true
     }
 
     /// All commands exposed in Preferences -> Shortcuts and assignable by the user.

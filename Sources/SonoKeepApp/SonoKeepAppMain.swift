@@ -838,6 +838,12 @@ struct SonoKeepCommands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
 
+            Button("Switch Library…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openLibraryManager()
+            }
+            .commandShortcut(.switchLibrary, appState: appState)
+
             Menu("Import Library…") {
                 Button("Apple Music / iTunes…") {
                     appDelegate.openOrFrontBrowserWindow()

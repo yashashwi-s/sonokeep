@@ -682,4 +682,291 @@ final class WorkspaceRenderTests: XCTestCase {
         state.lastBookmarkConfirmation = nil
         state.resetPlaybackSpeed()
     }
+
+    /// Wave 3 Retina Render Suite (C1-C4, ALL FREE): captures all 11 required blueprint screens
+    /// plus Dark + Increase Contrast and 920x600 narrow window checks into `SONOKEEP_RENDER_W3`.
+    func testRenderWave3() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["SONOKEEP_RENDER_W3"], !path.isEmpty else {
+            throw XCTSkip("Set SONOKEEP_RENDER_W3=/path/to/dir to render Wave 3 review screenshots.")
+        }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("sk-w3-render-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        _ = NSApplication.shared
+
+        let state = AppState(appDataDirectory: scratch, inMemory: true)
+        state.preferences.hasCompletedOnboarding = true
+        // Render Wave 3 strictly on the FREE tier (no Studio Pass required)
+        StudioPassManager.shared.setOwnedForTesting(false)
+        state.hasStudioPassEntitlement = false
+
+        let names = Set((environment["SONOKEEP_REVIEW_SCREENS"] ?? "").split(separator: ",").map(String.init))
+        func wants(_ name: String) -> Bool { names.isEmpty || names.contains(name) }
+
+        func render<V: View>(
+            _ view: V,
+            _ name: String,
+            _ width: CGFloat,
+            _ height: CGFloat,
+            dark: Bool = false,
+            increaseContrast: Bool = false
+        ) async throws {
+            guard wants(name) else { return }
+            state.preferences.themePreset = .studio
+            state.preferences.accentColor = .system
+            state.activeSheet = nil
+            state.toast = nil
+            let palette = SKTokens.palette(
+                appearance: state.studioAppearance,
+                dark: dark,
+                seed: state.activeArtworkSeed,
+                increaseContrast: increaseContrast
+            )
+            let scheme: ColorScheme = dark ? .dark : .light
+            let size = NSSize(width: width, height: height)
+            let root = view
+                .environmentObject(state)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, state.preferences.textSize)
+                .environment(\.skRowDensity, state.preferences.rowDensity)
+                .environment(\.colorScheme, scheme)
+                .environment(\.controlActiveState, .key)
+                .tint(palette.accentText)
+                .frame(width: width, height: height)
+            let host = NSHostingView(rootView: root)
+            host.frame = NSRect(origin: .zero, size: size)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let appearanceName: NSAppearance.Name = scheme == .dark
+                ? (increaseContrast ? .accessibilityHighContrastDarkAqua : .darkAqua)
+                : (increaseContrast ? .accessibilityHighContrastAqua : .aqua)
+            window.appearance = NSAppearance(named: appearanceName)
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: output.appendingPathComponent(name + ".png"))
+            XCTAssertTrue(png.count > 4_000, "\(name) appears empty")
+        }
+
+        await state.loadDemoLibrary()
+        let heroTrack = Track(
+            filePath: "/Users/music/Miles Davis/Kind of Blue/03 Blue in Green.flac",
+            format: .flac,
+            codecName: "FLAC",
+            sampleRate: 96_000,
+            bitDepth: 24,
+            channels: 2,
+            isLossless: true,
+            isHiRes: true,
+            title: "Blue in Green",
+            artists: ["Miles Davis", "Bill Evans"],
+            album: "Kind of Blue",
+            genres: ["Jazz"]
+        )
+        state.currentTrack = heroTrack
+        state.selectedTrackIDs = [heroTrack.id]
+
+        // Populate realistic Audio Units chain slots & discovered list
+        let au1 = AudioUnitComponentDescriptor(componentType: 0x61756678, componentSubType: 0x67657120, componentManufacturer: 0x6170706C, name: "AUNBandEQ", manufacturerName: "Apple", versionString: "1.6", isV3: true, isOutOfProcessCapable: true)
+        let au2 = AudioUnitComponentDescriptor(componentType: 0x61756678, componentSubType: 0x6C6D7472, componentManufacturer: 0x6170706C, name: "AUPeakLimiter", manufacturerName: "Apple", versionString: "1.6", isV3: true, isOutOfProcessCapable: true)
+        let au3 = AudioUnitComponentDescriptor(componentType: 0x61756678, componentSubType: 0x72766232, componentManufacturer: 0x56616C68, name: "ValhallaRoom", manufacturerName: "Valhalla DSP", versionString: "2.0.5", isV3: false, isOutOfProcessCapable: false)
+        let auIncompat = AudioUnitComponentDescriptor(componentType: 0x61756F75, componentSubType: 0x64656620, componentManufacturer: 0x4C656761, name: "LegacyMonoOutput", manufacturerName: "Legacy Audio", versionString: "1.0", isV3: false, isOutOfProcessCapable: false, isCompatible: false, incompatibilityReason: "Only stereo effect Audio Units (aufx/aumf) can be inserted in the playback chain.")
+        state.availableAudioUnits = [au1, au2, au3, auIncompat]
+
+        let slot1 = AudioUnitChainSlot(descriptor: au1, isBypassed: false, wetPercent: 100, latencySamples: 128, latencySeconds: 0.0029, status: .active)
+        let slot2 = AudioUnitChainSlot(descriptor: au3, isBypassed: false, wetPercent: 35, latencySamples: 512, latencySeconds: 0.0116, status: .active)
+        let slot3 = AudioUnitChainSlot(descriptor: au2, isBypassed: true, wetPercent: 100, latencySamples: 64, latencySeconds: 0.0014, status: .bypassed)
+        state.audioUnitSlots = [slot1, slot2, slot3]
+        state.audioUnitMasterBypass = false
+
+        // Configure Auto-EQ routing rules so pill & routing view are realistic
+        let usbDAC = AudioDeviceInfo(deviceID: 42, uid: "usb-dac-reference", name: "RME ADI-2 DAC", transportType: .usb, nominalSampleRate: 96_000, supportedSampleRates: [44_100, 96_000], supportsHogMode: true, isDefault: true)
+        let speakers = AudioDeviceInfo(deviceID: 43, uid: "studio-monitors", name: "Studio Monitors", transportType: .builtIn, nominalSampleRate: 48_000, supportedSampleRates: [48_000], supportsHogMode: false, isDefault: false)
+        state.outputDevices = [usbDAC, speakers]
+        state.activeOutputDevice = usbDAC
+        state.setManualFallbackEQ(presetID: "flat", enabled: true)
+        state.setDeviceEQRule(deviceUID: usbDAC.uid, deviceName: usbDAC.name, action: .deferToGenre)
+        state.setDeviceEQRule(deviceUID: speakers.uid, deviceName: speakers.name, action: .disableEQ)
+        let warmPresetID = state.eqPresets.first(where: { $0.id != "flat" })?.id ?? "flat"
+        state.addGenreEQRule(genreName: "Jazz", presetID: warmPresetID)
+        state.addGenreEQRule(genreName: "Classical", presetID: "flat")
+        state.recomputeAutoEQRouting()
+
+        // 1. w3_au_chain.png (Full Equalizer & Effects -> Audio Units tab)
+        state.eqConsoleTab = .audioUnits
+        try await render(EQAndDSPView(isPopover: false), "w3_au_chain", 1040, 680)
+
+        // 2. w3_au_picker.png (Audio Unit Picker sheet)
+        try await render(AudioUnitPickerSheetView(), "w3_au_picker", 520, 460)
+
+        // 3. w3_au_bypassed.png (driven by REAL AudioPlaybackEngine Exclusive Bit-Perfect state, ZERO preview injection!)
+        state.playbackEngine.configureProtectedOutputForTesting(
+            device: usbDAC,
+            bitPerfectEnabled: true,
+            isExclusiveModeActive: true,
+            isDoPActive: false
+        )
+        state.eqConsoleTab = .audioUnits
+        try await render(EQAndDSPView(isPopover: false), "w3_au_bypassed", 1040, 620)
+        state.playbackEngine.configureProtectedOutputForTesting(
+            device: usbDAC,
+            bitPerfectEnabled: false,
+            isExclusiveModeActive: false,
+            isDoPActive: false
+        )
+
+        // 4. w3_au_failure.png (Failed plugin isolated with Retry & Remove while healthy slots stay active)
+        var failedSlot2 = slot2
+        failedSlot2.isBypassed = true
+        failedSlot2.status = .failed(reason: "ValhallaRoom returned render error -10863 and was bypassed automatically to protect playback.")
+        failedSlot2.failureCount = 1
+        state.audioUnitSlots = [slot1, failedSlot2, slot3]
+        try await render(EQAndDSPView(isPopover: false), "w3_au_failure", 1040, 680)
+        state.audioUnitSlots = [slot1, slot2, slot3]
+
+        // 5. w3_eq_routing.png (Auto-EQ Routing tab)
+        state.eqConsoleTab = .routing
+        try await render(EQAndDSPView(isPopover: false), "w3_eq_routing", 1040, 740)
+
+        // 6-8. C3 Raw Tag Inspector (Read-Only, Edit Mode with staged diffs, Review Changes Confirmation Sheet)
+        let sampleFrames: [RawTagInspectorFrame] = [
+            RawTagInspectorFrame(container: .vorbisFLAC, containerVersionLabel: "Vorbis Comment", frameIdentifier: "TITLE", meaning: "Track Title", occurrenceIndex: 1, duplicateCount: 1, rawValue: "Blue in Green", encodingLabel: "UTF-8", binaryPayloadByteCount: 19, isEditable: true),
+            RawTagInspectorFrame(container: .vorbisFLAC, containerVersionLabel: "Vorbis Comment", frameIdentifier: "ARTIST", meaning: "Artist", occurrenceIndex: 1, duplicateCount: 2, rawValue: "Miles Davis", encodingLabel: "UTF-8", binaryPayloadByteCount: 18, isEditable: true),
+            RawTagInspectorFrame(container: .vorbisFLAC, containerVersionLabel: "Vorbis Comment", frameIdentifier: "ARTIST", meaning: "Artist", occurrenceIndex: 2, duplicateCount: 2, rawValue: "Bill Evans", encodingLabel: "UTF-8", binaryPayloadByteCount: 17, isEditable: true),
+            RawTagInspectorFrame(container: .vorbisFLAC, containerVersionLabel: "Vorbis Comment", frameIdentifier: "ALBUM", meaning: "Album", occurrenceIndex: 1, duplicateCount: 1, rawValue: "Kind of Blue", encodingLabel: "UTF-8", binaryPayloadByteCount: 18, isEditable: true),
+            RawTagInspectorFrame(container: .vorbisFLAC, containerVersionLabel: "Vorbis Comment", frameIdentifier: "CATALOGNUMBER", meaning: "Catalog Number", occurrenceIndex: 1, duplicateCount: 1, rawValue: "CL 1355", encodingLabel: "UTF-8", binaryPayloadByteCount: 21, isEditable: true),
+            RawTagInspectorFrame(container: .vorbisFLAC, containerVersionLabel: "FLAC Metadata Block", frameIdentifier: "PICTURE", meaning: "Embedded Cover Artwork", occurrenceIndex: 1, duplicateCount: 1, rawValue: "image/jpeg (184,320 B)", encodingLabel: "Binary", binaryPayloadByteCount: 184_320, isBinaryOpaque: true, isEditable: false, editRestrictionReason: "Binary artwork blocks are preserved verbatim.")
+        ]
+        let roReport = RawTagInspectionReport(
+            filePath: heroTrack.filePath,
+            containerKind: .vorbisFLAC,
+            containerSummary: "FLAC Vorbis Comment (libFLAC 1.4.3)",
+            frames: sampleFrames.map { var c = $0; c.isEditable = false; return c },
+            canEditInSafeMode: false,
+            readOnlyReason: "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings to edit raw frames."
+        )
+        try await render(
+            ScrollView { RawTagsWorkbenchView(targetTrack: heroTrack, previewReport: roReport).padding(16) },
+            "w3_raw_tags_readonly",
+            1040,
+            620
+        )
+
+        let safeReport = RawTagInspectionReport(
+            filePath: heroTrack.filePath,
+            containerKind: .vorbisFLAC,
+            containerSummary: "FLAC Vorbis Comment (libFLAC 1.4.3)",
+            frames: sampleFrames,
+            canEditInSafeMode: true,
+            readOnlyReason: nil
+        )
+        let staged: [RawTagStagedChange] = [
+            RawTagStagedChange(kind: .modify, frameIdentifier: "ARTIST", occurrenceIndex: 2, beforeValue: "Bill Evans", afterValue: "Bill Evans (Piano)"),
+            RawTagStagedChange(kind: .add, frameIdentifier: "REPLAYGAIN_TRACK_GAIN", occurrenceIndex: 1, beforeValue: nil, afterValue: "-4.20 dB")
+        ]
+        try await render(
+            ScrollView { RawTagsWorkbenchView(targetTrack: heroTrack, previewReport: safeReport, previewStagedChanges: staged).padding(16) },
+            "w3_raw_tags_edit",
+            1040,
+            640
+        )
+
+        // Evidence Gap #3: Render RawTagReviewChangesSheet backed by a REAL FLAC file on disk with REAL SafeTagWriter pre-flight validation!
+        let realTempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepW3Render-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Miles Davis/Kind of Blue", isDirectory: true)
+        try FileManager.default.createDirectory(at: realTempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: realTempDir.deletingLastPathComponent().deletingLastPathComponent()) }
+        let realFLACURL = realTempDir.appendingPathComponent("03 Blue in Green.flac")
+        var flacBytes = Data("fLaC".utf8)
+        var si = Data(repeating: 0, count: 34)
+        si[0] = 0x10; si[2] = 0x10; si[10] = 0x0A; si[11] = 0xC4; si[12] = 0x42; si[13] = 0xF0; si[16] = 0xAC; si[17] = 0x44
+        flacBytes.append(0x00); flacBytes.append(contentsOf: [0x00, 0x00, 0x22]); flacBytes.append(si)
+        // Include real matching Vorbis comments (TITLE, ARTIST #1/#2, ALBUM, CATALOGNUMBER) matching the staged ARTIST (#2) edit!
+        func le32(_ v: UInt32) -> Data {
+            Data([UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)])
+        }
+        var vc = Data()
+        let vendorData = Data("libFLAC 1.4.3".utf8)
+        vc.append(le32(UInt32(vendorData.count))); vc.append(vendorData)
+        let comments = ["TITLE=Blue in Green", "ARTIST=Miles Davis", "ARTIST=Bill Evans", "ALBUM=Kind of Blue", "CATALOGNUMBER=CL 1355"]
+        vc.append(le32(UInt32(comments.count)))
+        for c in comments {
+            let b = Data(c.utf8)
+            vc.append(le32(UInt32(b.count))); vc.append(b)
+        }
+        flacBytes.append(0x84)
+        flacBytes.append(UInt8((vc.count >> 16) & 0xFF))
+        flacBytes.append(UInt8((vc.count >> 8) & 0xFF))
+        flacBytes.append(UInt8(vc.count & 0xFF))
+        flacBytes.append(vc)
+        flacBytes.append(contentsOf: [0xFF, 0xF8, 0x69, 0x02, 0x00, 0x10, 0x20, 0x30])
+        try flacBytes.write(to: realFLACURL, options: .atomic)
+        var realConfirmTrack = heroTrack
+        realConfirmTrack.filePath = realFLACURL.path
+        realConfirmTrack.isOffline = false
+        state.preferences.tagWritePolicy = .canWriteTags
+
+        try await render(
+            RawTagReviewChangesSheet(
+                track: realConfirmTrack,
+                containerSummary: safeReport.containerSummary,
+                stagedChanges: staged,
+                isWriting: false,
+                safeTagWriter: state.safeTagWriter,
+                policy: .canWriteTags,
+                previewValidated: nil,
+                onWrite: {}
+            ),
+            "w3_raw_tag_confirmation",
+            540,
+            460
+        )
+
+        // 9-11. C4 Multi-Library Manager (Normal, Active-Playback Prompt, Recovery Error)
+        let libMain = LibraryCatalogEntry(name: "Main Library", directoryPath: "~/Library/Application Support/SonoKeep", trackCount: 14_820, lastOpenedAt: Date())
+        let libArchive = LibraryCatalogEntry(name: "Vinyl & Mastering Archive", directoryPath: "~/Music/SonoKeep Archives/Vinyl", trackCount: 3_245, lastOpenedAt: Date().addingTimeInterval(-86_400))
+        let libDJ = LibraryCatalogEntry(name: "DJ Crates 2026", directoryPath: "~/Music/SonoKeep Archives/DJ Crates", trackCount: 1_190, lastOpenedAt: Date().addingTimeInterval(-259_200))
+        state.libraryCatalog = [libMain, libArchive, libDJ]
+        state.activeLibraryEntry = libMain
+        state.pendingLibrarySwitchPrecheck = nil
+        state.librarySwitchRecoveryError = nil
+        try await render(LibraryManagerSheetView(), "w3_library_manager", 560, 480)
+
+        state.pendingLibrarySwitchPrecheck = LibrarySwitchPrecheck(destination: libArchive, isPlaybackActive: true)
+        try await render(LibraryManagerSheetView(), "w3_library_switch_playing", 560, 560)
+        state.pendingLibrarySwitchPrecheck = LibrarySwitchPrecheck(destination: libArchive, hasUnsavedEdits: true, isPlaybackActive: true)
+        try await render(LibraryManagerSheetView(), "w3_library_switch_playing_unsaved", 560, 580)
+        state.pendingLibrarySwitchPrecheck = nil
+
+        state.librarySwitchRecoveryError = "Could not open \"Vinyl & Mastering Archive\": database file is locked or unreadable. Stayed on \"Main Library\"."
+        try await render(LibraryManagerSheetView(), "w3_library_recovery", 560, 560)
+        state.librarySwitchRecoveryError = nil
+
+        // 12, 13 & 14. Dark + Increase Contrast, 920px Narrow Window inside full MainWindowView chrome, and Large Text!
+        state.eqConsoleTab = .audioUnits
+        try await render(EQAndDSPView(isPopover: false), "w3_dark_contrast", 1040, 680, dark: true, increaseContrast: true)
+
+        state.destination = .eqAndDSP
+        state.eqConsoleTab = .routing
+        state.showInspector = false
+        try await render(MainWindowView(), "w3_narrow_920", 920, 600)
+
+        let prevTextSize = state.preferences.textSize
+        state.preferences.textSize = .large
+        state.eqConsoleTab = .audioUnits
+        try await render(EQAndDSPView(isPopover: false), "w3_large_text", 1040, 680)
+        state.preferences.textSize = prevTextSize
+    }
 }

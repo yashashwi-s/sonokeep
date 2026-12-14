@@ -200,6 +200,7 @@ public enum WorkbenchToolTab: String, CaseIterable, Hashable, Sendable, Identifi
     case filenameAndMove = "Filename & Move"
     case autoTag = "Auto-Tag"
     case replayGain = "Loudness & DR"
+    case rawTags = "Raw Tags"
     case snapshots = "Snapshots & Undo"
 
     public var id: String { rawValue }

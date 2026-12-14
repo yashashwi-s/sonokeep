@@ -48,10 +48,11 @@ public struct TagWorkbenchView: View {
         let albumLUFS: Double?
     }
 
-    // Scope & shared diff preview
+    // Scope & shared diff preview (bound to originating library generation so switches/discards never leak stale previews!)
     @State private var scope: TargetScope = .selected
     @State private var activePreview: TagDiffPreview?
     @State private var pendingUpdatedTracks: [Track] = []
+    @State private var previewLibraryGeneration: UInt64 = 0
     @State private var isApplying: Bool = false
     @State private var errorMessage: String?
 
@@ -153,7 +154,7 @@ public struct TagWorkbenchView: View {
                             }
                         }
 
-                        if targetTracks.isEmpty && appState.workbenchTab != .snapshots {
+                        if targetTracks.isEmpty && appState.workbenchTab != .snapshots && appState.workbenchTab != .rawTags {
                             emptyScopeBanner
                         }
 
@@ -174,6 +175,11 @@ public struct TagWorkbenchView: View {
         }
         .background(palette.background)
         .onAppear {
+            if let focusedID = appState.openRawTagsTrackID {
+                appState.workbenchTab = .rawTags
+                appState.selectedTrackIDs = [focusedID]
+                appState.openRawTagsTrackID = nil
+            }
             if appState.selectedTracks.isEmpty {
                 scope = appState.displayedTracks.isEmpty ? .entireLibrary : .currentView
             }
@@ -184,7 +190,29 @@ public struct TagWorkbenchView: View {
             }
             syncActionGroupSelection()
         }
+        .onChange(of: activePreview != nil) { _, hasPreview in
+            if hasPreview {
+                previewLibraryGeneration = appState.activeLibraryGeneration
+            }
+            appState.hasUnsavedWorkbenchDrafts = hasPreview
+        }
+        .onChange(of: appState.activeLibraryGeneration) { _, _ in
+            // Secondary-window & cross-library isolation: drop any previous-library previews, plans, and ReplayGain rows immediately!
+            clearPreview()
+            organizePlan = []
+            rgRows = []
+            errorMessage = nil
+            rgScanTask?.cancel(); rgScanTask = nil
+            permanentGainTask?.cancel(); permanentGainTask = nil
+        }
+        .onChange(of: appState.hasUnsavedWorkbenchDrafts) { _, isDirty in
+            // If confirmed discard cleared dirty drafts externally, also discard underlying Workbench preview state immediately!
+            if !isDirty && (activePreview != nil || !pendingUpdatedTracks.isEmpty) {
+                clearPreview()
+            }
+        }
         .onDisappear {
+            appState.hasUnsavedWorkbenchDrafts = false
             rgScanTask?.cancel()
             rgScanTask = nil
             permanentGainTask?.cancel()
@@ -192,6 +220,13 @@ public struct TagWorkbenchView: View {
         }
         .onChange(of: appState.tagActionGroups) { _, _ in
             syncActionGroupSelection()
+        }
+        .onChange(of: appState.openRawTagsTrackID) { _, focusedID in
+            if let focusedID {
+                appState.workbenchTab = .rawTags
+                appState.selectedTrackIDs = [focusedID]
+                appState.openRawTagsTrackID = nil
+            }
         }
         .onChange(of: appState.workbenchTab) { _, _ in
             errorMessage = nil
@@ -241,7 +276,7 @@ public struct TagWorkbenchView: View {
         switch tab {
         case .actionGroups, .findReplace, .caseAndTrim, .splitAndNumber, .copyAndSort, .filenameAndMove:
             return true
-        case .autoTag, .replayGain, .snapshots:
+        case .autoTag, .replayGain, .rawTags, .snapshots:
             return false
         }
     }
@@ -358,9 +393,21 @@ public struct TagWorkbenchView: View {
             EmptyView()
         case .replayGain:
             replayGainTab
+        case .rawTags:
+            RawTagsWorkbenchView(targetTrack: focusedRawTagTrack)
         case .snapshots:
             snapshotsTab
         }
+    }
+
+    private var focusedRawTagTrack: Track? {
+        if let selected = appState.selectedTracks.first {
+            return selected
+        }
+        if let current = appState.currentTrack {
+            return current
+        }
+        return targetTracks.first ?? appState.displayedTracks.first ?? appState.allTracks.first
     }
 
     // MARK: - Tab 0: Action Groups (Reusable Multi-Step Tag Pipelines)
@@ -1599,93 +1646,12 @@ public struct TagWorkbenchView: View {
         defer { isExecutingMoves = false }
 
         do {
-            let txID = UUID()
-            var snapshots: [TagSnapshot] = []
-            for m in moves {
-                if let prev = appState.tracksByID[m.trackID] {
-                    snapshots.append(TagSnapshot(
-                        transactionID: txID,
-                        trackID: prev.id,
-                        filePath: prev.filePath,
-                        operationName: "Rename / Move Files",
-                        previousTrack: prev
-                    ))
-                }
-            }
-
-            let policy = appState.preferences.tagWritePolicy
-            let removeEmptyDirs = organizeRemoveEmptyDirs
-
-            // P1-3: Persist a write-ahead transaction BEFORE moving files on disk so a force-quit mid-batch retains a durable undo record.
-            let pendingTx = TagEditTransaction(
-                id: txID,
-                operationName: "Rename / Move Files (in progress: \(moves.count))",
-                snapshots: snapshots,
-                fileMoves: moves,
-                writePolicyAtCommit: policy,
-                modifiedFilesOnDisk: true
+            let movedCount = try await appState.executeFileOrganization(
+                moves: moves,
+                removeEmptySourceDirs: organizeRemoveEmptyDirs
             )
-            try await appState.database.saveTagTransaction(pendingTx)
-
-            var completed: [FileMoveRecord] = []
-            do {
-                completed = try await Task.detached(priority: .userInitiated) {
-                    try FileOrganizer.executeMoves(
-                        moves,
-                        createDirectories: true,
-                        removeEmptySourceDirs: removeEmptyDirs,
-                        policy: policy
-                    )
-                }.value
-
-                let destByID = Dictionary(
-                    completed.map { ($0.trackID, $0.destinationPath) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                var updatedTracks: [Track] = []
-                for (tid, newPath) in destByID {
-                    if var track = appState.tracksByID[tid] {
-                        track.filePath = newPath
-                        updatedTracks.append(track)
-                    }
-                }
-
-                let finalTx = TagEditTransaction(
-                    id: txID,
-                    operationName: "Rename / Move Files (\(completed.count))",
-                    snapshots: snapshots,
-                    fileMoves: completed,
-                    writePolicyAtCommit: policy,
-                    modifiedFilesOnDisk: !completed.isEmpty
-                )
-                try await appState.database.upsertTracks(updatedTracks)
-                try await appState.database.saveTagTransaction(finalTx)
-                appState.tagTransactions = (try? await appState.database.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
-                await appState.reloadTracksFromDatabase()
-                organizePlan = []
-                appState.showToast("Files Organized", detail: "Moved \(completed.count) \(completed.count == 1 ? "file" : "files")")
-            } catch {
-                // P1-3: Actually undo already-completed disk moves if SQLite persistence throws!
-                if !completed.isEmpty {
-                    let toUndo = completed
-                    _ = try? await Task.detached(priority: .userInitiated) {
-                        try FileOrganizer.undoMoves(toUndo, policy: policy)
-                    }.value
-                }
-                // P2-3: Replace the pending "(in progress)" marker with a clean rolled-back record.
-                let rolledBackTx = TagEditTransaction(
-                    id: txID,
-                    operationName: "Rename / Move Files (rolled back)",
-                    snapshots: snapshots,
-                    fileMoves: [],
-                    isRestored: true,
-                    writePolicyAtCommit: policy,
-                    modifiedFilesOnDisk: false
-                )
-                try? await appState.database.saveTagTransaction(rolledBackTx)
-                appState.tagTransactions = (try? await appState.database.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
-                throw error
-            }
+            organizePlan = []
+            appState.showToast("Files Organized", detail: "Moved \(movedCount) \(movedCount == 1 ? "file" : "files")")
         } catch {
             let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not move files.")
             errorMessage = "File move rolled back: \(formatted)"
@@ -2055,11 +2021,19 @@ public struct TagWorkbenchView: View {
             permanentGainTask = nil
         }
 
+        // H6: Track the complete permanent-gain write operation and bind DB commits strictly to the originating library!
+        guard appState.beginWriteOperation() else {
+            errorMessage = "Cannot rewrite audio gain while switching libraries."
+            return
+        }
+        defer { appState.endWriteOperation() }
+        let startLibraryGen = appState.activeLibraryGeneration
+
         var succeeded = 0
         var updatedTracks: [Track] = []
 
         for (idx, row) in rgRows.enumerated() {
-            if Task.isCancelled { break }
+            if Task.isCancelled || appState.activeLibraryGeneration != startLibraryGen { break }
             guard var track = appState.tracksByID[row.id] else {
                 permanentGainCompleted = idx + 1
                 continue
@@ -2069,6 +2043,7 @@ public struct TagWorkbenchView: View {
             let gain = (rgScanMode == .album && rgUseAlbumGainForPermanent)
                 ? (row.albumGainDb ?? row.trackGainDb)
                 : row.trackGainDb
+            appState.folderWatcher.suppressPath(url.path, duration: 5.0)
             do {
                 _ = try await ReplayGainScanner.applyPermanentGainAdjustment(
                     url: url,
@@ -2081,6 +2056,8 @@ public struct TagWorkbenchView: View {
                 track.replayGainTrackPeak = nil
                 track.replayGainAlbumDb = nil
                 track.replayGainAlbumPeak = nil
+                // Invalidate cached whole-file SHA-256 because audio bytes were permanently modified on disk
+                track.contentSHA256 = nil
                 updatedTracks.append(track)
                 succeeded += 1
             } catch {
@@ -2088,6 +2065,9 @@ public struct TagWorkbenchView: View {
             }
             permanentGainCompleted = idx + 1
         }
+
+        // H6: Never upsert accumulated tracks into a different library if generation changed!
+        guard appState.activeLibraryGeneration == startLibraryGen else { return }
 
         if !updatedTracks.isEmpty {
             try? await appState.database.upsertTracks(updatedTracks)
@@ -2254,6 +2234,11 @@ public struct TagWorkbenchView: View {
 
     private func commitActivePreview() async {
         guard let preview = activePreview, !pendingUpdatedTracks.isEmpty else { return }
+        // Secondary-window discard guard: reject commits originating from an earlier library generation!
+        guard previewLibraryGeneration == appState.activeLibraryGeneration else {
+            clearPreview()
+            return
+        }
         let changedIDs = Set(preview.entries.map(\.trackID))
         let toSave = pendingUpdatedTracks.filter { changedIDs.contains($0.id) }
         guard !toSave.isEmpty else { return }

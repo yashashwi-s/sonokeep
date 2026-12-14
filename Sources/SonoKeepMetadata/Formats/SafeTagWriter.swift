@@ -90,6 +90,133 @@ public final class SafeTagWriter: Sendable {
         )
     }
 
+    /// Pre-flight validation confirming rollback snapshot extraction & disk writability before enabling Write Changes (C3).
+    public func validateRollbackReadiness(
+        for track: Track,
+        policy: TagWritePolicy
+    ) -> (isReady: Bool, reason: String?) {
+        guard policy == .canWriteTags else {
+            return (false, "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings.")
+        }
+        guard !track.isOffline else {
+            return (false, "Track is marked offline and cannot be written on disk.")
+        }
+        guard track.cueSheetPath == nil && track.cueTrackNumber == nil else {
+            return (false, "CUE sub-tracks share one audio file on disk and cannot be raw-edited.")
+        }
+        let url = URL(fileURLWithPath: track.filePath)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else {
+            return (false, "Audio file not found on disk at \(url.lastPathComponent).")
+        }
+        guard fm.isReadableFile(atPath: url.path) && fm.isWritableFile(atPath: url.path) else {
+            return (false, "SonoKeep does not have read/write permission for \(url.lastPathComponent).")
+        }
+        do {
+            let mapped = try Data(contentsOf: url, options: .mappedIfSafe)
+            if let payload = try Self.extractTagRegionBackup(from: mapped, fileExtension: url.pathExtension) {
+                let encoded = try Self.encodeTagRegionBackup(payload)
+                guard Self.decodeTagRegionBackupIfValid(encoded) != nil else {
+                    return (false, "Could not validate rollback snapshot encoding for \(url.lastPathComponent).")
+                }
+            }
+            return (true, nil)
+        } catch {
+            return (false, "Rollback snapshot precheck failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// Captures and validates a rollback `TagSnapshot` without mutating the target file yet.
+    /// Used by verified raw-frame editors (C3) so every raw write shares the same rollback guarantee and Undo history.
+    public func captureValidatedRollbackSnapshot(
+        for track: Track,
+        policy: TagWritePolicy,
+        operationName: String,
+        transactionID: UUID = UUID()
+    ) throws -> TagSnapshot {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation("Refused to prepare rollback snapshot for '\(track.displayTitle)' (\(operationName))")
+        }
+        guard !track.isOffline else {
+            throw SonoKeepError.fileNotFound("Track '\(track.displayTitle)' is offline: \(track.filePath)")
+        }
+        guard track.cueSheetPath == nil && track.cueTrackNumber == nil else {
+            throw SonoKeepError.readOnlyPolicyViolation("CUE sub-tracks share one audio file on disk; edits for '\(track.displayTitle)' must remain library-only.")
+        }
+
+        let url = URL(fileURLWithPath: track.filePath)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else {
+            throw SonoKeepError.fileNotFound(url.path)
+        }
+
+        let (previousTrack, _) = try MetadataIO.readTrack(at: url, sourceID: track.sourceID)
+        var preservedPrevious = previousTrack
+        preservedPrevious.preserveUnrelatedLibraryOverrides(
+            from: track,
+            clearedOnDiskFields: [],
+            preserveContentSHA256: true
+        )
+
+        let snapshotID = UUID()
+        var backupPath: String? = nil
+
+        switch backupMode {
+        case .fullFile:
+            let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
+            try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
+            let ext = url.pathExtension.isEmpty ? "bak" : url.pathExtension
+            let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).\(ext)")
+            try fm.copyItem(at: url, to: backupURL)
+            backupPath = backupURL.path
+        case .tagRegionOnly:
+            let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
+            try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
+            let mappedData = try Data(contentsOf: url, options: .mappedIfSafe)
+            if let tagPayload = try Self.extractTagRegionBackup(from: mappedData, fileExtension: url.pathExtension) {
+                let encoded = try Self.encodeTagRegionBackup(tagPayload)
+                guard Self.decodeTagRegionBackupIfValid(encoded) != nil else {
+                    throw SonoKeepError.tagWriteFailure("Rollback snapshot verification failed for '\(url.lastPathComponent)'; left file untouched.")
+                }
+                let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).sktagbak")
+                try encoded.write(to: backupURL, options: [.atomic])
+                backupPath = backupURL.path
+            } else {
+                let ext = url.pathExtension.isEmpty ? "bak" : url.pathExtension
+                let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).\(ext)")
+                try fm.copyItem(at: url, to: backupURL)
+                backupPath = backupURL.path
+            }
+        case .none:
+            // Raw-tag writes always require an actual rollback backup on disk even if caller configured `.none`.
+            let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
+            try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
+            let mappedData = try Data(contentsOf: url, options: .mappedIfSafe)
+            if let tagPayload = try Self.extractTagRegionBackup(from: mappedData, fileExtension: url.pathExtension) {
+                let encoded = try Self.encodeTagRegionBackup(tagPayload)
+                let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).sktagbak")
+                try encoded.write(to: backupURL, options: [.atomic])
+                backupPath = backupURL.path
+            } else {
+                let ext = url.pathExtension.isEmpty ? "bak" : url.pathExtension
+                let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).\(ext)")
+                try fm.copyItem(at: url, to: backupURL)
+                backupPath = backupURL.path
+            }
+        }
+
+        return TagSnapshot(
+            id: snapshotID,
+            transactionID: transactionID,
+            trackID: track.id,
+            filePath: track.filePath,
+            createdAt: Date(),
+            operationName: operationName,
+            previousTrack: preservedPrevious,
+            rawTagBackupPath: backupPath
+        )
+    }
+
     /// Writes updated tags (and optionally updated artworks) atomically to disk, capturing a rollback `TagSnapshot`.
     /// When `artworks` is `nil`, existing embedded artwork in the file is preserved untouched.
     @discardableResult

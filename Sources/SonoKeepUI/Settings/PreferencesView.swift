@@ -2573,6 +2573,21 @@ private struct LibraryAndBackupsSettingsPane: View {
     var body: some View {
         SettingsPaneScaffold(pane: .libraryAndBackups) {
             SettingsSectionCard(title: "Library Database") {
+                SettingsRow(label: "Active Library") {
+                    HStack(spacing: 8) {
+                        Text(appState.activeLibraryEntry?.name ?? "Main Library")
+                            .font(SKTokens.bodyFont(textSize, weight: .medium))
+                            .foregroundStyle(palette.ink)
+                        Spacer()
+                        Button("Manage Libraries…") {
+                            appState.openLibraryManager()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
+                SettingsCardDivider()
+
                 SettingsRow(label: "Database Path") {
                     HStack(spacing: 8) {
                         Text(dbFileURL?.path ?? "In-Memory Database")
@@ -2631,7 +2646,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                     .disabled(isBackingUp)
 
                     Button("Open Backups Folder") {
-                        let backupsDir = appState.appDataDirectory.appendingPathComponent("Backups", isDirectory: true)
+                        let backupsDir = appState.activeLibraryDirectory.appendingPathComponent("Backups", isDirectory: true)
                         try? FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(backupsDir)
                     }

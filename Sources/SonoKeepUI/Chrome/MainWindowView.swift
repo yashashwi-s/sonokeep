@@ -513,6 +513,10 @@ public struct MainWindowView: View {
             SidebarCustomizationSheet()
                 .skThemedPresentation(appState: appState)
         }
+        .sheet(isPresented: $appState.showLibraryManagerSheet) {
+            LibraryManagerSheetView()
+                .skThemedPresentation(appState: appState)
+        }
         .task(id: focusFacetSignature) {
             guard isFilterBarVisible else { return }
             let snapshot = appState.allTracks

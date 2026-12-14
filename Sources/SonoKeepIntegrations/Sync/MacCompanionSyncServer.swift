@@ -242,6 +242,18 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     public private(set) var syncPort: UInt16?
     public private(set) var pairingPort: UInt16?
     public private(set) var telemetry: MacSyncTelemetry = MacSyncTelemetry()
+    /// Count of in-flight sync RPCs (scope updates, change-log snapshots, mutation pushes, file chunks, artwork)
+    /// so `telemetry.isSyncing` covers the COMPLETE sync lifecycle (H6).
+    private var activeSyncRPCs: Int = 0
+    /// True while `stop()` is rejecting new RPCs and awaiting in-flight RPC drain before SQLite closes (H6b).
+    private var isShuttingDown: Bool = false
+    private var shutdownDrainContinuations: [CheckedContinuation<Void, Never>] = []
+    /// Optional deterministic test hook invoked mid-flight inside `handleMutationPush` to verify shutdown drain.
+    private var onBeforeMutationPushCommitForTesting: (@Sendable () async -> Void)? = nil
+
+    public func setBeforeMutationPushCommitHookForTesting(_ hook: (@Sendable () async -> Void)?) {
+        self.onBeforeMutationPushCommitForTesting = hook
+    }
 
     // In-memory indexes & transfer rate tracking
     private var sha256ToTrackID: [String: UUID] = [:]
@@ -308,6 +320,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     /// Starts (or reloads) the authenticated TLS 1.2 PSK sync server advertising `_sonokeep-sync._tcp`.
     @discardableResult
     public func start(advertiseBonjour: Bool = true) async throws -> UInt16 {
+        self.isShuttingDown = false
         self.advertiseBonjourEnabled = advertiseBonjour
         let activeListener = ensureListener()
         let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjour)
@@ -318,12 +331,24 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
     /// Stops both the authenticated sync listener and any active pairing window.
     public func stop() async {
+        // H6b: Reject all new RPCs immediately, stop accepting connections, and DRAIN every in-flight RPC
+        // BEFORE clearing state or allowing the caller to close `LibraryDatabase`!
+        isShuttingDown = true
         idleResetTask?.cancel()
         idleResetTask = nil
         if let activeListener = listener {
             await activeListener.stopAll()
         }
         listener = nil
+        if activeSyncRPCs > 0 {
+            await withCheckedContinuation { continuation in
+                if activeSyncRPCs == 0 {
+                    continuation.resume()
+                } else {
+                    shutdownDrainContinuations.append(continuation)
+                }
+            }
+        }
         isRunning = false
         syncPort = nil
         pairingPort = nil
@@ -331,6 +356,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         throughputSamples.removeAll()
         telemetry = MacSyncTelemetry()
         await emitTelemetry()
+        // Keep `isShuttingDown == true` while stopped so any stray post-teardown RPC is rejected until `start()`.
     }
 
     /// Opens a single-use 6-digit pairing session (default 180 seconds, max 5 failed attempts).
@@ -338,6 +364,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         code: String? = nil,
         ttlSeconds: TimeInterval = SyncPairingManager.defaultTTLSeconds
     ) async throws -> MacPairingSessionInfo {
+        self.isShuttingDown = false
         let activeListener = ensureListener()
         if !isRunning {
             let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjourEnabled)
@@ -383,9 +410,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         if telemetry.activePeerID == peerID {
             telemetry.activePeerID = nil
             telemetry.activePeerName = nil
-            telemetry.isSyncing = false
-            telemetry.bytesPerSecond = 0
-            telemetry.currentTrackTitle = nil
+            // H6b: Centralize idle-state transitions — NEVER clear `isSyncing` while another RPC is in flight!
+            if activeSyncRPCs == 0 {
+                telemetry.isSyncing = false
+                telemetry.bytesPerSecond = 0
+                telemetry.currentTrackTitle = nil
+            }
         }
         if isRunning, let activeListener = listener {
             let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjourEnabled)
@@ -421,71 +451,86 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     // MARK: - SyncServerHandler Implementation
 
     public func didPairPeer(_ result: SyncPairingResult) async {
-        pairingPort = nil
-        if let activeListener = listener, let latestPort = await activeListener.syncPort {
-            syncPort = latestPort
+        guard !isShuttingDown else { return }
+        _ = try? await withTrackedSyncActivity(peerID: result.peerID) {
+            pairingPort = nil
+            if let activeListener = listener, let latestPort = await activeListener.syncPort {
+                syncPort = latestPort
+            }
+            let existing = try? await database.fetchSyncPeer(peerID: result.peerID)
+            let record = SyncPeerRecord(
+                peerID: result.peerID,
+                displayName: result.displayName,
+                deviceModel: result.deviceModel,
+                lastInSeq: existing?.lastInSeq ?? 0,
+                lastOutSeq: existing?.lastOutSeq ?? 0,
+                appliedBatchIDs: existing?.appliedBatchIDs ?? [],
+                scope: existing?.scope ?? defaultScopeForNewPeers,
+                pairedAt: result.pairedAt,
+                lastSyncAt: existing?.lastSyncAt
+            )
+            try? await database.upsertSyncPeer(record)
+            telemetry.lastActivityAt = Date()
+            await emitTelemetry()
+            await onPeerPaired?(record)
         }
-        let existing = try? await database.fetchSyncPeer(peerID: result.peerID)
-        let record = SyncPeerRecord(
-            peerID: result.peerID,
-            displayName: result.displayName,
-            deviceModel: result.deviceModel,
-            lastInSeq: existing?.lastInSeq ?? 0,
-            lastOutSeq: existing?.lastOutSeq ?? 0,
-            appliedBatchIDs: existing?.appliedBatchIDs ?? [],
-            scope: existing?.scope ?? defaultScopeForNewPeers,
-            pairedAt: result.pairedAt,
-            lastSyncAt: existing?.lastSyncAt
-        )
-        try? await database.upsertSyncPeer(record)
-        telemetry.lastActivityAt = Date()
-        await emitTelemetry()
-        await onPeerPaired?(record)
     }
 
     public func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
         let peerID = hello.peerID.isEmpty ? fromPeerID : hello.peerID
-        if var peer = try await database.fetchSyncPeer(peerID: peerID) {
-            if !hello.displayName.isEmpty { peer.displayName = hello.displayName }
-            if !hello.deviceModel.isEmpty { peer.deviceModel = hello.deviceModel }
-            peer.lastSyncAt = Date()
-            try? await database.upsertSyncPeer(peer)
-            telemetry.activePeerName = peer.displayName
-        } else {
-            telemetry.activePeerName = hello.displayName.isEmpty ? peerID : hello.displayName
-        }
-        telemetry.activePeerID = peerID
-        telemetry.connectedPeerIDs.insert(peerID)
-        telemetry.storageFullNotice = nil
-        telemetry.storageFullPeerID = nil
-        telemetry.lastActivityAt = Date()
-        await emitTelemetry()
+        return try await withTrackedSyncActivity(peerID: peerID) {
+            if var peer = try await database.fetchSyncPeer(peerID: peerID) {
+                if !hello.displayName.isEmpty { peer.displayName = hello.displayName }
+                if !hello.deviceModel.isEmpty { peer.deviceModel = hello.deviceModel }
+                peer.lastSyncAt = Date()
+                try? await database.upsertSyncPeer(peer)
+                telemetry.activePeerName = peer.displayName
+            } else {
+                telemetry.activePeerName = hello.displayName.isEmpty ? peerID : hello.displayName
+            }
+            telemetry.activePeerID = peerID
+            telemetry.connectedPeerIDs.insert(peerID)
+            telemetry.storageFullNotice = nil
+            telemetry.storageFullPeerID = nil
+            telemetry.lastActivityAt = Date()
+            await emitTelemetry()
 
-        let latestSeq = try await database.latestChangeLogSeq()
-        return SyncHelloMessage(
-            peerID: serverPeerID,
-            displayName: serverDisplayName,
-            deviceModel: serverDeviceModel,
-            protocolVersion: SyncWireConstants.protocolVersion,
-            capabilities: ["tcp-pool", "quic", "aac256"],
-            latestChangeSeq: latestSeq,
-            availableStorageBytes: nil
-        )
+            let latestSeq = try await database.latestChangeLogSeq()
+            return SyncHelloMessage(
+                peerID: serverPeerID,
+                displayName: serverDisplayName,
+                deviceModel: serverDeviceModel,
+                protocolVersion: SyncWireConstants.protocolVersion,
+                capabilities: ["tcp-pool", "quic", "aac256"],
+                latestChangeSeq: latestSeq,
+                availableStorageBytes: nil
+            )
+        }
     }
 
     public func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
         let peerID = req.peerID.isEmpty ? fromPeerID : req.peerID
-        let peer = try await database.fetchSyncPeer(peerID: peerID)
-        let scope = peer?.scope ?? defaultScopeForNewPeers
-        return try await computeScopeResponse(for: scope)
+        return try await withTrackedSyncActivity(peerID: peerID) {
+            let peer = try await database.fetchSyncPeer(peerID: peerID)
+            let scope = peer?.scope ?? defaultScopeForNewPeers
+            return try await computeScopeResponse(for: scope)
+        }
     }
 
     public func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
         let peerID = req.peerID.isEmpty ? fromPeerID : req.peerID
-        return try await updatePeerScope(peerID: peerID, scope: req.scope)
+        return try await withTrackedSyncActivity(peerID: peerID) {
+            try await updatePeerScope(peerID: peerID, scope: req.scope)
+        }
     }
 
     public func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
+        try await withTrackedSyncActivity(peerID: fromPeerID) {
+            try await handleChangeLogBody(req, fromPeerID: fromPeerID)
+        }
+    }
+
+    private func handleChangeLogBody(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
         let peer = try await database.fetchSyncPeer(peerID: fromPeerID)
         let scope = peer?.scope ?? defaultScopeForNewPeers
         let latestSeq = try await database.latestChangeLogSeq()
@@ -652,6 +697,16 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     }
 
     public func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
+        let peerID = req.originDeviceID.isEmpty ? fromPeerID : req.originDeviceID
+        return try await withTrackedSyncActivity(peerID: peerID) {
+            try await handleMutationPushBody(req, fromPeerID: fromPeerID)
+        }
+    }
+
+    private func handleMutationPushBody(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
+        if let hook = onBeforeMutationPushCommitForTesting {
+            await hook()
+        }
         let peerID = req.originDeviceID.isEmpty ? fromPeerID : req.originDeviceID
         let peer = try await database.fetchSyncPeer(peerID: peerID)
 
@@ -877,6 +932,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     }
 
     public func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
+        try await withTrackedSyncActivity(peerID: fromPeerID, keepIdleWindow: true) {
+            try await handleFileChunkBody(req, fromPeerID: fromPeerID)
+        }
+    }
+
+    private func handleFileChunkBody(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
         let track = try await resolveTrack(forContentSHA256: req.contentSHA256)
 
         // If transcoding lossless -> AAC 256, check whether SQLite artwork_cache has a cover to preserve.
@@ -939,6 +1000,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     }
 
     public func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        try await withTrackedSyncActivity(peerID: fromPeerID, keepIdleWindow: true) {
+            try await handleArtworkBody(req, fromPeerID: fromPeerID)
+        }
+    }
+
+    private func handleArtworkBody(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
         if let cached = try await database.fetchArtwork(hash: req.artworkSHA256) {
             let meta = SyncArtworkMeta(
                 artworkSHA256: cached.hash,
@@ -981,9 +1048,13 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     }
 
     public func handleStorageFull(_ notice: SyncStorageFullMessage, fromPeerID: String) async {
+        guard !isShuttingDown else { return }
         telemetry.activePeerID = fromPeerID
-        telemetry.isSyncing = false
-        telemetry.bytesPerSecond = 0
+        // H6b: Never clear `isSyncing` while another sync RPC is actively running.
+        if activeSyncRPCs == 0 {
+            telemetry.isSyncing = false
+            telemetry.bytesPerSecond = 0
+        }
         telemetry.storageFullNotice = notice
         telemetry.storageFullPeerID = fromPeerID
         telemetry.lastActivityAt = Date()
@@ -1336,7 +1407,59 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         return created
     }
 
+    private func withTrackedSyncActivity<T>(
+        peerID: String,
+        keepIdleWindow: Bool = false,
+        _ work: () async throws -> T
+    ) async throws -> T {
+        guard !isShuttingDown else {
+            throw SyncErrorMessage(
+                code: .internalError,
+                message: "Mac sync server is shutting down for library switch.",
+                retryable: true
+            )
+        }
+        activeSyncRPCs += 1
+        idleResetTask?.cancel()
+        telemetry.activePeerID = peerID
+        telemetry.connectedPeerIDs.insert(peerID)
+        telemetry.isSyncing = true
+        telemetry.lastActivityAt = Date()
+        await emitTelemetry()
+        do {
+            let value = try await work()
+            await finishTrackedSyncRPC(keepIdleWindow: keepIdleWindow)
+            return value
+        } catch {
+            await finishTrackedSyncRPC(keepIdleWindow: keepIdleWindow)
+            throw error
+        }
+    }
+
+    private func finishTrackedSyncRPC(keepIdleWindow: Bool) async {
+        activeSyncRPCs = max(0, activeSyncRPCs - 1)
+        if activeSyncRPCs == 0 {
+            if isShuttingDown {
+                idleResetTask?.cancel()
+                idleResetTask = nil
+                await markTransferIdle()
+            } else if keepIdleWindow {
+                scheduleTelemetryIdleReset()
+            } else {
+                await markTransferIdle()
+            }
+            if activeSyncRPCs == 0 && !shutdownDrainContinuations.isEmpty {
+                let waiters = shutdownDrainContinuations
+                shutdownDrainContinuations.removeAll()
+                for cont in waiters {
+                    cont.resume()
+                }
+            }
+        }
+    }
+
     private func scheduleTelemetryIdleReset() {
+        guard !isShuttingDown else { return }
         idleResetTask?.cancel()
         idleResetTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -1346,6 +1469,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     }
 
     private func markTransferIdle() async {
+        guard activeSyncRPCs == 0 else { return }
         telemetry.isSyncing = false
         telemetry.bytesPerSecond = 0
         telemetry.currentTrackTitle = nil

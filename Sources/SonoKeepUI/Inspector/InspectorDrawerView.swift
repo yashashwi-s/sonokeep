@@ -408,6 +408,17 @@ public struct InspectorDrawerView: View {
                 pendingUnsavedAction = .closeInspector
             }
         }
+        .onChange(of: appState.activeLibraryGeneration) { _, _ in
+            // C4: Library switched across primary/secondary windows — discard stale Inspector tag drafts without popping prompts.
+            allowLeaveWithoutPrompt = true
+            pendingUnsavedAction = nil
+            heldTagTracks = []
+            tagsDraftCoordinator.discard()
+            appState.hasUnsavedInspectorChanges = false
+            Task { @MainActor in
+                allowLeaveWithoutPrompt = false
+            }
+        }
         .onDisappear {
             // Preserve dirty drafts when Inspector remains mounted in another right-panel tab;
             // only clear handler when Inspector is genuinely removed from the arrangement.
@@ -2461,6 +2472,13 @@ private struct InspectorArtworkTab: View {
             let policy = appState.preferences.tagWritePolicy
             let writer = appState.safeTagWriter
 
+            guard appState.beginWriteOperation() else {
+                statusText = "Cannot resize embedded artwork while switching libraries."
+                return
+            }
+            defer { appState.endWriteOperation() }
+            let targetDB = appState.database
+            let startLibraryGen = appState.activeLibraryGeneration
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
                     try ArtworkManager.bulkResizeEmbeddedArtwork(
@@ -2490,21 +2508,24 @@ private struct InspectorArtworkTab: View {
                             return arts.first(where: { $0.kind == .frontCover }) ?? arts.first
                         }).value,
                            let info = ArtworkManager.inspectImage(front.data) {
-                            try? await appState.database.saveArtwork(
+                            try? await targetDB.saveArtwork(
                                 hash: info.sha256,
                                 mimeType: info.mimeType,
                                 width: info.width,
                                 height: info.height,
                                 data: front.data
                             )
-                            appState.artworkCache.store(hash: info.sha256, data: front.data)
+                            if appState.activeLibraryGeneration == startLibraryGen {
+                                appState.artworkCache.store(hash: info.sha256, data: front.data)
+                            }
                         }
                     }
                 }
 
-                try await appState.database.upsertTracks(modifiedTracks)
-                try await appState.database.saveTagTransaction(result.transaction)
-                appState.tagTransactions = (try? await appState.database.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
+                try await targetDB.upsertTracks(modifiedTracks)
+                try await targetDB.saveTagTransaction(result.transaction)
+                guard appState.activeLibraryGeneration == startLibraryGen else { return }
+                appState.tagTransactions = (try? await targetDB.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
                 await appState.reloadTracksFromDatabase()
                 await loadArtworks()
                 let countWord = modifiedTracks.count == 1 ? "track" : "tracks"
@@ -3115,11 +3136,6 @@ private struct InspectorDetailsAndQualityTab: View {
     let primaryTrack: Track?
 
     @State private var isComputingHash: Bool = false
-    @State private var showRawFrames: Bool = false
-    @State private var rawFrames: [RawTagFrame] = []
-    @State private var rawFramesLoadedTrackID: UUID? = nil
-    @State private var isLoadingRawFrames: Bool = false
-    @State private var rawFramesError: String? = nil
 
     var body: some View {
         ScrollView {
@@ -3134,24 +3150,6 @@ private struct InspectorDetailsAndQualityTab: View {
                 }
             }
             .padding(12)
-        }
-        .onAppear {
-            if showRawFrames, let track = primaryTrack, rawFramesLoadedTrackID != track.id {
-                Task { await loadRawFrames(for: track) }
-            }
-        }
-        .onChange(of: showRawFrames) { _, expanded in
-            if expanded, let track = primaryTrack, rawFramesLoadedTrackID != track.id {
-                Task { await loadRawFrames(for: track) }
-            }
-        }
-        .onChange(of: primaryTrack?.id) { _, _ in
-            rawFrames = []
-            rawFramesLoadedTrackID = nil
-            rawFramesError = nil
-            if showRawFrames, let track = primaryTrack {
-                Task { await loadRawFrames(for: track) }
-            }
         }
     }
 
@@ -3332,69 +3330,7 @@ private struct InspectorDetailsAndQualityTab: View {
 
                 Divider()
 
-                DisclosureGroup("Extended Raw Tags", isExpanded: $showRawFrames) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        if track.isOffline {
-                            Text("Track is offline.")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        } else if isLoadingRawFrames {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.mini)
-                                Text("Inspecting raw frames…")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 4)
-                        } else if let rawFramesError {
-                            Text(rawFramesError)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        } else if rawFrames.isEmpty {
-                            Text("No raw tag frames found.")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        } else {
-                            Text("\(rawFrames.count) raw \(rawFrames.count == 1 ? "frame" : "frames")")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.tertiary)
-
-                            LazyVStack(alignment: .leading, spacing: 4) {
-                                ForEach(Array(rawFrames.enumerated()), id: \.offset) { _, frame in
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Text(frame.container.rawValue)
-                                                .foregroundStyle(.tertiary)
-                                            Text(frame.frameID)
-                                                .fontWeight(.semibold)
-                                                .foregroundStyle(.primary)
-                                            if !frame.description.isEmpty {
-                                                Text(frame.description)
-                                                    .foregroundStyle(.secondary)
-                                                    .lineLimit(1)
-                                            }
-                                            Spacer()
-                                            Text("\(frame.byteSize) bytes")
-                                                .foregroundStyle(.tertiary)
-                                                .monospacedDigit()
-                                        }
-                                        .font(.system(.caption2, design: .monospaced))
-
-                                        Text(frame.value.isEmpty ? "None" : frame.value)
-                                            .font(.system(.caption2, design: .monospaced))
-                                            .foregroundStyle(.secondary)
-                                            .textSelection(.enabled)
-                                            .lineLimit(3)
-                                    }
-                                    .padding(.vertical, 3)
-                                    Divider()
-                                }
-                            }
-                        }
-                    }
-                    .padding(.top, 4)
-                }
-                .font(.caption2.weight(.semibold))
+                InspectorRawTagsDisclosureView(track: track)
             }
         }
     }
@@ -3426,38 +3362,6 @@ private struct InspectorDetailsAndQualityTab: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
-        }
-    }
-
-    private func loadRawFrames(for track: Track) async {
-        guard !track.isOffline else {
-            rawFrames = []
-            rawFramesLoadedTrackID = track.id
-            rawFramesError = nil
-            return
-        }
-        let targetID = track.id
-        let url = URL(fileURLWithPath: track.filePath)
-        isLoadingRawFrames = true
-        rawFramesError = nil
-        defer {
-            if primaryTrack?.id == targetID {
-                isLoadingRawFrames = false
-            }
-        }
-
-        do {
-            let frames = try await Task.detached(priority: .userInitiated) {
-                try MetadataIO.inspectRawFrames(at: url)
-            }.value
-            guard primaryTrack?.id == targetID else { return }
-            rawFrames = frames
-            rawFramesLoadedTrackID = targetID
-        } catch {
-            guard primaryTrack?.id == targetID else { return }
-            rawFrames = []
-            rawFramesLoadedTrackID = targetID
-            rawFramesError = UserFacingErrorFormatter.format(error, fallback: "Could not inspect raw tag frames.")
         }
     }
 

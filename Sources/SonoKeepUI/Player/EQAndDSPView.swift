@@ -84,12 +84,20 @@ public struct EQAndDSPView: View {
 
     private var popoverBody: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("Equalizer & Effects")
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 Spacer()
+                Button("Effects Chain…") {
+                    appState.openAudioUnitsChain()
+                    onOpenFullStudio?()
+                }
+                .buttonStyle(.link)
+                .font(SKTokens.captionFont(textSize))
+
                 Button("Open Full Console…") {
+                    appState.eqConsoleTab = .equalizer
                     if let onOpenFullStudio {
                         onOpenFullStudio()
                     } else {
@@ -98,6 +106,11 @@ public struct EQAndDSPView: View {
                 }
                 .buttonStyle(.link)
                 .font(SKTokens.captionFont(textSize))
+            }
+
+            HStack {
+                AutoEQStatusPillView()
+                Spacer()
             }
 
             Picker("DSP Section", selection: $popoverTab) {
@@ -137,11 +150,25 @@ public struct EQAndDSPView: View {
 
     private var fullConsoleBody: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Text("Equalizer & Effects")
                     .font(.headline)
                     .foregroundStyle(palette.ink)
-                Spacer()
+
+                Picker("Audio Console Section", selection: $appState.eqConsoleTab) {
+                    ForEach(AppState.EQConsoleTab.allCases) { tab in
+                        Text(tab.displayName).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(maxWidth: 320)
+
+                AutoEQStatusPillView()
+
+                Spacer(minLength: 8)
+
                 let badgeStyle = SignalQualityStyle.forBadge(appState.currentTrack == nil ? nil : appState.signalPath.badge, accent: palette.accent)
                 HStack(spacing: 5) {
                     Circle()
@@ -160,28 +187,37 @@ public struct EQAndDSPView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    graphicEQSection(compact: false)
+                    switch appState.eqConsoleTab {
+                    case .equalizer:
+                        graphicEQSection(compact: false)
 
-                    hairline
+                        hairline
 
-                    parametricEQSection(compact: false)
+                        parametricEQSection(compact: false)
 
-                    hairline
+                        hairline
 
-                    HStack(alignment: .top, spacing: 24) {
-                        VStack(alignment: .leading, spacing: 16) {
-                            headphoneProfileSection(compact: false)
-                            hairline
-                            crossfeedAndTransitionsSection
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Rectangle()
-                            .fill(palette.hairline)
-                            .frame(width: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
-
-                        replayGainSection
+                        HStack(alignment: .top, spacing: 24) {
+                            VStack(alignment: .leading, spacing: 16) {
+                                headphoneProfileSection(compact: false)
+                                hairline
+                                crossfeedAndTransitionsSection
+                            }
                             .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Rectangle()
+                                .fill(palette.hairline)
+                                .frame(width: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+
+                            replayGainSection
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                    case .audioUnits:
+                        AudioUnitsChainView()
+
+                    case .routing:
+                        AutoEQRoutingView()
                     }
                 }
                 .padding(18)
@@ -249,8 +285,8 @@ public struct EQAndDSPView: View {
 
             FrequencyResponseCurveCanvas(
                 equalizer: appState.playbackEngine.equalizer,
-                isEffectivelyActive: appState.preferences.eqEnabled || appState.playbackEngine.equalizer.headphoneProfile != nil,
-                parametricBands: appState.preferences.eqEnabled ? parametricBands : [],
+                isEffectivelyActive: appState.activeAutoEQRoute.effectiveEQEnabled || appState.playbackEngine.equalizer.headphoneProfile != nil,
+                parametricBands: appState.activeAutoEQRoute.effectiveEQEnabled ? parametricBands : [],
                 revision: curveRevision
             )
             .frame(height: compact ? 92 : 128)
@@ -326,7 +362,7 @@ public struct EQAndDSPView: View {
                             }
                         ),
                         range: -12.0...12.0,
-                        isActive: appState.preferences.eqEnabled,
+                        isActive: appState.activeAutoEQRoute.effectiveEQEnabled,
                         trackHeight: compact ? 96 : 128,
                         onCommit: {
                             flushPendingEQPersist()
@@ -339,17 +375,18 @@ public struct EQAndDSPView: View {
     }
 
     private var equalizerToggleControl: some View {
-        Toggle("Equalizer", isOn: Binding(
-            get: { appState.preferences.eqEnabled },
+        let protectedStatus = appState.playbackEngine.protectedOutputDSPStatus
+        return Toggle("Equalizer", isOn: Binding(
+            get: { appState.activeAutoEQRoute.effectiveEQEnabled },
             set: { enabled in
-                appState.preferences.eqEnabled = enabled
-                appState.playbackEngine.equalizer.isEnabled = enabled
+                appState.setEqualizerMasterEnabled(enabled)
                 curveRevision &+= 1
-                appState.savePreferences()
             }
         ))
         .toggleStyle(.switch)
         .controlSize(.small)
+        .disabled(protectedStatus.isBypassed)
+        .help(protectedStatus.isBypassed ? "Equalizer is bypassed during \(protectedStatus.protectedShortReason ?? "Protected") output." : "Toggle Equalizer")
         .font(SKTokens.bodyFont(textSize, weight: .semibold))
         .foregroundStyle(palette.ink)
     }
